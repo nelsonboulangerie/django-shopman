@@ -19,10 +19,18 @@ import time
 
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
+from django.utils import timezone
 
-from shopman.shop.services import ifood_events
+from shopman.shop.services import ifood_events, ifood_poll_health
 
 logger = logging.getLogger(__name__)
+
+#: A consulta que voltou sem resposta do iFood se repete em 10 s, e não no intervalo inteiro (#6121). A recusa da borda
+#: (Akamai) não chega ao iFood, então não gasta a cadência de 30 s dele. Com 30 s, três recusas seguidas já passavam dos
+#: 2 min do aviso crítico sem nada parado: foi o que abriu os de 23, 27 e 28/12/2026, fechados em até 1 min.
+UNANSWERED_INTERVAL = 10
+#: Repetições curtas seguidas: cobrem os 2 min do aviso. Depois volta a cadência, para não martelar um iFood fora do ar.
+UNANSWERED_REPEATS = 8
 
 
 class Command(BaseCommand):
@@ -60,6 +68,7 @@ class Command(BaseCommand):
         signal.signal(signal.SIGTERM, _graceful)
 
         self.stdout.write(f"ifood_poll: watching (every {interval}s). Ctrl-C to stop.")
+        unanswered = 0
         while not self._stop:
             # Higiene de conexão: após o idle o Postgres persistente pode ter sido
             # derrubado pelo pooler; sem fronteira de request o Django não recicla
@@ -68,14 +77,33 @@ class Command(BaseCommand):
             close_old_connections()
             # Um tick que falha (rede, iFood fora do ar) loga e NUNCA derruba o
             # loop — senão o worker crash-loopa e dispara o alerta de restart.
+            started_at = timezone.now()
             try:
                 self._tick()
             except Exception:
                 logger.exception("ifood_poll: tick falhou (loop continua)")
-            for _ in range(interval):
+            unanswered = 0 if self._answered_since(started_at) else unanswered + 1
+            for _ in range(self._pause(interval, unanswered)):
                 if self._stop:
                     break
                 time.sleep(1)
+
+    @staticmethod
+    def _answered_since(started_at) -> bool:
+        """O iFood respondeu a esta volta? É o mesmo sinal de vida que o aviso lê (``ifood_poll_health``)."""
+        try:
+            if not ifood_events.polling_configured():
+                return True  # sem credencial não há o que repetir
+            last = ifood_poll_health.last_success()
+        except Exception:
+            logger.exception("ifood_poll: sinal de vida não lido; segue na cadência")
+            return True
+        return last is not None and last >= started_at
+
+    @staticmethod
+    def _pause(interval: int, unanswered: int) -> int:
+        """Segundos até a próxima volta: curta enquanto faltar resposta, até o teto de repetições."""
+        return min(interval, UNANSWERED_INTERVAL) if 0 < unanswered <= UNANSWERED_REPEATS else interval
 
     def _tick(self) -> None:
         summary = ifood_events.run_once()
