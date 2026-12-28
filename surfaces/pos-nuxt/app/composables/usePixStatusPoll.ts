@@ -6,6 +6,8 @@ import { timeoutSignal } from "../../../operator-kit/app/composables/useReachabi
 export interface PixStatusRead {
   is_paid?: boolean;
   is_terminal?: boolean;
+  /** O pedido foi cancelado sem pagar: não há mais o que receber nele. */
+  is_cancelled?: boolean;
   payment_delivery?: POSPaymentDeliveryProjection;
 }
 
@@ -36,7 +38,7 @@ export function usePixStatusPoll() {
   function start(orderRef: string, options: {
     deadlineMs: number;
     onStatus?: (status: PixStatusRead) => void;
-    onOutcome: (outcome: PixPollOutcome) => void;
+    onOutcome: (outcome: PixPollOutcome, status?: PixStatusRead) => void;
   }): void {
     stop();
     let inFlight = false;
@@ -62,7 +64,7 @@ export function usePixStatusPoll() {
           options.onOutcome("paid");
         } else if (status?.is_terminal) {
           stop(current);
-          options.onOutcome("terminal");
+          options.onOutcome("terminal", status);
         }
       } catch { /* silêncio-deliberado: falha transiente de rede, segue tentando */ }
       finally { inFlight = false; }

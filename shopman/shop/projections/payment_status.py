@@ -34,7 +34,11 @@ class PaymentStatusData:
 
 
 def build_payment_status(order) -> PaymentStatusData:
-    """Flags de polling do pagamento (o PDV usa para ver o Pix cair no balcão)."""
+    """Flags de polling do pagamento (o PDV usa para ver o Pix cair no balcão).
+
+    Vencido não é o fim quando o prazo ainda vai cancelar o pedido: entre os dois, o
+    worker pergunta ao banco se o dinheiro entrou. Quem acompanha espera o desfecho.
+    """
     payment = (order.data or {}).get("payment") or {}
     is_paid, is_cancelled, is_expired = _payment_flags(
         order=order,
@@ -46,7 +50,7 @@ def build_payment_status(order) -> PaymentStatusData:
         is_paid=is_paid,
         is_cancelled=is_cancelled,
         is_expired=is_expired,
-        is_terminal=is_paid or is_cancelled or is_expired,
+        is_terminal=is_paid or is_cancelled or (is_expired and not payment_policy.deadline_cancels(order)),
     )
 
 

@@ -971,6 +971,19 @@ describe("usePosSale — Pix polling pós-venda", () => {
     h.handles.dispose();
   });
 
+  it("o Pix sem pagar que cancelou a venda chega à tela como venda cancelada", async () => {
+    fetchMock.mockResolvedValue({ is_terminal: true, is_cancelled: true });
+    const h = saleReadyForCheckout(saleRouter(pixProof));
+
+    await h.sale.submitSale();
+    await h.sale.submitSale();
+    await vi.advanceTimersByTimeAsync(2500);
+
+    expect(h.sale.pixStatus.value).toBe("expired");
+    expect(h.sale.result.value).toMatchObject({ saleCancelled: true, fiscalState: "not_issued" });
+    h.handles.dispose();
+  });
+
   it("sem prazo dito pelo servidor, desiste no teto de reserva (~10 min)", async () => {
     fetchMock.mockResolvedValue({}); // nunca is_paid/is_terminal
     const actionCall = saleRouter(pixProof);

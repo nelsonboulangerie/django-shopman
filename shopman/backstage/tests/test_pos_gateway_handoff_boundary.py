@@ -19,6 +19,7 @@ from shopman.shop.directives import FISCAL_EMIT_NFCE, PAYMENT_TIMEOUT
 from shopman.shop.fiscal import fiscal_pool
 from shopman.shop.handlers.payment_timeout import PaymentTimeoutHandler
 from shopman.shop.models import Channel, Shop
+from shopman.shop.projections.payment_status import build_payment_status
 from shopman.shop.services import payment, pos
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -144,6 +145,37 @@ def test_unpaid_pix_timeout_still_cancels_and_releases(close_counter):
     assert all(hold.status == HoldStatus.RELEASED for hold in _hold_rows(order))
     assert Quant.objects.get(sku="BREAD")._quantity == Decimal("10")
     assert not fiscal_rows(order).exists()
+
+
+def test_unpaid_pix_is_only_over_when_the_order_says_how_it_ended(close_counter):
+    """Vencido, o PDV espera o cancelamento: "receba e acerte no pedido" por um pedido cancelado é dinheiro sem venda."""
+    order, _ = close_counter("pix")
+    late = datetime.fromisoformat(order.data["payment"]["expires_at"]) + timedelta(minutes=1)
+    directive = Directive.objects.get(
+        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__intent_ref=order.data["payment"]["intent_ref"],
+    )
+    with patch("django.utils.timezone.now", return_value=late):
+        waiting = build_payment_status(order)
+        assert (waiting.is_expired, waiting.is_cancelled, waiting.is_terminal) == (True, False, False)
+        PaymentTimeoutHandler().handle(message=directive, ctx={})
+        order.refresh_from_db()
+        ended = build_payment_status(order)
+    assert (ended.is_cancelled, ended.is_terminal) == (True, True)
+
+
+def test_unpaid_pix_of_an_order_the_kitchen_started_stays_open(close_counter):
+    order, _ = close_counter("pix")
+    late = datetime.fromisoformat(order.data["payment"]["expires_at"]) + timedelta(minutes=1)
+    directive = Directive.objects.get(
+        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__intent_ref=order.data["payment"]["intent_ref"],
+    )
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.PREPARING)
+    with patch("django.utils.timezone.now", return_value=late):
+        PaymentTimeoutHandler().handle(message=directive, ctx={})
+        order.refresh_from_db()
+        ended = build_payment_status(order)
+    assert order.status == Order.Status.PREPARING
+    assert (ended.is_cancelled, ended.is_terminal) == (False, True)
 
 
 def test_gateway_failure_does_not_release_goods_or_emit(close_counter):

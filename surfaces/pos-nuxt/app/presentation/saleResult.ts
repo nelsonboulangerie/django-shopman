@@ -48,6 +48,8 @@ export interface PosSaleResultSnapshot {
    *  é o que o operador lê de volta ao cliente antes de desligar o telefone. */
   fulfillmentLabel?: string;
   scheduleLabel?: string;
+  /** O Pix não foi pago e o servidor já cancelou a venda: não há pedido onde receber. */
+  saleCancelled?: boolean;
   /** Venda feita SEM CONEXÃO: guardada na fila do dispositivo, ainda sem pedido
    *  no servidor. `orderRef` é o rótulo local ("Sem conexão 3F2A"). */
   offline?: { capturedAt: string; id: string; sentOrderRef?: string };
@@ -282,7 +284,9 @@ export function saleResultTitle(
   customerName: string,
   payment: PaymentProofView | null = null,
   pixStatus: PixPollStatus = "idle",
+  saleCancelled = false,
 ): string {
+  if (saleCancelled) return "Venda cancelada";
   // Cobrança falhada não recebe frase de despedida: a venda existe, o dinheiro
   // não entrou, e o título é a primeira coisa que o operador lê.
   if (paymentFailed(payment)) return "Venda registrada, cobrança não criada";
@@ -306,7 +310,9 @@ export function saleResultBarTitle(
   salesMode: PosSaleResultSnapshot["salesMode"],
   payment: PaymentProofView | null,
   pixStatus: PixPollStatus,
+  saleCancelled = false,
 ): string {
+  if (saleCancelled) return salesMode === "order" ? "Encomenda cancelada" : "Venda cancelada";
   if (paymentFailed(payment)) return "Cobrança não criada";
   if (salesMode === "order") return "Encomenda registrada";
   return saleResultTitle("", payment, pixStatus);
@@ -358,6 +364,27 @@ export function pixAwaiting(payment: PaymentProofView | null, pixStatus: PixPoll
  */
 export function pixUnpaid(payment: PaymentProofView | null, pixStatus: PixPollStatus): boolean {
   return Boolean(payment?.isPix && payment?.hasProof) && pixStatus === "expired";
+}
+
+/**
+ * O que a tela diz quando o Pix acabou sem pagamento. Cancelada, mandar "receber de
+ * outra forma e acertar no pedido" poria dinheiro na gaveta por um pedido que já não
+ * recebe: a saída é vender de novo. De pé (a Cozinha já começou), o valor segue em aberto.
+ */
+export function pixUnpaidNotice(
+  result: Pick<PosSaleResultSnapshot, "saleCancelled" | "salesMode" | "payment">,
+): { title: string; body: string } {
+  if (result.saleCancelled) {
+    const order = result.salesMode === "order";
+    return {
+      title: `O Pix não foi pago e a ${order ? "encomenda" : "venda"} foi cancelada.`,
+      body: `Nada foi cobrado. Se o cliente ainda quer levar, ${order ? "monte a encomenda" : "faça a venda"} de novo.`,
+    };
+  }
+  return {
+    title: "O Pix não foi confirmado.",
+    body: `${result.payment?.amountDisplay ?? ""} segue em aberto. Receba de outra forma e acerte o pagamento no pedido.`.trim(),
+  };
 }
 
 /**

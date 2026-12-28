@@ -242,6 +242,20 @@ describe("PosSaleResult — o palco pós-venda", () => {
     expect(text).not.toContain("Nova venda em");
   });
 
+  it("Pix sem pagar com a venda cancelada manda refazer a venda, nunca receber no pedido", async () => {
+    const wrapper = await mountSuspended(PosSaleResult, {
+      props: props({ result: result({ payment: pixProof(), saleCancelled: true, fiscalState: "not_issued" }), pixStatus: "expired" }),
+    });
+    const text = wrapper.text();
+    expect(text).toContain("O Pix não foi pago e a venda foi cancelada.");
+    expect(text).toContain("Nada foi cobrado. Se o cliente ainda quer levar, faça a venda de novo.");
+    expect(text).toContain("Venda cancelada");
+    expect(text).not.toContain("segue em aberto");
+    expect(text).not.toContain("Venda registrada");
+    expect(text).not.toContain("NFC-e sai quando");
+    expect(wrapper.findAll("button").some((b) => b.text().includes("Cancelar venda"))).toBe(false);
+  });
+
   it("Pix aguardando não ganha o aviso de vencido", async () => {
     const wrapper = await mountSuspended(PosSaleResult, {
       props: props({ result: result({ payment: pixProof() }), pixStatus: "polling" }),

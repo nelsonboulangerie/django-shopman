@@ -53,7 +53,7 @@ import { hasOptionGroups, lineUnitPriceQ, optionLineName, optionsSignature } fro
 import { sanitizeTabRef as sanitizeTabRefShape, sortTabs } from "~/presentation/tabBoard";
 import { lastBookableDate, resolveWindowLabel, scheduleLabel, type ScheduleWindow } from "~/presentation/schedule";
 import { collectionsForFulfillment, paymentProofView } from "~/presentation/payment";
-import { usePixStatusPoll } from "~/composables/usePixStatusPoll";
+import { usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
 import { usePosTenders } from "~/composables/usePosTenders";
 import {
   draftAssociationTargetStates,
@@ -1034,7 +1034,7 @@ export function usePosSale(deps: PosSaleDeps) {
       onStatus: (status) => {
         if (pixOrderRef.value === orderRef) applyPaymentDelivery(orderRef, status.payment_delivery);
       },
-      onOutcome: (outcome) => {
+      onOutcome: (outcome, status) => {
         if (pixOrderRef.value !== orderRef) return;
         if (outcome === "paid") {
           pixStatus.value = "paid";
@@ -1048,6 +1048,10 @@ export function usePosSale(deps: PosSaleDeps) {
         }
         // Cancelado/expirado no servidor, ou passou do prazo sem resposta: a
         // desistência fala alto (`pixStatus = "expired"` e o toast do watcher).
+        // Cancelado, o pedido não recebe mais nada: a tela manda refazer a venda.
+        if (status?.is_cancelled && result.value?.orderRef === orderRef) {
+          result.value = { ...result.value, saleCancelled: true, fiscalState: "not_issued" };
+        }
         pixStatus.value = "expired";
       },
     });
@@ -1064,7 +1068,7 @@ export function usePosSale(deps: PosSaleDeps) {
   // honesto com o próximo passo. Em todos, o selo sai do cabeçalho.
   let backgroundPixTimer: ReturnType<typeof setInterval> | null = null;
   let backgroundPixInFlight = false;
-  function resolveBackgroundPix(orderRef: string, outcome: "paid" | "expired") {
+  function resolveBackgroundPix(orderRef: string, outcome: "paid" | "expired" | "cancelled") {
     if (!pendingPix.value.some((entry) => entry.orderRef === orderRef)) return;
     const parked = parkedPixResults.value.get(orderRef);
     forgetPendingPix(orderRef);
@@ -1078,7 +1082,9 @@ export function usePosSale(deps: PosSaleDeps) {
     // outro Pix, e o pagamento se acerta no pedido, no Gestor. O link abre na
     // janela certa (instalado, o Gestor tem janela própria; na aba, a mesma).
     const href = orderUrl(ordersUrl.value, orderRef);
-    toast.warning(`O Pix do pedido ${orderRef} não foi confirmado.`, href
+    toast.warning(outcome === "cancelled"
+      ? `O Pix do pedido ${orderRef} não foi pago e o pedido foi cancelado. Nada foi cobrado.`
+      : `O Pix do pedido ${orderRef} não foi confirmado.`, href
       ? {
           action: {
             label: "Abrir o pedido no Gestor",
@@ -1099,11 +1105,12 @@ export function usePosSale(deps: PosSaleDeps) {
     try {
       for (const entry of entries) {
         try {
-          const status = await $fetch<{ is_paid?: boolean; is_terminal?: boolean }>(
+          const status = await $fetch<PixStatusRead>(
             apiPath(`/api/v1/backstage/pos/payment/${encodeURIComponent(entry.orderRef)}/status/`),
             { credentials: "include", signal: timeoutSignal(POS_REQUEST_TIMEOUT_MS) },
           );
           if (status?.is_paid) resolveBackgroundPix(entry.orderRef, "paid");
+          else if (status?.is_cancelled) resolveBackgroundPix(entry.orderRef, "cancelled");
           else if (status?.is_terminal || pendingPixExpired(entry, Date.now())) resolveBackgroundPix(entry.orderRef, "expired");
         } catch {
           // silêncio-deliberado: falha transiente segue tentando; só a desistência
