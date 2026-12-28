@@ -128,6 +128,26 @@ def test_the_phrase_resent_while_the_cart_changes_counts_once(manychat, monkeypa
     assert _units() == 2
 
 
+def test_what_was_answered_is_not_read_again_when_the_next_message_arrives(manychat, monkeypatch):
+    """A próxima mensagem chega logo depois do envio: a resposta que já saiu não se repete."""
+    send, arrived, read = transport.ManyChatWhatsAppAdapter.send_text, [], []
+
+    def send_then_arrive(self, *args, **kwargs):
+        done = send(self, *args, **kwargs)
+        if not arrived:
+            arrived.append(manychat.post("obrigada"))
+        return done
+
+    def reading(request):
+        read.append(request["messages"][0]["content"])
+        return {"act": "ask_product", "product": "pão francês"}
+
+    monkeypatch.setattr(transport.ManyChatWhatsAppAdapter, "send_text", send_then_arrive)
+    manychat.say("tem pão francês?", reading)
+    manychat.turn(reading)
+    assert arrived and sum("tem pão francês?" in heard for heard in read) == 1
+
+
 @pytest.mark.parametrize("when", ["junto", "depois"])
 def test_the_yes_twice_is_one_order_and_one_charge(manychat, when):
     _sell(manychat)

@@ -8,9 +8,6 @@
       "_date_of @ body0.handlers0 | except (TypeError, ValueError): | a7a7f4f105",
       "_date_or_none @ body1.handlers0 | except ValueError: | c2c8c4bbdb"
     ],
-    "shopman/shop/conversational/ledgers.py": [
-      "receipt_ledger @ body4.body0.body0.handlers0 | except LedgerError: | c9a5aec686"
-    ],
     "shopman/shop/handlers/_sse_emitters.py": [
       "_active_kds_count @ body1.handlers0 | except Exception: | ff509d2d63",
       "_default_backstage_scope @ body0.handlers0 | except Exception: | 314952492e",
