@@ -6,6 +6,8 @@ const props = defineProps<{
   preview: ReceiptLinePreview;
   conversions: MaterialConversion[];
   pending?: boolean;
+  /** Quem pediu "quantas vêm na caixa" já encontra o cadastro da embalagem aberto. */
+  askPackage?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -67,6 +69,8 @@ function openDeclare() {
   choosing.value = false;
   declaring.value = true;
 }
+
+watch(() => props.askPackage, (ask) => { if (ask) openDeclare(); }, { immediate: true });
 
 /**
  * "Direto na unidade" é a ausência de embalagem. O `NuxtSelect` não aceita item de
@@ -176,7 +180,7 @@ function submitDeclare() {
             :placeholder="preview.line.invoiceUnit ? `${preview.line.invoiceUnit.toLowerCase()} 5 kg` : 'saco 25 kg'"
           />
         </NuxtFormField>
-        <NuxtFormField :label="`Quanto vale UMA, em ${preview.material.unit}`">
+        <NuxtFormField :label="`Quanto vale UMA, em ${preview.material.unit}`" data-receipt-field="package">
           <NuxtInput v-model="factor" inputmode="decimal" class="w-full tabular-nums" placeholder="25" />
         </NuxtFormField>
         <NuxtFormField label="Esse número é">

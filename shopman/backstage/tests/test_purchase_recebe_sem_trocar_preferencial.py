@@ -58,6 +58,7 @@ def _recebe(cenario, operador, *, custo: str, sacos: int = 1, conversion=None, *
                     "purchaseQty": sacos,
                     "costInput": custo,
                     "checked": True,
+                    "costConfirmed": True,
                     **linha,
                 }
             ],
@@ -176,7 +177,16 @@ def test_primeiro_custo_do_insumo_nao_pergunta(operador, db):
             "mode": "manual",
             "supplierRef": fornecedor.ref,
             "note": "primeira entrega",
-            "lines": [{"id": "l1", "materialSku": material.sku, "purchaseQty": 2, "costInput": "90,00", "checked": True}],
+            "lines": [
+                {
+                    "id": "l1",
+                    "materialSku": material.sku,
+                    "purchaseQty": 2,
+                    "costInput": "90,00",
+                    "checked": True,
+                    "costConfirmed": True,
+                }
+            ],
         },
         user=operador,
     )

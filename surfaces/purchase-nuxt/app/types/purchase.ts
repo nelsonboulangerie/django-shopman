@@ -209,6 +209,15 @@ export interface SupplierMaterialCost {
 }
 
 /** Um item cuja entrada trocaria o custo preferencial do insumo (CMP-06). */
+/** Um item que o servidor manda confirmar antes de gravar o custo. */
+export interface ReceiptCostQuestion {
+  lineId: string;
+  name: string;
+  /** Sai mais caro do que e vendido, ou e a primeira compra sem nota do insumo. */
+  kind: "above_price" | "first_manual";
+  message: string;
+}
+
 export interface ReceiptPreferredCostChange {
   lineId: string;
   materialName: string;
@@ -396,6 +405,9 @@ export interface ReceiptLine {
    * Sem diferença, fica vazio. Sem resposta, o servidor recusa a entrada.
    */
   preferredCost?: "update" | "keep" | "";
+  // A pessoa respondeu que o custo esta certo. Vale para a conta que a pergunta mostrou:
+  // mudou preco, quantidade, embalagem ou item, a pergunta volta.
+  costConfirmed?: boolean;
   invoiceDescription?: string;
   invoiceQty?: number;
   invoiceUnit?: string;
@@ -574,7 +586,7 @@ export interface ReceiptLineRow {
  * o QUE falta e nao sabe ONDE, que era o buraco: "informe a validade" no rodape
  * de uma nota de dez itens nao diz em qual item.
  */
-export type ReceiptFieldAnchor = "material" | "conversion" | "qty" | "reason" | "expiry" | "check";
+export type ReceiptFieldAnchor = "material" | "conversion" | "package" | "qty" | "reason" | "expiry" | "check";
 
 /** Onde mora um gesto que nao esta dentro de nenhuma linha. */
 export type ReceiptDocumentAnchor = "invoice" | "supplier" | "volumes";

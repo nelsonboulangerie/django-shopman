@@ -27,6 +27,7 @@ import type {
   ReceiptLinePreview,
   ReceiptMode,
   ReceiptHistoryEntry,
+  ReceiptCostQuestion,
   ReceiptOutcome,
   Supplier,
   SupplierMaterialCost,
@@ -69,6 +70,7 @@ import {
   reorderBlockers as buildReorderBlockers,
   reorderRows as buildReorderRows,
   supplierCostRows,
+  receiptCostQuestionsFrom,
   receiptPreferredCostChanges as buildReceiptPreferredCostChanges,
   receiptPriceCheck as buildReceiptPriceCheck,
 } from "~/presentation/purchase";
@@ -143,6 +145,7 @@ export function usePurchaseDesk() {
   // de entrar. O resultado guarda o resumo capturado ANTES da limpeza — e o que
   // o aviso de sucesso mostra.
   const receiptOutcome = useState<ReceiptOutcome | null>("purchase-receipt-outcome", () => null);
+  const receiptCostQuestions = useState<ReceiptCostQuestion[]>("purchase-receipt-cost-questions", () => []);
   // As entradas já registradas ("essa nota já entrou?" e as "Entradas de hoje").
   const receiptHistory = useState<ReceiptHistoryEntry[]>("purchase-receipt-history", () => []);
   const receiptHydrated = useState("purchase-receipt-hydrated", () => false);
@@ -869,7 +872,13 @@ export function usePurchaseDesk() {
   // vai selecionar. `null` continua sendo o "não deu" dos usos que só testam.
   async function runBackendAction(
     request: () => Promise<PurchaseActionResponse>,
-    options: { receipt?: boolean; quiet?: boolean; onDefinitiveFailure?: () => void } = {},
+    options: {
+      receipt?: boolean;
+      quiet?: boolean;
+      onDefinitiveFailure?: () => void;
+      /** A tela tem resposta propria para esta recusa: sem aviso de falha. */
+      answers?: (err: unknown) => boolean;
+    } = {},
   ): Promise<PurchaseActionResponse | null> {
     if (actionPending.value) return null;
     actionPending.value = true;
@@ -887,6 +896,7 @@ export function usePurchaseDesk() {
       await refresh();
       return response;
     } catch (err) {
+      if (options.answers?.(err)) return null;
       const status = httpError(err).status;
       if (status >= 400 && status < 500 && ![401, 403, 409].includes(status)) {
         options.onDefinitiveFailure?.();
@@ -963,8 +973,17 @@ export function usePurchaseDesk() {
     // Quantidade digitada à mão não é reconvertida pela nota na troca de insumo.
     const edited = "purchaseQty" in patch && !("purchaseQtyEdited" in patch) ? { purchaseQtyEdited: true } : {};
     receiptLines.value = receiptLines.value.map((line) =>
-      line.id === lineId ? { ...line, ...patch, ...(repriced ? { preferredCost: "" as const } : {}), ...edited } : line,
+      line.id === lineId ?
+        { ...line, ...patch, ...(repriced ? { preferredCost: "" as const, costConfirmed: false } : {}), ...edited }
+      : line,
     );
+  }
+
+  /** "Está certo": a resposta vale para todos os itens que a pergunta mostrou. */
+  function confirmReceiptCosts() {
+    const asked = new Set(receiptCostQuestions.value.map((question) => question.lineId));
+    receiptLines.value = receiptLines.value.map((line) => (asked.has(line.id) ? { ...line, costConfirmed: true } : line));
+    receiptCostQuestions.value = [];
   }
 
   /** Responde a pergunta do custo preferencial de um item (CMP-06). */
@@ -1143,7 +1162,14 @@ export function usePurchaseDesk() {
           invoiceVolumes: receiptInvoiceVolumes.value,
           ...(receiptVolumesCounted.value !== null ? { volumes: { counted: receiptVolumesCounted.value } } : {}),
         }),
-      { receipt: true, quiet: true },
+      {
+        receipt: true,
+        quiet: true,
+        answers: (err) => {
+          receiptCostQuestions.value = receiptCostQuestionsFrom(err);
+          return receiptCostQuestions.value.length > 0;
+        },
+      },
     );
     if (ok) receiptOutcome.value = snapshot;
     return Boolean(ok);
@@ -1662,6 +1688,8 @@ export function usePurchaseDesk() {
     receiptPreferredCostChanges,
     receiptPriceCheck,
     setReceiptPreferredCost,
+    receiptCostQuestions,
+    confirmReceiptCosts,
     purchaseRequestStatuses,
     pending,
     error,

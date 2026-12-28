@@ -49,7 +49,7 @@ def _receber(*, chave=CHAVE, valor="360,00", emissao="2026-08-25", modo="invoice
             "note": "entrega",
             "lines": [
                 {
-                    "id": "l1", "materialSku": "FAR-T65", "purchaseQty": 20, "costInput": valor, "checked": True,
+                    "id": "l1", "materialSku": "FAR-T65", "purchaseQty": 20, "costInput": valor, "checked": True, "costConfirmed": True,
                     "invoiceIssuedAt": emissao, "invoiceEan": "7891000315507", **linha,
                 }
             ],

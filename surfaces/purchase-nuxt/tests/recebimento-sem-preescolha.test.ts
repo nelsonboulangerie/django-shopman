@@ -123,7 +123,7 @@ describe("preço diferente do custo preferencial pergunta antes (CMP-06 b)", () 
 
   it("mexer em preço, quantidade, embalagem ou item desfaz a resposta", () => {
     expect(desk).toMatch(/PRICE_FIELDS[^=]*= \["costInput", "purchaseQty", "conversionId", "materialSku"\]/);
-    expect(desk).toMatch(/repriced \? \{ preferredCost: "" as const \}/);
+    expect(desk).toMatch(/repriced \? \{ preferredCost: "" as const, costConfirmed: false \}/);
   });
 
   it("confirmar a entrada abre a pergunta enquanto algum item não respondeu", () => {

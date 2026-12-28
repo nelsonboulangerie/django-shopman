@@ -14,6 +14,7 @@ import type {
   ReceiptBlocker,
   ReceiptConferenceTally,
   ReceiptConversionSuggestion,
+  ReceiptCostQuestion,
   ReceiptExceptionView,
   ReceiptExpiryShortcut,
   ReceiptFieldAnchor,
@@ -40,6 +41,7 @@ import type {
   SupplierMaterialCost,
 } from "~/types/purchase";
 import { addDays, shortDayMonth, weekdayShort } from "../../../operator-kit/app/presentation/dates";
+import { httpError, httpErrorCode } from "../../../operator-kit/app/utils/httpError";
 
 const moneyFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -230,6 +232,27 @@ export function costForBaseQtyQ(
  * A conta é a mesma do servidor: o preço recebido levado à unidade de preço
  * do custo preferencial (embalagem, ou kg/L sem embalagem), arredondado ao centavo.
  */
+/** As perguntas de custo que vieram na recusa do servidor; vazio se a recusa é outra. */
+export function receiptCostQuestionsFrom(error: unknown): ReceiptCostQuestion[] {
+  if (httpErrorCode(error) !== "cost_confirmation_required") return [];
+  const data = httpError(error).data as { error?: { lines?: ReceiptCostQuestion[] } };
+  return data.error?.lines ?? [];
+}
+
+/**
+ * O campo que resolve a pergunta. Item contado em unidade que passa do preço costuma ser
+ * caixa contada como unidade: vai à embalagem cadastrada ou, sem nenhuma, ao campo que
+ * diz quantas vêm. O resto se corrige na quantidade.
+ */
+export function receiptCostFixField(
+  question: ReceiptCostQuestion,
+  materialUnit: string | undefined,
+  hasPackages: boolean,
+): ReceiptFieldAnchor {
+  if (question.kind !== "above_price" || materialUnit !== "un") return "qty";
+  return hasPackages ? "conversion" : "package";
+}
+
 export function receiptPreferredCostChanges(
   previews: ReceiptLinePreview[],
   costs: SupplierMaterialCost[],
