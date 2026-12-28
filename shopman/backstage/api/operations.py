@@ -1634,6 +1634,7 @@ class OperatorLockView(APIView):
     """
 
     permission_classes = [IsBackstageOperator]
+    answers_locked_device = True  # bloquear de novo é o mesmo gesto, não uma recusa
 
     def post(self, request):
         from shopman.backstage.services import operator_session
