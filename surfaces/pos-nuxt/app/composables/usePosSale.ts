@@ -2411,7 +2411,7 @@ export function usePosSale(deps: PosSaleDeps) {
     savedDiscount = "";
     tabConflict.value = false;
     receiptIdentityChoices.value = [];
-    pendingCustomerPrefs.value = {};
+    leaveCustomerQuestion();
     cart.tabRef = "";
     cart.tabDisplay = "";
     cart.tabNumber = "";
@@ -2514,7 +2514,10 @@ export function usePosSale(deps: PosSaleDeps) {
     tabLoading.value = true;
     // Renomeada, a comanda é a mesma: quem a identifica é a sessão.
     const sameTab = cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
-    if (!sameTab) clearAutosave();
+    if (!sameTab) {
+      clearAutosave();
+      leaveCustomerQuestion();
+    }
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
     const onBoard = Boolean(options.keepPending) && showTabs.value;
@@ -3405,6 +3408,19 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   /**
+   * A pergunta aberta sobre o cliente (conflito, troca de contato), a venda que esperava
+   * por ela e os padrões do cadastro que ainda não nasceu são da comanda que os gerou.
+   * Abrir outra não passa pelo `resetCart`: a pergunta da 1015 aparecia na 1016.
+   */
+  function leaveCustomerQuestion() {
+    customerDecision.value = null;
+    pendingSaleAfterDecision.value = false;
+    interruptedSaleTotalQ = null;
+    pendingCustomerPrefs.value = {};
+    customerResolvedNew.value = false;
+  }
+
+  /**
    * O pedido de cadastro de UM cliente, numa comanda. A resposta demora o que a rede
    * demorar, e no caminho a Caixa abre outra comanda, tira ou troca o cliente: aí o que
    * voltou não é mais do que está na tela, e se diz sem tocar nela.
@@ -3707,6 +3723,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const current = decision?.current;
     if (!other || !current) return;
     customerMergeBusy.value = true;
+    const tap = tabOfTheTap();
     try {
       const path = actionHref(actions.value, "customer_merge", "/api/v1/backstage/pos/customer/merge/");
       // Quem SOBREVIVE é o cadastro da comanda: é nele que a venda em curso
@@ -3714,7 +3731,7 @@ export function usePosSale(deps: PosSaleDeps) {
       const response = await action.call<POSCustomerMergeResponse>(path, {
         body: { source_ref: other.ref, target_ref: current.ref },
       });
-      customerDecision.value = null;
+      if (tap.current()) customerDecision.value = null;
       // O prazo do desfazer é a metade da notícia que faltava: unificar é
       // destrutivo, e quem fez precisa saber que dá para voltar atrás e até
       // quando — a janela fecha sozinha em 24h.
@@ -3729,7 +3746,9 @@ export function usePosSale(deps: PosSaleDeps) {
         duration: 12000,
       });
       // A comanda segue no ALVO — e o lookup repõe memória e endereço já
-      // unificados, sem o operador ter de buscar de novo.
+      // unificados, sem o operador ter de buscar de novo. Com outra comanda aberta no
+      // caminho, a busca e a venda que esperava não são dela.
+      if (!tap.current()) return;
       const shownTotalQ = takeInterruptedSaleTotal();
       if (await lookupCustomer()) await resumeSaleAfterDetour(shownTotalQ);
     } catch (error) {
