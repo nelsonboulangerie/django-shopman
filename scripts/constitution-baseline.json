@@ -74,26 +74,6 @@
       "classe": "excecao",
       "motivo": "--clear do comando de demonstração apaga dado sintético antes de recarregar"
     },
-    "config/management/commands/seed.py::Command._attach_edge_payment_intent::PaymentTransaction.create": {
-      "count": 1,
-      "classe": "excecao",
-      "motivo": "seed fabrica histórico sintético com data no passado; não há serviço que lance com timestamp retroativo"
-    },
-    "config/management/commands/seed.py::Command._seed_payments::PaymentTransaction.create": {
-      "count": 1,
-      "classe": "excecao",
-      "motivo": "seed fabrica histórico sintético de pagamentos"
-    },
-    "config/management/commands/seed.py::Command._seed_qa_orders::PaymentTransaction.create": {
-      "count": 2,
-      "classe": "excecao",
-      "motivo": "seed fabrica histórico sintético (pedidos de QA)"
-    },
-    "config/management/commands/seed.py::Command._seed_recent_native_volume::PaymentTransaction.bulk_create": {
-      "count": 1,
-      "classe": "excecao",
-      "motivo": "seed fabrica volume sintético para o B.I."
-    },
     "config/management/commands/seed.py::Command._create_order_event::OrderEvent.create": {
       "count": 1,
       "classe": "excecao",
