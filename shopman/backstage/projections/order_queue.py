@@ -3344,8 +3344,12 @@ def _trip_fields(order: Order) -> dict:
     if back.machine:
         phrase = machine_phrase(back.machine)
         lines.append(phrase[0].upper() + phrase[1:])
+    many = len(back.orders) > 1
+    for ref, method, amount_q in back.card_parts:
+        # O toque registra este valor como recebido: a tela diz quanto e em que forma antes dele.
+        of_order = f" do pedido {operator_orders.short_ref(ref)}" if many else ""
+        lines.append(f"{_money(amount_q)} no {payment_svc.CARD_MACHINE_METHOD_WORDS[method]}{of_order}: confira o comprovante")
     if back.cash_q:
-        many = len(back.orders) > 1
         parts = [f"{_money(q)} do pedido{' ' + operator_orders.short_ref(ref) if many else ''}" for ref, q in back.cash_parts]
         if back.change_q:
             parts.append(f"{_money(back.change_q)} de troco")
@@ -3954,7 +3958,7 @@ def _can_settle_delivery_cash(order: Order, payment_data: dict) -> bool:
         else order.status in {Order.Status.DISPATCHED, Order.Status.DELIVERED, Order.Status.COMPLETED}
     )
     if _is_delivery(order):
-        return fulfillment_ready and bool(payment_svc.registers_at_door(order).lines)
+        return fulfillment_ready and operator_orders.owes_at_door(order)
     return (
         payment_data.get("method") in {"cash", "credit", "debit", "mixed"}
         and payment_data.get("collection") == "on_delivery"

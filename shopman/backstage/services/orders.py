@@ -13,6 +13,7 @@ from shopman.backstage.services.exceptions import (
     RescheduleError,
 )
 from shopman.shop.services import operator_orders, order_composition
+from shopman.shop.services import payment as payment_service
 from shopman.shop.services.operator_orders import OrderStateConflict
 
 #: A recusa do Core que não é de estado (``InvalidTransition`` com outro ``code``).
@@ -204,13 +205,18 @@ def prepare_cancellation(order, reason_key):
 
 
 def settle_delivery_cash(
-    order, *, operator, amount_raw: str = "", actor: str, change_back_raw: str | None = None, equipment_back: bool = False, expected_revision=None
+    order, *, operator, amount_raw: str = "", actor: str, change_back_raw: str | None = None, equipment_back: bool = False, expected_revision=None,
+    tenders: list[dict] | None = None,
 ):
     """Acerto no hand-off: entra no turno ABERTO (``cashman``) de quem recebeu.
 
     Na retirada, o recebimento acontece com o pedido pronto e precisa anteceder
     a conclusão. Na entrega, ``change_back_raw`` é o troco que voltou com o
     entregador (texto em reais; vazio = não informado).
+
+    ``tenders`` (``[{method, amount_q}]``) é como o cliente pagou de fato, quando
+    não foi como combinou: débito que virou crédito, cartão que virou dinheiro.
+    ``None`` registra a forma combinada.
     """
     from shopman.cashman.exceptions import CashError
 
@@ -238,6 +244,7 @@ def settle_delivery_cash(
             amount_q=amount_q,
             change_back_q=change_back_q,
             equipment_back=equipment_back,
+            tenders=tenders,
             **({"expected_revision": expected_revision} if expected_revision is not None else {}),
         )
     except OrderStateConflict as exc:
@@ -253,9 +260,7 @@ def settle_delivery_cash(
 
 def courier_returned(order, *, actor: str, expected_revision=None, not_received=(), reason: str = "", approved_by: str = ""):
     """"Entregador voltou": fecha a saída inteira. O acerto entra no turno ABERTO de quem recebe.
-
-    ``not_received``: os pedidos que voltaram com a sacola; a venda deles não entra no caixa.
-    """
+    ``not_received``: os que voltaram com a sacola; a venda deles não entra no caixa."""
     from shopman.cashman.exceptions import CashError
 
     from shopman.backstage.services import pos as pos_service
@@ -264,7 +269,7 @@ def courier_returned(order, *, actor: str, expected_revision=None, not_received=
     needs_shift = any(
         operator_orders.courier_change(member).pending
         or (member.ref not in not_received and member.status != member.Status.CANCELLED
-            and operator_orders._cod_pending(member))
+            and payment_service.owed_q(member) != 0)
         for member in operator_orders.courier_return_members(order)
     )
     try:

@@ -3164,6 +3164,28 @@ def registers_at_door(order, *, payment_reads=None) -> DoorRegister:
     return DoorRegister(reason=f"{why}: este valor não entra no caixa sozinho.{by_hand}")
 
 
+def owed_q(order) -> int | None:
+    """Quanto falta a casa receber deste pedido: a pergunta única da volta do entregador.
+
+    É o saldo de :func:`balance_due_q`; no iFood, só a parte que a casa recebe na porta. O pago cuja
+    cobrança o pedido não cita não deve nada. ``None``: não deu para ler, e vale como quem ainda deve.
+    """
+    from shopman.payman import PaymentService
+
+    from shopman.shop.services.order_helpers import is_test_order
+
+    if is_test_order(order) or order.channel_ref == "ifood":
+        return sum(amount for _method, amount in registers_at_door(order).lines)
+    due, payment_data = balance_due_q(order), (order.data or {}).get("payment") or {}
+    if not due or order_intent_refs(order):
+        return due
+    if payment_data.get("cod_settled_at") or _embedded_payment_status(payment_data) in _PAID_STATUSES:
+        return 0
+    if payment_data.get("collection") == "on_delivery":
+        return due
+    return max(0, due - sum(_payman_captured_balance_q(i.ref) or 0 for i in PaymentService.get_by_order(order.ref)))
+
+
 def house_receivable_q(order) -> int | None:
     """Quanto deste pedido a CASA recebe: o total, menos o pago ao iFood; ``None`` se ele não prova quanto falta.
 

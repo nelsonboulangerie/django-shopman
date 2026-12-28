@@ -77,7 +77,7 @@ def _assinatura(manager, closing, *, pin: str = "4321") -> dict:
 
 
 def _fechar(user, **kwargs):
-    return closing_service.perform_day_closing(user=user, items=[], quantities_by_sku={}, **kwargs)
+    return closing_service.perform_day_closing(user=user, items=[], quantities_by_sku={}, closing_date=timezone.localdate(), **kwargs)
 
 
 def _aberto(ref: str, status: str, *, channel_ref: str = "web", data: dict | None = None) -> Order:
@@ -300,7 +300,7 @@ def test_o_fechamento_pela_api_fecha_com_pedido_aberto(paes, relogio, client, us
     _gerencia(user)
     client.force_login(user)
     relogio(19)
-    response = client.post("/api/v1/backstage/closing/", {"quantities": {}}, content_type="application/json")
+    response = client.post("/api/v1/backstage/closing/", {"closing_date": timezone.localdate().isoformat(), "quantities": {}}, content_type="application/json")
 
     assert response.status_code == 200, response.content
     assert DayClosing.objects.exists()

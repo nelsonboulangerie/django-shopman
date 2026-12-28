@@ -506,7 +506,7 @@ def _door_payment_unregistered(order: Order) -> bool:
     from shopman.shop.services import operator_orders
 
     out = order.status in (Order.Status.DISPATCHED, Order.Status.DELIVERED, Order.Status.COMPLETED)
-    return out and operator_orders._cod_pending(order)
+    return out and operator_orders.owes_at_door(order)
 
 
 def _expected_from_customer_q(order: Order) -> int:

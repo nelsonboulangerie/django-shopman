@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1809",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Conversa semanal com Anais para uma especie de \"diario\" (só que semanal), me parece interessante... (#6129, F3 e F5) Planejar registros privados, saber tácito, inferência revisável de intervenções e retorno do BI. Revisar com DEV-2026-1802 e DEV-2026-1745 até prova ou sucessor rastreável.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "#6129",
+  "estado": "ABERTO",
+  "prova": "-"
+}
