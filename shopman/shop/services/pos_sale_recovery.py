@@ -61,6 +61,32 @@ def _as_error(order_ref, exc):
     return _error(order_ref)
 
 
+def _no_longer_settleable(order):
+    """A venda já cancelada ou devolvida não ganha outra cobrança.
+
+    Pix ou link que ninguém pagou é o prazo que venceu: "não refaça a venda" deixaria o
+    cliente sem compra, e receber por ela seria dinheiro sem venda. A saída é vender de novo.
+    """
+    payment_data = (order.data or {}).get("payment") or {}
+    if (
+        order.status == Order.Status.CANCELLED
+        and _gateway_alone(payment_data)
+        and not money_ever_moved(order)
+    ):
+        artifact = _artifact_name(payment_data)
+        return _error(
+            order.ref,
+            code=SALE_CANCELLED_UNCHARGED,
+            message=f"Venda {order.ref} cancelada: {artifact} não foi pago. Nada foi cobrado.",
+            recovery="Se o cliente ainda quer levar, valide de novo para fazer outra venda.",
+        )
+    return _error(
+        order.ref,
+        code="sale_no_longer_settleable",
+        message=f"Venda {order.ref} já cancelada ou devolvida; não será criada outra cobrança.",
+    )
+
+
 def _save(context, state, **extra):
     context.response_body = {**context.response_body, **extra, "state": state}
     context.status = "done" if state == "done" else "failed" if state == "failed" else "in_progress"
@@ -120,11 +146,7 @@ def settle(order_ref: str) -> dict:
                 raise _error(order_ref, code="sale_settlement_receipt_inconsistent")
             return pos._pos_payment_response(order) if gateway else {}
         if order.status in {Order.Status.CANCELLED, Order.Status.RETURNED}:
-            raise _error(
-                order_ref,
-                code="sale_no_longer_settleable",
-                message=f"Venda {order_ref} já cancelada ou devolvida; não será criada outra cobrança.",
-            )
+            raise _no_longer_settleable(order)
         if shift.status != Shift.Status.OPEN and not _hosted_unbooked(payment_data, order_ref):
             raise _error(
                 order_ref,
@@ -212,11 +234,7 @@ def settle(order_ref: str) -> dict:
             if order.status == Order.Status.CANCELLED:
                 # O prazo venceu com a tentativa em voo: a cobrança que nasceu já
                 # foi cancelada (``pos._settle_pos_sale``) e nada foi enviado.
-                raise _error(
-                    order_ref,
-                    code="sale_no_longer_settleable",
-                    message=f"Venda {order_ref} já cancelada ou devolvida; não será criada outra cobrança.",
-                )
+                raise _no_longer_settleable(order)
             if not _settled_ok(order):
                 raise charge_not_created_error(order_ref, method=payment_data.get("method"))
             if result.get("status") == "error" or not (order.data.get("payment") or {}).get("intent_ref"):
@@ -250,6 +268,8 @@ def settle(order_ref: str) -> dict:
 # valem para o Pix e para o link.
 
 CHARGE_NOT_CREATED = "sale_charge_not_created"
+#: A venda foi cancelada sem ninguém pagar o Pix ou o link: o PDV solta a trava e vende de novo.
+SALE_CANCELLED_UNCHARGED = "sale_cancelled_uncharged"
 CHARGE_DEADLINE_REASON = "charge_not_created"
 #: O motivo de cancelamento do "Receber de outra forma": o próprio balcão trocou o
 #: meio de pagamento, com o cliente na frente, e refecha a venda na hora. Vale para
@@ -359,6 +379,13 @@ def _confirmed(order, method: str) -> bool:
     from shopman.payman import PaymentService
 
     return PaymentService.get_by_order(order.ref).filter(method=method, status__in=_PAID_OR_PAYING).exists()
+
+
+def money_ever_moved(order) -> bool:
+    """Alguma cobrança do pedido, de qualquer forma, já foi autorizada, capturada ou estornada?"""
+    from shopman.payman import PaymentService
+
+    return PaymentService.get_by_order(order.ref).filter(status__in=_PAID_OR_PAYING | {"refunded"}).exists()
 
 
 def _settled_ok(order) -> bool:

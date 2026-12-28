@@ -526,7 +526,7 @@ const screenTitle = computed(() => {
   // A barra do topo não pode discordar da tela (cobrança recusada, Pix
   // pendente ou vencido): ela é a periferia da visão do operador, e deriva do
   // mesmo título da tela de resultado (`saleResultBarTitle`).
-  if (result.value) return saleResultBarTitle(result.value.salesMode, result.value.payment, pixStatus.value);
+  if (result.value) return saleResultBarTitle(result.value.salesMode, result.value.payment, pixStatus.value, result.value.saleCancelled);
   if (checkoutMode.value) return cart.tabDisplay ? `Pagamento · #${cart.tabDisplay}` : "Pagamento";
   if (editing.value) return orderEditTitle(editOrderRef.value);
   if (inSaleView.value) return cart.tabDisplay || "Venda";
