@@ -75,10 +75,6 @@ DESKS = ("special_order", "job", "partnership", "supplier")
 #: O pedido das opções da pergunta no ar ("outro"): só pelo portão da casa, nunca pela IA (sem descrição).
 OPTIONS_ACT = "ask_options"
 
-#: O que não anda junto com uma pergunta de alergia ou ingrediente (``NiceReader._health_first``).
-SILENT_BEFORE_HEALTH = frozenset({ALLERGEN_ACT, "ask_item", INFO_ACT, "unknown", "ask_recommendation", OPTIONS_ACT,
-                                  "affirm", "place_order"})
-
 #: Atos que o portão do Jev pode entregar sem a IA: nenhum pede campo.
 FIELDLESS = frozenset({"greet", "thank", "ask_hours", "ask_order", "request_human", "cancel_order", "affirm", "deny",
                        "decline_offers", "accept_offers"})
@@ -686,81 +682,26 @@ class NiceReader:
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         understanding, consumption = self._read(ctx, request)
-        if "ask_item" in (request.allowed_acts or ()):
-            understanding = _priced(understanding)
         if ALLERGEN_ACT in (request.allowed_acts or ()):
-            understanding = self._health_first(ctx, request, understanding)
+            understanding = self._remember_allergy(ctx, request, understanding)
         return understanding, consumption
 
-    def _health_first(self, ctx: TrustedContext, request, understanding: Understanding) -> Understanding:
-        """Nenhuma resposta do cardápio afirma ou nega o que vai num produto: "Tem, sim" e "Não temos" não saem quando a
-        fala cita ingrediente ou alérgeno que não é o próprio item pedido por inteiro; vai o cadastro ou a equipe. Preço
-        e disponibilidade ditos com todas as letras respondem sempre ("quanto custa o leite?").
-
-        A conversa que a equipe devolveu depois de falar de alergia não esquece dela: ingrediente, contato cruzado ou
-        "posso comer?" voltam à equipe, que sabe o que combinou com o cliente. O resto da fala segue (ele compra).
+    def _remember_allergy(self, ctx: TrustedContext, request, understanding: Understanding) -> Understanding:
+        """A conversa que a equipe devolveu depois de falar de alergia não esquece dela: ingrediente, contato cruzado ou
+        "posso comer?" voltam à equipe, que sabe o que combinou com o cliente, qualquer que seja a leitura da IA. A
+        mensagem vai inteira: nada dela muda a sacola nem fecha o pedido. A que não pergunta disso segue (ele compra).
         """
-        from shopman.shop.conversational.reference import candidates, catalog_entries
-        from shopman.storefront.presentation.allergen_language import (
-            asked_as_product,
-            cites_composition,
-            concern_in,
-            is_ingredient,
-            orders_unnamed,
-            wants_without,
-        )
-
         from .handoff import about_allergy, asks_what_is_in_it
         from .ports import _conversation, resolve_text
 
         text = resolve_text(request.content_ref) or ""
-        acts = [{"act": act.act, "fields": dict(act.fields), "confidence": act.confidence}
-                for act in understanding.acts]
-        read = next((act for act in acts if act["act"] == ALLERGEN_ACT), None)
-
-        def unnamed(act) -> bool:
-            return not act["fields"].get("mention") or is_ingredient(act["fields"]["mention"])
-
-        allergy, cites = about_allergy(text), ""
-        if cites_composition(text) or self.last_path != "ia":
-            entries = catalog_entries()
-            sold, items, cites = asked_as_product(text, [entry.name for entry in entries],
-                                                 lambda said: candidates(said, entries))
-            if sold and not allergy:
-                asked = [act for act in acts if act["act"] != "ask_item" or self.last_path == "ia"]
-                return replace(understanding, alternatives=(), acts=_as_sold(asked, items, orders_unnamed(text)))
-            for act in acts if items and not cites else ():
-                if act["act"] == "ask_item" and unnamed(act):
-                    act["fields"]["mention"] = items[0]
-
-        def answers(act) -> bool:
-            """O ato que sairia como "Tem, sim" ou "Não temos". Pergunta que cita ingrediente também não é um "sim"."""
-            if act["act"] == "change_quantity":
-                return unnamed(act) and not orders_unnamed(text)
-            return (act["act"] in {"ask_item", "ask_recommendation"}
-                    or cites == "term" and "?" in text and act["act"] in {"affirm", "place_order", "unknown", INFO_ACT})
-
-        ordering = any(act["act"] == "change_quantity" and not answers(act) for act in acts)
-        spoken = allergy or (wants_without(text) and not ordering) or (cites and any(map(answers, acts)))
-        if not (read or spoken or asks_what_is_in_it(text)):
-            return replace(understanding, acts=acts)
-        after_team = allergy_was_with_the_team(self._conversation or _conversation(ctx))
-        if not (read or spoken or after_team):
-            return replace(understanding, acts=acts)
-        fields = dict(read["fields"]) if read else {}
-        for act in acts:
-            if act["act"] == "ask_item" and not unnamed(act):
-                fields.setdefault("mention", act["fields"]["mention"])
-        if after_team:
-            fields["concern"] = ALLERGY_WITH_TEAM
-        elif said := concern_in(text):
-            fields["concern"] = said
-        # Fica o que o cliente pediu, e o horário e o endereço; nada se confirma com a pergunta de saúde aberta.
-        kept = [act for act in acts if (act["act"] not in SILENT_BEFORE_HEALTH or act["act"] == INFO_ACT and len(acts) > 1)
-                and not is_ingredient(act["fields"].get("mention") or "")
-                and (act["act"] != "change_quantity" or act["fields"].get("mention") or orders_unnamed(text))]
-        return replace(understanding, alternatives=(),
-                       acts=[*kept, {"act": ALLERGEN_ACT, "fields": fields, "confidence": UNAVAILABLE}])
+        read = any(act.act == ALLERGEN_ACT for act in understanding.acts)
+        if not (read or about_allergy(text) or asks_what_is_in_it(text)):
+            return understanding
+        if not allergy_was_with_the_team(self._conversation or _conversation(ctx)):
+            return understanding
+        return replace(understanding, alternatives=(), acts=[
+            {"act": ALLERGEN_ACT, "fields": {"concern": ALLERGY_WITH_TEAM}, "confidence": UNAVAILABLE}])
 
     def _read(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from .channel_reading import names_the_cart
@@ -906,10 +847,10 @@ class NiceReader:
         """O verificador da Nice (ADR-051): a mesma rota de IA do leitor (``intents``), freada e medida pela casa.
         Falha vira ``PortError``, e o motor a trata como dúvida (pergunta, nunca chuta).
 
-        A leitura de alergia não vai à dúvida: vale, sem IA. Em dúvida, "tem castanha?" no meio do fechamento ouvia
+        A alergia já conversada com a equipe não vai à dúvida: no meio do fechamento, "tem castanha?" ouvia
         "Para quando é o pedido?"."""
         for index, candidate in enumerate(request.candidates):
-            if any(act.act == ALLERGEN_ACT for act in candidate.acts):
+            if any(act.fields.get("concern") == ALLERGY_WITH_TEAM for act in candidate.acts):
                 return Adjudication(choice=index, consumption=Consumption(model=GATE_READER, calls=0, cost=NO_PRICE))
         from .observation_privacy import redact_observation_text
         from .ports import resolve_text
@@ -936,30 +877,6 @@ class NiceReader:
         return Adjudication(choice=choice if valid else None,
                             consumption=Consumption(model=Producer(name=VERIFIER.name, version=model or PURPOSE),
                                                     calls=1, cost=NO_PRICE))
-
-
-def _priced(understanding: Understanding) -> Understanding:
-    """O preço sai na frase aprovada do item: a do motor o dono recusou, e toda pergunta de preço ia para a equipe."""
-    acts = []
-    for act in understanding.acts:
-        one = {"act": "ask_item" if act.act == "ask_price" else act.act, "fields": dict(act.fields),
-               "confidence": act.confidence}
-        if one["act"] != "ask_item" or one not in acts:
-            acts.append(one)
-    return replace(understanding, acts=acts)
-
-
-def _as_sold(acts: list[dict], items: list[str], orders: bool) -> list[dict]:
-    """Preço ou disponibilidade do item, seja qual for a leitura. O resto do que o cliente pediu fica."""
-    from shopman.storefront.presentation.allergen_language import is_ingredient, words
-
-    others = [said for act in acts if act["act"] == "ask_item" and (said := words(act["fields"].get("mention") or ""))
-              and not is_ingredient(said) and not any(said in item or item in said for item in items)]
-    kept = [act for act in acts if act["act"] not in SILENT_BEFORE_HEALTH
-            and not is_ingredient(act["fields"].get("mention") or "")
-            and (act["act"] != "change_quantity" or act["fields"].get("mention") or orders)]
-    return [*kept, *({"act": "ask_item", "fields": {"mention": item}, "confidence": UNAVAILABLE}
-                      for item in (*others, *items))]
 
 
 def allergy_was_with_the_team(conversation) -> bool:

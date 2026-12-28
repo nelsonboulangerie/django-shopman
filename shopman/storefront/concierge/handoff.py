@@ -5,8 +5,6 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from shopman.storefront.presentation.allergen_language import SHOP_SUBJECTS
-
 
 def _fold(text: str) -> str:
     return "".join(
@@ -91,8 +89,6 @@ _PATTERNS = (
         # "Tem castanha no panetone?", "leva amendoim?": ingrediente que é alérgeno.
         rf"\b(?:leva|levam|contem)\s+(?:{_ALLERGENS})\b",
         rf"\btem\s+(?:{_ALLERGENS})\s+(?:no|na|nos|nas|em|nesse|nessa|neste|nesta|dentro)\b",
-        # "O pão francês tem castanha?": o produto vem antes. "Vocês têm leite?" é pergunta de venda.
-        rf"\b(?!(?:{SHOP_SUBJECTS}|hoje|ainda|nao|que)\s)\w+\s+tem\s+(?:{_ALLERGENS})\s*(?:\?|$)",
     )),
     # Cancelar um pedido (regra R4): a equipe cancela, o bot não. "Cancela" solto
     # depende do que a casa disse antes e fica com a conversa.

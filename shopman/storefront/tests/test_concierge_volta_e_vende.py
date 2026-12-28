@@ -8,12 +8,10 @@ pediu para falar com alguém nunca mais conseguia comprar pela conversa: cada pe
 from __future__ import annotations
 
 import json
-import re
 from types import SimpleNamespace
 
 import pytest
 from django.test import override_settings
-from shopman.offerman.models import Listing, ListingItem, Product
 from shopman.orderman.models import Order, Session
 
 from shopman.shop.models import Conversation, ConversationalEpisode, Shop
@@ -22,7 +20,6 @@ from shopman.storefront.tests.test_concierge_engine import (
     CONCIERGE_SETTINGS,
     _binding,
     _receive,
-    _seed_stock,
     conversation,
     customer,
     outbox,
@@ -141,106 +138,42 @@ def test_with_the_team_the_episode_stays_with_the_team(talk, order_on_air):
 
 ALLERGY = ("sou alérgico a castanha", _act("ask_allergen"))
 BREAD = "pão francês"
-QUESTIONS = [
-    ("o pão francês leva castanha?", _act("ask_item", product=BREAD)),
-    ("quais os ingredientes do pão francês?", _act("ask_item", product=BREAD)),
-    ("posso comer o pão francês?", _act("ask_item", product=BREAD)),
-    ("tem contato com outros produtos na cozinha?", _act("ask_info", topic="contato")), ("é seguro?", _act("unknown")),
-    ("e o pão francês?", _act("ask_allergen", product=BREAD)),
-]
+QUESTIONS = ("o pão francês leva castanha?", "o pão francês tem castanha?", "quais os ingredientes do pão francês?",
+             "posso comer o pão francês?", "tem contato com outros produtos na cozinha?", "é seguro pra mim?",
+             "do que é feito o pão francês?", "vai leite?", "sou celíaco também", "quero 1 pão francês sem leite")
+READINGS = {
+    "produto": _act("ask_item", product=BREAD), "preço": _act("ask_price", product=BREAD), "não entendi": _act("unknown"),
+    "loja": _act("ask_info", topic="cardápio"), "sugestão": _act("ask_recommendation"), "sim": _act("affirm"),
+    "põe na sacola": _act("change_quantity", product=BREAD, qty=1, change="add"), "fecha": _act("place_order"),
+    "horário": _act("ask_hours"), "alergia": _act("ask_allergen"), "sem IA": None,
+}
 
 
 @pytest.mark.parametrize("notice", ["", "Nossa cozinha usa glúten, leite, ovos e castanhas."], ids=["sem aviso", "aviso"])
-@pytest.mark.parametrize("question", QUESTIONS, ids=[text for text, _ in QUESTIONS])
-def test_the_allergy_is_not_forgotten_after_the_team(talk, order_on_air, question, notice):
-    """Ela pode comprar, e a alergia segue valendo: ingrediente e contato cruzado voltam à equipe, também no meio do
-    fechamento, e a Nice não diz nada do produto."""
+@pytest.mark.parametrize("reading", READINGS.values(), ids=READINGS)
+def test_the_allergy_is_not_forgotten_after_the_team(talk, order_on_air, reading, notice):
+    """Ela compra, e a alergia segue valendo: toda pergunta de ingrediente, com qualquer leitura da IA, volta à equipe,
+    também no meio do fechamento. A Nice não diz nada do produto, a sacola não muda e nada se registra."""
     talk(*(("quero falar com alguém, sou alérgico a castanha", _act("request_human")) if notice else ALLERGY))
     shop = Shop.load()
     shop.food_safety_notice = notice
     shop.save()
     _give_back(order_on_air)
     assert "2 × “Pão Francês”" in talk("quero 2 pão francês", BUY)
-    talk("pode fechar", _act("place_order"))
-    said = talk(*question)
-    assert order_on_air.state == STATE.HANDOFF and "equipe" in said
-    assert "Pão Francês" not in said and "seguro" not in said
+    wrong = {}
+    for question in QUESTIONS:
+        talk("pode fechar", _act("place_order"))
+        said = talk(question, *([reading] if reading else []))
+        cart = [int(item["qty"]) for item in Session.objects.get().items]
+        if order_on_air.state != STATE.HANDOFF or "equipe" not in said or "Pão Francês" in said or cart != [2]:
+            wrong[question] = (said, order_on_air.state, cart)
+        else:
+            _give_back(order_on_air)
+    assert not wrong and not Order.objects.exists()
 
 
 def test_the_conversation_the_team_still_has_stays_mute(talk, order_on_air):
     talk(*ALLERGY)
     assert order_on_air.state == STATE.HANDOFF
-    assert talk("quero 2 pão francês", BUY) == "" and talk("o pão francês leva castanha?", QUESTIONS[0][1]) == ""
+    assert talk("quero 2 pão francês", BUY) == "" and talk("o pão francês leva castanha?", _act("ask_item", product=BREAD)) == ""
     assert order_on_air.state == STATE.HANDOFF
-
-
-def test_the_notice_that_does_not_name_the_allergy_does_not_answer_it(talk, order_on_air):
-    """O nome do alérgeno não chega à IA (é mascarado): sem ele, o aviso da casa respondia sem falar de castanha."""
-    shop = Shop.load()
-    shop.food_safety_notice = "Nossa cozinha usa glúten, leite e ovos."
-    shop.save()
-    assert "glúten" not in talk(*ALLERGY) and order_on_air.state == STATE.HANDOFF
-
-
-ITEMS = (BREAD, "pão de queijo")
-#: As formas de perguntar da composição, com o produto e o ingrediente; "leite" é também um item da casa.
-FORMS = ("tem {t}?", "o {p} tem {t}?", "o {p} leva {t}?", "vai {t}?", "e {t}, vai?", "tem {t} no {p}?", "{t} tem?",
-         "é feito com {t}?", "é sem {t}?", "tem algum sem {t}?", "o {p} contém {t}?", "vocês usam {t} no {p}?",
-         "vocês vendem {p} sem {t}?", "quanto custa o {p}, e tem {t}?", "o {p} sem {t} está disponível?")
-COMPOSITION = [form.format(p=ITEMS[(i + j) % 2], t=term) for i, form in enumerate(FORMS)
-               for j, term in enumerate(("leite", "castanha"))] + [
-    "quais os ingredientes do pão francês?", "do que é feito o pão francês?", "o que tem no pão francês?", "é vegano?",
-    "o pão francês tem fubá?", "vocês usam fubá no pão francês?", "tem pão sem glúten?", "o pão de queijo tem queijo?",
-    "vocês trabalham com amendoim?", "vocês têm leite de amêndoas?", "vocês têm leite no pão francês?"]
-#: Preço e disponibilidade ditos com todas as letras: não afirmam composição.
-SALE = [(form.format(t=item), item) for form in ("quanto custa o {t}?", "qual o preço do {t}?", "o {t} sai por quanto?",
-                                                 "o {t} está disponível?", "vocês vendem {t}?", "o site tem {t}?",
-                                                 "vocês têm {t}?")
-        for item in ("leite", "pão de queijo")]
-READINGS = {
-    "produto": _act("ask_item", product=BREAD), "ingrediente como produto": _act("ask_item", product="leite"),
-    "loja": _act("ask_info", topic="cardápio"), "sugestão": _act("ask_recommendation"), "sim": _act("affirm"),
-    "não entendi": _act("unknown"), "preço": _act("ask_price", product="leite"),
-    "põe na sacola": _act("change_quantity", product="leite", qty=1, change="add"), "fecha": _act("place_order"),
-    "alergia": _act("ask_allergen"), "sem IA": None,
-}
-
-
-
-
-@pytest.fixture
-def menu(talk, order_on_air):
-    """A casa também vende Leite e Pão de Queijo; cada pergunta começa com 2 pães na sacola e a conversa ativa."""
-    for sku, name in (("LEITE", "Leite"), ("PAO-DE-QUEIJO", "Pão de Queijo")):
-        product = Product.objects.create(sku=sku, name=name, base_price_q=500, is_published=True, is_sellable=True)
-        for listing in Listing.objects.all():
-            ListingItem.objects.create(listing=listing, product=product, price_q=500, is_published=True, is_sellable=True)
-        _seed_stock(sku, 10)
-    talk("quero 2 pão francês", BUY)
-
-    def ask(question, reading):
-        said = talk(question, *([reading] if reading else []))
-        team = order_on_air.state == STATE.HANDOFF
-        type(order_on_air).objects.filter(pk=order_on_air.pk).update(state=STATE.ACTIVE, handoff_reason="")
-        ConversationalEpisode.objects.all().delete()
-        return said, team
-
-    return ask
-
-
-@pytest.mark.parametrize("reading", READINGS.values(), ids=READINGS)
-def test_no_menu_answer_ever_affirms_or_denies_what_is_in_a_product(menu, reading):
-    """Seja qual for a forma, o item e a leitura da IA: sobre a composição, só fala o cadastro ou a equipe."""
-    said = {question: menu(question, reading)[0] for question in COMPOSITION}
-    assert not {asked: text for asked, text in said.items() if not text or re.search("Tem, sim|temos|Temos|disponível", text)}
-    assert not Order.objects.exists()
-    assert [int(item["qty"]) for item in Session.objects.get().items] == [2], "a pergunta não mexe na sacola"
-
-
-@pytest.mark.parametrize("reading", READINGS.values(), ids=READINGS)
-def test_price_and_explicit_availability_never_go_to_the_team(menu, reading):
-    """ "Quanto custa o leite?" recebe o preço: citar um ingrediente não faz da pergunta uma pergunta de composição."""
-    said = {question: (*menu(question, reading), item) for question, item in SALE}
-    assert not {question: text for question, (text, team, item) in said.items()
-                if team or item not in text.casefold() or "R$" not in text}
-    assert not menu("qual o preço do queijo?", reading)[1], "o que a casa não vende também não vai à equipe"
