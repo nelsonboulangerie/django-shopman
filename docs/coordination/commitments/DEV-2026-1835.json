@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1835",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "se o cliente informa um endereço (ou CEP), ele está sendo verificado com as APIs que a loja já usa?",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1835: sonda cep_lookup do Watchman (perfil cep, sob demanda) prova que o servidor alcança o ViaCEP; aceite shopman/shop/tests/test_watchman_cep_lookup.py vermelho-verde na CI. A rodada no alpha é depois do deploy do #6135"
+}

@@ -14,6 +14,7 @@ hermético de produção e confrontar um snapshot da DigitalOcean.
 ```bash
 python manage.py watchman check --profile diagnostic --format json
 python manage.py watchman check --profile performance --format json
+python manage.py watchman check --profile cep --format json  # este servidor alcança o ViaCEP?
 WATCHMAN_LIVE_DO_SPEC=/tmp/live.yaml SENTRY_AUTH_TOKEN=... \
   python manage.py watchman check --profile infrastructure --format json
 SENTRY_AUTH_TOKEN=... python scripts/watchman_sentry.py check
