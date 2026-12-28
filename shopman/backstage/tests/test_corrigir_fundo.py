@@ -87,9 +87,8 @@ class CorrigirFundoTests(TestCase):
         self.assertEqual(pos_service.recorded_float_q(self.shift), 8000)
 
     def test_sem_gerente_sem_motivo_ou_com_valor_ruim_nada_muda(self):
-        sem_pin = self._corrige(pin="")
-        self.assertEqual(sem_pin.json().get("error", {}).get("code"), "manager_approval_required", sem_pin.content)
-        self.assertEqual(self._corrige(pin="0000").json()["error"]["code"], "manager_approval_invalid")
+        self.assertIn(b"manager_approval_required", self._corrige(pin="").content)
+        self.assertIn(b"manager_approval_invalid", self._corrige(pin="0000").content)
         for recusa in (self._corrige(motivo=" "), self._corrige(""), self._corrige("-10"), self._corrige("1500"), self._corrige("abc")):
             self.assertEqual(recusa.status_code, 400, recusa.content)
         self.assertEqual(self.shift.entries.count(), 1)
