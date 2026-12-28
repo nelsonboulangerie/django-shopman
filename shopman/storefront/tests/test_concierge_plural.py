@@ -28,7 +28,8 @@ from shopman.storefront.tests.test_concierge_mudanca_no_pedido import order_clas
 CATALOG = [Entry("FRANCES", "Pão Francês"), Entry("CAMPAGNE", "Pain de Campagne"), Entry("INTEGRAL", "Folhado Integral"),
            Entry("PASTEL", "Pastel de Nata"), Entry("LIMAO", "Tortinha de Limão"), Entry("NOZ", "Biscoito de Noz"),
            Entry("CHOC", "Pain au Chocolat"), Entry("BRIOCHE", "Brioche"), Entry("MELON", "Melon Pan"),
-           Entry("SABOR", "Geleia de Flor"), Entry("CROISSANT", "Croissant"), Entry("CHAI", "Soft Chai Cítrico")]
+           Entry("SABOR", "Geleia de Flor"), Entry("CROISSANT", "Croissant"), Entry("CHAI", "Soft Chai Cítrico"),
+           Entry("CHA", "Chá"), Entry("MEL", "Mel da Casa"), Entry("SAL", "Sal da Casa")]
 
 
 @pytest.mark.parametrize(("said", "ref"), [
@@ -36,7 +37,7 @@ CATALOG = [Entry("FRANCES", "Pão Francês"), Entry("CAMPAGNE", "Pain de Campagn
     ("pães de campanha", "CAMPAGNE"), ("pains de campagne", "CAMPAGNE"), ("folhados integrais", "INTEGRAL"),
     ("pastéis de nata", "PASTEL"), ("tortinhas de limões", "LIMAO"), ("biscoitos de nozes", "NOZ"),
     ("pães au chocolat", "CHOC"), ("pains au chocolat", "CHOC"), ("brioches", "BRIOCHE"), ("melon pans", "MELON"),
-    ("geleias de flores", "SABOR"), ("croissants", "CROISSANT"), ("chai", "CHAI"), ("chais", "CHAI"),
+    ("geleias de flores", "SABOR"), ("croissants", "CROISSANT"), ("chai", "CHAI"), ("chais", "CHAI"), ("chás", "CHA"), ("méis", "MEL"), ("sais", "SAL"),
 ])
 def test_the_plural_names_the_same_item(said, ref):
     assert reference.candidates(said, CATALOG) == (ref,)
@@ -49,7 +50,7 @@ def test_breads_in_the_plural_are_every_bread():
 
 @pytest.mark.parametrize("word", [
     "chai", "açaí", "pai", "lei", "boi", "mãe", "herói", "doce", "torre", "flor", "café", "maionese", "croissant",
-    "pão", "limão", "mel", "sal", "pastel", "integral", "francês", "holandês", "noz", "arroz", "brioche", "aloe",
+    "pão", "limão", "mel", "sal", "anel", "real", "pastel", "integral", "francês", "holandês", "noz", "arroz", "brioche", "aloe",
 ])
 def test_no_plural_is_lost_from_its_singular(word):
     """O singular e os plurais que se dizem dele se ouvem iguais, inclusive o plural regular ("chai", "chais")."""
@@ -57,7 +58,7 @@ def test_no_plural_is_lost_from_its_singular(word):
     plurals = {plain + "s"}
     for singular, plural in (("ao", "oes"), ("ao", "aes"), ("al", "ais"), ("el", "eis"), ("es", "eses"), ("z", "zes"),
                              ("r", "res")):
-        if plain.endswith(singular) and plain not in {"mel", "sal"}:
+        if plain.endswith(singular):
             plurals.add(plain[:-len(singular)] + plural)
     if plain.endswith("es") or plain.endswith("z"):
         plurals.discard(plain + "s")

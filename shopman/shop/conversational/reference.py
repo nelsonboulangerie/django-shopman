@@ -32,11 +32,12 @@ _SOUND_RULES = (("tion", "sao"), ("cao", "sao"), ("gn", "nh"), ("ph", "f"), ("th
                 ("y", "i"), ("w", "v"), ("qu", "k"), ("c", "k"))
 #: A palavra francesa do cardápio que o cliente diz em português: "pão de campagne" é o "Pain de Campagne".
 _SPOKEN_AS = {"pain": "pao"}
-#: O fim que o singular e o plural irregular dividem depois de cair o "s", já sem acento, e o tamanho mínimo da palavra
-#: para valer. Vale para as duas formas, então nenhuma se perde da outra: "pãe" e "mãe" acabam igual a "pão" e "mão",
-#: "integrai" é "integral", "francese" é "france" (o "francês" sem o "s"), "noze" é "noz". Curta fica como está ("seis").
-_ENDINGS = (("oe", "ao", 3), ("ae", "ao", 3), ("ai", "al", 5), ("ei", "el", 5), ("oi", "ol", 5), ("ese", "e", 5),
-            ("ze", "z", 4))
+#: O fim que o singular e o plural irregular dividem depois de cair o "s", já sem acento. Vale para as duas formas,
+#: então nenhuma se perde da outra: "pãe" e "mãe" acabam igual a "pão" e "mão", "integrai" é "integral", "francese"
+#: é "france" (o "francês" sem o "s"), "noze" é "noz".
+_ENDINGS = (("oe", "ao"), ("ae", "ao"), ("ai", "al"), ("ei", "el"), ("oi", "ol"), ("ese", "e"), ("ze", "z"))
+#: Quantidade não tem singular: "seis" não é "sel", "mais" não é "mal".
+_COUNTS = frozenset({"mais", "dois", "seis", "tres", "demais"})
 #: A palavra que diz o gênero, não o item: no nome, não faz do item uma variante ("campagne" é o Pain de
 #: Campagne, não o Campagne Redondo).
 _GENERIC = frozenset({"pao"})
@@ -57,8 +58,8 @@ def heard(word: str) -> str:
     radical: no som, "pão" e "pá" seriam uma só."""
     stem = word[:-1] if len(word) > 3 and word.endswith("s") else word
     stem = _SPOKEN_AS.get(stem, stem)
-    for ending, shared, shortest in _ENDINGS:
-        if len(stem) >= shortest and stem.endswith(ending):
+    for ending, shared in _ENDINGS:
+        if len(stem) >= 3 and word not in _COUNTS and stem.endswith(ending):
             stem = stem[:-len(ending)] + shared
             break
     if len(stem) < 5:

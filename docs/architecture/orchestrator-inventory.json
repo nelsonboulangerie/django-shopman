@@ -3280,6 +3280,7 @@
           "symbols": [
             "DEFAULT_FOR_KEY",
             "Entry",
+            "_COUNTS",
             "_ENDINGS",
             "_GENERIC",
             "_LINKS",
