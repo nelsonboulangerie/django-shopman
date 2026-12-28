@@ -5945,11 +5945,14 @@
             "MARKETING_DELIVERY_BATCH",
             "MARKETING_DELIVERY_LEASE_SECONDS",
             "MARKETING_DELIVERY_WORKER_ID",
+            "RENEWED_ENV",
             "RSS_PEAK_STEP_MB",
             "WATCHDOG_GRACE_SECONDS",
+            "_renewals",
             "_rss_peaks_mb",
             "_time_limit",
-            "logger"
+            "logger",
+            "renew_after_cycle"
           ]
         }
       ]
