@@ -21,6 +21,9 @@ const REFUSAL = {
   },
 };
 
+/** O mesmo 409 sem o código: a tela o lê igual. */
+const REFUSAL_WITHOUT_CODE = { status: 409, data: { detail: "Outra estação alterou a comanda." } };
+
 const INVALID_CPF = {
   status: 422,
   data: { detail: "CPF/CNPJ inválido: confira os dígitos.", error: { code: "invalid_customer_tax_id", field: "customer_tax_id" } },
@@ -48,10 +51,13 @@ async function said(tap: () => Promise<unknown>): Promise<string> {
 }
 
 describe("a comanda mudou em outro dispositivo", () => {
-  it.each([["Pagamento", payment], ["Enviar à cozinha", fire]])(
+  it.each([
+    ["Pagamento", payment, REFUSAL], ["Enviar à cozinha", fire, REFUSAL],
+    ["Pagamento, sem o código", payment, REFUSAL_WITHOUT_CODE], ["Enviar à cozinha, sem o código", fire, REFUSAL_WITHOUT_CODE],
+  ])(
     "%s aponta o botão que resolve, no primeiro toque e no seguinte",
-    async (_gesture, tap) => {
-      const h = openSale(vi.fn().mockRejectedValue(REFUSAL));
+    async (_gesture, tap, refusal) => {
+      const h = openSale(vi.fn().mockRejectedValue(refusal));
       for (const words of [await said(() => tap(h.sale)), await said(() => tap(h.sale))]) {
         expect(words).toContain("toque em Descartar minhas alterações e atualizar");
         expect(words).not.toContain("Tente de novo");
@@ -62,9 +68,9 @@ describe("a comanda mudou em outro dispositivo", () => {
     },
   );
 
-  it("a recusa que chega no envio, depois de a conta gravar, também prende a comanda e aponta o botão", async () => {
+  it.each([REFUSAL, REFUSAL_WITHOUT_CODE])("a recusa que chega no envio, depois de a conta gravar, também prende a comanda e aponta o botão", async (refusal) => {
     const h = openSale(vi.fn().mockImplementation(async (path: string) => {
-      if (String(path).includes("/tabs/fire/")) throw REFUSAL;
+      if (String(path).includes("/tabs/fire/")) throw refusal;
       return { revision: "v2" };
     }));
     expect(await said(() => fire(h.sale))).toContain("toque em Descartar minhas alterações e atualizar");

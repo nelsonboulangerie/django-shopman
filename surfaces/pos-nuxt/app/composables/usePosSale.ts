@@ -445,10 +445,14 @@ export function usePosSale(deps: PosSaleDeps) {
     tabConflict.value = true;
     tabRefusal = error;
   }
-  /** É a versão da comanda (outro dispositivo gravou), e não um dado recusado, como o CPF inválido. */
-  const refusedByVersion = (error: unknown) => ["tab_revision_conflict", "tab_revision_required"].includes(httpErrorCode(error));
-  /** Só a versão velha prende a comanda. O dado recusado (CPF, cliente) se corrige e se grava de novo. */
-  const holdsTab = (error: unknown) => refusedByVersion(error) || (httpError(error).status === 409 && !httpErrorCode(error));
+  /**
+   * A versão velha prende a comanda: outro dispositivo gravou (o 409 da versão, com ou sem o código).
+   * O dado recusado (CPF, cliente) não prende: se corrige e se grava de novo.
+   */
+  const refusedByVersion = (error: unknown) => {
+    const code = httpErrorCode(error);
+    return code ? ["tab_revision_conflict", "tab_revision_required"].includes(code) : httpError(error).status === 409;
+  };
   // Auto-persist the comanda (Odoo-style): no manual "Salvar". tabLoading guards
   // against re-saving right after a programmatic load (setFromTabPayload).
   const tabLoading = ref(false);
@@ -3905,7 +3909,7 @@ export function usePosSale(deps: PosSaleDeps) {
         // ida, não duas). É o caminho do Pagamento, onde o total é o que se espera.
         saved = await action.call<SavedTab>(options.review ? `${path}${path.includes("?") ? "&" : "?"}review=1` : path, { body });
       } catch (error) {
-        if (holdsTab(error) && cart.tabSessionKey === sessionKey) holdTab(error);
+        if (refusedByVersion(error) && cart.tabSessionKey === sessionKey) holdTab(error);
         throw error;
       }
       if (cart.tabSessionKey !== sessionKey) return saved;
