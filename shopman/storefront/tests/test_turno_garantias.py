@@ -34,7 +34,7 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fix
     outbox,
     surface,
 )
-from shopman.storefront.tests.test_turno_ligacao import _ready, do, say, talk  # noqa: F401 - fixtures
+from shopman.storefront.tests.test_turno_ligacao import do, say, talk  # noqa: F401 - fixtures
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("service_hours_clock")]
 WEB = "web"
@@ -59,6 +59,13 @@ def _change(talk, **op) -> None:  # noqa: F811
     sessions.modify_session(session_key=bag.session_key, channel_ref=CHANNEL, ops=[op])
 
 
+def _ready(review=True):
+    """Para amanhã: a retirada de hoje se combina de meia em meia hora, e os turnos (``slot-15``) valem de amanhã em diante."""
+    day = _tomorrow()
+    return do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "pickup", "day": day, "slot": "slot-15"}),
+              ("pay", {"method": "pix"}), *([("review", {})] if review else []))
+
+
 # ── O "sim" só vale para o que o cliente viu ─────────────────────────
 
 
@@ -68,7 +75,7 @@ def _change(talk, **op) -> None:  # noqa: F811
     (lambda t: _change(t, op="set_data", path="delivery_time_slot", value="slot-12"), ("a partir das 12h",), 360),
 ], ids=["sacola", "preco", "horario"])
 def test_o_que_mudou_depois_do_resumo_se_mostra_de_novo_antes_de_registrar(talk, change, shows, total_q):  # noqa: F811
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     change(talk)
     [shown] = talk("sim", YES)
     assert not Order.objects.exists()
@@ -79,15 +86,13 @@ def test_o_que_mudou_depois_do_resumo_se_mostra_de_novo_antes_de_registrar(talk,
 
 
 def test_o_sim_sem_resumo_mostra_o_resumo_e_nao_registra(talk):  # noqa: F811
-    today = timezone.localdate().isoformat()
-    talk("4 pães franceses, retiro hoje às 15h, pix", do(
-        ("set_item", {"item": SKU, "quantity": 4}), ("receive", {"mode": "pickup", "day": today, "slot": "slot-15"}), ("pay", {"method": "pix"})))
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready(review=False))
     [shown] = talk("sim", YES)
     assert shown.endswith("Posso registrar?") and not Order.objects.exists()
 
 
 def test_o_resumo_que_nao_chegou_nao_vale_e_vai_de_novo(talk):  # noqa: F811
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     Message.objects.filter(kind="reply").update(transport_state="not_applied")
     [shown] = talk("sim", YES)
     assert shown.endswith("Posso registrar?") and not Order.objects.exists()
@@ -95,7 +100,7 @@ def test_o_resumo_que_nao_chegou_nao_vale_e_vai_de_novo(talk):  # noqa: F811
 
 def test_o_sim_depois_da_volta_da_equipe_nao_registra_o_resumo_de_antes(talk, settings):  # noqa: F811
     settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "human_return_enabled": True}
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     service.mark_handoff(talk.conversation, _binding(talk.conversation), "a equipe assumiu", notify_team=False)
     talk.conversation.refresh_from_db()
     assert talk.conversation.state == "handoff" and service.return_to_concierge(talk.conversation)
@@ -107,7 +112,7 @@ def test_o_sim_depois_da_volta_da_equipe_nao_registra_o_resumo_de_antes(talk, se
 
 
 def test_a_ia_que_cai_depois_do_registro_nao_esconde_o_pedido(talk):  # noqa: F811
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     down = TimeoutError("demorou")
     receipt, code = talk("sim", do(("place_order", {}), enough=False), down, down)
     order = Order.objects.get()
