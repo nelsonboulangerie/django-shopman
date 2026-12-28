@@ -219,7 +219,8 @@ def test_run_reproves_what_skipped_however_it_was_written(tmp_path):
 
 def test_run_sees_the_module_that_skips_itself(tmp_path):
     proc = _run(tmp_path, {"test_mod.py": "pytest.skip('x', allow_module_level=True)\n"})
-    assert proc.returncode == 1 and "- test_mod.py: " in proc.stderr, proc.stdout + proc.stderr
+    # com a pasta temporária dentro do repositório, o plugin anota o caminho a partir da raiz
+    assert proc.returncode == 1 and "test_mod.py: Skipped: x" in proc.stderr, proc.stdout + proc.stderr
 
 
 def test_run_passes_what_ran_and_keeps_the_failure_of_the_test(tmp_path):
@@ -232,8 +233,12 @@ def test_run_passes_what_ran_and_keeps_the_failure_of_the_test(tmp_path):
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-def test_check_fast_runs_the_changed_tests_through_this_check():
-    diff = local_ci.Diff("origin/main", "0" * 40, ["shopman/shop/tests/test_runtime_gate.py"], [], "t" * 40)
+@pytest.mark.parametrize(("changed", "where", "target"), [
+    ("shopman/shop/tests/test_runtime_gate.py", ".", "shopman/shop/tests/test_runtime_gate.py"),
+    ("packages/utils/shopman/utils/tests/test_monetary.py", "packages/utils", "."),
+])
+def test_check_fast_runs_the_changed_tests_through_this_check(changed, where, target):
+    diff = local_ci.Diff("origin/main", "0" * 40, [changed], [], "t" * 40)
     plan = local_ci.build_plan(ROOT, Path(sys.executable), "fast", diff, 1)
-    cmds = [s.cmd for s in plan.steps if s.name == "testes do que mudou (.)"]
-    assert any("scripts/reconcile_skips.py --run shopman/shop/tests/test_runtime_gate.py" in cmd for cmd in cmds), cmds
+    cmds = [s.cmd for s in plan.steps if s.name == f"testes do que mudou ({where})" and s.cwd == where]
+    assert any(cmd.endswith(f"scripts/reconcile_skips.py --run {target}") for cmd in cmds), cmds

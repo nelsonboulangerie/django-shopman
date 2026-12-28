@@ -63,12 +63,12 @@ def read_ledgers(ledgers_dir: Path, expected: list[str]) -> dict[str, str]:
 
 
 def run_and_read(files: list[str]) -> tuple[int, dict[str, str]]:
-    """Roda os arquivos com o plugin dos pulados: (código do pytest, nodeid pulado → motivo)."""
+    """Roda os testes na pasta atual (o pacote tem settings próprio), com o plugin dos pulados: (código do pytest, nodeid pulado → motivo)."""
     with tempfile.TemporaryDirectory() as tmp:
         env = {**os.environ, "SHOPMAN_SKIP_LEDGER_DIR": tmp}
         workers = ["-n", "auto"] if len(files) > 3 or os.environ.get("CI") else []
         cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "config.skip_ledger", *workers]
-        code = subprocess.run([*cmd, *files], cwd=ROOT, env=env).returncode
+        code = subprocess.run([*cmd, *files], env=env).returncode
         ledgers = [_load(file) for file in Path(tmp).glob("ledger-*.json")]
     if not ledgers:
         raise Unreadable(f"o pytest saiu com {code} e não anotou os pulados")
@@ -110,7 +110,7 @@ def reconcile(skipped: dict[str, str], gate: set[str], declared: dict[str, str])
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--run", nargs="+", metavar="ARQUIVO", help="roda estes testes e confere o que eles pularam")
+    parser.add_argument("--run", nargs="+", metavar="ARQUIVO", help="roda estes testes, da pasta atual, e confere o que eles pularam")
     parser.add_argument("--ledgers", type=Path)
     parser.add_argument("--expect", nargs="+", default=[], help="rodadas SQLite (artefatos skips-<nome>)")
     parser.add_argument("--gate", type=Path, nargs="+", help="JSON da coleta de cada shard do gate PostgreSQL")
