@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1868",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: código de barras lido com o foco fora da busca vira quantidade da linha",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/components/PosProductGrid.leitorForaDaBusca.test.ts"
+}

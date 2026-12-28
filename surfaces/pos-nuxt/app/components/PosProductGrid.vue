@@ -33,6 +33,7 @@ import {
 } from "~/presentation/catalog";
 import { isNumericQuery } from "~/presentation/customerSearch";
 import { isScaleLabelCode, readScaleLabel } from "~/presentation/scaleLabel";
+import { globalKeysBlocked } from "~/utils/keyboardGuard";
 import type { OperatorViewGroup } from "../../../operator-kit/app/presentation/viewMenu";
 
 const props = defineProps<{
@@ -200,10 +201,11 @@ function findCustomer() {
 }
 // "Ler código": o que a câmera lê entra na busca como se o leitor do balcão
 // tivesse digitado (o código de barras está no índice, `gtin`), e o Enter lança.
-function onScanned(code: string) {
+function onScanned(code: string, launch: () => void = onSearchEnter) {
+  scaleRefusal.value = ""; // a recusa da leitura anterior não fica ao lado desta
   search.value = code;
   if (isScaleLabelCode(code) || enterTargetProduct(filteredProducts.value, code)) {
-    onSearchEnter();
+    launch();
     return;
   }
   const tab = matchedTabs.value[0];
@@ -273,10 +275,23 @@ function focusSearch(seed?: string) {
 }
 defineExpose({ focusSearch });
 
+// O leitor do balcão com o foco fora da busca (depois do Esc, de tocar numa linha): o
+// código segue o caminho da câmera, e não vira quantidade. O teclado fica onde estava:
+// quem lê e digita "3" está dizendo quantos.
+useProductScanner({
+  enabled: () => !globalKeysBlocked(),
+  onCode: (code) => onScanned(code, launchSearch),
+});
+
 // Enter na busca adiciona o primeiro resultado DISPONÍVEL (esgotado não entra;
 // com um único resultado, é ele). Depois limpa a busca e MANTÉM o foco — venda
 // em sequência: digita, Enter, digita, Enter.
 function onSearchEnter() {
+  if (launchSearch()) searchInputRef.value?.inputRef?.focus();
+}
+
+/** Lança o que está na busca; `true` quando a busca foi resolvida e ficou limpa. */
+function launchSearch(): boolean {
   // A etiqueta da balança traz o produto e o valor da peça: entra como a linha do
   // diálogo de peso, sem pedir nada. Etiqueta que não entra diz o porquê, e a
   // busca limpa para a próxima leitura não grudar nesta.
@@ -289,8 +304,7 @@ function onSearchEnter() {
     } else {
       scaleRefusal.value = scale.message;
     }
-    searchInputRef.value?.inputRef?.focus();
-    return;
+    return true;
   }
   const target = enterTargetProduct(filteredProducts.value, search.value);
   if (!target) {
@@ -301,11 +315,11 @@ function onSearchEnter() {
     // "Buscar cliente" ao lado está à vista.
     if (matchedTabs.value.length === 1) openMatchedTab(matchedTabs.value[0]!.ref);
     else if (!matchedTabs.value.length && props.customerSearch && isNumericQuery(search.value)) findCustomer();
-    return;
+    return false;
   }
   emit("add", target);
   search.value = "";
-  searchInputRef.value?.inputRef?.focus();
+  return true;
 }
 
 // Esc na busca: limpa E DEVOLVE O TECLADO. O foco aqui deixou de ser primordial
