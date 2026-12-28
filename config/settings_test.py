@@ -265,7 +265,7 @@ DOORMAN.update(  # noqa: F405
     USE_HTTPS=False,
     ACCESS_LINK_API_KEY="",
     MESSAGE_SENDER_CLASS="shopman.doorman.senders.ConsoleSender",
-    IDENTITY_RESOLVER_CLASS="shopman.guestman.adapters.auth.IdentityResolver",
+    IDENTITY_RESOLVER_CLASS="shopman.shop.adapters.identity.IdentityResolver",
     MANYCHAT_IDENTITY_BRIDGE_CLASS="shopman.guestman.adapters.auth.ManychatIdentityBridge",
     DELIVERY_CHAIN=["sms", "console"],  # DEBUG=true, ambiente development
     ACCESS_LINK_ENTRY_URL="",
