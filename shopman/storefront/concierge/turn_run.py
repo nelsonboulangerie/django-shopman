@@ -13,7 +13,7 @@ from shopman.shop.conversational.turn import Line, Reply, turn
 from shopman.shop.models import ConversationMessage as Message
 from shopman.shop.models import Shop
 
-from . import house_rules, metrics, tools, verification
+from . import house_rules, metrics, tools
 from .effect_site import address_clauses
 from .model_reader import _address_pending
 from .service import RETURN_NOTE, _alert, assert_turn_authority, send_out_of_turn
@@ -119,15 +119,13 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     _record(inbound[-1], reply, mind.failures, fallback)
     if reply.unfinished and not reply.handoff:  # o cliente leu o que foi feito, e a resposta parou ali
         _alert(conversation, UNFINISHED, f"A Concierge fez isto e não terminou de responder: {for_team(reply.unfinished)} Veja se falta algo ao cliente.")
-    receipts = {house_rules.CART} if shop._bag() else set()
-    if orders or shop.told:
+    receipts = shop.receipts(done | ({"call_person"} if reply.handoff else set()))
+    if orders or shop.told:  # a casa também mostra o pedido feito com uma sacola aberta
         receipts |= {house_rules.CART, house_rules.ORDER}
-    if reply.handoff or "ask_team" in done or verification.current(conversation):  # com a equipe: "te respondo por aqui" é verdade
-        receipts |= {house_rules.VERIFY, house_rules.TEAM_NOTIFIED, house_rules.HANDOFF}
     texts = messages(reply)
-    return TurnOutcome(
+    return TurnOutcome(  # ``own_words`` vazio: a loja já passou cada frase da IA pela tabela da casa (``edited``)
         reply_text=texts[0] if texts else "", extra_replies=texts[1:], order_ref=ctx.order_ref, layer=metrics.LAYER_FRAMEWORK,
-        receipts=frozenset(receipts), own_words=" ".join(reply.parts), team=_for_team(reply, mind, fallback),
+        receipts=frozenset(receipts), own_words="", team=_for_team(reply, mind, fallback),
         as_read=messages(reply, shop.as_read), kept={"turn": reply.memory, "private": veil.known})
 
 
