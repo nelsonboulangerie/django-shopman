@@ -875,8 +875,10 @@ def _refuse_stale_ride(
 
     door = payment_service.due_at_door(order)
     if not moved:
-        method_now = ((order.data or {}).get("payment") or {}).get("method")
-        method_changed = bool(door) and payment_after is not None and payment_after.get("method") != method_now
+        # As formas que ESPERAM a porta, antes e depois: a do topo diria "mixed" nos dois lados.
+        after = payment_after or {}
+        waiting = {t.get("method") for t in after.get("tenders") or [after] if t.get("status") != "received"}
+        method_changed = bool(door) and payment_after is not None and waiting != {method for method, _amount in door}
         amount_changed = total_changed and sum(amount for _method, amount in door) != balance_after_q
         if not (method_changed or amount_changed):
             return
