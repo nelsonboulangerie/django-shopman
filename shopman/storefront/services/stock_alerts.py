@@ -37,6 +37,19 @@ _MANAGEMENT_CAPABILITY_VERSION = b"stock-alert-management:v1"
 _MANAGEMENT_CAPABILITY_BYTES = 48
 
 
+#: Dita na hora do pedido a quem desligou as mensagens (dono, 28/12/2026). A política de privacidade promete isto.
+MESSAGES_OFF_DETAIL = (
+    "Suas mensagens estão desligadas, e este aviso não chegaria. Ligue o WhatsApp em Preferências para receber."
+)
+
+
+def messages_off(*, customer_ref: str = "", phone: str = "") -> bool:
+    """O aviso não sairia para esta pessoa? É a mesma régua que segura o envio (``stock_alert_delivery``)."""
+    from shopman.shop.services.notification import subscription_notification_allowed
+
+    return not subscription_notification_allowed(customer_ref=customer_ref, phone=phone)
+
+
 @dataclass(frozen=True)
 class SubscribeOutcome:
     subscription: object | None

@@ -39,7 +39,8 @@ _DOMAIN_PATTERNS = (
     ),
     (
         "numeric_identifier",
-        re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)"),
+        # Ou quatro grupos de quatro com qualquer separador: "4111/1111/1111/1111" também é cartão.
+        re.compile(r"(?<!\d)(?:(?:\d[ -]?){13,19}|\d{4}(?:[\s./_–-]{1,3}\d{4}){3})(?!\d)"),
         "[número identificador omitido]",
     ),
     (

@@ -43,6 +43,8 @@ const adultDeclared = ref(false)
 const declarationError = ref('')
 const resumeFailed = ref(false)
 const terminalError = ref('')
+// Mensagens desligadas: o aviso não chegaria, e a loja diz isso aqui, com o caminho para ligar.
+const messagesOff = ref('')
 const intendedSku = computed(() => {
   const value = route.query.aviso
   return Array.isArray(value) ? String(value[0] || '') : String(value || '')
@@ -87,6 +89,12 @@ async function subscribe (intentRef = '') {
       terminalError.value = detail
       await clearIntention()
     }
+    else if (field === 'whatsapp') {
+      messagesOff.value = detail
+      sheetOpen.value = true
+      await clearIntention()
+      return false
+    }
     else resumeFailed.value = true
     if (import.meta.client) useSonner.error(detail)
     return false
@@ -106,6 +114,7 @@ async function clearIntention () {
 function openConsent () {
   declarationError.value = ''
   adultDeclared.value = false
+  messagesOff.value = ''
   sheetOpen.value = true
 }
 
@@ -306,12 +315,16 @@ const managementHref = computed(() => managementUrl.value || (
     v-model:open="sheetOpen"
     max-width="sm"
     :title="props.name?.trim() ? `Ative seu aviso de ${props.name.trim()}` : 'Ative seu aviso'"
-    :description="isAuthenticated
+    :description="messagesOff ? undefined : isAuthenticated
       ? 'Usaremos o WhatsApp confirmado na sua conta. O aviso continua ativo até você pausar ou cancelar.'
       : 'Confirme a maioridade uma única vez. Depois de entrar, concluiremos o aviso automaticamente com seu WhatsApp confirmado.'"
     data-stock-notify-sheet
   >
-    <form class="shop-stack-block px-4 py-4" @submit.prevent="onSubmit">
+    <div v-if="messagesOff" class="shop-stack-block px-4 py-4">
+      <p class="text-sm leading-5" role="alert" data-decisive="error" data-stock-notify-messages-off>{{ messagesOff }}</p>
+      <UiButton to="/conta/preferencias" size="lg" class="w-full" icon="lucide:sliders-horizontal">Abrir Preferências</UiButton>
+    </div>
+    <form v-else class="shop-stack-block px-4 py-4" @submit.prevent="onSubmit">
       <label class="flex items-start gap-3 text-sm leading-5">
         <UiCheckbox v-model="adultDeclared" aria-label="Confirmar maioridade" class="mt-0.5" />
         <span>Declaro ter 18 anos ou mais e quero receber estes avisos.</span>
