@@ -53,7 +53,10 @@ test("X7: encomenda de amanhã paga hoje, pronta e entregue sem cobrar de novo",
   await expect(handOver, "paga antes: o gesto não fala em receber").not.toContainText(/Receber/);
   await capture(pos, testInfo, "pdv-entregar-sem-cobrar");
   const kicks = agent.kicks.length;
-  await handOver.dblclick();
+  await handOver.click();
+  const sure = pos.getByRole("alertdialog").or(pos.getByRole("dialog")).filter({ hasText: /Entregar a encomenda de/ });
+  await expect(sure).toContainText("A encomenda já está paga.");
+  await sure.getByRole("button", { name: "Entregar", exact: true }).dblclick();
   await expect(board, "entregue no PDV, sai do painel do Gestor").toHaveCount(0, { timeout: 90_000 });
   expect(agent.kicks.length, "nada entra na gaveta na entrega").toBe(kicks);
   await capture(pos, testInfo, "pdv-entregue");

@@ -49,8 +49,7 @@ test("X2: CPF na nota, crédito, débito, e o débito cancelado com o estorno na
     await goesToPayment(pos);
     await paysWith(pos, method);
     await validateButton(pos).click();
-    const machine = visible(pos.locator("[data-pos-machine-confirm]"));
-    await expect(machine).toContainText("Cobre na maquininha");
+    await expect(pos.getByRole("dialog", { name: "Cobre na maquininha" })).toBeVisible({ timeout: 30_000 });
     await capture(pos, testInfo, `maquininha-${method}`);
     const closed = pos.waitForResponse((r) => r.url().includes("/sale/close/") && r.request().method() === "POST");
     // O toque duplo do balcão com pressa: a venda fecha uma vez só.

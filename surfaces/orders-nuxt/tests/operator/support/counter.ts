@@ -250,3 +250,12 @@ export async function validates(pos: Page): Promise<string> {
   expect(response.status(), JSON.stringify(body).slice(0, 400)).toBe(200);
   return String(body.order_ref || "");
 }
+
+/** Toda recusa do servidor a um gesto da tela, com a frase dele: vai para o log da jornada. */
+export function logsRefusals(page: Page, who: string): void {
+  page.on("response", async (response) => {
+    if (response.request().method() !== "POST" || response.status() < 400) return;
+    const body = (await response.text().catch(() => "")).slice(0, 400);
+    console.log(`${who}: ${new URL(response.url()).pathname} ${response.status()} ${body}`);
+  });
+}
