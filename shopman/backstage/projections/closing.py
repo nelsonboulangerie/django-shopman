@@ -285,16 +285,16 @@ class DayClosingProjection:
 # ── Builder ────────────────────────────────────────────────────────────
 
 
-def build_day_closing(*, operator=None) -> DayClosingProjection:
-    """Build the day closing projection for today.
+def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingProjection:
+    """O fechamento de ``day`` (hoje, sem ele): cada leitor se mede por esse dia, não pelo relógio.
 
     ``operator`` decide só uma coisa: se a diferença e o veredito de cada turno
     aparecem (``can_see_cash_difference``). Sem ele, nunca aparecem.
     """
-    today = timezone.localdate()
+    today = day or timezone.localdate()
     existing = DayClosing.objects.filter(date=today).first()
 
-    items = _build_items()
+    items = _build_items(today)
     total_available = sum(it.qty_available for it in items)
 
     closing_display = ""
@@ -325,7 +325,7 @@ def build_day_closing(*, operator=None) -> DayClosingProjection:
         today_display=today.strftime("%d/%m/%Y"),
         items=tuple(items),
         has_items=bool(items),
-        expired_materials=_expired_materials(existing),
+        expired_materials=_expired_materials(existing, today),
         nothing_to_count=bool(existing and _closing_data(existing).get("nothing_to_count")),
         already_closed=existing is not None,
         existing_closing_display=closing_display,
@@ -347,21 +347,18 @@ def build_day_closing(*, operator=None) -> DayClosingProjection:
 
 
 def _cash_review(today: date, *, operator=None) -> tuple[ShiftCashReviewProjection, ...]:
-    """Os turnos fechados hoje e o que o livro de cada um mostra (WP-E11).
+    """Os turnos fechados no dia da tela e o que o livro de cada um mostra (WP-E11).
 
     Falha de leitura vira tupla vazia: o fechamento do dia não depende disto.
     """
-    from datetime import datetime, time
-
     from shopman.backstage.permissions import can_see_cash_difference
 
     try:
         from shopman.cashman.models import Shift
 
-        start = timezone.make_aware(datetime.combine(today, time.min))
         audita = bool(operator is not None and can_see_cash_difference(operator))
         shifts = (
-            Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__gte=start)
+            Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__date=today)
             .select_related("terminal")
             .order_by("closed_at", "pk")
         )
@@ -709,7 +706,7 @@ def _episode_options() -> tuple:
     )
 
 
-def _build_items() -> list[ClosingItemProjection]:
+def _build_items(today: date) -> list[ClosingItemProjection]:
     """SKUs PRODUZIDOS NA CASA com estoque vendável — o que se conta no fechamento.
 
     ⚠️ Só entra o que tem ficha ativa (``sku_roles_map(...).produced``). A
@@ -739,7 +736,6 @@ def _build_items() -> list[ClosingItemProjection]:
         nonconforming_lot_refs,
     )
 
-    today = timezone.localdate()
     items: list[ClosingItemProjection] = []
     for row in quants:
         sku = row["sku"]
@@ -793,7 +789,7 @@ def _build_items() -> list[ClosingItemProjection]:
 
 
 
-def _expired_materials(existing: DayClosing | None) -> tuple[ClosingExpiredMaterialProjection, ...]:
+def _expired_materials(existing: DayClosing | None, today: date) -> tuple[ClosingExpiredMaterialProjection, ...]:
     """O que perguntar, com o dia aberto; o que saiu e o que ficou, com ele fechado."""
     from shopman.backstage.projections.production import _amount_display
     from shopman.backstage.services.closing import expired_materials
@@ -801,7 +797,7 @@ def _expired_materials(existing: DayClosing | None) -> tuple[ClosingExpiredMater
     if existing is None:
         return tuple(
             ClosingExpiredMaterialProjection(material.sku, material.name, material.unit)
-            for material, _quants in expired_materials()
+            for material, _quants in expired_materials(today)
         )
     rows = []
     for row in _closing_data(existing).get("expired_materials") or ():

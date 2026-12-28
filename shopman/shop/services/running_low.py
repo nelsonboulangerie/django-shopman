@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +131,8 @@ def left_today(skus) -> dict[str, int]:
             timestamp__gte=start,
             kind__in=(Move.Kind.SELL, Move.Kind.WASTE, Move.Kind.RETURN),
         )
+        # A perda do fechamento de ontem, baixada depois da meia-noite, não saiu hoje.
+        .exclude(kind=Move.Kind.WASTE, reason__endswith=f":{timezone.localdate() - timedelta(days=1)}")
         .values("quant__sku")
         .annotate(total=Sum("delta"))
     )
