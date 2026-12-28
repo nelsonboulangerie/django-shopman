@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1799",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: pergunta de ingrediente responde só pelo cadastro ou pela equipe, decidida pelo texto (#6113)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_composicao.py"
+}

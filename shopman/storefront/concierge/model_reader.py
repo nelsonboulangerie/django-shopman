@@ -681,10 +681,34 @@ class NiceReader:
                             guarantees={"priced": False, "calls_model": True, "falls_back_to": "local_rules"})
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
-        understanding, consumption = self._read(ctx, request)
+        decided = self._said_by_the_text(ctx, request)
+        if decided:
+            self.last_path, self.last_gate = "portao", ""
+            understanding = self._understanding(ctx, request, decided, GATE_READER)
+            consumption = Consumption(model=GATE_READER, calls=0, cost=NO_PRICE)
+        else:
+            understanding, consumption = self._read(ctx, request)
         if ALLERGEN_ACT in (request.allowed_acts or ()):
             understanding = self._remember_allergy(ctx, request, understanding)
         return understanding, consumption
+
+    def _said_by_the_text(self, ctx: TrustedContext, request) -> list[dict]:
+        """O que vai no produto, e o preço ou a disponibilidade com todas as letras, saem do texto (``composition``)."""
+        from . import composition
+        from .ports import _conversation, resolve_text, shared_location_of
+
+        allowed = getattr(request, "allowed_acts", None) or DESCRIPTIONS  # o verificador não traz a lista
+        if ALLERGEN_ACT not in allowed or request.request.data_class == "personal" or shared_location_of(request.content_ref):
+            return []
+        text = resolve_text(request.content_ref) or ""
+        if not text.strip() or address_answer(self._conversation or _conversation(ctx), text):
+            return []
+        try:
+            acts = composition.read(text, composition.load_menu())
+        except Exception:  # noqa: BLE001 - o cardápio não se leu: sobre composição, fala a equipe
+            logger.warning("concierge.composition.menu_failed", exc_info=True)
+            acts = composition.read(text, composition.Menu(), failed=True)
+        return [{**act, "confidence": UNAVAILABLE} for act in acts] if all(act["act"] in allowed for act in acts) else []
 
     def _remember_allergy(self, ctx: TrustedContext, request, understanding: Understanding) -> Understanding:
         """A conversa que a equipe devolveu depois de falar de alergia não esquece dela: ingrediente, contato cruzado ou
@@ -851,6 +875,10 @@ class NiceReader:
         "Para quando é o pedido?"."""
         for index, candidate in enumerate(request.candidates):
             if any(act.fields.get("concern") == ALLERGY_WITH_TEAM for act in candidate.acts):
+                return Adjudication(choice=index, consumption=Consumption(model=GATE_READER, calls=0, cost=NO_PRICE))
+        decided = [(act["act"], act["fields"]) for act in self._said_by_the_text(ctx, request)]
+        for index, candidate in enumerate(request.candidates):
+            if decided and [(act.act, dict(act.fields)) for act in candidate.acts] == decided:
                 return Adjudication(choice=index, consumption=Consumption(model=GATE_READER, calls=0, cost=NO_PRICE))
         from .observation_privacy import redact_observation_text
         from .ports import resolve_text
