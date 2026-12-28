@@ -1,4 +1,4 @@
-"""O que já foi feito não volta à Cozinha quando a quantidade muda (IDID).
+"""O que já foi feito não volta à Cozinha quando a quantidade muda (DEV-2026-1915).
 
 Dois pães no Pronto, o café por fazer, e o cliente pede mais um pão: a Cozinha recebia um
 ticket de 3 e refazia tudo. Quem pedia um a menos fazia sair um ticket novo com o resto.
