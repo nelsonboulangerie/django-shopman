@@ -69,6 +69,10 @@ LUGARES = {
     ("orderman_order.data", EQUIPE),
     ("orderman_order.handle_ref", COMANDA),
     ("backstage_kdsticket.known_ref", COMANDA),
+    # O que a estação já viu das notas do pedido: antes e depois da edição, e a da equipe.
+    ("backstage_kdsticket.known_notes", NOTA_ANTES),
+    ("backstage_kdsticket.known_notes", NOTA_DEPOIS),
+    ("backstage_kdsticket.known_notes", EQUIPE),
     # As cópias da venda: a sacola e o retrato selado do pedido.
     ("orderman_order.snapshot", NOTA_ANTES),
     ("orderman_order.snapshot", NOME),
