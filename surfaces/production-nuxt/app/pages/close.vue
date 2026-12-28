@@ -236,7 +236,7 @@ function openOffPlan(recipe: RecipeOptionProjection) {
 // ── Etiqueta do lote ────────────────────────────────────────────────────────
 const scannerOpen = ref(false);
 function onLotCode(code: string) {
-  // Em todos os lotes abertos do dia: a busca da tela não esconde o lote que está na mão.
+  // Em todos os lotes em produção no dia: a busca da tela não esconde o lote que está na mão.
   const order = matchLotCode(code, (kiosk.value?.orders ?? []).filter((o) => !o.closed));
   if (!order) {
     useSonner.error("Nenhum lote em produção com este código nesta data.");
