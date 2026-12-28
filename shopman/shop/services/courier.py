@@ -2123,10 +2123,17 @@ def recover_local_status(order, *, ride_id: str) -> None:
         # 13/10/2026): a cobrança foi na observação e fica em ``door_charge``.
         # Se a casa despachou antes no Gestor, com troco ou maquininha, o
         # pedido já não está pronto e nada aqui roda.
-        operator_orders.advance_order(
-            order, actor="courier:machine", target_status=Order.Status.DISPATCHED,
-            expected_courier_id=ride_id, partner_collects=True,
-        )
+        try:
+            operator_orders.advance_order(
+                order, actor="courier:machine", target_status=Order.Status.DISPATCHED,
+                expected_courier_id=ride_id, partner_collects=True,
+            )
+        except operator_orders.OrderStateConflict:
+            # O balcão despachou no mesmo instante: a saída que este aviso traria
+            # já está gravada. Qualquer outro conflito segue como recusa.
+            order.refresh_from_db()
+            if order.status == Order.Status.READY:
+                raise
     if status == "F":
         operator_orders.confirm_received(order, actor="courier:machine", expected_courier_id=ride_id)
 

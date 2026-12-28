@@ -3302,7 +3302,10 @@ def _equipment_fields(order: Order, *, channel_config=None) -> dict:
     from shopman.backstage.models import DeliveryDevice
     from shopman.backstage.services.delivery_devices import PREFIX
 
-    allowed = operator_orders.equipment_options(order.channel_ref or "", channel_config=channel_config)
+    custody = operator_orders.equipment_custody(order)
+    # Com a maquininha já com o pedido, não há outra a oferecer.
+    allowed = [] if custody.pending else operator_orders.equipment_options(
+        order.channel_ref or "", channel_config=channel_config)
     devices = getattr(order, "_delivery_devices", None)
     if devices is None:
         devices = list(DeliveryDevice.objects.select_related("current_order")) if "card_machine" in allowed else []
@@ -3314,18 +3317,16 @@ def _equipment_fields(order: Order, *, channel_config=None) -> dict:
             reason=(f"Na rua com o pedido {operator_orders.short_ref(device.current_order.ref)}" if device.current_order_id else "Inativa" if not device.active else ""),
             order_ref=device.current_order.ref if device.current_order_id else "",
         ) for device in devices if device.active or device.current_order_id)
-    custody = operator_orders.equipment_custody(order)
     # O card diz o que saiu, enquanto não voltou; depois, nada (zero não é informação).
     label = ""
     if custody.pending:
         label = f"Saiu com a {machine_phrase((order.data or {}).get('dispatch', {}).get('device_label') or '')}"
-    from shopman.shop.adapters.delivery_devices import needs_card_machine
-
     return {
         "equipment_options": options,
         "equipment_label": label,
         "equipment_back_pending": custody.pending,
-        "dispatch_needs_machine": operator_orders.next_status_for(order) == "dispatched" and needs_card_machine(order),
+        "dispatch_needs_machine": operator_orders.next_status_for(order) == "dispatched"
+        and operator_orders.partner_custody_asks(order, dispatching=True)["needs_machine"],
         **_trip_fields(order),
     }
 
@@ -3506,7 +3507,8 @@ def _courier_change_fields(order: Order, by_order: dict[str, tuple[int, int | No
     suggested_q = operator_orders.change_out_suggested_q(order)
     pending = out_q > 0 and back_q is None
     return {
-        "change_out_suggested_q": suggested_q,
+        # O troco que já saiu na chamada do entregador não se pergunta de novo.
+        "change_out_suggested_q": operator_orders.partner_custody_asks(order, dispatching=True)["change_out_suggested_q"],
         "change_out_q": out_q,
         "change_back_pending": pending,
         "change_label": _change_label(_change_asked_q(order), suggested_q, out_q, back_q),
