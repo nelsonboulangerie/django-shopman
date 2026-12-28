@@ -44,6 +44,8 @@ jobs:
       matrix:
         journey:
           - x0-pao-sem-pin
+          - x1-caixa-velho-trava-e-dinheiro
+          - x9-fim-do-dia
 
     services:
       postgres:
