@@ -64,7 +64,12 @@ test("X10: a central leva a maquininha e o pedido espera a volta", async ({ brow
   await courierSays(ref, "E", now());
   await expect(visible(gestor.getByText("Saiu para entrega"))).toBeVisible({ timeout: 90_000 });
   await capture(gestor, testInfo, "gestor-saiu");
+  await gestor.goto("/");
+  await settled(gestor);
   await expect(out).toHaveText(/1 maquininha na rua/, { timeout: 90_000 });
+  await capture(gestor, testInfo, "gestor-maquininha-na-rua");
+  await gestor.goto(`/${encodeURIComponent(ref)}`);
+  await settled(gestor);
 
   // 3 · Terminou: entregue, mas o pedido fica.
   await gestor.waitForTimeout(3_000);
