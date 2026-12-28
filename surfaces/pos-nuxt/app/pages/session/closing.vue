@@ -1303,8 +1303,12 @@ const discrepancyColumns = [
                 </ul>
               </div>
             </NuxtCard>
+          </template>
+          <!-- A conferência do caixa continua na tela depois do dia fechado: quem fecha é a
+               gerência, e é o dono quem lê o veredito, quase sempre mais tarde. -->
+          <template v-if="closing.already_closed ? cashReview.length : step === 'day'">
             <div class="grid gap-3 md:grid-cols-2">
-              <NuxtCard data-closing-cash>
+              <NuxtCard v-if="!closing.already_closed" data-closing-cash>
                 <div class="grid content-start gap-2">
                   <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:wallet" class="size-3.5" />Caixa</p>
                   <div class="flex items-center gap-3">
@@ -1386,7 +1390,7 @@ const discrepancyColumns = [
                     >
                       {{ shiftReview.noncash_correction_display }}
                     </p>
-                    <div class="flex flex-wrap gap-2">
+                    <div v-if="!closing.already_closed" class="flex flex-wrap gap-2">
                       <NuxtButton
                         v-if="typeof shiftReview.counted_q === 'number'"
                         color="neutral"
@@ -1409,7 +1413,7 @@ const discrepancyColumns = [
                   </section>
                 </div>
               </NuxtCard>
-              <NuxtCard data-closing-showcase>
+              <NuxtCard v-if="!closing.already_closed" data-closing-showcase>
                 <div class="grid content-start gap-2">
                   <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:store" class="size-3.5" />Vitrine</p>
                   <dl class="grid gap-1.5 op-body">
@@ -1440,7 +1444,8 @@ const discrepancyColumns = [
                 </div>
               </NuxtCard>
             </div>
-
+          </template>
+          <template v-if="!closing.already_closed && step === 'day'">
             <NuxtCard data-closing-production>
               <div class="flex items-center gap-3">
                 <Icon
