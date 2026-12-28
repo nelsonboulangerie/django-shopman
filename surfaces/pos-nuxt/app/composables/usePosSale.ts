@@ -101,6 +101,7 @@ import { isInstalledDisplay } from "../../../operator-kit/app/utils/displayMode"
 import type { OrderSetupIssue } from "~/presentation/orderSetup";
 import { toast } from "vue-sonner";
 
+import { hasPendingLines, keepPendingLines, savedLinesOf, type SavedLines } from "~/utils/pendingLines";
 import {
   clearTabDraft,
   draftMatchesServer,
@@ -465,6 +466,8 @@ export function usePosSale(deps: PosSaleDeps) {
   // Os itens que o servidor tem desta comanda, pela última leitura ou gravação aceita:
   // é a base do rascunho do dispositivo (#3315, `utils/tabDraft`).
   let serverItemsKey = "";
+  /** As linhas como a última gravação aceita (ou a leitura) as deixou: contra elas se vê o que falta gravar. */
+  let savedLines: SavedLines = new Map();
   const firing = ref(false);
   const renamingTab = ref(false);
   const cancellingSale = ref(false);
@@ -2368,6 +2371,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // comanda liberada, itens transferidos) ou no caminho sem conexão, que tem fila
     // própria: o rascunho desta comanda não tem mais o que devolver.
     clearTabDraft();
+    savedLines = new Map();
     tabConflict.value = false;
     receiptIdentityChoices.value = [];
     pendingCustomerPrefs.value = {};
@@ -2448,14 +2452,26 @@ export function usePosSale(deps: PosSaleDeps) {
     showTabs.value = false;
   }
 
-  async function setFromTabPayload(payload: POSTabPayload, options: { preserveCheckout?: boolean } = {}) {
+  /** `keepPending`: a comanda na tela relida (Cozinha, Transferir, renomear) mantém o que falta gravar. */
+  async function setFromTabPayload(payload: POSTabPayload, options: { preserveCheckout?: boolean; keepPending?: boolean } = {}) {
     tabConflict.value = false;
     unsaved.value = false;
     tabLoading.value = true;
     const sameTab = cart.tabRef === payload.tab_ref && cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
+    // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
+    const onBoard = Boolean(options.keepPending) && showTabs.value;
     assignTabIdentityFromPayload(payload);
-    cart.items = (payload.items || []).map((item) => ({ ...item }));
+    if (onBoard) showTabs.value = true;
+    const read = (payload.items || []).map((item) => ({ ...item }));
+    const kept = options.keepPending && sameTab ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
+    cart.items = kept ? kept.items : read;
+    savedLines = savedLinesOf(read);
+    if (kept?.sentMeanwhile.length) {
+      toast.info(`${kept.sentMeanwhile.map((item) => item.name).join(", ")}: já tinha ido para a cozinha e voltou à comanda.`, {
+        description: "Remova de novo para cancelar lá.",
+      });
+    }
     serverItemsKey = tabItemsKey(payload.items);
     cart.customerName = payload.customer_name || "";
     cart.customerRef = payload.customer_ref || "";
@@ -2520,7 +2536,15 @@ export function usePosSale(deps: PosSaleDeps) {
       checkoutMode.value = false;
       invalidateReview();
     }
-    void nextTick(() => { tabLoading.value = false; });
+    void nextTick(() => {
+      tabLoading.value = false;
+      // Lançado enquanto a comanda chegava: a carga não agenda gravação, então ela sai daqui.
+      if (hasOpenTab.value && hasPendingLines(cart.items, savedLines)) {
+        unsaved.value = true;
+        recordTabDraft();
+        scheduleAutosave();
+      }
+    });
   }
 
   /**
@@ -2640,6 +2664,12 @@ export function usePosSale(deps: PosSaleDeps) {
       requestTabAssociation("start");
       return;
     }
+    // A comanda que está na mão, com algo por gravar: volta a ela como está, sem reler por cima.
+    if (!options.preserveDraft && !options.nextFree && tabRef === cart.tabRef && pendingToSave()) {
+      showTabs.value = false;
+      scheduleAutosave();
+      return;
+    }
     // A trava morde AQUI, no toque que inicia a próxima venda — e só aqui.
     // `preserveDraft` é uma venda JÁ começada escolhendo comanda: não vira refém.
     // `drawerChecked` é a volta pela trava (fechou ou o gerente liberou): não
@@ -2660,7 +2690,10 @@ export function usePosSale(deps: PosSaleDeps) {
         serverError.value = `Sem conexão, a comanda ${known.display_ref || tabRef} não abre: ela está em uso. Escolha uma comanda livre.`;
         return;
       }
-      if (!options.preserveDraft) resetCart();
+      if (!options.preserveDraft) {
+        if (!(await savedBeforeLeaving())) return;
+        resetCart();
+      }
       cart.tabRef = tabRef;
       cart.tabDisplay = known?.display_ref || tabRef;
       cart.tabNumber = tabRef;
@@ -2669,11 +2702,8 @@ export function usePosSale(deps: PosSaleDeps) {
       showTabs.value = false;
       return;
     }
+    if (!options.preserveDraft && !(await savedBeforeLeaving())) return;
     busy.value = true;
-    if (!options.preserveDraft && !(await saveBeforeSwitching())) {
-      busy.value = false;
-      return;
-    }
     try {
       // Duas estações que tocavam juntas na "Próxima livre" abriam a MESMA comanda:
       // a escolha era deste quadro, e o servidor só carregava a conta da outra.
@@ -3936,6 +3966,7 @@ export function usePosSale(deps: PosSaleDeps) {
       const sessionKey = cart.tabSessionKey;
       const body = buildPosSaleIntent(state, checkoutContract.value?.intent_version);
       const savedContent = contentOf(body);
+      const sentLines = savedLinesOf(state.items);
       let saved: SavedTab | undefined;
       const path = actionHref(actions.value, "save_tab", "/api/v1/backstage/pos/tabs/save/");
       try {
@@ -3950,6 +3981,7 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.expectedRevision = saved?.revision || cart.expectedRevision;
       lastPersistedContent = savedContent;
       serverItemsKey = tabItemsKey(body.items as POSCartItem[]);
+      savedLines = sentLines;
       // O autosave fica na comanda: a autoria que o servidor carimbou volta aqui.
       applyLineAuthors(cart.items, saved?.line_authors);
       unsaved.value = savedContent !== intentContent();
@@ -3989,7 +4021,8 @@ export function usePosSale(deps: PosSaleDeps) {
     if (autosaveRetryTimer) return;
     autosaveRetryTimer = setTimeout(() => {
       autosaveRetryTimer = null;
-      if (hasOpenTab.value && !customerDraftPending.value && !checkoutMode.value && !busy.value && !saving.value) {
+      if (busy.value || saving.value) scheduleAutosave();
+      else if (hasOpenTab.value && !customerDraftPending.value && !checkoutMode.value) {
         persistTab(true).catch((error) => onAutosaveFailed(error));
       }
     }, 5000);
@@ -4010,32 +4043,45 @@ export function usePosSale(deps: PosSaleDeps) {
     if (autosaveTimer) clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => {
       autosaveTimer = null;
-      if (!hasOpenTab.value || customerDraftPending.value || checkoutMode.value || busy.value || saving.value || (orderSetupPending.value && cart.items.length)) return;
+      // Outra ação em curso: a gravação espera a vez, em vez de ficar para o próximo toque.
+      if (busy.value || saving.value) { scheduleAutosave(); return; }
+      if (!hasOpenTab.value || customerDraftPending.value || checkoutMode.value || (orderSetupPending.value && cart.items.length)) return;
       // O eco do servidor (autoria, preço cobrado) também mexe nas linhas e passa
       // por aqui; gravar de novo a mesma comanda seria uma ida à toa.
       if (lastPersistedContent && intentContent() === lastPersistedContent) return;
       persistTab(true).catch((error) => onAutosaveFailed(error));
     }, 1200);
   }
+  /** Falta gravar algo desta comanda? Vale com a gravação agendada, pulada, em voo que falhou ou impedida. */
+  function pendingToSave(): boolean {
+    if (!hasOpenTab.value || (lastPersistedContent && intentContent() === lastPersistedContent)) return false;
+    return Boolean(autosaveTimer || autosaveRetryTimer) || hasPendingLines(cart.items, savedLines);
+  }
   /**
-   * Trocar de comanda leva antes ao servidor o que ainda esperava a gravação automática: quem toca
-   * no item e abre a próxima em menos de 1,2 s perdia o item. Se a gravação falha, a troca para uma
-   * vez e diz; o segundo toque segue, para a venda seguinte nunca ficar presa.
+   * Trocar de comanda leva antes ao servidor o que falta gravar da que fica para trás. Se não dá
+   * (sem rede, recusa, encomenda pela metade), a troca para uma vez e diz; o segundo toque segue,
+   * para a venda seguinte nunca ficar presa.
    */
-  async function saveBeforeSwitching(): Promise<boolean> {
-    if (!autosaveTimer && !autosaveRetryTimer) return true;
-    for (const timer of [autosaveTimer, autosaveRetryTimer]) if (timer) clearTimeout(timer);
-    autosaveTimer = autosaveRetryTimer = null;
-    if (!hasOpenTab.value || (lastPersistedContent && intentContent() === lastPersistedContent)) return true;
-    try {
-      await persistTab(true);
-      return true;
-    } catch {
-      unsaved.value = true;
-      const left = cart.tabDisplay || cart.tabRef;
-      serverError.value = `Os últimos itens da comanda ${left} não foram salvos. Volte a ela e confira. Tocar de novo abre a outra sem eles.`;
-      return false;
+  let leaveWarnedFor = "";
+  async function savedBeforeLeaving(): Promise<boolean> {
+    if (!hasOpenTab.value) return true;
+    let failed = offlineNow();
+    if (!failed) {
+      busy.value = true;
+      // silêncio-deliberado: a falha é dita logo abaixo, com a comanda e a saída
+      await persistQueue.catch(() => undefined);
+      if (pendingToSave() && !customerDraftPending.value) await persistTab(true).catch(() => { failed = true; });
+      busy.value = false;
     }
+    if (!pendingToSave() || !(failed || hasPendingLines(cart.items, savedLines))) return true;
+    const content = intentContent();
+    if (leaveWarnedFor === content) return true;
+    leaveWarnedFor = content;
+    unsaved.value = true;
+    scheduleAutosave();
+    serverError.value = `O que você lançou por último na comanda ${cart.tabDisplay || cart.tabRef} não foi salvo. `
+      + "Abra a comanda de novo para conferir. Tocar outra vez na próxima segue sem esses itens.";
+    return false;
   }
   watch(() => [
     cart.items,
@@ -4216,8 +4262,11 @@ export function usePosSale(deps: PosSaleDeps) {
       "/api/v1/backstage/pos/tabs/{tab_ref}/open/",
       { tab_ref: cart.tabRef },
     );
+    const sessionKey = cart.tabSessionKey;
     const payload = await action.call<POSTabPayload>(path);
-    await setFromTabPayload(payload, options);
+    // A Caixa abriu outra comanda enquanto esta chegava: a da tela é a dela.
+    if (cart.tabSessionKey !== sessionKey) return;
+    await setFromTabPayload(payload, { ...options, keepPending: true });
     await refresh();
   }
 
@@ -5028,7 +5077,7 @@ export function usePosSale(deps: PosSaleDeps) {
       if (response.source_closed || !response.source) {
         resetCart();
       } else {
-        await setFromTabPayload(response.source);
+        await setFromTabPayload(response.source, { keepPending: true });
       }
       await refresh();
       // A ORIGEM QUE FICOU VAZIA FOI LIBERADA SOZINHA (dono, T2=1, 13/10/2026): a frase diz
@@ -5076,9 +5125,9 @@ export function usePosSale(deps: PosSaleDeps) {
       label: cart.tabDisplay || cart.tabRef,
       /** A Caixa ainda está nesta comanda (não abriu outra no caminho). */
       current: () => cart.tabSessionKey === sessionKey,
-      /** A comanda devolvida só se aplica se ela ainda estiver na tela. */
+      /** A comanda devolvida só se aplica se ainda é a que está na mão. */
       apply: async (payload: POSTabPayload | null | undefined) => {
-        if (payload && cart.tabSessionKey === sessionKey && !showTabs.value) await setFromTabPayload(payload);
+        if (payload && cart.tabSessionKey === sessionKey) await setFromTabPayload(payload, { keepPending: true });
       },
     };
   }
