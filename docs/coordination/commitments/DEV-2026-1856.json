@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1856",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o reset do PIN nunca sorteia o PIN que a pessoa já usava (queda do PR 6067 na fila, lote TCI)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pin_temporario_nunca_repete.py"
+}
