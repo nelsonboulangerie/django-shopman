@@ -923,7 +923,7 @@ def _charge_at_the_door_lines(order, na_porta: tuple[tuple[str, int], ...]) -> b
     from shopman.utils.monetary import format_money
 
     from shopman.backstage.presentation.status import payment_method_label
-    from shopman.shop.services.operator_orders import change_for_q, change_out_suggested_q
+    from shopman.shop.services.operator_orders import cash_due_on_delivery_q, change_for_q, change_out_suggested_q
 
     out = bytearray()
     out += _centered("COBRAR NA ENTREGA")
@@ -937,7 +937,8 @@ def _charge_at_the_door_lines(order, na_porta: tuple[tuple[str, int], ...]) -> b
     if any(method in {"cash", "mixed"} for method, _amount_q in na_porta):
         if requested_change_q:
             out += _pair("Troco para", f"R$ {format_money(requested_change_q)}")
-            out += _pair("Levar de troco", f"R$ {format_money(change_out_suggested_q(order))}")
+            if cash_due_on_delivery_q(order) > 0:  # zero no pedido de teste: nada sai da gaveta
+                out += _pair("Levar de troco", f"R$ {format_money(change_out_suggested_q(order))}")
         else:
             out += _line("Troco: não informado; confirmar com cliente")
     return bytes(out)

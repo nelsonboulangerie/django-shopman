@@ -1655,7 +1655,8 @@ def _pix_switch_action(order, *, priority: str = "secondary"):
 
 
 def _payment_retry_promise(order, *, method: str) -> TrackingPromiseData:
-    """intent_error + sessão hospedada sem URL: o POST de conferência refaz a cobrança."""
+    """intent_error + sessão hospedada sem URL: o POST de conferência refaz a cobrança; do cartão, o Pix também é saída."""
+    pix_switch = _pix_switch_action(order)
     return _promise(
         state="payment_retry",
         tone="warning",
@@ -1669,6 +1670,7 @@ def _payment_retry_promise(order, *, method: str) -> TrackingPromiseData:
                 method="POST",
                 idempotency="none",
             ),
+            *((pix_switch,) if pix_switch is not None else ()),
         ),
         payment_method=method,
     )
