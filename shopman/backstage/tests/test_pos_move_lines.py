@@ -200,6 +200,14 @@ class POSMoveTabLinesTests(TestCase):
         self.assertEqual((len(source.items), len(target.items), source.state), (1, 1, "open"))
         self.assertEqual(target.data["order_notes"], "B" * 300)
 
+    def test_the_open_tab_tells_which_coupon_it_had(self) -> None:
+        """A tela que reabre a comanda precisa saber do cupom para dizer que ele ficou para trás."""
+        session = self._open_with_item("00001007", sku="POS-A", qty=1)
+        Session.objects.filter(pk=session.pk).update(data={**session.data, "coupon_code": "NELSON5"})
+        session.refresh_from_db()
+
+        self.assertEqual(build_open_tab(session).get("coupon_code"), "NELSON5")
+
     def test_partial_transfer_keeps_the_note_where_it_is(self) -> None:
         source = self._with_note("00001007", "POS-A", "Alergia a castanha")
         target = self._open_with_item("00001008", sku="POS-B", qty=1)
