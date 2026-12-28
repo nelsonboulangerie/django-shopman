@@ -92,7 +92,7 @@ def test_a_ia_rele_o_resumo_sem_o_que_a_observacao_tem_de_pessoal(shop):
     assert house.run("note", {"text": "deixar com a dona Marta do 302"}).says == "Observação anotada."
     [review] = house.run("review", {}).blocks
     assert "(sem fatiar, avisar (43) 99912-3456)" in review.text and "dona Marta do 302" in review.text  # o cliente confere inteiro
-    assert "4 Pão Francês: R$ 3,60 (sem fatiar, avisar [telefone 1])" in review.read and "Observação: deixar com a [nome 1]" in review.read
+    assert "4 Pão Francês: R$ 3,60 (sem fatiar, avisar [número 1])" in review.read and "Marta do [número 2]" in review.read
 
 
 def test_a_restricao_dita_antes_entra_em_cada_pedido_e_nenhuma_substitui_a_outra(shop):
