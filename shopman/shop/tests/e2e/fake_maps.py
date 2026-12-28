@@ -19,10 +19,9 @@ o pedaço do contrato que a loja usa, a partir de uma tabela FIXA:
   (a loja segue como sem a chave: taxa-padrão na cidade da loja).
 * ``GET /maps/api/geocode/json?latlng=…&key=…``: o reverso (botão "usar minha
   localização" e a conferência antifraude), pelo endereço da tabela a menos de 1 km.
-* ``GET /ws/<cep>/json/``: o ViaCEP, no formato dele, para a jornada desviar a
-  consulta que o NAVEGADOR faz ao digitar o CEP (``AddressPicker.lookupCep``): a URL é
-  fixa no componente, então quem desvia é a jornada (``page.route``), para este mesmo
-  servidor. CEP fora da tabela devolve ``{"erro": true}``, como o ViaCEP.
+* ``GET /ws/<cep>/json/``: o ViaCEP, no formato dele, para a consulta que o servidor faz
+  (``cep_lookup.lookup_cep``) quando a cliente digita o CEP. CEP fora da tabela devolve
+  ``{"erro": true}``, como o ViaCEP.
 
 Sem ``key``, o geocoding responde ``REQUEST_DENIED``, como o Google. Qualquer outra rota
 responde 404 e fica no log.
@@ -201,8 +200,6 @@ def _handler():
             raw = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            # O ViaCEP é lido pelo navegador da loja (via ``page.route``): CORS aberto, como o dele.
-            self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)

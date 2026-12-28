@@ -1,10 +1,11 @@
 // Transforms puros do fluxo de endereço (ADDRESS-UX-PLAN): rascunho canônico,
-// máscara/detecção de CEP, parsing de sugestão do Places e do ViaCEP,
+// máscara/detecção de CEP, parsing de sugestão do Places,
 // validação de campos, foco guiado e seleção (salvo × novo) para o checkout.
 
 import type { SavedAddressProjection, StructuredAddressProjection } from '~/types/shopman'
+import { httpError } from '~/utils/httpError'
 
-// A REGRA do formulário (rascunho, CEP, Google, ViaCEP, validação, ponto no mapa)
+// A REGRA do formulário (rascunho, CEP, Google, validação, ponto no mapa)
 // mora em `addressForm.ts`, o módulo gêmeo que o PDV também usa. Aqui ficam só as
 // peças da loja: seleção (salvo × novo), etiqueta e reidratação do checkout.
 import {
@@ -20,7 +21,6 @@ export {
   cepDigits,
   composedAddressLine,
   draftFromGooglePlace,
-  draftFromViaCep,
   draftSummaryLine,
   emptyAddressDraft,
   looksLikeCep,
@@ -28,16 +28,14 @@ export {
   mergeCepLookup,
   mergeReverseGeocode,
   nextFocusAfterSuggestion,
-  stillFailingErrors,
-  viaCepSummary
+  stillFailingErrors
 } from './addressForm'
 export type {
   AddressCoordinatesSource,
   AddressDraft,
   CepFilledFields,
   GoogleAddressComponent,
-  GooglePlaceFields,
-  ViaCepPayload
+  GooglePlaceFields
 } from './addressForm'
 
 export function structuredFromDraft (draft: AddressDraft): StructuredAddressProjection {
@@ -219,6 +217,13 @@ export function savedAddressLines (address: Pick<SavedAddressProjection, 'label'
   const tag = savedAddressTag(address)
   const all = [tag, street, place].filter(Boolean)
   return { title: all[0] || '', lines: all.slice(1) }
+}
+
+// O servidor disse que o CEP não existe. Só o código dele vale: um 404 qualquer (rota
+// fora do ar no meio de uma publicação) é falha nossa, não CEP errado.
+export function isCepNotFound (error: unknown): boolean {
+  const reason = httpError(error).data?.error as { code?: unknown } | undefined
+  return reason?.code === 'cep_not_found'
 }
 
 // A frase da busca por CEP sem resultado (beta SMS-01). "Não achamos" só quando o

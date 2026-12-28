@@ -120,6 +120,7 @@ NON_MIRROR = {
     "CheckoutSerializer",
     "CheckoutAddressLabelSerializer",
     "ReverseGeocodeRequestSerializer",
+    "CepLookupRequestSerializer",
     "StockAlertSubscribeRequestSerializer",
     "StockAlertSubscriptionRefSerializer",
     "StockAlertSubscriptionControlRequestSerializer",
@@ -137,6 +138,7 @@ NON_MIRROR = {
     "StockAlertSubscriptionControlResponseSerializer",
     "StockAlertManagementStateSerializer",
     "ReverseGeocodeResponseSerializer",
+    "CepLookupResponseSerializer",
     "CollectionSerializer",
     "OrderHistoryItemSerializer",
     # Card/sub-objeto enxuto de propósito: expõe um subconjunto deliberado.

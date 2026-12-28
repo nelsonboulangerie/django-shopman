@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1804",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Loja: a consulta de CEP sai do navegador e vira um serviço do servidor, que serve a Loja e a Concierge. Fala do dono (28/12): se o cliente informa um endereço (ou CEP), ele está sendo verificado com as APIs que a loja já usa? Pois deveria ok!!! Se já não estava assim, muito provavelmente significa que você não entendeu plenamente a abordagem que quero DESDE O INÍCIO para a Concierge!!! Quero mecanismos ROBUSTOS, FLEXIVEIS e AGNÓSTICOS que sejam capazes de fazer com segurança seu papel e servir diferentes interfaces ... Ex: Loja OU Concierge. Não quero reinventar a roda!!!!",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1804: cep_lookup.lookup_cep no servidor, a Loja consulta por POST /api/v1/geocode/cep/ e o navegador não fala mais com o ViaCEP; aceites test_geocode_cep.py e addressPickerCepLookup.test.ts vermelho-verde na CI"
+}

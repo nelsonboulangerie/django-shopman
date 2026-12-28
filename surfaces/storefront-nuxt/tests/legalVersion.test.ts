@@ -103,9 +103,12 @@ function resumo (): string {
  * decisão do dono: 40% provisório): os itens de revenda voltam inteiros; dos itens
  * feitos para a encomenda, a loja retém até 40% do valor para cobrir o custo de
  * produção, e o restante volta pelo mesmo meio de pagamento.
+ *
+ * 2026-12-28: a lista "Com quem divide" ganhou o ViaCEP, que recebe só o CEP. Como em
+ * 2026-11-12, a lista sai do inventário e o resumo do texto fica o mesmo.
  */
 const RESUMO_PUBLICADO = '232656105d2ba13d'
-const VERSAO_PUBLICADA = '2026-11-24'
+const VERSAO_PUBLICADA = '2026-12-28'
 
 describe('páginas legais — o relógio', () => {
   it('a versão declarada no servidor é a mesma que esta trava conhece', () => {

@@ -26,7 +26,8 @@
    quando ``SHOPMAN_E2E_MAPS_API_BASE`` aponta para 127.0.0.1: o ``geocoding`` de
    produção roda inteiro e só o endereço da API muda (``geocoding.GEOCODE_URL``,
    como o ``stripe.api_base`` acima: o serviço não tem setting de endereço, e um só
-   para teste não entra no código de produção). Chave de servidor falsa; as de
+   para teste não entra no código de produção). A consulta de CEP
+   (``cep_lookup.CEP_LOOKUP_URL``) vai ao mesmo fake. Chave de servidor falsa; as de
    navegador ficam vazias, para a loja nunca carregar o Maps JS do Google.
 
 Recusa subir fora do harness: sem DEBUG, sem chave ``sk_test_`` ou com a API
@@ -78,8 +79,10 @@ _FAKE_MAPS_BASE = os.environ.get("SHOPMAN_E2E_MAPS_API_BASE", "").strip()
 if _FAKE_MAPS_BASE:
     if urlparse(_FAKE_MAPS_BASE).hostname not in {"127.0.0.1", "localhost"}:
         raise RuntimeError("SHOPMAN_E2E_MAPS_API_BASE precisa apontar para os mapas falsos locais.")
+    from shopman.shop.services import cep_lookup as _cep_lookup
     from shopman.shop.services import geocoding as _geocoding
 
+    _cep_lookup.CEP_LOOKUP_URL = f"{_FAKE_MAPS_BASE.rstrip('/')}/ws"
     _geocoding.GEOCODE_URL = f"{_FAKE_MAPS_BASE.rstrip('/')}/maps/api/geocode/json"
     GOOGLE_MAPS_SERVER_API_KEY = "e2e-fake-maps-local-only"
     GOOGLE_MAPS_BROWSER_API_KEY = ""

@@ -97,7 +97,7 @@ loyalty), `PATCH /api/v1/checkout/draft/` (cotação de zona antes do commit), `
 
 **Conta (autenticada):** `account/profile/`, `account/addresses/…`, `account/summary/`,
 `account/orders/[active/]`, `account/preferences/{food,notifications}/`, `account/devices/…`,
-`account/export/`, `account/delete/`. **Geocode:** `POST geocode/reverse/` (sem expor chave; 30/m).
+`account/export/`, `account/delete/`. **Geocode:** `POST geocode/reverse/` (sem expor chave; 30/m) e `POST geocode/cep/` (o endereço de um CEP; 30/m).
 
 ---
 
