@@ -10,8 +10,8 @@ alerta genérico de tarefas, e o card perdia o prazo assim que saía de ``new``.
 O estado NÃO é gravado no pedido: ele é derivado das duas evidências que já
 existem, e por isso não fica fora de sincronia com elas.
 
-- ``data.ifood.remote_confirmed`` (ou ``remote_dispatched``/``remote_concluded``):
-  o iFood disse que confirmou. Estado ``confirmed``.
+- ``data.ifood.remote_confirmed`` (ou ``remote_dispatched``, ou o fim já dado,
+  ``ifood_concluded.remote_answer``): o iFood disse que confirmou. Estado ``confirmed``.
 - A Directive do aceite (``dedupe_key`` ``ifood.status_callback:<ref>:accepted``),
   a mais recente: ``done`` é ``sent`` (o iFood recebeu o ``confirm``); com erro
   gravado, em fila de nova tentativa ou ``failed``, é ``failed``; em fila sem
@@ -34,6 +34,7 @@ from django.utils.dateparse import parse_datetime
 from shopman.utils.formatting import format_clock
 
 from shopman.shop.directives import IFOOD_STATUS_CALLBACK
+from shopman.shop.policies.ifood_concluded import remote_answer
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,7 @@ EVENT_FAILED = "ifood_accept_failed"
 EVENT_SENT = "ifood_accept_sent"
 EVENT_RETRIED = "ifood_accept_retried"
 EVENT_CONFIRMED = "ifood_accept_confirmed"
-_REMOTE_MARKERS = ("remote_confirmed", "remote_dispatched", "remote_concluded")
+_REMOTE_MARKERS = ("remote_confirmed", "remote_dispatched")
 
 
 @dataclass(frozen=True)
@@ -93,7 +94,7 @@ def applies(order) -> bool:
 
 def remote_confirmed(order) -> bool:
     facts = _facts(order)
-    return any(facts.get(marker) for marker in _REMOTE_MARKERS)
+    return remote_answer(order).ended or any(facts.get(marker) for marker in _REMOTE_MARKERS)
 
 
 def latest_directives(refs) -> dict:
@@ -189,6 +190,7 @@ def on_attempt_failed(order, directive) -> None:
     """
     from shopman.shop.services.observability import create_operator_alert
 
+    order.refresh_from_db()  # a chamada demorou: o iFood pode ter dado o fim nesse meio-tempo
     if not applies(order) or remote_confirmed(order):
         return
     if int(getattr(directive, "attempts", 1) or 1) > 1:

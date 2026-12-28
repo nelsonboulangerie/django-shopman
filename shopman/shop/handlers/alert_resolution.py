@@ -51,7 +51,9 @@ COURIER_TYPES = (
 )
 
 #: O iFood deu o fim: "siga com ele", "tente cancelar de novo" e "marque a etapa no Portal" perdem o objeto.
-IFOOD_ENDED_TYPES = ("ifood_cancellation_refused", "ifood_cancellation_not_delivered", "ifood_status_not_delivered")
+IFOOD_ENDED_TYPES = (
+    "ifood_accept_not_delivered", "ifood_cancellation_refused", "ifood_cancellation_not_delivered", "ifood_status_not_delivered",
+)
 
 #: Chegou ao cliente: o que era "antes de a sacola sair" perde o sentido. O
 #: ``stock_hold_gap`` avisa que o item "pode faltar na separação": separado e

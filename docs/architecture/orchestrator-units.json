@@ -10731,6 +10731,7 @@
             "acknowledge",
             "process_events",
             "_handle_event",
+            "_close_alerts_of_the_ended",
             "reconcile_remote",
             "run_once",
             "_IDEMPOTENCY_SCOPE",
