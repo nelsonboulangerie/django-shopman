@@ -27,6 +27,13 @@ pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
+def _turn_run():
+    assert find_spec("shopman.storefront.concierge.turn_run"), "o atendimento ainda não passa pelo turno novo"
+    from shopman.storefront.concierge import turn_run
+
+    return turn_run
+
+
 def do(*actions, **more):
     return json.dumps({"actions": [{"do": name, **args} for name, args in actions], "enough": True, **more})
 
@@ -38,7 +45,6 @@ def say(text, source="courtesy", **more):
 @pytest.fixture
 def talk(conversation, outbox, monkeypatch):  # noqa: F811
     """``talk(fala, respostas da IA)``: a mensagem chega como chega do WhatsApp, sem identificador, e o turno roda."""
-    assert find_spec("shopman.storefront.concierge.turn_run"), "o atendimento ainda não passa pelo turno novo"
     store = Shop.load()
     store.opening_hours = {day: {"open": "07:00", "close": "19:00"} for day in DAYS}
     store.save(update_fields=["opening_hours"])
@@ -57,6 +63,7 @@ def talk(conversation, outbox, monkeypatch):  # noqa: F811
     monkeypatch.setattr(ai, "anthropic_client", lambda purpose, **how: (fake, "ia-de-teste"))
 
     def talk(said, *answers, proven=False):
+        _turn_run()
         script[:] = answers
         message = _create_inbound(conversation, said, f"e{Message.objects.count()}")
         if not proven:
@@ -150,8 +157,7 @@ def test_o_que_a_mensagem_do_whatsapp_nao_pode_mudar_vai_para_a_equipe_com_frase
 
 
 def test_a_volta_da_equipe_derruba_o_resumo_de_antes(talk):
-    from shopman.storefront.concierge import turn_run
-
+    turn_run = _turn_run()
     talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
     Message.objects.create(conversation=talk.conversation, role="assistant", kind="note", text="Voltou para o concierge.",
                            envelope={"version": 3, "kind": service.RETURN_NOTE})
@@ -181,8 +187,7 @@ def test_quem_escreve_no_meio_do_registro_recebe_o_recibo_uma_vez(talk):
 
 
 def test_o_sim_vale_para_a_ultima_pergunta_que_chegou(talk):
-    from shopman.storefront.concierge import turn_run
-
+    turn_run = _turn_run()
     talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
     before = turn_run._before(talk.conversation, SimpleNamespace(pk=10**9, created_at=timezone.now()))
     assert turn_run._left(before)[0]["offer"] == {"do": "place_order"}
@@ -204,8 +209,6 @@ def test_numero_nao_provado_nao_ve_nem_mexe(talk):
 
 
 def test_a_queda_no_turno_chama_a_equipe(talk, monkeypatch):
-    from shopman.storefront.concierge import turn_run
-
-    monkeypatch.setattr(turn_run, "turn", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(_turn_run(), "turn", lambda *a, **k: 1 / 0)
     [told] = talk("oi", say("Oi!"))
     assert told and talk.conversation.handoff_reason == service.ENGINE_ABSTAINED_REASON
