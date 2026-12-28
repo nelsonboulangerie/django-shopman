@@ -77,6 +77,13 @@ class Provider:
         return _ProviderCreateOutcome(subscriber_id=self.created_id)
 
 
+@pytest.fixture(autouse=True)
+def dez_da_manha(monkeypatch):
+    """O relógio do Django parado às 10h de hoje: a rodada que cruza a meia-noite não muda de dia no meio do teste."""
+    momento = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(timezone, "now", lambda: momento)
+
+
 @pytest.fixture
 def provider(db, monkeypatch, settings):
     fake = Provider()
