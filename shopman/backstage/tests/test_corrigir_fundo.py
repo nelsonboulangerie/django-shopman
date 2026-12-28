@@ -25,14 +25,15 @@ from shopman.backstage.projections.closing import build_day_closing
 from shopman.backstage.services import cash_paper
 from shopman.backstage.services import pos as pos_service
 from shopman.backstage.tests.pos_test_runtime import bind_station
-from shopman.shop.models import Shop
+from shopman.shop.models import Channel, Shop
 
 URL = "/api/v1/backstage/pos/cash/float-correction/"
 
 
 class CorrigirFundoTests(TestCase):
     def setUp(self):
-        Shop.objects.create(name="Test", brand_name="Test")
+        loja = Shop.objects.create(name="Test", brand_name="Test")
+        Channel.objects.create(ref="pdv", name="Balcão", shop=loja)
         self.fran = self._pessoa("fran", "operate_pos")
         self.gerente = self._pessoa("gerente", "operate_pos", "adjust_shift")
         PinCredential.set_for(self.gerente, "4321")

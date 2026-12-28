@@ -733,6 +733,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     dismissCashFailure,
     openCashShift,
     recordedFloatQ,
+    correctCashFloat,
     closeCashShift,
     // A fila sem conexão, para as telas do fechamento levarem ao gesto que a
     // resolve quando ela barra o caixa (#2952).
