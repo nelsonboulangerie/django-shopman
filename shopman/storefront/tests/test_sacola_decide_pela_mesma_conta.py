@@ -75,25 +75,31 @@ def test_o_pacote_cabe_com_o_componente_em_dois_lotes(channel, held):
         assert sum(Hold.objects.active().values_list("quantity", flat=True)) == 2
 
 
-@pytest.mark.parametrize(("sku", "has", "asks", "most"), [("BRIOCHE", 8, 11, 16), ("PACOTE", 3, 5, 8)])
-class TestDezesseisPlanejadasParaQuarta:
-    """Mudar a quantidade pede só a diferença: 8 viram 11 de 16, e 17 não."""
+@pytest.mark.parametrize(
+    ("planned", "sku", "has", "asks", "most"),
+    [(16, "BRIOCHE", 8, 11, 16), (20, "BRIOCHE", 12, 15, 20), (16, "PACOTE", 3, 5, 8)],
+)
+class TestAumentarOQueJaEstaNaSacola:
+    """Mudar a quantidade pede só a diferença: de 16 planejadas, 8 viram 11; de 20, 12 viram 15.
+
+    A margem do canal (2) sai do pronto, e não da fornada futura: as 16 e as 20 cabem inteiras.
+    """
 
     @pytest.mark.parametrize("channel", ["web", "whatsapp", "pdv"])
-    def test_na_sacola(self, channel, sku, has, asks, most):
+    def test_na_sacola(self, channel, planned, sku, has, asks, most):
         _shop(channel, margin=2)
-        _plan_wednesday(16)
+        _plan_wednesday(planned)
         key = _cart(channel, {sku: has}, WEDNESDAY)
         assert _menu(channel, key, WEDNESDAY)[sku] == most
         assert [_accepts(channel, key, sku, qty, WEDNESDAY) for qty in (asks, most, most + 1)] == [True, True, False]
 
-    def test_na_conversa(self, sku, has, asks, most):
+    def test_na_conversa(self, planned, sku, has, asks, most):
         from shopman.shop.models import Conversation
         from shopman.shop.services import cart
         from shopman.storefront.concierge import tools
 
         _shop("whatsapp", margin=2)
-        _plan_wednesday(16)
+        _plan_wednesday(planned)
         key = _cart("whatsapp", {sku: has}, WEDNESDAY)
         ctx = tools.ToolContext(
             conversation=Conversation.objects.create(phone="+5543999990000", channel_ref="whatsapp", session_key=key),
