@@ -32,6 +32,10 @@ _SOUND_RULES = (("tion", "sao"), ("cao", "sao"), ("gn", "nh"), ("ph", "f"), ("th
                 ("y", "i"), ("w", "v"), ("qu", "k"), ("c", "k"))
 #: A palavra francesa do cardápio que o cliente diz em português: "pão de campagne" é o "Pain de Campagne".
 _SPOKEN_AS = {"pain": "pao"}
+#: O plural que não é só um "s" a mais, já sem acento → o radical do singular: "pães" é "pão", "franceses" é "francês"
+#: (cujo "s" final também cai), "integrais" é "integral".
+_PLURALS = (("oes", "ao"), ("aes", "ao"), ("eses", "e"), ("ais", "al"), ("eis", "el"), ("ois", "ol"), ("res", "r"),
+            ("zes", "z"))
 #: A palavra que diz o gênero, não o item: no nome, não faz do item uma variante ("campagne" é o Pain de
 #: Campagne, não o Campagne Redondo).
 _GENERIC = frozenset({"pao"})
@@ -50,8 +54,12 @@ def fold(text: str) -> str:
 def heard(word: str) -> str:
     """A palavra como se ouve: sem o plural e, de cinco letras para cima, pela chave do som. Palavra curta fica no
     radical: no som, "pão" e "pá" seriam uma só."""
-    word = _SPOKEN_AS.get(word, word)
     stem = word[:-1] if len(word) > 3 and word.endswith("s") else word
+    stem = _SPOKEN_AS.get(stem, stem)
+    for plural, singular in _PLURALS:
+        if len(word) > 3 and word.endswith(plural):
+            stem = word[:-len(plural)] + singular
+            break
     if len(stem) < 5:
         return stem
     key = stem
