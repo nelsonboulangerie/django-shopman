@@ -200,6 +200,31 @@ def test_a_fired_rule_warns_the_operator_once_and_then_keeps_quiet(silence_rule)
 
     third = evaluate_all(now=timezone.now() + timedelta(hours=2))
     assert third.fired == 1
+    # O mesmo estado: o disparo entra na história, e o aviso aberto continua um só.
+    assert BIAlertEvent.objects.count() == 2 and OperatorAlert.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_o_aviso_de_estado_fecha_quando_a_leitura_volta_e_reabre_no_episodio_seguinte(silence_rule):
+    evaluate_all()
+    ImportBatch.objects.create(source="yooga", status="done", file_sha256="a" * 64)
+    evaluate_all()
+    assert OperatorAlert.objects.get().resolved_at is not None
+
+    evaluate_all(now=timezone.now() + timedelta(days=9))
+    assert OperatorAlert.objects.filter(resolved_at__isnull=True).count() == 1
+    assert OperatorAlert.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_o_dia_fraco_e_um_aviso_por_dia(revenue_rule):
+    for days_ago in (8, 15, 22, 29):
+        _sale(days_ago, 100000)
+        _sale(days_ago - 1, 100000)
+    _sale(1, 1000)
+    evaluate_all()
+    BIAlertRule.objects.update(last_fired_at=timezone.now() - timedelta(days=2))
+    evaluate_all()
     assert OperatorAlert.objects.count() == 2
 
 

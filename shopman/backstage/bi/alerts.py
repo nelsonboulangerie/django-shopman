@@ -101,6 +101,11 @@ def _evaluate(rule, now, summary: CycleSummary) -> None:
             rule.last_fired_at = now
             fields.append("last_fired_at")
             summary.fired += 1
+    elif reading.value is not None and (still_open := _open_alert(rule)) is not None:
+        # A leitura voltou à régua: o aviso fecha sozinho. Sem amostra (``value`` vazio) não há o que afirmar.
+        from shopman.backstage.services.alerts import resolve_alert_pk
+
+        resolve_alert_pk(still_open.pk, actor="sistema: a leitura do B.I. voltou à régua")
     # A história da regra é a régua que o gestor mudou; a leitura deste ciclo é
     # operação e não pode engordar a tabela a cada cinco minutos.
     rule.skip_history_when_saving = True
@@ -211,6 +216,20 @@ def _public_message(rule, reading: Reading) -> str:
     return reading.message
 
 
+def _open_alert(rule):
+    """O aviso ainda aberto desta regra, quando ela mede um ESTADO.
+
+    O dia fraco é um fato por dia, e cada um tem o seu aviso. As outras métricas medem um
+    estado que dura (a quebra dos últimos 7 dias): repetir o aviso a cada dia empilhava sete
+    vezes a mesma quebra.
+    """
+    from shopman.backstage.models import BIAlertRule, OperatorAlert
+
+    if rule.metric == BIAlertRule.Metric.DAILY_REVENUE_VS_BASELINE:
+        return None
+    return OperatorAlert.objects.filter(bi_alert_events__rule=rule, resolved_at__isnull=True).order_by("-pk").first()
+
+
 def _fire(rule, reading: Reading, now) -> None:
     from shopman.backstage.models import BIAlertEvent
     from shopman.backstage.services.alerts import create_alert
@@ -218,7 +237,7 @@ def _fire(rule, reading: Reading, now) -> None:
     alert_type = _ALERT_TYPE_BY_METRIC[rule.metric]
     public_message = _public_message(rule, reading)
     with transaction.atomic():
-        operator_alert = create_alert(
+        operator_alert = _open_alert(rule) or create_alert(
             type=alert_type, severity=rule.severity, message=f"{rule.label}: {public_message}",
         )
         BIAlertEvent.objects.create(
