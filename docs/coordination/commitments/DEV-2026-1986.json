@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1986",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "separar, como na prévia: no iFood conta só a parte da casa; na nossa entrega a taxa fica no faturamento, à vista, e sai do gasto médio",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_bi_venda_da_casa.py"
+}

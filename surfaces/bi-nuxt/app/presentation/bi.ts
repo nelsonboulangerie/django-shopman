@@ -300,7 +300,7 @@ export const EXPLORE_EXAMPLES = [
   { name: "Movimento por hora × dia da semana", config: { metric: "orders", by: "hour", by2: "weekday" } },
   { name: "O que vende em cada hora", config: { metric: "qty_sold", by: "hour", by2: "sku" } },
   { name: "Sazonalidade por mês do ano", config: { metric: "revenue", by: "month_of_year", by2: "" } },
-  { name: "Ticket médio por canal", config: { metric: "average_ticket", by: "channel", by2: "" } },
+  { name: "Gasto médio por canal", config: { metric: "average_ticket", by: "channel", by2: "" } },
   { name: "Antes e depois do Shopman", config: { metric: "revenue", by: "time", by2: "source" } },
   // Quem senta, quem leva, quem recebe em casa (inferido da cesta)
   { name: "O que representa mais vendas", config: { metric: "revenue", by: "consumption_mode", by2: "" } },

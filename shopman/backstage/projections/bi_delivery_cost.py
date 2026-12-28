@@ -20,9 +20,8 @@ Admin, que é por onde ela abriu.
 - **Entregas** = as paradas da corrida (``ride_orders``, ou o próprio pedido),
   sem os pedidos cancelados. Pedido que aparece em duas corridas conta uma vez,
   no dia da primeira.
-- **Frete cobrado** = a linha de frete (``__DELIVERY_FEE__``) dos pedidos
-  levados, sem os cancelados. É o que o cliente pagou, não o que o modificador
-  sugeriu.
+- **Frete cobrado** = a taxa de entrega da casa nos pedidos levados, sem os
+  cancelados: a mesma que Vendas mostra dentro do faturamento.
 
 O dia é o da chamada (``requested_at``), no fuso da loja. Inclui as corridas
 arquivadas em ``attempts``. Tudo calculado na leitura (ADR-021 §3).
@@ -44,8 +43,6 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_WINDOW_DAYS = 28
 MAX_WINDOW_DAYS = 366
-
-FEE_SKU = "__DELIVERY_FEE__"
 
 
 @dataclass(frozen=True)
@@ -149,26 +146,18 @@ def ride_cost_q(ride: dict) -> tuple[int, bool] | None:
 def fees_for(refs) -> dict[str, int]:
     """O frete que o cliente pagou em cada pedido destes, sem os cancelados.
 
-    A linha de frete (``__DELIVERY_FEE__``) do pedido: o que ele pagou, não o
-    que o modificador sugeriu; frete grátis ou com desconto já vem no total da
-    linha. Uma consulta. A MESMA conta do B.I. e do detalhe da corrida nas
-    Entregas (#2747), para os dois nunca divergirem.
+    A mesma taxa que está dentro do faturamento de Vendas e do detalhe da corrida
+    nas Entregas (``bi.sources.orderman.delivery_fees``, #2747), para as telas
+    nunca divergirem.
     """
-    from django.db.models import Q, Sum
-    from shopman.orderman.models import Order, OrderItem
+    from shopman.orderman.models import Order
+
+    from shopman.backstage.bi.sources.orderman import delivery_fees
 
     refs = {str(ref) for ref in refs if ref}
     if not refs:
         return {}
-    rows = (
-        OrderItem.objects.filter(order__ref__in=refs)
-        .exclude(order__status=Order.Status.CANCELLED)
-        .filter(Q(sku=FEE_SKU) | Q(meta__type="delivery_fee"))
-        .values("order__ref")
-        .annotate(total=Sum("line_total_q"))
-        .values_list("order__ref", "total")
-    )
-    return {ref: int(total or 0) for ref, total in rows}
+    return delivery_fees(Order.objects.filter(ref__in=refs).exclude(status=Order.Status.CANCELLED))
 
 
 def build_bi_delivery_cost(*, date_from: date | None = None, date_to: date | None = None) -> BIDeliveryCostReport:

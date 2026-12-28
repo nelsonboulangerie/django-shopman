@@ -3601,7 +3601,7 @@
         },
         {
           "key": "average_ticket",
-          "label": "Ticket médio",
+          "label": "Gasto médio por pedido",
           "unit": "q",
           "dimensions": [
             "time",

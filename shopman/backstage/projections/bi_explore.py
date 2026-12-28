@@ -68,7 +68,7 @@ METRICS: dict[str, MetricSpec] = {
                    ("time", "channel", "hour", "weekday", "month_of_year",
                     "week_of_year", "source", "consumption_mode"), "sales"),
         # Média de médias diárias: somar daria ~7x o ticket real na barra da semana.
-        MetricSpec("average_ticket", "Ticket médio", "q",
+        MetricSpec("average_ticket", "Gasto médio por pedido", "q",
                    ("time", "channel", "hour", "weekday", "month_of_year",
                     "week_of_year", "source", "consumption_mode"), "sales",
                    aggregation="mean"),
@@ -399,7 +399,7 @@ def _sales_rows(spec, by, by2, date_from, date_to) -> list[BIExploreRow]:
     window = read_sales(date_from, date_to)
     modes = _consumption_modes(window) if _wants_consumption(by, by2) else {}
 
-    # (local_dt, total_q, canal, fonte, modo) — a conciliação nativo × histórico
+    # (local_dt, total_q, canal, fonte, modo, só produtos) — a conciliação nativo × histórico
     # já veio feita da camada canônica; aqui só se dobra pelas dimensões.
     events: list[tuple] = [
         (
@@ -407,6 +407,7 @@ def _sales_rows(spec, by, by2, date_from, date_to) -> list[BIExploreRow]:
             # Venda sem linha nenhuma não está no mapa: sai como não
             # classificada, que é o que ela é.
             modes.get((sale.source, sale.key), UNCLASSIFIED),
+            sale.products_q,
         )
         for sale in window.sales
     ]
@@ -414,9 +415,10 @@ def _sales_rows(spec, by, by2, date_from, date_to) -> list[BIExploreRow]:
     contexts = _day_contexts(date_from, date_to) if _wants_context(by, by2) else {}
 
     revenue: dict[tuple, int] = defaultdict(int)
+    products: dict[tuple, int] = defaultdict(int)
     orders: dict[tuple, int] = defaultdict(int)
     labels: dict[tuple, tuple[str, str]] = {}
-    for local, total_q, channel, source, mode in events:
+    for local, total_q, channel, source, mode, products_q in events:
         parts = []
         for dim in (by, by2):
             if not dim:
@@ -435,6 +437,7 @@ def _sales_rows(spec, by, by2, date_from, date_to) -> list[BIExploreRow]:
             continue  # dia sem o contexto pedido fica fora, em vez de virar balde
         key = (parts[0][0], parts[1][0])
         revenue[key] += total_q
+        products[key] += products_q
         orders[key] += 1
         labels[key] = (parts[0][1], parts[1][1])
 
@@ -443,7 +446,7 @@ def _sales_rows(spec, by, by2, date_from, date_to) -> list[BIExploreRow]:
             return float(revenue[key])
         if spec.key == "orders":
             return float(orders[key])
-        return float(revenue[key] // orders[key]) if orders[key] else 0.0
+        return float(products[key] // orders[key]) if orders[key] else 0.0
 
     return [
         BIExploreRow(key=k1, label=labels[(k1, k2)][0], key2=k2, label2=labels[(k1, k2)][1], value=value((k1, k2)))
