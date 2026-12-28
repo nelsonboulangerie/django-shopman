@@ -45,10 +45,9 @@ class Balcao:
 
     def agent(self, status="spooled"):
         """Os insumos do papel que o agente pegou, ou ``None`` com a fila vazia."""
-        claimed = print_jobs.claim_next_job(credential=self.credential, telemetry={})
-        if claimed is None:
+        job, _attempt, lease = print_jobs.claim_next_job(credential=self.credential, telemetry={}) or (None,) * 3
+        if job is None:
             return None
-        job, _attempt, lease = claimed
         print_jobs.acknowledge_job(
             credential=self.credential, job_ref=job.ref, status=status, spooler_job_id="42", detail="",
             payload_sha256=job.payload_sha256, lease_token=lease, telemetry={},
@@ -58,9 +57,9 @@ class Balcao:
     def screen(self, job):
         return print_jobs.job_data(print_jobs.current_job(job))
 
-    def confirm(self, job, result="confirmed"):
-        current = print_jobs.current_job(job)
-        print_jobs.confirm_job(job=current, actor=self.actor, result=result, detail="", idempotency_key=next(_keys))
+    def confirm(self, job):
+        job = print_jobs.current_job(job)
+        print_jobs.confirm_job(job=job, actor=self.actor, result="confirmed", detail="", idempotency_key=next(_keys))
 
 
 @pytest.fixture
