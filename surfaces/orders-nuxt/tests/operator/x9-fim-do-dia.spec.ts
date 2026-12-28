@@ -29,8 +29,9 @@ test("X9: o fim do dia, da gaveta ao dia fechado", async ({ browser }, testInfo)
   // 1 · A gaveta, às cegas.
   const cash = visible(pos.locator("[data-closing-cash-confirm]"));
   await expect(cash).toBeVisible({ timeout: 60_000 });
-  const hundreds = visible(pos.getByLabel(/Nota.*100/));
-  if (await hundreds.isVisible().catch(() => false)) await hundreds.fill("2").catch(() => undefined);
+  // O campo de R$ 200 já vem em foco: o teclado da tela conta uma nota.
+  await visible(pos.getByRole("button", { name: "1", exact: true })).click();
+  await expect(cash).toContainText("200,00");
   await capture(pos, testInfo, "passo-1-contado");
   await expect(pos.getByText(/(esperado|diferença)[^.]*R\$/i).filter({ visible: true })).toHaveCount(0);
   await cash.click();
