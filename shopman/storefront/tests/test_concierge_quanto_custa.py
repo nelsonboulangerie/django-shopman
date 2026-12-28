@@ -94,6 +94,21 @@ def test_made_to_order_is_answered_by_day_and_after_the_last_slot(ask, act):
 
 
 @pytest.mark.parametrize("act", ["ask_price", "ask_item"])
+def test_what_is_sold_by_weight_is_only_for_the_counter(ask, act):
+    """O preço dele é o do quilo: a Concierge não diz "cada". Quem o tira do WhatsApp é o Catálogo."""
+    from shopman.offerman.models import Product
+
+    from shopman.shop.services.sku_records import withdraw_from_remote_channels
+
+    _product("QUE", "Queijo Brie", "stock_only", stock=1)
+    cheese = Product.objects.get(sku="QUE")
+    cheese.unit = "kg"
+    cheese.save()
+    assert "whatsapp" in withdraw_from_remote_channels(cheese)
+    assert ask(act, "Queijo Brie") == "“Queijo Brie” não está disponível agora."
+
+
+@pytest.mark.parametrize("act", ["ask_price", "ask_item"])
 @pytest.mark.parametrize(("names", "said"), [
     (["Cappuccino"], "“Cappuccino” não está disponível agora."),
     (["Pão Francês"], ASK_BREAD),
