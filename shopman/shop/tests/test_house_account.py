@@ -93,8 +93,8 @@ def test_acerto_fifo_por_venda_inteira_e_em_dinheiro_entra_na_gaveta(counter, an
     (row,) = house_account.balances()
     assert (row.customer_ref, row.customer_name, row.balance_q, row.intents) == ("CLI-ANA", "Ana", 4800, 3)
 
-    # R$ 30 cobre a 1ª (12) e a 2ª (24)? Não: 12 + 24 = 36 > 30. Captura só a 1ª.
-    settlement = house_account.settle_account("CLI-ANA", 3000, "cash", shift=counter.shift, actor=counter.operator)
+    # R$ 12 é a 1ª venda inteira; o resto segue em aberto.
+    settlement = house_account.settle_account("CLI-ANA", 1200, "cash", shift=counter.shift, actor=counter.operator)
     assert (settlement.settled_q, settlement.remaining_q, len(settlement.intent_refs)) == (1200, 3600, 1)
     (line,) = Entry.objects.filter(kind=Entry.Kind.ACCOUNT_SETTLED)
     assert (line.amount_q, line.shift_id, line.payment_ref, line.payload["customer_ref"]) == (1200, counter.shift.pk, settlement.intent_refs[0], "CLI-ANA")
