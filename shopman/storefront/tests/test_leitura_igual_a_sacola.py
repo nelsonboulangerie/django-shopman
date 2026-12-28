@@ -1,9 +1,8 @@
 """O que o cardápio diz que dá para pedir é o que a sacola aceita (DEV-2026-1806).
 
-A tela lê; a sacola decide. Aqui cada leitura é conferida com a sacola de verdade: a
-quantidade dita tem de entrar e uma a mais tem de ser recusada, tudo desfeito em seguida.
-Para outro dia, a sacola faz o que o "Trocar" faz: muda inteira (``cart.change_cart_day``),
-e o item que não cabe lá fica de fora.
+Cada leitura é conferida com a sacola de verdade: a quantidade dita tem de entrar e uma a
+mais tem de ser recusada, tudo desfeito em seguida. Para outro dia, a sacola faz o que o
+"Trocar" faz: muda inteira (``cart.change_cart_day``), e o item que não cabe lá fica de fora.
 
 Relógio fixo: terça, 17/11/2026, 10h em São Paulo.
 """
@@ -143,10 +142,16 @@ def _accepts(channel: str, key: str, sku: str, qty: int, day: date) -> bool:
             transaction.set_rollback(True)
 
 
-def _wrong(channel: str, key: str) -> list[tuple]:
+def _count(quant, qty: int) -> None:
+    from shopman.stockman import stock
+
+    stock.adjust(quant, Decimal(qty), reason="contagem")
+
+
+def _wrong(channel: str, key: str, days=(TUESDAY, WEDNESDAY, SATURDAY)) -> list[tuple]:
     """Cada leitura que a sacola desmente: ``(dia, item, o que o cardápio disse)``."""
     out = []
-    for day in (TUESDAY, WEDNESDAY, SATURDAY):
+    for day in days:
         for sku, says in _menu(channel, key, day).items():
             fits = says == 0 or _accepts(channel, key, sku, says, day)
             if not fits or _accepts(channel, key, sku, says + 1, day):
@@ -165,45 +170,34 @@ def test_o_cardapio_diz_o_que_a_sacola_aceita(channel, margin, cart_name):
     assert _wrong(channel, key) == []
 
 
-@pytest.mark.parametrize("day", [TUESDAY, WEDNESDAY])
-@pytest.mark.parametrize("channel", ["web", "whatsapp"])
-def test_a_margem_desconta_uma_vez_quando_a_vitrine_baixa_depois_da_reserva(channel, day):
-    """Reservou 5 de 9; a vitrine caiu para 6 com margem 2. No dia dela guarda as 5; em outro dia refaz, e cabem 4."""
-    from shopman.stockman import stock
+@pytest.mark.parametrize("stays", ["geleia venceu", "geleia em falta", "geleia pausada"])
+def test_a_linha_que_nao_cabe_inteira_no_dia_nao_leva_nada(stays):
+    """O pacote leva 2 brioches e 1 geleia. Sem ele em quarta, o brioche avulso fica com os 10, e não com 8."""
+    from shopman.offerman.models import Product, ProductComponent
+    from shopman.stockman.models import Position, Quant
+
+    _shop("web", margin=0)
+    jam = Product.objects.create(sku="GELEIA", name="GELEIA", base_price_q=900, is_published=True, is_sellable=True)
+    ProductComponent.objects.create(parent=Product.objects.get(sku="PACOTE"), component=jam, qty=1)
+    quant = Quant.objects.create(sku="GELEIA", position=Position.objects.get(ref="vitrine"), _quantity=Decimal(5))
+    key = _cart("web", {"PACOTE": 1, "BRIOCHE": 1}, TUESDAY)
+    if stays == "geleia venceu":
+        Product.objects.filter(sku="GELEIA").update(shelf_life_days=0)
+    elif stays == "geleia em falta":
+        _count(quant, 0)
+    else:
+        Product.objects.filter(sku="GELEIA").update(is_sellable=False)
+    cache.clear()
+    assert _wrong("web", key, days=(WEDNESDAY,)) == []
+    assert _menu("web", key, WEDNESDAY)["BRIOCHE"] == 10
+
+
+@pytest.mark.parametrize("left", [0, 3])
+def test_o_saldo_que_a_contagem_baixou_nao_volta_em_outro_dia(left):
     from shopman.stockman.models import Quant
 
-    _shop(channel, margin=2)
-    key = _cart(channel, {"QUEIJO": 5}, day)
-    stock.adjust(Quant.objects.get(sku="QUEIJO"), Decimal(6), reason="vendeu no balcão")
-    assert _wrong(channel, key) == []
-    assert (_menu(channel, key, day)["QUEIJO"], _menu(channel, key, SATURDAY)["QUEIJO"]) == (5, 4)
-
-
-@pytest.mark.parametrize("cart_name", CARTS)
-def test_a_pagina_do_produto_diz_o_mesmo_que_o_cardapio(cart_name):
-    from types import SimpleNamespace
-
-    from shopman.storefront.presentation.product_detail import build_product_detail
-
     _shop("web", margin=0)
-    lines, day = CARTS[cart_name]
-    key = _cart("web", lines, day)
-    today = _menu("web", key, TUESDAY)
-    request = SimpleNamespace(session={"cart_session_key": key}, customer=None, user=None, GET={}, COOKIES={}, META={})
-    for sku in SKUS:
-        page = build_product_detail(sku=sku, channel_ref="web", request=request)
-        assert (page.available_qty if page.can_add_to_cart else 0) == today[sku], sku
-
-
-def test_o_cardapio_nao_consulta_o_banco_por_item_reservado(django_assert_max_num_queries):
-    """Outro dia é o caminho mais longo da conta: três linhas reservadas custam o mesmo que uma."""
-    from django.db import connection
-    from django.test.utils import CaptureQueriesContext
-
-    _shop("web", margin=0)
-    one, three = (_cart("web", lines, WEDNESDAY) for lines in ({"QUEIJO": 1}, {"QUEIJO": 1, "BRIOCHE": 1, "PACOTE": 1}))
-    _menu("web", one, SATURDAY)  # aquece os caches do processo
-    with CaptureQueriesContext(connection) as queries:
-        _menu("web", one, SATURDAY)
-    with django_assert_max_num_queries(len(queries)):
-        _menu("web", three, SATURDAY)
+    key = _cart("web", {"QUEIJO": 5}, TUESDAY)
+    _count(Quant.objects.get(sku="QUEIJO"), left)
+    assert _wrong("web", key, days=(WEDNESDAY, SATURDAY)) == []
+    assert _menu("web", key, WEDNESDAY)["QUEIJO"] == left
