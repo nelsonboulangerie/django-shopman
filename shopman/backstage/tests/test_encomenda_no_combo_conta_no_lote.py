@@ -48,9 +48,11 @@ def _pedido(ref, **linhas):
 
 
 def _recusa(gesto, *args) -> production.ProductionOrderShortError:
-    with pytest.raises(production.ProductionOrderShortError) as recusa:
+    try:
         gesto(*args)
-    return recusa.value
+    except production.ProductionOrderShortError as recusa:
+        return recusa
+    raise AssertionError("o lote passou sem perguntar quem fica sem")
 
 
 def test_abrir_com_menos_do_que_os_combos_pedem_pergunta_quem_fica_sem(combo):
