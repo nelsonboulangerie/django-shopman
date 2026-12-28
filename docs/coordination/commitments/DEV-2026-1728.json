@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1728",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "iFood com entrega nossa e dinheiro na porta: o valor da venda não tem onde ser acertado (#6027)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_ifood_dinheiro_na_porta.py"
+}
