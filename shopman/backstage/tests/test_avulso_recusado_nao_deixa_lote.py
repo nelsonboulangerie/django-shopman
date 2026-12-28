@@ -83,7 +83,8 @@ def _lotes():
 def _dia_fecha():
     try:
         closing.perform_day_closing(
-            user=User.objects.create_user("fecha", password="pw"), items=[], quantities_by_sku={}
+            user=User.objects.create_user("fecha", password="pw"), items=[], quantities_by_sku={},
+            closing_date=timezone.localdate(),
         )
     except Exception as exc:  # o motivo entra na asserção
         return f"{type(exc).__name__}: {exc}"

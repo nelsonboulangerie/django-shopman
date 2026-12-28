@@ -3157,14 +3157,77 @@ def due_at_door(order, *, payment_reads=None) -> tuple[tuple[str, int], ...]:
     return tuple(out)
 
 
-def _ifood_balance_due_q(order, total_q: int) -> int | None:
-    from shopman.shop.services.ifood_ingest import payment_status_from_payload
+def leaves_with_courier(order, *, payment_reads=None) -> tuple[tuple[str, int], ...]:
+    """A cobrança para a qual a casa manda troco ou maquininha: :func:`due_at_door`, menos o pedido de teste.
 
+    Ninguém cobra o pedido de teste, e só aqui a cobrança na porta pergunta isso.
+    """
+    from shopman.shop.services.order_helpers import is_test_order
+
+    return () if is_test_order(order) else due_at_door(order, payment_reads=payment_reads)
+
+
+@dataclass(frozen=True)
+class DoorRegister:
+    """O que a casa lança quando o entregador volta, ou por que não dá para lançar."""
+
+    lines: tuple[tuple[str, int], ...] = ()
+    reason: str = ""
+
+
+def registers_at_door(order, *, payment_reads=None) -> DoorRegister:
+    """O que a casa registra na volta do entregador, a partir de :func:`leaves_with_courier`.
+
+    Só quando tudo é dinheiro, débito ou crédito e soma o que falta receber: é o
+    que o acerto aceita. Fora disso não há gesto que feche, e o motivo vai para
+    a tela em vez de o valor se perder calado.
+    """
+    from shopman.utils.monetary import format_money
+
+    lines = leaves_with_courier(order, payment_reads=payment_reads)
+    if not lines:
+        return DoorRegister()
+    methods = {method for method, _amount in lines}
+    by_hand = (" Se o entregador trouxer dinheiro, lance em Entrada de caixa." if "cash" in methods else "") + (
+        " O valor do cartão se confere na maquininha." if methods & {"credit", "debit"} else "")
+    if "pix" in methods:
+        where = " no portal do iFood" if order.channel_ref == "ifood" else ""
+        return DoorRegister(reason=f"O Pix na entrega não entra no caixa da loja: confira se ele entrou{where}.{by_hand}")
+    if not methods <= {"cash", "credit", "debit", "mixed"}:
+        return DoorRegister(reason="O pedido não diz se o cliente paga na entrega em dinheiro ou no cartão: confirme com ele.")
+    due, total = balance_due_q(order, payment_reads=payment_reads), sum(amount for _method, amount in lines)
+    if house_receivable_q(order) is None:
+        why = "O iFood não disse quanto falta receber"
+    elif due not in {None, total}:
+        why = f"As formas da entrega somam R$ {format_money(total)}, mas falta receber R$ {format_money(due)}"
+    else:
+        return DoorRegister(lines=lines)
+    return DoorRegister(reason=f"{why}: este valor não entra no caixa sozinho.{by_hand}")
+
+
+def house_receivable_q(order) -> int | None:
+    """Quanto deste pedido a CASA recebe: o total, menos o pago ao iFood; ``None`` se ele não prova quanto falta.
+
+    Não desconta o que já entrou (isso é :func:`balance_due_q`).
+    """
+    from shopman.shop.services import order_composition
+
+    total_q = order_composition.effective_total_q(order)
+    return _ifood_receivable_q(order, total_q) if order.channel_ref == "ifood" else total_q
+
+
+def _ifood_balance_due_q(order, total_q: int) -> int | None:
     payment = (order.data or {}).get("payment") or {}
     if payment.get("cod_settled_at"):
-        # O saldo da retirada foi recebido no balcão; o payload do iFood não é
+        # O saldo foi recebido pela casa (balcão ou porta); o payload do iFood não é
         # reescrito (é fato do marketplace), mas a casa já não tem o que cobrar.
         return 0
+    return _ifood_receivable_q(order, total_q)
+
+
+def _ifood_receivable_q(order, total_q: int) -> int | None:
+    from shopman.shop.services.ifood_ingest import payment_status_from_payload
+
     payments = ((order.data or {}).get("ifood") or {}).get("payments") or {}
     # O total EFETIVO, não o selado: o pedido que o cliente alterou no iFood é
     # pago pelo total novo (``ifood.payments`` é relido no ORDER_PATCHED).

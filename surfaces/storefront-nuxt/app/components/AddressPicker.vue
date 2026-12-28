@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Componente único de endereço (ADDRESS-UX-PLAN) — usado pelo checkout e pela
-// conta. Busca unificada (Places + fallback silencioso ViaCEP), "usar minha
+// conta. Busca unificada (Places + fallback silencioso pelo CEP), "usar minha
 // localização" com confirmação visual protegida por flag, ajuste fino no mapa
 // e etiqueta perguntada DEPOIS de salvar. Lógica pura em presentation/address.
 import {
@@ -13,9 +13,9 @@ import {
   draftFromGooglePlace,
   draftFromSavedAddress,
   draftFromSelection,
-  draftFromViaCep,
   draftSummaryLine,
   emptyAddressDraft,
+  isCepNotFound,
   labelPatchPayload,
   looksLikeCep,
   maskCepInput,
@@ -33,8 +33,7 @@ import {
   type CepFilledFields,
   type NameSearch,
   type AddressLabelKey,
-  type AddressSelection,
-  type ViaCepPayload
+  type AddressSelection
 } from '~/presentation/address'
 import { isStepUpRequired } from '~/presentation/account'
 import {
@@ -405,7 +404,7 @@ async function runSearch (value: string) {
       if (found.unavailable) places = 'failed'
     }
     if (isCep && !results.length) {
-      const cepLookup = await viaCepSuggestion(trimmed)
+      const cepLookup = await cepSuggestion(trimmed)
       if (cepLookup.suggestion) results = [cepLookup.suggestion]
       cepUnavailable = cepLookup.unavailable
     }
@@ -456,19 +455,28 @@ async function placesSuggestions (input: string): Promise<{ results: PickerSugge
   }
 }
 
-// "Não achamos esse CEP" só quando a ViaCEP respondeu que ele não existe. Falha
-// de consulta (rede, bloqueio, serviço fora) é nossa, e a frase não pode mandar o
+// O endereço de um CEP, pelo servidor da loja (a mesma consulta da Concierge).
+// "Não achamos esse CEP" só quando o servidor disse que ele não existe. Falha de
+// consulta (rede, limite, serviço fora) é nossa, e a frase não pode mandar o
 // cliente conferir números que estão certos (beta SMS-01).
-async function viaCepSuggestion (value: string): Promise<{ suggestion: PickerSuggestion | null, unavailable: boolean }> {
-  const cep = value.replace(/\D/g, '')
-  let payload: ViaCepPayload
+async function cepAddress (cep: string): Promise<{ address: Partial<AddressDraft> | null, unavailable: boolean }> {
   try {
-    payload = await $fetch<ViaCepPayload>(`https://viacep.com.br/ws/${cep}/json/`)
-  } catch {
-    return { suggestion: null, unavailable: true }
+    const address = await $fetch<Partial<AddressDraft>>(apiPath('/api/v1/geocode/cep/'), {
+      method: 'POST',
+      headers: await csrfHeaders(),
+      credentials: 'include',
+      body: { cep }
+    })
+    return { address, unavailable: false }
+  } catch (error) {
+    return { address: null, unavailable: !isCepNotFound(error) }
   }
-  const partial = draftFromViaCep(payload, cep)
-  if (!partial) return { suggestion: null, unavailable: false }
+}
+
+async function cepSuggestion (value: string): Promise<{ suggestion: PickerSuggestion | null, unavailable: boolean }> {
+  const cep = cepDigits(value)
+  const { address: partial, unavailable } = await cepAddress(cep)
+  if (!partial) return { suggestion: null, unavailable }
   return {
     suggestion: {
       id: `cep-${cep}`,
@@ -920,7 +928,7 @@ watch(draft, () => {
   fieldErrors.value = stillFailingErrors(fieldErrors.value, draft as AddressDraft)
 }, { deep: true })
 
-// CEP primeiro: com os 8 dígitos, a mesma consulta da busca (ViaCEP) preenche
+// CEP primeiro: com os 8 dígitos, a mesma consulta da busca preenche
 // rua, bairro, cidade e UF, e o foco vai para o que falta. Falhou a consulta,
 // os campos seguem abertos para digitar: o CEP é ajuda, não portão.
 const cepLookupPending = ref(false)
@@ -942,17 +950,10 @@ function onCepInput () {
 async function lookupCep (cep: string) {
   cepLookupFor = cep
   cepLookupPending.value = true
-  let payload: ViaCepPayload | null = null
-  try {
-    payload = await $fetch<ViaCepPayload>(`https://viacep.com.br/ws/${cep}/json/`)
-  } catch {
-    payload = null
-  } finally {
-    cepLookupPending.value = false
-  }
+  const { address: partial } = await cepAddress(cep)
+  cepLookupPending.value = false
   // O CEP mudou durante a consulta: a resposta é de outro lugar.
   if (cepDigits(draft.postal_code) !== cep) return
-  const partial = draftFromViaCep(payload, cep)
   if (!partial) return
   const merged = mergeCepLookup(draft as AddressDraft, partial, cepLookupFill)
   cepLookupFill = merged.filled
