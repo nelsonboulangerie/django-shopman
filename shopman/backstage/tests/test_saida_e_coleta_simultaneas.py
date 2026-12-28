@@ -28,10 +28,11 @@ from shopman.backstage.tests.test_saida_com_custodia_da_chamada import _courier_
 from shopman.shop.services import courier, order_undo
 
 pytestmark = pytest.mark.usefixtures("_mock_courier")
+requires_postgres = pytest.mark.skipif(
+    connection.vendor != "postgresql", reason="a trava de linha entre duas conexões só existe no PostgreSQL")
 
 
-@pytest.mark.skipif(connection.vendor != "postgresql",
-    reason="a trava de linha entre duas conexões só existe no PostgreSQL")
+@requires_postgres
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("window", [0, 8], ids=["grava na hora", "com janela de desfazer"])
 def test_toque_e_aviso_da_coleta_ao_mesmo_tempo(client, operator, monkeypatch, window):  # noqa: F811

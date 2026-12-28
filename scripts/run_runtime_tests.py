@@ -206,6 +206,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # Dois despachos com a mesma maquininha: um vence, o outro é recusado, sem
     # deadlock; e o despacho não trava pela chave vazia o pedido alheio (#5716).
     "shopman/backstage/tests/test_delivery_devices.py",
+    # O toque em despachar e o aviso da coleta da TaOn no mesmo instante: uma saída e um
+    # troco só, pela trava da linha do pedido (DEV-2026-1771).
+    "shopman/backstage/tests/test_saida_e_coleta_simultaneas.py",
 )
 
 
