@@ -337,3 +337,38 @@ def test_two_calls_at_the_same_time_never_share_a_number(shop, monkeypatch):
 
     numbers = sorted(courier.get_block(Order.objects.get(ref=order.ref))["ride_number"] for order in orders)
     assert numbers == [1, 2]
+
+
+@pytest.mark.django_db(transaction=True)
+@requires_postgres
+def test_the_first_two_unlinked_rides_of_the_day_open_one_alert(shop, monkeypatch):
+    """Ninguém abriu o aviso ainda, e as duas procuram antes de qualquer uma gravar."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.adapters import alert as alert_adapter
+
+    find, barrier = alert_adapter.open_pk, Barrier(2)
+
+    def slow_find(alert_type):
+        found = find(alert_type)
+        time.sleep(0.4)
+        return found
+
+    def ride_arrives(ride_ref):
+        try:
+            barrier.wait(timeout=10)
+            courier.alert_unlinked_ride(ride_ref)
+        finally:
+            connections.close_all()
+
+    monkeypatch.setattr(alert_adapter, "open_pk", slow_find)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for job in [pool.submit(ride_arrives, ride_ref) for ride_ref in ("91001", "91002")]:
+            job.result(timeout=30)
+
+    messages = list(OperatorAlert.objects.filter(type="courier_ride_unlinked").values_list("message", flat=True))
+    assert len(messages) == 1
+    assert "número 91001 na central" in messages[0] and "número 91002 na central" in messages[0]

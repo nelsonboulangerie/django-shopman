@@ -76,6 +76,7 @@ const {
   cashFailure,
   dismissCashFailure,
   openCashShift,
+  recordedFloatQ,
   closeCashShift,
   closePendencies,
   offlineReviewSales,
@@ -311,9 +312,17 @@ async function submitOpen() {
   if (floatQ === null) return;
   const ok = await openCashShift(openingAmount.value);
   if (ok) {
-    // O toast repete o VALOR: é a última chance de pegar um dígito errado
+    // O toast repete o VALOR do livro: é a última chance de pegar um dígito errado
     // antes de ele virar diferença no fechamento.
-    toast.success(`Caixa aberto · fundo R$ ${formatAmountInput(floatQ)}`);
+    const recordedQ = recordedFloatQ.value ?? floatQ;
+    if (recordedQ === floatQ) {
+      toast.success(`Caixa aberto · fundo R$ ${formatAmountInput(floatQ)}`);
+    } else {
+      toast.warning(
+        `O caixa já estava aberto, com fundo de R$ ${formatAmountInput(recordedQ)}. Os R$ ${formatAmountInput(floatQ)} digitados aqui não entraram. Se a gaveta tiver outro valor, registre uma entrada ou saída de caixa.`,
+        { duration: Infinity, action: { label: "Ver o caixa", onClick: () => void navigateTo("/session") } },
+      );
+    }
     openShiftDialogOpen.value = false;
     await navigateTo(cashOpenReturnTarget(route.query.next));
   }

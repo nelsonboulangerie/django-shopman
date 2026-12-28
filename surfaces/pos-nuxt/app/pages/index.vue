@@ -275,6 +275,7 @@ const {
   saleBlockedReason,
   saleTotalPaused,
   submitSale,
+  offlineSalesOpen,
   dismissResult,
   markFiscalState,
   invoicePapersDue,
@@ -1015,7 +1016,6 @@ const headerActions = computed<OperatorHeaderAction[]>(() => {
 const compactOptions = computed(() => headerActions.value.map(({ priority: _p, ...action }) => action));
 // A VENDA SEM CONEXÃO: a fila de vendas guardadas e a lista que o aviso abre.
 const offlineSales = usePosOfflineSales({ saleEnabled: () => pos.value?.offline_sale_enabled === true });
-const offlineSalesOpen = ref(false);
 
 // Avisos da tela no lugar da suíte (`alerts` do cabeçalho), cada um com a saída.
 const screenAlerts = computed<OperatorScreenAlert[]>(() => {
@@ -1060,6 +1060,18 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
         : hasExits
           ? { label: "Conferir a venda", onSelect: () => openUncertainCloseRecovery() }
           : { label: "Conferir últimas vendas", onSelect: () => { recentSalesOpen.value = true; } },
+    });
+  }
+  // A comanda que mudou em outro dispositivo PRENDE a venda: Pagamento e Enviar recusam
+  // até a pessoa atualizar. Atrás da trava ela ficava em "e mais 1 aviso", com o botão
+  // que resolve escondido (ensaio de 27/12/2026, DEV-2026-1752).
+  if (inSaleView.value && tabConflict.value) {
+    list.push({
+      id: "tab-conflict",
+      color: "warning",
+      title: "A comanda mudou em outro dispositivo.",
+      description: "Confira antes de salvar. Atualizar descarta as suas alterações.",
+      action: { label: "Descartar minhas alterações e atualizar", onSelect: () => { if (!busy.value) void reloadConflictingTab(); } },
     });
   }
   // A trava da gaveta logo depois da cobrança dupla: o cabeçalho mostra UM aviso, e
@@ -1108,15 +1120,6 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
         noAction: screenNoAction("a fila de vendas guardadas se resolve quando a conexão voltar"),
       });
     else list.push({ ...base, color: offline.color });
-  }
-  if (inSaleView.value && tabConflict.value) {
-    list.push({
-      id: "tab-conflict",
-      color: "warning",
-      title: "A comanda mudou em outro dispositivo.",
-      description: "Confira antes de salvar. Atualizar descarta as suas alterações.",
-      action: { label: "Descartar minhas alterações e atualizar", onSelect: () => { if (!busy.value) void reloadConflictingTab(); } },
-    });
   }
   // O horário escolhido deixou de caber quando um item entrou (PDV2-09): o aviso
   // diz na hora, com o primeiro horário que cabe a um toque. Antes, só o chip

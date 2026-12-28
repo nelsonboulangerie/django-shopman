@@ -13,6 +13,9 @@ from shopman.shop.conversational.commerce_read import OrderChange, OrderRefusal,
 
 from .ports import subject_of
 
+#: Mais de um pedido em andamento e nenhum número dito. O pedido se repete inteiro: a fala seguinte vale sozinha.
+WHICH_ORDER = "Você tem mais de um pedido em andamento ({refs}). Peça de novo dizendo o número de qual deles."
+
 
 @dataclass
 class NiceOrderChanges:
@@ -20,25 +23,30 @@ class NiceOrderChanges:
 
     conversation: object
     channel_ref: str = "whatsapp"
+    #: A fala do turno: é ela que diz de qual pedido o cliente fala (``subject_order``).
+    said: str = ""
 
     def find(self, ctx, action: str, parameters: dict) -> OrderChange | OrderRefusal | str:
         from shopman.shop.services import order_composition
 
         from . import cancellation, order_addition
+        from .subject_order import subject_order
 
         conversation = self.conversation
         if ctx.subject != subject_of(conversation.pk):
             return "not_found"
+        if action in {"cancel_order", "amend_order"}:
+            subject = subject_order(conversation, self.said)
+            stop = self._no_single_order(subject)
+            if stop is not None:
+                return stop
+            order = subject.order
         if action == "cancel_order":
-            order = cancellation.self_cancellable(conversation)
+            order = cancellation.self_cancellable(conversation, order_ref=order.ref)
             if order is None:
-                # Há um pedido aberto, e a régua do site não deixa: a equipe decide (R4).
-                return "forbidden" if cancellation.target_order(conversation) is not None else "not_found"
+                return "forbidden"  # é dele e está em andamento, e a régua do site não deixa: a equipe decide (R4)
             return _change(order, _lines(order), order_composition.effective_total_q(order))
         if action == "amend_order":
-            order = cancellation.target_order(conversation)
-            if order is None:
-                return "not_found"
             additions = [{"sku": parameters.get("item"), "qty": parameters.get("quantity")}]
             outcome = order_addition.propose(conversation, order_ref=order.ref, additions=additions)
             pending = outcome.pending or {}
@@ -63,6 +71,23 @@ class NiceOrderChanges:
                                mode=str((session.data or {}).get("fulfillment_type") or "pickup"),
                                version=max(1, int(session.rev or 0)), previous_total_q=before_q)
         return "not_found"
+
+    def _no_single_order(self, subject) -> OrderRefusal | str | None:
+        """A recusa quando a fala não aponta um pedido que ainda mude; ``None`` quando aponta.
+
+        O motivo só sai com a identidade confirmada do turno (a mesma que cancelar e acrescentar exigem).
+        """
+        from . import order_addition
+
+        if subject.order is not None and not subject.closed:
+            return None
+        if not getattr(self.conversation, "_commercial_authority", False):
+            return "not_found"
+        if subject.options:
+            return OrderRefusal(reason=WHICH_ORDER.format(refs=" e ".join(subject.options)))
+        if subject.order is None:
+            return OrderRefusal(reason=order_addition.NOT_FOUND_REASON) if subject.cited else "not_found"
+        return OrderRefusal(reason=order_addition.reason_for(subject.order, "order_not_editable"))
 
 
 def _lines(order) -> list[dict]:
