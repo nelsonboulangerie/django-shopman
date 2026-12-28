@@ -14,6 +14,7 @@ from shopman.shop.models import ConversationMessage as Message
 from shopman.shop.models import Shop
 
 from . import house_rules, metrics, tools, verification
+from .effect_site import address_clauses
 from .model_reader import _address_pending
 from .service import RETURN_NOTE, assert_turn_authority, send_out_of_turn
 from .triage import NOW, TEAM, Triage
@@ -21,7 +22,7 @@ from .turn_mind import WHY, Mind
 from .turn_outcome import TurnOutcome
 from .turn_shop import ShopmanShop
 from .turn_text import messages
-from .turn_veil import Veil, for_team
+from .turn_veil import Veil, for_team, known_to_house
 
 logger = logging.getLogger(__name__)
 #: Um silêncio deste tamanho começa outra conversa.
@@ -99,13 +100,13 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     ctx = tools.ToolContext(conversation=conversation, channel_ref=conversation.channel_ref)
     before = _before(conversation, inbound[0])
     memory, private = _left(before, inbound)
-    veil = Veil(private)
-    shop = conversation._turn_shop = _Shop(ctx, [*(m.text for m in before if m.kind == Message.Kind.INBOUND), said], veil)
+    veil = Veil(private, house=known_to_house(conversation))
+    shop = conversation._turn_shop = _Shop(ctx, veil.said([*(m.text for m in before if m.kind == Message.Kind.INBOUND), said]), veil)
     orders = [order["order_ref"] for order in shop.orders()]  # só os de quem provou o número
     veil.orders = {ref.upper() for ref in orders}
-    *spoken, now = veil.hide_talk(shop.said, awaiting_address="delivery_address_details" in _address_pending(conversation)[0])
+    *spoken, now = veil.hide_talk(shop.said, awaiting_address=address_clauses if "delivery_address_details" in _address_pending(conversation)[0] else None)
     spoken = iter(spoken)  # o que ele disse, lido junto: o número partido em duas mensagens some nas duas
-    read = ((m, next(spoken) if m.kind == Message.Kind.INBOUND else (m.envelope or {}).get("as_read", veil.hide(m.text))) for m in before
+    read = ((m, next(spoken) if m.kind == Message.Kind.INBOUND else (m.envelope or {}).get("as_read", veil.cover(m.text))) for m in before
             if m.kind == Message.Kind.INBOUND or m.transport_state == REACHED)
     lines = [*(Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text), Line("customer", now)]
     mind = Mind(conversation, veil)
