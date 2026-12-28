@@ -90,7 +90,7 @@ _PATTERNS = (
         rf"\b(?:leva|levam|contem)\s+(?:{_ALLERGENS})\b",
         rf"\btem\s+(?:{_ALLERGENS})\s+(?:no|na|nos|nas|em|nesse|nessa|neste|nesta|dentro)\b",
         # "O pão francês tem castanha?": o produto vem antes. "Vocês têm leite?" é pergunta de venda.
-        rf"\b(?!(?:voces?|vcs?|casa|loja|ai|hoje|ainda|nao|que)\s)\w+\s+tem\s+(?:{_ALLERGENS})\s*(?:\?|$)",
+        rf"\b(?!(?:voces?|vcs?|casa|loja|padaria|aqui|ai|hoje|ainda|nao|que)\s)\w+\s+tem\s+(?:{_ALLERGENS})\s*(?:\?|$)",
     )),
     # Cancelar um pedido (regra R4): a equipe cancela, o bot não. "Cancela" solto
     # depende do que a casa disse antes e fica com a conversa.
@@ -113,7 +113,7 @@ def about_allergy(text: str) -> bool:
 
 #: O que quem já falou de alergia pergunta do produto sem repetir a palavra.
 _WHAT_IS_IN_IT_RE = re.compile(
-    r"\bingredientes?\b|\bcomposicao\b|\bcontaminacao\b|\bcruzad[ao]\b|\btracos?\b|\bcontato\s+com\b|"
+    r"\bingredientes?\b|\bcomposicao\b|\bcontaminac\w+|\bcruzad[ao]s?\b|\btracos?\b|\bcontatos?\s+com\b|"
     r"\b(?:e|sao|seria|fica|ficam)\s+segur[ao]s?\b|\b(?:faz|fazer|fara)\s+mal\b|\brisco\b|"
     r"\b(?:posso|podemos|pode|da\s+pra|da\s+para)\s+(?:eu\s+)?(?:comer|consumir|provar|ingerir)\b|"
     r"\b(?:do|de|com|no)\s+que\s+(?:e|sao)\s+(?:feit[ao]s?|recheio|massa)\b|\bo\s+que\s+(?:tem|vai|leva)\b|"
