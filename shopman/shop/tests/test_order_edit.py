@@ -184,6 +184,29 @@ def test_quantidade_a_mais_vira_saldo_a_receber_e_ajuste_do_pedido(vitrine):
     assert event.payload["diff"]["changed"][0]["previous_qty"] == 2
 
 
+@pytest.mark.parametrize(("qty", "note"), [
+    (5, "Baguete passou de 4 para 5. O novo total é R$ 60,00. Já pago R$ 24,00. Faltam R$ 36,00, a pagar na retirada."),
+    (3, "Baguete passou de 4 para 3. O novo total é R$ 36,00. Já pago R$ 24,00. Faltam R$ 12,00, a pagar na retirada."),
+])
+def test_com_parte_paga_o_aviso_diz_o_que_entrou_e_quanto_falta(vitrine, qty, note):
+    """Dizia "O novo total é R$ 60,00, a pagar na retirada" a quem já tinha pago R$ 24,00."""
+    _plan(BAGUETE, 3, 10, vitrine)
+    order = _encomenda("ED-PARTE", qty=4)
+    _captured(order, 2400, "cash")
+
+    result = order_edit.edit(order, lines=[{"line_id": "L1", "sku": BAGUETE, "qty": str(qty)}], actor="pos:marina")
+
+    assert result.plan.customer_note == note
+    assert result.plan.settlement.amount_q == payment.balance_due_q(order) == 1200 * qty - 2400
+
+
+def test_o_que_falta_no_singular_e_na_entrega():
+    facts = {"total": "3000", "previous": "3600", "kind": "collect", "amount": "150", "fulfillment": "delivery",
+             "balance_before": "750", "items_changed": "1"}
+
+    assert order_edit.money_phrase(facts) == "O novo total é R$ 30,00. Já pago R$ 28,50. Falta R$ 1,50, a pagar na entrega."
+
+
 def test_trocar_item_reserva_o_novo_solta_o_velho_e_avisa_o_cliente(vitrine):
     _plan(BAGUETE, 3, 10, vitrine)
     _plan(CROISSANT, 3, 10, vitrine)

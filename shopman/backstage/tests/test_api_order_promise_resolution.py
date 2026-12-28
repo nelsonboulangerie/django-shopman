@@ -452,6 +452,25 @@ def test_tirar_o_item_quando_falta_parte_baixa_a_quantidade(client, gerente, vit
     )
 
 
+def test_com_parte_paga_a_proposta_diz_o_que_entrou_e_quanto_falta(client, gerente, vitrine):
+    """O caso de cima com R$ 10,00 já pagos: "O total fica em R$ 22,00" calava o que falta."""
+    loja = Position.objects.get(ref="loja")
+    stock.receive(quantity=Decimal("3"), sku=SKU, position=loja, reason="vitrine")
+    quant = Quant.objects.get(sku=SKU, position=loja, target_date__isnull=True)
+    order = _order("WEB-SINAL", [(SKU, NAME, 3, 1100)], days=None, status="new")
+    intent = PaymentService.settle(order.ref, 1000, "cash", idempotency_key="resolver-parte-paga")
+    order.data["payment"] = {"method": "cash", "intent_ref": intent.ref}
+    order.save(update_fields=["data"])
+    _reserve(order, SKU, "3", day=_day(), quant=quant)
+    stock.adjust(quant, Decimal("2"), reason="Quebra")
+
+    choice = _choices(client, order)["remove"]
+
+    said = "R$ 22,00. Já pago R$ 10,00. Faltam R$ 12,00, a pagar na retirada."
+    assert choice["detail"] == f"O novo total é {said}"
+    assert f"O total fica em {said} Me avisa e eu ajusto por aqui ✨" in choice["message"]
+
+
 def test_a_lista_final_e_exatamente_o_que_a_edicao_recebe(client, gerente, vitrine):
     """``conclude.items`` + ``payload_schema`` gravam pela rota que já existe; sem gerente, 422."""
     order = _baguete_e_cafe("WEB-GRAVA")

@@ -14143,6 +14143,7 @@
             "money_for_customer",
             "money_facts",
             "money_phrase",
+            "total_for_customer",
             "product_lines",
             "SOURCE",
             "CONCIERGE_SOURCE",

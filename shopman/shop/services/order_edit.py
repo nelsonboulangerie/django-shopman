@@ -1398,8 +1398,23 @@ def money_phrase(facts: dict[str, str]) -> str:
         if int(facts.get("balance_before") or 0) == 0:
             moment = "a entrega" if delivery else "a retirada"
             return f"O novo total é {total}. A diferença de {_brl(amount_q)} fica para {moment}."
+        if amount_q < total_q:
+            return f"O novo total é {total_for_customer(facts)}."
         return f"O novo total é {total}, a pagar {where}."
     return f"O novo total é {total}."
+
+
+def total_for_customer(facts: dict[str, str]) -> str:
+    """O total novo como o cliente o lê: com parte já paga, diz o que entrou e quanto falta.
+
+    Sem ponto no fim, para caber no meio de uma frase da casa. O que falta é o saldo da edição (``amount``).
+    """
+    total_q, due_q = int(facts["total"]), int(facts.get("amount") or 0)
+    if facts.get("kind") != SETTLE_COLLECT or not 0 < due_q < total_q:
+        return _brl(total_q)
+    where = "na entrega" if facts.get("fulfillment") == "delivery" else "na retirada"
+    missing = "Falta" if due_q < 200 else "Faltam"
+    return f"{_brl(total_q)}. Já pago {_brl(total_q - due_q)}. {missing} {_brl(due_q)}, a pagar {where}"
 
 
 def _commitment_phrase(date_iso: str, slot: str) -> str:
