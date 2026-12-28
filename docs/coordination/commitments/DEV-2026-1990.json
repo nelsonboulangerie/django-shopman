@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1990",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A impressão de etiqueta que falhou tem de aparecer para o Watchman se ninguém tratar.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1990: aceite shopman/backstage/tests/test_etiqueta_sem_ninguem_vai_ao_watchman.py vermelho-verde na CI"
+}
