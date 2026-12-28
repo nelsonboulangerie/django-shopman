@@ -3,7 +3,7 @@
 Decisão do dono (25/09/2026): a entrega pelo WhatsApp não manda o cliente
 para o site completar o endereço. A nota da entrega a domicílio exige rua,
 número, bairro, cidade, UF e CEP separados (``delivery_fiscal_identity``, a
-régua do #1118), e o concierge chega lá por quatro portas:
+régua do #1118), e o concierge chega lá por cinco portas:
 
 - **o cadastro** (``guestman.CustomerAddress`` do próprio cliente): oferecido
   antes de qualquer pergunta, o padrão primeiro; aceito, entra estruturado e
@@ -15,6 +15,9 @@ régua do #1118), e o concierge chega lá por quatro portas:
   número é o que o cliente diz. A coordenada da entrega é a do pin;
 - **o texto**: a geocodificação direta (``geocoding.forward_geocode_structured``)
   separa as partes do que o cliente escreveu e dá a coordenada da taxa;
+- **o CEP sozinho** ("86010-450", "meu CEP é 86010-450, número 140"): a consulta do
+  servidor (``cep_lookup.lookup_cep``, a mesma da loja) dá rua, bairro, cidade e UF, e
+  falta perguntar o número. CEP geral de cidade vem sem rua: ela é perguntada;
 - **as partes ditas depois** ("é o 45", "apto 12", "o CEP é 86010-000"):
   entram por cima do que já está na sacola, e o que o cliente diz vence o
   que o Google deduziu.
@@ -26,6 +29,7 @@ O que falta é perguntado com a MESMA régua da porta do pedido
 from __future__ import annotations
 
 import logging
+import re
 import unicodedata
 
 logger = logging.getLogger(__name__)
@@ -58,12 +62,25 @@ _NO_COMPLEMENT = frozenset({
 })
 _NO_NUMBER = frozenset({"sn", "s/n", "s n", "sem numero", "sem nº", "sem n"})
 
+#: Um CEP dito na fala, sobre o texto dobrado: "86010-450", "86.010-450", "86010450".
+_CEP_SAID = re.compile(r"(?<!\d)\d{2}\.?\d{3}[- ]?\d{3}(?!\d)")
+#: O que acompanha um CEP sem dizer endereço ("o meu CEP é ...", "número ...").
+_CEP_FILLER = frozenset({
+    "a", "agora", "aqui", "cep", "da", "daqui", "de", "do", "e", "endereco", "entrega", "entregar", "esse", "este",
+    "favor", "fica", "meu", "n", "na", "no", "num", "numero", "o", "outro", "para", "por", "pra",
+})
+_NUMBER_SAID = re.compile(r"\d{1,6} ?[a-z]?")
+
 PIN = "pin"
 GEOCODED = "geocoded"
 
 
 class AddressNotLocated(Exception):
     """O endereço não tem coordenada: sem ela não há taxa honesta."""
+
+
+class PostalCodeNotFound(AddressNotLocated):
+    """O cliente deu só o CEP, e ele não existe: o que se confere são os números dele."""
 
 
 def _fold(value: str) -> str:
@@ -139,10 +156,61 @@ def _from_pin(latitude: float, longitude: float) -> dict:
     return base
 
 
-def _from_text(text: str) -> dict:
+def cep_said(text: str) -> dict:
+    """As partes de uma fala que é só o CEP, com ou sem o número da casa; ``{}`` para o resto.
+
+    "Meu CEP é 86010-450, número 140" → CEP e número. Com rua ou qualquer outra palavra, a
+    fala é um endereço escrito, e quem o separa é a geocodificação.
+    """
+    folded = _fold(text)
+    found = _CEP_SAID.findall(folded)
+    if len(found) != 1:
+        return {}
+    said = {"postal_code": _postal_code(found[0])}
+    rest = " ".join(w for w in re.findall(r"[\w/]+", _CEP_SAID.sub(" ", folded)) if w not in _CEP_FILLER)
+    if not rest:
+        return said
+    if rest in {"sem", "sn", "s/n"}:
+        return {**said, "street_number": "S/N"}
+    return {**said, "street_number": rest.upper()} if _NUMBER_SAID.fullmatch(rest) else {}
+
+
+def _from_cep(cep: str, base: dict) -> dict:
+    """O que o CEP sabe do endereço, no lugar do que a sacola tinha (ela não tinha a rua).
+
+    A localização enviada fica: é onde a pessoa está. Sem resposta da consulta, vale o que o
+    Google souber do CEP, como antes; a falha já virou aviso de integração no serviço.
+    """
+    from shopman.shop.services.cep_lookup import CepLookupUnavailable, CepNotFound, lookup_cep
+
+    try:
+        found = lookup_cep(cep)
+    except CepNotFound as exc:
+        raise PostalCodeNotFound(cep) from exc
+    except CepLookupUnavailable:
+        logger.info("concierge.address cep_lookup_unavailable")
+        return base or _from_text(cep)
+    kept = base if base.get("coordinates_source") == PIN else {
+        key: base[key] for key in ("street_number", "complement", "delivery_instructions") if key in base
+    }
+    parts = ("route", "neighborhood", "city", "state_code", "postal_code")
+    return {**kept, **{key: value for key in parts if (value := getattr(found, key))}}
+
+
+def _from_text(text: str, near: dict | None = None) -> dict:
+    """O endereço escrito, separado pelo Google. ``near``: a sacola que só tem a cidade.
+
+    Quem deu um CEP geral e depois a rua não repete a cidade: ela entra na consulta, e o CEP
+    geral vale enquanto o Google não der o da rua.
+    """
     from shopman.shop.services.geocoding import forward_geocode_structured
 
-    result = forward_geocode_structured(text)
+    near = near or {}
+    town = (
+        near.get("city") and near.get("postal_code") and not near.get("route")
+        and near.get("coordinates_source") != PIN and not _CEP_SAID.search(_fold(text))
+    )
+    result = forward_geocode_structured(f"{text}, {formatted({**near, 'neighborhood': ''})}" if town else text)
     if result is None:
         return {}
     data = result.to_dict()
@@ -151,6 +219,8 @@ def _from_text(text: str) -> dict:
         for key in ("route", "street_number", "neighborhood", "city", "state_code", "postal_code", "place_id")
         if data.get(key)
     }
+    if town and base.get("city") == near["city"]:
+        base.setdefault("postal_code", near["postal_code"])
     base.update(latitude=data["latitude"], longitude=data["longitude"], coordinates_source=GEOCODED)
     return base
 
@@ -160,25 +230,31 @@ def compose(*, current: dict | None, pin: tuple[float, float] | None, text: str,
 
     ``pin`` recomeça pela localização; ``text`` recomeça pelo texto; nenhum dos
     dois continua o que já está na sacola (``current``). ``parts`` vão por
-    cima. Levanta ``AddressNotLocated`` quando não há coordenada.
+    cima. CEP sem rua, escrito ou em ``parts``, é completado pela consulta de CEP.
+    Levanta ``AddressNotLocated`` quando não há coordenada.
     """
     said = normalize_parts(parts)
     text = _clean(text)
     if pin is not None:
         base = _from_pin(*pin)
+    elif text and (only_cep := cep_said(text)):
+        base, said = {}, {**only_cep, **said}
     elif text:
-        base = _from_text(text)
+        base = _from_text(text, near=current)
         if not base:
             raise AddressNotLocated(text)
     else:
         base = {key: value for key, value in (current or {}).items() if key in _STRUCTURED_KEYS}
 
+    if "postal_code" in said and not (said.get("route") or base.get("route")):
+        base = _from_cep(said["postal_code"], base)
+
     structured = {**base, **said}
     changed = [key for key in _LOCATING_KEYS if key in said and said[key] != base.get(key)]
     if "route" in said and said["route"] != base.get("route"):
         structured.pop("place_id", None)
-    if changed and structured.get("coordinates_source") != PIN:
-        # O cliente corrigiu onde fica: a coordenada da taxa segue a correção.
+    if (changed or "latitude" not in structured) and structured.get("coordinates_source") != PIN:
+        # O cliente disse ou corrigiu onde fica: a coordenada da taxa segue o que ele disse.
         # O pin não se move — é onde a pessoa está e o que o entregador abre.
         from shopman.shop.services.geocoding import forward_geocode
 

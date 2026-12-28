@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1805",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "se o cliente informa um endereço (ou CEP), ele está sendo verificado com as APIs que a loja já usa? Pois deveria ok!!!",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1805: address.compose usa cep_lookup.lookup_cep (a mesma consulta da Loja) quando há CEP e não há rua; aceite shopman/storefront/tests/test_concierge_address_cep.py vermelho-verde na CI"
+}

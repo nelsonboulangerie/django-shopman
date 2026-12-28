@@ -1224,6 +1224,13 @@ def set_fulfillment(
                     structured = current
                 else:
                     structured = delivery_address.compose(current=current, pin=pin, text=address, parts=parts)
+            except delivery_address.PostalCodeNotFound:
+                return _error(
+                    "address_not_located",
+                    "Não achei esse CEP. Confira os números, escreva a rua, o número e o bairro, "
+                    "ou envie sua localização pelo WhatsApp.",
+                    address=address,
+                )
             except delivery_address.AddressNotLocated:
                 # Sem coordenada não há taxa honesta: o motor de faixas precisa da
                 # distância, e cobrar "taxa padrão" por um endereço que não se sabe
