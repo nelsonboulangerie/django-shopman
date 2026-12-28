@@ -30,6 +30,28 @@ operador de verdade". As jornadas a canonizar estão na seção 8 de
 | `w1-fila-de-espera-vaga-paga.spec.ts` | W1: às 10h (relógio de teste) a cliente pede 10 Kuro Pan para hoje, mais do que a vitrine tem; o resto espera o lote do dia e ela entra na fila, sem Pix ("Você está na fila … Nada foi cobrado ainda."); no Gestor o aceite espera; a Gerente finaliza o lote do Kuro Pan na Produção; a cliente lê "Chegou a sua vez!", confirma a vaga, e só então o Pix nasce; paga, e o Caixa aceita. Pede o relógio de teste e a Produção (`OPERATOR_PRODUCTION_URL`), e a pilha semeada HOJE; roda uma vez por seed, porque finaliza o lote do dia | cliente novo (loja, 375 px) · Gerente e Caixa (Gestor, 1366 px) · Gerente com PIN (Produção, 1366 px) |
 | `e1-encomendas-do-pdv.spec.ts` | E1: a cliente encomenda para amanhã, no turno das 9h, e paga; antes do aceite, a Caixa abre o dia de amanhã nas Encomendas do PDV e lê "Novo" ao lado de "Pago", o mesmo nome do Gestor; o Caixa aceita no Gestor, e no PDV o "Novo" sai, o dinheiro segue pago e o detalhe traz a cliente, "Amanhã · A partir das 9h" e o item. Pede o PDV na pilha (`OPERATOR_POS_URL`), e pula sem ele | cliente novo (loja, 375 px) · Gerente e Caixa (Gestor e PDV, 1366 px) |
 
+### O ensaio: o caminho que atravessa as telas
+
+`ensaio/x*.spec.ts` segue o roteiro do balcão, do PDV ao fim do dia, com gaveta, maquininha, Pix,
+SEFAZ e central de entregas simulados. Cada jornada pede a própria pilha (a X1 vira o dia, a X9 o
+fecha, X4, X5 e X10 disputam a rua), por isso a rodada do Gestor as pula e
+`.github/workflows/ensaio-journeys.yml` sobe uma pilha por jornada. À mão:
+`OPERATOR_ENSAIO=1 scripts/run_gestor_operator_live.sh x3-` (`OPERATOR_TAON=1` na X4 e na X10).
+
+| Jornada | O que prova |
+|---|---|
+| X0 | o lote do pão fecha sem PIN de gerente |
+| X1 | fechar o caixa de ontem, abrir o de hoje, ligar a trava, vender em dinheiro, e o PIN com a gaveta aberta |
+| X2 | CPF na nota, crédito, débito com toque duplo, e o débito cancelado até o estorno na maquininha |
+| X3 | o lanche na Cozinha, alterado depois do envio, com recarga no meio |
+| X4 | a maquininha que volta, e a entrega com débito na porta por alguém da casa |
+| X5 | a entrega em dinheiro com troco, até o livro do caixa |
+| X6 | a internet que cai no Validar, a resposta perdida, e dois terminais na mesma comanda: uma venda só |
+| X7 | a encomenda paga antes, entregue no dia seguinte sem cobrar de novo |
+| X8 | o Pix da venda do balcão |
+| X9 | o fim do dia, da gaveta ao dia fechado |
+| X10 | a central de entregas leva a maquininha, e o pedido espera a volta |
+
 Os papéis vêm de `shopman/shop/management/commands/setup_operators.py` (o `seed` roda o
 comando): Gerente `joyce` (senha `admin`, PIN 1234), Caixa `fran` (PIN 1234), Cozinha
 `diofer` (PIN 1234). Nunca o superusuário.
