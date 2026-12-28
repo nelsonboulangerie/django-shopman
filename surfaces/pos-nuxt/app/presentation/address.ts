@@ -1,6 +1,6 @@
 // Presentation — endereço de entrega do PDV.
 //
-// A REGRA do formulário (CEP, Google, ViaCEP, endereço completo, ponto no mapa) é
+// A REGRA do formulário (CEP, Google, endereço completo, ponto no mapa) é
 // a da loja online e mora no módulo gêmeo `addressForm.ts` (byte a byte igual ao
 // do storefront). Aqui ficam só as pontes do PDV: o rascunho a partir do que o
 // carrinho guarda, o rascunho de volta para o contrato (`StructuredAddressProjection`)
@@ -10,11 +10,9 @@ import type { StructuredAddressProjection } from "~/types/pos";
 import {
   composedAddressLine,
   draftFromGooglePlace,
-  draftFromViaCep,
   maskCepInput,
   type AddressDraft,
   type GooglePlaceFields,
-  type ViaCepPayload,
 } from "./addressForm";
 
 export {
@@ -28,22 +26,17 @@ export {
   mergeConfirmedPoint,
   pointMoved,
 } from "./addressForm";
-export type { AddressDraft, AddressPoint, ViaCepPayload } from "./addressForm";
+export type { AddressDraft, AddressPoint } from "./addressForm";
 
-/** Endereço estruturado a partir do ViaCEP; null quando o CEP não resolveu. */
-export function structuredFromViaCep(
-  payload: ViaCepPayload | null | undefined,
-  queriedCep: string,
-): StructuredAddressProjection | null {
-  const draft = draftFromViaCep(payload, queriedCep);
-  if (!draft) return null;
+/** O endereço de um CEP, como o servidor responde (`/api/v1/geocode/cep/`). */
+export type CepAddress = Required<
+  Pick<StructuredAddressProjection, "route" | "neighborhood" | "city" | "state_code" | "postal_code" | "formatted_address">
+>;
+
+/** Endereço estruturado a partir da consulta de CEP da casa. */
+export function structuredFromCep(address: CepAddress): StructuredAddressProjection {
   return {
-    formatted_address: draft.formatted_address,
-    route: draft.route,
-    neighborhood: draft.neighborhood,
-    city: draft.city,
-    state_code: draft.state_code,
-    postal_code: draft.postal_code,
+    ...address,
     country: "Brasil",
     country_code: "BR",
     latitude: null,

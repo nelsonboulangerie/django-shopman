@@ -9,8 +9,8 @@ import {
   looksLikeCep,
   maskCepInput,
   nextEmptyAddressField,
+  structuredFromCep,
   structuredFromPlaceFields,
-  structuredFromViaCep,
 } from "../app/presentation/address";
 
 describe("presentation/address — CEP", () => {
@@ -29,27 +29,12 @@ describe("presentation/address — CEP", () => {
     expect(maskCepInput("860")).toBe("860");
   });
 
-  it("converte o ViaCEP para o endereço estruturado canônico", () => {
-    const address = structuredFromViaCep(
-      { logradouro: "Rua Pará", bairro: "Centro", localidade: "Londrina", uf: "pr", cep: "86010-450" },
-      "86010450",
-    );
-    expect(address).toMatchObject({
-      route: "Rua Pará",
-      neighborhood: "Centro",
-      city: "Londrina",
-      state_code: "PR",
-      postal_code: "86010-450",
-      country_code: "BR",
-      is_verified: false,
-    });
-    expect(address?.formatted_address).toBe("Rua Pará, Centro, Londrina/PR");
-  });
-
-  it("ViaCEP sem cidade/UF ou com erro não vira endereço", () => {
-    expect(structuredFromViaCep({ erro: true }, "86010450")).toBeNull();
-    expect(structuredFromViaCep({ logradouro: "Rua X" }, "86010450")).toBeNull();
-    expect(structuredFromViaCep(null, "86010450")).toBeNull();
+  it("o endereço do CEP vira o estruturado canônico, sem coordenada", () => {
+    const found = {
+      route: "Rua Pará", neighborhood: "Centro", city: "Londrina", state_code: "PR",
+      postal_code: "86010-450", formatted_address: "Rua Pará, Centro, Londrina/PR",
+    };
+    expect(structuredFromCep(found)).toMatchObject({ ...found, country_code: "BR", latitude: null, is_verified: false });
   });
 });
 

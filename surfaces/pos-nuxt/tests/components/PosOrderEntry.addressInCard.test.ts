@@ -16,7 +16,10 @@ import type { SavedAddressProjection, StructuredAddressProjection } from "~/type
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 mockNuxtImport("$fetch", () => fetchMock);
 
-const VIACEP_CENTRO = { cep: "86010-000", logradouro: "Rua Pará", bairro: "Centro", localidade: "Londrina", uf: "PR" };
+const CEP_CENTRO = {
+  postal_code: "86010-000", route: "Rua Pará", neighborhood: "Centro", city: "Londrina", state_code: "PR",
+  formatted_address: "Rua Pará, Centro, Londrina/PR",
+};
 const HOME: SavedAddressProjection = {
   id: 1, label: "Casa", label_key: "home", label_custom: "", formatted_address: "Rua 1, 100 · Centro · Londrina/PR",
   route: "Rua 1", street_number: "100", neighborhood: "Centro", city: "Londrina", state_code: "PR",
@@ -152,7 +155,7 @@ describe("assistente da encomenda: o endereço novo no próprio cartão (#2578)"
   });
 
   it("CEP na busca + Enter: preenche rua, bairro, cidade e UF no cartão, o foco vai ao número, e a taxa aparece", async () => {
-    fetchMock.mockResolvedValue(VIACEP_CENTRO);
+    fetchMock.mockResolvedValue(CEP_CENTRO);
     await mount();
     const search = field("search");
     expect(search, "a busca do endereço mora no cartão da etapa").not.toBeNull();

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // "Buscar endereço ou CEP" do Recebimento: o MESMO passo da loja (AddressPicker):
-// Places API (New) via AutocompleteSuggestion + ViaCEP quando a consulta parece
+// Places API (New) via AutocompleteSuggestion + a consulta de CEP do servidor quando a busca parece
 // CEP. É só a BUSCA: a sugestão escolhida preenche os campos do endereço, que
 // moram abaixo dela (rua, número, complemento, bairro, CEP, cidade, UF). A lista de sugestões é
 // renderizada AQUI DENTRO (nada de .pac-container no <body>): dentro do modal
@@ -10,9 +10,9 @@ import type { POSAddressAutocompleteProjection, StructuredAddressProjection } fr
 import type { GooglePlacePrediction, GooglePlace } from "~/types/googleMaps";
 import {
   looksLikeCep,
+  structuredFromCep,
   structuredFromPlaceFields,
-  structuredFromViaCep,
-  type ViaCepPayload,
+  type CepAddress,
 } from "~/presentation/address";
 
 interface AddressSuggestion {
@@ -48,6 +48,7 @@ function getInputElement(): HTMLInputElement | null {
   return null;
 }
 
+const apiPath = useApiPath();
 const capabilityRef = computed(() => props.capability);
 const { isAvailable, ensureLoaded } = usePosGoogleMaps(capabilityRef);
 
@@ -87,7 +88,7 @@ async function runSearch(value: string) {
   try {
     if (isAvailable.value) results = await placesSuggestions(trimmed);
     if (isCep && !results.length) {
-      const cep = await viaCepSuggestion(trimmed);
+      const cep = await cepSuggestion(trimmed);
       if (cep.suggestion) results = [cep.suggestion];
       cepUnavailable = cep.unavailable;
     }
@@ -142,35 +143,36 @@ async function placesSuggestions(input: string): Promise<AddressSuggestion[]> {
         prediction,
       }));
   } catch {
-    // Digitar à mão continua funcionando, e o CEP ainda busca pelo ViaCEP
+    // Digitar à mão continua funcionando, e o CEP ainda se consulta
     // (`runSearch` tenta os dois caminhos): a saída é real, não consolo.
     error.value = "A busca do Google não respondeu. Digite o CEP, ou preencha os campos abaixo.";
     return [];
   }
 }
 
-// "Não achamos esse CEP" só quando a ViaCEP respondeu que ele não existe. Consulta que
-// não respondeu (rede, bloqueio, serviço fora) é nossa, e a frase não pode mandar o
-// operador conferir números que estão certos (como na loja, beta SMS-01; K2, #3918).
-async function viaCepSuggestion(value: string): Promise<{ suggestion: AddressSuggestion | null; unavailable: boolean }> {
+// A consulta é a do servidor, a mesma da loja. "Não achamos esse CEP" só com o código
+// dele: consulta que não respondeu (rede, limite, serviço fora) é nossa, e a frase não
+// pode mandar o operador conferir números que estão certos (beta SMS-01; K2, #3918).
+async function cepSuggestion(value: string): Promise<{ suggestion: AddressSuggestion | null; unavailable: boolean }> {
   const cep = value.replace(/\D/g, "");
-  let payload: ViaCepPayload;
   try {
-    payload = await $fetch<ViaCepPayload>(`https://viacep.com.br/ws/${cep}/json/`);
-  } catch {
-    return { suggestion: null, unavailable: true };
+    const found = await $fetch<CepAddress>(apiPath("/api/v1/geocode/cep/"), {
+      method: "POST",
+      credentials: "include",
+      body: { cep },
+    });
+    return {
+      suggestion: {
+        id: `cep-${cep}`,
+        main: found.formatted_address || cep,
+        secondary: `CEP ${found.postal_code}`,
+        cepAddress: structuredFromCep(found),
+      },
+      unavailable: false,
+    };
+  } catch (failure) {
+    return { suggestion: null, unavailable: httpErrorCode(failure) !== "cep_not_found" };
   }
-  const address = structuredFromViaCep(payload, cep);
-  if (!address) return { suggestion: null, unavailable: false };
-  return {
-    suggestion: {
-      id: `cep-${cep}`,
-      main: address.formatted_address || cep,
-      secondary: `CEP ${address.postal_code}`,
-      cepAddress: address,
-    },
-    unavailable: false,
-  };
 }
 
 function applyAddress(address: StructuredAddressProjection) {

@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Do mesa ao celular, sem rolagem lateral, cada linha de campos borda a borda com a
 // rua (D4) e os campos irmãos da mesma altura (D5); o erro da validação cabe numa
 // linha sob a linha de campos. A comanda 12 do mock abre como encomenda com entrega
-// (`MOCK_ADDRESS=1`), e o ViaCEP é respondido pelo teste.
+// (`MOCK_ADDRESS=1`), e a consulta de CEP é respondida pelo teste.
 const SIZES = [
   { width: 1366, height: 768 },
   { width: 390, height: 844 },
@@ -20,8 +20,8 @@ async function openAddress(page: Page, size: { width: number; height: number }, 
   await page.setViewportSize(size);
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: scheme });
   await page.addInitScript((mode) => window.localStorage.setItem("pos-nuxt-color-mode", mode), scheme);
-  await page.route("https://viacep.com.br/**", (route) => route.fulfill({
-    json: { cep: "86010-000", logradouro: "Rua Pará", bairro: "Centro", localidade: "Londrina", uf: "PR" },
+  await page.route("**/api/v1/geocode/cep/", (route) => route.fulfill({
+    json: { postal_code: "86010-000", route: "Rua Pará", neighborhood: "Centro", city: "Londrina", state_code: "PR", formatted_address: "Rua Pará, Centro, Londrina/PR" },
   }));
   await page.goto("/");
   await page.getByRole("button", { name: /#12/ }).first().click();

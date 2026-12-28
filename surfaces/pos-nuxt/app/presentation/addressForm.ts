@@ -13,7 +13,7 @@
 // Mude os dois no mesmo commit.
 //
 // Puro: sem `~/`, sem Vue, sem fetch. A voz de cada superfície fica fora daqui; o
-// que está aqui é a regra (o que conta como CEP, o que vem do Google e do ViaCEP, o
+// que está aqui é a regra (o que conta como CEP, o que vem do Google, o
 // que falta para o endereço estar completo, o que o ponto do mapa sobrescreve).
 
 export type AddressCoordinatesSource = 'pin' | 'geocoded' | 'saved'
@@ -79,42 +79,10 @@ export function maskCepInput (value: string): string {
 }
 
 // 8 dígitos numéricos (com ou sem hífen/ponto/espaço) parecem CEP: gatilho do
-// ViaCEP quando o Places não responde bem.
+// consulta de CEP quando o Places não responde bem.
 export function looksLikeCep (query: string): boolean {
   const compact = (query || '').replace(/[\s.-]/g, '')
   return /^\d{8}$/.test(compact)
-}
-
-export interface ViaCepPayload {
-  erro?: boolean | string
-  logradouro?: string
-  bairro?: string
-  localidade?: string
-  uf?: string
-  cep?: string
-}
-
-export function draftFromViaCep (payload: ViaCepPayload | null | undefined, queriedCep: string): Partial<AddressDraft> | null {
-  if (!payload || payload.erro) return null
-  const postal = maskCepInput(payload.cep || queriedCep)
-  const route = (payload.logradouro || '').trim()
-  const neighborhood = (payload.bairro || '').trim()
-  const city = (payload.localidade || '').trim()
-  const stateCode = (payload.uf || '').trim().toUpperCase()
-  if (!city || !stateCode) return null
-  return {
-    route,
-    neighborhood,
-    city,
-    state_code: stateCode,
-    postal_code: postal,
-    formatted_address: viaCepSummary(payload)
-  }
-}
-
-export function viaCepSummary (payload: ViaCepPayload): string {
-  const cityState = [payload.localidade, (payload.uf || '').toUpperCase()].filter(Boolean).join('/')
-  return [payload.logradouro, payload.bairro, cityState].map(part => (part || '').trim()).filter(Boolean).join(', ')
 }
 
 // ── Google Places ──────────────────────────────────────────────────────
