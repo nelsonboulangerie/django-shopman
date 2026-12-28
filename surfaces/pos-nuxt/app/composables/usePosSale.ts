@@ -1120,9 +1120,14 @@ export function usePosSale(deps: PosSaleDeps) {
     // O aviso traz o botão que resolve: a venda está fechada, o PDV não gera
     // outro Pix, e o pagamento se acerta no pedido, no Gestor. O link abre na
     // janela certa (instalado, o Gestor tem janela própria; na aba, a mesma).
-    toast.warning(outcome === "cancelled"
-      ? `O Pix do pedido ${orderRef} não foi pago e o pedido foi cancelado. Nada foi cobrado.`
-      : `O Pix do pedido ${orderRef} não foi confirmado.`, { action: openInOrdersAction(orderRef) });
+    // Cancelado, o pedido não resolve mais nada: a saída é vender de novo.
+    if (outcome === "cancelled") {
+      toast.warning(`O Pix do pedido ${orderRef} não foi pago e o pedido foi cancelado. Nada foi cobrado.`, {
+        description: "Se o cliente ainda quer levar, faça a venda de novo.",
+      });
+      return;
+    }
+    toast.warning(`O Pix do pedido ${orderRef} não foi confirmado.`, { action: openInOrdersAction(orderRef) });
   }
   function openInOrdersAction(orderRef: string) {
     const href = orderRef ? orderUrl(ordersUrl.value, orderRef) : "";
@@ -4474,7 +4479,7 @@ export function usePosSale(deps: PosSaleDeps) {
         } catch (error) {
           const errorInfo = httpError(error);
           const failure = (errorInfo.data as {
-            error?: { code?: string; order_created?: boolean; order_ref?: string };
+            error?: { code?: string; order_created?: boolean; order_ref?: string; message?: string; recovery?: string };
           } | null)?.error;
           const outcomeUnknown = Boolean(failure?.order_created)
             || failure?.code === "sale_payment_outcome_unknown";
@@ -4484,6 +4489,11 @@ export function usePosSale(deps: PosSaleDeps) {
             markOwnedCloseGuardUncertain(marker);
             rememberChargeNotCreated(failure.order_ref);
             return { kind: "error", error };
+          }
+          if (failure?.code === SALE_CANCELLED_UNCHARGED && failure.order_ref) {
+            // Cancelada no meio da cobrança: a mesma chave traria a mesma recusa para sempre.
+            releaseUnchargedSale(artifactOf(marker), [failure.message, failure.recovery].filter(Boolean).join(" "));
+            return { kind: "blocked" };
           }
           const committed = committedSaleOf(failure);
           if (committed) {
