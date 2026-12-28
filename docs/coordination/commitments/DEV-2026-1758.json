@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1758",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ensaio de ponta a ponta (NJORN, 28/12): em Ultimas vendas o selo NFC-e em emissao sai em letra branca sobre fundo claro e nao da para ler",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1758: nenhum selo de fundo claro usa a tinta do fundo cheio; aceite surfaces/pos-nuxt/tests/components/PosRecentSales.selo.test.ts vermelho-verde na CI"
+}
