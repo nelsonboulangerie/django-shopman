@@ -395,9 +395,7 @@ def _today_orderable(
         return {}
     out: dict[str, bool] = {}
     for sku in skus:
-        raw = reading.get(sku)
-        if room is not None:
-            raw = room.reading(raw, sku=sku, on=today)
+        raw = room.reading(reading, sku=sku, on=today) if room is not None else reading.get(sku)
         if raw is None:
             out[sku] = True
             continue

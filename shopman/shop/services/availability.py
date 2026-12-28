@@ -536,7 +536,7 @@ def decide(
     info = adapter.get_availability(sku, target_date=target_date, **availability_kwargs(scope, target_date))
     if session_key:
         info = session_room(session_key, channel_ref=channel_ref).reading(
-            info, sku=sku, on=target_date, line=line_sku,
+            {sku: info}, sku=sku, on=target_date, line=line_sku,
         )
     from shopman.stockman.services.availability import decision_from_availability
 

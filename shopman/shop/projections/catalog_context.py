@@ -1191,30 +1191,6 @@ def planned_supply_for_skus(skus: list[str], *, horizon_days: int = 2) -> dict[s
         return {}
 
 
-def availability_with_own_hold(raw_avail: dict | None, own_hold: int) -> dict | None:
-    if raw_avail is None or own_hold <= 0:
-        return raw_avail
-    adjusted = dict(raw_avail)
-    if adjusted.get("total_promisable") is not None:
-        adjusted["total_promisable"] = Decimal(str(adjusted["total_promisable"])) + Decimal(own_hold)
-    if adjusted.get("total_available") is not None:
-        adjusted["total_available"] = Decimal(str(adjusted["total_available"])) + Decimal(own_hold)
-    return adjusted
-
-
-def own_holds_by_sku(session_key: str, skus: list[str]) -> dict[str, Decimal]:
-    """This session's active hold quantity per SKU (read facade).
-
-    Lets the storefront read paths (cart, PDP) tell "unavailable to the
-    public" apart from "this session already holds all of it" without
-    reaching into the write-side; delegates to the canonical availability
-    read helper.
-    """
-    from shopman.shop.services import availability
-
-    return availability.own_holds_by_sku(session_key, skus)
-
-
 def _stock_ceiling(raw_avail: dict) -> Decimal | None:
     """O teto que a promessa do Stockman dá a esta leitura; ``None`` é sem teto."""
     from shopman.stockman.services.availability import decision_from_availability
