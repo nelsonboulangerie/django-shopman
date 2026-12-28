@@ -86,3 +86,9 @@ def test_regra_desligada_e_loja_sem_horario_nao_avisam(loja, xepa):
     RuleConfig.objects.filter(pk=xepa.pk).update(enabled=True)
     _horario(loja, {})
     assert not _varre().exists()
+
+
+def test_a_janela_na_pausa_do_meio_do_dia_diz_os_turnos_reais(loja, xepa):
+    _janela(xepa, "12:30", "13:30")
+    _horario(loja, {"tuesday": {"open": "09:00", "close": "17:00", "breaks": [{"start": "12:00", "end": "14:00"}]}})
+    assert "a casa abre das 9h às 12h e das 14h às 17h: o desconto nunca acontece." in _varre().get().message

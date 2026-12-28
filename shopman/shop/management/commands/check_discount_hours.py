@@ -69,9 +69,10 @@ class Command(BaseCommand):
             return ""
         if meets_opening(start, end, shifts):
             return ""
-        opens, closes = min(shift[0] for shift in shifts), max(shift[1] for shift in shifts)
+        hours = " e ".join(
+            f"das {format_clock(opens)} às {format_clock(closes)}" for opens, closes in sorted(set(shifts))
+        )
         return (
-            f"{rule.label} vale das {format_clock(start)} às {format_clock(end)}, mas a casa abre das "
-            f"{format_clock(opens)} às {format_clock(closes)}: o desconto nunca acontece. "
-            "Mude o horário da regra no Admin, ou desligue-a."
+            f"{rule.label} vale das {format_clock(start)} às {format_clock(end)}, mas a casa abre {hours}: "
+            "o desconto nunca acontece. Mude o horário da regra no Admin, ou desligue-a."
         )
