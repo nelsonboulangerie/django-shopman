@@ -158,6 +158,10 @@ function announcedDecision(
   };
 }
 
+/** Prazo de cada escrita da estação. O BFF desiste do Django em 25 s e responde; passou
+ *  disso, a resposta não vem mais. */
+export const KDS_WRITE_TIMEOUT_MS = 30_000;
+
 export function useKdsBoard(stationRef: string) {
   const config = useRuntimeConfig();
   const path = `/api/v1/backstage/kds/${encodeURIComponent(stationRef)}/`;
@@ -411,7 +415,7 @@ export function useKdsBoard(stationRef: string) {
   // HTTP simples — o cast declara isso com precisão (resposta `unknown`) e corta a recursão.
   const postProxy = $fetch as (
     path: string,
-    opts: { method: string; body: Record<string, unknown>; keepalive?: boolean },
+    opts: { method: string; body: Record<string, unknown>; keepalive?: boolean; timeout?: number },
   ) => Promise<unknown>;
 
   function scheduleReconcile() {
@@ -419,8 +423,12 @@ export function useKdsBoard(stationRef: string) {
     reconcileTimer = setTimeout(() => refresh(), 500);
   }
 
+  // A fila é serial: sem prazo, um toque pendurado num Wi-Fi que caiu segurava todos os
+  // Prontos seguintes, calado. Repetir é seguro: o servidor trata o gesto repetido como feito.
   function enqueue(path: string, body?: Record<string, unknown>) {
-    const run = chain.then(() => postProxy(path, { method: "POST", body: body ?? {}, keepalive: true }));
+    const run = chain.then(() =>
+      postProxy(path, { method: "POST", body: body ?? {}, keepalive: true, timeout: KDS_WRITE_TIMEOUT_MS }),
+    );
     chain = run.then(() => undefined, () => undefined); // mantém a fila viva após erro
     return run;
   }
