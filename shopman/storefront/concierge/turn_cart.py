@@ -141,8 +141,8 @@ class CartActions(Screen):
         mode = mode or ("delivery" if address or street or parts else str(data.get("fulfillment_type") or ""))
         if not mode:
             # Só o dia: a loja o guarda e segue sem modo.
-            return Outcome(True, says="Dia anotado. Falta saber se é retirada ou entrega.") if day and not slot else Outcome(
-                False, says="Falta saber se é retirada ou entrega.")
+            return Outcome(True, says="Dia anotado. Falta saber se seria para entrega ou retirada.") if day and not slot else Outcome(
+                False, says="Falta saber se seria para entrega ou retirada.")
         same = mode == data.get("fulfillment_type")
         slot = slot or (str(data.get("delivery_time_slot") or "") if same else "")
         if not session.items:
