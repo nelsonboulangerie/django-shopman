@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1988",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Repetir o gesto não duplica o que já saiu. Falha no meio diz quantas saíram e retoma do ponto. Uma etiqueta que saiu nunca se repete sozinha.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1988: aceite shopman/backstage/tests/test_etiquetas_retomam.py vermelho-verde na CI"
+}
