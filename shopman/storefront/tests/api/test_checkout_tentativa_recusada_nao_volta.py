@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from django.core.cache import cache
 from shopman.guestman.services import address as address_service
 from shopman.orderman.models import Order, Session
 
@@ -25,6 +26,13 @@ from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 pytestmark = pytest.mark.django_db
 
 PHONE = "+5543991111111"
+
+
+@pytest.fixture(autouse=True)
+def _sem_limite_de_envio():
+    cache.clear()  # o limite de 3 envios por minuto é por IP e vaza entre testes
+    yield
+    cache.clear()
 
 
 def _post(client, payload: dict):
