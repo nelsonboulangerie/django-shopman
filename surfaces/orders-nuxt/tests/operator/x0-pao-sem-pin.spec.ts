@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { shopDate } from "./support/clock";
-import { signature } from "./support/counter";
+import { logsRefusals, signature } from "./support/counter";
 import { lockDevice, managerSignsIn } from "./support/operator";
 import { operatorUnlocksWithPin } from "../../../operator-kit/tests/support/operatorGestures";
 import { capture, cast, roleContext, settled, stack } from "./support/stack";
@@ -16,6 +16,7 @@ test("X0: o lote do pão fecha sem PIN de gerente", async ({ browser }, testInfo
   test.setTimeout(900_000);
   const context = await roleContext(browser, stack.production);
   const page = await context.newPage();
+  logsRefusals(page, "X0");
   await managerSignsIn(page);
   const unbound = page.getByRole("button", { name: "Usar sem vincular" });
   await unbound.waitFor({ timeout: 20_000 }).then(() => unbound.click(), () => undefined);
@@ -33,6 +34,8 @@ test("X0: o lote do pão fecha sem PIN de gerente", async ({ browser }, testInfo
   await plan.getByRole("textbox", { name: "Quantidade planejada" }).fill(String(QUANTITY));
   await capture(page, testInfo, "planejar-dez");
   await plan.getByRole("button", { name: "Confirmar novo lote" }).click();
+  await page.waitForTimeout(1_500);
+  await capture(page, testInfo, "planejou");
   await expect(plan).toBeHidden({ timeout: 30_000 });
 
   await page.goto(`/?date=${today}`);
