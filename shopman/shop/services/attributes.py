@@ -36,6 +36,7 @@ from typing import Any
 
 from django.core.cache import cache
 
+from shopman.shop.cache import read_through
 from shopman.shop.models.attributes import (
     METADATA_ROOT,
     AttributeDefinition,
@@ -77,11 +78,9 @@ def registry() -> tuple[AttributeDefinition, ...]:
 
 
 def _registry_from_cache() -> tuple[AttributeDefinition, ...]:
-    cached = cache.get(CACHE_KEY)
-    if cached is None:
-        cached = tuple(AttributeDefinition.objects.active().order_by("ordering", "ref"))
-        cache.set(CACHE_KEY, cached, CACHE_TIMEOUT)
-    return cached
+    return read_through(
+        CACHE_KEY, lambda: tuple(AttributeDefinition.objects.active().order_by("ordering", "ref")), CACHE_TIMEOUT
+    )
 
 
 def definition(ref: str) -> AttributeDefinition | None:

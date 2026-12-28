@@ -3198,13 +3198,9 @@ def _recorded_suggested_qty(wo: WorkOrder) -> str:
 
 def _position_names() -> dict[str, str]:
     """Nomes dos postos (forno, bancada): poucos, lidos uma vez a cada 30 s."""
-    from django.core.cache import cache
+    from shopman.shop.cache import read_through
 
-    names = cache.get("production:position_names")
-    if names is None:
-        names = dict(Position.objects.values_list("ref", "name"))
-        cache.set("production:position_names", names, 30)
-    return names
+    return read_through("production:position_names", lambda: dict(Position.objects.values_list("ref", "name")), 30)
 
 
 def _build_production_kds_card(

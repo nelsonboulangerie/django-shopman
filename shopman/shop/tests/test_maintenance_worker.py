@@ -818,6 +818,23 @@ def test_cache_fora_nao_impede_os_passos_rapidos(caplog):
     assert "batimento não gravado (ConnectionError)" in caplog.text
 
 
+def test_cache_fora_nao_impede_o_ciclo(caplog):
+    """Com o Valkey fora, o ciclo parava no batimento e nenhuma rotina rodava até ele voltar."""
+    worker = WorkerCommand()
+    with (
+        patch("shopman.orderman.worker_heartbeat.beat", side_effect=ConnectionError("Valkey fora")),
+        patch.object(worker, "_run_commands") as run_commands,
+        _capture_worker_logs(caplog, level=logging.WARNING),
+    ):
+        try:
+            worker._run_cycle()
+        except ConnectionError:
+            pass  # o defeito: a conferência abaixo o acusa
+
+    assert run_commands.call_count == 1
+    assert "batimento não gravado (ConnectionError)" in caplog.text
+
+
 # ── (d) Tarefa pendurada não congela o ciclo; processo pendurado morre ───────
 #
 # O5 do laudo de 23/10: ~45 comandos em série, sem prazo. Uma tarefa pendurada

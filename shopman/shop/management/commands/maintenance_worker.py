@@ -562,8 +562,6 @@ class Command(BaseCommand):
             logger.warning("maintenance_worker: %s não gravado (%s)", name, exc.__class__.__name__)
 
     def _run_cycle(self) -> None:
-        from shopman.orderman import worker_heartbeat
-
         # Higiene de conexão: um management command em loop não tem fronteira de
         # request, então o Django nunca recicla sozinho a conexão persistente do
         # Postgres. Após o sleep ela já passou do CONN_MAX_AGE e/ou foi derrubada
@@ -571,7 +569,7 @@ class Command(BaseCommand):
         # até um restart — a manutenção viraria no-op silencioso.
         self._alive(COMMAND_TIMEOUT_SECONDS + WATCHDOG_GRACE_SECONDS)
         close_old_connections()
-        worker_heartbeat.beat(MAINTENANCE_WORKER)
+        self._beat()
         self._run_commands(MAINTENANCE_COMMANDS)
         self._mark("record_cycle_done")
 

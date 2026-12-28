@@ -9,7 +9,6 @@ import uuid
 from datetime import timedelta
 from decimal import Decimal
 
-from django.core.cache import cache
 from django.http import Http404
 from django.utils.decorators import method_decorator
 from django_ratelimit.decorators import ratelimit
@@ -20,6 +19,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from shopman.shop.cache import read_through
 from shopman.shop.services import availability as avail_service
 from shopman.storefront.api.serializers import (
     AvailabilityResponseSerializer,
@@ -162,34 +162,28 @@ class AvailabilityView(APIView):
         channel_ref = request.GET.get("channel")
         cache_key = f"availability:{sku}:{channel_ref or 'default'}"
 
-        cached = cache.get(cache_key)
-        if cached:
-            return Response(cached)
+        def build() -> dict:
+            result = avail_service.check(sku, Decimal("1"), channel_ref=channel_ref)
+            badge_text, badge_class = _badge_for(result)
+            return {
+                "ok": result["ok"],
+                "available_qty": (
+                    str(result["available_qty"])
+                    if result["available_qty"] is not None
+                    else None
+                ),
+                "orderable_ceiling": (
+                    str(result["orderable_ceiling"])
+                    if result.get("orderable_ceiling") is not None
+                    else None
+                ),
+                "is_tracked": result.get("is_tracked"),
+                "badge_text": badge_text,
+                "badge_class": badge_class,
+                "is_bundle": result.get("is_bundle", False),
+            }
 
-        result = avail_service.check(sku, Decimal("1"), channel_ref=channel_ref)
-
-        badge_text, badge_class = _badge_for(result)
-
-        data = {
-            "ok": result["ok"],
-            "available_qty": (
-                str(result["available_qty"])
-                if result["available_qty"] is not None
-                else None
-            ),
-            "orderable_ceiling": (
-                str(result["orderable_ceiling"])
-                if result.get("orderable_ceiling") is not None
-                else None
-            ),
-            "is_tracked": result.get("is_tracked"),
-            "badge_text": badge_text,
-            "badge_class": badge_class,
-            "is_bundle": result.get("is_bundle", False),
-        }
-
-        cache.set(cache_key, data, 10)
-        return Response(data)
+        return Response(read_through(cache_key, build, 10))
 
 
 @method_decorator(ratelimit(key="user_or_ip", rate="10/m", method="POST", block=False), name="dispatch")

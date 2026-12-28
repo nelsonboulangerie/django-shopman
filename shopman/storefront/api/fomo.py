@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from django.core.cache import cache
 from django.http import Http404
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from shopman.shop.cache import read_through
 from shopman.shop.services.fomo import cache_key
 from shopman.storefront.constants import STOREFRONT_CHANNEL_REF
 from shopman.storefront.services import catalog as catalog_service
@@ -58,14 +58,10 @@ class FomoBadgesView(APIView):
         channel_ref = request.GET.get("channel")
         key = cache_key(sku, channel_ref)
 
-        cached = cache.get(key)
-        if cached is not None:
-            return Response(cached)
+        def build() -> dict:
+            badges = fomo_service.badges_for_sku(
+                sku, channel_ref=channel_ref or STOREFRONT_CHANNEL_REF
+            )
+            return {"sku": sku, "badges": [asdict(badge) for badge in badges]}
 
-        badges = fomo_service.badges_for_sku(
-            sku, channel_ref=channel_ref or STOREFRONT_CHANNEL_REF
-        )
-        data = {"sku": sku, "badges": [asdict(badge) for badge in badges]}
-
-        cache.set(key, data, CACHE_TTL_SECONDS)
-        return Response(data)
+        return Response(read_through(key, build, CACHE_TTL_SECONDS))

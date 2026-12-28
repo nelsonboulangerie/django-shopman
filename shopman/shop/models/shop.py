@@ -683,19 +683,16 @@ class Shop(models.Model):
         quente chama ``Shop.load()`` meia dúzia de vezes (cascata do
         ``ChannelConfig``, shell, disponibilidade), e cada chamada era uma ida ao
         Redis. Fora de um request (comando, worker) não há memo e cada chamada vai
-        ao cache como antes. Quem recebe a instância só lê; ``save``/``delete`` da
+        ao cache como antes. Com o cache fora, vem do banco. Quem recebe a instância só lê; ``save``/``delete`` da
         loja esvaziam o memo (``request_memo``) e o cache.
         """
         return memoized(SHOP_MEMO_KEY, cls._load_cached)
 
     @classmethod
     def _load_cached(cls) -> Shop | None:
-        shop = cache.get(SHOP_CACHE_KEY)
-        if shop is None:
-            shop = cls.objects.first()
-            if shop is not None:
-                cache.set(SHOP_CACHE_KEY, shop, SHOP_CACHE_TTL)
-        return shop
+        from shopman.shop.cache import read_through
+
+        return read_through(SHOP_CACHE_KEY, cls.objects.first, SHOP_CACHE_TTL)
 
     # ── Propriedades de compatibilidade (usadas nos templates) ──
 

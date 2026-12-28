@@ -721,10 +721,9 @@ def _bi_status(user, base: str, label: str, now: datetime, out: _Collected) -> N
     É o faturamento conciliado da série diária (``sales_series.daily_sales``), a mesma
     leitura do painel de vendas. Nada de caixa: fechamento é às cegas.
     """
-    from django.core.cache import cache
-
     from shopman.backstage.projections.bi_production import DEFAULT_WINDOW_DAYS, _normalize_window, _previous_window
     from shopman.backstage.projections.sales_series import daily_sales
+    from shopman.shop.cache import read_through
 
     date_from, date_to = _normalize_window(None, None)
     key = f"hub:bi_sales:{date_from.isoformat()}:{date_to.isoformat()}"
@@ -735,7 +734,7 @@ def _bi_status(user, base: str, label: str, now: datetime, out: _Collected) -> N
         previous = sum(day.revenue_q for day in daily_sales(prev_from, prev_to).values())
         return current, previous
 
-    current, previous = cache.get_or_set(key, compute, BI_STATUS_CACHE_SECONDS)
+    current, previous = read_through(key, compute, BI_STATUS_CACHE_SECONDS)
     if not current and not previous:
         out.statuses["bi"] = HubAppStatusProjection(summary=f"Sem vendas nos últimos {DEFAULT_WINDOW_DAYS} dias")
         return
