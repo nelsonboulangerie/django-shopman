@@ -303,19 +303,40 @@ async function openNativePrintDialog(): Promise<void> {
   browserBusy.value = false;
 }
 
+/**
+ * Entrega o que o servidor preparou para este dispositivo. O pedido grande vem em vários
+ * trabalhos: a cada um que sai, a resposta traz o próximo. Para quando o mesmo trabalho
+ * continua na tela, porque falhou ou porque espera a confirmação do papel.
+ */
+async function deliverPreparedJobs(toLocalAgent: boolean): Promise<void> {
+  let deliveredRef = "";
+  while (printing.job.value && printing.job.value.ref !== deliveredRef) {
+    if (printing.job.value.status.toLowerCase() !== "prepared") return;
+    deliveredRef = printing.job.value.ref;
+    if (!toLocalAgent || !(await sendPreparedJobToLocalAgent())) {
+      toLocalAgent = false;
+      await openNativePrintDialog();
+    }
+  }
+}
+
+async function confirmOutput(outputWasComplete: boolean) {
+  if (await printing.confirm(outputWasComplete))
+    await deliverPreparedJobs(usedLocalAgent.value);
+}
+
 async function createBrowserPrint() {
   if (actionBusy.value) return;
   activeTransport.value = "browser";
   const created = await printing.create(selection(), "browser");
-  if (created) await openNativePrintDialog();
+  if (created) await deliverPreparedJobs(false);
 }
 
 async function createLocalAgentPrint() {
   if (actionBusy.value) return;
   activeTransport.value = "browser";
   const created = await printing.create(selection(), "browser");
-  if (!created) return;
-  if (!(await sendPreparedJobToLocalAgent())) await openNativePrintDialog();
+  if (created) await deliverPreparedJobs(true);
 }
 
 async function localAgentIsReachable(): Promise<boolean> {
@@ -364,17 +385,15 @@ async function retry() {
   if (actionBusy.value) return;
   const retried = await printing.retry();
   if (retried && activeTransport.value === "browser")
-    await openNativePrintDialog();
+    await deliverPreparedJobs(false);
 }
 
 async function reprint() {
   if (actionBusy.value) return;
   const transport = activeTransport.value ?? "relay";
   const registered = await printing.reprint(transport);
-  if (registered && transport === "browser") {
-    if (usedLocalAgent.value && (await sendPreparedJobToLocalAgent())) return;
-    await openNativePrintDialog();
-  }
+  if (registered && transport === "browser")
+    await deliverPreparedJobs(usedLocalAgent.value);
 }
 
 async function reconcileCreate() {
@@ -638,7 +657,7 @@ const WRAP_UI = { label: `${WRAP_TEXT} text-center` };
                   label="Sim, saíram"
                   :loading="printing.operation.value === 'confirm'"
                   :disabled="!printing.isOnline.value"
-                  @click="printing.confirm(true)"
+                  @click="confirmOutput(true)"
                 />
                 <NuxtButton
                   block
@@ -647,7 +666,7 @@ const WRAP_UI = { label: `${WRAP_TEXT} text-center` };
                   label="Não saíram ou saiu incompleto"
                   :ui="WRAP_UI"
                   :disabled="actionBusy || !printing.isOnline.value"
-                  @click="printing.confirm(false)"
+                  @click="confirmOutput(false)"
                 />
               </div>
             </div>

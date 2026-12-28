@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -19,7 +20,10 @@ from shopman.backstage.models import PrintAgentCredential, PrintAttempt, PrintJo
 from shopman.backstage.services.receipt_escpos import production_label_run
 
 MAX_PAYLOAD_BYTES = 512 * 1024
+#: Teto de UM trabalho de impressão. O pedido maior vira vários (``_split``).
 MAX_LABELS_PER_JOB = 50
+#: Teto de preparos num pedido: contra abuso, não por causa do papel.
+MAX_TICKETS_PER_REQUEST = 500
 LEASE_SECONDS = 45
 JOB_LIFETIME = timedelta(hours=2)
 RENDERER_VERSION = 1
@@ -310,9 +314,9 @@ def compose_document(projection, *, mode: str, ticket_refs: list[str]) -> dict:
     if mode not in {"blind", "explicit"}:
         raise PrintJobError("Escolha pesagem cega ou etiqueta de preparo.", code="invalid_mode")
     refs = [str(ref).strip() for ref in ticket_refs if str(ref).strip()]
-    if not refs or len(refs) > MAX_LABELS_PER_JOB or len(set(refs)) != len(refs):
+    if not refs or len(refs) > MAX_TICKETS_PER_REQUEST or len(set(refs)) != len(refs):
         raise PrintJobError(
-            f"Escolha entre 1 e {MAX_LABELS_PER_JOB} etiquetas distintas.",
+            f"Escolha entre 1 e {MAX_TICKETS_PER_REQUEST} etiquetas distintas.",
             code="invalid_ticket_selection",
         )
     by_ref = {ticket.ticket_ref: ticket for ticket in projection.tickets}
@@ -358,11 +362,8 @@ def compose_document(projection, *, mode: str, ticket_refs: list[str]) -> dict:
                 status_code=409,
             )
         labels = selected_documents
-    if not labels or len(labels) > MAX_LABELS_PER_JOB:
-        raise PrintJobError(
-            f"A seleção gera {len(labels)} etiquetas; o limite por lote é {MAX_LABELS_PER_JOB}.",
-            code="label_limit_exceeded",
-        )
+    if not labels:
+        raise PrintJobError("A seleção não gera nenhuma etiqueta.", code="no_labels")
     return {
         "contract_version": 2,
         "mode": mode,
@@ -375,6 +376,99 @@ def compose_document(projection, *, mode: str, ticket_refs: list[str]) -> dict:
         "scale_rounding_note": projection.scale_rounding_note,
         "tickets": labels,
     }
+
+
+#: As etiquetas do trabalho já foram para a impressora / sem confirmação de ninguém, comprovadamente não foram.
+_OUT = (PrintJob.Status.SPOOLED, PrintJob.Status.CONFIRMED)
+_NOT_OUT = (PrintJob.Status.PREPARED, PrintJob.Status.QUEUED, PrintJob.Status.FAILED, PrintJob.Status.EXPIRED)
+
+
+def _split(document: dict) -> list[dict]:
+    """Os documentos de um pedido, na ordem da pesagem, com até ``MAX_LABELS_PER_JOB`` etiquetas cada.
+
+    ``batch`` amarra os trabalhos do mesmo pedido; o pedido que cabe num só não ganha a chave.
+    """
+    labels = document["tickets"]
+    if len(labels) <= MAX_LABELS_PER_JOB:
+        return [document]
+    starts = range(0, len(labels), MAX_LABELS_PER_JOB)
+    batch = {
+        "request_sha256": _sha256(_canonical(document)),
+        "series": [str(uuid.uuid4()) for _ in starts],
+        "label_total": len(labels),
+    }
+    return [
+        {**document, "tickets": labels[start : start + MAX_LABELS_PER_JOB], "batch": {**batch, "first_label": start + 1}}
+        for start in starts
+    ]
+
+
+def _series(job: PrintJob) -> list[str]:
+    return (job.document.get("batch") or {}).get("series") or []
+
+
+def _batches(job: PrintJob) -> list[PrintJob]:
+    """Os trabalhos do mesmo pedido, em ordem: de cada um, a via mais recente no estado que o relógio já decidiu."""
+    series = _series(job)
+    if not series:
+        return [read_job_state(job)]
+    copies = PrintJob.objects.select_related("target_terminal").filter(series_ref__in=series).order_by("copy_number")
+    latest = {str(copy.series_ref): copy for copy in copies}
+    return [read_job_state(latest[ref]) for ref in series]
+
+
+def current_job(job: PrintJob) -> PrintJob:
+    """O trabalho do pedido que a tela mostra: o primeiro que não saiu; depois, o primeiro sem confirmação."""
+    batches = _batches(job)
+    pending = [batch for batch in batches if batch.status not in _OUT]
+    return (pending or [batch for batch in batches if batch.status == PrintJob.Status.SPOOLED] or batches[-1:])[0]
+
+
+def _never_printed(job: PrintJob) -> bool:
+    return not job.confirmation and job.status in _NOT_OUT
+
+
+def _route_unprinted(job: PrintJob, *, transport: str, target_terminal, config: PrinterConfig) -> None:
+    """Manda pelo caminho deste gesto o que comprovadamente não saiu do pedido, um trabalho por vez."""
+    waiting = False
+    for batch in _batches(job) if _series(job) else []:
+        if _never_printed(batch):
+            batch.payload, _document_hash, batch.payload_sha256 = _render(
+                batch.document, config=config, copy_number=batch.copy_number
+            )
+            batch.payload_size = len(batch.payload)
+            batch.transport, batch.target_terminal = transport, target_terminal
+            queued = transport == PrintJob.Transport.RELAY and not waiting
+            batch.status = PrintJob.Status.QUEUED if queued else PrintJob.Status.PREPARED
+            batch.expires_at = timezone.now() + JOB_LIFETIME
+            batch.save()
+        waiting = waiting or batch.status not in _OUT
+
+
+def _release_next(job: PrintJob) -> None:
+    """O próximo trabalho do pedido entra na fila do relay só depois que o anterior saiu.
+
+    Assim a falha no meio para o pedido no ponto certo, e o rolo sai na ordem da pesagem.
+    """
+    if job.status not in _OUT or not _series(job):
+        return
+    following = current_job(job)
+    if following.transport == PrintJob.Transport.RELAY:
+        PrintJob.objects.filter(pk=following.pk, status=PrintJob.Status.PREPARED).update(
+            status=PrintJob.Status.QUEUED, expires_at=timezone.now() + JOB_LIFETIME, updated_at=timezone.now()
+        )
+
+
+def _unfinished_request(*, actor, document_sha256: str) -> PrintJob | None:
+    """O pedido igual desta pessoa que ainda não foi confirmado: repetir o gesto continua dele, sem duplicar."""
+    recent = PrintJob.objects.filter(requested_by=actor, created_at__gt=timezone.now() - JOB_LIFETIME)
+    last = recent.filter(document__batch__request_sha256=document_sha256).order_by("pk").last()
+    if last is None:
+        return None
+    # Tranca o pedido antes de decidir: o agente pode estar buscando um destes trabalhos agora.
+    list(PrintJob.objects.select_for_update().filter(series_ref__in=_series(last)).values_list("pk"))
+    current = current_job(last)
+    return None if current.status == PrintJob.Status.CONFIRMED else current
 
 
 def _render(document: dict, *, config: PrinterConfig, copy_number: int) -> tuple[bytes, str, str]:
@@ -422,7 +516,8 @@ def create_job(
         target_terminal = None
         config = destination.config or PrinterConfig.browser_default()
     document = compose_document(projection, mode=mode, ticket_refs=ticket_refs)
-    payload, document_hash, payload_hash = _render(document, config=config, copy_number=1)
+    document_hash = _sha256(_canonical(document))
+    parts = [(part, *_render(part, config=config, copy_number=1)) for part in _split(document)]
     attempt = {
         "actor_id": actor.pk,
         "station_ref": station_ref,
@@ -456,28 +551,40 @@ def create_job(
                         )
                     return job
                 receipt = IdempotencyKey.objects.create(scope=scope, key=key, status="in_progress")
-                job = PrintJob.objects.create(
-                    kind=(
-                        PrintJob.Kind.PRODUCTION_WEIGHING if mode == "blind" else PrintJob.Kind.PRODUCTION_PREPARATION
-                    ),
-                    transport=transport,
-                    status=PrintJob.Status.QUEUED
-                    if transport == PrintJob.Transport.RELAY
-                    else PrintJob.Status.PREPARED,
-                    target_terminal=target_terminal,
-                    requested_by=actor,
-                    requested_by_ref=actor.get_username(),
-                    requested_station_ref=station_ref,
-                    source_revision=source_revision,
-                    document=document,
-                    document_sha256=document_hash,
-                    renderer_version=RENDERER_VERSION,
-                    payload=payload,
-                    payload_sha256=payload_hash,
-                    payload_size=len(payload),
-                    label_count=len(document["tickets"]),
-                    expires_at=timezone.now() + JOB_LIFETIME,
-                )
+                job = _unfinished_request(actor=actor, document_sha256=document_hash) if len(parts) > 1 else None
+                if job is None:
+                    created = [
+                        PrintJob.objects.create(
+                            kind=(
+                                PrintJob.Kind.PRODUCTION_WEIGHING
+                                if mode == "blind"
+                                else PrintJob.Kind.PRODUCTION_PREPARATION
+                            ),
+                            transport=transport,
+                            status=PrintJob.Status.QUEUED
+                            if transport == PrintJob.Transport.RELAY and index == 0
+                            else PrintJob.Status.PREPARED,
+                            target_terminal=target_terminal,
+                            requested_by=actor,
+                            requested_by_ref=actor.get_username(),
+                            requested_station_ref=station_ref,
+                            source_revision=source_revision,
+                            document=part,
+                            document_sha256=part_hash,
+                            renderer_version=RENDERER_VERSION,
+                            payload=payload,
+                            payload_sha256=payload_hash,
+                            payload_size=len(payload),
+                            label_count=len(part["tickets"]),
+                            series_ref=part["batch"]["series"][index] if "batch" in part else uuid.uuid4(),
+                            expires_at=timezone.now() + JOB_LIFETIME,
+                        )
+                        for index, (part, payload, part_hash, payload_hash) in enumerate(parts)
+                    ]
+                    job = created[0]
+                elif _never_printed(job):
+                    _route_unprinted(job, transport=transport, target_terminal=target_terminal, config=config)
+                    job.refresh_from_db()
                 receipt.status = "done"
                 receipt.response_code = 201
                 receipt.response_body = {"request_digest": digest, "job_ref": str(job.ref)}
@@ -591,7 +698,7 @@ def reprint_job(*, job: PrintJob, actor, station_ref: str, transport: str, idemp
             target_terminal = None
             config = destination.config or PrinterConfig.browser_default()
         payload, document_hash, payload_hash = _render(locked.document, config=config, copy_number=copy_number)
-        return PrintJob.objects.create(
+        reprinted = PrintJob.objects.create(
             kind=locked.kind,
             transport=transport,
             status=PrintJob.Status.QUEUED if transport == PrintJob.Transport.RELAY else PrintJob.Status.PREPARED,
@@ -612,6 +719,8 @@ def reprint_job(*, job: PrintJob, actor, station_ref: str, transport: str, idemp
             reprint_of=locked,
             expires_at=timezone.now() + JOB_LIFETIME,
         )
+        _route_unprinted(reprinted, transport=transport, target_terminal=target_terminal, config=config)
+        return reprinted
 
     return _idempotent_job_action(
         job=job,
@@ -659,6 +768,7 @@ def confirm_job(*, job: PrintJob, actor, result: str, detail: str, idempotency_k
                 "updated_at",
             )
         )
+        _release_next(locked)
         return locked
 
     return _idempotent_job_action(
@@ -958,6 +1068,8 @@ def _announce_job_changed(job: PrintJob) -> None:
         from shopman.backstage.services import drawer_pulse
 
         transaction.on_commit(lambda: drawer_pulse.on_job_changed(job))
+    else:
+        _release_next(job)
 
 
 def _mark_uncertain(attempt: PrintAttempt, job: PrintJob) -> None:
@@ -1037,12 +1149,29 @@ _STATUS_MESSAGES = {
 }
 
 
+def _status_message(job: PrintJob) -> str:
+    """O texto do estado; no pedido de vários trabalhos, quantas etiquetas saíram e de onde continuar."""
+    batch, message = job.document.get("batch"), _STATUS_MESSAGES[job.status]
+    if not batch:
+        return message
+    first, total = batch["first_label"], batch["label_total"]
+    if job.status not in {PrintJob.Status.FAILED, PrintJob.Status.EXPIRED, PrintJob.Status.UNCERTAIN}:
+        span = f"Etiquetas {first} a {first + job.label_count - 1}" if job.label_count > 1 else f"Etiqueta {first}"
+        return f"{span} de {total}. {message}"
+    out = sum(other.label_count for other in _batches(job) if other.status in _OUT)
+    progress = f"{out} de {total} etiquetas já foram para a impressora."
+    if job.status == PrintJob.Status.UNCERTAIN:
+        return f"{progress} Da etiqueta {first} em diante o papel pode ter saído: confira antes de reimprimir."
+    action = "Reimprima" if job.confirmation else "Tente de novo"
+    return f"A impressão parou. {progress} {action} para continuar da etiqueta {first}."
+
+
 def job_data(job: PrintJob, *, include_document: bool = False) -> dict:
     data = {
         "ref": str(job.ref),
         "status": job.status,
         "status_label": job.get_status_display(),
-        "message": _STATUS_MESSAGES[job.status],
+        "message": _status_message(job),
         "target_label": _terminal_label(job.target_terminal),
         "label_count": job.label_count,
         "copy_number": job.copy_number,

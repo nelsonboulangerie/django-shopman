@@ -578,17 +578,13 @@ def test_ambiguous_blind_code_fails_closed(preparation):
         )
 
 
-def test_physical_label_limit_is_enforced_after_blind_expansion(weighing):
+def test_physical_label_limit_holds_per_job_after_blind_expansion(weighing, actor):
     ticket = _ticket(weighing)
     oversized = replace(ticket, ingredients=(ticket.ingredients[0],) * 51)
-    projection = replace(weighing, tickets=(oversized,))
 
-    with pytest.raises(print_jobs.PrintJobError, match="51 etiquetas"):
-        print_jobs.compose_document(
-            projection,
-            mode="blind",
-            ticket_refs=[oversized.ticket_ref],
-        )
+    _create(replace(weighing, tickets=(oversized,)), actor)
+
+    assert list(PrintJob.objects.order_by("pk").values_list("label_count", flat=True)) == [50, 1]
 
 
 def test_browser_api_create_uses_projected_proof_and_uniform_job_contract(

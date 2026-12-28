@@ -57,7 +57,7 @@ class ProductionWeighingPrintJobSerializer(MutationAttemptSerializer):
     ticket_refs = serializers.ListField(
         child=serializers.CharField(max_length=80, allow_blank=False),
         allow_empty=False,
-        max_length=print_jobs.MAX_LABELS_PER_JOB,
+        max_length=print_jobs.MAX_TICKETS_PER_REQUEST,
     )
 
 
@@ -228,6 +228,7 @@ class ProductionWeighingPrintJobCreateView(APIView):
             )
         except print_jobs.PrintJobError as error:
             raise PrintJobAPIError(error) from error
+        job = print_jobs.current_job(job)
         location = reverse("api-backstage-production-print-job", args=[job.ref])
         return Response(
             {"print_job": print_jobs.job_data(job, include_document=True)},
@@ -293,7 +294,7 @@ class OperatorPrintJobMixin:
 
 class ProductionPrintJobStatusView(OperatorPrintJobMixin, APIView):
     def get(self, request, job_ref):
-        job = print_jobs.read_job_state(self.job(request, job_ref))
+        job = print_jobs.current_job(self.job(request, job_ref))
         return Response({"print_job": print_jobs.job_data(job, include_document=True)})
 
 
@@ -304,7 +305,7 @@ class ProductionPrintJobRetryView(OperatorPrintJobMixin, APIView):
             job = print_jobs.retry_job(job=self.command_job(request, job_ref), actor=request.user, idempotency_key=body["idempotency_key"])
         except print_jobs.PrintJobError as error:
             raise PrintJobAPIError(error) from error
-        return Response({"print_job": print_jobs.job_data(job, include_document=True)})
+        return Response({"print_job": print_jobs.job_data(print_jobs.current_job(job), include_document=True)})
 
 
 class ProductionPrintJobReprintView(OperatorPrintJobMixin, APIView):
@@ -320,7 +321,7 @@ class ProductionPrintJobReprintView(OperatorPrintJobMixin, APIView):
             )
         except print_jobs.PrintJobError as error:
             raise PrintJobAPIError(error) from error
-        return Response({"print_job": print_jobs.job_data(job, include_document=True)})
+        return Response({"print_job": print_jobs.job_data(print_jobs.current_job(job), include_document=True)})
 
 
 class ProductionPrintJobConfirmView(OperatorPrintJobMixin, APIView):
@@ -336,7 +337,7 @@ class ProductionPrintJobConfirmView(OperatorPrintJobMixin, APIView):
             )
         except print_jobs.PrintJobError as error:
             raise PrintJobAPIError(error) from error
-        return Response({"print_job": print_jobs.job_data(job, include_document=True)})
+        return Response({"print_job": print_jobs.job_data(print_jobs.current_job(job), include_document=True)})
 
 
 class ProductionPrintJobBrowserResultView(OperatorPrintJobMixin, APIView):
@@ -352,7 +353,7 @@ class ProductionPrintJobBrowserResultView(OperatorPrintJobMixin, APIView):
             )
         except print_jobs.PrintJobError as error:
             raise PrintJobAPIError(error) from error
-        return Response({"print_job": print_jobs.job_data(job, include_document=True)})
+        return Response({"print_job": print_jobs.job_data(print_jobs.current_job(job), include_document=True)})
 
 
 class PrintAgentMixin:
