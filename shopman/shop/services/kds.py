@@ -69,6 +69,29 @@ RECALLABLE_ORDER_STATUSES = frozenset({
 })
 
 
+def kitchen_face(data) -> tuple:
+    """O que o card da cozinha mostra da VENDA, fora dos itens (``Order.data``/``Session.data``).
+
+    Os itens moram no ticket e avisam a tela sozinhos; isto aqui mora na origem, e quem
+    grava compara o antes com o depois para saber se a estação precisa reler
+    (``_sse_emitters.emit_kds_source_changed``).
+    """
+    data = data or {}
+    pos = data.get("pos") or {}
+    return (
+        data.get("tab_display") or "",
+        data.get("tab_ref") or "",
+        data.get("order_notes") or "",
+        data.get("kitchen_note") or "",
+        (data.get("customer") or {}).get("name") or "",
+        data.get("fulfillment_type") or data.get("delivery_method") or "",
+        data.get("delivery_date") or "",
+        data.get("delivery_time_slot") or "",
+        pos.get("sales_mode") or "",
+        pos.get("counter_service") or "",
+    )
+
+
 def recall_block_reason(source) -> str:
     """Por que o ticket desta origem não pode voltar à cozinha; "" quando pode.
 

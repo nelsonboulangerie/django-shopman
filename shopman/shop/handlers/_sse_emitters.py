@@ -274,6 +274,7 @@ def _connect() -> None:
     pre_save.connect(_track_kds_ticket_state, sender=kds_ticket_model, weak=False)
     post_save.connect(_on_kds_ticket_saved, sender=kds_ticket_model, weak=False)
     post_save.connect(_on_order_context_event, sender=OrderEvent, weak=False, dispatch_uid="shopman.shop.order_context_sse")
+    post_save.connect(_on_order_event_for_kitchen, sender=OrderEvent, weak=False, dispatch_uid="shopman.shop.kds_source_sse")
     order_changed.connect(
         _on_order_changed,
         dispatch_uid="shopman.shop.handlers._sse_emitters.on_order_changed",
@@ -345,9 +346,24 @@ def _on_order_context_event(sender, instance, created, **kwargs):
         _emit_backstage("orders", "backstage-orders-update", {"ref": order.ref, "kind": instance.type}, scope=_scope_for_order(order))
 
 
+#: Fatos do PEDIDO que o card da cozinha mostra e que não passam pelo ticket.
+_KITCHEN_ORDER_EVENTS = frozenset({
+    "kitchen_note_changed", "order_edited", "order_rescheduled", "volumes_declared", "ifood_delivery_change",
+})
+
+
+def _on_order_event_for_kitchen(sender, instance, created, **kwargs):
+    if created and instance.type in _KITCHEN_ORDER_EVENTS:
+        emit_kds_source_changed(instance.order.session_key)
+
+
 def _on_order_changed(sender, order, event_type, actor, **kwargs):
     if event_type not in ("created", "status_changed"):
         return
+    # A comanda paga vira pedido (muda de nome no card) e o pedido confirmado destrava o
+    # Pronto. Os degraus seguintes nascem no próprio ticket, que já avisou a estação.
+    if event_type == "created" or order.status == "accepted":
+        emit_kds_source_changed(order.session_key)
     _emit_for_order(
         order.ref,
         event_type="order-update",
@@ -456,6 +472,8 @@ def _on_payment_changed(sender, intent=None, order_ref=None, **kwargs):
         logger.debug("_sse_emitters._on_payment_changed degraded; using fallback", exc_info=True)
         return
 
+    # O card diz "Pix não confirmado" e trava o Pronto: a confirmação tem de soltá-lo na hora.
+    emit_kds_source_changed(order.session_key)
     if _is_pos_counter_order(order):
         return
 
@@ -572,6 +590,38 @@ def emit_kds_change(ticket, *, event_type: str = "backstage-kds-update", scope: 
         )
     # E ao painel de retirada, que mostra a comanda andando antes do pagamento.
     emit_pickup_board_changed()
+
+
+def emit_kds_source_changed(session_key: str) -> None:
+    """A VENDA que a cozinha tem na tela mudou fora do ticket: as estações dela releem.
+
+    A nota da cozinha, o pagamento que entrou, a comanda que virou pedido, o horário
+    combinado: tudo isso aparece no card e mora no pedido, então o ``post_save`` do
+    ticket não vê. Com o tempo real de pé o quadro só relê por evento (#5366), e sem
+    este a estação seguia preparando pelo card velho, com a tela dizendo "Ao vivo".
+
+    A leitura das estações espera o COMMIT e o fim do request, junto do envio: fechar uma
+    venda conta vários destes fatos e a cozinha relê uma vez.
+    """
+    if session_key:
+        _publish_after_commit(("kds-source", session_key), lambda: _publish_kds_source(session_key))
+
+
+def _publish_kds_source(session_key: str) -> None:
+    from shopman.shop.adapters import kds as kds_adapter
+
+    try:
+        stations = kds_adapter.stations_holding(session_key)
+    except Exception:
+        logger.warning("SSE kds source emit failed session=%s", session_key, exc_info=True)
+        return
+    for ref in stations:
+        _publish_backstage(
+            "kds",
+            "backstage-kds-update",
+            {"kind": "source", "kds_instance_ref": ref, "station": ref, "session_key": session_key},
+            ref,
+        )
 
 
 #: Canal PÚBLICO do painel de retirada (``kds-nuxt`` ``/pickup``). A TV do salão
