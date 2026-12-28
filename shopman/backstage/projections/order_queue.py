@@ -4642,11 +4642,12 @@ def _timeline_actor(actor: str, names: dict[str, str]) -> str:
 
 
 def _cancellation_detail(order: Order) -> str:
-    """O motivo e a observação interna do cancelamento, para a linha "Cancelado".
+    """O motivo, quem autorizou e a observação interna, para a linha "Cancelado".
 
-    O cancelamento grava os dois em ``order.data`` (``cancellation_reason_key`` e
-    ``cancellation_internal_note``) e não no evento: sem esta leitura, quem chega
-    no turno seguinte lia só "Cancelado" e não sabia por quê.
+    O cancelamento grava os três em ``order.data`` (``cancellation_reason_key``,
+    ``cancellation_approved_by`` e ``cancellation_internal_note``) e não no evento:
+    sem esta leitura, quem chega no turno seguinte lia só "Cancelado" e não sabia
+    por quê.
     """
     from shopman.shop.services import cancel_reasons
 
@@ -4654,15 +4655,16 @@ def _cancellation_detail(order: Order) -> str:
     reason = cancel_reasons.cancel_reason(data.get("cancellation_reason_key"))
     label = reason.label if reason else ""
     note = str(data.get("cancellation_internal_note") or "").strip()
+    approver = str(data.get("cancellation_approved_by") or "").strip()
     if data.get("no_show"):
         # Não retirado (WP-G11): o gesto é assinado por um Gerente, e quem chega
         # no turno seguinte lê quem assinou ao lado do motivo.
         from shopman.backstage.projections.order_no_show import approver_username
 
         approver = approver_username(order)
-        if approver:
-            name = _actor_names([approver]).get(approver, approver)
-            label = f"{label} · autorizado por {name}" if label else f"Autorizado por {name}"
+    if approver:
+        name = _actor_names([approver]).get(approver, approver)
+        label = f"{label} · autorizado por {name}" if label else f"Autorizado por {name}"
     if label and note:
         return f"{label}: {note}"
     return label or note

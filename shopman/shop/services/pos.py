@@ -3144,7 +3144,14 @@ def cancel_recent_order(
     # dinheiro fica pendente até alguém com turno aberto entregá-lo
     # (`payment.refund_cash`), e é isso que o livro e o Payman registram.
     with transaction.atomic():
-        cancel(order, reason="pos_operator", actor=actor)
+        # Quem assinou fica no pedido, e não só na linha da gaveta: a venda no Pix ou
+        # no cartão não tem linha de gaveta.
+        cancel(
+            order,
+            reason="pos_operator",
+            actor=actor,
+            extra_data={"cancellation_approved_by": approved_by_username} if approved_by_username else None,
+        )
         if refund_shift is not None:
             payment_service.refund_cash(
                 order,
