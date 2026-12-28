@@ -316,6 +316,28 @@ describe("usePosSale: a encomenda troca de cliente", () => {
     expect(sale.cart.deliveryAddress).toBe("Rua 2");
   });
 
+  it.each([["o da lista", HOME], ["o ditado na hora, sem nada no cadastro", null]])("tirar o cliente e escolher o mesmo de novo devolve o endereço: %s", async (_which, address) => {
+    dollarFetch.mockReset().mockResolvedValue({ customer: { ...record("CUST-A", address), name: "Ana" } });
+    const { sale } = orderWaitingFulfillment();
+    sale.chooseFulfillment("delivery");
+    if (address) sale.applySavedAddress(OTHER);
+    else sale.cart.deliveryAddress = "Rua Nova";
+    const chosen = sale.cart.deliveryAddress;
+    sale.clearCustomer();
+    expect(sale.cart.deliveryAddress).toBe("");
+    await sale.selectCustomerResult(row("CUST-A"));
+    expect(sale.cart.deliveryAddress).toBe(chosen);
+  });
+
+  it("o endereço que o operador tirou não volta sozinho ao escolher o cliente de novo", async () => {
+    dollarFetch.mockReset().mockResolvedValue({ customer: { ...record("CUST-A", null), name: "Ana" } });
+    const { sale } = orderWaitingFulfillment();
+    sale.chooseFulfillment("delivery");
+    sale.clearDeliveryAddress();
+    await sale.selectCustomerResult(row("CUST-A"));
+    expect(sale.cart.deliveryAddress).toBe("");
+  });
+
   it("o endereço ditado antes de identificar o cliente fica", async () => {
     dollarFetch.mockReset().mockResolvedValue({ customer: record("CUST-B", HERS) });
     const { sale } = orderWaitingFulfillment([]);
