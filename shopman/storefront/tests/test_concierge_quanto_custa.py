@@ -29,6 +29,7 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixt
     surface,
 )
 from shopman.storefront.tests.test_concierge_mudanca_no_pedido import order_class_on  # noqa: F401 (fixture)
+from shopman.storefront.tests.test_concierge_troca_no_turno import _wednesday, order_on_air  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -106,6 +107,44 @@ def test_what_is_sold_by_weight_is_only_for_the_counter(ask, act):
     cheese.save()
     assert "whatsapp" in withdraw_from_remote_channels(cheese)
     assert ask(act, "Queijo Brie") == "“Queijo Brie” não está disponível agora."
+
+
+def test_a_pack_goes_by_its_name_to_the_summary_with_the_total(conversation, outbox, order_on_air, monkeypatch):  # noqa: F811
+    """"Quantas?" de um pacote é quantos pacotes: antes do "sim", o resumo mostra o nome do pacote e o total."""
+    import json
+
+    from shopman.orderman.models import Order, Session
+
+    from shopman.storefront.concierge import model_reader
+    from shopman.storefront.tests.test_concierge_model_reader import FakeAI
+
+    Shop.objects.update(conversational_live_inform=True)
+    pack = "Pão para Hot Dog (pc. 4un.)"
+    _product("HOT4", pack, "stock_only", stock=1)
+    _seed_stock("HOT4", Decimal("9"))
+    acts, real = [], type(model_reader.NiceReader())
+    monkeypatch.setattr(model_reader, "NiceReader",
+                        lambda: real(client=FakeAI(raw=json.dumps({"acts": acts})), model="m", gate=lambda t: ""))
+    blank = {"product": "", "qty": 0, "change": "", "day": "", "mode": "", "time": "", "payment": ""}
+    for number, (text, act) in enumerate((
+        ("tem pão para hot dog?", {"act": "ask_item", "product": "pão para hot dog"}),
+        ("2", {"act": "change_quantity", "qty": 2, "change": "add"}),
+        ("pix", {"act": "choose_payment", "payment": "pix"}),
+        ("pode fechar", {"act": "place_order"}),
+    )):
+        acts[:] = [{**blank, "span": text, **act}]
+        with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
+            _receive(conversation, text, f"pacote-{number}")
+            service.run_turn(conversation.pk, _binding(conversation).pk)
+        if number == 0:
+            assert outbox.sent == [f"Tem, sim. “{pack}” R$ 15,00 cada. Quantas unidades você gostaria?"]
+        if number == 1:  # a retirada já combinada: o teste é do resumo
+            cart = Session.objects.get(state="open")
+            cart.data = {**cart.data, "fulfillment_type": "pickup", "delivery_date": _wednesday().isoformat(),
+                         "delivery_time_slot": "slot-15"}
+            cart.save(update_fields=["data"])
+    assert f"2 × “{pack}”: R$ 30,00" in outbox.sent[-1] and "Total: R$ 30,00" in outbox.sent[-1], outbox.sent
+    assert not Order.objects.exists()
 
 
 @pytest.mark.parametrize("act", ["ask_price", "ask_item"])
