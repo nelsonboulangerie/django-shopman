@@ -159,4 +159,49 @@ describe("usePosSale: o que a Caixa lança durante o envio não some quando a re
     expect(last.expected_revision, "a gravação saiu com a versão de antes do envio e seria recusada").toBe("r2");
     expect(last.items.map((item) => item.sku)).toEqual(["CAP", "PAO"]);
   });
+
+  it("a gravação automática espera o envio à cozinha, em vez de disputar a versão com ele", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    const saves = () => h.handles.actionCall.mock.calls.filter((c: unknown[]) => String(c[0]).includes("/tabs/save/"));
+    const before = saves().length;
+    h.sale.addProduct(pao);
+    await new Promise((resolve) => { setTimeout(resolve, 1500); });
+    expect(saves(), "gravou com a versão velha no meio do envio").toHaveLength(before);
+    answer();
+    await firing;
+    await vi.waitFor(() => expect(saves()).toHaveLength(before + 1), { timeout: 3000 });
+    expect(saves().at(-1)![1].body.expected_revision).toBe("r2");
+  });
+
+  it("renomeada com item por gravar, a comanda volta com o nome novo e o item", async () => {
+    const h = makeSale({ actionCall: vi.fn().mockImplementation(async (path: string) =>
+      (String(path).includes("/tabs/rename/") ? { tab: { ...tabA, tab_ref: "MESA4", tab_display: "Mesa 4", revision: "r2" } } : {})) });
+    instances.push(h);
+    await h.sale.loadPreparedTab(tabA as never);
+    h.sale.addProduct(pao);
+    await h.sale.renameTab("MESA4");
+    expect(h.sale.cart.tabRef).toBe("MESA4");
+    expect(lines(h)).toEqual([["CAP", 1, false], ["PAO", 1, false]]);
+  });
+
+  it("a transferência libera a comanda com um item lançado no meio: ela reabre com ele e o grava", async () => {
+    let release!: (value: unknown) => void;
+    const moved = new Promise((resolve) => { release = resolve; });
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/move-lines/")) return moved;
+      return String(path).includes("/tabs/1015/open/") ? { ...tabA, session_key: "sess-c", tab_session_key: "sess-c", items: [] } : {};
+    });
+    const h = makeSale({ actionCall });
+    instances.push(h);
+    await h.sale.loadPreparedTab(tabA as never);
+    const moving = h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], closeSource: true } as never);
+    await vi.waitFor(() => expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/move-lines/"))).toBe(true));
+    h.sale.addProduct(pao);
+    release({ source_closed: true, source: null });
+    await moving;
+    expect(lines(h)).toEqual([["PAO", 1, false]]);
+    expect(h.sale.cart.tabRef).toBe("1015");
+    const saved = () => actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/save/")).at(-1)?.[1].body;
+    await vi.waitFor(() => expect(saved()?.items.map((item: { sku: string }) => item.sku)).toEqual(["PAO"]), { timeout: 3000 });
+  });
 });

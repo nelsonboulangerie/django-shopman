@@ -470,6 +470,19 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
     h.handles.dispose();
   });
 
+  it("item lançado durante a transferência: a comanda reabre com ele e com o desconto que tinha", async () => {
+    const { h, tab } = await opensMoveWithDiscount("10", {});
+    actionCall.mockImplementation(async (path: string) => {
+      if (!String(path).includes("/tabs/move-lines/")) return { ...tab, items: [] };
+      h.sale.cart.items.push({ line_id: "L2", sku: "CAFE", name: "Café", qty: 1, price_q: 500, notes: "" });
+      return { source_closed: true, source: null };
+    });
+    await h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], toSessionKey: "sess-2", closeSource: true });
+    expect(h.sale.cart.items.map((item) => item.sku)).toEqual(["CAFE"]);
+    expect(h.sale.cart.discountValue).toBe("10");
+    h.handles.dispose();
+  });
+
   it("cancelRecentSale só age quando há resultado e envia order_ref + reason + manager_approval", async () => {
     const h = openTabSale();
     // sem result → no-op

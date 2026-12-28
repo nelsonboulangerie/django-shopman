@@ -3191,6 +3191,7 @@ Sobrescrito a cada ciclo do `evaluate_bi_alerts`; o disparo propriamente dito é
 | `baseline` | `float \| null` | O esperado (cadência em dias; média do mesmo dia da semana em centavos). |
 | `fired` | `bool` | Passou da régua nesta avaliação (independe do cooldown). |
 | `message` | `str` | A frase que foi (ou seria) para o operador, em pt-BR. |
+| `variance_shifts` | `list[int]` | Só na quebra de caixa: os turnos da janela que fecharam com diferença. Turno que não estava na leitura anterior é diferença nova. Ausente nas outras métricas. |
 
 
 ## BIScenarioReport.inputs / .scenarios

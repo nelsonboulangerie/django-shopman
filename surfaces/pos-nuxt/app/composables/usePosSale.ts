@@ -2400,6 +2400,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // comanda liberada, itens transferidos) ou no caminho sem conexão, que tem fila
     // própria: o rascunho desta comanda não tem mais o que devolver.
     clearTabDraft();
+    clearAutosave();
     savedLines = new Map();
     tabConflict.value = false;
     receiptIdentityChoices.value = [];
@@ -2489,7 +2490,10 @@ export function usePosSale(deps: PosSaleDeps) {
     tabConflict.value = false;
     unsaved.value = false;
     tabLoading.value = true;
-    const sameTab = cart.tabRef === payload.tab_ref && cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
+    // Renomeada, a comanda é a mesma: quem a identifica é a sessão.
+    const sameSession = cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
+    const sameTab = sameSession && cart.tabRef === payload.tab_ref;
+    if (!sameSession) clearAutosave();
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
     const onBoard = Boolean(options.keepPending) && showTabs.value;
@@ -2501,7 +2505,7 @@ export function usePosSale(deps: PosSaleDeps) {
     );
     if (onBoard) showTabs.value = true;
     const read = (payload.items || []).map((item) => ({ ...item, price_q: beforeDiscount.get(item.line_id) ?? item.price_q }));
-    const kept = options.keepPending && sameTab ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
+    const kept = options.keepPending && sameSession ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
     cart.items = kept ? kept.items : read;
     savedLines = savedLinesOf(read);
     if (kept?.sentMeanwhile.length) {
@@ -4062,7 +4066,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (autosaveRetryTimer) return;
     autosaveRetryTimer = setTimeout(() => {
       autosaveRetryTimer = null;
-      if (busy.value || saving.value) scheduleAutosave();
+      if (busy.value || saving.value || tabInAction.value) scheduleAutosave();
       else if (hasOpenTab.value && !customerDraftPending.value && !checkoutMode.value) {
         persistTab(true).catch((error) => onAutosaveFailed(error));
       }
@@ -4072,6 +4076,13 @@ export function usePosSale(deps: PosSaleDeps) {
   // Debounced auto-persist: fires on cart/sale-data changes while a tab is open,
   // outside checkout. Quiet save (no projection refresh) to stay light.
   let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** O relógio é da comanda que o ligou: aberta outra, ele não grava em nome dela. */
+  function clearAutosave() {
+    for (const timer of [autosaveTimer, autosaveRetryTimer]) if (timer) clearTimeout(timer);
+    autosaveTimer = autosaveRetryTimer = null;
+  }
+  /** Cozinha e renomear mudam a versão da comanda: gravar no meio seria recusado, ou derrubaria a ação. */
+  const tabInAction = computed(() => firing.value || renamingTab.value);
   function scheduleAutosave() {
     if (tabConflict.value) return;
     if (customerDraftPending.value) {
@@ -4085,7 +4096,7 @@ export function usePosSale(deps: PosSaleDeps) {
     autosaveTimer = setTimeout(() => {
       autosaveTimer = null;
       // Outra ação em curso: a gravação espera a vez, em vez de ficar para o próximo toque.
-      if (busy.value || saving.value) { scheduleAutosave(); return; }
+      if (busy.value || saving.value || tabInAction.value) { scheduleAutosave(); return; }
       if (!hasOpenTab.value || customerDraftPending.value || checkoutMode.value || (orderSetupPending.value && cart.items.length)) return;
       // O eco do servidor (autoria, preço cobrado) também mexe nas linhas e passa
       // por aqui; gravar de novo a mesma comanda seria uma ida à toa.
@@ -4093,10 +4104,10 @@ export function usePosSale(deps: PosSaleDeps) {
       persistTab(true).catch((error) => onAutosaveFailed(error));
     }, 1200);
   }
-  /** Falta gravar algo desta comanda? Vale com a gravação agendada, pulada, em voo que falhou ou impedida. */
+  /** Falta gravar algo desta comanda? Vale com a gravação agendada, pulada, recusada ou impedida. */
   function pendingToSave(): boolean {
     if (!hasOpenTab.value || (lastPersistedContent && intentContent() === lastPersistedContent)) return false;
-    return Boolean(autosaveTimer || autosaveRetryTimer) || hasPendingLines(cart.items, savedLines);
+    return Boolean(autosaveTimer || autosaveRetryTimer) || unsaved.value || hasPendingLines(cart.items, savedLines);
   }
   /**
    * Trocar de comanda leva antes ao servidor o que falta gravar da que fica para trás. Se não dá
@@ -4105,16 +4116,17 @@ export function usePosSale(deps: PosSaleDeps) {
    */
   let leaveWarnedFor = "";
   async function savedBeforeLeaving(): Promise<boolean> {
-    if (!hasOpenTab.value) return true;
-    let failed = offlineNow();
-    if (!failed) {
+    if (!pendingToSave()) return true;
+    if (!offlineNow()) {
       busy.value = true;
-      // silêncio-deliberado: a falha é dita logo abaixo, com a comanda e a saída
-      await persistQueue.catch(() => undefined);
-      if (pendingToSave() && !customerDraftPending.value) await persistTab(true).catch(() => { failed = true; });
+      if (tabInAction.value) await new Promise<void>((done) => { watch(tabInAction, () => done(), { once: true }); });
+      await persistQueue.catch(() => undefined); // silêncio-deliberado: quem gravou já disse; aqui só se espera
+      if (pendingToSave() && !customerDraftPending.value) {
+        await persistTab(true).catch(() => undefined); // silêncio-deliberado: dito logo abaixo, com a comanda e a saída
+      }
       busy.value = false;
     }
-    if (!pendingToSave() || !(failed || hasPendingLines(cart.items, savedLines))) return true;
+    if (!pendingToSave()) return true;
     const content = intentContent();
     if (leaveWarnedFor === content) return true;
     leaveWarnedFor = content;
@@ -5122,7 +5134,19 @@ export function usePosSale(deps: PosSaleDeps) {
       const sourceTitle = tabTitleView(cart.tabDisplay, "").title;
       const sourceDiscounted = saleIsDiscounted();
       if (response.source_closed || !response.source) {
+        const left = keepPendingLines([], cart.items, savedLines, newLineId).items;
+        const { discountType, discountValue, discountReason, couponCode } = cart;
         resetCart();
+        if (left.length) {
+          // Lançado durante a transferência: a comanda não ficou vazia, então reabre com o item.
+          // Se ela não abrir (outra estação a ocupou), o item segue na mão e o quadro pergunta onde entra.
+          // O desconto da venda era desta comanda, e ela continua.
+          Object.assign(cart, { items: left, discountType, discountValue, discountReason, couponCode });
+          busy.value = false;
+          await openTab(sourceRef, { preserveDraft: true });
+          scheduleAutosave();
+          return;
+        }
       } else {
         await setFromTabPayload(response.source, { keepPending: true });
       }
