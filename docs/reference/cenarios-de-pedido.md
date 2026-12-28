@@ -133,7 +133,7 @@ Regra única em `shopman/shop/services/fiscal.py:338-420` (`emission_waits_for_h
 **Se** a nota sai é outra pergunta: os *resolvers* de `SHOPMAN_FISCAL_EMISSION_RESOLVER`. No ar
 (`.do/app.alpha-subdomains.yaml:361`, mantido no go-live) estão `on_request_or_tax_id`,
 `eletronic_payment`, `deferred_settlement` e `on_requested_receipt`: sai nota quando há CPF ou
-pedido de documento, quando o pagamento é Pix/cartão, quando o dinheiro se liquida depois
+pedido de documento, quando o pagamento é Pix, cartão ou link, quando o dinheiro se liquida depois
 (cobrança na porta, conta na casa). Dinheiro no balcão sem CPF não emite (política fiscal
 decidida, E013). **O iFood (`external`) não caía em nenhum dos quatro** (§8, P0-3: resolvido no código em #1719; vale no vivo quando a env do resolver entrar no spec, na janela do dono).
 

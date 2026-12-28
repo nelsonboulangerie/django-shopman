@@ -154,16 +154,17 @@ def _payment_methods_present(order) -> set[str]:
 
 
 def card_payment(order) -> bool:
-    """Emite quando o pagamento é CARTÃO (crédito/débito). Pronto p/ apontar direto."""
-    return bool(_payment_methods_present(order) & {"card", "credit", "debit"})
+    """Emite quando o pagamento é CARTÃO: da loja online (``card``), da maquininha
+    (``credit``/``debit``) ou do link de pagamento (``link``). Pronto p/ apontar direto."""
+    return bool(_payment_methods_present(order) & {"card", "credit", "debit", "link"})
 
 
 def eletronic_payment(order) -> bool:
-    """Emite quando QUALQUER parte do pagamento é ELETRÔNICA (PIX ou cartão) —
+    """Emite quando QUALQUER parte do pagamento é ELETRÔNICA (Pix, cartão ou link) —
     deixa rastro, então nota. Lê as linhas do pagamento, então a venda mista
     (dinheiro + cartão) emite. Dinheiro puro/externo ficam de fora. Pronto p/
     apontar direto (bom em OR com on_request_or_tax_id)."""
-    return bool(_payment_methods_present(order) & {"pix", "card", "credit", "debit"})
+    return bool(_payment_methods_present(order) & {"pix", "card", "credit", "debit", "link"})
 
 
 def deferred_settlement(order) -> bool:
