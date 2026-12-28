@@ -1,10 +1,9 @@
 // Recusa do envio por mudança na conta durante o checkout (#3286).
 //
 // A API manda a frase da casa e o `error_code`; a tela decide a saída, que depende
-// da causa: a sessão que caiu pede entrar, a identidade que mudou
-// pede entrar de novo, e a conta inativa ou a
-// sacola anonimizada pedem falar com a loja. Antes, a frase do Core caía no toast
-// genérico, sem caminho.
+// da causa: a sessão que caiu pede entrar, a identidade que mudou pede entrar de
+// novo, e a conta inativa ou a sacola anonimizada pedem falar com a loja. Antes, a
+// frase do Core caía no toast genérico, sem caminho.
 
 export const SIGN_IN_AGAIN_HREF = '/entrar?next=/finalizar'
 
