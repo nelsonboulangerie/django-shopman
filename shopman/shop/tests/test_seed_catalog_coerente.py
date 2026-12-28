@@ -389,6 +389,18 @@ def test_o_nome_do_insumo_nao_contradiz_o_sku(arvore):
     assert not contradicoes, f"nome de insumo contradiz o SKU: {contradicoes}"
 
 
+def test_a_marca_do_insumo_e_a_do_sku(arvore):
+    """O SKU que nomeia a marca não herda a de outro insumo (#5994). A Bagatelle fica fora: a marca dela é Foricher."""
+    tabela = _atribuicao(arvore, "SUPPLIER_BY_MATERIAL")
+    marcas = ("Anaconda", "Novara", "President")
+    erros = []
+    for sku, (_fornecedor, marca, _alternativos) in tabela.items():
+        for nome in marcas:
+            if nome.upper() in sku and nome.lower() not in (marca or "").lower():
+                erros.append(f"{sku}: brand {marca!r}, esperado {nome!r}")
+    assert not erros, f"insumo com nome de marca no SKU e outra marca em brand: {erros}"
+
+
 def _fora_do_dado(arvore):
     """Literais que não viram dado: docstring e o que vai para o terminal (``write``, log)."""
     ids = set()
