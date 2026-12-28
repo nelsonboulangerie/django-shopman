@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from django.utils import timezone
 
+from shopman.backstage.services.cash_float import is_correction
 from shopman.backstage.services.pos_print_outcome import ANSWER_GRACE
 
 #: O comprovante de caixa sem resposta do balcão (público operação).
@@ -41,7 +42,8 @@ def sweep_unanswered(*, now=None) -> int:
         .select_related("operator")
         .order_by("at", "id")
     )
-    return sum(1 for entry in pending if _raise(entry))
+    # A correção do fundo não tem papel: a assinatura do gerente está na própria linha.
+    return sum(1 for entry in pending if not is_correction(entry) and _raise(entry))
 
 
 def _raise(entry) -> bool:

@@ -77,6 +77,7 @@ export interface ManagerApproval {
  */
 export type CashGesture =
   | "movement"
+  | "correct_float"
   | "close_shift"
   | "refund_cash"
   | "card_machine_refund"
@@ -237,6 +238,17 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       { opening_amount: amount || "0", terminal_ref: pos.value?.terminal_ref || "" },
       "O caixa não abriu.",
       "O turno continua fechado. Tente de novo: repetir não abre dois turnos.",
+    );
+  }
+
+  /** Corrige o fundo digitado errado; o servidor recusa depois da primeira venda e pede o gerente. */
+  function correctCashFloat(amount: string, reason: string, approval: ManagerApproval | null): Promise<boolean> {
+    return run(
+      actionHref(actions.value, "correct_cash_float", "/api/v1/backstage/pos/cash/float-correction/"),
+      { amount, reason, ...(approval ? { manager_approval: approval } : {}) },
+      "O fundo não mudou.",
+      "O caixa segue aberto com o valor de antes.",
+      "correct_float",
     );
   }
 

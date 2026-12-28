@@ -179,6 +179,7 @@ def build_bi_cash(
     from shopman.backstage.bi.canonical import iter_days, local_window
     from shopman.backstage.bi.sources import cashman
     from shopman.backstage.models import DayClosing
+    from shopman.backstage.services.cash_float import is_correction
 
     from .bi_production import _normalize_window
 
@@ -214,6 +215,8 @@ def build_bi_cash(
     operator_account_settled: dict[str, int] = defaultdict(int)
     forensics = _DrawerForensics()
     for event in cashman.read_events(local_window(date_from, date_to)):
+        if is_correction(event):
+            continue  # fundo digitado errado: não é entrada nem saída, e a gaveta não abriu
         forensics.observe(event)
         if event.kind in (Kind.CASH_OUT, Kind.CASH_IN):
             day_movements[event.day][event.kind] += abs(event.amount_q)  # o sinal já é o tipo

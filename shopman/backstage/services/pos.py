@@ -114,9 +114,9 @@ def open_cash_shift(*, operator, opening_amount_raw="0", terminal_ref: str = "")
 
 def recorded_float_q(shift) -> int:
     """O fundo de troco que está no livro do turno, e não o que a tela digitou."""
-    from shopman.cashman.models import Entry
+    from shopman.backstage.services import cash_float
 
-    return sum(shift.entries.filter(kind=Entry.Kind.FLOAT_IN).values_list("amount_q", flat=True))
+    return cash_float.float_q(shift.entries.all())
 
 
 def movement_removes_cash(movement_type: str, amount_q: int) -> bool:

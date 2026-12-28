@@ -133,10 +133,10 @@ from shopman.backstage.projections.production import (
     resolve_production_access,
     sort_production_reports,
 )
+from shopman.backstage.services import cash_float, operator_session, sign_in_audit
 from shopman.backstage.services import (
     closing as closing_service,
 )
-from shopman.backstage.services import operator_session, sign_in_audit
 from shopman.backstage.services import (
     orders as orders_service,
 )
@@ -725,9 +725,7 @@ def _cash_shift_result(shift) -> dict:
     # diferença. Os dois são provados pelo livro (``cashman``) e lidos pela
     # retaguarda (Admin, fechamento do dia), jamais pelo terminal.
     from shopman.cashman import services as cash
-    from shopman.cashman.models import Entry
 
-    float_q = sum(entry.amount_q for entry in cash.timeline(shift) if entry.kind == Entry.Kind.FLOAT_IN)
     return {
         "id": shift.pk,
         "terminal_ref": shift.terminal.ref,
@@ -735,7 +733,7 @@ def _cash_shift_result(shift) -> dict:
         "status": shift.status,
         "opened_at": shift.opened_at.isoformat() if shift.opened_at else "",
         "closed_at": shift.closed_at.isoformat() if shift.closed_at else "",
-        "opening_amount_q": float_q,
+        "opening_amount_q": pos_service.recorded_float_q(shift),
         "blind_closing_amount_q": cash.counted(shift),
     }
 
@@ -7600,6 +7598,39 @@ class POSCashOpenView(APIView):
             })
 
         return _cash_idempotent(request, acao="open_cash_shift", executar=lambda: _executar())
+
+
+@extend_schema_view(
+    post=extend_schema(
+        tags=["backstage"],
+        summary="Correct the opening float before the first sale",
+        responses={200: OpenApiResponse(description="Opening float corrected.")},
+    ),
+)
+class POSCashFloatCorrectionView(APIView):
+    permission_classes = [HasBackstagePermission]
+    required_permission = "cashman.operate_pos"
+
+    def post(self, request):
+        def _executar():
+            try:
+                entry = cash_float.correct(
+                    operator=request.user,
+                    amount_raw=request.data.get("amount"),
+                    reason=request.data.get("reason") or "",
+                    manager_approval=request.data.get("manager_approval"),
+                    terminal_ref=_terminal_do_pedido(request),
+                )
+            # O desafio de PIN chega à tela COM o código, para o PDV abrir "Quem autoriza?".
+            except PosIntentError as exc:
+                return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
+            except Exception as exc:
+                # silêncio-deliberado: a resposta leva o motivo ao operador; a falha do sistema vai ao log com traceback no helper (_falha_do_caixa ou public_error_detail)
+                logger.debug("pos_cash_float_correction_failed user=%s", _actor(request), exc_info=True)
+                return _falha_do_caixa(exc, "O sistema não conseguiu corrigir o fundo de troco.")
+            return Response({"ok": True, "previous_q": entry.payload["previous_q"], "float_q": entry.payload["corrected_q"]})
+
+        return _cash_idempotent(request, acao="correct_cash_float", executar=lambda: _executar())
 
 
 @extend_schema_view(

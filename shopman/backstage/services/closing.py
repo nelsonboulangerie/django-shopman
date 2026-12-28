@@ -1091,8 +1091,9 @@ def _cash_shift_summary(closing_date: date) -> dict:
     do pedido para contar dinheiro.
     """
     from shopman.cashman import services as cash
-    from shopman.cashman.models import Entry, Shift
+    from shopman.cashman.models import Shift
 
+    from shopman.backstage.services import cash_float
     from shopman.shop.services import pos_offline_sale
 
     closed = (
@@ -1110,7 +1111,7 @@ def _cash_shift_summary(closing_date: date) -> dict:
         "difference_q": 0,
     }
     for shift in closed:
-        float_q = sum(e.amount_q for e in cash.timeline(shift) if e.kind == Entry.Kind.FLOAT_IN)
+        float_q = cash_float.float_q(cash.timeline(shift))
         row = {
             "id": shift.pk,
             "terminal_ref": shift.terminal.ref,
