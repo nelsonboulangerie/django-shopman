@@ -19,6 +19,7 @@ from shopman.shop.projections.cart import build_cart
 from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services.channel_policy import resolve_channel_policy
+from shopman.shop.services.channel_switch import is_channel_active
 from shopman.shop.services.copy_assist import brand_voice
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.catalog import build_catalog
@@ -94,6 +95,8 @@ class Screen:
         self.as_read, self.as_written = self.veil.hide, self.veil.restore
         #: O número provado (ADR-050): sem ele, nem pedido, nem endereço, nem nome desta pessoa aparecem.
         self.proven = any(getattr(ctx.conversation, name, False) for name in ("_cart_authority", "_commercial_authority"))
+        #: Desligado no Gestor: aqui se informa, e nada se vende nem se muda. A trava de verdade é a do registro.
+        self.off = not is_channel_active(ctx.channel_ref)
         self._shelf = None
         self._was, self._cited = self._bag(), set()  # a sacola no começo desta fala, e os itens de que ela tratou
 
@@ -189,6 +192,9 @@ class Screen:
         about: dict[str, set[str]] = {}
         lines = [f"Agora: {day_words(today, today)}, {clock(now.strftime('%H:%M'))}. A loja está "
                  f"{'aberta' if calendar.current_business_state().is_open else 'fechada'}."]
+        if self.off:
+            lines.append("A loja desligou os pedidos por esta conversa agora: nada entra na sacola, e pedido não se registra nem se muda por aqui. "
+                         "Se ele quer pedir, diga isso; quem segue com ele é a equipe.")
         rows, open_days = [], calendar.available_dates(max_count=DAYS_AHEAD)
         for offset in range(8):
             day = today + timedelta(days=offset)
@@ -259,7 +265,7 @@ class Screen:
                 f"address:{s.pk}" + (f" = {self.as_read(places.saved_tag(s))}" if places.saved_tag(s) else "") for s in saved))
         if self.proven and mode != "pickup" and tools._shared_location(self.ctx) is not None:
             lines.append("O cliente mandou a localização dele: em `receive`, `address` aceita `location`.")
-        if self.proven and tools.site_cart(self.ctx) is not None:
+        if self.proven and tools._transfer_enabled() and tools.site_cart(self.ctx) is not None:
             lines.append("Há uma sacola dele aberta no site: `bring_site_cart` a traz para cá.")
         lines += [self._stock, "Outras listas: `days`, `modes` (" + ", ".join(modes) + "), `payments` (" + ", ".join(methods) + ")."]
         for order in self.orders()[:2]:
