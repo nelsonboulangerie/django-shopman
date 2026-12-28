@@ -28,7 +28,7 @@ import logging
 import re
 import time
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from conversational_commerce.contracts import Producer, Understanding
@@ -552,6 +552,39 @@ def cart_note(lines: list[dict]) -> str:
 _SWAP_RE = re.compile(r"\b(?:troc\w*|substitu\w*)\b.*\bp(?:or|el[oa]s?)\b|\bem vez d|\bno lugar d")
 
 
+def combined(acts: list[dict]) -> list[dict]:
+    """ "Mais 1" e "mais 2" do mesmo item, em mensagens que chegaram juntas, são 3 a mais: o motor faz uma mudança por
+    item no turno, e das duas ficava uma só. Valem na ordem em que foram ditas."""
+    from .local_reader import _fold
+
+    out: list[dict] = []
+    place: dict[str, int] = {}
+    for act in acts:
+        fields = act["fields"]
+        change, number = fields.get("change") or "set", fields.get("quantity")
+        if act["act"] != "change_quantity" or (change == "set" and number is None):
+            out.append(act)
+            continue
+        item = _fold(fields.get("mention") or "")
+        if item not in place:
+            place[item] = len(out)
+            out.append(act)
+            continue
+        before = out[place[item]]["fields"]
+        step = {"add": 1, "remove": -1}.get(change, 0) * int(number or 1)
+        was = before.get("change") or "set"
+        if not step:  # "quero 5", "tira o pão": vale o que foi dito por último
+            new = {"change": change, **({"quantity": number} if number is not None else {})}
+        elif was in {"set", "remove_all"}:
+            new = {"change": "set", "quantity": str(max(int(before.get("quantity") or 0) + step, 0))}
+        else:
+            total = {"add": 1, "remove": -1}[was] * int(before.get("quantity") or 1) + step
+            new = {"change": "add" if total >= 0 else "remove", "quantity": str(abs(total))}
+        kept = {key: value for key, value in before.items() if key not in {"change", "quantity"}}
+        out[place[item]] = {**act, "fields": {**kept, **new}}
+    return out
+
+
 def swapped(acts: list[dict], lines: list[dict], text: str) -> list[dict]:
     """ "Troca por X": X entra no lugar do item que sai, na MESMA quantidade (``change: swap``), e o que sai vai a
     zero (``remove_all``). Quantidade e item, o motor resolve pela sacola (``engine.reference``).
@@ -680,7 +713,7 @@ class NiceReader:
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from .channel_reading import names_the_cart
-        from .ports import LocalReader, _conversation, resolve_text
+        from .ports import _conversation, resolve_text
         from .reading_health import record_read
 
         if request.request.data_class == "personal":
@@ -720,7 +753,7 @@ class NiceReader:
         client, model = (self._client, self._model) if self._client is not None else build_client()
         if client is None or not text:
             self.last_path = f"regra_local:{_NO_CLIENT.get() or 'sem_conexao'}" if text else "regra_local:sem_texto"
-            return LocalReader().interpret(ctx, request)
+            return self._local(ctx, request)
         lines = self._lines_of(conversation)
         redacted = reading_text(conversation, text)
         started = time.perf_counter()
@@ -733,7 +766,7 @@ class NiceReader:
             self.last_error = f"{type(exc).__name__}: {exc}"[:300]
             self.last_path = f"regra_local:{type(exc).__name__}"
             record_read(ok=False)
-            return LocalReader().interpret(ctx, request)
+            return self._local(ctx, request)
         self.last_usage = getattr(response, "usage", None)
         raw = "".join(getattr(block, "text", "") for block in getattr(response, "content", []) or []
                       if getattr(block, "type", "") == "text")
@@ -748,7 +781,7 @@ class NiceReader:
             record_read(ok=False)
             self.last_error = f"resposta ilegível: {exc}"[:300]
             self.last_path = "regra_local:resposta_ilegivel"
-            return LocalReader().interpret(ctx, request)
+            return self._local(ctx, request)
         # Só agora a leitura deu certo: antes, o "ok" saía antes de interpretar a resposta (ao vivo, 02/12).
         record_read(ok=True)
         self.last_path = "ia"
@@ -790,7 +823,7 @@ class NiceReader:
             else:
                 fields = {}
             acts.append({"act": reading.act, "fields": fields, "confidence": UNAVAILABLE})
-        acts = swapped(acts, lines, text)
+        acts = swapped(combined(acts), lines, text)
         consumption = Consumption(model=Producer(name=READER.name, version=model or PURPOSE), calls=1, cost=NO_PRICE)
         alternatives = ()
         if gated and not [act for act in acts if act["act"] != "unknown"]:
@@ -803,6 +836,14 @@ class NiceReader:
             alternatives = ({"acts": [{"act": gated, "fields": {}, "confidence": UNAVAILABLE}],
                              "confidence": UNAVAILABLE},)
         return self._understanding(ctx, request, acts, READER, alternatives), consumption
+
+    @staticmethod
+    def _local(ctx, request) -> tuple[Understanding, Consumption]:
+        from .ports import LocalReader
+
+        read, consumption = LocalReader().interpret(ctx, request)
+        acts = [{"act": act.act, "fields": dict(act.fields), "confidence": act.confidence} for act in read.acts]
+        return replace(read, acts=combined(acts)), consumption
 
     @staticmethod
     def _understanding(ctx, request, acts, reader, alternatives=()) -> Understanding:

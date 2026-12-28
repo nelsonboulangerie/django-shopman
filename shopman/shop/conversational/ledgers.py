@@ -31,7 +31,8 @@ duráveis, do lado do adaptador; o ``packages/`` não muda.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import logging
+from dataclasses import dataclass, field, replace
 
 from conversational_commerce.contracts import (
     ActionCommand,
@@ -53,10 +54,33 @@ from shopman.shop.models import ConversationalCommitment, ConversationalRecord
 
 from .store import _scope
 
+logger = logging.getLogger(__name__)
+
+#: O que se pode executar de novo sem somar nada: as mudanças que dizem como a sacola FICA (quantidade final, dia e modo,
+#: endereço, pagamento), e pagar de novo, em que o domínio devolve a cobrança que já vale (X4).
+REPEATABLE_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_delivery_address", "set_payment", "repay_order"})
+
+
+class DurableReceiptLedger(ReceiptLedger):
+    """O livro de recibos em que voltar atrás é um pedido novo.
+
+    A chave do comando nasce do conteúdo, e o livro atravessa a conversa inteira. "2 brioches", "tira 1", "mais 1": o
+    terceiro pedido recebia o recibo do primeiro, a sacola não mudava e a Concierge dizia que sim. Nestas ações a chave
+    leva o comando: cada pedido executa, e a retentativa do MESMO comando segue encontrando o recibo dele.
+    """
+
+    def register(self, command: ActionCommand) -> ActionCommand:
+        if command.command_id in self.commands:
+            return self.commands[command.command_id]
+        if command.action in REPEATABLE_ACTIONS:
+            key = f"{command.idempotency.key}.{command.command_id}"
+            command = replace(command, idempotency={"scope": command.idempotency.scope, "key": key})
+        return super().register(command)
+
 
 def receipt_ledger(ctx: TrustedContext, *, episode_id: str | None = None) -> ReceiptLedger:
     """Os comandos e recibos gravados no inquilino e ambiente do contexto (do episódio, se dado)."""
-    ledger = ReceiptLedger()
+    ledger = DurableReceiptLedger()
     rows = ConversationalRecord.objects.filter(**_scope(ctx), schema__in=(ActionCommand.SCHEMA, ActionReceipt.SCHEMA))
     if episode_id is not None:
         rows = rows.filter(episode_id=episode_id)
@@ -65,7 +89,8 @@ def receipt_ledger(ctx: TrustedContext, *, episode_id: str | None = None) -> Rec
             try:
                 ledger.register(ActionCommand.from_document(document))
             except LedgerError:
-                continue  # mesma chave, outro conteúdo: o primeiro gravado vale
+                # Mesma chave, outro conteúdo: o primeiro gravado vale.
+                logger.warning("conversational.ledger.command_conflict command=%s", document.get("command_id"))
         else:
             receipt = ActionReceipt.from_document(document)
             if receipt.command_id in ledger.commands and receipt.id not in {r.id for r in ledger.history(receipt.command_id)}:
@@ -190,6 +215,7 @@ def commitment_ledger(ctx: TrustedContext) -> DurableCommitmentLedger:
 __all__ = [
     "DurableCommitmentLedger",
     "DurableExposureLedger",
+    "DurableReceiptLedger",
     "commitment_ledger",
     "exposure_ledger",
     "memory_store",
