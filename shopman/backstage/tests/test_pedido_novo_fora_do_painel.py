@@ -22,12 +22,12 @@ from shopman.shop.directives import IFOOD_STATUS_CALLBACK
 from shopman.shop.models import Channel
 from shopman.shop.services import ifood_accept_sync
 
-pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
+pytestmark = [pytest.mark.django_db, pytest.mark.channels("web", "ifood")]
 
 
-def _order(ref, status="new", **data):
+def _order(ref, status="new", channel="web", external_ref="", **data):
     order = Order.objects.create(
-        ref=ref, channel_ref="web", session_key=f"s-{ref}", status=status, total_q=1500,
+        ref=ref, channel_ref=channel, external_ref=external_ref, session_key=f"s-{ref}", status=status, total_q=1500,
         data={"customer": {"name": "Ana"}, "fulfillment_type": "pickup", "payment": {"method": "cash"},
               "availability_decision": {"approved": True, "decisions": []}, **data},
     )
@@ -91,12 +91,11 @@ def test_o_pedido_aceito_deixa_de_pedir_alguem(counts):
 
 def _ifood(ref, status="preparing", **ifood):
     now = timezone.now()
-    order = _order(ref, status, payment={"method": "external", "gateway": "ifood", "status": "paid"}, ifood={
-        "delivered_by": "IFOOD", "confirm_by": (now + timedelta(minutes=5)).isoformat(), **ifood,
-    })
-    order.channel_ref, order.external_ref = "ifood", f"remote-{ref}"
-    order.save(update_fields=["channel_ref", "external_ref"])
-    return order
+    return _order(
+        ref, status, channel="ifood", external_ref=f"remote-{ref}",
+        payment={"method": "external", "gateway": "ifood", "status": "paid"},
+        ifood={"delivered_by": "IFOOD", "confirm_by": (now + timedelta(minutes=5)).isoformat(), **ifood},
+    )
 
 
 def _negotiation(state="open"):
