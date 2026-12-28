@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1932",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Compras: a primeira nota de um insumo em grama entra \"10 UN\" como 10 g, sem perguntar",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_primeira_nota_pergunta_a_embalagem.py"
+}

@@ -1414,6 +1414,20 @@ def canonical_invoice_unit(value: str) -> str:
     return _canonical_unit(value) or str(value or "").strip()
 
 
+def invoice_unit_factors(value: str) -> dict[str, str]:
+    """Quanto vale UMA unidade da nota em cada unidade que a física alcança ("KG" → g, kg, mg).
+
+    Vazio para embalagem ("CX"): aí não há física, há cadastro. É o que deixa a tela
+    trocar o insumo da linha sem ter uma segunda tabela de conversão (ADR-024).
+    """
+    source = canonical_invoice_unit(value)
+    return {
+        target: _decimal_text(units.convert(Decimal(1), source, target))
+        for target in units.known_units()
+        if units.same_dimension(source, target)
+    }
+
+
 def _purchase_unit_word(value: str) -> str:
     return PURCHASE_UNIT_WORDS.get(_normalize_key(value).upper(), "")
 

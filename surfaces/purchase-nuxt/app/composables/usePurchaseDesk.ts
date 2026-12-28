@@ -61,6 +61,7 @@ import {
   receiptExceptionView as buildReceiptExceptionView,
   receiptFirstBlocker as receiptFirstReceiptBlocker,
   receiptIsBlank as receiptIsBlankDraft,
+  receiptLineForMaterial,
   receiptLinePreview,
   receiptLineRows,
   receiptPendingItems,
@@ -994,14 +995,10 @@ export function usePurchaseDesk() {
   function setReceiptLineMaterial(lineId: string, materialSku: string) {
     const line = receiptLines.value.find((item) => item.id === lineId);
     if (!line) return;
-    updateReceiptLine(lineId, {
-      materialSku,
-      // A nota em peso/volume já vem na dimensão da base: a embalagem padrão
-      // do novo insumo por cima multiplicaria de novo (#2348). Quem reconverte
-      // a quantidade para a nova base é o servidor, pela própria nota.
-      conversionId: receiptDefaultConversionId(line, receiptConversionsFor(materialSku)),
-      checked: false,
-    });
+    // "Precisa de embalagem?" se responde de novo a cada insumo, e a nota em peso não
+    // ganha a embalagem padrão por cima (#2348).
+    const unit = materials.value.find((item) => item.sku === materialSku)?.unit;
+    updateReceiptLine(lineId, receiptLineForMaterial(line, materialSku, unit, receiptConversionsFor(materialSku)));
   }
 
   function acceptReceiptLineSuggestion(lineId: string) {
@@ -1035,7 +1032,7 @@ export function usePurchaseDesk() {
       }),
     );
     if (!response?.conversionId) return false;
-    updateReceiptLine(lineId, { conversionId: response.conversionId, requiresConversion: false });
+    updateReceiptLine(lineId, { conversionId: response.conversionId });
     return true;
   }
 
@@ -1063,7 +1060,7 @@ export function usePurchaseDesk() {
       }),
     );
     if (!response?.conversionId) return false;
-    updateReceiptLine(lineId, { conversionId: response.conversionId, requiresConversion: false });
+    updateReceiptLine(lineId, { conversionId: response.conversionId });
     return true;
   }
 
