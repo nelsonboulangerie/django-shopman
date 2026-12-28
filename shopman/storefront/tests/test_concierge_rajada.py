@@ -9,8 +9,6 @@ do O6; aqui se prova a entrada.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 from conversational_commerce.contracts import Understanding
 from conversational_commerce.ports import Consumption, TrustedContext
@@ -20,6 +18,7 @@ from shopman.storefront.concierge import service, turn_framework
 from shopman.storefront.concierge.model_reader import NiceReader
 from shopman.storefront.concierge.ports import resolve_text
 from shopman.storefront.concierge.profile import ACTION_CLASSES
+from shopman.storefront.tests.support.concierge_turn import stub_answer
 from shopman.storefront.tests.test_concierge_engine import (
     _binding,
     _create_inbound,
@@ -79,11 +78,7 @@ def test_the_burst_of_30_11_is_one_utterance_read_and_decided_once_by_the_engine
 def test_the_service_hands_the_whole_burst_to_the_engine(conversation, monkeypatch):
     handed = []
 
-    def run(conv, inbound, *, interrupted=None, channel=None):
-        handed.append([message.text for message in inbound])
-        return SimpleNamespace(text="Boa tarde!")
-
-    monkeypatch.setattr(turn_framework, "run", run)
+    stub_answer(monkeypatch, lambda conversation, inbound: handed.append([m.text for m in inbound]) or "Boa tarde!")
     messages = _rajada(conversation)
 
     result = service.run_turn(conversation.pk, _binding(conversation).pk)

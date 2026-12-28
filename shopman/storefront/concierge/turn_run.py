@@ -11,6 +11,7 @@ from django.utils.dateparse import parse_datetime
 
 from shopman.shop.conversational.turn import Line, Reply, Request, turn
 from shopman.shop.models import ConversationMessage as Message
+from shopman.shop.models import Shop
 
 from . import house_rules, metrics, tools, verification
 from .model_reader import _address_pending
@@ -43,6 +44,10 @@ WHY = {"max_tokens": "a resposta da IA foi cortada no limite", "refusal": "a IA 
 
 class AnswerCut(Exception):
     """A IA parou antes de terminar: a resposta pela metade nunca vai ao cliente."""
+
+
+class SwitchedOff(Exception):
+    """A loja desligou o que a Concierge pode fazer (``Shop.conversational_live_*``): quem atende é a equipe."""
 
 
 class Mind:
@@ -131,6 +136,9 @@ def _left(before: list[Message], inbound: list[Message]) -> tuple[dict, dict]:
 
 def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     """A resposta à fala ``said`` (as mensagens ``inbound``, juntas), já com o que a loja fez."""
+    house = Shop.load()
+    if not (house.conversational_live_inform and house.conversational_live_handoff and house.conversational_live_order):
+        raise SwitchedOff("as três chaves da Concierge na loja precisam estar ligadas: a conversa vai à equipe")
     ctx = tools.ToolContext(conversation=conversation, channel_ref=conversation.channel_ref)
     before = _before(conversation, inbound[0])
     memory, private = _left(before, inbound)

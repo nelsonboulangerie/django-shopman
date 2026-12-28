@@ -48,7 +48,8 @@ def talk(conversation, outbox, monkeypatch):  # noqa: F811
     """``talk(fala, respostas da IA)``: a mensagem chega como chega do WhatsApp, sem identificador, e o turno roda."""
     store = Shop.load()
     store.opening_hours = {day: {"open": "07:00", "close": "19:00"} for day in DAYS}
-    store.save(update_fields=["opening_hours"])
+    store.conversational_live_inform = store.conversational_live_handoff = store.conversational_live_order = True
+    store.save()
     Quant.objects.update(target_date=None)
     script, asked = [], []
 
