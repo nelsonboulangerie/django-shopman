@@ -85,7 +85,8 @@ def named_allergens(folded: str) -> tuple[list[tuple[str, str]], str]:
 #: Ingrediente que não é alérgeno da tabela: ninguém declarou, então a equipe responde.
 OTHER_INGREDIENTS = (
     r"manteiga|margarina|queijos?|carnes?|porco|presunto|bacon|frango|gordura|banha|azeite|oleo|acucar|adocante|mel|"
-    r"alcool|bebida\s+alcoolica|cafeina|fermento|aditivos?|cebola|alho|cacau|gelatina"
+    r"alcool|bebida\s+alcoolica|cafeina|fermento|aditivos?|cebola|alho|cacau|gelatina|"
+    r"sal|canela|cravo|ervas?|oregano|alecrim|baunilha|levedura|amido|milho|coco|passas|frutas?\s+cristalizadas?"
 )
 _ALLERGEN = "|".join(spoken for _name, spoken, _written in ALLERGENS)
 _INGREDIENT = (
@@ -93,13 +94,29 @@ _INGREDIENT = (
     r"proteina\s+d[eoa]|farinha\s+de)\s+)*"
     rf"(?:{_ALLERGEN}|{OTHER_INGREDIENTS})\b"
 )
+_IN = r"(?:no|na|nos|nas|nesse|nessa|neste|nesta|nele|nela)"
+#: O que não é produto: lugar, dia, embalagem. "Tem pão na loja?" e "o que tem no cardápio?" são perguntas de venda.
+_PLACES = (
+    r"(?:loja|padaria|casa|cardapio|menu|site|estoque|vitrine|forno|balcao|momento|ifood|whatsapp|pix|sacola|pedido|hora|"
+    r"parte|manha|tarde|noite|dia|promocao|semana|fim|final|segunda|terca|quarta|quinta|sexta|sabado|domingo|feriado|"
+    r"natal|pascoa|chapa|tamanho|formato|copo|fatia|pacote|caixa|unidade|quilo|kit|cesta|meu|minha)\b"
+)
+#: Ingrediente que a tabela não conhece, pelo jeito de perguntar: "tem X no pão?", "o pão tem X?", "contém X?".
+_UNKNOWN_RE = re.compile(
+    rf"\btem\s+(?!como\b|que\b)\w+(?:\s+\w+)?\s+{_IN}\s+(?!{_PLACES})\w+|\b(?:contem|conter|possui|possuem|inclui)\s+\w+|"
+    r"\b(?:o|a|os|as|esse|essa|este|esta)\s+(?!senhor|entrega|pedido|loja|casa|padaria|conta)\w+(?:\s+\w+){0,3}?\s+"
+    r"(?:tem|leva|usa)\s+(?!desconto|promocao|estoque|hoje|ainda|dispon|pront|fresc|quente|preco|tamanho|opc|entrega|foto|"
+    r"mais|outr|qual|quant|grama|quilo|fatia|unidade|agora|amanha|validade|peso|embalagem|para|pra|que|de|em)\w+\s*$"
+)
 #: As formas de perguntar o que vai no produto. "Vocês têm leite?" pergunta o que a casa vende, e fica de fora.
 _ASKS_INGREDIENT_RE = re.compile(
-    r"\b(?:glut[ei][nm]\w*|lactose|celiac\w*|alergen\w*|contaminacao|origem\s+animal|tracos\s+de)\b|"
+    r"\b(?:glut[ei][nm]\w*|lactose|celiac\w*|alergen\w*|contaminac\w+|contatos?\s+cruzados?|origem\s+animal|tracos\s+de|"
+    r"ingredientes?|composicao)\b|\b(?:do|de|com|no)\s+que\s+(?:e|sao)\s+feit\w+|"
+    rf"\bo\s+que\s+(?:tem|vai|leva)\s+(?:dentro|{_IN})\b(?!\s+{_PLACES})|"
     rf"{OTHER_RESTRICTION_RE}|"
     rf"\b(?:contem|conter|possui|possuem|inclui|leva|levam|usa|usam|usaram|vai|vao|vem|entra|colocam?|poem|ha)\s+{_INGREDIENT}|"
     rf"\btem\s+{_INGREDIENT}\s+(?:no|na|nos|nas|em|nele|nela|nisso|nesse|nessa|neste|nesta|dentro|ai\s+dentro)\b|"
-    r"(?<!\bvoces )(?<!\bvoce )(?<!\bvcs )(?<!\bvc )(?<!\bcasa )(?<!\bloja )(?<!\bai )(?<!\bhoje )(?<!\bainda )(?<!\bque )"
+    r"(?<!\bvoces )(?<!\bvoce )(?<!\bvcs )(?<!\bvc )(?<!\bcasa )(?<!\bloja )(?<!\bai )(?<!\baqui )(?<!\bpadaria )(?<!\bhoje )(?<!\bainda )(?<!\bque )"
     rf"\btem\s+{_INGREDIENT}(?=\s*$|\s+(?:e|ou|nem|tambem|mesmo|ne|sim)\b)|"
     rf"\b(?:feit|preparad|produzid|recheio|massa)\w*\s+(?:e\s+)?(?:com|de|no|na)\s+{_INGREDIENT}|"
     rf"\bbase\s+de\s+{_INGREDIENT}|\b(?:e|sao)\s+com\s+{_INGREDIENT}|"
@@ -116,7 +133,8 @@ def _speech(text: str) -> str:
 
 def asks_ingredient(text: str) -> bool:
     """A fala pergunta o que vai no produto ("vai leite?", "é vegano?"), em qualquer das formas de dizer."""
-    return bool(_ASKS_INGREDIENT_RE.search(_speech(text)))
+    speech = _speech(text)
+    return bool(_ASKS_INGREDIENT_RE.search(speech) or _UNKNOWN_RE.search(speech))
 
 
 def wants_without(text: str) -> bool:
@@ -137,7 +155,8 @@ def concern_in(text: str) -> str:
     """A preocupação dita na fala. Restrição ou ingrediente fora da tabela vence: só a equipe responde."""
     folded = _speech(text)
     others = re.findall(rf"{OTHER_RESTRICTION_RE}|\b(?:{OTHER_INGREDIENTS}|origem\s+animal)\b", folded)
-    return ", ".join(others or [name for name, _written in named_allergens(folded)[0]])
+    named = [name for name, _written in named_allergens(folded)[0]]
+    return ", ".join(others or named) or ("ingrediente" if _UNKNOWN_RE.search(folded) else "")
 
 
 def covered(text: str, sources: Iterable[str]) -> bool:
