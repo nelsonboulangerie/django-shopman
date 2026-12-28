@@ -185,3 +185,13 @@ def test_a_mesma_fala_reenviada_nao_conta_duas_vezes(chat):
     chat("mais 2", do(put(4), enough=False), say("Certo."))
     assert chat.asked[-1]["messages"][0]["content"].count("mais 2") == 1
     assert [int(line["qty"]) for line in Session.objects.get(channel_ref=CHANNEL, state="open").items] == [4]
+
+
+def test_a_ia_que_cai_depois_de_agir_deixa_o_recibo_e_um_aviso_para_a_equipe(chat):
+    from shopman.backstage.models import OperatorAlert
+
+    down = TimeoutError("demorou")
+    [told] = chat("4 ciabattas", do(put(4), enough=False), down, down)
+    assert "4 Ciabatta" in told and chat.conversation.state == "active"
+    [card] = OperatorAlert.objects.filter(type="concierge_effect_unconfirmed")
+    assert "não terminou de responder" in card.message

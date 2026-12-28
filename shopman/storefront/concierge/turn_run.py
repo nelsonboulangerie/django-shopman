@@ -15,7 +15,7 @@ from shopman.shop.models import Shop
 
 from . import house_rules, metrics, tools, verification
 from .model_reader import _address_pending
-from .service import RETURN_NOTE, assert_turn_authority, send_out_of_turn
+from .service import RETURN_NOTE, _alert, assert_turn_authority, send_out_of_turn
 from .triage import NOW, TEAM, Triage
 from .turn_mind import WHY, Mind
 from .turn_outcome import TurnOutcome
@@ -32,6 +32,8 @@ LOOK_BACK = 200
 REACHED = "accepted"
 #: O que o cliente precisa saber que foi feito, mesmo que ele escreva no meio.
 TOLD = {"place_order", "cancel_order", "confirm_change", "pay_order"}
+#: O aviso à equipe quando a loja agiu e a IA não terminou a resposta.
+UNFINISHED = "concierge_effect_unconfirmed"
 #: Como a loja diz que uma recusa dela se resolve com uma pessoa.
 ONLY_THE_TEAM = "quem resolve é a equipe"
 
@@ -114,6 +116,8 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     _goes_to_the_team(reply, shop)
     fallback, done = reply.trace.get("fallback", ""), {a["call"].get("do") for a in reply.trace["actions"] if a["ok"]}
     _record(inbound[-1], reply, mind.failures, fallback)
+    if reply.unfinished and not reply.handoff:  # o cliente leu o que foi feito, e a resposta parou ali
+        _alert(conversation, UNFINISHED, f"A Concierge fez isto e não terminou de responder: {for_team(reply.unfinished)} Veja se falta algo ao cliente.")
     receipts = {house_rules.CART} if shop._bag() else set()
     if orders or done & TOLD:
         receipts |= {house_rules.CART, house_rules.ORDER}
