@@ -45,7 +45,7 @@ from shopman.craftsman.dietary import (
     DIET_VEGETARIAN,
     IngredientDietary,
 )
-from shopman.offerman.models import Product
+from shopman.offerman.models import Product, ProductComponent
 
 from shopman.shop.services.derived_provenance import (
     FACT_DIETARY,
@@ -207,7 +207,8 @@ def recipe_diets(skus) -> dict[str, str]:
 
     Um insumo de origem animal basta para provar ``animal``, mesmo que falte a dieta de outro. As outras duas pedem
     a dieta de todos; ``""`` é a ficha que não prova nenhuma. Sem ficha ativa, o produto fica fora do retorno.
-    Leitura em lote (o cardápio): três consultas, sem gravar.
+    O combo sem ficha segue as dos componentes, pela mesma conta. Se só falta a de um componente sem ficha (a
+    embalagem do presente), ele fica fora, e a etiqueta dele responde. Leitura em lote (o cardápio): quatro consultas no máximo, sem gravar.
     """
     from shopman.buyman.models import Material
     from shopman.craftsman.models import Recipe
@@ -231,15 +232,25 @@ def recipe_diets(skus) -> dict[str, str]:
             else:
                 yield from leaves(item.input_sku, (*path, item.input_sku))
 
-    proven = {}
-    for sku in set(skus) & recipes.keys():
-        diets = {str(diet or "").strip().lower() for diet in leaves(sku, (sku,))}
+    def prove(diets) -> str:
+        diets = {str(diet or "").strip().lower() for diet in diets}
         if DIET_ANIMAL in diets:
-            proven[sku] = DIET_ANIMAL
-        elif diets and diets <= {DIET_VEGAN, DIET_VEGETARIAN}:
-            proven[sku] = DIET_VEGETARIAN if DIET_VEGETARIAN in diets else DIET_VEGAN
-        else:
-            proven[sku] = ""
+            return DIET_ANIMAL
+        if diets and diets <= {DIET_VEGAN, DIET_VEGETARIAN}:
+            return DIET_VEGETARIAN if DIET_VEGETARIAN in diets else DIET_VEGAN
+        return ""
+
+    proven = {sku: prove(leaves(sku, (sku,))) for sku in set(skus) & recipes.keys()}
+
+    bundles: dict[str, list[str]] = {}
+    if without_recipe := set(skus) - recipes.keys():
+        components = ProductComponent.objects.filter(parent__sku__in=without_recipe)
+        for parent, component in components.values_list("parent__sku", "component__sku"):
+            bundles.setdefault(parent, []).append(component)
+    for sku, components in bundles.items():
+        parts = {prove(leaves(c, (c,))) if c in recipes else None for c in components}
+        if None not in parts or parts & {DIET_ANIMAL, ""}:
+            proven[sku] = prove(parts)
     return proven
 
 
