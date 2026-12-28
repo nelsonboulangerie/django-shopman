@@ -4,8 +4,9 @@ Só esconde o que é dado da pessoa. Forma de pagamento, dia, quantidade e o res
 (senha, cartão, código longo) some sem volta: nenhuma ação precisa dele.
 
 É uma lista de formas, não uma garantia. Fica à vista o que não tem forma: nome sozinho em minúscula ("sou a ana"), prédio ou
-rua dita sem dizer que é uma ("é no san remo"), e a
-primeira metade de um número sem nome, enquanto a outra não chega.
+rua dita sem dizer que é uma ("é no san remo"), a
+primeira metade de um número sem nome, enquanto a outra não chega, e o número da casa que chega depois da rua no meio de outra frase
+("120 amanhã às 10h"), que tem a forma de uma quantidade.
 """
 from __future__ import annotations
 
@@ -56,7 +57,8 @@ for _category, _pattern, _ in privacy._DOMAIN_PATTERNS:
 
 #: Some sem volta.
 _GONE = (
-    re.compile(r"(?i)\b(?:senha|password|cvv)\s*(?:é|:|=)\s*\S+"),
+    re.compile(r"(?i)\b(?:senha|password|cvv)\s*(?:(?:é|:|=)\s*\S+|(?:\s\w+){0,3}?\s+(?=\S*\d)\S{3,})"),
+    re.compile(r"(?i)\bcart[ãa]o[^\d,;.\n]{0,12}\d{4}[\d .-]*"), re.compile(r"(?<!\d)\d(?:[ .-]?\d){19,}"),
     re.compile(r"(?i)\b(?:cvv|cvc|c[óo]d(?:igo)?\.? de seguran[çc]a|cart[ãa]o\s+(?:é|eh|n[ºo°]|número|final))\D{0,4}\d[\d .-]*"), telemetry._BEARER_RE, telemetry._SECRET_ASSIGNMENT_RE,
     re.compile(r"(?<!\S)[^\s\[\]]{40,}"), *_BY_CATEGORY["numeric_identifier"])
 #: Vira referência, na ordem em que se procura.
@@ -69,7 +71,8 @@ _KINDS: tuple[tuple[str, re.Pattern], ...] = (
     ("endereço", re.compile(_GLUED)),
     ("endereço", re.compile(r"(?<=endereço: )[^,;\n\[\]]+", re.I)),
     ("cep", re.compile(_CEP)),
-    ("bairro", re.compile(r"(?<=(?i:bairro) )[A-ZÀ-Ý][\wà-ÿ]*(?:\s+[A-ZÀ-Ý][\wà-ÿ]*)*")),
+    ("bairro", re.compile(r"(?:(?<=(?i:bairro) )|(?<=(?i:bairro): )|(?<=(?i:bairro) é ))(?:[A-ZÀ-Ý][\wà-ÿ]*(?:\s+[A-ZÀ-Ý][\wà-ÿ]*)*"
+                          r"|(?!(?:voc[êe]s?|vcs?|que|é|fica|d[aeo]|a[íi]|aqui|todo|tal)\b)[a-zà-ÿ]+(?:\s+[a-zà-ÿ]+){0,2}(?=\s*(?:$|[,.;!?\n])))")),
     ("complemento", re.compile(_PIECE)),
     ("documento", telemetry._DOCUMENT_RE),
     *(("documento", p) for p in _BY_CATEGORY["cpf"]),
@@ -85,6 +88,7 @@ _BARE = re.compile(rf"(\s*(?:(?:\w{{1,2}}\s+)+(?=\d{{3}}))?)({_NUMBER}|{_SAID_NU
 #: Dito o que é, some antes de tudo, inteiro ou não.
 _LED = tuple((kind, re.compile(f"({_TOLD.format(lead=lead)})({_DIGITS})")) for kind, lead in (
     ("documento", "(?:cpf|cnpj|rg)"), ("telefone", "(?:telefone|fone|celular|zap|zapzap|whats|whatsapp|contato)")))
+_ABOUT_DOCUMENT = re.compile(r"(?i)\b(?:cpf|cnpj|rg)\b\W*(?:\w+\W+){0,2}$")
 _CLAUSE = re.compile(r"(\s*(?:[;!?\n]|(?<!\d),|,(?!\d))\s*)")  # a vírgula de R$ 61,20 não separa nada
 
 
@@ -112,21 +116,32 @@ class Veil:
         """As falas do cliente em ordem, lidas juntas: o número e o endereço partidos entre mensagens somem em todas elas."""
         def joined(match: re.Match) -> str:
             pieces = [len(re.sub(r"\D", "", run)) for run in re.findall(_RUN, match[0])]
-            whole = max(pieces) in {10, 11} or max(pieces) > 7 and sum(pieces) < 13  # um número inteiro, e outra coisa ao lado
-            if whole or sum(pieces) < 8 or re.search(_CEP, match[0]):
+            area = pieces[0] == 2 and sum(pieces) in {10, 11}  # o DDD numa mensagem, o número na outra
+            whole = max(pieces) in {10, 11} or max(pieces) > 7 and sum(pieces) < 13 and not area  # um número inteiro, e outra coisa ao lado
+            amounts = pieces == [4, 4] and match[0].lstrip("(")[0] in "01"  # "1000" e "2000": telefone nenhum começa assim
+            if whole or amounts or sum(pieces) < 8 or re.search(_CEP, match[0]):
                 return match[0]
-            return re.sub(_RUN, lambda run: SECRET if sum(pieces) > 12 else self.ref("telefone", run[0].strip()) + run[0][len(run[0].rstrip()):], match[0])
+            kind = "documento" if _ABOUT_DOCUMENT.search(match.string[:match.start()]) else "telefone"
+            return re.sub(_RUN, lambda run: SECRET if sum(pieces) > 12 else self.ref(kind, run[0].strip()) + run[0][len(run[0].rstrip()):], match[0])
 
         whole = _JOINT.sub(joined, _CUT.join(texts))
         whole = _STREET_AHEAD.sub(lambda m: m[1] + self.ref("endereço", m[2]) + m[3] + (self.ref("número", m[4]) if m[4] else ""), whole)
-        parts = whole.split(_CUT)
-        return [self.hide(part, awaiting_address=awaiting_address and n == len(parts)) for n, part in enumerate(parts, 1)]
+        parts, read = whole.split(_CUT), []
+        for n, part in enumerate(parts, 1):
+            read.append(self.hide(part, awaiting_address=awaiting_address and n == len(parts) or self._street_number(read, part)))
+        return read
+
+    def _street_number(self, read: list[str], part: str) -> bool:
+        """O número sozinho logo depois da rua é o dela: com dois algarismos, se a rua veio sem número; com três, se é a correção."""
+        street = re.search(r"\[(endereço \d+)\]\W*$", read[-1]) if read else None
+        return bool(street) and len(re.sub(r"\D", "", part)) >= (3 if re.search(r"\d", self.known[street[1]]) else 2)
 
     def cover(self, text: str) -> str:
         """A última porta antes da IA: o que já se sabe pessoal, o telefone, o documento e o e-mail, venham de onde vierem."""
         for ref, kept in self.known.items():
-            if len(kept) > 4 and not kept.isdigit():
-                text = re.sub(rf"(?<![\w\[]){re.escape(kept)}(?!\w)", f"[{ref}]", text, flags=re.I)
+            short = len(kept) < 5  # "Ana" é nome, "ana" pode ser pedaço de outra coisa
+            if not kept.isdigit() and (not short or ref.startswith("nome ")):
+                text = re.sub(rf"(?<![\w\[]){re.escape(kept)}(?!\w)", f"[{ref}]", text, flags=0 if short else re.I)
         for kind, pattern in _KINDS:
             if kind in {"documento", "telefone", "e-mail"}:
                 text = pattern.sub(lambda m, swap=self._swap(kind): m[0] if _ISO_DAY.search(m[0]) else swap(m), text)
