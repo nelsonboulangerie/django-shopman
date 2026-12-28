@@ -75,9 +75,24 @@ def test_numero_nao_provado_nao_abre_sacola_e_ouve_o_caminho(shop, ctx):  # noqa
 
 def test_a_fala_nova_no_meio_para_a_acao_em_vez_de_virar_recusa(shop, conversation):  # noqa: F811
     house = shop()
+    assert house.run("set_item", {"item": SKU, "quantity": 1}).ok
+    kept = dict(Session.objects.get().data)
     type(conversation).objects.filter(pk=conversation.pk).update(turn_fence=99)
-    with pytest.raises(service.TurnRevoked, match="new_input"):
-        house.run("set_item", {"item": SKU, "quantity": 1})
+    for name, args in (("set_item", {"item": SKU, "quantity": 2}), ("receive", {"mode": "pickup"}), ("pay", {"method": "pix"}),
+                       ("note", {"text": "sem fatiar"}), ("allergy", {}), ("ask_team", {"words": "tem vaga?"})):
+        with pytest.raises(service.TurnRevoked, match="new_input"):
+            house.run(name, args)
+    assert Session.objects.get().data == kept and int(Session.objects.get().items[0]["qty"]) == 1
+
+
+def test_a_ia_rele_o_resumo_sem_o_que_a_observacao_tem_de_pessoal(shop):
+    house, _ = _reviewed(shop)
+    assert house.run("note", {"item": SKU, "text": "sem fatiar, avisar (43) 99912-3456"}).ok
+    noted = house.run("note", {"text": "deixar com a dona Marta do 302"})
+    [review] = house.run("review", {}).blocks
+    assert "(sem fatiar, avisar (43) 99912-3456)" in review.text and "dona Marta do 302" in review.text  # o cliente confere inteiro
+    assert "4 Pão Francês: R$ 3,60 (sem fatiar, avisar [telefone 1])" in review.read and "Observação: deixar com a [nome 1]" in review.read
+    assert "Marta" not in noted.says
 
 
 @pytest.mark.django_db(transaction=True)

@@ -1445,9 +1445,10 @@ def _nice_live() -> None:
 
 
 @override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
-def test_run_turn_answers_everything_pending_and_persists_the_transcript(conversation, outbox):
-    configure_ai("sk-teste")
-    _nice_live()
+def test_run_turn_answers_everything_pending_and_persists_the_transcript(conversation, outbox, monkeypatch):
+    from shopman.storefront.tests.support.concierge_turn import stub_answer
+
+    stub_answer(monkeypatch, lambda conversation, inbound: "Oi! Temos sim.")
     for i, text in enumerate(("oi", "tem pão?")):
         _receive(conversation, text, f"m{i}")
 
@@ -1499,8 +1500,8 @@ def test_run_turn_handoff_marks_the_conversation_and_flags_manychat(conversation
 
 @override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS)
 def test_run_turn_goes_to_the_team_when_the_engine_fails(conversation, outbox, monkeypatch):
-    """O motor que cai nunca derruba o turno nem cala: a equipe assume, com o cartão (O7, D-045)."""
-    from shopman.storefront.concierge import turn_framework
+    """O turno que cai nunca derruba o turno nem cala: a equipe assume, com o cartão (O7, D-045)."""
+    from shopman.storefront.concierge import turn_run
 
     configure_ai("sk-teste")
     _nice_live()
@@ -1510,7 +1511,7 @@ def test_run_turn_goes_to_the_team_when_the_engine_fails(conversation, outbox, m
     def broken(*args, **kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(turn_framework, "build_engine", broken)
+    monkeypatch.setattr(turn_run, "answer", broken)
     result = service.run_turn(conversation.pk, binding.pk)
 
     assert result.handoff and result.processed_message_ids

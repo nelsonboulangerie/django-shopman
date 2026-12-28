@@ -63,16 +63,19 @@ class CartActions(Screen):
             return Outcome(False, says="A ação não funcionou agora.", facts={"error": type(failure).__name__})
 
     def _allowed(self, name: str) -> None:
-        """Antes de cada ação que mexe em algo desta pessoa, a mesma guarda das ferramentas de hoje, com a recusa dita."""
-        if name in OPEN_TO_ALL:
-            return
+        """Antes de cada ação a posse do turno; e, nas que mexem em algo desta pessoa, a prova de quem fala, com a recusa dita."""
         try:
-            tools._assert_authority(self.ctx, for_mutation=tools.CART_LEVEL)
+            tools._assert_authority(self.ctx, for_mutation=False if name in OPEN_TO_ALL else tools.CART_LEVEL)
         except TurnRevoked as revoked:
             if str(revoked) != UNPROVEN:
                 raise
             raise Refused("O número desta conversa ainda não foi confirmado, e por isso sacola, pedido e cadastro não abrem por aqui. "
                           f"Dá para pedir pelo site: {tools.public_site_url()}") from None
+
+    def _save(self, session, data: dict) -> None:
+        """Grava na sacola, se o turno ainda é nosso agora: entre o começo da ação e aqui há consulta de rua, de estoque e de preço."""
+        tools._assert_authority(self.ctx, for_mutation=tools.CART_LEVEL)
+        tools._set_session_data(self.ctx, session.session_key, data)
 
     def _moved(self) -> list[str]:
         """O que mudou nesta fala sem que ela tratasse disso: quem conta é o recibo."""
@@ -83,7 +86,7 @@ class CartActions(Screen):
                        for sku, was in self._was.items() if sku not in self._cited | {"day"} and now.get(sku) != was]
 
     def _cart_block(self) -> tuple[Block, ...]:
-        session = tools._open_session(self.ctx)
+        session = self._session()
         if session is None or not session.items:
             return (Block("cart", "Sua sacola está vazia."),)
         view, day = self._cart_view(session), cart_service.cart_date(session)
@@ -110,7 +113,7 @@ class CartActions(Screen):
             except (cart_service.CartDateRefused, cart_service.CartDayChangeRefused) as refused:
                 items = "; ".join(f"{i['name']}: pediu {i['requested_qty']}, há {i['available_qty']}" for i in getattr(refused, "items", []))
                 raise Refused(f"{refused} {items}".strip()) from None
-        tools._set_session_data(self.ctx, session.session_key, {"delivery_date": chosen.isoformat(), "delivery_time_slot": ""})
+        self._save(session, {"delivery_date": chosen.isoformat(), "delivery_time_slot": ""})
 
     def _do_set_item(self, item: str, quantity: int, day: str = "") -> Outcome:
         bag, chosen, name = self._bag(), tools._parse_date(day), self.items.get(item, {}).get("name", item)
@@ -147,7 +150,7 @@ class CartActions(Screen):
         slot = slot or (str(data.get("delivery_time_slot") or "") if same else "")
         if not session.items:
             # A loja só combina entrega com item na sacola; aqui o que ele disse fica guardado para quando houver.
-            tools._set_session_data(self.ctx, session.session_key, {"fulfillment_type": mode})
+            self._save(session, {"fulfillment_type": mode})
             return Outcome(True, says="Anotado. A sacola ainda está vazia.")
         when = str(data.get("delivery_date") or "")
         if not when:
@@ -155,7 +158,7 @@ class CartActions(Screen):
             if mode == "delivery":
                 cart_service.set_delivery_draft(session_key=session.session_key, channel_ref=self.ctx.channel_ref, fulfillment_type="delivery")
             if not (slot or address or street or parts):
-                tools._set_session_data(self.ctx, session.session_key, {"fulfillment_type": mode, "delivery_time_slot": ""})
+                self._save(session, {"fulfillment_type": mode, "delivery_time_slot": ""})
                 return Outcome(True, says="Anotado. Falta o dia.", facts={"mode": MODES[mode]})
         said: dict = {}
         kept = dict(data.get("delivery_address_structured") or {}) if same else {}
@@ -181,10 +184,11 @@ class CartActions(Screen):
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
                     said = address_parts(street, kept)
             said |= {{"number": "street_number"}.get(name, name): value for name, value in parts.items()}
+        tools._assert_authority(self.ctx, for_mutation=tools.CART_LEVEL)  # a consulta do CEP pode ter demorado
         result = tools.set_fulfillment(self.ctx, fulfillment_type=mode, delivery_date=when, slot_ref=slot, **said)
         nowhere = not result.get("ok") and set(result.get("errors") or {}) == {"delivery_address"}
         if nowhere or result.get("code") in {"saved_address_offer", "saved_addresses"}:
-            tools._set_session_data(self.ctx, session.session_key, {"fulfillment_type": mode, "delivery_time_slot": slot})
+            self._save(session, {"fulfillment_type": mode, "delivery_time_slot": slot})
             return Outcome(True, says="Entrega anotada. " + ("Falta o endereço." if nowhere else "Há endereço no cadastro: pergunte se é nele (lista `addresses`)."))
         if not result.get("ok"):
             return Outcome(False, says=str(result.get("message") or ""))
@@ -198,7 +202,7 @@ class CartActions(Screen):
 
     def _do_pay(self, method: str) -> Outcome:
         session = tools._ensure_session(self.ctx)
-        tools._set_session_data(self.ctx, session.session_key, {"payment": {"method": method}})
+        self._save(session, {"payment": {"method": method}})
         return Outcome(True, says=f"Pagamento: {tools.PAYMENT_LABELS[method]}.")
 
     def _do_note(self, text: str, item: str = "") -> Outcome:
@@ -212,7 +216,7 @@ class CartActions(Screen):
                 return Outcome(False, says="Esse item não está na sacola.")
             cart_service.set_line_notes(session_key=session.session_key, channel_ref=self.ctx.channel_ref, line_id=line["line_id"], notes=text)
         else:
-            tools._set_session_data(self.ctx, session.session_key, {"order_notes": text})
+            self._save(session, {"order_notes": text})
         return Outcome(True, says=f"Observação anotada: {self._notes_read(text)}")
 
     @staticmethod
@@ -223,7 +227,7 @@ class CartActions(Screen):
         return " ".join(part for part in (told, re.sub(rf"{ALLERGY}[^.]*\.\s*", "", text)) if part)
 
     def _do_review(self) -> Outcome:
-        session = tools._open_session(self.ctx)
+        session = self._session()
         if session is None or not session.items:
             return Outcome(False, says="A sacola está vazia.")
         data = dict(session.data or {})
@@ -234,7 +238,7 @@ class CartActions(Screen):
         if not result.get("ready"):
             words = [MISSING.get(m, m) for m in result.get("missing") or []]
             return Outcome(False, says=f"Ainda falta: {', '.join(words)}. {result.get('date_error') or result.get('message') or ''}".strip())
-        session = tools._open_session(self.ctx)
+        session = self._session()
         notes = {str(i.get("sku")): str((i.get("meta") or {}).get("notes") or "") for i in session.items}
         ful, today = result["fulfillment"], timezone.localdate()
         view = self._cart_view(session)
@@ -245,9 +249,9 @@ class CartActions(Screen):
         rows += [*self._where(session), f"Pagamento: {tools.PAYMENT_LABELS[result['payment_method']]}"]
         if result["order_notes"]:
             rows.append(f"Observação: {result['order_notes']}")
-        rows = ["Seu pedido:", *rows, "", "Posso registrar?"]
+        rows, told = ["Seu pedido:", *rows, "", "Posso registrar?"], (*notes.values(), result["order_notes"])
         return Outcome(True, says="Resumo mostrado.", offer={"do": "place_order"},
-                       blocks=(Block("review", "\n".join(rows), asks=True, read=self._rows_read(rows)),))
+                       blocks=(Block("review", "\n".join(rows), asks=True, read=self._rows_read(rows, told)),))
 
     def _do_place_order(self) -> Outcome:
         """O registro do resumo no ar. Quem guarda a revisão é o servidor: a IA nunca viu o código dela."""

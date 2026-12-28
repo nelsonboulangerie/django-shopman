@@ -1,5 +1,6 @@
 """O atendimento pelo turno novo (DEV-2026-1815): da mensagem que chega à resposta que sai, com a IA roteirizada."""
 import json
+from datetime import timedelta
 from importlib.util import find_spec
 from types import SimpleNamespace
 
@@ -27,6 +28,13 @@ pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
+def _turn_run():
+    assert find_spec("shopman.storefront.concierge.turn_run"), "o atendimento ainda não passa pelo turno novo"
+    from shopman.storefront.concierge import turn_run
+
+    return turn_run
+
+
 def do(*actions, **more):
     return json.dumps({"actions": [{"do": name, **args} for name, args in actions], "enough": True, **more})
 
@@ -38,10 +46,10 @@ def say(text, source="courtesy", **more):
 @pytest.fixture
 def talk(conversation, outbox, monkeypatch):  # noqa: F811
     """``talk(fala, respostas da IA)``: a mensagem chega como chega do WhatsApp, sem identificador, e o turno roda."""
-    assert find_spec("shopman.storefront.concierge.turn_run"), "o atendimento ainda não passa pelo turno novo"
     store = Shop.load()
     store.opening_hours = {day: {"open": "07:00", "close": "19:00"} for day in DAYS}
-    store.save(update_fields=["opening_hours"])
+    store.conversational_live_inform = store.conversational_live_handoff = store.conversational_live_order = True
+    store.save()
     Quant.objects.update(target_date=None)
     script, asked = [], []
 
@@ -56,9 +64,10 @@ def talk(conversation, outbox, monkeypatch):  # noqa: F811
     fake = SimpleNamespace(messages=SimpleNamespace(create=create))
     monkeypatch.setattr(ai, "anthropic_client", lambda purpose, **how: (fake, "ia-de-teste"))
 
-    def talk(said, *answers, proven=False):
+    def talk(said, *answers, proven=False, late=0):
+        _turn_run()
         script[:] = answers
-        message = _create_inbound(conversation, said, f"e{Message.objects.count()}")
+        message = _create_inbound(conversation, said, f"e{Message.objects.count()}", occurred_at=timezone.now() - timedelta(minutes=late))
         if not proven:
             Message.objects.filter(pk=message.pk).update(envelope={**message.envelope, "input_assurance": "payload_only"})
         before = len(outbox.sent)
@@ -99,6 +108,14 @@ def test_o_que_e_pessoal_nao_chega_a_ia_nem_na_fala_seguinte(talk):
     talk("isso", say("Certo."))
     sent = json.dumps([r["messages"] for r in talk.asked], ensure_ascii=False)
     assert not [x for x in ("529.982", "Belo Horizonte", "86020", "99999") if x in sent] and "[endereço 1]" in sent
+
+
+def test_o_telefone_partido_e_a_observacao_nao_chegam_a_ia(talk):
+    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("se eu não estiver, liga no 43 99912", do(("note", {"text": "avisar 43 99912-3456"}), enough=False), say("Anotei."))
+    talk("3456", do(("review", {})))
+    sent = json.dumps([r["messages"] for r in talk.asked], ensure_ascii=False)
+    assert "99912-3456" not in sent and "avisar [telefone" in sent and '"3456"' not in sent
 
 
 def test_contato_nao_liberado_e_concierge_desligada_seguem_sem_resposta(talk, settings):
@@ -149,16 +166,6 @@ def test_o_que_a_mensagem_do_whatsapp_nao_pode_mudar_vai_para_a_equipe_com_frase
     assert talk.conversation.state == "handoff" and order.status != "cancelled"
 
 
-def test_a_volta_da_equipe_derruba_o_resumo_de_antes(talk):
-    from shopman.storefront.concierge import turn_run
-
-    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
-    Message.objects.create(conversation=talk.conversation, role="assistant", kind="note", text="Voltou para o concierge.",
-                           envelope={"version": 3, "kind": service.RETURN_NOTE})
-    before = turn_run._before(talk.conversation, SimpleNamespace(pk=10**9, created_at=timezone.now()))
-    assert turn_run._left(before)[0] == {}
-
-
 def test_promessa_sem_lastro_nao_sai(talk):
     [told] = talk("e aí?", say("Já avisei a equipe, pode deixar."))
     assert "Já avisei" not in told and talk.conversation.handoff_reason.startswith("Regra da casa")
@@ -180,20 +187,43 @@ def test_quem_escreve_no_meio_do_registro_recebe_o_recibo_uma_vez(talk):
     assert [m.text for m in waiting] == ["e coloca mais 2"]
 
 
-def test_o_sim_vale_para_a_ultima_pergunta_que_chegou(talk):
-    from shopman.storefront.concierge import turn_run
+def _lost(chat):
+    last = Message.objects.filter(kind="reply").latest("pk")
+    Message.objects.filter(pk=last.pk).update(transport_state="unknown")
 
+
+def _team_and_back(chat):
+    service.mark_handoff(chat.conversation, _binding(chat.conversation), "a equipe assumiu")
+    chat.conversation.refresh_from_db()
+    assert service.return_to_concierge(chat.conversation)
+
+
+def _refused_and_lost(chat):
+    """Pediu 900, não cabe, e a resposta que dizia isso se perdeu: o sim de antes já não é o que ele quer."""
+    chat("muda pra 900", do(("set_item", {"item": SKU, "quantity": 900}), enough=False), say("Não há 900.", "R1"), say("Não há tantos."))
+    _lost(chat)
+
+
+@pytest.mark.parametrize("happened,late", [(_lost, 0), (_team_and_back, 0), (_refused_and_lost, 0), (None, 5)],
+                         ids=["não chegou", "a equipe assumiu e devolveu", "a recusa se perdeu", "o sim foi escrito antes"])
+def test_o_sim_so_vale_para_o_resumo_que_chegou_e_ainda_e_o_ultimo(talk, settings, happened, late):
+    settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "human_return_enabled": True}
     talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
-    before = turn_run._before(talk.conversation, SimpleNamespace(pk=10**9, created_at=timezone.now()))
-    assert turn_run._left(before)[0]["offer"] == {"do": "place_order"}
-    Message.objects.create(conversation=talk.conversation, binding=_binding(talk.conversation), role="assistant", kind="reply",
-                           text="Aqui é a equipe: pode ser às 16h?", transport_state="accepted", envelope={"version": 3})
-    before = turn_run._before(talk.conversation, SimpleNamespace(pk=10**9, created_at=timezone.now()))
-    memory, _ = turn_run._left(before)
-    assert "offer" not in memory and memory["standing"]["place_order"]
-    Message.objects.filter(kind="reply").update(transport_state="not_applied")  # nada disto chegou ao cliente
-    before = turn_run._before(talk.conversation, SimpleNamespace(pk=10**9, created_at=timezone.now()))
-    assert [m.kind for m in before] == ["inbound"] and turn_run._left(before) == ({}, {})
+    if happened:
+        happened(talk)
+    again = do(("review", {}))
+    told = talk("sim", do(("place_order", {})), again, again, late=late)
+    assert not Order.objects.exists() and told[-1].endswith("Posso registrar?")
+    talk("sim", do(("place_order", {})))
+    assert Order.objects.count() == 1
+
+
+def test_o_resumo_que_chegou_segue_valendo_se_a_resposta_seguinte_se_perdeu(talk):
+    talk("4 pães franceses, retiro hoje às 15h, pix", _ready())
+    talk("vocês abrem sábado?", say("Já te digo."))
+    _lost(talk)
+    talk("tá, pode registrar", do(("place_order", {})))
+    assert Order.objects.count() == 1
 
 
 def test_numero_nao_provado_nao_ve_nem_mexe(talk):
@@ -204,8 +234,6 @@ def test_numero_nao_provado_nao_ve_nem_mexe(talk):
 
 
 def test_a_queda_no_turno_chama_a_equipe(talk, monkeypatch):
-    from shopman.storefront.concierge import turn_run
-
-    monkeypatch.setattr(turn_run, "turn", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(_turn_run(), "turn", lambda *a, **k: 1 / 0)
     [told] = talk("oi", say("Oi!"))
     assert told and talk.conversation.handoff_reason == service.ENGINE_ABSTAINED_REASON

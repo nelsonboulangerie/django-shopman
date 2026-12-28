@@ -14,6 +14,7 @@ O que estes testes seguram:
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -431,7 +432,10 @@ def test_another_to_the_saved_offer_is_read_without_the_ai(conversation, monkeyp
 def test_the_list_says_every_offered_address_and_holds_if_one_changed(conversation, monkeypatch):
     from shopman.shop.conversational.commerce_read import saved_address_ref
     from shopman.storefront.concierge import address
-    from shopman.storefront.tests.test_concierge_troca_no_turno import _saved
+
+    def _saved(pk, route, number, tag, *, default=False):
+        return SimpleNamespace(pk=pk, is_default=default, updated_at=datetime(2026, 11, 1, tzinfo=UTC), route=route, street_number=number,
+                               neighborhood="Centro", formatted_address=f"{route}, {number}", label="other", label_custom=tag, display_label=tag)
 
     saved = [_saved(7, "Rua do Cadastro", "10", "Casa", default=True), _saved(9, "Avenida Brasil", "200", "")]
     monkeypatch.setattr(address, "saved_addresses", lambda ref: list(saved))

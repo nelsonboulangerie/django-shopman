@@ -8,10 +8,13 @@ MODULE = "shopman.storefront.concierge.turn_veil"
 
 @pytest.fixture
 def veil():
-    assert find_spec(MODULE), "o sigilo do turno ainda não mora no repositório"
-    from shopman.storefront.concierge.turn_veil import Veil
+    def build(*args, **kwargs):
+        assert find_spec(MODULE), "o sigilo do turno ainda não mora no repositório"
+        from shopman.storefront.concierge.turn_veil import Veil
 
-    return Veil
+        return Veil(*args, **kwargs)
+
+    return build
 
 
 @pytest.mark.parametrize(("said", "read"), [
@@ -24,6 +27,13 @@ def veil():
     ("aqui é a Maria Souza, manda no maria@x.com", "aqui é a [nome 1], manda no [e-mail 1]"),
     ("sou alérgica a castanha, o croissant tem?", "sou [saúde 1], o croissant tem?"),
     ("cancela o pedido WHA-281226-M50", "cancela o pedido [pedido 1]"),
+    ("entrega na rua belo horizonte seiscentos e vinte apartamento trinta e um", "entrega na [endereço 1] [complemento 1]"),
+    ("moro na higienópolis 1340", "moro na [endereço 1]"),
+    ("cpf um dois três quatro cinco seis sete oito nove zero nove", "cpf [documento 1]"),
+    ("quarenta e três nove nove um dois três quatro cinco seis sete", "[telefone 1]"),
+    ("meu email é ana ponto souza arroba gmail ponto com", "meu email é [e-mail 1]"),
+    ("pode deixar com a dona Marta do 302", "pode deixar com a [nome 1]"),
+    ("302 da dona Marta", "[nome 1]"),
 ])
 def test_o_dado_pessoal_vira_referencia_e_volta(veil, said, read):
     one = veil()
@@ -33,13 +43,15 @@ def test_o_dado_pessoal_vira_referencia_e_volta(veil, said, read):
 
 @pytest.mark.parametrize("said", [
     "da pra pagar metade no pix agora e metade em dinheiro quando eu for buscar?", "quero cancelar meu pedido agora",
-    "quero 620", "tá bom. e no cartão, parcela?"])
+    "quero 620", "tá bom. e no cartão, parcela?", "coloca na sacola 100 pães de queijo", "duas ciabattas, três croissants e meia dúzia de pão",
+    "é para Sábado, na entrega"])
 def test_o_que_nao_e_pessoal_segue_a_vista(veil, said):
     assert veil().hide(said) == said
 
 
 @pytest.mark.parametrize(("said", "secret"), [
-    ("4111 1111 1111 1111", "4111"), ("minha senha é abc123, qual a senha do wifi?", "abc123"), ("token=" + "a1b2" * 12, "a1b2a1b2")])
+    ("4111 1111 1111 1111", "4111"), ("minha senha é abc123, qual a senha do wifi?", "abc123"), ("token=" + "a1b2" * 12, "a1b2a1b2"),
+    ("cvv 123", "123"), ("código de segurança 987", "987"), ("o cartão é 5502 0911", "5502")])
 def test_o_segredo_some_sem_volta(veil, said, secret):
     one = veil()
     read = one.hide(said)
@@ -52,6 +64,34 @@ def test_o_numero_so_e_endereco_quando_a_casa_espera_por_ele(veil):
     assert one.hide("620") == "620"
     assert one.hide("620", awaiting_address=True) == "[número 1]"
     assert one.known == {"número 1": "620"}
+
+
+@pytest.mark.parametrize(("said", "read"), [
+    (["meu zap é 43 99123", "4567"], ["meu zap é [telefone 1]", "[telefone 2]"]),
+    (["43", "99123", "4567"], ["[telefone 1]", "[telefone 2]", "[telefone 3]"]),
+    (["meu cpf é 123.456", "789-09"], ["meu cpf é [telefone 1]", "[telefone 2]"]),
+    (["rua", "Belo Horizonte", "620"], ["rua", "[endereço 1]", "[número 1]"]),
+    (["meu zap 43 99123-4567", "100 pães"], ["meu zap [telefone 1]", "100 pães"]),
+    (["quero 4 ciabattas", "10 brioches", "às 10h"], ["quero 4 ciabattas", "10 brioches", "às 10h"]),
+])
+def test_o_que_ele_parte_em_duas_mensagens_some_nas_duas(veil, said, read):
+    one = veil()
+    assert one.hide_talk(said) == read
+    assert [one.restore(each) for each in read] == said
+
+
+def test_o_cartao_partido_some_sem_volta(veil):
+    one = veil()
+    read = " ".join(one.hide_talk(["o cartão é 5502 0911", "2233 4456 validade 08/29", "cvv 123"]))
+    assert not {"5502", "0911", "2233", "4456", "123"} & set(read.split()) and one.known == {}
+
+
+def test_a_ultima_porta_cobre_o_que_ja_se_sabe_pessoal_e_nao_toca_no_resto(veil):
+    one = veil()
+    one.hide("Rua Santos, 350, meu fone é (43) 99912-3456")
+    screen = "1 Ciabatta: R$ 61,20 (avisar (43) 99912-3456)\nWHATSAPP-261228-V52, rua santos, 350, 2026-12-29 09:00-12:00, CPF 123.456.789-09"
+    assert one.cover(screen) == ("1 Ciabatta: R$ 61,20 (avisar [telefone 1])\nWHATSAPP-261228-V52, [endereço 1], 2026-12-29 09:00-12:00, "
+                                 "CPF [documento 1]")
 
 
 def test_a_mesma_referencia_atravessa_as_mensagens_e_a_desconhecida_fica_como_esta(veil):
