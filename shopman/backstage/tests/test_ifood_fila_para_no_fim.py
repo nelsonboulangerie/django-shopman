@@ -110,3 +110,12 @@ def test_a_recusa_que_chega_como_evento_depois_do_fim_nao_abre_aviso(end, django
         _ifood_says(end)
         _ifood_says("CANCELLATION_REQUEST_FAILED", metadata={"reason": "x"})
     assert _open_alerts() <= {"ifood_cancelled_not_applied"}
+
+
+@pytest.mark.parametrize(("end", "status"), [("CON", "delivered"), ("CAN", "accepted")])
+def test_a_falha_ao_fechar_o_aviso_nao_desfaz_o_evento_ja_aplicado(end, status):
+    _order(status)
+    with patch("shopman.shop.handlers.alert_resolution.resolve", side_effect=RuntimeError("banco")):
+        summary = ifood_events.process_events([{"id": end, "code": end, "orderId": "remoto", "merchantId": "loja"}])
+    assert (summary["failed"], summary["acked"]) == (0, True)
+    assert "ifood_event_failed" not in _open_alerts()
