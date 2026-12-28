@@ -44,7 +44,7 @@ def test_the_alert_asks_about_the_same_purpose_the_conversation_uses(monkeypatch
     """Se a finalidade sumir ou mudar de lugar, este teste cai: o aviso perguntaria por outra coisa e ficaria calado."""
     asked = []
     monkeypatch.setattr("shopman.shop.ai.resolve", asked.append)
-    assert reading_health.current().active and asked == [turn_mind.PURPOSE, turn_mind.CHECK] == ["concierge_turn", "concierge_check"]
+    assert reading_health.current().active and asked == [turn_mind.PURPOSE, turn_mind.CHECK] == ["concierge_turn", "concierge_confer"]
 
 
 def test_without_a_key_one_error_alert_names_the_cause_and_does_not_repeat():

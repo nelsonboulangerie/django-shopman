@@ -49,16 +49,16 @@ def test_a_conferencia_pergunta_a_quem_a_rota_disser_por_texto_ou_por_escolha(ct
     from shopman.storefront.concierge.turn_mind import Mind
     from shopman.storefront.concierge.turn_veil import Veil
 
-    assert "concierge_check" in ai.PURPOSES, "a conferência ainda não tem rota própria"
+    assert "concierge_confer" in ai.PURPOSES, "a conferência ainda não tem rota própria"
     asked, answers = [], [{"pedido": {"type": "choice", "choice": "registrado"}}, {}]
     text = configure_ai("k", model="m").ref
     jev = configure_jev("j").ref
-    assert {ref for ref, _ in ai_routes.connection_choices("concierge_check", "")} == {"", text, jev}
+    assert {ref for ref, _ in ai_routes.connection_choices("concierge_confer", "")} == {"", text, jev}
     assert {ref for ref, _ in ai_routes.connection_choices("concierge_turn", "")} == {"", text}
-    assert ai.resolve("concierge_check").ref == text  # sem rota própria, o modelo de texto
+    assert ai.resolve("concierge_confer").ref == text  # sem rota própria, o modelo de texto
 
     shop = Shop.load() or Shop(name="Loja")
-    shop.ai_routes = {"concierge_check": {"connection": jev}}
+    shop.ai_routes = {"concierge_confer": {"connection": jev}}
     shop.save()
     monkeypatch.setattr(requests, "post", lambda url, **sent: asked.append(sent["json"]) or SimpleNamespace(status_code=200, json=lambda: {"answers": answers[len(asked) - 1]}))
     monkeypatch.setattr(ai, "anthropic_client", lambda purpose, **how: pytest.fail("a rota diz Jev"))

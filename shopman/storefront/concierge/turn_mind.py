@@ -14,7 +14,7 @@ from .turn_veil import Veil
 logger = logging.getLogger(__name__)
 PURPOSE = "concierge_turn"
 #: A leitura curta do que a resposta afirma. A rota dela, no Admin, aceita os dois formatos: um modelo de texto ou o Jev.
-CHECK = "concierge_check"
+CHECK = "concierge_confer"
 #: Como a IA pensa antes de responder, e o limite da resposta: o pensamento sai do mesmo limite. Troca-se só aqui.
 #: Sem pensar, por exemplo: ``{"thinking": {"type": "disabled"}, "max_tokens": 2000}``.
 REASONING = {"output_config": {"effort": "low"}, "max_tokens": 8000}

@@ -410,7 +410,7 @@ _ROLE_PREFIX = "ajuda o atendimento automático do WhatsApp a "
 _WITHOUT_CALLER = frozenset({"concierge", "triage"})
 #: A conversa do turno novo: atende só o contato do dono (28/12/2026). A página a declara, com o texto que ele aprovar,
 #: antes de a Concierge atender outra pessoa (issue #6171).
-_OWNER_ONLY = frozenset({"concierge_turn", "concierge_check"})
+_OWNER_ONLY = frozenset({"concierge_turn", "concierge_confer"})
 
 
 def _customer_text_purposes() -> tuple[str, ...]:
