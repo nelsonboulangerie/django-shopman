@@ -2683,7 +2683,7 @@ Registros antigos podem ser uma lista simples de snapshots. Registros novos usam
 ```json
 {
   "items": [
-    {"sku": "SKU", "qty_reported": 1, "qty_applied": 1, "qty_discrepancy": 0, "qty_remaining": 0, "qty_d1": 0, "qty_loss": 0}
+    {"sku": "SKU", "qty_reported": 3, "qty_before": 10, "qty_adjusted": -7, "qty_kept": 3, "qty_remaining": 0, "qty_expired": 0, "qty_nonconforming": 0, "reserved": []}
   ],
   "production_summary": {
     "recipe-ref": {"recipe_ref": "recipe-ref", "output_sku": "SKU", "planned": 10, "finished": 9, "loss": 1}
@@ -2696,7 +2696,7 @@ Registros antigos podem ser uma lista simples de snapshots. Registros novos usam
 
 | Chave | Tipo | Escrito por | Lido por | Descrição |
 |-------|------|-------------|----------|-----------|
-| `items` | `list[dict]` | `services/closing.py::perform_day_closing` | template fechamento | Snapshot por SKU, com a fração, de modo que `qty_before` (o saldo na vitrine ao fechar) = `qty_kept` (contado e fica) + `qty_remaining` (não contado, segue no estoque) + `qty_expired` + `qty_nonconforming`; `qty_kept + qty_remaining` é o saldo que ficou. `qty_reported` e `qty_applied` são peças inteiras. `reserved`: `[{order_ref, qty}]`, o preso por reserva em lote que vence ou não é conforme, que não é baixado; `order_ref` vazio é reserva sem pedido. Registros anteriores a 24/12/2026 não têm `qty_before` nem `reserved`, e neles a conta é só de inteiros. |
+| `items` | `list[dict]` | `services/closing.py::perform_day_closing` | template fechamento | Snapshot por SKU, com a fração, de modo que `qty_before` (o saldo na vitrine ao fechar) + `qty_adjusted` (a diferença de contagem: negativa na falta, positiva na sobra) = `qty_kept` (contado e fica) + `qty_remaining` (não contado e reservado, segue no estoque) + `qty_expired` + `qty_nonconforming`; `qty_kept + qty_remaining` é o saldo que ficou. `qty_reported` é o que quem fechou digitou, em peças inteiras; o explorador do B.I. lê dele a sobra do dia. Registros anteriores a 28/12/2026 têm `qty_applied` e `qty_discrepancy` no lugar de `qty_adjusted`, e neles a diferença ficava no estoque, em `qty_remaining`. `reserved`: `[{order_ref, qty}]`, o preso por reserva em lote que vence ou não é conforme, que não é baixado; `order_ref` vazio é reserva sem pedido. Registros anteriores a 24/12/2026 não têm `qty_before` nem `reserved`, e neles a conta é só de inteiros. |
 | `nothing_to_count` | `bool` | `services/closing.py::perform_day_closing` | `projections/closing.py` | `true` quando o dia fechou sem item de vitrine nem insumo da casa vencido (vendeu tudo, feriado). Quem e quando são `closed_by` e `closed_at`. Registro de antes da mudança não tem a chave. |
 | `expired_materials` | `list[dict]` | `services/closing.py::_write_off_expired_materials` | `projections/closing.py::_expired_materials` | O insumo da casa vencido fora da vitrine, fora de `items` porque é em grama: `{sku, name, unit, qty_reported, qty_before, qty_expired, qty_remaining, reserved}`. `qty_reported` é o que quem fechou digitou (`null` sem resposta); só sai (`qty_expired`) o digitado, limitado ao que não está reservado. Registro de antes da mudança não tem a chave. |
 | `production_summary` | `dict[str, dict]` | `services/closing.py::_production_summary` | template fechamento, projection | Agregado de WOs do dia por receita: `{recipe_ref: {recipe_ref, output_sku, planned, finished, loss}}`. |

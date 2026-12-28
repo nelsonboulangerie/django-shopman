@@ -721,6 +721,7 @@ def _build_items(today: date) -> list[ClosingItemProjection]:
     quants = list(
         Quant.objects.filter(
             position__is_saleable=True,
+            target_date__isnull=True,
             _quantity__gt=0,
         )
         .values("sku")
@@ -756,7 +757,7 @@ def _build_items(today: date) -> list[ClosingItemProjection]:
         qty_nonconforming = 0
         qty_expiring = 0
         for quant in Quant.objects.filter(
-            sku=sku, position__is_saleable=True, _quantity__gt=0,
+            sku=sku, position__is_saleable=True, target_date__isnull=True, _quantity__gt=0,
         ):
             amount = int(quant._quantity)
             if quant.batch and quant.batch in bad_lots:

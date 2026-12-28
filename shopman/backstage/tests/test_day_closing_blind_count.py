@@ -205,9 +205,8 @@ class DayClosingBlindCountTests(TestCase):
         # O pão do dia vence hoje: write-off SEM clamp silencioso no reporte.
         day_row = rows[self.day_bread.sku]
         self.assertEqual(day_row["qty_reported"], 5)
-        self.assertEqual(day_row["qty_applied"], 2)
-        self.assertEqual(day_row["qty_discrepancy"], 3)
-        self.assertEqual(day_row["qty_expired"], 2)
+        self.assertEqual(day_row["qty_adjusted"], 3)
+        self.assertEqual(day_row["qty_expired"], 5)
         day_quant = Quant.objects.get(sku=self.day_bread.sku, position=self.loja)
         self.assertEqual(day_quant.quantity, 0)
         self.assertTrue(
