@@ -699,12 +699,13 @@ def refund(
     """Process PIX refund via Efi gateway + PaymentService.
 
     Quando ``idempotency_key`` é dado, o ``dev_id`` da devolução EFI é
-    DETERMINÍSTICO por chave — a devolução PIX da EFI é idempotente por
-    ``{dev_id}`` na URL, então um retry reapresenta a mesma devolução (não
+    DETERMINÍSTICO por chave: um retry reapresenta a mesma devolução (não
     estorna duas vezes) e o mesmo ``id`` volta como gateway_id p/ o Payman.
-    """
-    import hashlib
 
+    O estado da devolução se lê na resposta: ``NAO_REALIZADO`` é recusa, e nada
+    vai ao livro nem ao cliente. ``EM_PROCESSAMENTO`` é a Efí aceitando; se ela
+    desistir depois, o webhook conta (``pix_confirmation.report_refund_not_made``).
+    """
     from shopman.payman import PaymentError, PaymentService
 
     try:
@@ -757,12 +758,13 @@ def refund(
 
             e2eid = pix_list[0].get("endToEndId", "")
             amount = f"{amount_q / 100:.2f}" if amount_q else cob["valor"]["original"]
-        if idempotency_key:
-            dev_id = hashlib.sha256(idempotency_key.encode()).hexdigest()[:35]
-        else:
-            dev_id = uuid.uuid4().hex[:35]
-
-        response = _request("PUT", f"/v2/pix/{e2eid}/devolucao/{dev_id}", {"valor": amount})
+        dev_id, response = _request_refund(e2eid, amount=amount, idempotency_key=idempotency_key)
+        if _refund_not_made(response):
+            return PaymentResult(
+                success=False,
+                error_code="refund_not_made",
+                message=f"a Efí não realizou a devolução ({response.get('motivo') or 'sem motivo informado'})",
+            )
 
         refund_amount = _brl_to_q(amount)
         try:
@@ -813,6 +815,40 @@ def refund(
             error_code="error",
             message=str(e),
         )
+
+
+#: Quantas devoluções não realizadas a mesma chave pode ter antes de a tentativa parar.
+_MAX_REFUND_IDS = 5
+
+
+def _refund_not_made(refund: dict) -> bool:
+    """A Efí respondeu ``NAO_REALIZADO``: o valor não foi devolvido."""
+    return str(refund.get("status") or "").strip().upper() == "NAO_REALIZADO"
+
+
+def _request_refund(e2eid: str, *, amount: str, idempotency_key: str) -> tuple[str, dict]:
+    """Pede a devolução e devolve ``(id, resposta)``, sem nunca abrir duas pela mesma chave.
+
+    A Efí responde 409 (``devolucao_id_duplicado``) a um id já usado. Quem decide aí
+    é a consulta da devolução que já existe: se ela saiu ou está saindo, é a resposta
+    desta chave; se não foi realizada, só um id novo pode devolver o dinheiro.
+    """
+    for attempt in range(_MAX_REFUND_IDS):
+        if idempotency_key:
+            key = idempotency_key if attempt == 0 else f"{idempotency_key}:{attempt}"
+            dev_id = hashlib.sha256(key.encode()).hexdigest()[:35]
+        else:
+            dev_id = uuid.uuid4().hex[:35]
+        path = f"/v2/pix/{e2eid}/devolucao/{dev_id}"
+        try:
+            return dev_id, _request("PUT", path, {"valor": amount})
+        except HTTPError as exc:
+            if exc.code != 409:
+                raise
+        response = _request("GET", path)
+        if not _refund_not_made(response):
+            return dev_id, response
+    return dev_id, response
 
 
 def _refund_error_is_transient(exc: Exception) -> bool:
