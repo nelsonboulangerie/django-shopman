@@ -697,7 +697,7 @@ def _resume_committed_sale(order_ref: str) -> PosSaleResult:
         if not requires_captured_payment(order) or payment_is_captured(order):
             fiscal_service.emit_on_payment(order)
     except Exception as exc:
-        logger.warning("pos_close_fiscal_emit_failed order=%s", order_ref, exc_info=True)
+        logger.error("pos_close_fiscal_emit_failed order=%s", order_ref, exc_info=True)
         _alert_fiscal_emit_failed(order_ref, exc)
     return PosSaleResult(
         order_ref=order_ref,
@@ -710,11 +710,9 @@ def _resume_committed_sale(order_ref: str) -> PosSaleResult:
 def _alert_fiscal_emit_failed(order_ref: str, exc: BaseException) -> None:
     """Venda fechada e NFC-e que nem chegou a ser enfileirada.
 
-    Reusa ``integration_failed`` de propósito: o modelo o define como
-    "integração externa de SAÍDA falhando", e é exatamente isto — a nota não
-    saiu. O canal também notifica quem tem ``shop.manage_orders``, porque nota
-    faltando é assunto do gestor, não do balcão (que já não pode fazer nada
-    sobre a venda encerrada).
+    É o mesmo ``fiscal_emit_failed`` da falha do worker: a nota não saiu e o gesto é
+    um só. É esse aviso que ``fiscal.fiscal_state`` lê; com outro tipo, a venda ficava
+    "em emissão" para sempre, sem o Reprocessar NFC-e e sem quem a reprocessasse.
 
     Nunca levanta: o dinheiro já entrou e a venda não pode ser derrubada por
     causa do aviso dela.
@@ -722,13 +720,16 @@ def _alert_fiscal_emit_failed(order_ref: str, exc: BaseException) -> None:
     try:
         from shopman.shop.services import observability
 
-        observability.record_integration_failure(
-            provider="fiscal",
-            operation="emit_nfce",
-            detail=f"pedido {order_ref}: {exc}",
-            severity="error",
-            exc=exc,
-            context={"order_ref": order_ref, "surface": "pos"},
+        observability.create_operator_alert(
+            type="fiscal_emit_failed",
+            severity="critical",
+            order_ref=order_ref,
+            message=(
+                f"A NFC-e do pedido {order_ref} não entrou na fila de emissão. Abra o pedido e "
+                "toque em Reprocessar NFC-e; se falhar de novo, avise o suporte."
+            ),
+            dedupe_key=f"fiscal_emit_failed:{order_ref}",
+            technical_detail=f"{type(exc).__name__}: {exc}",
         )
     except Exception:
         logger.exception("pos_close_fiscal_alert_failed order=%s", order_ref)

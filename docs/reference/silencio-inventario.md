@@ -694,7 +694,7 @@ mudez estrita — mas o dano é o da faixa):
 
 | Arquivo:linha | O que se perdia | Estado |
 |---|---|---|
-| `shopman/shop/services/pos.py` — `fiscal_service.emit` no fecho da venda | venda sem nota: `logger.warning` e nada na tela, com o balcão vendo "Fiscal pendente" (que é o que ele vê quando está tudo certo) | ✅ 08/09 — `OperatorAlert` `integration_failed`, com o pedido no nome |
+| `shopman/shop/services/pos.py` — `fiscal_service.emit` no fecho da venda | venda sem nota: `logger.warning` e nada na tela, com o balcão vendo "Fiscal pendente" (que é o que ele vê quando está tudo certo) | ✅ 08/09 — `OperatorAlert` com o pedido no nome; desde 28/12 é `fiscal_emit_failed`, que a tela lê como "NFC-e não autorizada" |
 | `shopman/shop/services/pos.py` — `fiscal_toggle_enabled`, `_sale_fiscal_hint` | toggle "Nota fiscal" some do balcão / dica diz que não há nota quando há | ✅ 08/09 — `logger.warning` |
 | `shopman/shop/services/payment.py` — `cancel_stale_intents` (except externo), `_refundable_intents` | QR antigo do mesmo pedido continua pagável (pagamento em dobro); devolução sai pela metade | ✅ 08/09 — `logger.warning` |
 
