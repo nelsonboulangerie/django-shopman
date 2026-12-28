@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import threading
 
-from shopman.shop.request_memo import memoized
+from shopman.shop.request_memo import memoized, rows_by_sku
 
 
 class ComposedSkuValidator:
@@ -48,7 +48,17 @@ class ComposedSkuValidator:
         return material if material.valid else result
 
     def validate_skus(self, skus: list[str]) -> dict:
-        merged = self._offerman.validate_skus(skus)
+        from shopman.stockman.protocols.sku import SkuValidationResult
+
+        infos = self._offerman_infos(skus)
+        merged = {
+            sku: SkuValidationResult(valid=False, sku=sku, error_code="not_found") if info is None
+            else SkuValidationResult(
+                valid=True, sku=sku, product_name=info.name,
+                is_published=info.is_published, is_sellable=info.is_sellable,
+            )
+            for sku, info in infos.items()
+        }
         missing = [sku for sku, r in merged.items() if not r.valid]
         if missing:
             for sku, r in self._buyman.validate_skus(missing).items():
@@ -62,8 +72,11 @@ class ComposedSkuValidator:
             lambda: self._offerman.get_sku_info(sku) or self._buyman.get_sku_info(sku),
         )
 
+    def _offerman_infos(self, skus: list[str]) -> dict:
+        return rows_by_sku("sku_info", skus, self._offerman.get_sku_infos)
+
     def get_sku_infos(self, skus: list[str]) -> dict:
-        merged = self._offerman.get_sku_infos(skus)
+        merged = self._offerman_infos(skus)
         missing = [sku for sku, info in merged.items() if info is None]
         if missing:
             for sku, info in self._buyman.get_sku_infos(missing).items():

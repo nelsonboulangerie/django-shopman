@@ -21,7 +21,8 @@ Também passam o ``ChannelConfig`` montado das leituras de estoque
 (``services.attributes.registry``) e a ficha de SKU do validador composto
 (``adapters.sku_validator``).
 
-Leituras de estoque têm um memo à parte, mais estreito (:func:`stock_reads_scope`):
+Leituras de estoque, e as linhas de catálogo por SKU (:func:`rows_by_sku`), têm um
+memo à parte, mais estreito (:func:`stock_reads_scope`):
 
 - só existe em request **GET/HEAD**. Mutação (PUT da sacola, checkout, PDV) lê
   sempre do banco, como antes: a decisão de reservar nunca se apoia em leitura
@@ -38,7 +39,7 @@ Leituras de estoque têm um memo à parte, mais estreito (:func:`stock_reads_sco
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -181,6 +182,41 @@ def stock_bucket(key: Any) -> dict[Any, Any] | None:
 def stock_reads_active() -> bool:
     store = _stock_store.get()
     return store is not None and _WROTE not in store
+
+
+def rows_by_sku(kind: Any, skus: Iterable[str], read: Callable[[list[str]], dict[str, Any]]) -> dict[str, Any]:
+    """O que ``read`` devolve por SKU (``None`` = não achou), sem reler SKU já lido neste request.
+
+    Vive no memo de estoque, e portanto só em leitura: fora dele, ``read`` recebe
+    todos os SKUs, como se este memo não existisse. Quem recebe os valores só lê.
+    """
+    wanted = list(dict.fromkeys(skus))
+    known = stock_bucket(("rows_by_sku", kind))
+    if known is None:
+        known = {}
+    missing = [sku for sku in wanted if sku not in known]
+    if missing:
+        found = read(missing)
+        known.update({sku: found.get(sku) for sku in missing})
+    return {sku: known[sku] for sku in wanted}
+
+
+def product_metadata(skus: Iterable[str]) -> dict[str, dict]:
+    """``Product.metadata`` por SKU; SKU sem produto fica de fora."""
+
+    def read(missing: list[str]) -> dict[str, dict]:
+        from shopman.offerman.models import Product
+
+        return dict(Product.objects.filter(sku__in=missing).values_list("sku", "metadata"))
+
+    return {sku: value for sku, value in rows_by_sku("metadata", skus, read).items() if value is not None}
+
+
+def remember_products(products: Iterable[Any]) -> None:
+    """Produto já lido neste request: quem só quer o ``metadata`` dele não volta ao banco."""
+    known = stock_bucket(("rows_by_sku", "metadata"))
+    if known is not None:
+        known.update({product.sku: product.metadata for product in products})
 
 
 def _clear_on_write(**_kwargs) -> None:

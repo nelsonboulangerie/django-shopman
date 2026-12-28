@@ -4197,11 +4197,13 @@
       "domains": [
         "buyman",
         "craftsman",
-        "offerman"
+        "offerman",
+        "stockman"
       ],
       "ports": [
         "shopman.buyman.adapters.sku_validator",
-        "shopman.offerman.adapters.sku_validator"
+        "shopman.offerman.adapters.sku_validator",
+        "shopman.stockman.protocols.sku"
       ],
       "events": [],
       "directives": [],
@@ -16387,9 +16389,7 @@
       "touchpoints": [
         "service"
       ],
-      "domains": [
-        "offerman"
-      ],
+      "domains": [],
       "ports": [
         "adapter:production"
       ],
@@ -20436,7 +20436,8 @@
       "ports": [
         "adapter:catalog",
         "shopman.buyman.adapters.sku_validator",
-        "shopman.offerman.adapters.sku_validator"
+        "shopman.offerman.adapters.sku_validator",
+        "shopman.stockman.protocols.sku"
       ],
       "events": [],
       "directives": [
@@ -21256,7 +21257,6 @@
         "service"
       ],
       "domains": [
-        "offerman",
         "stockman"
       ],
       "ports": [],

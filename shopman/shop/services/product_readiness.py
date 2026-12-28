@@ -112,9 +112,9 @@ def declared_ready_times(skus: list[str]) -> dict[str, time]:
     # declarou nada", que LIBERA qualquer horário. Banco fora do ar não vira
     # permissão.
     try:
-        from shopman.offerman.models import Product
+        from shopman.shop.request_memo import product_metadata
 
-        rows = list(Product.objects.filter(sku__in=list(skus)).values_list("sku", "metadata"))
+        rows = list(product_metadata(skus).items())
     except Exception as exc:
         raise ReadinessUnavailable("não deu para ler as declarações do catálogo") from exc
 

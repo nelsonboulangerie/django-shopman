@@ -104,16 +104,13 @@ def is_running_low(left: int, *, percent: int, reference: int) -> bool:
 
 def percents_for(skus) -> dict[str, int]:
     """A porcentagem efetiva de cada SKU: a própria, ou o padrão da loja."""
-    from shopman.offerman.models import Product
+    from shopman.shop.request_memo import product_metadata
 
     skus = [sku for sku in dict.fromkeys(skus) if sku]
     if not skus:
         return {}
     default = shop_default_percent()
-    own = {
-        sku: product_percent(metadata)
-        for sku, metadata in Product.objects.filter(sku__in=skus).values_list("sku", "metadata")
-    }
+    own = {sku: product_percent(metadata) for sku, metadata in product_metadata(skus).items()}
     return {sku: own.get(sku) if own.get(sku) is not None else default for sku in skus}
 
 
