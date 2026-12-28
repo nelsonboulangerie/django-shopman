@@ -96,6 +96,7 @@ jobs:
           set -o pipefail
           # shellcheck disable=SC2086
           case "${SPEC}" in x10*|*x4*) export OPERATOR_TAON=1 ;; esac
+          case "${SPEC}" in x11-troca) export X11_PAUSES=2000,2500,3000,4000 ;; x11-troca-de) export X11_PAUSES=1750,2000,2250,2500 ;; esac
           PYTHON="${PWD}/.venv/bin/python" bash scripts/run_gestor_operator_live.sh ${SPEC} 2>&1 | tee "${RUNNER_TEMP}/journeys.log"
 
       - name: Upload captures and logs
