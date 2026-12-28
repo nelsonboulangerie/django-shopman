@@ -31,11 +31,21 @@ test("Y3: juntar duas comandas, com desconto na que some", async ({ browser }, t
   await settled(pos);
 
   await visible(pos.getByRole("button", { name: /^Transferir/ })).click();
-  const move = pos.locator("[data-pos-move-dialog]");
+  const move = pos.getByRole("dialog", { name: "Transferir" });
   const target = move.locator("[data-pos-move-target]").filter({ hasText: stays });
   await expect(target.first()).toBeVisible({ timeout: 30_000 });
   await target.first().click();
   await capture(pos, testInfo, "transferir-para-a-outra");
+  // Abrir e desistir não tira o desconto nem o repete: R$ 12,00 menos 10% é R$ 10,80.
+  await move.getByRole("button", { name: "Cancelar" }).click();
+  await expect(visible(pos.locator("[data-item-select]"))).toBeVisible();
+  await pos.waitForTimeout(4_000);
+  await expect(visible(pos.getByRole("button", { name: /^Pagamento/ }))).toContainText("10,80");
+  await expect(pos.getByText(/10,92|9,72/), "10% de novo sobre o que já caiu 10%").toHaveCount(0);
+  await capture(pos, testInfo, "desistir-mantem-o-desconto");
+  await visible(pos.getByRole("button", { name: /^Transferir/ })).click();
+  await expect(target.first()).toBeVisible({ timeout: 30_000 });
+  await target.first().click();
   await move.locator("[data-pos-move-submit]").click();
   const said = pos.getByText(/ficou vazia e foi liberada\./).first();
   await expect(said).toBeVisible({ timeout: 30_000 });

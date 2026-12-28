@@ -39,7 +39,7 @@ test("Y1a: três pessoas, dinheiro, débito e crédito", async ({ browser }, tes
   await context.close();
 });
 
-test("Y1b: a primeira pessoa entrega a nota direto, e a tela conta uma pessoa", async ({ browser }, testInfo) => {
+test("Y1b: a primeira pessoa entrega uma nota maior que a parte dela", async ({ browser }, testInfo) => {
   test.setTimeout(900_000);
   const { context, pos } = await counterOpens(browser, { agent: new CounterAgent() });
   logsRefusals(pos, "Y1b");
@@ -47,15 +47,15 @@ test("Y1b: a primeira pessoa entrega a nota direto, e a tela conta uma pessoa", 
   await adds(pos, "Cappuccino", 3);
   await goesToPayment(pos);
   await share(pos, 3);
-  await visible(pos.getByRole("button", { name: "Recebi nota de R$ 10,00" })).click();
-  await expect(divided(pos, 1, 3)).toBeVisible({ timeout: 15_000 });
-  await capture(pos, testInfo, "nota-de-dez-conta-uma-pessoa");
+  await paysWith(pos, "cash");
+  await visible(pos.getByRole("button", { name: /^Recebi nota de R\$\s20,00/ })).click();
+  await capture(pos, testInfo, "nota-de-vinte-na-parte-de-doze");
   await paysWith(pos, "debit");
+  await expect(divided(pos, 2, 3)).toBeVisible({ timeout: 15_000 });
   await paysWith(pos, "credit");
   await expect(divided(pos, 3, 3)).toBeVisible({ timeout: 15_000 });
-  await expect(remaining(pos)).toContainText("R$ 0,00");
-  await validates(pos);
-  await expect(visible(pos.locator("[data-sale-result]"))).toContainText("Venda concluída", { timeout: 60_000 });
-  await capture(pos, testInfo, "concluida-com-a-nota");
+  const amounts = await pos.getByRole("button", { name: /^Editar .+ de / }).filter({ visible: true }).allInnerTexts();
+  console.log(`Y1b partes: ${JSON.stringify(amounts)}`);
+  await capture(pos, testInfo, "o-que-sobra-para-os-outros");
   await context.close();
 });
