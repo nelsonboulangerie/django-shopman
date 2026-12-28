@@ -126,7 +126,6 @@ def test_agente_derrubado_com_o_pdv_conectado_religa_na_mesma_porta(balcao):
     caixa.sobe("b.log")
     assert _health(caixa.porta), caixa.log("b.log")
     assert "a exclusividade não pegou" not in caixa.log("b.log")
-    pdv.close()
 
 
 # ── A troca de build sozinha, com o arquivo em uso (#5618) ────────────────
@@ -180,7 +179,6 @@ def test_o_build_novo_assume_com_o_pdv_conectado(balcao):
     pdv.getresponse().read()
 
     tentativa = _espera_a_troca(caixa)
-    pdv.close()
     assert _health(caixa.porta)["build"] == tentativa["to_build"] != antes
 
 
