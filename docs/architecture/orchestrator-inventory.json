@@ -8517,6 +8517,7 @@
             "availability_and_today_for_skus",
             "availability_for_sku",
             "availability_for_skus",
+            "availability_with_own_hold",
             "basic_availability",
             "bundle_availability_for_skus",
             "bundle_availability_from_components",
@@ -8551,6 +8552,7 @@
             "option_groups",
             "orderable_ceiling",
             "orderable_for_skus",
+            "own_holds_by_sku",
             "planned_supply_for_skus",
             "price_q_for_product",
             "product_exists",
@@ -15745,8 +15747,12 @@
             "SessionRoom",
             "_ZERO",
             "_by_stage",
+            "_has_lot_price",
             "_line_of",
             "_number",
+            "_refilled",
+            "_shaped",
+            "_without",
             "session_room"
           ]
         }

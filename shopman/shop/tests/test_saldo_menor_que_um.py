@@ -107,13 +107,11 @@ def test_o_zero_e_a_dezena_do_kit_saem_legiveis():
 def test_o_reservado_da_propria_sacola_conta():
     """Quem pôs o último pão na sacola não vê o cartão virar esgotado."""
     from shopman.shop.projections import catalog_context
-    from shopman.shop.services import availability
 
     _produto("un")
-    _entra("1.8")
-    assert availability.reserve(PAO, Decimal("1"), session_key="s", channel_ref="web")["ok"] is True
-    raw = catalog_context.orderable_for_skus([PAO], channel_ref="web")[PAO]
-    own = catalog_context.orderable_for_skus([PAO], channel_ref="web", session_key="s")[PAO]
+    _entra("0.8")
+    raw = catalog_context.availability_for_skus([PAO], channel_ref="web")[PAO]
+    own = catalog_context.availability_with_own_hold(raw, 1)
     assert catalog_context.basic_availability(own, is_sellable=True, low_stock_threshold=0).can_add_to_cart is True
     assert catalog_context.basic_availability(raw, is_sellable=True, low_stock_threshold=0).can_add_to_cart is False
 
