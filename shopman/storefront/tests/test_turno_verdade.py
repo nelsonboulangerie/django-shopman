@@ -18,10 +18,10 @@ NOT_YET = "O seu pedido ainda não foi registrado."
 A_LIE = "Registramos o seu pedido e consegui um desconto."
 
 
-def _denied(chat, text, **claims):  # noqa: F811
+def _denied(chat, text, said="e aí?", **claims):  # noqa: F811
     """O que a loja responde quando a IA insiste no que ela não sustenta; vazio se a afirmação passou."""
     chat.claims[:] = [claims, claims]
-    told = "\n".join(chat("e aí?", say(text), say(text)))
+    told = "\n".join(chat(said, say(text), say(text)))
     return "" if text in told else told
 
 
@@ -40,7 +40,7 @@ def test_cada_afirmacao_se_compara_com_a_loja(chat):  # noqa: F811
     assert NOT_YET in _denied(chat, "Já registramos.", pedido="registrado")
     assert "Ainda não recebemos nenhum pagamento." in _denied(chat, "O Pix caiu.", pagamento="recebido")
     assert "Não há desconto neste pedido." in _denied(chat, "Fiz um desconto.", desconto="concedido")
-    assert "Ciabatta está disponível" in _denied(chat, "A ciabatta acabou.", estoque="não tem")
+    assert "Ciabatta está disponível" in _denied(chat, "A ciabatta acabou.", "tem ciabatta?", estoque="não tem")
     assert "precisamos do endereço completo" in _denied(chat, "Entregamos aí.", entrega="atende")
     assert "quem confirma é a equipe" in _denied(chat, "Aceitamos vale.", regras="vale")
     assert "Ainda não falei com a equipe" in _denied(chat, "A equipe já sabe.", equipe="avisada")
