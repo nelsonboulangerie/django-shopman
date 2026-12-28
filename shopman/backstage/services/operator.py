@@ -370,6 +370,28 @@ def ensure_may_issue_credential(actor, target_user) -> None:
     raise PinChangeError(code, detail)
 
 
+def record_credential_change(actor, operator, message: str) -> None:
+    """Deixa no histórico do Admin quem mexeu na credencial de quem, e quando.
+
+    É onde se compara, depois, o que foi feito com quem estava trabalhando. Vai para o
+    ``LogEntry`` do Django, o histórico que o próprio Admin já mostra: sem model novo,
+    sem migração, e visível onde alguém procuraria.
+    """
+    from django.contrib.admin.models import CHANGE, LogEntry
+    from django.contrib.contenttypes.models import ContentType
+
+    # `create` direto, não o helper: `log_action` saiu do Django e o substituto
+    # (`log_actions`) mudou de assinatura entre versões.
+    LogEntry.objects.create(
+        user_id=actor.pk,
+        content_type=ContentType.objects.get_for_model(operator),
+        object_id=str(operator.pk),
+        object_repr=operator.get_username(),
+        action_flag=CHANGE,
+        change_message=message,
+    )
+
+
 def reset_operator_pin(target_user, *, temp_pin: str | None = None, actor=None) -> str:
     """Manager reset: set a temp PIN on ``target_user`` and force a change on first use.
 

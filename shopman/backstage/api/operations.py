@@ -1939,6 +1939,9 @@ class OperatorPinResetView(APIView):
             return Response({"detail": str(exc), "error": {"code": exc.code}}, status=status)
         except PinCredentialError as exc:
             return Response({"detail": str(exc), "error": {"code": "pin_policy"}}, status=400)
+        operator_service.record_credential_change(
+            request.user, target, "PIN redefinido pelo gerente (PIN temporário), no app do operador."
+        )
         return Response({"ok": True, "temp_pin": temp_pin, "must_change": True})
 
 
