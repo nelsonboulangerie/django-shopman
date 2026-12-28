@@ -4079,9 +4079,10 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!offlineNow()) {
       busy.value = true;
       if (tabInAction.value) await new Promise<void>((done) => { watch(tabInAction, () => done(), { once: true }); });
-      // silêncio-deliberado: a falha é dita logo abaixo, com a comanda e a saída
-      await persistQueue.catch(() => undefined);
-      if (pendingToSave() && !customerDraftPending.value) await persistTab(true).catch(() => undefined);
+      await persistQueue.catch(() => undefined); // silêncio-deliberado: quem gravou já disse; aqui só se espera
+      if (pendingToSave() && !customerDraftPending.value) {
+        await persistTab(true).catch(() => undefined); // silêncio-deliberado: dito logo abaixo, com a comanda e a saída
+      }
       busy.value = false;
     }
     if (!pendingToSave()) return true;
