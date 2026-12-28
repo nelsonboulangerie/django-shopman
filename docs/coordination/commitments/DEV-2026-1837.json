@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1837",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Watchman: cache limpo fecha o aviso de merchant_listings e de search_soft404 sem a causa ter saído (#5921)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1837: a memória da falha volta do aviso aberto; aceite shopman/backstage/tests/test_cache_limpo_nao_fecha_o_aviso.py vermelho-verde na CI"
+}

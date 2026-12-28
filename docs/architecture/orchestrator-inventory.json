@@ -16568,7 +16568,9 @@
             "SearchSoft404Check",
             "WebOperatorCheck",
             "_result",
-            "logger"
+            "alert_marker",
+            "logger",
+            "open_alert_evidence"
           ]
         }
       ]
