@@ -26,7 +26,7 @@ async function mountSale() {
           product({ sku: "GELEIA", name: "Geleia", gtin: EAN }),
           product({ sku: "QUEIJO", name: "Queijo", price_q: 8990, sold_by_weight: true }),
         ] as never,
-        collections: [], favoriteRefs: [], cartItems: [], pending: false,
+        collections: [{ ref: "bebidas", name: "Bebidas" }] as never, favoriteRefs: [], cartItems: [], pending: false,
         scaleLabel: { code_digits: 4, value_digits: 6, codes: { "12": "QUEIJO" } },
         onAdd,
       }),
@@ -105,6 +105,17 @@ describe("PosProductGrid: o leitor com o foco fora da busca", () => {
     expect(onSetQty).not.toHaveBeenCalled();
     expect(onAdd.mock.calls[0]?.[0]).toMatchObject({ sku: "QUEIJO" });
     expect(onAdd.mock.calls[0]?.[1]).toMatchObject({ entry: "label", label_q: 2805 });
+    wrapper.unmount();
+  });
+
+  it("com uma coleção escolhida na grade, o produto de outra coleção entra igual", async () => {
+    const { wrapper, onAdd, onSetQty } = await mountSale();
+    await wrapper.findAll("button").find((button) => button.text() === "Bebidas")!.trigger("click");
+    await type(EAN, 12);
+    press("Enter");
+    await quiet();
+    expect(onAdd.mock.calls[0]?.[0]).toMatchObject({ sku: "GELEIA" });
+    expect(onSetQty).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 

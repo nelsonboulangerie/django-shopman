@@ -181,11 +181,11 @@ const orderedCollections = computed(() => orderCollections(props.collections, pr
 watch(orderedCollections, () => { void nextTick(strip.measure); });
 const matchedProducts = computed(() => {
   // A busca procura em TUDO: o chip ligado é filtro de navegação, não de busca.
-  if (activeCollection.value === FAVORITES_COLLECTION && !search.value.trim()) {
+  if (search.value.trim()) return filterProducts(props.products, { query: search.value });
+  if (activeCollection.value === FAVORITES_COLLECTION) {
     return filterProducts(favoriteProducts(props.products, props.favoriteRefs), {});
   }
-  const collectionRef = activeCollection.value === FAVORITES_COLLECTION ? "" : activeCollection.value;
-  return filterProducts(props.products, { collectionRef, query: search.value });
+  return filterProducts(props.products, { collectionRef: activeCollection.value });
 });
 // "produto, código, comanda ou cliente" (v4): as comandas em uso que casam.
 const matchedTabs = computed(() => matchOpenTabs(props.tabs || [], search.value, props.currentTabRef || ""));
