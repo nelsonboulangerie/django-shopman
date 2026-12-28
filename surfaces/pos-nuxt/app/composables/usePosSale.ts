@@ -2462,9 +2462,8 @@ export function usePosSale(deps: PosSaleDeps) {
     unsaved.value = false;
     tabLoading.value = true;
     // Renomeada, a comanda é a mesma: quem a identifica é a sessão.
-    const sameSession = cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
-    const sameTab = sameSession && cart.tabRef === payload.tab_ref;
-    if (!sameSession) clearAutosave();
+    const sameTab = cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
+    if (!sameTab) clearAutosave();
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
     const onBoard = Boolean(options.keepPending) && showTabs.value;
@@ -2476,7 +2475,7 @@ export function usePosSale(deps: PosSaleDeps) {
     );
     if (onBoard) showTabs.value = true;
     const read = (payload.items || []).map((item) => ({ ...item, price_q: beforeDiscount.get(item.line_id) ?? item.price_q }));
-    const kept = options.keepPending && sameSession ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
+    const kept = options.keepPending && sameTab ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
     cart.items = kept ? kept.items : read;
     savedLines = savedLinesOf(read);
     if (kept?.sentMeanwhile.length) {

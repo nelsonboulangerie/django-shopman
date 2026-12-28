@@ -439,6 +439,16 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
     h.handles.dispose();
   });
 
+  it("renomear a comanda não tira o desconto lançado", async () => {
+    const { h, tab } = await opensMoveWithDiscount("10", {});
+    actionCall.mockResolvedValue({ tab: { ...tab, tab_ref: "MESA4", tab_display: "Mesa 4", items: [{ ...tab.items[0], price_q: 900 }] } });
+    await h.sale.renameTab("MESA4");
+    expect(h.sale.cart.tabRef).toBe("MESA4");
+    expect(h.sale.cart.discountValue).toBe("10");
+    expect(h.sale.cart.items[0]!.price_q).toBe(1000);
+    h.handles.dispose();
+  });
+
   it("desconto zerado não é desconto: vale o preço do servidor, e a frase não fala dele", async () => {
     const { h } = await opensMoveWithDiscount("0,00", { source_closed: true, source: null });
     expect(h.sale.cart.items[0]!.price_q).toBe(900);
