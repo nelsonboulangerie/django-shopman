@@ -91,7 +91,8 @@ def test_o_cep_sozinho_traz_a_rua_e_a_coordenada_e_cada_falta_tem_a_sua_frase(sh
     assert "Londrina inteira" in told[0] and "conferir os números" in told[1] and "não respondeu" in told[2] and "conferir" not in told[2]
     assert house.run("receive", {"mode": "delivery", "postal_code": "86020-040", "number": "350", "complement": "apto 12"}).ok
     kept = tools._open_session(house.ctx).data["delivery_address_structured"]
-    assert (kept["route"], kept["street_number"], kept["complement"], kept["latitude"], len(asked)) == ("Rua Santos", "350", "apto 12", -23.31, 1)
+    assert (kept["route"], kept["street_number"], kept["complement"], kept["latitude"]) == ("Rua Santos", "350", "apto 12", -23.31)
+    assert "86020-040" in asked[0]  # o mapa procura o endereço do CEP, não o número solto
 
 
 def test_a_quantidade_que_nao_ha_volta_com_o_numero_da_loja(shop):
