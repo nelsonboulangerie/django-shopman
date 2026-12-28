@@ -1713,8 +1713,9 @@ def pix_switch_blocker(order) -> str:
     para cumprir agora:
 
     - o pedido é de cartão, ainda aberto (``new``/``accepted``), com a cobrança
-      nascida e a última tentativa RECUSADA (``payment.last_decline``), ou o
-      cartão online está desligado no deploy (``payment_method_disabled``);
+      nascida e a última tentativa RECUSADA (``payment.last_decline``), ou a
+      cobrança que FALHOU ao nascer (``payment.error``), ou o cartão online
+      está desligado no deploy (``payment_method_disabled``);
     - nada foi autorizado nem capturado (a autorização passa na frente);
     - o canal aceita Pix e o Pix pode nascer já (``post_commit`` com o pedido
       ainda novo só cobra depois do aceite);
@@ -1734,7 +1735,8 @@ def pix_switch_blocker(order) -> str:
         if charge_waits_for_the_queue(order):
             return "waits_queue"
     elif not payment.get("intent_ref"):
-        return "no_card_charge"
+        if not payment.get("error"):
+            return "no_card_charge"
     elif not payment.get("last_decline"):
         return "not_declined"
     # Cobrança nova depois da captura recusada: a troca para Pix é a do
