@@ -294,7 +294,7 @@ class DeliveryZoneRule(BaseRule):
         # Sem taxa resolvida = zona nunca foi verificada (endereço só-texto,
         # sem CEP/bairro/coordenada). Delivery não commita sem cobertura
         # comprovada — senão a taxa sai zero e a zona vira opcional via API.
-        if "delivery_fee_q" not in session_data:
+        if session_data.get("delivery_fee_q") is None:
             raise OrderValidationError(
                 code="delivery_zone_unverified",
                 message="Confirme o endereço com CEP para calcularmos a entrega.",

@@ -16,6 +16,7 @@ from shopman.orderman.models import Order, Session
 
 from shopman.storefront.tests._checkout_auth import authenticate_checkout
 from shopman.storefront.tests._checkout_baseline import with_baseline
+from shopman.storefront.tests._pickup_today import today_pickup_slot
 from shopman.storefront.tests.api.test_checkout_keeps_customer_identity import (
     _add_item,
     _checkout_payload,
@@ -94,3 +95,48 @@ def test_o_que_continua_no_formulario_continua_no_pedido(client, refused_gift):
     data = Order.objects.get().data
     assert data["order_notes"] == "Tocar a campainha"
     assert not data.get("is_gift")
+
+
+@pytest.mark.parametrize("extra", [{}, {"delivery_complement": "Ap 3"}])
+def test_a_entrega_nova_sem_cep_nao_herda_a_rua_nem_a_taxa_da_recusada(client, refused_gift, extra):
+    """Achado do revisor no #6214: o endereço estruturado, as coordenadas e a taxa ficavam os da recusada."""
+    text_only = {
+        **refused_gift, **extra,
+        "delivery_address": "Rua Nova, 200 - Centro, Londrina - PR", "delivery_address_structured": {},
+    }
+    resp = _post(client, with_baseline(client, text_only))
+    order = Order.objects.first()
+    assert order is None, f"o pedido nasceu com o endereço da recusada: {order.data['delivery_address_structured']}"
+
+    session = Session.objects.get(session_key=client.session["cart_session_key"])
+    assert not (session.data["delivery_address_structured"] or {}).get("route")
+    assert session.data.get("delivery_fee_q") is None
+    assert "__DELIVERY_FEE__" not in [item["sku"] for item in session.items]
+
+    # Confirmado o total sem a taxa antiga, vale a regra de qualquer entrega: sem CEP não há taxa.
+    resp = _post(client, with_baseline(client, text_only))
+    assert resp.status_code == 400 and resp.json()["field"] == "delivery_address", resp.content
+    assert "CEP" in resp.json()["detail"] and not Order.objects.exists()
+
+    cache.clear()
+    complete = {**refused_gift, "delivery_address": "Rua Nova, 200", "delivery_address_structured": {
+        **refused_gift["delivery_address_structured"], "route": "Rua Nova", "street_number": "200",
+    }}
+    resp = _post(client, with_baseline(client, complete))
+    assert resp.status_code == 201, resp.content
+    data = Order.objects.get().data
+    assert data["delivery_address_structured"]["route"] == "Rua Nova" and data["delivery_fee_q"] == 600
+
+
+@pytest.mark.usefixtures("service_hours_clock")
+def test_a_retirada_depois_da_entrega_recusada_nao_leva_endereco_nem_taxa(client, refused_gift):
+    # O total errado de propósito: a sacola grava o envio e recusa, sem passar pela prévia, que já limpa.
+    pickup = with_baseline(client, {
+        **refused_gift, "fulfillment_type": "pickup", "delivery_time_slot": today_pickup_slot(),
+        "delivery_address": "", "delivery_address_structured": {}, "expected_total_q": 1,
+    })
+    resp = _post(client, pickup)
+    data = Session.objects.get(session_key=client.session["cart_session_key"]).data
+    assert data["fulfillment_type"] == "pickup", resp.content
+    left = {k: data[k] for k in ("delivery_address", "delivery_address_structured", "delivery_fee_q") if data.get(k)}
+    assert left == {}, f"a retirada ficou com a entrega recusada: {left}"

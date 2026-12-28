@@ -83,6 +83,9 @@ def _session_customer_identity(session_key: str) -> dict:
 _OPTIONAL_CHECKOUT_FIELDS: dict = {
     "order_notes": "",
     "saved_address_id": None,
+    "delivery_address": "",
+    "delivery_address_structured": {},
+    "delivery_time_slot": "",
     "is_gift": False,
     "recipient": None,
     "gift_message": "",
@@ -95,17 +98,20 @@ def _leftovers_of_refused_attempt(session_key: str, checkout_data: dict) -> dict
 
     A recusa (total mudou, estoque acabou) acontece depois de a sacola gravar o que o
     formulário mandou. Sem isto, o presente ou a observação que a pessoa tirou antes
-    de tentar de novo entrava no pedido sem aparecer na revisão. Na retirada, o
-    endereço da entrega recusada também sai; na entrega ele vem sempre no envio.
+    de tentar de novo entrava no pedido sem aparecer na revisão, e a entrega nova sem
+    CEP herdava a rua, as coordenadas e a taxa da anterior.
+
+    ``delivery_date`` fica de fora: o dia é da sacola, que reserva o estoque nele.
     """
     from shopman.shop.services.cart import get_open_session
 
     session = get_open_session(session_key=session_key, channel_ref=CHANNEL_REF)
     stored = (session.data or {}) if session is not None else {}
-    fields = dict(_OPTIONAL_CHECKOUT_FIELDS)
-    if checkout_data.get("fulfillment_type") != "delivery":
-        fields.update(delivery_address="", delivery_address_structured={})
-    return {key: empty for key, empty in fields.items() if stored.get(key) and key not in checkout_data}
+    return {
+        key: empty
+        for key, empty in _OPTIONAL_CHECKOUT_FIELDS.items()
+        if stored.get(key) and key not in checkout_data
+    }
 
 
 #: O código da recusa de estoque no envio do pedido (``shop.services.stock``).
