@@ -5470,6 +5470,8 @@ class POSResendFiscalEmailView(APIView):
 
         if not fiscal.has_note(order):
             return Response({"detail": "NFC-e ainda não autorizada para este pedido."}, status=409)
+        if not fiscal.note_valid(order):
+            return Response({"detail": "A NFC-e deste pedido foi cancelada e não vale mais: não há nota para enviar."}, status=409)
         email = str((request.data or {}).get("email") or "").strip()
         if not email:
             data = order.data or {}

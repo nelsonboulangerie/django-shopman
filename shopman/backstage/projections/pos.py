@@ -3959,8 +3959,9 @@ def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> d
             "email_sent": bool(data.get("nfce_email_sent_at")),
             "receipt_email": str(receipt.get("email") or (data.get("customer") or {}).get("email") or ""),
             # As ações seguem o FATO (a nota), nunca o toggle do operador.
-            "can_print_danfe": fiscal_service.has_note(order),
-            "can_resend_email": fiscal_service.has_note(order),
+            # Nota cancelada não se imprime nem se envia: o papel dela diria que vale.
+            "can_print_danfe": fiscal_service.note_valid(order),
+            "can_resend_email": fiscal_service.note_valid(order),
             "can_requeue_fiscal": fiscal_status == "failed",
             # O que o reprocessar exige de quem o pede (``_intention_response``): o
             # que esta lista leu da nota e quem a leu. O mesmo par do Gestor.
