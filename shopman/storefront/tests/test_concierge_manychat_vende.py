@@ -97,7 +97,7 @@ def test_the_whole_sale_through_the_real_manychat_body(manychat):
 
 def test_the_same_phrase_resent_in_the_window_counts_once(manychat):
     """ADR-050, §1: no lote sem resposta, a mesma frase seguida vale um comando; dita de novo depois, vale outro."""
-    manychat.say("quero mais 1 pão francês", _cart(1, "add"))
+    assert "não consigo" not in manychat.say("quero mais 1 pão francês", _cart(1, "add"))
     manychat.post("mais 1")
     manychat.post("mais 1")
     manychat.turn(_cart(1, "add"))
@@ -109,7 +109,7 @@ def test_the_same_phrase_resent_in_the_window_counts_once(manychat):
 def test_the_phrase_resent_while_the_cart_changes_counts_once(manychat, monkeypatch):
     from shopman.shop.conversational.commerce_execute import ShopmanCommerceExecute
 
-    manychat.say("quero 1 pão francês", _cart(1, "add"))
+    assert "não consigo" not in manychat.say("quero 1 pão francês", _cart(1, "add"))
     execute, resent = ShopmanCommerceExecute.execute, []
 
     def change(self, *args):
