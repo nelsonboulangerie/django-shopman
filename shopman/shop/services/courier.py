@@ -178,11 +178,13 @@ def door_charge_note(order) -> str:
     """A observação da corrida: o pedido e a cobrança na porta, numa linha.
 
     ``Pedido A47 · Cobrar R$ 58,00 em dinheiro · troco para R$ 100,00``,
-    ``Pedido A47 · Cobrar R$ 58,00 no cartão (maquininha)`` ou
-    ``Pedido A47 · Pago, não cobrar``. O entregador lê no celular, na porta.
+    ``Pedido A47 · Cobrar R$ 58,00 no cartão (maquininha)``,
+    ``Pedido A47 · R$ 58,00 em Pix ainda não pago: confirme com a loja antes de entregar``
+    ou ``Pedido A47 · Pago, não cobrar``. O entregador lê no celular, na porta.
     """
     from shopman.utils.monetary import format_money
 
+    from shopman.shop.services import payment
     from shopman.shop.services.operator_orders import short_ref
 
     charge = door_charge(order)
@@ -194,6 +196,10 @@ def door_charge_note(order) -> str:
         )
     if charge["card_q"] > 0:
         parts.append(f"Cobrar R$ {format_money(charge['card_q'])} no cartão (maquininha)")
+    # Zero a cobrar na mão não é "pago": o Pix na entrega também dá zero.
+    unpaid = payment.unpaid_at_door(order)
+    if unpaid:
+        parts.append(unpaid)
     if len(parts) == 1:
         parts.append("Pago, não cobrar")
     return " · ".join(parts)

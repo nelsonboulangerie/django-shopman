@@ -374,6 +374,7 @@ def _ready_at(order: Order, expectation, *, now) -> str:
 
 
 def _stop_view(order: Order, link: CourierLink, *, on_route: bool, expectation=None) -> dict:
+    from shopman.shop.services import payment
     from shopman.shop.services.dispatch_handoff import build_dispatch_payload
 
     block = courier.get_block(order)
@@ -405,7 +406,8 @@ def _stop_view(order: Order, link: CourierLink, *, on_route: bool, expectation=N
         "ready": order.status in (Order.Status.READY, Order.Status.DISPATCHED, Order.Status.DELIVERED),
         "state": state,
         "receive": {"cash_q": cash_q, "card_q": card_q, "pays_with_q": change_for_q,
-                    "change_back_q": max(change_for_q - cash_q, 0), "paid_other": paid_other},
+                    "change_back_q": max(change_for_q - cash_q, 0), "paid_other": paid_other,
+                    "unpaid": payment.unpaid_at_door(order)},
         "lat": handoff["latitude"],
         "lng": handoff["longitude"],
     }

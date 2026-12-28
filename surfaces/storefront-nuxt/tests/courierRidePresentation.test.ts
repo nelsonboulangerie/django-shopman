@@ -14,6 +14,7 @@ import {
   guidePath,
   closedTitle,
   doorMoney,
+  doorPaidText,
   machineText,
   mapsUrl,
   money,
@@ -166,6 +167,15 @@ describe('na porta', () => {
 
   it('já pago: nada a receber', () => {
     expect(doorMoney(stop({ receive: { cash_q: 0, card_q: 0, pays_with_q: 0, change_back_q: 0, paid_other: '' } }), 'Azul')).toEqual([])
+  })
+
+  it('sem nada a receber na mão, só diz "Já pago" quando nada falta', () => {
+    const nothing = { cash_q: 0, card_q: 0, pays_with_q: 0, change_back_q: 0, paid_other: '' as const }
+    const unpaid = 'R$ 29,00 em Pix ainda não pago: confirme com a loja antes de entregar'
+    expect(doorPaidText(stop({ receive: { ...nothing, unpaid: '' } }), '')).toBe('Já pago. Só entregar.')
+    expect(doorPaidText(stop({ receive: { ...nothing, unpaid } }), '')).toBe(`${unpaid}.`)
+    expect(doorPaidText(stop({ receive: { ...nothing, cash_q: 1000, unpaid } }), '')).toBe(`${unpaid}.`)
+    expect(doorPaidText(stop({ receive: { ...nothing, cash_q: 1000, unpaid: '' } }), '')).toBe('')
   })
 
   it('pagou no Pix pela maquininha', () => {

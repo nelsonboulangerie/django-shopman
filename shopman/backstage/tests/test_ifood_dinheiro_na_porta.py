@@ -204,7 +204,7 @@ ASKS = {
 #: Quem pergunta o quê. Leitor novo reprova o teste até entrar aqui, em UMA das três.
 READERS = {
     "combinado": """courier.door_charge order_documents._values_are_hidden order_edit._refuse_stale_ride order_queue._change_asked_q
-        order_queue._order_payment_status_label order_queue._payment_tone payment.leaves_with_courier
+        order_queue._order_payment_status_label order_queue._payment_tone payment.leaves_with_courier payment.unpaid_at_door
         receipt_escpos.courier_ticket receipt_escpos.order_ticket""",
     "sai": """courier.custody_to_separate courier.request_auto_dispatch deliveries._stop delivery_devices.allocate
         delivery_devices.guard_dispatch delivery_devices.needs_card_machine house_couriers.send_ride

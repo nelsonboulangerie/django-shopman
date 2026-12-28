@@ -45,6 +45,8 @@ export interface CourierStop {
     pays_with_q: number
     change_back_q: number
     paid_other: PaidOther
+    /** O que falta pagar e ele não recebe na mão (`payment.unpaid_at_door`): vazio quando nada. */
+    unpaid?: string
   }
   lat: number | null
   lng: number | null
@@ -257,6 +259,12 @@ export function doorMoney (stop: CourierStop, machine: string | null | undefined
     blocks.push({ label, amount: money(receive.card_q), note: `Na ${machineLower(machine)}.` })
   }
   return blocks
+}
+
+/** A frase que fecha a cobrança: o que falta e não é com ele, ou que está pago. */
+export function doorPaidText (stop: CourierStop, machine: string | null | undefined): string {
+  if (stop.receive.unpaid) return `${stop.receive.unpaid}.`
+  return doorMoney(stop, machine).length ? '' : 'Já pago. Só entregar.'
 }
 
 export function quoted (text: string | null | undefined): string {

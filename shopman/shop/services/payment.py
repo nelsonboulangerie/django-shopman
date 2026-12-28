@@ -3116,6 +3116,35 @@ def due_at_door(order, *, payment_reads=None) -> tuple[tuple[str, int], ...]:
     return tuple(out)
 
 
+def unpaid_at_door(order) -> str:
+    """O que falta pagar e o entregador não recebe na mão, em palavras para ele; vazio quando nada.
+
+    Dinheiro e maquininha zerados não querem dizer "pago": o Pix na entrega, a
+    forma que a casa não nomeia e o pagamento pendente sem cobrança combinada
+    também dão zero. O valor sai sempre que se sabe quanto falta. Quem afirma "Pago" ao entregador pergunta aqui antes. A
+    saída é a que a via dele já dá (``receipt_escpos.courier_ticket``).
+    """
+    from shopman.utils.monetary import format_money
+
+    payment_data = (order.data or {}).get("payment") or {}
+    door = due_at_door(order)
+    due = balance_due_q(order)
+    by_hand = {"cash", "mixed", "credit", "debit"}
+    pix_q = sum(amount for method, amount in door if method == "pix")
+    unnamed_q = sum(amount for method, amount in door if method not in by_hand | {"pix"})
+    if door:
+        unnamed_q += max(0, (due or 0) - sum(amount for _method, amount in door))
+    parts = []
+    if pix_q:
+        parts.append(f"R$ {format_money(pix_q)} em Pix ainda não pago")
+    if unnamed_q:
+        parts.append(f"R$ {format_money(unnamed_q)} ainda não pago, sem forma informada")
+    settled = payment_data.get("cod_settled_at") or due == 0
+    if not door and not settled and get_payment_status(order) not in {"captured", "paid"}:
+        parts.append(f"R$ {format_money(due)} ainda não pago" if due else "Pagamento pendente")
+    return f"{' e '.join(parts)}: confirme com a loja antes de entregar" if parts else ""
+
+
 def leaves_with_courier(order, *, payment_reads=None) -> tuple[tuple[str, int], ...]:
     """A cobrança para a qual a casa manda troco ou maquininha: :func:`due_at_door`, menos o pedido de teste.
 
