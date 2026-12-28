@@ -9,6 +9,8 @@ export interface PixStatusRead {
   is_terminal?: boolean;
   /** O pedido foi cancelado sem pagar: não há mais o que receber nele. */
   is_cancelled?: boolean;
+  /** Cancelado depois de algum dinheiro entrar: ninguém diz "nada foi cobrado". */
+  cancelled_after_payment?: boolean;
   /** O prazo do Pix passou. Sem `is_terminal`, o servidor ainda pergunta ao banco e decide. */
   is_expired?: boolean;
   payment_delivery?: POSPaymentDeliveryProjection;
@@ -70,7 +72,7 @@ export function usePixStatusPoll() {
         if (current !== generation) return;
         waits = pixBeingSettled(status);
         options.onStatus?.(status);
-        if (status?.is_paid) {
+        if (status?.is_paid && !status.is_cancelled) {
           stop(current);
           options.onOutcome("paid");
         } else if (status?.is_terminal) {

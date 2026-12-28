@@ -1091,7 +1091,7 @@ export function usePosSale(deps: PosSaleDeps) {
         // desistência fala alto (`pixStatus = "expired"` e o toast do watcher).
         // Cancelado, o pedido não recebe mais nada: a tela manda refazer a venda.
         if (status?.is_cancelled && result.value?.orderRef === orderRef) {
-          result.value = { ...result.value, saleCancelled: true, fiscalState: "not_issued" };
+          result.value = { ...result.value, saleCancelled: true, cancelledAfterPayment: status.cancelled_after_payment, fiscalState: "not_issued" };
         } else if (outcome === "deadline" && result.value?.orderRef === orderRef) {
           result.value = { ...result.value, pixOutcomeUnknown: true };
         }
@@ -1111,7 +1111,7 @@ export function usePosSale(deps: PosSaleDeps) {
   // honesto com o próximo passo. Em todos, o selo sai do cabeçalho.
   let backgroundPixTimer: ReturnType<typeof setInterval> | null = null;
   let backgroundPixInFlight = false;
-  function resolveBackgroundPix(orderRef: string, outcome: "paid" | "expired" | "cancelled") {
+  function resolveBackgroundPix(orderRef: string, outcome: "paid" | "expired" | "cancelled" | "refund") {
     if (!pendingPix.value.some((entry) => entry.orderRef === orderRef)) return;
     const parked = parkedPixResults.value.get(orderRef);
     forgetPendingPix(orderRef);
@@ -1129,6 +1129,10 @@ export function usePosSale(deps: PosSaleDeps) {
       toast.warning(`O Pix do pedido ${orderRef} não foi pago e o pedido foi cancelado. Nada foi cobrado.`, {
         description: "Se o cliente ainda quer levar, faça a venda de novo.",
       });
+      return;
+    }
+    if (outcome === "refund") {
+      toast.warning(`O pedido ${orderRef} foi cancelado depois de pago. Confira a devolução no Gestor.`, { action: openInOrdersAction(orderRef) });
       return;
     }
     toast.warning(`O Pix do pedido ${orderRef} não foi confirmado.`, { action: openInOrdersAction(orderRef) });
@@ -1157,8 +1161,8 @@ export function usePosSale(deps: PosSaleDeps) {
             apiPath(`/api/v1/backstage/pos/payment/${encodeURIComponent(entry.orderRef)}/status/`),
             { credentials: "include", signal: timeoutSignal(POS_REQUEST_TIMEOUT_MS) },
           );
-          if (status?.is_paid) resolveBackgroundPix(entry.orderRef, "paid");
-          else if (status?.is_cancelled) resolveBackgroundPix(entry.orderRef, "cancelled");
+          if (status?.is_paid && !status.is_cancelled) resolveBackgroundPix(entry.orderRef, "paid");
+          else if (status?.is_cancelled) resolveBackgroundPix(entry.orderRef, status.cancelled_after_payment ? "refund" : "cancelled");
           else if (status?.is_terminal || (!pixBeingSettled(status) && pendingPixExpired(entry, Date.now()))) resolveBackgroundPix(entry.orderRef, "expired");
         } catch (error) {
           // silêncio-deliberado: falha transiente segue tentando; só a desistência

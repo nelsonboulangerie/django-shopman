@@ -71,7 +71,7 @@ def _no_longer_settleable(order):
     if (
         order.status == Order.Status.CANCELLED
         and _gateway_alone(payment_data)
-        and not _money_ever_moved(order)
+        and not money_ever_moved(order)
     ):
         artifact = _artifact_name(payment_data)
         return _error(
@@ -381,7 +381,7 @@ def _confirmed(order, method: str) -> bool:
     return PaymentService.get_by_order(order.ref).filter(method=method, status__in=_PAID_OR_PAYING).exists()
 
 
-def _money_ever_moved(order) -> bool:
+def money_ever_moved(order) -> bool:
     """Alguma cobrança do pedido, de qualquer forma, já foi autorizada, capturada ou estornada?"""
     from shopman.payman import PaymentService
 
