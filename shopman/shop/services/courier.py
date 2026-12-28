@@ -2940,7 +2940,8 @@ def customer_wait(block: dict) -> dict:
       página diz só que o pedido está pronto;
     - ``"called"``: chamada, ninguém a caminho ainda;
     - ``"late"``: ninguém aceitou há :data:`LATE_SEARCH_MINUTES` ou mais, ou o
-      serviço desistiu de achar alguém;
+      serviço desistiu de achar alguém (a corrida já foi para ``attempts``, e
+      vale até a próxima abrir);
     - ``"replaced"``: o entregador que aceitou desistiu e outro está sendo
       procurado (``driver`` é o nome de quem desistiu, que o cliente já leu);
     - ``"coming"``: alguém aceitou e vai até a loja (``pickup_eta_at`` quando o
@@ -2955,8 +2956,13 @@ def customer_wait(block: dict) -> dict:
     from shopman.shop.protocols import RideState
 
     empty = {"stage": "", "driver": "", "pickup_eta_at": ""}
-    if not isinstance(block, dict) or not block.get("ride_ref"):
+    if not isinstance(block, dict):
         return empty
+    if not block.get("ride_ref"):
+        attempts = block.get("attempts") or []
+        last = attempts[-1] if attempts and isinstance(attempts[-1], dict) else {}
+        unserved = delivery_services.ride_state({**block, "status": last.get("status")}) == RideState.NOT_SERVED
+        return {**empty, "stage": "late"} if unserved else empty
     state = delivery_services.ride_state(block)
     driver = block.get("driver") if isinstance(block.get("driver"), dict) else {}
     name = driver_first_name(driver.get("name") or "")

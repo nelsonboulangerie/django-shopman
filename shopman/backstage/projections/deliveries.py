@@ -644,7 +644,11 @@ def _delivery_orders() -> list[Order]:
 
 
 def _split(orders: list[Order], tasks: dict) -> tuple[dict[str, list[Order]], list[Order]]:
-    """As corridas vivas (por corrida) e o que aguarda entregador."""
+    """As corridas vivas (por corrida) e o que aguarda entregador.
+
+    O pedido que já saiu só aguarda de novo se a corrida dele falhou: o que a equipe
+    despachou à mão já está na rua, e "chamar" o recusa.
+    """
     from shopman.backstage.projections.order_queue import _is_future_preorder
     from shopman.shop.services import courier, operator_orders
 
@@ -662,7 +666,8 @@ def _split(orders: list[Order], tasks: dict) -> tuple[dict[str, list[Order]], li
             key = str(block.get("ride_ref") or f"call:{block.get('ride_number')}:{block.get('called_at') or order.ref}")
             rides.setdefault(key, []).append(order)
         elif order.status in courier.RIDE_ORDER_STATUSES and not _is_future_preorder(order, today=today):
-            waiting.append(order)
+            if order.status != Order.Status.DISPATCHED or courier.last_failure(order) is not None:
+                waiting.append(order)
     return rides, waiting
 
 

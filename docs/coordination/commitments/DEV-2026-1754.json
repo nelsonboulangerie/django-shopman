@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1754",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Entregas: o pedido que a equipe já despachou à mão conta como aguardando entregador; e o cliente lê Logo sai para entrega depois que ninguém aceitou a corrida (P1-13 e N5 da verificação das Entregas de 01/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_quem_espera_entregador.py"
+}
