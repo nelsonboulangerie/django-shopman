@@ -36,7 +36,7 @@ operador de verdade". As jornadas a canonizar estão na seção 8 de
 SEFAZ e central de entregas simulados. Cada jornada pede a própria pilha (uma vira o
 dia, outra o fecha, três disputam a mesma maquininha), por isso a rodada do Gestor as pula e
 `.github/workflows/ensaio-journeys.yml` sobe uma pilha por jornada. À mão:
-`OPERATOR_ENSAIO=1 scripts/run_gestor_operator_live.sh x3-` (`OPERATOR_TAON=1` na X4 e na X10).
+`OPERATOR_ENSAIO=1 scripts/run_gestor_operator_live.sh x1-`.
 
 | Jornada | O que prova |
 |---|---|
