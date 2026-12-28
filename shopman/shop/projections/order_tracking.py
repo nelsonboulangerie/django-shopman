@@ -55,9 +55,6 @@ CARRIER_TRACKING_URLS: dict[str, str] = {
     "jadlog": "https://www.jadlog.com.br/tracking?code={code}",
 }
 
-TERMINAL_STATUSES = frozenset({"completed", "cancelled", "returned"})
-
-
 # Cadência do polling do acompanhamento (segundos). 30s espelha a referência de
 # mercado (iFood) e reduz o "esperei e nada" após o operador mudar o status.
 # Configurável por deployment (STOREFRONT_TRACKING_POLL_SECONDS); o push instantâneo
@@ -581,7 +578,7 @@ def _build_tracking(order, *, is_debug: bool = False) -> TrackingData:
         pickup_fulfillments=pickup_fulfillments,
         pickup=pickup,
         actions=actions,
-        is_active=order.status not in TERMINAL_STATUSES,
+        is_active=order.status in customer_orders.ACTIVE_STATUSES,
         server_now_iso=server_now.isoformat(),
         payment_pending=payment_pending,
         payment_expired=payment_expired,
@@ -671,7 +668,7 @@ def build_tracking_status(order) -> TrackingStatusData:
         display_status_key=display_status_key(order),
         progress_steps=_build_progress_steps(order),
         timeline=_build_timeline(order),
-        is_terminal=order.status in TERMINAL_STATUSES,
+        is_terminal=order.status not in customer_orders.ACTIVE_STATUSES,
     )
 
 
@@ -1033,7 +1030,7 @@ def _build_order_actions(
                 idempotency="recommended",
             )
         )
-    if order.status in TERMINAL_STATUSES:
+    if order.status not in customer_orders.ACTIVE_STATUSES:
         actions.append(_reorder_action(order))
     return tuple(actions)
 

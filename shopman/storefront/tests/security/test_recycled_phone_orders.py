@@ -191,10 +191,10 @@ def test_canal_do_pedido_obedece_a_mesma_regra(matrix, customer):
 
 def test_conversa_de_b_nao_acha_pedido_de_a(matrix, customer):
     from shopman.shop.models import Conversation
-    from shopman.storefront.concierge.cancellation import target_order
+    from shopman.storefront.concierge.subject_order import subject_order
 
     conversation = Conversation.objects.create(phone=customer.phone, customer_ref=customer.ref)
     for key in A_ORDERS:
-        assert target_order(conversation, order_ref=matrix[key].ref) is None
-    assert target_order(conversation, order_ref=matrix["b_own"].ref) == matrix["b_own"]
-    assert target_order(conversation, order_ref=matrix["guest_handle"].ref) == matrix["guest_handle"]
+        assert subject_order(conversation, order_ref=matrix[key].ref).order is None
+    assert subject_order(conversation, order_ref=matrix["b_own"].ref).order == matrix["b_own"]
+    assert subject_order(conversation, order_ref=matrix["guest_handle"].ref).order == matrix["guest_handle"]

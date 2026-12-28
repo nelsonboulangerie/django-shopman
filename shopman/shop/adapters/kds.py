@@ -327,6 +327,21 @@ def reopen_done_tickets(session_key: str, ticket_ids, *, actor: str) -> list[int
     return reopened
 
 
+def stations_holding(session_key: str) -> list[str]:
+    """As estações (``ref``) que têm ticket desta venda: são as telas que mostram o pedido."""
+    from shopman.backstage.models import KDSTicket
+
+    if not session_key:
+        return []
+    return sorted(
+        set(
+            KDSTicket.objects.filter(session_key=session_key)
+            .exclude(kds_instance__type="expedition")
+            .values_list("kds_instance__ref", flat=True)
+        )
+    )
+
+
 def get_tickets(order):
     from shopman.backstage.models import KDSTicket
 
