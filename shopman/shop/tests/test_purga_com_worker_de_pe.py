@@ -1,21 +1,14 @@
-"""A limpeza da virada com os workers de pé.
+"""A limpeza da virada com os workers de pé: a ordem do SQL, em qualquer banco.
 
 Na virada ninguém para os workers (a DigitalOcean não aceita zero instâncias) e eles gravam
 a cada ciclo. Uma linha gravada entre o ``DELETE`` e a conferência reprovava a limpeza, que
-desfazia tudo. Aqui se prova que a gravação de fora espera a limpeza terminar, entra depois
-dela, e que a limpeza grava. A prova com duas conexões roda no gate PostgreSQL; a da ordem
-do SQL roda em qualquer banco.
+desfazia tudo. Aqui se prova que a gravação de fora é segurada antes da primeira contagem.
+A prova com duas conexões está em ``test_purga_com_worker_de_pe_postgres.py``.
 """
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
-from threading import Event
-from time import monotonic
-
-import pytest
-from django.db import close_old_connections, connection, connections
-from shopman.orderman.models import Directive
+from django.db import connection, connections
 
 from config import synthetic_purge
 
@@ -46,70 +39,3 @@ def test_a_gravacao_de_fora_e_segurada_antes_da_primeira_contagem(db, monkeypatc
         if connection.ops.quote_name(model._meta.db_table) not in lock
     ]
     assert missing == [], "tabelas que outro processo ainda poderia mudar no meio"
-
-
-requires_postgres = pytest.mark.skipif(
-    connection.vendor != "postgresql", reason="Requires independent PostgreSQL connections and table locks"
-)
-
-
-class _Writer:
-    """O worker: grava uma linha pela própria conexão, sem saber da limpeza."""
-
-    def __init__(self):
-        self.started = Event()
-        self.done = Event()
-        self.pid = None
-
-    def __call__(self) -> None:
-        close_old_connections()
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT pg_backend_pid()")
-                self.pid = cursor.fetchone()[0]
-                cursor.execute("SET lock_timeout = '30s'")
-            self.started.set()
-            Directive.objects.create(topic="worker.cycle", payload={})
-        finally:
-            self.done.set()
-            connections.close_all()
-
-    def finished_or_waiting(self) -> str:
-        assert self.started.wait(10)
-        deadline = monotonic() + 10
-        while monotonic() < deadline:
-            if self.done.is_set():
-                return "gravou"
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT cardinality(pg_blocking_pids(%s))", [self.pid])
-                if cursor.fetchone()[0]:
-                    return "esperando"
-            Event().wait(0.01)
-        return "parado"
-
-
-@requires_postgres
-@pytest.mark.django_db(transaction=True)
-def test_worker_que_grava_no_meio_espera_e_a_limpeza_vale(monkeypatch):
-    Directive.objects.create(topic="rehearsal", payload={})
-    writer = _Writer()
-    seen: list[str] = []
-    retrack = synthetic_purge._retrack
-
-    with ThreadPoolExecutor(max_workers=1) as pool:
-
-        def worker_writes_now(models, coordinates):
-            retrack(models, coordinates)
-            pool.submit(writer)
-            seen.append(writer.finished_or_waiting())
-
-        monkeypatch.setattr(synthetic_purge, "_retrack", worker_writes_now)
-        aborted = ""
-        try:
-            synthetic_purge.run(apply=True)
-        except synthetic_purge.PurgeAborted as exc:
-            aborted = str(exc)
-
-    assert aborted == ""
-    assert seen == ["esperando"]
-    assert list(Directive.objects.values_list("topic", flat=True)) == ["worker.cycle"]

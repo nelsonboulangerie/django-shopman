@@ -67,7 +67,7 @@
   "shopman/shop/tests/test_pool_timeout_alert_postgres.py": 3.5,
   "shopman/shop/tests/test_pos_cash_ledger.py": 32.9,
   "shopman/shop/tests/test_pos_privacy_postgres.py": 6.3,
-  "shopman/shop/tests/test_purga_com_worker_de_pe.py": 4.0,
+  "shopman/shop/tests/test_purga_com_worker_de_pe_postgres.py": 4.0,
   "shopman/shop/tests/test_remote_mutations.py": 2.2,
   "shopman/shop/tests/test_self_healing.py": 6.8,
   "shopman/shop/tests/test_session_privacy_fence_postgres.py": 12.2,

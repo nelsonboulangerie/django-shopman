@@ -70,7 +70,7 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     "shopman/shop/tests/test_pos_privacy_postgres.py",
     # A limpeza da virada roda com os workers de pé: a gravação deles espera, em vez de
     # reprovar a conferência e desfazer tudo. Só a trava de tabela real prova isso.
-    "shopman/shop/tests/test_purga_com_worker_de_pe.py",
+    "shopman/shop/tests/test_purga_com_worker_de_pe_postgres.py",
     # Identity binding writes phone/name/customer_ref back to a conversation.
     # These races prove deletion cannot be followed by stale PII recreation.
     "shopman/storefront/tests/test_concierge_privacy_postgres.py",
