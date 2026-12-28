@@ -91,6 +91,25 @@ describe("usePosOrderEdit", () => {
     expect(edit.managerChallenge.value).toBeNull();
   });
 
+  it.each([
+    ["a rede caiu", { status: 0 }, true],
+    ["o sistema não respondeu a tempo", { status: 504, data: { detail: "x", code: "upstream_timeout" } }, true],
+    ["o servidor recusou", { status: 409, data: { detail: "A encomenda mudou." } }, false],
+  ])("gravar quando %s: só a recusa diz que nada foi gravado", async (_when, failure, maybe) => {
+    const { edit } = await started();
+    call.mockRejectedValueOnce(failure);
+
+    expect(await edit.confirm(INTENT)).toBeNull();
+    expect(edit.error.value.includes("Nada foi gravado")).toBe(!maybe);
+    expect(edit.error.value.includes("podem já ter entrado na encomenda")).toBe(maybe);
+
+    // Salvar de novo é o mesmo gesto: a chave não muda e o servidor não grava duas vezes.
+    const firstKey = call.mock.calls.at(-1)![1].body.idempotency_key;
+    call.mockResolvedValueOnce({ ok: true, changed: true, revision: 1, preview: {} });
+    expect(await edit.confirm(INTENT)).not.toBeNull();
+    expect(call.mock.calls.at(-1)![1].body.idempotency_key).toBe(firstKey);
+  });
+
   it("retirada que vira entrega com saldo: a tela pergunta como o entregador recebe", async () => {
     const { edit } = await started();
     call.mockRejectedValueOnce({
