@@ -30,6 +30,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_catalog_visibility  — produto fora do cardápio por coleção desativada vira alerta
   check_allergen_gaps       — alérgeno que a ficha comprova e a lista não diz vira alerta
   check_ingredient_text_gaps — texto de ingredientes à mão com ficha que mudou vira alerta
+  check_unstocked_products  — item à venda fora do balcão que nunca teve saldo vira alerta
   check_discount_hours      — desconto por horário que nunca encontra a casa aberta vira alerta
   check_integration_drift   — integração em configuração degradada vira alerta (push, não pull)
   check_geoip_freshness     — base de cidade velha vira alerta (velha, ela erra CALADA)
@@ -272,6 +273,8 @@ MAINTENANCE_COMMANDS = (
     "check_allergen_gaps",
     # O texto de ingredientes escrito à mão cuja ficha mudou depois. Mesma cadência do de cima.
     "check_ingredient_text_gaps",
+    # Item vendido fora do balcão que nunca teve saldo: o sistema não tem limite para ele.
+    "check_unstocked_products",
     # O desconto por horário fora do expediente: a regra ou o horário da loja mudou.
     "check_discount_hours",
     # Integração em configuração degradada (Pix no simulador, NFC-e em

@@ -5276,6 +5276,29 @@
       ]
     },
     {
+      "path": "shopman/shop/management/commands/check_unstocked_products.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "ACTOR",
+            "ALERT_TYPE",
+            "Command",
+            "NAMED",
+            "unstocked_products"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/management/commands/cleanup_stale_planning.py",
       "touchpoints": [
         "outro"

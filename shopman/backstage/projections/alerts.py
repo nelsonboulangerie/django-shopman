@@ -238,6 +238,8 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     # Gestor: a lista de alérgenos se corrige no Catálogo.
     "allergen_missing": ("orders", "/catalog", "Abrir o Catálogo"),
     "ingredients_text_outdated": ("orders", "/catalog", "Abrir o Catálogo"),
+    # Compras: o item à venda que nunca teve saldo se acerta contando (zero vale).
+    "product_without_stock_control": ("purchase", "/count", "Contar no Compras"),
     # Compras: a NF-e que diverge do cadastro fiscal.
     "purchase_invoice_fiscal_divergence": ("purchase", "/", "Abrir o Compras"),
     # Compras: o insumo sem custo que deixou a fornada sem custo (#2360).
