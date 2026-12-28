@@ -1293,11 +1293,12 @@ def _bubbles(conversation, inbound) -> list[dict]:
 
 def _read_again(ports, bubbles, result) -> None:
     """O cliente escreveu enquanto a mensagem era lida, e o turno parou sem fazer nada: a próxima leitura a recebe
-    junto com a nova. Sem isto o motor a tomava por reentrega, e ela se perdia. O que já mudou alguma coisa não volta."""
+    junto com a nova. Sem isto o motor a tomava por reentrega, e ela se perdia. O que já mudou alguma coisa, ou já
+    foi respondido, não volta."""
     from .ports import MESSAGE_PREFIX
 
     last = {receipt.command_id: receipt.status for receipt in result.receipts}
-    if all(last.get(command.command_id) == "failure" for command in result.commands):
+    if result.exposure is None and all(last.get(command.command_id) == "failure" for command in result.commands):
         ports.store.release_events(ports.clock.ctx, [f"{MESSAGE_PREFIX}{b['message_ref']}" for b in bubbles])
 
 
