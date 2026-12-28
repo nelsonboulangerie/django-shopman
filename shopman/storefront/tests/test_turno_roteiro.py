@@ -190,8 +190,8 @@ def test_a_ia_que_cai_depois_de_agir_deixa_o_recibo_e_um_aviso_para_a_equipe(cha
     from shopman.backstage.models import OperatorAlert
 
     down = TimeoutError("demorou")
-    [told] = chat("4 ciabattas", do(put(4), enough=False), down, down)
-    assert "4 Ciabatta" in told and chat.conversation.state == "active"
+    told = chat("4 ciabattas", do(put(4), enough=False), down, down)
+    assert "4 Ciabatta" in "".join(told) and len(told) == 1 and chat.conversation.state == "active"
     [card] = OperatorAlert.objects.filter(type="concierge_effect_unconfirmed")
     assert "não terminou de responder" in card.message
 
