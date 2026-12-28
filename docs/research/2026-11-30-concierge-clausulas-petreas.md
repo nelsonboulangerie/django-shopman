@@ -30,6 +30,19 @@ empreita". Compromisso: DEV-2026-104. Fontes: [v2](INTELIGENCIA-COMERCIO-CONVERS
 | 10 | **A régua vem antes do motor**, e mede o que importa (v2 §0 decisão 9, §8) | **Parcial.** As réguas medem leitura e destino; o placar premia oferecer próximo passo | 68/68 na bateria e 5/5 nos cartões com o replay quebrando no ar no mesmo dia; `has_next_step` no placar e no portão |
 | 11 | **Política da casa é dado que o motor obedece** (Admin, regra configurável) | **Violada no motor de substitutos.** 4 dos 5 parâmetros da regra são mostrados e validados, mas nenhum código os lê | `suggestion.substitute`: só `must_match` é lido (`substitutes._same_boundary`); #3766 |
 
+## Emenda de 28/12/2026 (cláusulas 1 e 7)
+
+O dono, em 28/12: "não preciso da concierge atual. assim que for possivel meu teste, ligue a nova, apenas para o meu contato, claro! e ponto final."
+
+- **Cláusula 1, como passa a valer:** um lugar só decide, e esse lugar é o turno novo (`shopman/shop/conversational/turn`,
+  ligado em `concierge/turn_run.py`), no lugar do `engine.turn()` do framework. A IA lê a conversa e a tela da loja e pede a
+  ação; quem decide se ela acontece, e o que fica valendo, é a loja. Não há segundo caminho nem queda para o antigo: sem
+  resposta segura, a conversa vai para a equipe.
+- **Cláusula 7, como passa a valer:** a IA escreve a resposta. Nome, preço, quantidade e horário entram pelo dado da loja, o
+  código confere o texto antes de sair, e "registrado", "cancelado" ou "pago" só saem depois de feito. Alergia, resumo do
+  pedido, recibo e cobrança continuam com o texto da casa, sem redação da IA.
+- **As outras cláusulas não mudam.** Os itens 1 e 3 de "O que a reconstrução precisa respeitar" se leem com esta emenda.
+
 ## O diagnóstico
 
 O plano dizia: o turno da Nice **passa a ser** o turno do framework, e o caminho antigo é só

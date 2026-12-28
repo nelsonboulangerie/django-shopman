@@ -4,6 +4,12 @@ Aprovado pelo dono em 30/11/2026 ("Sim, reconstrua!"), depois da prova de entend
 [cláusulas pétreas](../research/2026-11-30-concierge-clausulas-petreas.md). Fecha a #3767.
 Compromisso: DEV-2026-104.
 
+> **Emenda de 28/12/2026.** O dono: "não preciso da concierge atual. assim que for possivel meu teste, ligue a nova, apenas para o meu contato, claro! e ponto final." O alvo deixa de ser o `engine.turn()` e passa a ser o
+> turno novo (`shopman/shop/conversational/turn`, ligado em `concierge/turn_run.py`): a IA lê a tela da loja, pede ações e
+> escreve; a loja decide, e o código confere o texto. Seguem valendo: um lugar só decide, nenhuma queda para o antigo, e
+> nenhuma fonte de fato própria. As ondas abaixo ficam como registro. O código do motor sai em PR próprio, depois do teste
+> do dono (#6173).
+
 ## O alvo
 
 O turno da Nice é `engine.turn()` do `conversational-commerce`, e nada mais. A Nice é perfil,
