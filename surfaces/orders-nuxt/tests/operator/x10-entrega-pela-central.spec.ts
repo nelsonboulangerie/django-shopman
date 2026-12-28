@@ -77,8 +77,8 @@ test("X10: a central leva a maquininha e o pedido espera a volta", async ({ brow
   await expect(gestor.getByText("Concluído", { exact: true }).filter({ visible: true })).toHaveCount(0);
   await capture(gestor, testInfo, "gestor-entregue-espera-a-volta");
   await returned.click();
-  const back = gestor.locator("[data-courier-back-dialog]");
-  await expect(back.locator("[data-courier-back-lines]")).toContainText(/maquininha/i);
+  const back = gestor.getByRole("dialog", { name: "Entregador voltou" });
+  await expect(back).toContainText(/maquininha/i);
   await back.getByRole("button", { name: "Conferido" }).click();
   await expect(back).toBeHidden({ timeout: 60_000 });
   await expect(async () => {
