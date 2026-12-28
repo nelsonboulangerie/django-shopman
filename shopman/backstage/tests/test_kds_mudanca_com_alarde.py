@@ -156,7 +156,7 @@ class KDSChangesAreLoudTests(TestCase):
         self.assertTrue(next(t for t in self._board().tickets if t.pk == card.pk).seen)
 
     def test_diminuir_de_tres_para_dois_se_le_como_dois_e_um(self) -> None:
-        """A diferença saía "0,9999…× FIRE-B", e o card dizia que eram 1 (IDID)."""
+        """A diferença saía "0,9999…× FIRE-B", e o card dizia que eram 1 (DEV-2026-1915)."""
         key = self._fired_tab()
         self._save(key, [self._line("L-A", "FIRE-A"), self._line("L-B", "FIRE-B", qty=2)])
         pos_service.cancel_fired_pos_tab_lines(

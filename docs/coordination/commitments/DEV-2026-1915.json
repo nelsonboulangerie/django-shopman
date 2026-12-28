@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1915",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "AUDITORIA COZINHA 3 (28/12): mudar a quantidade depois do Pronto manda fazer tudo de novo; diminuir de 3 para 2 no PDV chega como 0,999 na Cozinha",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1915: item com Pronto que muda de quantidade manda à Cozinha só o que falta, ou tira só a diferença; diminuir 3 para 2 no PDV chega como 1; aceite shopman/shop/tests/test_kds_quantidade_depois_do_pronto.py vermelho-verde na CI"
+}
