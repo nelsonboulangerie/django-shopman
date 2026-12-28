@@ -12,7 +12,8 @@ from shopman.orderman.models import IdempotencyKey, Order, Session
 from shopman.stockman.models import Hold
 
 from shopman.shop.models import Conversation, ConversationBinding
-from shopman.shop.services import availability, cart, checkout, sessions
+from shopman.shop.services import cart, checkout, sessions
+from shopman.shop.services.session_room import session_room
 from shopman.storefront.concierge import tools
 from shopman.storefront.tests.test_concierge_authority import accept_review
 from shopman.storefront.tests.test_concierge_engine import (
@@ -73,7 +74,7 @@ def assert_database_wait(worker):
 
 
 def own_reserved(session_key):
-    return availability.own_holds_by_sku(session_key, [SKU]).get(SKU, Decimal(0))
+    return session_room(session_key).line_qty(SKU)
 
 
 def total_reserved():

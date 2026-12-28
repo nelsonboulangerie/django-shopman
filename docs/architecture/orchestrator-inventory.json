@@ -8585,7 +8585,6 @@
             "availability_and_today_for_skus",
             "availability_for_sku",
             "availability_for_skus",
-            "availability_with_own_hold",
             "basic_availability",
             "bundle_availability_for_skus",
             "bundle_availability_from_components",
@@ -8619,7 +8618,7 @@
             "nutrition_facts",
             "option_groups",
             "orderable_ceiling",
-            "own_holds_by_sku",
+            "orderable_for_skus",
             "planned_supply_for_skus",
             "price_q_for_product",
             "product_exists",
@@ -8707,8 +8706,7 @@
             "logger",
             "loyalty_balance",
             "payment_methods",
-            "preorder_config",
-            "session_held_qty"
+            "preorder_config"
           ]
         }
       ]
@@ -9157,6 +9155,7 @@
           "responsibility": "leitura",
           "symbols": [
             "DEFAULT_STOREFRONT_CHANNEL_REF",
+            "_pricing_hints_of",
             "device_trust_period",
             "logger",
             "popular_skus",
@@ -9910,7 +9909,6 @@
             "_scope_key",
             "classify_planned_hold_for_session_sku",
             "classify_planned_holds_for_session",
-            "own_holds_by_sku",
             "session_hold_dates",
             "session_hold_dates_around",
             "session_line_held_qty",
@@ -15763,6 +15761,30 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CommitAuthority"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/session_room.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": true,
+      "unit_ids": [],
+      "responsibilities": [
+        "leitura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "SessionRoom",
+            "_ZERO",
+            "_by_stage",
+            "_line_of",
+            "_number",
+            "session_room"
           ]
         }
       ]

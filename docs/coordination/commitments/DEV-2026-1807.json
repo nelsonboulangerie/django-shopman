@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1807",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Quero mecanismos ROBUSTOS, FLEXIVEIS e AGNÓSTICOS que sejam capazes de fazer com segurança seu papel e servir diferentes interfaces, conforme a necessidade ou situação ou demanda... Ex: Loja OU Concierge, compreende?",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1807 (#6139): a sacola, a data do pedido, a promessa e a conversa usam a conta única do que a sacola pode pedir; aceite shopman/storefront/tests/test_sacola_decide_pela_mesma_conta.py vermelho-verde na CI"
+}

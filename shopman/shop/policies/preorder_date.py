@@ -154,12 +154,10 @@ def _lead_time_refusal(
     if not cart_lines or chosen_date <= today:
         return None
 
-    from decimal import Decimal
-
-    from shopman.shop.projections import checkout_context
     from shopman.shop.services import availability, lead_time
+    from shopman.shop.services.session_room import session_room
 
-    session_held: dict[str, Decimal] | None = None
+    room = session_room(session_key, channel_ref=channel_ref)
     for sku, (qty, name) in _demand(cart_lines).items():
         hours = lead_time.effective_lead_time_hours(sku, channel_ref)
         if hours <= 0:
@@ -170,17 +168,10 @@ def _lead_time_refusal(
 
         # A data está cedo demais para DEMANDA — mas fornada planejada (ou
         # estoque válido na data) honra o compromisso e passa.
-        if session_held is None:
-            session_held = (
-                checkout_context.session_held_qty(session_key, target_date=chosen_date)
-                if session_key
-                else {}
-            )
-        needed = qty - session_held.get(sku, 0)
-        if needed <= 0:
-            continue  # a própria sessão já reservou quants da data
+        if room.line_qty(sku, on=chosen_date) >= qty:
+            continue  # a linha já está reservada para a data
         decision = availability.check(
-            sku, needed, channel_ref=channel_ref, target_date=chosen_date
+            sku, qty, channel_ref=channel_ref, target_date=chosen_date, session_key=session_key,
         )
         if decision["ok"] and decision.get("is_tracked") is not False:
             continue

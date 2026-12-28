@@ -664,28 +664,20 @@ class TestAvailabilityNotifiability:
         diziam o contrário sobre o mesmo SKU no mesmo segundo. Pior: o stepper com
         "2" era SUBSTITUÍDO pelo sino, e não dava para diminuir a partir do card.
         """
-        from unittest.mock import patch
-
         from django.test import RequestFactory
+        from shopman.stockman import stock
+        from shopman.stockman.models import Quant
 
         from shopman.storefront.presentation.catalog import build_catalog_items_for_skus
 
         request = RequestFactory().get("/menu/")
         request.session = cart_session.session  # type: ignore[attr-defined]
 
-        raw = {
-            "availability_policy": "planned_ok",
-            "total_promisable": Decimal("0"),  # zerado PELO hold desta sessão
-            "is_planned": False,
-            "is_tracked": True,
-        }
-        with patch(
-            "shopman.storefront.presentation.catalog._batch_availability",
-            return_value={product.sku: raw},
-        ):
-            item = build_catalog_items_for_skus(
-                [product.sku], channel_ref=channel.ref, request=request,
-            )[0]
+        # Só restam as 2 que esta sacola já segura: o saldo livre é zero PELO hold dela.
+        stock.adjust(Quant.objects.get(sku=product.sku), Decimal("2"), reason="vendeu no balcão")
+        item = build_catalog_items_for_skus(
+            [product.sku], channel_ref=channel.ref, request=request,
+        )[0]
 
         assert item.qty_in_cart == 2
         # Com as 2 unidades devolvidas, o card volta a ser vendável (aqui LOW_STOCK,

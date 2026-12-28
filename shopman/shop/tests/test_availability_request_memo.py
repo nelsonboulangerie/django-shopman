@@ -33,8 +33,8 @@ from shopman.stockman.models import Hold, HoldStatus, Quant
 
 from shopman.shop import request_memo
 from shopman.shop.projections import catalog_context
-from shopman.shop.services import availability as availability_service
 from shopman.shop.services import waitlist
+from shopman.shop.services.session_room import session_room
 from shopman.shop.tests import test_catalog_availability_single_read as single_read
 from shopman.shop.tests.test_catalog_availability_single_read import SKUS, _canonical
 
@@ -257,10 +257,9 @@ class TestOwnHoldsAreBySession:
             )
         with _GetScope():
             for _ in range(2):
-                assert availability_service.own_holds_by_sku("sessao-a", ["FILA-PAO", "FILA-BOLO"]) == {
-                    "FILA-PAO": Decimal("1")
-                }
-                assert availability_service.own_holds_by_sku("sessao-b", ["FILA-PAO"]) == {"FILA-PAO": Decimal("3")}
+                assert session_room("sessao-a").line_qty("FILA-PAO") == Decimal("1")
+                assert session_room("sessao-a").line_qty("FILA-BOLO") == Decimal("0")
+                assert session_room("sessao-b").line_qty("FILA-PAO") == Decimal("3")
             with CaptureQueriesContext(connection) as ctx:
-                availability_service.own_holds_by_sku("sessao-a", ["FILA-BOLO", "FILA-PAO"])
+                session_room("sessao-a").line_qty("FILA-PAO")
         assert ctx.captured_queries == []
