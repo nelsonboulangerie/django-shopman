@@ -104,7 +104,7 @@ jobs:
           path: |
             surfaces/orders-nuxt/test-results
             surfaces/production-nuxt/test-results
-            ${{ env.GESTOR_LIVE_LOG_DIR }}/*.log
+            /tmp/shopman-gestor-live-8062/*.log
             ${{ runner.temp }}/journeys.log
           if-no-files-found: warn
           retention-days: 7
