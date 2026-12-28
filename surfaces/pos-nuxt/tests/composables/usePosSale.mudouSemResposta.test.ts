@@ -1,13 +1,19 @@
-import { mockNuxtImport } from "@nuxt/test-utils/runtime";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "vue-sonner";
 import { nextTick } from "vue";
+
+import PosOfflineSalesDialog from "~/components/PosOfflineSalesDialog.vue";
 
 import { makeProjection, makeSale } from "./_posSaleHarness";
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 mockNuxtImport("$fetch", () => fetchMock);
-vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
+vi.mock("vue-sonner", async (original) => ({ ...(await original<object>()), toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
 beforeEach(() => {
   const values = new Map<string, string>();
@@ -20,8 +26,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+type Aviso = { action?: { label: string; onClick: () => void } };
+/** O aviso de que a mudança não entrou: um só, e o botão que ele oferece. */
+function botaoDoAviso() {
+  expect(vi.mocked(toast.warning)).toHaveBeenCalledTimes(1);
+  return (vi.mocked(toast.warning).mock.calls[0]![1] as Aviso | undefined)?.action;
+}
+
 /** Uma venda de 2 pães no Pix enviada: sem resposta, ou (`tardia`) com a resposta ainda a caminho. */
-async function semResposta({ tardia = false, method = "pix", offline = false } = {}) {
+async function semResposta({ tardia = false, method = "pix", offline = false, recebido = 0 } = {}) {
   let answer: "lost" | "ok" = "lost";
   let release: (value: unknown) => void = () => {};
   let fail: (error: Error) => void = () => {};
@@ -51,6 +64,7 @@ async function semResposta({ tardia = false, method = "pix", offline = false } =
   h.sale.addProduct(pao);
   await h.sale.submitSale();
   h.sale.addTender(method);
+  if (recebido) h.sale.cart.paymentTenders[0]!.amount_q = recebido;
   const closing = h.sale.submitSale();
   if (tardia) await vi.waitFor(() => expect(bodies).toHaveLength(1));
   else {
@@ -79,7 +93,12 @@ describe("a tela mudou enquanto a venda estava sem resposta (DEV-2026-1744)", ()
     expect(receipt?.payments.map((line) => line.method)).toEqual(["pix"]);
     expect(receipt?.items.map((line) => line.qty)).toEqual([2]);
     expect(h.sale.cart.items).toHaveLength(0);
-    expect(vi.mocked(toast.warning)).toHaveBeenCalledWith(expect.stringContaining("como foi enviada"), expect.anything());
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    const botao = botaoDoAviso();
+    expect(botao?.label).toBe("Abrir o pedido no Gestor");
+    botao!.onClick();
+    expect(String(open.mock.calls[0]![0])).toContain("PED-77");
     h.handles.dispose();
   });
 
@@ -93,18 +112,68 @@ describe("a tela mudou enquanto a venda estava sem resposta (DEV-2026-1744)", ()
     const receipt = h.sale.result.value?.receipt;
     expect(receipt?.payments.map((line) => line.method)).toEqual(["pix"]);
     expect(receipt?.items.map((line) => line.qty)).toEqual([2]);
-    expect(vi.mocked(toast.warning)).toHaveBeenCalledTimes(1);
+    expect(botaoDoAviso()?.label).toBe("Abrir o pedido no Gestor");
     h.handles.dispose();
   });
 
-  it("a queda no meio guarda na fila a venda enviada, com a mesma chave", async () => {
-    const { h, pao, bodies, closing, cai } = await semResposta({ tardia: true, method: "cash", offline: true });
+  // Todo desfecho da venda cuja resposta caiu no meio, com a tela já mudada. Na loja que vende sem conexão, quem
+  // decide é o pagamento ENVIADO: dinheiro e maquininha vão para a fila, e o aviso abre a lista das guardadas.
+  it.each([
+    { caso: "dinheiro sem troco", method: "cash", recebido: 0, troco: 0 },
+    { caso: "dinheiro com troco", method: "cash", recebido: 5000, troco: 4000 },
+    { caso: "crédito", method: "credit", recebido: 0, troco: 0 },
+    { caso: "débito", method: "debit", recebido: 0, troco: 0 },
+  ])("queda no meio, $caso: a venda enviada vai para a fila e o aviso abre a lista", async ({ method, recebido, troco }) => {
+    const { h, pao, bodies, closing, cai } = await semResposta({ tardia: true, method, offline: true, recebido });
+    h.sale.cart.paymentTenders.splice(0);
+    h.sale.addTender("pix");
     h.sale.addProduct(pao);
     cai();
     await closing;
     expect(h.sale.result.value?.offline?.id).toBe(bodies[0]!.client_request_id);
-    expect(h.sale.result.value?.receipt.items.map((line) => line.qty)).toEqual([2]);
+    const receipt = h.sale.result.value!.receipt;
+    expect(receipt.items.map((line) => line.qty)).toEqual([2]);
+    expect(receipt.payments.map((line) => line.method)).toEqual([method]);
+    expect(receipt.changeQ ?? 0).toBe(troco);
+
+    const botao = botaoDoAviso();
+    expect(botao?.label).toBe("Ver vendas guardadas");
+    expect(h.sale.offlineSalesOpen.value).toBe(false);
+    botao!.onClick();
+    expect(h.sale.offlineSalesOpen.value).toBe(true);
     h.handles.dispose();
+  });
+
+  it("queda no meio, Pix: não vai para a fila nem com a tela já em dinheiro, e o aviso só vem com o pedido", async () => {
+    const { h, closing, cai } = await semResposta({ tardia: true, method: "pix", offline: true });
+    h.sale.cart.paymentTenders.splice(0);
+    h.sale.addTender("cash");
+    cai();
+    await closing;
+    expect(h.sale.result.value).toBeNull();
+    expect(h.sale.closeOutcomeUncertain.value).toBe(true);
+    expect(vi.mocked(toast.warning)).not.toHaveBeenCalled();
+    h.handles.dispose();
+  });
+
+  it("queda no meio sem nada mudado: vai para a fila sem aviso", async () => {
+    const { h, closing, cai } = await semResposta({ tardia: true, method: "cash", offline: true });
+    cai();
+    await closing;
+    expect(h.sale.result.value?.offline).toBeTruthy();
+    expect(vi.mocked(toast.warning)).not.toHaveBeenCalled();
+    h.handles.dispose();
+  });
+
+  it("a lista que o botão abre é a da tela de venda", async () => {
+    const tela = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../../app/pages/index.vue"), "utf8");
+    expect(tela).toMatch(/<PosOfflineSalesDialog\s+v-model:open="offlineSalesOpen"/);
+    expect(tela).not.toContain("const offlineSalesOpen");
+    const lista = await mountSuspended(PosOfflineSalesDialog, {
+      props: { open: true, online: false, sales: [], sending: false, durable: true, saleEnabled: true },
+    });
+    expect(document.body.textContent).toContain("Vendas sem conexão");
+    lista.unmount();
   });
 
   it("a tela que mudou e voltou ao que era também sobe o resultado", async () => {
@@ -117,6 +186,7 @@ describe("a tela mudou enquanto a venda estava sem resposta (DEV-2026-1744)", ()
     chega();
     await expect(h.sale.recheckUncertainClose()).resolves.toBe("resolved");
     expect(h.sale.result.value?.orderRef).toBe("PED-77");
+    expect(vi.mocked(toast.warning)).not.toHaveBeenCalled();
     h.handles.dispose();
   });
 

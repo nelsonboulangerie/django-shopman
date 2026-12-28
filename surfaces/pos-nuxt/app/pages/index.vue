@@ -275,6 +275,7 @@ const {
   saleBlockedReason,
   saleTotalPaused,
   submitSale,
+  offlineSalesOpen,
   dismissResult,
   markFiscalState,
   invoicePapersDue,
@@ -1015,7 +1016,6 @@ const headerActions = computed<OperatorHeaderAction[]>(() => {
 const compactOptions = computed(() => headerActions.value.map(({ priority: _p, ...action }) => action));
 // A VENDA SEM CONEXÃO: a fila de vendas guardadas e a lista que o aviso abre.
 const offlineSales = usePosOfflineSales({ saleEnabled: () => pos.value?.offline_sale_enabled === true });
-const offlineSalesOpen = ref(false);
 
 // Avisos da tela no lugar da suíte (`alerts` do cabeçalho), cada um com a saída.
 const screenAlerts = computed<OperatorScreenAlert[]>(() => {
