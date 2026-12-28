@@ -29,6 +29,21 @@ def _ensure_ticket_due(ticket) -> None:
         raise KDSError(str(exc)) from exc
 
 
+#: O que a tela diz quando o toque chega depois de o ticket já ter ido para outro
+#: estado, por outro dispositivo ou por cancelamento: o que houve, e o que fazer.
+_STALE_TOUCH_REFUSALS = {
+    "done": "Este pedido já foi marcado Pronto nesta estação. Se ainda falta algo, toque em Reabrir no Histórico de hoje.",
+    "cancelled": "Este pedido foi cancelado nesta estação. Não prepare: toque em Recebi o cancelamento.",
+}
+
+
+def _refuse_stale_touch(ticket) -> None:
+    ticket.refresh_from_db()
+    raise KDSError(_STALE_TOUCH_REFUSALS.get(
+        ticket.status, "Este pedido mudou em outra tela. Confira o cartão e toque de novo.",
+    ))
+
+
 def start_ticket(*, ticket_pk: int, actor: str):
     """Põe o ticket em preparo. Replay (dois tablets no mesmo card) é sucesso."""
     ticket = _get_ticket(ticket_pk)
@@ -38,7 +53,7 @@ def start_ticket(*, ticket_pk: int, actor: str):
     except kds_core.FutureWorkBlocked as exc:
         raise KDSError(str(exc)) from exc
     if not started:
-        raise KDSError("Ticket não está aberto.")
+        _refuse_stale_touch(ticket)
     ticket.refresh_from_db()
     return ticket
 
@@ -58,7 +73,7 @@ def mark_ticket_done(*, ticket_pk: int, actor: str):
         raise KDSError(str(exc)) from exc
     ticket.refresh_from_db()
     if not completed and ticket.status != "done":
-        raise KDSError("Ticket não está aberto.")
+        _refuse_stale_touch(ticket)
     # Concluído aqui, ou por outro dispositivo entre a leitura e o lock (dois
     # Pronto no mesmo instante): o estado pedido é o estado do ticket, sucesso.
     return ticket
@@ -71,9 +86,13 @@ def recall_ticket(*, ticket_pk: int, actor: str):
         reopened = kds_core.reopen_ticket(ticket, actor=actor)
     except (kds_core.FutureWorkBlocked, kds_core.TicketRecallBlocked) as exc:
         raise KDSError(str(exc)) from exc
-    if not reopened:
-        raise KDSError("Ticket não está concluído.")
     ticket.refresh_from_db()
+    # Reabrir tocado em dois dispositivos: o ticket já está em preparo, que é o pedido
+    # deste toque. É sucesso, como no Pronto.
+    if not reopened and ticket.status != "in_progress":
+        if ticket.status == "cancelled":
+            _refuse_stale_touch(ticket)
+        raise KDSError("Este pedido ainda não foi marcado Pronto: ele segue no quadro para preparar.")
     return ticket
 
 
@@ -84,9 +103,10 @@ def acknowledge_ticket(*, ticket_pk: int, actor: str):
         acknowledged = kds_core.acknowledge_ticket(ticket, actor=actor)
     except kds_core.FutureWorkBlocked as exc:
         raise KDSError(str(exc)) from exc
-    if not acknowledged:
-        raise KDSError("Ticket não está cancelado.")
     ticket.refresh_from_db()
+    # Ciência dada em dois dispositivos: já está dada, e é sucesso para os dois.
+    if not acknowledged and ticket.acknowledged_at is None:
+        raise KDSError("Este pedido não foi cancelado nesta estação. Siga o preparo.")
     return ticket
 
 
@@ -252,7 +272,7 @@ def _complete_printed(ticket, *, actor: str, via: str) -> bool:
         ticket.refresh_from_db()
         if ticket.status == "done":
             return False  # outra porta concluiu no meio: replay
-        raise KDSError("Ticket não está aberto.")
+        _refuse_stale_touch(ticket)
     return True
 
 

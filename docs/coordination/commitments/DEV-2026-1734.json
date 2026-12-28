@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1734",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: quem toca por último no mesmo card não leva erro falso, e a recusa diz o que houve e o que fazer",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1734: ciência do cancelamento e Reabrir repetidos em outro dispositivo são sucesso; aceite shopman/backstage/tests/test_kds_toque_repetido_em_dois_dispositivos.py vermelho-verde na CI"
+}
