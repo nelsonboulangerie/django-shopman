@@ -86,7 +86,7 @@ class CartActions(Screen):
         session = tools._open_session(self.ctx)
         if session is None or not session.items:
             return (Block("cart", "Sua sacola está vazia."),)
-        view, day = self._cart_view(session), cart_service._cart_date(session)
+        view, day = self._cart_view(session), cart_service.cart_date(session)
         rows = ["Na sua sacola" + (f", para {day_words(day, timezone.localdate())}:" if day else ":"),
                 *(f"{qty} {name}: {total}" for _, name, qty, total, _ in view["lines"]), *view["order"],
                 f"Total: {view['total']}", *self._where(session), *self._moved()]

@@ -318,7 +318,7 @@ class Screen:
     def _bag(self) -> dict:
         """A sacola como está: o dia dela e cada linha."""
         session = tools._open_session(self.ctx)
-        return {} if session is None or not session.items else {"day": cart_service._cart_date(session), **{sku: (name, qty, total.partition(" (antes")[0]) for sku, name, qty, total, _ in self._cart_view(session)["lines"]}}
+        return {} if session is None or not session.items else {"day": cart_service.cart_date(session), **{sku: (name, qty, total.partition(" (antes")[0]) for sku, name, qty, total, _ in self._cart_view(session)["lines"]}}
 
     @staticmethod
     def _where(session) -> list[str]:

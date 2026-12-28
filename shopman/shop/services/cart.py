@@ -1200,6 +1200,11 @@ def clear_session(*, session_key: str, channel_ref: str) -> None:
     session_service.abandon_session(session_key=session_key, channel_ref=channel_ref)
 
 
+def cart_date(session: Session | None) -> date | None:
+    """O dia da sacola, para quem o mostra ao cliente (a Concierge)."""
+    return _cart_date(session)
+
+
 def _cart_date(session: Session | None) -> date | None:
     """A data da sacola: a que as reservas dela já prometem, ou a escolhida.
 
