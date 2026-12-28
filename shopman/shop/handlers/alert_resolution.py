@@ -231,6 +231,15 @@ def _is_seed_order(order) -> bool:
     return bool((order.snapshot or {}).get("seed")) or str(order.session_key or "").startswith("seed-")
 
 
+def rehearsal_order_end(order) -> str:
+    """Pedido de ensaio não deixa aviso com gente. Quem abre aviso de pedido pergunta aqui antes de abrir."""
+    from shopman.shop import lifecycle
+
+    if lifecycle.is_test_order(order):
+        return "pedido de teste"
+    return "pedido do seed" if _is_seed_order(order) else ""
+
+
 def _is_seed_work_order(work_order) -> bool:
     return str(work_order.source_ref or "").startswith("seed:") or bool((work_order.meta or {}).get("seed"))
 
@@ -344,17 +353,14 @@ def _synthetic_reason(alert_type: str, ref: str, message: str = "", created_at=N
         return work_order_alert_end(alert_type, work_order) or _closed_lot_fact(alert_type, work_order, message)
     from shopman.orderman.models import Order
 
-    from shopman.shop import lifecycle
     from shopman.shop.services import ifood_item_sku
     from shopman.shop.services.stock import unknown_sku_alert_sku
 
     order = Order.objects.filter(ref=ref).first()
     if order is None:
         return ""
-    if lifecycle.is_test_order(order):
-        return "pedido de teste"
-    if _is_seed_order(order):
-        return "pedido do seed"
+    if rehearsal := rehearsal_order_end(order):
+        return rehearsal
     if alert_type == "fiscal_cancel_failed" and _note_cancelled(order):
         return "NFC-e já cancelada"
     if alert_type == "ifood_event_failed":

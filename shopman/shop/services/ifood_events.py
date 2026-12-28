@@ -48,6 +48,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from datetime import timedelta
 
 from django.conf import settings
 
@@ -730,8 +731,6 @@ def _alert_not_ingested(order_id: str, *, display_id: str, placed_at: str, error
     aceite do canal (``confirmation.external_sla_minutes``). Data ilegível só
     tira o prazo do aviso; o aviso sai assim mesmo.
     """
-    from datetime import timedelta
-
     from django.utils import timezone
     from django.utils.dateparse import parse_datetime
 
@@ -1851,6 +1850,39 @@ def conclusion_allowed(order) -> bool:
     return fulfillment_type == "pickup" and order.status == Order.Status.READY
 
 
+#: O iFood guarda os eventos por até 8 h depois da entrega, e nada fora deles diz o estado
+#: do pedido (documentação lida em 27/12/2026): depois disto, evento perdido não chega mais.
+SILENCE_AFTER = timedelta(hours=12)
+
+
+def note_silence(order, *, now) -> None:
+    """Grava que o dia do pedido passou sem o fim, ou retira se ele foi remarcado. Só a varredura chama.
+
+    Daí em diante o pedido se encerra aqui, pelos gestos de sempre, sem consulta nem aviso ao iFood.
+    """
+    from django.db import transaction
+    from django.utils import timezone
+
+    from shopman.shop.services.order_helpers import agreed_day
+
+    def due(row) -> bool:
+        over = agreed_day(row.data, row.created_at) < timezone.localdate(now) and now - row.created_at > SILENCE_AFTER
+        silent = bool(((row.data or {}).get("ifood") or {}).get("remote_silent"))
+        return silent != over and not (over and remote_answer(row).ended)
+
+    if not due(order):
+        return
+    with transaction.atomic():
+        locked = type(order).objects.select_for_update().get(pk=order.pk)
+        if locked.status not in locked.TERMINAL_STATUSES and due(locked):
+            facts = dict((locked.data or {}).get("ifood") or {})
+            if facts.pop("remote_silent", None) is None:
+                facts["remote_silent"] = {"observed_at": now.isoformat()}
+            locked.data = {**(locked.data or {}), "ifood": facts}
+            locked.save(update_fields=["data", "updated_at"])
+    order.refresh_from_db()
+
+
 def concluded_there_closes_here(order) -> bool:
     """Com o CON gravado, o pedido pode andar até concluir mesmo sem a entrega local?
 
@@ -1989,7 +2021,7 @@ def run_once() -> dict:
     return process_events(poll())
 
 
-__all__ = ["acknowledge", "concluded_there_closes_here", "conclusion_allowed", "poll", "polling_configured", "process_events", "run_once"]
+__all__ = ["acknowledge", "concluded_there_closes_here", "conclusion_allowed", "note_silence", "poll", "polling_configured", "process_events", "run_once"]
 
 
 def _process_handshake(event: dict, *, settlement: bool) -> str:

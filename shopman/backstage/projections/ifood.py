@@ -22,8 +22,8 @@ def _amount(value) -> int:
 def cancellation_notice(order) -> str:
     if order.channel_ref != "ifood" or order.status in {"cancelled", "completed", "returned"}:
         return ""
-    if remote_answer(order) in {RemoteAnswer.CANCELLED, RemoteAnswer.CONCLUDED}:
-        return ""  # o fim já veio: o que a loja pediu não espera mais nada
+    if remote_answer(order).ended:
+        return ""  # o fim já veio, ou não vem mais: o que a loja pediu não espera mais nada
     request = (order.data or {}).get("ifood_cancellation_request") or {}
     state = request.get("state")
     if state == "queued":

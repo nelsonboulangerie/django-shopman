@@ -20,23 +20,30 @@ class RemoteAnswer(StrEnum):
 
     CANCELLED = "cancelled"  # nunca fecha como venda
     CONCLUDED = "concluded"  # encerra aqui; não há mais o que recusar, cancelar nem avisar lá
+    SILENT = "silent"  # o dia passou sem o fim, e não se espera mais: encerra aqui, sem avisar lá
     WAITING = "waiting"  # a loja pediu o cancelamento e o iFood ainda não respondeu
     OPEN = ""  # sem fim: inclusive o cancelamento recusado e o que não chegou lá
 
     @property
     def ended(self) -> bool:
-        """O iFood já deu o fim: nada nosso vai mais para lá."""
-        return self in (RemoteAnswer.CANCELLED, RemoteAnswer.CONCLUDED)
+        """O iFood já deu o fim, ou não dá mais: nada nosso vai mais para lá."""
+        return self in (RemoteAnswer.CANCELLED, RemoteAnswer.CONCLUDED, RemoteAnswer.SILENT)
 
 
 def remote_answer(order) -> RemoteAnswer:
-    """O fim que o iFood já deu vale mais que o cancelamento que a loja pediu e espera."""
+    """O fim que o iFood já deu vale mais que o cancelamento que a loja pediu e espera.
+
+    O silêncio é fato gravado (``ifood_events.note_silence``): nenhuma porta lê o relógio, e o
+    fim que chegar depois dele prevalece.
+    """
     data = getattr(order, "data", None) or {}
     facts = data.get("ifood") or {}
     if facts.get("remote_cancelled"):
         return RemoteAnswer.CANCELLED
     if conclusion_fact(facts):
         return RemoteAnswer.CONCLUDED
+    if facts.get("remote_silent"):
+        return RemoteAnswer.SILENT
     return RemoteAnswer.WAITING if cancellation_requested(order) else RemoteAnswer.OPEN
 
 

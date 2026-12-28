@@ -1075,6 +1075,7 @@
             "_WORK_ORDER_ACTION_BY_STATUS",
             "_WORK_ORDER_STATE_WORDS",
             "_is_seed_order",
+            "rehearsal_order_end",
             "_is_seed_work_order",
             "work_order_alert_end",
             "_synthetic_reason",
