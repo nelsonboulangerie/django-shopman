@@ -1007,7 +1007,7 @@ def _scrub_tab_name(value) -> tuple[object, bool]:
     return clean, changed
 
 
-def _scrub_pii(payload) -> tuple[dict, bool]:
+def _scrub_pii(payload, *, keep_note_tax_id: bool = False) -> tuple[dict, bool]:
     """Devolve (cópia sem as chaves de PII, houve mudança)."""
     if not isinstance(payload, dict):
         return payload, False
@@ -1023,7 +1023,7 @@ def _scrub_pii(payload) -> tuple[dict, bool]:
             changed = True
     # O CPF da nota fica enquanto o pedido tem a nota: a DANFE sai dele, e o fisco exige o documento.
     fiscal = clean.get("fiscal")
-    if isinstance(fiscal, dict) and not clean.get("nfce_access_key"):
+    if isinstance(fiscal, dict) and not keep_note_tax_id:
         scrubbed, fiscal_changed = _scrub_closed_payload_keys(fiscal, _FISCAL_PII_KEYS)
         if fiscal_changed:
             clean["fiscal"] = scrubbed
@@ -1238,6 +1238,8 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
         "directives": 0,
     }
 
+    from shopman.shop.services import fiscal
+
     matching_orders = _customer_orders(customer_ref, phone)
     matching_order_refs = tuple(matching_orders.values_list("ref", flat=True))
     # Lidas antes: a limpeza do pedido tira dele o vínculo por onde a consulta o acha.
@@ -1310,7 +1312,8 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
                 type(item).objects.filter(pk=item.pk).update(meta=meta)
                 item_meta_changed = True
 
-        data, changed = _scrub_pii(order.data)
+        # Basta o documento existir: o que espera o provedor também pode ter a nota emitida lá.
+        data, changed = _scrub_pii(order.data, keep_note_tax_id=fiscal.note(order) is not None)
         if changed:
             fields["data"] = data
 
