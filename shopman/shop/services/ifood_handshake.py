@@ -608,14 +608,17 @@ def deliver_response(payload):
     state = "unknown"
     result = None
     try:
-        headers, auth_reason = ifood_auth.headers_with_reason()
-        if headers:
-            cfg = getattr(settings, "SHOPMAN_IFOOD", {}) or {}
-            base = str(cfg.get("api_base") or "https://merchant-api.ifood.com.br").rstrip("/")
-            # ``path`` foi montado e validado sob o lock do enqueue: ``accept``,
-            # ``reject`` ou ``alternatives/<id>`` (contraproposta).
-            url = f"{base}/order/v1.0/disputes/{quote(payload['dispute_id'], safe='')}/{response['path']}"
-            http = requests.post(url, headers=headers, json=response["body"], timeout=int(cfg.get("timeout") or 30))
+        cfg = getattr(settings, "SHOPMAN_IFOOD", {}) or {}
+        base = str(cfg.get("api_base") or "https://merchant-api.ifood.com.br").rstrip("/")
+        # ``path`` foi montado e validado sob o lock do enqueue: ``accept``,
+        # ``reject`` ou ``alternatives/<id>`` (contraproposta).
+        url = f"{base}/order/v1.0/disputes/{quote(payload['dispute_id'], safe='')}/{response['path']}"
+        http, auth_reason = ifood_auth.send_renewing(
+            lambda headers: requests.post(
+                url, headers=headers, json=response["body"], timeout=int(cfg.get("timeout") or 30),
+            ),
+        )
+        if http is not None:
             if http.status_code == 201:
                 state = "sent"
                 try:
