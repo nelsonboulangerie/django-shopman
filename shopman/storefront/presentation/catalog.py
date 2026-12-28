@@ -990,9 +990,7 @@ def _availability_states(
 
     # Availability for the storefront scope (bundles já resolvidos).
     bundle_skus = [p.sku for p in products if getattr(p, "is_bundle", False)]
-    # O hold da própria sessão não pode fazer o card mentir: quem colocou as duas
-    # últimas unidades na sacola tem de continuar vendo o stepper com "2", e não um
-    # selo "Indisponível" com sino para ser avisado do que já é dele.
+    # Quem pôs as duas últimas na sacola segue vendo o stepper com "2", e não um "Indisponível" do que já é dele.
     avail_map = _batch_availability(
         skus, channel_ref, bundle_skus=bundle_skus, target_date=target_date, session_key=session_key,
     )
