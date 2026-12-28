@@ -1,4 +1,4 @@
-"""A impressora da cozinha falha no pico: o papel vai para onde a estação imprime agora (IDID).
+"""A impressora da cozinha falha no pico: o papel vai para onde a estação imprime agora (DEV-2026-1972).
 
 - A impressora quebra e a gerente troca a da estação. O papel espera na fila da antiga, e o
   "Reimprimir" respondia "já está na fila": a cozinha ficava sem papel por dez minutos.
