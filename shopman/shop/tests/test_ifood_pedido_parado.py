@@ -159,10 +159,10 @@ def test_fato_novo_nao_fecha_o_aviso_do_pedido_que_segue_atras():
 
 def test_o_texto_acompanha_o_pedido_num_aviso_so_e_o_fim_que_chega_depois_prevalece():
     order = _order("preparing", minutes_ago=2 * DAY)
-    assert "não avisou o fim" in (text := _sweep(order)[0]) and "cancele" in text
+    assert "não avisou o fim" in (text := "".join(_sweep(order))) and "cancele" in text
 
     operator_orders.advance_order(order, actor="gestor:marina")
-    assert "cancele" not in _sweep(order)[0]  # pedido pronto não se cancela
+    assert "não avisou" in (text := "".join(_sweep(order))) and "cancele" not in text  # pedido pronto não se cancela
     order.data["ifood"]["remote_concluded"] = _fact(1)
     order.save(update_fields=["data"])
 
@@ -181,7 +181,7 @@ def test_entregue_com_o_entregador_na_rua_pede_a_volta_dele():
     order = _order("delivered", minutes_ago=2 * DAY, ifood={"delivered_by": "MERCHANT"}, data={
         "dispatch": {"trip_id": "trip-1", "equipment": ["machine:M1"], "equipment_out_at": timezone.now().isoformat()}})
 
-    assert "Toque em Entregador voltou" in _sweep(order)[0]
+    assert "Toque em Entregador voltou" in "".join(_sweep(order))
     assert operator_orders.courier_return_members(order) == [order]
 
 
