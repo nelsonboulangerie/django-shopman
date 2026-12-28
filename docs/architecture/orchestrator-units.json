@@ -7452,8 +7452,10 @@
             "DELIVERED_STEP",
             "RemoteAnswer",
             "cancellation_requested",
+            "cancelled_refusal",
             "concluded_refusal",
             "conclusion_fact",
+            "order_cancelled",
             "remote_answer"
           ]
         }
@@ -8562,8 +8564,6 @@
           "symbols": [
             "has_active_ride",
             "house_dispatches",
-            "order_cancelled",
-            "house_calls",
             "not_house_dispatch_message",
             "is_enabled_for",
             "unresolved_dispatch",
