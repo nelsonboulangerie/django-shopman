@@ -218,6 +218,11 @@ def _fanout_alerts() -> list[tuple[str, bool]]:
     from shopman.backstage.models import OperatorAlert
 
     try:
+        if connection.vendor == "sqlite":
+            # Cache compartilhado: sem isto, ler enquanto a outra thread grava dá "table is
+            # locked" na hora, e a leitura também podia derrubar a gravação do aviso.
+            with connection.cursor() as cursor:
+                cursor.execute("PRAGMA read_uncommitted = true")
         return [
             (message, resolved_at is not None)
             for message, resolved_at in OperatorAlert.objects.filter(
@@ -235,6 +240,33 @@ async def _until_alerts(predicate, timeout: float) -> list[tuple[str, bool]]:
     while not predicate(alerts := await read()) and loop.time() < deadline:
         await asyncio.sleep(0.05)
     return alerts
+
+
+@pytest.mark.django_db(transaction=True)
+def test_ler_os_avisos_enquanto_outra_thread_grava_nao_trava():
+    """A leitura em laço cruza com a gravação do aviso: no SQLite em memória, "table is locked"."""
+    import threading
+
+    from django.db import connection, transaction
+
+    from shopman.backstage.models import OperatorAlert
+
+    outcome: list = []
+
+    def read():
+        try:
+            outcome.append(_fanout_alerts())
+        except Exception as error:  # noqa: BLE001 (a thread devolve o erro ao teste)
+            outcome.append(error)
+
+    if connection.vendor != "sqlite":
+        pytest.skip("a trava de tabela é do SQLite em memória; no Postgres o leitor não espera")
+    with transaction.atomic():
+        OperatorAlert.objects.create(type="integration_failed", message="Dedupe: redis: prova")
+        reader = threading.Thread(target=read)
+        reader.start()
+        reader.join(10)
+    assert isinstance(outcome[0], list), outcome[0]
 
 
 # O aviso nasce numa thread do executor (``sync_to_async``), fora da transação do teste: só um
