@@ -1527,6 +1527,7 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("shopman/shop/projections/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_PROMISE_CARD_DEADLINE_FOOTNOTE": (
+        ("shopman/storefront/concierge/turn_cart.py", "WhatsApp", "Concierge: sacola e registro do pedido"),
         ("shopman/storefront/presentation/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_PROMISE_CARD_DECLINED": (
