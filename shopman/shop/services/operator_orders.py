@@ -1072,19 +1072,25 @@ def courier_return(order: Order) -> CourierReturn:
 def not_received_block(order: Order) -> str:
     """Por que "o cliente não recebeu" não fecha este pedido na volta ("" quando fecha).
 
-    Só o pedido que ia ser pago na porta e em que nada entrou: a sacola volta, a
-    venda se desfaz e não há dinheiro a devolver. Com dinheiro já recebido, quanto
-    volta ao cliente é da devolução, que tem a prévia dela.
+    É o pedido com cobrança a registrar na porta: ela não é registrada, e o que
+    tiver entrado antes volta pela devolução total. Pedido já pago não tem o que
+    deixar de registrar: vai pela devolução, que diz antes quanto volta ao cliente.
     """
     if order.channel_ref == "ifood":
         return "Pedido do iFood: a devolução é feita no portal do iFood."
     if order.status not in (Order.Status.DISPATCHED, Order.Status.DELIVERED):
         return f"O pedido {short_ref(order.ref)} não está mais na rua."
-    if not _cod_pending(order) or payment_service.captured_balance_q(order) != 0:
-        return (
-            f"O pedido {short_ref(order.ref)} já tem pagamento registrado. Toque em \"Entregador voltou\" "
-            "e depois registre a devolução dele."
+    if payment_service.balance_due_q(order) is None:
+        return f"Não deu para ler o que já foi pago no pedido {short_ref(order.ref)}. Tente de novo."
+    if payment_service.account_debt_settled(order):
+        return f"A conta do pedido {short_ref(order.ref)} já foi acertada: a devolução dele é com o Dono."
+    if not _cod_pending(order):
+        first = (
+            'Toque em "Entregador voltou" e depois registre' if must_come_back(order)
+            else "Marque como entregue e depois registre" if order.status == Order.Status.DISPATCHED
+            else "Registre"
         )
+        return f"O pedido {short_ref(order.ref)} já tem o pagamento registrado. {first} a devolução dele."
     return ""
 
 
@@ -1112,23 +1118,26 @@ def courier_returned(
     order.refresh_from_db()
     if expected_revision is not None and trip_revision(order) != expected_revision:
         raise OrderStateConflict("A saída mudou. Confira o que voltou antes de fechar.")
+    came_back = set(not_received)
+    if came_back:
+        # Antes de olhar o que falta voltar: o pedido já pago não segura a saída, e
+        # quem o marcou precisa ler o caminho dele, não "já foi fechada".
+        trip = {m.ref: m for m in _locked_trip_members(order)}
+        if came_back - trip.keys():
+            raise OrderStateConflict("A saída mudou. Confira o que voltou antes de fechar.")
+        if not reason.strip():
+            raise OperatorRefusal("Diga por que o cliente não recebeu.")
+        for ref in sorted(came_back):
+            if blocked := not_received_block(trip[ref]):
+                raise OperatorRefusal(blocked)
     members = courier_return_members(order)
-    if not members:
+    if not members or came_back - {m.ref for m in members}:
         raise OperatorRefusal("Esta saída já foi fechada.")
     _locked_trip_members(order)
-    came_back = set(not_received)
-    if came_back - {m.ref for m in members}:
-        raise OrderStateConflict("A saída mudou. Confira o que voltou antes de fechar.")
-    if came_back and not reason.strip():
-        raise OperatorRefusal("Diga por que o cliente não recebeu.")
     closed = []
     for member in members:
         member.refresh_from_db()
-        if member.ref in came_back:
-            blocked = not_received_block(member)
-            if blocked:
-                raise OperatorRefusal(blocked)
-        elif member.status == Order.Status.DISPATCHED:
+        if member.ref not in came_back and member.status == Order.Status.DISPATCHED:
             advance_order(member, actor=actor)
             member.refresh_from_db()
         change = courier_change(member)

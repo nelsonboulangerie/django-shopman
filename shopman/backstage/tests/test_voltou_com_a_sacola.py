@@ -26,6 +26,8 @@ from shopman.backstage.tests.test_entregador_custodia import (  # noqa: F401
     operator,
 )
 from shopman.shop.handlers.courier_dispatch import CourierDispatchHandler
+from shopman.shop.handlers.returns import ReturnHandler
+from shopman.shop.models import Channel
 from shopman.shop.services import courier, operator_orders
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("_mock_courier")]
@@ -125,13 +127,14 @@ def test_sem_a_assinatura_do_gerente_nada_muda(client, operator):  # noqa: F811
     assert Order.objects.get(ref="DLV-0830").status == "dispatched"
 
 
-def test_pedido_que_ja_tem_pagamento_segue_pela_devolucao(client, operator, machines):  # noqa: F811
-    """O que volta ao cliente quando já se pagou é da devolução, que tem a prévia dela."""
+def test_o_que_entrou_antes_volta_e_o_da_porta_nao_se_registra(client, operator, machines):  # noqa: F811
+    """Parte paga antes, parte na porta: só a parte paga existe no livro, e é ela que falta devolver."""
+    from shopman.shop.services import payment
+
     _ride_with_custody(client, machines)
     CourierDispatchHandler().handle(message=Directive.objects.get(topic="courier.dispatch"), ctx={})
     for ref in ("RIDE-A", "RIDE-B"):
         courier.apply_status(Order.objects.get(ref=ref), "E", source="webhook")
-    # Parte já entrou no cartão; o resto ainda ia ser pago na porta.
     paid = PaymentService.settle("RIDE-A", 1000, "credit", currency="BRL", idempotency_key="ja-pago", gateway_data={})
     order = Order.objects.get(ref="RIDE-A")
     order.data["payment"]["tenders"] = [
@@ -142,6 +145,38 @@ def test_pedido_que_ja_tem_pagamento_segue_pela_devolucao(client, operator, mach
 
     response = _back(client, operator, "RIDE-B", not_received=["RIDE-A"], reason=REASON)
 
+    assert response.status_code == 200, response.json()
+    refused = Order.objects.get(ref="RIDE-A")
+    assert refused.status == "returned"
+    assert [i.amount_q for i in PaymentService.get_by_order("RIDE-A")] == [1000]
+    ReturnHandler().handle(message=Directive.objects.get(topic="return.process", payload__order_ref="RIDE-A"), ctx={})
+    assert payment.card_machine_refund_due(Order.objects.get(ref="RIDE-A"))[0] == 1000
+
+
+@pytest.mark.parametrize(
+    ("channel", "status", "says"),
+    [
+        ("web", "dispatched", "Marque como entregue e depois registre a devolução"),
+        ("web", "delivered", "Registre a devolução"),
+        ("ifood", "dispatched", "portal do iFood"),
+    ],
+)
+def test_pedido_ja_pago_le_o_caminho_dele(client, operator, channel, status, says):  # noqa: F811
+    """Nada falta voltar deste pedido, e mesmo assim a recusa diz o que fazer, não "já foi fechada"."""
+    Channel.objects.get_or_create(ref=channel, defaults={"name": channel, "is_active": True})
+    order = _order("DLV-0840", collection="online")
+    paid = PaymentService.settle(order.ref, 3800, "credit", currency="BRL", idempotency_key="pago", gateway_data={})
+    order.data["payment"]["intent_ref"] = paid.ref
+    order.save(update_fields=["data"])
+    Order.objects.filter(pk=order.pk).update(status=status, channel_ref=channel)
+    order.refresh_from_db()
+
+    with patch("shopman.shop.services.pos.validate_manager_override", return_value=operator):
+        response = client.post(reverse("api-backstage-order-courier-back", args=[order.ref]), {
+            "expected_actor_id": operator.pk, "base_revision": operator_orders.trip_revision(order),
+            "idempotency_key": "ja-pago", "not_received": [order.ref], "reason": REASON,
+        }, content_type="application/json")
+
     assert response.status_code == 400, response.json()
-    assert "devolução" in response.json()["detail"]
-    assert {Order.objects.get(ref=ref).status for ref in ("RIDE-A", "RIDE-B")} == {"dispatched"}
+    assert says in response.json()["detail"]
+    assert Order.objects.get(ref=order.ref).status == status
