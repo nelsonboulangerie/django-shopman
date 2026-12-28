@@ -8,10 +8,13 @@ MODULE = "shopman.storefront.concierge.turn_veil"
 
 @pytest.fixture
 def veil():
-    assert find_spec(MODULE), "o sigilo do turno ainda não mora no repositório"
-    from shopman.storefront.concierge.turn_veil import Veil
+    def build(*args, **kwargs):
+        assert find_spec(MODULE), "o sigilo do turno ainda não mora no repositório"
+        from shopman.storefront.concierge.turn_veil import Veil
 
-    return Veil
+        return Veil(*args, **kwargs)
+
+    return build
 
 
 @pytest.mark.parametrize(("said", "read"), [
