@@ -983,6 +983,13 @@ def _scrub_pii(payload) -> tuple[dict, bool]:
         if len(scrubbed) != len(nested):
             clean[container] = scrubbed
             changed = True
+    # O pedido editado guarda aqui a lista final de itens, com a observação de cada um.
+    adjustment = clean.get("adjustment")
+    if isinstance(adjustment, dict):
+        items, items_changed = _scrub_item_payloads(adjustment.get("items"))
+        if items_changed:
+            clean["adjustment"] = {**adjustment, "items": items}
+            changed = True
     return clean, changed
 
 
@@ -1222,7 +1229,7 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
                 OrderEvent.objects.filter(pk=event.pk).update(payload=payload)
                 counts["order_events"] += 1
 
-        # A linha relacional é uma das três cópias duráveis do meta do item.
+        # A linha relacional é uma das quatro cópias duráveis do meta do item.
         # Atualização direta preserva o selo do pedido e evita writers normais.
         for item in order.items.only("pk", "meta").iterator():
             meta, changed = _scrub_item_meta(item.meta)
