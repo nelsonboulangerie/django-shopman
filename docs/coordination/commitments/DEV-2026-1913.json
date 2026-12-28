@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1913",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: a pergunta sobre o cliente de uma comanda aparece na comanda seguinte",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.customerLeave.test.ts"
+}
