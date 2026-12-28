@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,10 @@ logger = logging.getLogger(__name__)
 #: ``Move.metadata["source"]`` da baixa do insumo feito aqui, na Contagem ou no fechamento.
 COUNT_SOURCE = "in_house_count"
 EXPIRED_ALERT = "in_house_stock_expired"
+#: O começo do motivo da perda que o fechamento baixa. O resto é o dia fechado; o movimento guarda a hora do toque.
+CLOSING_EXPIRED, CLOSING_NONCONFORMING = _CLOSING = ("perda_vencido:", "perda_nao_conformidade:")
+#: Toda perda baixada por um fechamento, de qualquer dia.
+CLOSING_LOSS = Q(reason__startswith=CLOSING_EXPIRED) | Q(reason__startswith=CLOSING_NONCONFORMING)
 _ALERT_KEYS = re.compile(r"Dedupe: in_house_expired:(?P<keys>[^\n]*):fim")
 _ALERT_NAMES = 5
 #: Os motivos com que a Produção põe um lote no estoque: o fim diz de que fornada ele é.
@@ -70,8 +75,8 @@ def in_house_materials(skus=None) -> dict[str, InHouseMaterial]:
     }
 
 
-def expired_stock(materials: dict[str, InHouseMaterial]) -> list[tuple]:
-    """``(saldo físico, último dia em que valia)`` do que venceu, do mais antigo ao mais novo.
+def expired_stock(materials: dict[str, InHouseMaterial], day: date | None = None) -> list[tuple]:
+    """``(saldo físico, último dia em que valia)`` do que venceu em ``day`` (hoje, sem ele), do mais antigo ao mais novo.
 
     Vale a validade do lote. Saldo sem ela vence pela validade da ficha, contada de :func:`_held_since`.
     """
@@ -83,21 +88,21 @@ def expired_stock(materials: dict[str, InHouseMaterial]) -> list[tuple]:
             "sku", "ref", "expiry_date"
         )
     }
-    today = timezone.localdate()
+    day = day or timezone.localdate()
     out = []
     for quant in Quant.objects.filter(sku__in=materials, target_date__isnull=True, _quantity__gt=0):
         until = expiries.get((quant.sku, quant.batch))
         days = materials[quant.sku].shelf_life_days
         if until is None and days is not None:
             until = timezone.localdate(_held_since(quant)) + timedelta(days=days)
-        if until is not None and until < today:
+        if until is not None and until < day:
             out.append((quant, until))
     return sorted(out, key=lambda row: (row[1], materials[row[0].sku].name, row[0].pk))
 
 
-def expired_off_shelf(materials: dict[str, InHouseMaterial]) -> list[tuple]:
+def expired_off_shelf(materials: dict[str, InHouseMaterial], day: date | None = None) -> list[tuple]:
     """O vencido fora da vitrine, que o fechamento do dia pergunta à parte. O da vitrine sai na contagem dela."""
-    return [row for row in expired_stock(materials) if not (row[0].position and row[0].position.is_saleable)]
+    return [row for row in expired_stock(materials, day) if not (row[0].position and row[0].position.is_saleable)]
 
 
 def _held_since(quant, before: int | None = None) -> datetime:
@@ -124,6 +129,18 @@ def _held_since(quant, before: int | None = None) -> datetime:
             since = max(since, entered)
         balance += move.delta
     return since
+
+
+def loss_day(reason: str) -> date | None:
+    """O dia que o fechamento baixou; ``None`` se a baixa não é de fechamento."""
+    prefix = next((p for p in _CLOSING if reason.startswith(p)), None)
+    return date.fromisoformat(reason.removeprefix(prefix)) if prefix else None
+
+
+def losses_of(first: date, last: date) -> Q:
+    """As perdas dos fechamentos de ``first`` a ``last``, baixadas a qualquer hora."""
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    return Q(reason__in=[f"{prefix}{day}" for prefix in _CLOSING for day in days])
 
 
 def take_out(quant, quantity: Decimal, *, expired: bool, reason: str, user) -> None:
