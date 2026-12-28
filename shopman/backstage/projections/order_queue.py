@@ -4140,7 +4140,7 @@ def _fiscal_states_for(orders) -> _FiscalEvidence:
 
     from shopman.backstage.models import OperatorAlert
     from shopman.shop.directives import FISCAL_EMIT_NFCE
-    from shopman.shop.services.fiscal import EMIT_FAILED_ALERT_TYPE, prefetch_notes
+    from shopman.shop.services.fiscal import UNISSUED_ALERT_TYPES, prefetch_notes
 
     # A nota de cada pedido, numa consulta: a pill e o estado fiscal a leem.
     prefetch_notes(orders)
@@ -4155,7 +4155,7 @@ def _fiscal_states_for(orders) -> _FiscalEvidence:
         result.setdefault(ref, status)
     failed = frozenset(
         OperatorAlert.objects.filter(
-            type=EMIT_FAILED_ALERT_TYPE, resolved_at__isnull=True, order_ref__in=refs,
+            type__in=UNISSUED_ALERT_TYPES, resolved_at__isnull=True, order_ref__in=refs,
         ).values_list("order_ref", flat=True)
     )
     return _FiscalEvidence(result, failed)
