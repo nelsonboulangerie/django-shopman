@@ -100,9 +100,9 @@ jobs:
           CI_BROWSER_COST_PER_GROUP_USD: ${{ vars.CI_BROWSER_COST_PER_GROUP_USD }}
         run: python3 scripts/ci_browser_runner.py > /dev/null
 
-      # Pesos frescos do junit da última fila verde: se o equilíbrio dos shards
-      # partidos passou do limite, a trava do PR (check_test_cost) vai reprovar
-      # quem tocar nos pesos — melhor avisar antes, com o comando pronto.
+      # O tempo da última fila verde contra as partes que ela rodou: pesos velhos
+      # deixam um shard maior que o outro sem ninguém ver (#6035). Só depois vem a
+      # partição com pesos frescos, que a trava do PR (check_test_cost) reprovaria.
       - name: Pesos dos shards (backstage e shop) com o junit da última fila verde
         id: weights
         run: |
@@ -113,11 +113,12 @@ jobs:
             echo "drift=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          python3 scripts/test_shards.py --measure junit/*/*.xml
           set +e
-          python3 scripts/check_test_cost.py > cost.txt 2>&1
+          python3 scripts/check_test_cost.py --measured junit/*/*.xml > cost.txt 2>&1
           code=$?
           set -e
+          python3 scripts/test_shards.py --measure junit/*/*.xml
+          python3 scripts/check_test_cost.py >> cost.txt 2>&1 || code=1
           cat cost.txt >> "$GITHUB_STEP_SUMMARY"
           echo "drift=$([ "$code" = "0" ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
 

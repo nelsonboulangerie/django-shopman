@@ -448,10 +448,10 @@ test-backstage-rest-%: ## Backstage rest, parte K de BACKSTAGE_REST_PARTS (CI): 
 test-cost: ## Gate: seed completo contado, quem semeia no shard certo, shards partidos completos e equilibrados
 	python3 scripts/check_test_cost.py
 
-shard-weights: ## Re-mede os pesos dos shards com o junit de uma fila verde: make shard-weights run=<id do Runtime Gate>
-	@test -n "$(run)" || (echo 'uso: make shard-weights run=<id de um run verde do Runtime Gate no merge_group>' >&2; exit 2)
-	@dir="$$(mktemp -d)" && gh run download $(run) --pattern 'junit-*' -D "$$dir" && \
-		python3 scripts/test_shards.py --measure "$$dir"/*/*.xml && python3 scripts/check_test_cost.py
+shard-weights: ## Re-mede os pesos dos shards com o junit de filas verdes (a mediana de vários): make shard-weights run="<id> <id> <id>"
+	@test -n "$(run)" || (echo 'uso: make shard-weights run="<ids de runs verdes do Runtime Gate no merge_group>"' >&2; exit 2)
+	@dir="$$(mktemp -d)" && for id in $(run); do gh run download $$id --pattern 'junit-*' -D "$$dir/$$id" || exit 1; done && \
+		python3 scripts/test_shards.py --measure "$$dir"/*/*/*.xml && python3 scripts/check_test_cost.py
 
 print-%: ## Imprime uma variável do Makefile (as travas leem as listas daqui: uma fonte só)
 	@echo $($*)
