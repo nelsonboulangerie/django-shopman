@@ -93,8 +93,8 @@ def assign(orders: list[Order], courier_person: Courier, *, actor: str, change_o
     locked = [by_pk[o.pk] for o in orders]
     for order in locked:
         label = _order_label(order)
-        if not courier.house_dispatches(order):
-            raise OwnFleetRefused(f"{label} não é entrega da casa.")
+        if not courier.house_calls(order):
+            raise OwnFleetRefused(f"{label}: {courier.not_house_dispatch_message(order)}")
         if order.status not in courier.RIDE_ORDER_STATUSES or order.status == Order.Status.DISPATCHED:
             raise OwnFleetRefused(f"{label} não está pronto para sair.")
         if courier.has_active_ride(order):

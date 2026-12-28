@@ -254,7 +254,7 @@ def waiting_pool() -> list:
     from shopman.shop.services.pos_sales_mode import is_pos_counter_order
 
     return [order for order in Order.objects.filter(status=Order.Status.READY).order_by("created_at")
-            if courier.house_dispatches(order) and not is_pos_counter_order(order)
+            if courier.house_calls(order) and not is_pos_counter_order(order)
             and not courier.has_active_ride(order)]
 
 

@@ -37,7 +37,7 @@ from shopman.shop.adapters.courier_machine import (
     TERMINAL_STATUSES,
     CourierError,
 )
-from shopman.shop.policies.ifood_concluded import RemoteAnswer, remote_answer
+from shopman.shop.policies.ifood_concluded import CANCELLED_THERE, RemoteAnswer, remote_answer
 from shopman.shop.services import delivery_services, order_composition
 from shopman.shop.services.order_helpers import get_commitment_date, get_fulfillment_type, merge_order_data
 
@@ -133,21 +133,38 @@ def house_dispatches(order) -> bool:
     return True
 
 
+def order_cancelled(order) -> bool:
+    """O pedido foi cancelado: aqui, ou só no iFood, com ele travado aqui (#6070)."""
+    return order.status == Order.Status.CANCELLED or remote_answer(order) == RemoteAnswer.CANCELLED
+
+
+def house_calls(order) -> bool:
+    """A casa ainda chama entregador para este pedido: a entrega é dela e o iFood não o cancelou.
+
+    :func:`house_dispatches` diz de quem é a entrega, e a corrida viva do cancelado
+    segue na tela por ela; esta é a pergunta de quem oferece, lembra ou abre corrida.
+    O cancelado aqui já fica de fora pelo estado (``RIDE_ORDER_STATUSES``).
+    """
+    return house_dispatches(order) and remote_answer(order) != RemoteAnswer.CANCELLED
+
+
 def not_house_dispatch_message(order) -> str:
     """Por que este pedido não aceita entregador da casa, em palavras do operador."""
     from shopman.shop.services.order_helpers import delivery_ownership
 
+    if remote_answer(order) == RemoteAnswer.CANCELLED:
+        return CANCELLED_THERE
     if delivery_ownership(order) == "marketplace":
         return "Quem entrega este pedido é o iFood. O entregador vem pelo app do iFood."
     return "O iFood não informou quem entrega este pedido. Chamar entregador vale só para entrega da casa."
 
 
 def is_enabled_for(order) -> bool:
-    """Adapter configurado + entrega da casa. (O "auto" por canal é gate do lifecycle.)"""
+    """Adapter configurado + entrega da casa de pé (:func:`house_calls`). (O "auto" por canal é gate do lifecycle.)"""
     return (
         delivery_services.courier_backend() is not None
         and get_fulfillment_type(order) == "delivery"
-        and house_dispatches(order)
+        and house_calls(order)
     )
 
 
@@ -526,7 +543,7 @@ def ride_companions(order, *, alive: bool = False) -> list:
         return []
     return [other for other in Order.objects.filter(ref__in=others).order_by("pk")
             if get_block(other).get("ride_ref") == ride_id
-            and not (alive and other.status == Order.Status.CANCELLED)]
+            and not (alive and order_cancelled(other))]
 
 
 def stranded_companions(order) -> tuple[str, list]:
@@ -895,7 +912,7 @@ def group_refusal(order, *, tasks: dict[str, list[Directive]] | None = None) -> 
         return f"O pedido {code} não é entrega."
     if refusal := not_today_refusal(order):
         return refusal
-    if not house_dispatches(order):
+    if not house_calls(order):
         return f"O pedido {code}: {not_house_dispatch_message(order)}"
     if order.status not in RIDE_ORDER_STATUSES or order.status == Order.Status.DISPATCHED:
         return f"O pedido {code} não está esperando entregador."
@@ -1088,7 +1105,7 @@ def redispatch(order, *, actor: str, expected_revision: str | None = None, ride_
         raise ValueError("Nenhum adapter de courier configurado.")
     if get_fulfillment_type(order) != "delivery":
         raise ValueError("Re-despacho só se aplica a pedidos de entrega.")
-    if not house_dispatches(order):
+    if not house_calls(order):
         raise ValueError(not_house_dispatch_message(order))
     if order.status not in RIDE_ORDER_STATUSES:
         raise ValueError("Chamar entregador só é possível depois de aceitar o pedido.")
@@ -1572,6 +1589,16 @@ def on_order_cancelled(order) -> None:
             "cancele a corrida por lá.")
     except Exception:
         logger.exception("courier.on_order_cancelled_failed order=%s", order.ref)
+
+
+def on_order_cancelled_there(order) -> None:
+    """O iFood cancelou e o pedido ficou travado aqui (#6070): o ``on_cancelled`` não roda, e a corrida acaba por aqui.
+
+    O iFood reenvia esse cancelamento até o pedido se encerrar: um pedido de cancelar por corrida.
+    A recusa da central tem o aviso dela, e insistir a cada reenvio não muda a resposta.
+    """
+    if latest_cancellation(order) is None:
+        on_order_cancelled(order)
 
 
 def _return_custody(order, *, actor: str, reason: str, ride_continues: bool = False) -> None:
@@ -2080,7 +2107,7 @@ def apply_status(order, machine_status: str, *, source: str, details: dict | Non
                 _forget_driver_caches(ride_id)
     if outcome == "applied" and status in ("C", "N", "F"):
         _resolve_cancel_alerts(order, status)
-    if failed_ride and not source.startswith("operator:"):
+    if failed_ride and not source.startswith("operator:") and not order_cancelled(order):
         _alert_ride_failed(order, status)
     if failed_ride and not observed.get("dispatched_at"):
         # A corrida acabou sem coleta: o troco volta à gaveta e a maquininha
@@ -2094,7 +2121,7 @@ def apply_status(order, machine_status: str, *, source: str, details: dict | Non
 
         resolve_on_commit(order.ref, COURIER_TYPES, actor=f"courier:{status}")
         recover_local_status(order, ride_id=ride_id)
-        if status == "E" and (order.status == Order.Status.CANCELLED or remote_answer(order) == RemoteAnswer.CANCELLED):
+        if status == "E" and order_cancelled(order):
             # Coleta que chegou depois do cancelamento (a corrida não cancelou
             # a tempo): o mesmo aviso de "já coletou", uma vez por pedido.
             on_order_cancelled(order)

@@ -48,7 +48,7 @@ from shopman.backstage.projections.preorders import CounterOrderProjection
 from shopman.backstage.services import order_danfe
 from shopman.backstage.services.courier_reminder import REMINDER_STATUSES, CourierReminderProjection, courier_reminder
 from shopman.shop.policies import order_payment as order_payment_policy
-from shopman.shop.policies.ifood_concluded import RemoteAnswer, remote_answer
+from shopman.shop.policies.ifood_concluded import CANCELLED_THERE, RemoteAnswer, remote_answer
 from shopman.shop.projections.types import (
     Action,
     OrderItemProjection,
@@ -1586,6 +1586,7 @@ def _courier_actions(order: Order, user, courier_block: dict | None, *, authoriz
         enabled=authorized and courier_block["can_dispatch"],
         reason=("Identifique uma pessoa com permissão para gerenciar pedidos." if not authorized else
             "" if courier_block["can_dispatch"] else
+            CANCELLED_THERE if remote_answer(order) == RemoteAnswer.CANCELLED else
             courier_block.get("not_today") or "Confira o estado do pedido e da corrida antes de despachar."),
         method="POST", idempotency="required",
         confirmation={"required": True, "description": _courier_dispatch_question(order)},
@@ -1847,7 +1848,7 @@ def _courier_block(order: Order) -> dict | None:
         if not block and not adapter_on:
             return None
 
-        from shopman.shop.services.courier import RIDE_ORDER_STATUSES, house_dispatches
+        from shopman.shop.services.courier import RIDE_ORDER_STATUSES, house_calls, house_dispatches
 
         # Entrega do marketplace nunca oferece Chamar/Cotar (falha fechado; o
         # servidor recusa também em ``courier.redispatch``).
@@ -1858,7 +1859,7 @@ def _courier_block(order: Order) -> dict | None:
         ride_status = str(block.get("status") or "")
         state = delivery_services.ride_state(block)
         active = bool(block.get("ride_ref")) and state not in COURIER_ENDED_STATES
-        order_can_ride = order.status in RIDE_ORDER_STATUSES
+        order_can_ride = order.status in RIDE_ORDER_STATUSES and house_calls(order)
 
         estimate_display, final_value_display = _ride_summary(order, block)
         # O nome do serviço da corrida, como o cadastro diz: as frases o usam (#3139).
@@ -1940,9 +1941,9 @@ def _courier_block(order: Order) -> dict | None:
             "position": position,
             "error": error,
             "can_quote": can_quote(order),
-            "can_dispatch": adapter_on and house and not active and order_can_ride and unresolved is None and not not_today,
+            "can_dispatch": adapter_on and not active and order_can_ride and unresolved is None and not not_today,
             "not_today": not_today,
-            "can_dispatch_again": adapter_on and house and not active and order_can_ride and unresolved is not None
+            "can_dispatch_again": adapter_on and not active and order_can_ride and unresolved is not None
             and not health["checking"],
             "can_cancel": adapter_on and courier_can_cancel(order, cancel),
             # Em que pé está o cancelamento pedido: ``{state, message, at}``
