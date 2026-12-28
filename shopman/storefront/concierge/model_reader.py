@@ -28,7 +28,7 @@ import logging
 import re
 import time
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from conversational_commerce.contracts import Producer, Understanding
@@ -50,6 +50,8 @@ VERIFIER = Producer(name="concierge-model-verifier", version="1")
 #: O que o portão do Jev decide sozinho mesmo com a conversa em andamento: cortesia, sem campo e sem efeito.
 GATE_ALONE_ACTS = frozenset({"greet", "thank"})
 UNAVAILABLE = {"status": "unavailable", "reason": "no_calibration"}
+#: A preocupação de quem já falou de alergia com a equipe: nenhuma fonte da casa a cobre, e o motor chama a equipe.
+ALLERGY_WITH_TEAM = "alergia já conversada com a equipe"
 NO_PRICE = {"status": "unavailable", "reason": "no_price"}
 
 #: O ato do motor que leva dia, recebimento e hora. Só sai quando o motor o aceita (``allowed_acts``).
@@ -679,6 +681,48 @@ class NiceReader:
                             guarantees={"priced": False, "calls_model": True, "falls_back_to": "local_rules"})
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
+        understanding, consumption = self._read(ctx, request)
+        if ALLERGEN_ACT in (request.allowed_acts or ()):
+            understanding = self._health_first(ctx, request, understanding)
+        return understanding, consumption
+
+    def _health_first(self, ctx: TrustedContext, request, understanding: Understanding) -> Understanding:
+        """A pergunta de alergia é lida como alergia, qualquer que seja a leitura da IA ("leva castanha?" lida como
+        pergunta do produto respondia "Tem, sim"), com a preocupação dita na fala.
+
+        A conversa que a equipe devolveu depois de falar de alergia não esquece dela: ingrediente, contato cruzado ou
+        "posso comer?" voltam à equipe, que sabe o que combinou com o cliente. O resto da fala segue (ele compra).
+        """
+        from shopman.storefront.presentation.allergen_language import named_allergens, words
+
+        from .handoff import about_allergy, asks_what_is_in_it
+        from .ports import _conversation, resolve_text
+
+        text = resolve_text(request.content_ref) or ""
+        acts = [{"act": act.act, "fields": dict(act.fields), "confidence": act.confidence}
+                for act in understanding.acts]
+        read = next((act for act in acts if act["act"] == ALLERGEN_ACT), None)
+        spoken = about_allergy(text)
+        if not (read or spoken or asks_what_is_in_it(text)):
+            return understanding
+        conversation = self._conversation if self._conversation is not None else _conversation(ctx)
+        after_team = allergy_was_with_the_team(conversation)
+        if not (read or spoken or after_team):
+            return understanding
+        fields = dict(read["fields"]) if read else {}
+        for act in acts:
+            if act["act"] == "ask_item" and act["fields"].get("mention"):
+                fields.setdefault("mention", act["fields"]["mention"])
+        said = ", ".join(name for name, _written in named_allergens(words(text))[0])
+        if after_team:
+            fields["concern"] = ALLERGY_WITH_TEAM
+        elif said and not fields.get("concern"):
+            fields["concern"] = said
+        kept = [act for act in acts if act["act"] not in {ALLERGEN_ACT, "ask_item", INFO_ACT, "unknown"}]
+        return replace(understanding, alternatives=(),
+                       acts=[*kept, {"act": ALLERGEN_ACT, "fields": fields, "confidence": UNAVAILABLE}])
+
+    def _read(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from .channel_reading import names_the_cart
         from .ports import LocalReader, _conversation, resolve_text
         from .reading_health import record_read
@@ -820,7 +864,13 @@ class NiceReader:
 
     def adjudicate(self, ctx: TrustedContext, request) -> Adjudication:
         """O verificador da Nice (ADR-051): a mesma rota de IA do leitor (``intents``), freada e medida pela casa.
-        Falha vira ``PortError``, e o motor a trata como dúvida (pergunta, nunca chuta)."""
+        Falha vira ``PortError``, e o motor a trata como dúvida (pergunta, nunca chuta).
+
+        A leitura de alergia não vai à dúvida: vale, sem IA. Em dúvida, "tem castanha?" no meio do fechamento ouvia
+        "Para quando é o pedido?"."""
+        for index, candidate in enumerate(request.candidates):
+            if any(act.act == ALLERGEN_ACT for act in candidate.acts):
+                return Adjudication(choice=index, consumption=Consumption(model=GATE_READER, calls=0, cost=NO_PRICE))
         from .observation_privacy import redact_observation_text
         from .ports import resolve_text
 
@@ -846,6 +896,23 @@ class NiceReader:
         return Adjudication(choice=choice if valid else None,
                             consumption=Consumption(model=Producer(name=VERIFIER.name, version=model or PURPOSE),
                                                     calls=1, cost=NO_PRICE))
+
+
+def allergy_was_with_the_team(conversation) -> bool:
+    """A equipe já devolveu esta conversa depois de falar de alergia: o que a levou, ou o que o cliente disse antes."""
+    from .handoff import about_allergy
+    from .service import FRAMEWORK_HANDOFF_REASONS, RETURN_NOTE
+
+    if conversation is None or not conversation.pk:
+        return False
+    returns = conversation.messages.filter(envelope__kind=RETURN_NOTE).order_by("-pk")
+    last = returns.first()
+    if last is None:
+        return False
+    if returns.filter(envelope__handoff_reason=FRAMEWORK_HANDOFF_REASONS["risk"]).exists():
+        return True
+    said = conversation.messages.filter(kind="inbound", pk__lt=last.pk).values_list("text", flat=True)
+    return any(about_allergy(text or "") for text in said)
 
 
 def _store_today() -> date:

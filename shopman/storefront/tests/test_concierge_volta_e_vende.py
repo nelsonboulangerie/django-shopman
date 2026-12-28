@@ -7,6 +7,9 @@ pediu para falar com alguém nunca mais conseguia comprar pela conversa: cada pe
 
 from __future__ import annotations
 
+import json
+from types import SimpleNamespace
+
 import pytest
 from django.test import override_settings
 from shopman.orderman.models import Order, Session
@@ -22,12 +25,27 @@ from shopman.storefront.tests.test_concierge_engine import (
     outbox,
     surface,
 )
-from shopman.storefront.tests.test_concierge_troca_no_turno import _ScriptedAI, order_on_air
+from shopman.storefront.tests.test_concierge_troca_no_turno import order_on_air
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
 SETTINGS = {**CONCIERGE_SETTINGS, "human_return_enabled": True}
 STATE = Conversation.State
+
+
+class _AI:
+    """A IA do roteiro: lê os atos dados, seja qual for a fala (a alergia chega a ela mascarada); como verificadora,
+    sempre em dúvida, que é o pior caso."""
+
+    def __init__(self, acts):
+        self.acts, self.messages = acts, self
+
+    def create(self, **request):
+        blank = {"span": "", "product": "", "qty": 0, "change": "", "day": "", "mode": "", "time": "", "payment": ""}
+        verifying = "Leituras candidatas" in request["messages"][0]["content"]
+        answer = {"choice": -1} if verifying else {"acts": [{**blank, **act} for act in self.acts]}
+        return SimpleNamespace(stop_reason="end_turn",
+                               content=[SimpleNamespace(type="text", text=json.dumps(answer))])
 
 
 def _act(act, **fields):
@@ -50,7 +68,7 @@ def talk(order_on_air, outbox, monkeypatch):
 
     def say(text, *acts):
         monkeypatch.setattr(model_reader, "NiceReader",
-                            lambda: real(client=_ScriptedAI({text: list(acts)}), model="m", gate=lambda t: ""))
+                            lambda: real(client=_AI(list(acts)), model="m", gate=lambda t: ""))
         count[0] += 1
         before = len(outbox.sent)
         with override_settings(SHOPMAN_CONCIERGE=SETTINGS):
@@ -116,3 +134,47 @@ def test_with_the_team_the_episode_stays_with_the_team(talk, order_on_air):
     build_engine(order_on_air)
     episode = ConversationalEpisode.objects.get()
     assert episode.state == "active" and episode.document["ownership"]["owner"] == "automation"
+
+
+ALLERGY = ("sou alérgico a castanha", _act("ask_allergen"))
+BREAD = "pão francês"
+QUESTIONS = [
+    ("o pão francês leva castanha?", _act("ask_item", product=BREAD)),
+    ("quais os ingredientes do pão francês?", _act("ask_item", product=BREAD)),
+    ("posso comer o pão francês?", _act("ask_item", product=BREAD)),
+    ("tem contato com outros produtos na cozinha?", _act("ask_info", topic="contato")),
+    ("é seguro pra mim?", _act("unknown")),
+    ("e o pão francês?", _act("ask_allergen", product=BREAD)),
+]
+
+
+@pytest.mark.parametrize("notice", ["", "Nossa cozinha usa glúten, leite, ovos e castanhas."], ids=["sem aviso", "aviso"])
+@pytest.mark.parametrize("question", QUESTIONS, ids=[text for text, _ in QUESTIONS])
+def test_the_allergy_is_not_forgotten_after_the_team(talk, order_on_air, question, notice):
+    """Ela pode comprar, e a alergia segue valendo: ingrediente e contato cruzado voltam à equipe, também no meio do
+    fechamento, e a Nice não diz nada do produto."""
+    talk(*(("quero falar com alguém, sou alérgico a castanha", _act("request_human")) if notice else ALLERGY))
+    shop = Shop.load()
+    shop.food_safety_notice = notice
+    shop.save()
+    _give_back(order_on_air)
+    assert "2 × “Pão Francês”" in talk("quero 2 pão francês", BUY)
+    talk("pode fechar", _act("place_order"))
+    said = talk(*question)
+    assert order_on_air.state == STATE.HANDOFF and "equipe" in said
+    assert "Pão Francês" not in said and "seguro" not in said
+
+
+def test_the_conversation_the_team_still_has_stays_mute(talk, order_on_air):
+    talk(*ALLERGY)
+    assert order_on_air.state == STATE.HANDOFF
+    assert talk("quero 2 pão francês", BUY) == "" and talk("o pão francês leva castanha?", QUESTIONS[0][1]) == ""
+    assert order_on_air.state == STATE.HANDOFF
+
+
+def test_the_notice_that_does_not_name_the_allergy_does_not_answer_it(talk, order_on_air):
+    """O nome do alérgeno não chega à IA (é mascarado): sem ele, o aviso da casa respondia sem falar de castanha."""
+    shop = Shop.load()
+    shop.food_safety_notice = "Nossa cozinha usa glúten, leite e ovos."
+    shop.save()
+    assert "glúten" not in talk(*ALLERGY) and order_on_air.state == STATE.HANDOFF

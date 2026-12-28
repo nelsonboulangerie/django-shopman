@@ -103,6 +103,27 @@ _PATTERNS = (
 TEAM_CATEGORIES = frozenset({"customer_request", "complaint", "order_cancel"})
 
 
+def about_allergy(text: str) -> bool:
+    """A fala declara ou pergunta de alergia, mesmo com outro assunto junto ("quero alguém, sou celíaco")."""
+    normalized = _fold(text)
+    return any(re.search(pattern, normalized) for pattern in dict(_PATTERNS)["allergy_review"])
+
+
+#: O que quem já falou de alergia pergunta do produto sem repetir a palavra.
+_WHAT_IS_IN_IT_RE = re.compile(
+    r"\bingredientes?\b|\bcomposicao\b|\bcontaminacao\b|\bcruzad[ao]\b|\btracos?\b|\bcontato\s+com\b|"
+    r"\b(?:e|sao|seria|fica|ficam)\s+segur[ao]s?\b|\b(?:faz|fazer|fara)\s+mal\b|\brisco\b|"
+    r"\b(?:posso|podemos|pode|da\s+pra|da\s+para)\s+(?:eu\s+)?(?:comer|consumir|provar|ingerir)\b|"
+    r"\b(?:do|de|com|no)\s+que\s+(?:e|sao)\s+(?:feit[ao]s?|recheio|massa)\b|\bo\s+que\s+(?:tem|vai|leva)\b|"
+    rf"\b(?:tem|leva|vai|contem|usa|usam|sem)\s+(?:gluten|trigo|farinha|{_ALLERGENS})\b"
+)
+
+
+def asks_what_is_in_it(text: str) -> bool:
+    """Pergunta de ingrediente, contato cruzado ou "posso comer?": para quem falou de alergia, é a alergia."""
+    return bool(_WHAT_IS_IN_IT_RE.search(_fold(text)))
+
+
 def classify_handoff_request(text: str) -> str:
     """Retorna uma causa canônica somente quando ela aparece na fala humana."""
     normalized = _fold(text)

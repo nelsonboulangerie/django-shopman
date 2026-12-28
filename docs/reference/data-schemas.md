@@ -309,7 +309,8 @@ mesmo formato, da resposta que não saiu (sem o texto dela). Nesse caso `Convers
 começa com `Regra da casa: R<n> <título>`. Registros anteriores a 03/10/2026 não têm a chave.
 Devolução da equipe à Concierge (OC-13, Etapa III omnicanal, 23/11/2026; `service.return_to_concierge`,
 atrás de `SHOPMAN_CONCIERGE["human_return_enabled"]`): a nota `kind=note` "Voltou para o concierge." tem
-`envelope` = `{version: 3, kind: "returned_from_team", turn_fence, domain, revoked_inbound_ids, reason?}`.
+`envelope` = `{version: 3, kind: "returned_from_team", turn_fence, domain, revoked_inbound_ids, handoff_reason, reason?}`.
+`handoff_reason` é o motivo que levou a conversa à equipe: se foi risco (alergia), a Concierge não esquece na volta.
 `reason` só existe quando a volta não foi gesto de ninguém: `team_inactive` (`handoff_deadlines`, #3583) é o
 prazo `confirmation.concierge_handoff_return_minutes` sem atividade da equipe, e o texto da nota diz o prazo.
 
