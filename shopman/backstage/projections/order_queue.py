@@ -306,6 +306,7 @@ _READY_ORIGIN = {
     "exit": ("Pronto marcado na Saída", "Marcado na Saída"),
     "pos": ("Pronto marcado no PDV", "Marcado no PDV"),
     "scanner": ("Pronto marcado pelo leitor", "Marcado pelo leitor de código"),
+    "item_removed": ("Pronto sem o item retirado", "O item que faltava saiu do pedido"),
 }
 
 
