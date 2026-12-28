@@ -42,8 +42,8 @@ def shop(ctx, surface):  # noqa: F811
 def _place(house):
     assert house.run("set_item", {"item": SKU, "quantity": 4}).ok
     assert house.run("receive", {"mode": "pickup", "day": house._days[0].isoformat()}).ok
-    slots = next(options for name, options in house.scene().choices.items() if "slots" in name)
-    assert house.run("receive", {"slot": slots.options[-1].ref}).ok
+    slots = next(options for name, options in house.scene().choices.items() if name.startswith("times:"))
+    assert house.run("receive", {"time": slots.options[-1].ref}).ok
     assert house.run("pay", {"method": "pix"}).ok and house.run("review", {}).ok
     assert house.run("place_order", {}).ok
     return Order.objects.get()
@@ -92,7 +92,12 @@ def test_a_acao_que_cai_no_meio_do_registro_chama_a_equipe_em_vez_de_negar(shop,
     ("Coloquei na sua sacola.", set(), False), ("Coloquei na sua sacola.", {"set_item"}, True), ("Já avisei a equipe.", set(), False),
     ("Anotei.", {"note"}, True), ("Pedido registrado.", {"set_item"}, False), ("Temos ciabatta hoje.", set(), True)])
 def test_o_texto_da_ia_so_sai_com_o_recibo_do_que_diz(shop, said, done, passes):
-    assert (shop().edited(said, set(), done)[1] == []) is passes
+    assert (shop().edited(said, done)[1] == []) is passes
+
+
+@pytest.mark.parametrize(("said", "read"), [("sim", "yes"), ("pode", "yes"), ("não", "no"), ("quero ver", ""), ("cancela", ""), ("sim, e que horas abre?", "")])
+def test_so_o_sim_ou_o_nao_puro_dispensa_a_leitura_da_ia(shop, said, read):
+    assert shop().answer(said) == read
 
 
 def test_a_alergia_se_responde_a_quem_nao_provou_o_numero_sem_abrir_sacola(shop, ctx):  # noqa: F811
@@ -164,16 +169,20 @@ def test_o_cancelamento_guarda_no_pedido_as_palavras_do_cliente(shop):
 
 @pytest.mark.django_db(transaction=True)
 def test_o_item_so_entra_no_pedido_pelo_total_que_ele_viu(shop):
+    from shopman.shop.services.order_composition import effective_total_q
+    from shopman.storefront.tests.test_concierge_order_addition import _paid_cash
+
     order = _place(shop())
+    _paid_cash(order, order.total_q)  # com o Pix gerado e não pago, a casa não muda o pedido
     ask = {"order": order.ref, "what": "add_item", "item": SKU, "quantity": 1}
     seen = shop().run("change_order", ask)
     assert seen.ok and seen.offer["total_q"] > order.total_q, seen.says
     changed = _accept(shop(), {**seen.offer, "total_q": seen.offer["total_q"] - 1})  # o preço subiu entre a prévia e o sim
     order.refresh_from_db()
-    assert not changed.ok and "mostre a prévia de novo" in changed.says and order.total_q < seen.offer["total_q"]
+    assert changed.offer == seen.offer and changed.blocks[0].asks and effective_total_q(order) < seen.offer["total_q"]  # mostra de novo, com o total de agora
     assert _accept(shop(), seen.offer).ok
     order.refresh_from_db()
-    assert order.total_q == seen.offer["total_q"]
+    assert effective_total_q(order) == seen.offer["total_q"]
 
 
 def test_a_equipe_chamada_recebe_a_conversa(shop):

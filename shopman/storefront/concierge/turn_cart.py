@@ -23,13 +23,15 @@ from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.order_tracking import build_order_tracking
 
 from . import address as places
-from . import tools
+from . import order_closing, tools
 from .effect_site import address_parts
 from .service import TurnRevoked, copy_message
-from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, day_words
+from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
 
 logger = logging.getLogger(__name__)
 CODE = "(código Pix para copiar)"
+#: Como a casa pergunta antes de registrar.
+MAY_REGISTER = "Posso registrar?"
 #: O pedido leva a reserva com ele: depois destas, o cardápio desta conversa é outro.
 MOVES_STOCK = {"place_order", "cancel_order", "confirm_change"}
 #: O motivo de ``TurnRevoked`` quando falta prova de quem fala; os outros param o turno.
@@ -43,6 +45,12 @@ OFF = "Não estamos recebendo pedidos por aqui agora."
 
 class Refused(Exception):
     """A loja recusou; a mensagem é a dela."""
+
+
+def minutes(said: str) -> int | None:
+    """A hora dita, em minutos: 15:30, 15h30 ou 15h."""
+    found = re.match(r"\s*(\d{1,2})(?:\s*[:h]\s*(\d{2})?)?", str(said or ""))
+    return int(found[1]) * 60 + int(found[2] or 0) if found else None
 
 
 class CartActions(Screen):
@@ -80,6 +88,9 @@ class CartActions(Screen):
                 raise
             raise Refused("O número desta conversa ainda não foi confirmado, e por isso sacola, pedido e cadastro não abrem por aqui. "
                           f"Dá para pedir pelo site: {tools.public_site_url()}") from None
+
+    def still_open(self, awaiting: set[str]) -> str:
+        return MAY_REGISTER if "place_order" in awaiting and self._bag() else ""
 
     def _save(self, session, data: dict) -> None:
         """Grava na sacola, se o turno ainda é nosso agora: entre o começo da ação e aqui há consulta de rua, de estoque e de preço."""
@@ -145,7 +156,7 @@ class CartActions(Screen):
         why = "não está disponível nesse dia." if available == 0 else str(result.get("message") or "")
         return Outcome(False, facts=facts, says=why if name in why else f"{name}: {why}")
 
-    def _do_receive(self, mode: str = "", day: str = "", slot: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:
+    def _do_receive(self, mode: str = "", day: str = "", time: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:
         """Os mesmos campos do formulário da Loja, que se somam ao que já está anotado."""
         if day:
             self._day_first(day)
@@ -154,14 +165,23 @@ class CartActions(Screen):
         mode = mode or ("delivery" if address or street or parts else str(data.get("fulfillment_type") or ""))
         if not mode:
             # Só o dia: a loja o guarda e segue sem modo.
-            return Outcome(True, says="Dia anotado. Falta saber se seria para entrega ou retirada.") if day and not slot else Outcome(
+            return Outcome(True, says="Dia anotado. Falta saber se seria para entrega ou retirada.") if day and not time else Outcome(
                 False, says="Falta saber se seria para entrega ou retirada.")
         same = mode == data.get("fulfillment_type")
-        slot = slot or (str(data.get("delivery_time_slot") or "") if same else "")
+        slot, late = str(data.get("delivery_time_slot") or "") if same else "", ""
+        if time and session.items:  # a mesma leitura de hora da mudança de pedido
+            on = tools._parse_date(str(data.get("delivery_date") or "")) or timezone.localdate()
+            there = self._slots(on, mode)
+            found = order_closing._match_slot(there, minutes(time)) if minutes(time) is not None else None
+            slot = str(found["ref"]) if found else slot
+            late = "" if found else (f"Às {clock(time.replace('h', ':')) or time} não há {MODES[mode].lower()} {day_words(on, timezone.localdate())}. "
+                                     + (f"Os horários são: {'; '.join(s['label'][:1].lower() + s['label'][1:] for s in there)}." if there else "Não há mais horário nesse dia."))
+            if not found and not (address or street or parts) and same:
+                return Outcome(False, says=late)
         if not session.items:
             # A loja só combina entrega com item na sacola; aqui o que ele disse fica guardado para quando houver.
             self._save(session, {"fulfillment_type": mode})
-            return Outcome(True, says="Anotado. A sacola ainda está vazia.")
+            return Outcome(True, says=f"Anotado: {MODES[mode]}. A sacola ainda está vazia" + ("; a hora e o endereço, só depois do primeiro item." if time or address or street or parts else "."))
         when = str(data.get("delivery_date") or "")
         if not when:
             # Sem dia dito, a loja supõe hoje; aqui o modo fica e o dia segue faltando.
@@ -169,7 +189,7 @@ class CartActions(Screen):
                 cart_service.set_delivery_draft(session_key=session.session_key, channel_ref=self.ctx.channel_ref, fulfillment_type="delivery")
             if not (slot or address or street or parts):
                 self._save(session, {"fulfillment_type": mode, "delivery_time_slot": ""})
-                return Outcome(True, says="Anotado. Falta o dia.", facts={"mode": MODES[mode]})
+                return Outcome(not late, says=late or "Anotado. Falta o dia.", facts={"mode": MODES[mode]})
         said: dict = {}
         kept = dict(data.get("delivery_address_structured") or {}) if same else {}
         if mode == "delivery":
@@ -199,14 +219,14 @@ class CartActions(Screen):
         nowhere = not result.get("ok") and set(result.get("errors") or {}) == {"delivery_address"}
         if nowhere or result.get("code") in {"saved_address_offer", "saved_addresses"}:
             self._save(session, {"fulfillment_type": mode, "delivery_time_slot": slot})
-            return Outcome(True, says="Entrega anotada. " + ("Falta o endereço." if nowhere else "Falta dizer se é no endereço do cadastro ou em outro."))
+            return Outcome(not late, says=late or "Entrega anotada. " + ("Falta o endereço." if nowhere else "Falta dizer se é no endereço do cadastro ou em outro."))
         if not result.get("ok"):
             return Outcome(False, says=str(result.get("message") or ""))
         if result.get("delivery_out_of_zone"):
             return Outcome(False, says="Esse endereço está fora da área de entrega.")
         facts = {"mode": MODES[mode], "slot": result["fulfillment"]["slot_label"], "fee": result.get("delivery_fee") or ""}
-        return Outcome(True, facts={k: v for k, v in facts.items() if v},
-                       says=f"Anotado: {', '.join(v for v in (facts['mode'], facts['slot'][:1].lower() + facts['slot'][1:]) if v)}."
+        return Outcome(not late, facts={k: v for k, v in facts.items() if v},
+                       says=late or f"Anotado: {', '.join(v for v in (facts['mode'], facts['slot'][:1].lower() + facts['slot'][1:]) if v)}."
                        + (f" No endereço falta: {', '.join(result['address_missing'])}." if result.get("address_missing") else ""),
                        blocks=self._cart_block() if facts["fee"] else ())
 
@@ -214,7 +234,7 @@ class CartActions(Screen):
         self._save(tools._ensure_session(self.ctx), {"payment": {"method": method}})
         return Outcome(True, says=f"Pagamento: {tools.PAYMENT_LABELS[method]}.")
 
-    def _do_note(self, text: str, item: str = "") -> Outcome:
+    def _do_note(self, text: str = "", item: str = "") -> Outcome:
         session = tools._ensure_session(self.ctx)
         text = " ".join(text.split())[:200]
         line = tools._line_for_sku(session, item) if item else None
@@ -224,12 +244,12 @@ class CartActions(Screen):
             cart_service.set_line_notes(session_key=session.session_key, channel_ref=self.ctx.channel_ref, line_id=line["line_id"], notes=text)
         else:
             self._save(session, {"order_notes": self._with_allergy(text, dict(session.data or {}))})
-        return Outcome(True, says="Observação anotada.")
+        return Outcome(True, says="Observação anotada." if text else "Observação tirada. O que ele contou de alergia ou restrição fica: é a equipe que lê.")
 
     def _with_allergy(self, text: str, data: dict) -> str:
         """A observação com todas as restrições que o cliente contou na conversa: elas só se somam, em cada pedido dela."""
         kept = re.search(rf'{ALLERGY}"([^.]*)"\.', str(data.get("order_notes") or ""))
-        concerns = "; ".join(dict.fromkeys([*(kept[1].split("; ") if kept else []), *(v for ref, v in self.veil.known.items() if ref.startswith(RESTRICTION))]))
+        concerns = "; ".join(dict.fromkeys([*(kept[1].split("; ") if kept else []), *(each for ref, v in self.veil.known.items() if ref.startswith(RESTRICTION) for each in v.split("; "))]))
         told = f'{ALLERGY}"{concerns}".' if concerns else ""
         return " ".join(part for part in (told, re.sub(rf"{ALLERGY}[^.]*\.\s*", "", text)) if part)
 
@@ -259,7 +279,7 @@ class CartActions(Screen):
         rows += [*self._where(session), f"Pagamento: {tools.PAYMENT_LABELS[result['payment_method']]}"]
         if result["order_notes"]:
             rows.append(f"Observação: {result['order_notes']}")
-        rows, told = ["Seu pedido:", *rows, "", "Posso registrar?"], (*notes.values(), result["order_notes"])
+        rows, told = ["Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
         return Outcome(True, says="Resumo mostrado.", offer={"do": "place_order"},
                        blocks=(Block("review", "\n".join(rows), asks=True, read=self._rows_read(rows, told)),))
 
