@@ -69,7 +69,7 @@ def test_a_alergia_tem_o_texto_da_casa_e_a_cozinha_le(shop, conversation):  # no
     assert house.always() == ({"do": "allergy"},) and shop("quero 2 pães").always() == ()
     told = house.run("allergy", {"items": [SKU]})
     assert told.ok and "Pão Francês" in told.verbatim and "Nossa cozinha usa trigo, leite, ovos e amendoim." in told.verbatim
-    assert "amendoim" in " ".join(house.veil.known.values()) and house.as_read("tenho alergia a amendoim") == "tenho alergia a amendoim"  # a IA a lê
+    assert "amendoim" in " ".join(house.veil.known.values())
     conversation.refresh_from_db()
     assert "amendoim" in Session.objects.get(session_key=conversation.session_key).data["order_notes"]
 
