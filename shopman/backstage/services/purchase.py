@@ -111,6 +111,8 @@ class ResolvedReceiptLine:
     invoice_icms_cst: str = ""
     invoice_icms_csosn: str = ""
     invoice_st_value_q: int = 0
+    #: A pessoa respondeu "está certo" à pergunta de custo (``_cost_doubts``).
+    cost_confirmed: bool = False
     #: O que a NOTA diz desta linha, para o recebimento por exceção comparar
     #: com o que chegou: quantidade na unidade da linha (``None`` sem nota),
     #: valor em centavos, unidade comercial e o fator de embalagem que a nota
@@ -265,6 +267,7 @@ def confirm_receipt(payload: dict[str, Any], *, user) -> dict[str, Any]:
             source_ref=source_ref,
             user=user,
             attestation=attestation,
+            doubts=doubts,
         )
         return (
             {
@@ -301,6 +304,10 @@ def confirm_receipt(payload: dict[str, Any], *, user) -> dict[str, Any]:
             code="receipt_already_received",
             field="invoiceAccessKey" if mode == "invoice" else "note",
         )
+
+    # Depois do ledger: a nota que já entrou responde "já entrou", não "este custo está certo?".
+    doubts = _cost_doubts(lines, mode=mode)
+    _require_cost_confirmations(lines, doubts)
 
     try:
         resultado = run_idempotent_mutation(
@@ -374,7 +381,9 @@ def _format_receipt_moment(raw: str) -> str:
     return format_local(momento, "%d/%m às {clock}")
 
 
-def _write_receipt(*, mode, invoice_key, supplier, lines, note, source_ref, user, attestation=None) -> None:
+def _write_receipt(
+    *, mode, invoice_key, supplier, lines, note, source_ref, user, doubts, attestation=None
+) -> None:
     """O corpo do recebimento — o que era o `with transaction.atomic()` de sempre."""
     Batch = apps.get_model("stockman", "Batch")
     Move = apps.get_model("stockman", "Move")
@@ -382,7 +391,7 @@ def _write_receipt(*, mode, invoice_key, supplier, lines, note, source_ref, user
 
     with transaction.atomic():
         _learn_material_eans(lines)
-        for line in lines:
+        for line, doubt in zip(lines, doubts, strict=True):
             batch_ref = ""
             if line.expiry_date or line.shelf_life_days is not None:
                 batch_ref = _batch_ref(source_ref=source_ref, line=line)
@@ -423,6 +432,7 @@ def _write_receipt(*, mode, invoice_key, supplier, lines, note, source_ref, user
                 **_cost_parts_stamp(line),
                 **_converted_via(line),
                 **_attested_by(line, attestation),
+                **({"purchase_cost_confirmed": doubt["kind"]} if doubt else {}),
             )
             # O custo preferencial deste fornecedor só muda por escolha: "Manter"
             # deixa como estava (o preço pago fica no movimento de estoque) e
@@ -1981,6 +1991,7 @@ def _resolve_receipt_line(raw: dict[str, Any], *, index: int, supplier) -> Resol
         invoice_commercial_unit=_raw_text(raw, "invoiceUnit", "invoice_unit"),
         invoice_conversion_factor=_invoice_conversion_factor(raw),
         preferred_cost=_preferred_cost_decision(raw, index=index),
+        cost_confirmed=raw.get("costConfirmed") is True,
         conversion_applied=conversion_applied,
     )
 
@@ -2051,6 +2062,83 @@ def _require_preferred_cost_decisions(lines: list[ResolvedReceiptLine], *, suppl
             code="preferred_cost_decision_required",
             field=f"lines.{index}.preferredCost",
         )
+
+
+def _cost_doubts(lines: list[ResolvedReceiptLine], *, mode: str) -> list[dict[str, str] | None]:
+    """A pergunta de custo de cada linha, ou ``None`` (decisão do dono, 28/12/2026).
+
+    Pergunta em dois casos: o item sai mais caro do que é vendido, e a primeira compra sem
+    nota de cada insumo, em que não há nota nem histórico para desmentir 25 digitado como
+    grama. O mais caro vence quando os dois valem: uma pergunta por linha.
+    """
+    from shopman.buyman.models.cost import reading_unit
+
+    skus = {line.sku for line in lines}
+    Product = apps.get_model("offerman", "Product")
+    prices = dict(
+        Product.objects.filter(sku__in=skus, is_sellable=True, base_price_q__gt=0).values_list("sku", "base_price_q")
+    )
+    known: set[str] = set()
+    if mode == "manual":
+        Move = apps.get_model("stockman", "Move")
+        known = set(
+            Move.objects.filter(
+                quant__sku__in=skus, kind=Move.Kind.BUY, metadata__purchase_receipt_mode="manual"
+            ).values_list("quant__sku", flat=True)
+        )
+
+    doubts: list[dict[str, str] | None] = []
+    for line in lines:
+        cost_q = Decimal(line.total_cost_q) / line.paid_base_qty
+        price_q = prices.get(line.sku)
+        by_piece = line.material.unit == "un"
+        if price_q is not None and cost_q > price_q:
+            source = "nota" if mode == "invoice" else "quantidade"
+            hint = f"A {source} pode estar contando uma caixa como uma unidade." if by_piece else "Confira a quantidade."
+            doubts.append(
+                {
+                    "kind": "above_price",
+                    "message": (
+                        f"Cada {'unidade' if by_piece else line.material.unit} sai a {_format_cost_q(cost_q)} e é "
+                        f"{'vendida' if by_piece else 'vendido'} a {_format_money_q(price_q)}. {hint}"
+                    ),
+                }
+            )
+        elif mode == "manual" and line.sku not in known:
+            scale, label = reading_unit(line.material.unit)
+            label = {"kg": "o quilo", "l": "o litro", "un": "a unidade"}.get(label.lower(), f"por {label}")
+            cost = f", a {_format_cost_q(cost_q * scale)} {label}" if line.total_cost_q else ""
+            doubts.append(
+                {
+                    "kind": "first_manual",
+                    "message": (
+                        f"Entram {_format_decimal(line.base_qty)} {line.material.unit} de {line.name}{cost}. Está certo?"
+                    ),
+                }
+            )
+        else:
+            doubts.append(None)
+    return doubts
+
+
+def _require_cost_confirmations(lines: list[ResolvedReceiptLine], doubts: list[dict[str, str] | None]) -> None:
+    """Todas as perguntas de uma vez: a pessoa responde numa tela só e a entrada segue."""
+    pending = [
+        {"index": index, "lineId": line.line_id, "name": line.name, **doubt}
+        for index, (line, doubt) in enumerate(zip(lines, doubts, strict=True))
+        if doubt and not line.cost_confirmed
+    ]
+    if pending:
+        raise PurchaseError(
+            f"{pending[0]['name']}: {pending[0]['message']}",
+            code="cost_confirmation_required",
+            field=f"lines.{pending[0]['index']}.costConfirmed",
+            lines=pending,
+        )
+
+
+def _format_cost_q(value: Decimal) -> str:
+    return _format_money_q(int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP)))
 
 
 def _invoice_purchase_qty(raw: dict[str, Any]) -> Decimal | None:

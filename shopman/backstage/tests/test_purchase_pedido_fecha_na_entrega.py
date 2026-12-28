@@ -72,6 +72,7 @@ def _recebe(cenario, operador, *, sacos=1, note="entrega da manhã"):
                     "purchaseQty": sacos,
                     "costInput": "180,00",
                     "checked": True,
+                    "costConfirmed": True,
                 }
             ],
         },

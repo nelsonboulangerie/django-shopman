@@ -67,6 +67,7 @@ def _payload(cenario, *, chave=CHAVE_VALIDA, custo="360,00", mode="invoice", not
                 "purchaseQty": 2,
                 "costInput": custo,
                 "checked": True,
+                "costConfirmed": True,
             }
         ],
     }

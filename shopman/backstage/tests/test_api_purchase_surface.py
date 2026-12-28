@@ -562,6 +562,7 @@ def test_confirm_receipt_without_invoice_context_learns_nothing(
             "lines": [
                 {
                     "id": "manual-1",
+                    "costConfirmed": True,
                     "materialSku": material.sku,
                     "conversionId": str(conversion.pk),
                     "purchaseQty": 1,
@@ -1121,6 +1122,7 @@ def test_receipt_in_the_base_unit_stamps_no_bridge(client, purchase_operator, su
             "lines": [
                 {
                     "id": "line-sal",
+                    "costConfirmed": True,
                     "materialSku": sal.sku,
                     "conversionId": None,
                     "purchaseQty": 3,
@@ -1161,6 +1163,7 @@ def test_stock_that_crossed_an_approximate_bridge_carries_the_tilde(
             "lines": [
                 {
                     "id": "line-ovos",
+                    "costConfirmed": True,
                     "materialSku": ovos.sku,
                     "conversionId": str(cartela.pk),
                     "purchaseQty": 2,

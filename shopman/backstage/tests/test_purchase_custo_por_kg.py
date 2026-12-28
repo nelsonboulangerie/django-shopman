@@ -48,7 +48,7 @@ def _receber(fornecedor, *, qty="1200", valor="110,00", user=None):
             "note": "",
             "lines": [{
                 "id": "l1", "materialSku": "TONICA-ANTARCTICA",
-                "purchaseQty": qty, "costInput": valor, "checked": True,
+                "purchaseQty": qty, "costInput": valor, "checked": True, "costConfirmed": True,
             }],
         },
         user=user,

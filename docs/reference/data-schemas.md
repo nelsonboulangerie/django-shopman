@@ -3304,6 +3304,7 @@ quem confirmou, de qual NF, com que preço — mais **uma** estruturada:
 | `purchase_cost_parts` | `{product: int, discount?: int, tax_relief?: int, freight?: int, insurance?: int, other?: int, ipi?: int, st?: int, fcp_st?: int, taxes?: int}` (centavos, desconto negativo) | por que `purchase_total_cost_q` difere do preço do produto na nota (#5974). Ausente quando a nota só cobra o produto ou quando o recebedor corrigiu o valor |
 | `converted_via` | `{label: str, factor: str, approximate: bool}` | **a ponte que a quantidade atravessou** — ver abaixo |
 | `purchase_line_attested_by` | `"line_check" \| "volume_count"` | como a linha foi assinada: o ok dela, ou a contagem de volumes do recebimento por exceção (UX-C1). Quem contou é o `Move.user` |
+| `purchase_cost_confirmed` | `"above_price" \| "first_manual"` | a pessoa disse que o custo está certo: ele passa do preço de venda, ou é a primeira compra sem nota do insumo. Ausente quando não houve pergunta. Quem respondeu é o `Move.user` |
 | `purchase_volumes_counted` · `purchase_volumes_expected` | `int` | só com `volume_count`: quantos volumes o recebedor contou na doca e quantos deviam ser |
 
 `converted_via` só existe quando houve conversão: entrada na própria unidade-base

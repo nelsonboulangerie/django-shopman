@@ -10,6 +10,7 @@
 import type {
   ConversionKind,
   ReceiptBlocker,
+  ReceiptCostQuestion,
   ReceiptDocumentAnchor,
   ReceiptFieldAnchor,
   ReceiptHistoryEntry,
@@ -66,6 +67,8 @@ const {
   receiptPreferredCostChanges,
   receiptPriceCheck,
   setReceiptPreferredCost,
+  receiptCostQuestions,
+  confirmReceiptCosts,
   receiptTotalPending,
   readonlyFallback,
   actionPending,
@@ -309,6 +312,15 @@ async function onConfirmReceipt() {
   }
   preferredCostOpen.value = false;
   if (await confirmReceipt()) await revealReceiptOutcome();
+}
+// O servidor pergunta antes de gravar um custo estranho. "Está certo" responde e segue.
+async function onCostsConfirmed() {
+  confirmReceiptCosts();
+  await onConfirmReceipt();
+}
+function onCostFix(question: ReceiptCostQuestion) {
+  receiptCostQuestions.value = [];
+  void focusReceiptLine(question.lineId, question.kind === "above_price" ? "conversion" : "qty");
 }
 async function onRejectReceipt() {
   if (await rejectReceipt()) await revealReceiptOutcome();
@@ -1305,6 +1317,14 @@ const { tone: sealTone, time: sealTime, connLabel: sealConn } = usePurchaseReadS
         </div>
       </template>
     </NuxtModal>
+
+    <ReceiptCostQuestions
+      :questions="receiptCostQuestions"
+      :pending="actionPending"
+      @fix="onCostFix"
+      @confirm="onCostsConfirmed"
+      @close="receiptCostQuestions = []"
+    />
 
     <!-- Ressalva geral: abre pelo ⋯ ou pelo painel da conferência. -->
     <NuxtModal
