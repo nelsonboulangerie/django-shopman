@@ -15787,6 +15787,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "HOLD_GAPS_KEY",
+            "_accepts_more_demand",
+            "_add_hold_gap",
             "_adopt_holds_for_qty",
             "_alert_hold_gap",
             "_alert_unknown_sku",
@@ -15795,7 +15797,9 @@
             "_component_quantities",
             "_expand_if_bundle",
             "_hold_across_quants_or_nothing",
+            "_hold_again",
             "_hold_anchored_by",
+            "_hold_as_demand",
             "_hold_gap_entry",
             "_is_fermata_hold",
             "_is_untracked",
