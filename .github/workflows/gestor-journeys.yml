@@ -89,6 +89,7 @@ jobs:
         env:
           SPEC: ${{ matrix.spec }}
           GESTOR_LIVE_SUITE: ${{ inputs.suite }}
+          OPERATOR_ENSAIO: "1"
           SHOPMAN_MOCK_PIX_AUTO_CONFIRM: ${{ startsWith(matrix.spec, 'x8') && 'true' || 'false' }}
           SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS: "30"
         run: |
