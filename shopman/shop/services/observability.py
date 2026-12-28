@@ -518,6 +518,7 @@ def _webhook_rejected(provider: str, status_code: int, klass: str) -> None:
 #: o próprio ``provider`` — um slug cru ainda é melhor que aviso nenhum.
 _INTEGRATION_PROVIDER_LABELS = {
     "google_geocoding": "Google Geocoding",
+    "viacep": "Busca de CEP (ViaCEP)",
     "fiscal": "Nota fiscal (NFC-e)",
     "comtele_sms": "SMS de login (Comtele)",
     "manychat": "WhatsApp (ManyChat)",

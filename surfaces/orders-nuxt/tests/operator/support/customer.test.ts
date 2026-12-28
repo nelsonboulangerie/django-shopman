@@ -57,7 +57,7 @@ vi.mock("@playwright/test", async () => {
 
 const { customerOrdersDeliveryToday } = await import("./customer");
 
-const VIACEP = { logradouro: "Rua Jorge Velho", bairro: "Bela Suíça", localidade: "Londrina", uf: "PR" };
+const VIACEP = { route: "Rua Jorge Velho", neighborhood: "Bela Suíça", city: "Londrina", state_code: "PR" };
 const TEXT_FIELDS = new Set(["#address-cep", "#address-route", "#address-number", "#address-neighborhood", "#address-city"]);
 
 /** O que o ViaCEP de verdade faz: responde, falha ou não responde. */
@@ -101,8 +101,8 @@ class AddressStep {
     }
     if (!json) return;
     const fill: Record<string, string | undefined> = {
-      "#address-route": json.logradouro, "#address-neighborhood": json.bairro,
-      "#address-city": json.localidade, "#address-state": json.uf,
+      "#address-route": json.route, "#address-neighborhood": json.neighborhood,
+      "#address-city": json.city, "#address-state": json.state_code,
     };
     for (const [field, value] of Object.entries(fill)) if (value && !this.values[field]) this.values[field] = value;
     this.focus = this.values["#address-route"] ? "#address-number" : "#address-route";
@@ -160,7 +160,7 @@ function fakePage(model: AddressStep) {
     keyboard: { type: async () => undefined },
     context: () => ({
       route: async (url: RegExp, handler: RouteHandler) => {
-        if (url.test("https://viacep.com.br/ws/86050480/json/")) model.viaCepRoute = handler;
+        if (url.test("http://loja/api/v1/geocode/cep/")) model.viaCepRoute = handler;
       },
     }),
     locator: (selector: string) => new FakeLocator(selector, model),

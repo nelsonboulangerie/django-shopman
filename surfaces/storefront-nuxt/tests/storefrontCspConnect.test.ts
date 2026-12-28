@@ -5,7 +5,7 @@ import { STOREFRONT_CONTENT_SECURITY_POLICY } from '../server/utils/storefrontSe
 import { cepSearchIssue } from '../app/presentation/address'
 
 // Beta SMS-01: o AddressPicker chamava a ViaCEP pelo navegador e a CSP da própria
-// Loja bloqueava. Toda origem que o app chama do navegador precisa estar no
+// Loja bloqueava. Hoje o CEP é consultado no servidor (DEV-2026-1804). Toda origem que o app chama do navegador precisa estar no
 // connect-src, senão a funcionalidade morre em silêncio só em produção.
 function sourceFiles (dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -40,12 +40,13 @@ describe('connect-src cobre o que o app chama do navegador', () => {
     }
   }
 
-  it('encontra a ViaCEP entre as chamadas diretas', () => {
-    expect([...origins]).toContain('https://viacep.com.br')
+  it('o navegador não fala com a ViaCEP, nem a política libera', () => {
+    expect([...origins]).not.toContain('https://viacep.com.br')
+    expect(allowed('https://viacep.com.br')).toBe(false)
   })
 
-  it.each([...origins])('%s está liberado', (origin) => {
-    expect(allowed(origin)).toBe(true)
+  it('toda origem chamada está liberada', () => {
+    expect([...origins].filter(origin => !allowed(origin))).toEqual([])
   })
 })
 

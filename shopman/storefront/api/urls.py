@@ -57,7 +57,7 @@ from .catalog import CollectionListView, ProductDetailView, ProductListView
 from .continuum import CatalogStructureSnapshotView
 from .conversation import OrderConversationView
 from .fomo import FomoBadgesView
-from .geocode import ReverseGeocodeView
+from .geocode import CepLookupView, ReverseGeocodeView
 from .media import public_media_view
 from .payment import OrderPaymentMockConfirmView
 from .shelf_events import storefront_shelf_events_view
@@ -297,5 +297,6 @@ urlpatterns = [
     path("account/export/", AccountExportView.as_view(), name="api-account-export"),
     path("account/delete/", AccountDeleteView.as_view(), name="api-account-delete"),
     # Geocoding (server-side — key stays on the server)
+    path("geocode/cep/", CepLookupView.as_view(), name="api-geocode-cep"),
     path("geocode/reverse/", ReverseGeocodeView.as_view(), name="api-geocode-reverse"),
 ]

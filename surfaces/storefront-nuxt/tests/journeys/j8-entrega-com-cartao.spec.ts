@@ -1,7 +1,6 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { addReadyProductFromMenu, checkoutSigningInByCode } from './support/customer'
 import { acceptsNewOrder, acknowledgeOtherOrdersAlarms, managerSignsIn } from './support/operator'
-import { viaCepFromFakeMaps } from './support/maps'
 import { capture, gestorViewport, newCustomerPhone, newStackContext, settled, stack, test } from './support/stack'
 
 // J8 · Entrega com cartão (docs/plans/EXCELENCIA-STOREFRONT-PLANO.md, seção 8; #2987).
@@ -13,9 +12,9 @@ import { capture, gestorViewport, newCustomerPhone, newStackContext, settled, st
 //
 // O seed `--profile qa` cobra R$ 25,00 de mínimo só na entrega; um Croissant (R$ 13,00)
 // fica abaixo, dois passam. O cartão vai ao Stripe falso da pilha (F-7, #2568), e o
-// endereço entra pelo caminho manual do AddressPicker (a pilha não tem Google). O ViaCEP que
-// o navegador consulta ao digitar o CEP vai aos mapas falsos da pilha, e nenhuma consulta
-// sai da máquina (#3282). O aviso do pedido chega no WhatsApp dela: o ManyChat falso da
+// endereço entra pelo caminho manual do AddressPicker (a pilha não tem Google). A consulta
+// do CEP é do servidor, que na pilha pergunta aos mapas falsos, e nenhuma consulta sai da
+// máquina (#3282). O aviso do pedido chega no WhatsApp dela: o ManyChat falso da
 // pilha o guarda, e a jornada o lê pelo telefone.
 const PRODUCT = 'Croissant'
 const ADDRESS = { route: 'Rua Jorge Velho', number: '140', neighborhood: 'Bela Suíça', cep: '86050-480' }
@@ -32,8 +31,8 @@ async function whatsappMessages (request: APIRequestContext, phone: string): Pro
 }
 
 /** O passo "Endereço" pelo caminho manual, como a cliente que digita o endereço: o CEP
- *  primeiro (o formulário abre nele), que preenche rua, bairro, cidade e UF pelo ViaCEP (aqui,
- *  os mapas falsos); ela completa o número e confirma. */
+ *  primeiro (o formulário abre nele), que preenche rua, bairro, cidade e UF (aqui, pelos
+ *  mapas falsos); ela completa o número e confirma. */
 async function typesDeliveryAddress (page: Page) {
   const step = page.locator("[data-checkout-step='address']")
   await expect(step.locator('[data-address-picker]')).toBeVisible()
@@ -72,7 +71,12 @@ async function picksFirstDeliveryWindow (page: Page) {
 test('J8: entrega com cartão, passando pelo mínimo da entrega, até a loja aceitar', async ({ page, browser, request }, testInfo) => {
   test.setTimeout(300_000)
   const customer = { phone: newCustomerPhone(), name: 'Rosa' }
-  const viaCep = await viaCepFromFakeMaps(page)
+  // Toda consulta de CEP que o navegador faz: só a da loja, que pergunta aos mapas falsos.
+  const cepLookups: string[] = []
+  page.on('request', (sent) => {
+    const { origin, pathname } = new URL(sent.url())
+    if (/viacep|\/geocode\/cep\//.test(sent.url())) cepLookups.push(origin === new URL(page.url()).origin ? pathname : origin)
+  })
 
   const gestorContext = await newStackContext(browser, { baseURL: stack.gestor, viewport: gestorViewport, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' })
   const gestor = await gestorContext.newPage()
@@ -155,9 +159,8 @@ test('J8: entrega com cartão, passando pelo mínimo da entrega, até a loja ace
     await capture(page, testInfo, 'entrega')
   })
 
-  await test.step('o CEP foi consultado nos mapas falsos, e nada saiu para o ViaCEP de verdade', async () => {
-    expect(viaCep.served).toContain(ADDRESS.cep.replace('-', ''))
-    expect(viaCep.refused).toEqual([])
+  await test.step('o CEP foi consultado pelo servidor da loja, e o navegador não procurou o ViaCEP', async () => {
+    expect([...new Set(cepLookups)]).toEqual(['/api/v1/geocode/cep/'])
   })
 
   await test.step('o aviso do pedido chega no WhatsApp dela', async () => {
