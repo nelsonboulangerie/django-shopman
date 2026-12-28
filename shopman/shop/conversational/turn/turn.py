@@ -389,7 +389,7 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             if reason:
                 problems.append(reason)
                 parts = []
-            wrong, instead = unbacked(" ".join(parts), done) if parts and not problems else ({}, None)
+            wrong, instead = unbacked(" ".join(parts), done) if parts and (last or not problems) else ({}, None)  # na última, o que sobrou sai
             if instead is not None:
                 parts, show, offer = instead, None, None
             elif wrong:
