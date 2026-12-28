@@ -39,6 +39,9 @@ STEPS = {
     "trocar de comanda na pressa": "x11",
     "a alergia que chega depois do envio": "x12",
     "juntar comandas com observação": "x13",
+    "o cartão na porta até a conferência do dono": "x14",
+    "o cartão na retirada até a conferência do dono": "x15",
+    "duas entregas numa saída até o caixa bater": "x16",
 }
 
 

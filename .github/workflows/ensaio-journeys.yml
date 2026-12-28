@@ -57,6 +57,9 @@ jobs:
           - x11-troca-de-comanda-na-pressa
           - x12-alergia-depois-do-envio
           - x13-juntar-leva-a-observacao
+          - x14-cartao-na-porta-ate-o-dono
+          - x15-cartao-na-retirada-ate-o-dono
+          - x16-duas-entregas-numa-saida
 
     services:
       postgres:
