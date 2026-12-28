@@ -279,7 +279,8 @@ export function useOrderDetail(orderRef: string) {
   const equipmentBack = () => act("equipment-back");
   // "Entregador voltou": o MESMO gesto do cartão, que fecha a saída inteira
   // (entrega, dinheiro, troco e maquininha).
-  const courierBack = () => act("courier-back");
+  // Com `different`, o que voltou diferente do combinado, por pedido ("Voltou diferente").
+  const courierBack = (different?: Record<string, unknown>) => act("courier-back", different);
   // Desfazer o que ainda está na janela (a saída tocada; o pronto da Cozinha).
   const undoHandoff = () => act("undo-handoff");
   const undoReady = () => act("undo-ready");

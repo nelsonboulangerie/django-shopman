@@ -11,6 +11,7 @@
 //
 // A cotação, quem leva, o troco, a maquininha, a chamada e o sheet de chamar moram em
 // `useCourierCall`, o MESMO do cartão Pronto do Painel e do detalhe do pedido (#2876).
+import { COURIER_DIFFERENT_HASH } from "~/presentation/courierBack";
 import type {
   DeliveriesProjection,
   DeliveryRideProjection,
@@ -281,7 +282,7 @@ async function confirmBack() {
 function backDifferent() {
   const ride = backRide.value;
   backRide.value = null;
-  if (ride) void navigateTo(`/${encodeURIComponent(ride.lead_ref)}`);
+  if (ride) void navigateTo(`/${encodeURIComponent(ride.lead_ref)}${COURIER_DIFFERENT_HASH}`);
 }
 
 // ── mapa ────────────────────────────────────────────────────────────────────

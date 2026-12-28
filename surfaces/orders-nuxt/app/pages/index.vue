@@ -54,6 +54,7 @@ import {
   blockedReasonLines,
   lockedButtonRepeatsPill,
 } from "~/presentation/cardBlocks";
+import { COURIER_DIFFERENT_HASH } from "~/presentation/courierBack";
 import { boardStrip, type BoardStrip } from "~/presentation/boardStrip";
 import { provideOrderTicketPrinter } from "~/composables/useOrderTicketPrint";
 import type { OperatorActionBarAction } from "../../../operator-kit/app/presentation/actionBar";
@@ -1472,9 +1473,7 @@ async function confirmCourierBack() {
 function courierBackDifferent() {
   const card = courierBackCard.value;
   courierBackRef.value = null;
-  if (!card) return;
-  if (card.can_settle_delivery_cash) openSettle(card.ref);
-  else navigateTo(`/${card.ref}`);
+  if (card) navigateTo(`/${card.ref}${COURIER_DIFFERENT_HASH}`);
 }
 
 function onAdvanceAction(ref_: string) {

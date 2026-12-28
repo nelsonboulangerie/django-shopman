@@ -257,10 +257,11 @@ def settle_delivery_cash(
         raise OrderError(_refusal(exc)) from exc
 
 
-def courier_returned(order, *, actor: str, expected_revision=None, not_received=(), reason: str = "", approved_by: str = ""):
+def courier_returned(order, *, actor: str, expected_revision=None, not_received=None, paid_with=None, approved_by: str = ""):
     """"Entregador voltou": fecha a saída inteira. O acerto entra no turno ABERTO de quem recebe.
 
-    ``not_received``: os pedidos que voltaram com a sacola; a venda deles não entra no caixa.
+    ``not_received`` (``{ref: motivo}``): os que voltaram com a sacola; a venda deles não entra
+    no caixa. ``paid_with`` (``{ref: forma}``): os pagos em outra forma.
     """
     from shopman.cashman.exceptions import CashError
 
@@ -269,7 +270,7 @@ def courier_returned(order, *, actor: str, expected_revision=None, not_received=
 
     needs_shift = any(
         operator_orders.courier_change(member).pending
-        or (member.ref not in not_received and member.status != member.Status.CANCELLED
+        or (member.ref not in (not_received or {}) and member.status != member.Status.CANCELLED
             and operator_orders._cod_pending(member))
         for member in operator_orders.courier_return_members(order)
     )
@@ -281,7 +282,7 @@ def courier_returned(order, *, actor: str, expected_revision=None, not_received=
         raise OrderError(str(exc) or "Abra um turno de caixa para receber a entrega.") from exc
     try:
         return operator_orders.courier_returned(order, actor=actor, cash_shift=shift,
-            not_received=not_received, reason=reason, approved_by=approved_by,
+            not_received=not_received, paid_with=paid_with, approved_by=approved_by,
             **({"expected_revision": expected_revision} if expected_revision is not None else {}))
     except OrderStateConflict as exc:
         raise OrderConflict(str(exc)) from exc

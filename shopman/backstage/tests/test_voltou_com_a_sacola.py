@@ -57,7 +57,7 @@ def test_a_sacola_volta_sem_venda_no_caixa_e_com_o_troco(client, operator, centr
     if central_said_delivered:
         courier.apply_status(order, "F", source="webhook")
 
-    response = _back(client, operator, "DLV-0800", not_received=["DLV-0800"], reason=REASON)
+    response = _back(client, operator, "DLV-0800", not_received={"DLV-0800": REASON})
 
     assert response.status_code == 200, response.json()
     assert response.json()["closed"] == ["DLV-0800"]
@@ -71,8 +71,8 @@ def test_a_sacola_volta_sem_venda_no_caixa_e_com_o_troco(client, operator, centr
     assert not Entry.objects.filter(kind="cod_settled").exists()
     assert not operator_orders.courier_change(order).pending
     assert cash.balance(operator.test_shift) == 10000
-    # Quem não recebeu não passa por "entregue" por causa deste gesto.
-    assert ("delivered" in _statuses(order.ref)) is central_said_delivered
+    # Quem não recebeu não passa por "entregue", nem quando a central encerra a corrida.
+    assert "delivered" not in _statuses(order.ref)
 
 
 def test_na_saida_com_dois_so_o_que_voltou_se_desfaz(client, operator, machines):  # noqa: F811
@@ -81,7 +81,7 @@ def test_na_saida_com_dois_so_o_que_voltou_se_desfaz(client, operator, machines)
     for ref in ("RIDE-A", "RIDE-B"):
         courier.apply_status(Order.objects.get(ref=ref), "E", source="webhook")
 
-    response = _back(client, operator, "RIDE-A", not_received=["RIDE-A"], reason=REASON)
+    response = _back(client, operator, "RIDE-A", not_received={"RIDE-A": REASON})
 
     assert response.status_code == 200, response.json()
     refused, received = Order.objects.get(ref="RIDE-A"), Order.objects.get(ref="RIDE-B")
@@ -97,11 +97,16 @@ def test_na_saida_com_dois_so_o_que_voltou_se_desfaz(client, operator, machines)
 @pytest.mark.parametrize(
     ("inputs", "status", "field"),
     [
-        ({"not_received": ["DLV-0820"]}, 400, "reason"),
-        ({"not_received": "DLV-0820", "reason": REASON}, 400, "not_received"),
-        ({"not_received": ["OUTRO"], "reason": REASON}, 409, None),
+        ({"not_received": {"DLV-0820": " "}}, 400, "not_received"),
+        ({"not_received": "DLV-0820"}, 400, "not_received"),
+        ({"not_received": {"OUTRO": REASON}}, 409, None),
+        ({"paid_with": {"DLV-0820": ""}}, 400, "paid_with"),
+        ({"paid_with": {"DLV-0820": "pix"}}, 400, None),
+        ({"paid_with": {"OUTRO": "debit"}}, 409, None),
+        ({"paid_with": {"DLV-0820": "debit"}, "not_received": {"DLV-0820": REASON}}, 400, None),
     ],
-    ids=["sem motivo", "não é lista", "pedido de outra saída"],
+    ids=["sem motivo", "não diz o pedido", "pedido de outra saída", "sem forma", "forma que o caixa não recebe",
+         "outra forma de outra saída", "recebeu e não recebeu"],
 )
 def test_recusa_diz_o_que_falta_e_nada_muda(client, operator, inputs, status, field):  # noqa: F811
     _on_the_road(client, "DLV-0820")
@@ -119,7 +124,7 @@ def test_sem_a_assinatura_do_gerente_nada_muda(client, operator):  # noqa: F811
     _on_the_road(client, "DLV-0830")
 
     response = client.post(reverse("api-backstage-order-courier-back", args=["DLV-0830"]),
-        context_payload(client, "DLV-0830", "courier-back", not_received=["DLV-0830"], reason=REASON),
+        context_payload(client, "DLV-0830", "courier-back", not_received={"DLV-0830": REASON}),
         content_type="application/json")
 
     assert response.status_code >= 400
@@ -143,7 +148,7 @@ def test_o_que_entrou_antes_volta_e_o_da_porta_nao_se_registra(client, operator,
     ]
     order.save(update_fields=["data"])
 
-    response = _back(client, operator, "RIDE-B", not_received=["RIDE-A"], reason=REASON)
+    response = _back(client, operator, "RIDE-B", not_received={"RIDE-A": REASON})
 
     assert response.status_code == 200, response.json()
     refused = Order.objects.get(ref="RIDE-A")
@@ -174,9 +179,40 @@ def test_pedido_ja_pago_le_o_caminho_dele(client, operator, channel, status, say
     with patch("shopman.shop.services.pos.validate_manager_override", return_value=operator):
         response = client.post(reverse("api-backstage-order-courier-back", args=[order.ref]), {
             "expected_actor_id": operator.pk, "base_revision": operator_orders.trip_revision(order),
-            "idempotency_key": "ja-pago", "not_received": [order.ref], "reason": REASON,
+            "idempotency_key": "ja-pago", "not_received": {order.ref: REASON},
         }, content_type="application/json")
 
     assert response.status_code == 400, response.json()
     assert says in response.json()["detail"]
     assert Order.objects.get(ref=order.ref).status == status
+
+
+def test_num_gesto_so_um_paga_em_outra_forma_e_o_outro_nao_recebe(client, operator, machines):  # noqa: F811
+    _ride_with_custody(client, machines)
+    CourierDispatchHandler().handle(message=Directive.objects.get(topic="courier.dispatch"), ctx={})
+    for ref in ("RIDE-A", "RIDE-B"):
+        courier.apply_status(Order.objects.get(ref=ref), "E", source="webhook")
+    shown = client.get(reverse("api-backstage-order-detail", args=["RIDE-A"])).json()["order"]
+    stops = {stop["ref"]: stop for stop in shown["courier_return_stops"]}
+    assert {ref: (stop["method"], stop["amount_q"], stop["not_received_block"]) for ref, stop in stops.items()} == {
+        "RIDE-A": ("credit", 3800, ""), "RIDE-B": ("cash", 7400, "")}
+    assert shown["courier_return_machine"].startswith("Maquininha")
+
+    response = _back(client, operator, "RIDE-A", not_received={"RIDE-A": REASON}, paid_with={"RIDE-B": "debit"})
+
+    assert response.status_code == 200, response.json()
+    assert [Order.objects.get(ref=ref).status for ref in ("RIDE-A", "RIDE-B")] == ["returned", "completed"]
+    (intent,) = PaymentService.get_by_order("RIDE-B")
+    assert (intent.method, intent.amount_q) == ("debit", 7400)
+    # O débito não entra na gaveta, e o troco inteiro voltou.
+    assert cash.balance(operator.test_shift) == 10000
+
+
+def test_outra_forma_sozinha_nao_pede_assinatura(client, operator):  # noqa: F811
+    _on_the_road(client, "DLV-0850")
+    response = client.post(reverse("api-backstage-order-courier-back", args=["DLV-0850"]),
+        context_payload(client, "DLV-0850", "courier-back", paid_with={"DLV-0850": "credit"}),
+        content_type="application/json")
+    assert response.status_code == 200, response.json()
+    (intent,) = PaymentService.get_by_order("DLV-0850")
+    assert intent.method == "credit"

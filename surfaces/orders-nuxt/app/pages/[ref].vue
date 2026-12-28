@@ -35,6 +35,7 @@ import { settledRefresh } from "~/utils/settledRefresh";
 import type { Action } from "~/generated/ordersContract";
 import { ORDERS_HISTORY_TRAIL, ORDERS_QUEUE_TRAIL } from "~/presentation/orderTrails";
 import { COURIER_CALL_HASH } from "~/presentation/courier";
+import { COURIER_DIFFERENT_HASH } from "~/presentation/courierBack";
 import { PROMISE_HASH } from "~/presentation/preorderList";
 import { RESOLVE } from "~/presentation/orderPromise";
 import { CANCEL_HASH, RESOLVE_HASH, parseNotifyHash, type NoticePick } from "~/presentation/promiseResolution";
@@ -459,6 +460,7 @@ const dialog = ref<
   | "settle"
   | "dispatch"
   | "courier-back"
+  | "courier-different"
   | "return"
   | "no-show"
   | "refund"
@@ -680,12 +682,14 @@ async function submitRefund(payload: { contract: Action; amountQ: number; intent
 // O ato que o gerente assina e a frase que ele lê, pelo gesto que pediu a assinatura.
 const managerAuthAction = computed<ManagerAction>(() => {
   if (managerChallenge.value?.action === "return") return "order_return";
+  if (managerChallenge.value?.action === "courier-back") return "order_return";
   if (managerChallenge.value?.action === "no-show") return "order_no_show";
   if (managerChallenge.value?.action === REFUND_RETRY) return "refund_retry";
   return "cancel_order";
 });
 const managerAuthDetail = computed(() => {
   if (managerChallenge.value?.action === "return") return returnMoneySentence.value;
+  if (managerChallenge.value?.action === "courier-back") return "A sacola voltou e a venda não entra no caixa.";
   if (managerChallenge.value?.action === "no-show") return noShowMoneySentence.value;
   if (managerChallenge.value?.action === REFUND_RETRY)
     return refundRetrySentence(
@@ -739,14 +743,21 @@ async function submitSettle() {
   }
 }
 
-async function onCourierBack() {
-  if (await courierBack()) dialog.value = "";
+async function onCourierBack(different?: Record<string, unknown>) {
+  if (await courierBack(different)) dialog.value = "";
 }
-// Voltou diferente: o acerto à mão, quando há dinheiro a acertar.
+// Voltou diferente: a pergunta por pedido, quando há pagamento na porta.
+const courierDifferent = computed(() => Boolean(order.value?.courier_return_stops?.length));
 function onCourierBackDifferent() {
-  dialog.value = "";
-  if (order.value?.can_settle_delivery_cash) void openDialog("settle");
+  dialog.value = courierDifferent.value ? "courier-different" : "";
 }
+watch(
+  () => route.hash === COURIER_DIFFERENT_HASH && courierDifferent.value,
+  (arrive) => {
+    if (arrive && !dialog.value) dialog.value = "courier-different";
+  },
+  { immediate: true },
+);
 
 async function onAdvance() {
   if (!(await flushKitchenNote())) return;
@@ -2086,9 +2097,16 @@ const outside = useOutsideStore(
     <CourierBackDialog
       :card="dialog === 'courier-back' ? order : null"
       :busy="busy"
-      @confirm="onCourierBack"
+      @confirm="() => onCourierBack()"
       @different="onCourierBackDifferent"
       @close="dialog = ''"
+    />
+    <CourierDifferentDialog
+      :open="dialog === 'courier-different'"
+      :order="order"
+      :busy="busy"
+      @confirm="onCourierBack"
+      @close="dialog = 'courier-back'"
     />
 
     <!-- settle delivery cash dialog -->

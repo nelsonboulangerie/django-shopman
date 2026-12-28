@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // "Entregador voltou": antes de fechar a saída, a lista curta do que deve estar
 // na mão do operador. Um toque fecha tudo (entrega, dinheiro, troco e maquininha);
-// se voltou diferente, o acerto à mão continua no detalhe/diálogo de acerto.
+// se voltou diferente, a pergunta por pedido mora no detalhe (`CourierDifferentDialog`).
 import type { OrderCardProjection } from "~/types/orders";
 import { courierReturnOrders } from "~/presentation/board";
 

@@ -391,6 +391,16 @@ export interface CancelReasonProjection {
   offered_on_ifood: boolean;
 }
 
+/** Um pedido pago na porta, para dizer o que voltou diferente ("Voltou diferente"). */
+export interface CourierReturnStopProjection {
+  ref: string;
+  name: string;
+  amount_q: number;
+  method: string;
+  change_q: number;
+  not_received_block: string;
+}
+
 /** Uma maquininha que o entregador pode levar no despacho (ref do canal + rótulo). */
 export interface EquipmentOptionProjection {
   ref: string;
@@ -861,6 +871,8 @@ export interface OperatorOrderProjection {
   trip_with: string[];
   courier_return_orders: string[];
   courier_return_lines: string[];
+  courier_return_stops: CourierReturnStopProjection[];
+  courier_return_machine: string;
   can_resend_payment_link: boolean;
   payment_link_notice: string;
   undo: UndoProjection | null;

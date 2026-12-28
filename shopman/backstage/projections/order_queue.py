@@ -229,6 +229,20 @@ class CancelReasonProjection:
 
 
 @dataclass(frozen=True)
+class CourierReturnStopProjection:
+    """Um pedido pago na porta, para dizer o que voltou diferente ("Voltou diferente")."""
+
+    ref: str
+    name: str
+    amount_q: int
+    #: Como combinou: ``cash``, ``debit``, ``credit`` ou ``mixed``.
+    method: str
+    change_q: int = 0
+    #: Por que "Não recebeu" não vale para ele ("" quando vale).
+    not_received_block: str = ""
+
+
+@dataclass(frozen=True)
 class EquipmentOptionProjection:
     """Uma maquininha que o entregador pode levar no despacho (ref do canal + rótulo)."""
 
@@ -829,6 +843,9 @@ class OperatorOrderProjection:
     # deve receber ("Maquininha Azul", "R$ 100,00 em dinheiro: ...").
     courier_return_orders: tuple[str, ...] = ()
     courier_return_lines: tuple[str, ...] = ()
+    # "Voltou diferente": os pagos na porta desta saída, e a maquininha que volta com eles.
+    courier_return_stops: tuple[CourierReturnStopProjection, ...] = ()
+    courier_return_machine: str = ""
     # Link de pagamento do pedido remoto (WP-PAGAMENTO, frente 5). O botão
     # "Reenviar link" só existe quando o servidor vai aceitar o gesto
     # (``notification.payment_link_resend_refusal``): forma ``link`` com URL,
@@ -1374,6 +1391,7 @@ def build_operator_order(order: Order, *, user=None, context: str = "orders") ->
         courier=courier_block,
         **_courier_change_fields(order),
         **_equipment_fields(order),
+        **_courier_return_stops(order),
         **link_fields,
         **detail_deadline,
         **_ifood_accept_fields(order, accept),
@@ -3332,6 +3350,28 @@ def _equipment_fields(order: Order, *, channel_config=None) -> dict:
 
 
 machine_phrase = operator_orders.machine_phrase
+
+
+def _courier_return_stops(order: Order) -> dict:
+    """Os pagos na porta desta saída, um por linha, para a pergunta do "Voltou diferente"."""
+    members = operator_orders.courier_return_members(order)
+    if not members:
+        return {}
+    back = operator_orders.courier_return(order)
+    stops = []
+    for member in members:
+        door = [(method, amount_q) for ref, method, amount_q in back.door if ref == member.ref]
+        if not door:
+            continue
+        change = operator_orders.courier_change(member)
+        stops.append(CourierReturnStopProjection(
+            ref=member.ref, name=str(((member.data or {}).get("customer") or {}).get("name") or ""),
+            amount_q=sum(amount_q for _, amount_q in door), method=door[0][0] if len(door) == 1 else "mixed",
+            change_q=change.out_q if change.pending else 0,
+            not_received_block=operator_orders.not_received_block(member),
+        ))
+    phrase = machine_phrase(back.machine) if back.machine else ""
+    return {"courier_return_stops": tuple(stops), "courier_return_machine": phrase[:1].upper() + phrase[1:]}
 
 
 def _trip_fields(order: Order) -> dict:

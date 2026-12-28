@@ -3905,8 +3905,9 @@ class OrderEquipmentBackView(_OrderActionBase):
     ),
 )
 class OrderCourierBackView(_OrderActionBase):
-    """"Entregador voltou". ``not_received`` (com ``reason``) são os pedidos da saída que voltaram
-    com a sacola: a venda deles se desfaz, com a mesma assinatura do Gerente da devolução."""
+    """"Entregador voltou". O que saiu diferente vem por pedido: ``not_received`` (``{ref: motivo}``),
+    a sacola voltou e a venda se desfaz, com a assinatura do Gerente que a devolução já pede; e
+    ``paid_with`` (``{ref: forma}``), o cliente pagou em outra forma."""
 
     intention_operation = "courier-back"
 
@@ -3914,17 +3915,18 @@ class OrderCourierBackView(_OrderActionBase):
         order, err = self._get_order(ref)
         if err:
             return err
-        not_received = request.data.get("not_received")
-        if not_received is not None and not (
-            isinstance(not_received, list) and all(isinstance(item, str) and item for item in not_received)
+        different = {}
+        for field, problem in (
+            ("not_received", "Diga por que o cliente não recebeu."),
+            ("paid_with", "Diga em que forma o cliente pagou."),
         ):
-            problem = "Diga quais pedidos voltaram com a sacola."
-            return Response({"detail": problem, "field": "not_received", "errors": {"not_received": [problem]}}, status=400)
-        refs = sorted(set(not_received or []))
-        reason = str(request.data.get("reason") or "").strip() if refs else ""
-        if refs and not reason:
-            problem = "Diga por que o cliente não recebeu."
-            return Response({"detail": problem, "field": "reason", "errors": {"reason": [problem]}}, status=400)
+            value = request.data.get(field)
+            if value is None:
+                continue
+            if not isinstance(value, dict) or not all(isinstance(text, str) and text.strip() for text in value.values()):
+                return Response({"detail": problem, "field": field, "errors": {field: [problem]}}, status=400)
+            different[field] = value
+        refs = different.get("not_received")
         prepared = {"approved_by": ""}
 
         def prepare():
@@ -3942,13 +3944,11 @@ class OrderCourierBackView(_OrderActionBase):
 
         def execute(base):
             return {"closed": orders_service.courier_returned(
-                order, actor=_actor(request), expected_revision=base,
-                not_received=refs, reason=reason, approved_by=prepared["approved_by"],
+                order, actor=_actor(request), expected_revision=base, **different, approved_by=prepared["approved_by"],
             )}
 
         # A assinatura é conferida e descartada: nunca entra na impressão digital da intenção.
-        inputs = {"not_received": refs, "reason": reason} if refs else {}
-        return self._context_response(request, order, "courier-back", inputs, execute, prepare=prepare)
+        return self._context_response(request, order, "courier-back", different, execute, prepare=prepare)
 
 
 @extend_schema_view(
