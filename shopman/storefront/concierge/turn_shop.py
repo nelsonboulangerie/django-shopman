@@ -124,7 +124,7 @@ class ShopmanShop(CartActions):
         if self.proven:  # a cozinha lê no pedido, e a conversa não esquece
             session = tools._ensure_session(self.ctx)
             data = dict(session.data or {})
-            tools._set_session_data(self.ctx, session.session_key, {"order_notes": self._with_allergy(str(data.get("order_notes") or ""), data, concern)})
+            self._save(session, {"order_notes": self._with_allergy(str(data.get("order_notes") or ""), data, concern)})
         read = ShopmanCommerceRead(channel_ref=self.ctx.channel_ref, ownership=None, safety_language=allergens.AllergenLanguage())
         found = [getattr(read.safety(None, item, concern), "value", None) for item in ([items] if isinstance(items, str) else items) or [None]]
         if not all(found) or not found[0]["notice"]:
