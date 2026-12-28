@@ -56,7 +56,7 @@ def _skus(session: Session) -> list[str]:
 def test_a_comanda_nova_e_encomenda_do_mesmo_cliente_para_o_mesmo_dia(balcao):  # noqa: F811
     operator, _shift = balcao
     day = (timezone.localdate() + timedelta(days=2)).isoformat()
-    source = _order_tab(operator, delivery_date=day, delivery_time_slot="slot-09", order_notes="alergia a castanha")
+    source = _order_tab(operator, delivery_date=day, delivery_time_slot="slot-15", order_notes="alergia a castanha")
 
     moved = _split(operator, source, ["L2"])
 
@@ -64,7 +64,7 @@ def test_a_comanda_nova_e_encomenda_do_mesmo_cliente_para_o_mesmo_dia(balcao):  
     assert (_skus(source), _skus(moved.target)) == (["CR"], ["BF"])
     tab = build_open_tab(moved.target)
     assert (tab["sales_mode"], tab["customer_ref"], tab["fulfillment_type"]) == ("order", "selected", "pickup")
-    assert (tab["delivery_date"], tab["delivery_time_slot"]) == (day, "slot-09")
+    assert (tab["delivery_date"], tab["delivery_time_slot"]) == (day, "slot-15")
     assert tab["order_notes"] == "alergia a castanha"
 
     # E segue gravável: o que a tela relê é uma encomenda completa.
