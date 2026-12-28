@@ -228,7 +228,7 @@ class KDSChangesAreLoudTests(TestCase):
         self.assertEqual(by_ref["2001"], [])
 
     def test_a_comanda_diz_quem_iniciou_e_o_prato_transferido_tambem(self) -> None:
-        """Só o pedido pago dizia; a comanda ficava sem nome nem hora (IDID)."""
+        """Só o pedido pago dizia; a comanda ficava sem nome nem hora (DEV-2026-1974)."""
         key = self._fired_tab()
         POSTab.objects.create(ref="00002009", label="2009")
         kds_core.start_ticket(KDSTicket.objects.get(session_key=key), actor=self.cook.username)
