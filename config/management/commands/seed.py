@@ -188,9 +188,7 @@ def _pre_go_live_preparation_shelf_life(recipe_ref: str) -> tuple[str, int] | No
 def _insert_dated(obj, at):
     """Insere com a data exata, sem o ``auto_now_add`` reescrevê-la.
 
-    ``DeserializedObject(obj).save()`` grava por ``save_base(raw=True)``, que leva
-    os campos de data crus para o INSERT. A transação imutável continua sem
-    ``save`` nem ``update``.
+    Gravação crua do Django: exceção declarada na guarda do ledger (C11).
     """
     obj.created_at = at
     DeserializedObject(obj).save()
