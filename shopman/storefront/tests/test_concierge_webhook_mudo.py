@@ -104,3 +104,19 @@ def test_whatsapp_without_the_provider_time_warns_too(conversation, manychat):
         inbound_sweep.sweep()
         assert inbound_sweep.sweep()["reingested"] == 1
         assert len(_open()) == index
+
+
+def test_whatsapp_with_the_provider_time_warns_too(conversation, manychat):
+    """Com a hora do WhatsApp, a segunda fala é trazida mesmo escrita antes da rodada que trouxe a primeira."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from shopman.storefront.tests.test_concierge_inbound_sweep import WHATSAPP_INFO
+
+    for text, minutes in (("tem pão champagne?", 9), ("e folhado de maçã?", 0)):
+        written = (timezone.now() - timedelta(minutes=minutes)).isoformat()
+        manychat["info"] = {**WHATSAPP_INFO, "last_input_text": text, "whatsapp_interaction": written}
+        inbound_sweep.sweep()
+        assert inbound_sweep.sweep()["reingested"] == 1
+    assert len(_open()) == 1

@@ -249,6 +249,8 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
                     written_at, assurance = ours, "lower_bound"
             else:
                 written_at = _parse(info.get("last_interaction"))
+            if assurance == "provider_api":
+                # Hora do provedor se compara com hora do provedor: a da última fala que a própria varredura trouxe.
                 ours = _written_at_of_ours(binding)
             if not text or written_at is None or now - written_at > WINDOW or (
                     assurance == "provider_api" and ours and written_at <= ours + SKEW):
