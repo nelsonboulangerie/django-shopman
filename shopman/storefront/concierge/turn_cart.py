@@ -280,7 +280,7 @@ class CartActions(Screen):
             (paying, offer), until = self._no_charge(result["order_ref"], method), ""
             pays = "e que o cartão falhou; perguntei se ele paga por Pix" if offer else "e que o pagamento ainda não ficou pronto, e como acompanhar"
         text = "\n".join(part for part in (f"Pedido {result['order_ref']} registrado. Total: {result['total']}.", paying, until,
-                                           f"Acompanhe por aqui: {result['tracking_url']}", "\nQuer pagar por Pix?" if offer else "") if part)
+                                           f"Acompanhe por aqui: {result['tracking_url']}", "\nGostaria de pagar por Pix?" if offer else "") if part)
         return Outcome(True, says="Pedido registrado.", facts={"order": result["order_ref"], "total": result["total"]}, offer=offer,
                        blocks=(Block("order", text, asks=bool(offer), read=f"Pedido {result['order_ref']} registrado. Total: {result['total']}. ({pays})"), *copy))
 
