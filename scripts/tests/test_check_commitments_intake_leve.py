@@ -70,12 +70,12 @@ def test_nao_varre_branch_nem_consulta_o_github(clone):
 def test_numero_sem_reserva_no_main_ou_na_worktree_tambem_e_pulado(clone):
     _git(clone, "worktree", "add", "-q", str(clone.parent / "outra"), "-b", "outra")
     _registra(clone.parent / "outra", 1800)
-    assert cc.next_id([], int(ANO), cc.inflight_ids(clone)) == f"DEV-{ANO}-1801"
+    assert cc.next_id([], int(ANO), cc.inflight_ids(clone, run=_espia([]))) == f"DEV-{ANO}-1801"
 
 
 def test_dois_pedidos_ao_mesmo_tempo_recebem_numeros_diferentes(clone):
     """Os dois leem a mesma lista; a reserva no remoto decide quem fica com o número."""
-    em_uso = cc.inflight_ids(clone)
+    em_uso = cc.inflight_ids(clone, run=_espia([]))
 
     def pede(_n: int) -> str:
         em_uso_dele = set(em_uso)

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1965",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O Mac lotou: onze pedidos de número DEV ao mesmo tempo, cada um varrendo todas as branches; achar o próximo número deve custar menos de 2 s",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "scripts/tests/test_check_commitments_intake_leve.py"
+}
