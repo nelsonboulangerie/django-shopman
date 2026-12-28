@@ -17,6 +17,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand
+from django.db.models import Q
 from django.utils import timezone
 
 from shopman.shop.policies.ifood_concluded import DELIVERED_STEP, RemoteAnswer, remote_answer
@@ -34,7 +35,6 @@ class Command(BaseCommand):
     help = "Aplica aos pedidos do iFood os fatos (confirmado, saiu, concluído) que ficaram esperando."
 
     def handle(self, *args, **options):
-        from django.db.models import Q
         from shopman.orderman.models import Order
 
         from shopman.shop.services import ifood_events, ifood_ingest
@@ -80,7 +80,9 @@ def _resolve_closed_orders() -> int:
     refs = {ref for _pk, ref, _message in alert_adapter.open_rows(ALERT_TYPE) if ref}
     if not refs:
         return 0
-    closed = Order.objects.filter(ref__in=refs, status__in=Order.TERMINAL_STATUSES).values_list("ref", flat=True)
+    # O cancelado lá também: "encerre o pedido" não vale mais, e quem fala é o aviso do cancelamento.
+    ended = Q(status__in=Order.TERMINAL_STATUSES) | Q(data__ifood__remote_cancelled__isnull=False)
+    closed = Order.objects.filter(ended, ref__in=refs).values_list("ref", flat=True)
     return sum(alert_adapter.resolve(ALERT_TYPE, order_ref=ref, actor="sistema: pedido encerrado aqui") for ref in closed)
 
 

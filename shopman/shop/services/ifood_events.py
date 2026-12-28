@@ -259,6 +259,7 @@ def process_events(events: list[dict]) -> dict:
         # Um evento que quebra não derruba o lote: os outros seguem e recebem ACK.
         try:
             outcome = _handle_event(event, code, event_id, order_id)
+            _close_alerts_of_the_ended(order_id)
         except Exception:
             logger.exception("ifood_events: evento %s (%s) do pedido %s quebrou", event_id, code, order_id)
             outcome = "error"
@@ -275,6 +276,21 @@ def process_events(events: list[dict]) -> dict:
     summary = {"polled": len(events), **tally, "acked": acked}
     logger.info("ifood_events.process_events: %s", summary)
     return summary
+
+
+def _close_alerts_of_the_ended(order_id: str) -> None:
+    """O iFood deu o fim: os avisos do que faltava dizer a ele fecham aqui, e só aqui.
+
+    Vale a resposta gravada no pedido (``remote_answer``), não o evento que acabou de
+    chegar: serve para qualquer evento, e com o pedido em qualquer estado.
+    """
+    from shopman.orderman.models import Order
+
+    from shopman.shop.handlers.alert_resolution import IFOOD_ENDED_TYPES, resolve
+
+    order = Order.objects.filter(channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, external_ref=order_id).first() if order_id else None
+    if order is not None and remote_answer(order).ended:
+        resolve(order.ref, IFOOD_ENDED_TYPES, actor="ifood_ended")
 
 
 def _handle_event(event: dict, code: str, event_id: str, order_id: str) -> str:
@@ -1610,13 +1626,11 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         return "deduped"
 
     try:
-        from shopman.shop.handlers.alert_resolution import IFOOD_ENDED_TYPES, resolve_on_commit
         from shopman.shop.services import cancellation
 
         # Quem pediu o cancelamento por aqui já sabe: o aviso é para o que vem de fora.
         requested_here = cancellation_requested(order)
         _record_cancellation_facts(order, facts, event_id)
-        resolve_on_commit(order.ref, IFOOD_ENDED_TYPES, actor="ifood_remote_cancelled")
         ifood_handshake.close_for_cancelled_order(order, event_id=event_id)
         cancelled = cancellation.cancel(
             order,
@@ -1725,7 +1739,6 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
     from django.db import transaction
     from shopman.orderman.models import Order
 
-    from shopman.shop.handlers.alert_resolution import IFOOD_ENDED_TYPES, resolve_on_commit
     from shopman.shop.services import operator_orders
 
     try:
@@ -1736,13 +1749,12 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
             if order is None:
                 webhook_idempotency.mark_failed(claim)
                 return "failed"
+            _record_remote(order, "remote_concluded", event_id)
             if order.status in Order.TERMINAL_STATUSES:
                 # A later CON must not reopen a cancellation or a return.
                 webhook_idempotency.mark_done(claim, response_body={"status": "already_terminal"})
                 return "deduped"
 
-            _record_remote(order, "remote_concluded", event_id)
-            resolve_on_commit(order.ref, IFOOD_ENDED_TYPES, actor="ifood_remote_concluded")
             if remote_answer(order) == RemoteAnswer.CANCELLED or not (
                 conclusion_allowed(order) or concluded_there_closes_here(order)
             ):

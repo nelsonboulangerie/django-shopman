@@ -21,7 +21,7 @@ from shopman.cashman import services as cash
 from shopman.orderman.models import Directive, Order
 from shopman.orderman.signals import order_changed
 
-from shopman.backstage.models import DeliveryDevice
+from shopman.backstage.models import DeliveryDevice, OperatorAlert
 from shopman.backstage.projections import ifood as ifood_projection
 from shopman.backstage.projections.order_queue import build_operator_order
 from shopman.backstage.services import closing
@@ -153,9 +153,10 @@ def test_cancelado_la_nao_vira_venda_por_nenhum_caminho(mode, status, django_cap
         lifecycle._complete_after_handoff(order)
         assert ifood_events._process_conclusion("con", "remoto") != "error"
         assert ifood_events._process_remote_progress("dsp", "remoto", dispatch=True) != "error"
+    OperatorAlert.objects.create(type="ifood_order_behind", severity="warning", message="Encerre aqui", order_ref=order.ref)
     call_command("reconcile_ifood_orders", stdout=StringIO())
     order.refresh_from_db()
-    assert order.status == status
+    assert order.status == status and not OperatorAlert.objects.filter(type="ifood_order_behind", resolved_at=None).exists()
     for row in closing.pending_open_orders(timezone.localdate()):
         assert "Conclua" not in row["path_sentence"]
 

@@ -115,7 +115,7 @@ def refuse_locked(order, *, reason: str, event_id: str = "", metadata: dict | No
     cancelamento pendente e ele foi recusado agora.
     """
     data = dict(order.data or {})
-    if order.status in TERMINAL_STATUSES or data.get("ifood_cancelled") or not is_pending(order):
+    if order.status in TERMINAL_STATUSES or remote_answer(order).ended or not is_pending(order):
         return False
     request = dict(data.get(KEY) or {})
     request.update(
