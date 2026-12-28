@@ -12,8 +12,16 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
+from shopman.shop.models import Conversation, ConversationBinding
 from shopman.storefront.concierge import inbound_sweep
-from shopman.storefront.tests.test_concierge_engine import _create_inbound, conversation, customer, outbox, surface
+from shopman.storefront.tests.test_concierge_engine import (
+    _binding,
+    _create_inbound,
+    conversation,
+    customer,
+    outbox,
+    surface,
+)
 from shopman.storefront.tests.test_concierge_inbound_sweep import manychat
 
 pytestmark = pytest.mark.django_db
@@ -34,18 +42,14 @@ def _lost(manychat, text, minutes_ago):
     assert inbound_sweep.sweep()["reingested"] == 1
 
 
-def _swept(conversation, manychat):
-    """Duas falas seguidas que só entraram pela varredura."""
-    from shopman.shop.models import ConversationBinding
-
+def _swept(manychat):
+    """Duas falas seguidas que só entraram pela varredura, a segunda logo depois de a primeira ser trazida."""
     _lost(manychat, "oi, tem croissant?", 9)
-    ConversationBinding.objects.filter(conversation=conversation).update(
-        last_inbound_at=timezone.now() - timedelta(minutes=8))
-    _lost(manychat, "e baguete?", 3)
+    _lost(manychat, "e baguete?", 0)
 
 
 def test_the_second_message_only_the_sweep_brought_warns_once(conversation, manychat):
-    _swept(conversation, manychat)
+    _swept(manychat)
     inbound_sweep.sweep()
 
     messages = _open()
@@ -55,19 +59,28 @@ def test_the_second_message_only_the_sweep_brought_warns_once(conversation, many
     assert "\u2014" not in message
 
 
-def test_the_warning_closes_when_the_contact_arrives_directly(conversation, manychat):
-    _swept(conversation, manychat)
+@pytest.mark.parametrize("state", ["active", "handoff", "closed"])
+def test_the_warning_closes_when_the_contact_arrives_directly(conversation, manychat, state):
+    _swept(manychat)
     assert len(_open()) == 1
     _create_inbound(conversation, "voltei", "direta-1")
+    Conversation.objects.filter(pk=conversation.pk).update(state=state)
     inbound_sweep.sweep()
 
     assert _open() == []
 
 
 def test_another_contact_arriving_does_not_close_it(conversation, manychat):
+    """Outro contato fala pelo webhook, e o provedor inteiro conta como entregando: este segue mudo."""
     from shopman.shop.services.observability import record_webhook_success
 
-    _swept(conversation, manychat)
+    _swept(manychat)
+    binding = _binding(conversation)
+    other = Conversation.objects.create(phone="+5543999990009", customer_name="Bia", channel_ref=conversation.channel_ref)
+    ConversationBinding.objects.create(
+        conversation=other, provider=binding.provider, account=binding.account, subject="outro-contato",
+        transport_channel=binding.transport_channel, connection_key=binding.connection_key, status=binding.status)
+    _create_inbound(other, "oi", "direta-bia")
     record_webhook_success("concierge")
     inbound_sweep.sweep()
 
@@ -79,3 +92,15 @@ def test_one_lost_message_is_not_a_mute_webhook(conversation, manychat):
     _lost(manychat, "oi, tem croissant?", 3)
 
     assert _open() == []
+
+
+def test_whatsapp_without_the_provider_time_warns_too(conversation, manychat):
+    """O caso do dono: no WhatsApp o ManyChat não manda a hora da fala, e a varredura compara o texto."""
+    from shopman.storefront.tests.test_concierge_inbound_sweep import WHATSAPP_INFO, _ours
+
+    _ours(conversation, "bom dia", minutes_ago=30)
+    for index, text in enumerate(("tem pão champagne?", "e folhado de maçã?")):
+        manychat["info"] = {**WHATSAPP_INFO, "last_input_text": text}
+        inbound_sweep.sweep()
+        assert inbound_sweep.sweep()["reingested"] == 1
+        assert len(_open()) == index

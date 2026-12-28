@@ -148,17 +148,31 @@ def _warn_if_mute(binding) -> None:
     _mark(binding.conversation, mute=True)
 
 
-def _close_if_back(binding) -> None:
-    """Fecha o aviso quando a última fala do contato chegou pelo webhook."""
+def _close_the_ones_back() -> None:
+    """Fecha o aviso do contato cuja última fala chegou pelo webhook, esteja a conversa com a Concierge ou não."""
     from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.models import ConversationBinding
 
-    conversation = binding.conversation
-    if not ((conversation.flags or {}).get(FLAG_KEY) or {}).get("mute") or _by_sweep(binding, 1):
-        return
-    alert_adapter.resolve_matching(
-        "webhook_failed", message_contains=f"Dedupe: {MUTE_PROVIDER}:so_pela_varredura:[{conversation.pk}]",
-        actor="sistema: a mensagem do contato voltou a chegar direto")
-    _mark(conversation, mute=False)
+    muted = ConversationBinding.objects.filter(provider=PROVIDER, conversation__flags__inbound_sweep__mute=True)
+    for binding in muted.select_related("conversation"):
+        if _by_sweep(binding, 1):
+            continue
+        alert_adapter.resolve_matching(
+            "webhook_failed", message_contains=f"Dedupe: {MUTE_PROVIDER}:so_pela_varredura:[{binding.conversation_id}]",
+            actor="sistema: a mensagem do contato voltou a chegar direto")
+        _mark(binding.conversation, mute=False)
+
+
+def _written_at_of_ours(binding) -> datetime | None:
+    """A hora em que a nossa última entrada foi escrita. A que a varredura trouxe chegou minutos depois de escrita:
+    pela hora da chegada, a fala seguinte do cliente parecia velha e se perdia."""
+    from shopman.shop.models import ConversationMessage
+
+    envelope = (ConversationMessage.objects.filter(binding=binding, kind=ConversationMessage.Kind.INBOUND)
+                .order_by("-pk").values_list("envelope", flat=True).first()) or {}
+    if envelope.get("correlation_ref") != FLAG_KEY:
+        return binding.last_inbound_at
+    return _parse(envelope.get("occurred_at")) or binding.last_inbound_at
 
 
 def _event(binding, text: str, written_at: datetime, *, assurance: str = "provider_api"):
@@ -211,11 +225,15 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
 
     now = now or timezone.now()
     counts = {"checked": 0, "reingested": 0, "skipped": 0, "errors": 0}
+    try:
+        _close_the_ones_back()
+    except Exception:
+        logger.warning("concierge.inbound_sweep.close_failed", exc_info=True)
+        counts["errors"] += 1
     for binding in candidates(limit):
         conversation = binding.conversation
         counts["checked"] += 1
         try:
-            _close_if_back(binding)
             info = _subscriber_info(binding.subject) or {}
             text = str(info.get("last_input_text") or "").strip()
             _mark(conversation, checked_at=now.isoformat())
@@ -231,6 +249,7 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
                     written_at, assurance = ours, "lower_bound"
             else:
                 written_at = _parse(info.get("last_interaction"))
+                ours = _written_at_of_ours(binding)
             if not text or written_at is None or now - written_at > WINDOW or (
                     assurance == "provider_api" and ours and written_at <= ours + SKEW):
                 counts["skipped"] += 1
