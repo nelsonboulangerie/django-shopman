@@ -5,6 +5,7 @@
 //
 // Destravar prova a pessoa no servidor. Travar fecha só a capability desta
 // superfície: a sessão compartilhada continua viva para o Gestor na aba ao lado.
+import type { Ref } from "vue";
 import type {
   OperatorCard,
   OperatorEligibleResponse,
@@ -54,7 +55,6 @@ export function useOperatorLock(perm: string) {
   const operatorSession = useOperatorSession();
 
   const session = computed<OperatorSession | null>(() => data.value ?? null);
-  followOperatorAcrossApps();
   // Alguém identificado nesta carga do app: a partir daqui um 401 é sessão que
   // TERMINOU (e o login diz isso). Antes, é só a primeira visita.
   watch(
@@ -76,6 +76,16 @@ export function useOperatorLock(perm: string) {
       status.value === "error" &&
       ![401, 403].includes(httpError(error.value).status ?? 0),
   );
+  followOperatorAcrossApps({
+    read: () =>
+      $fetch<OperatorSession>(sessionPath, {
+        credentials: "same-origin",
+        query: { perm },
+        timeout: REREAD_TIMEOUT_MS,
+      }),
+    status,
+    unavailable: sessionUnavailable,
+  });
   // Este dispositivo pode PEDIR identificação? Sim quando a antessala respondeu — ou
   // seja, quando ele é uma estação reconhecida, ou já tem alguém logado. Quando
   // não é nenhum dos dois o endpoint responde 403 (`data` nulo) e a única saída
@@ -274,24 +284,54 @@ export function useOperatorLock(perm: string) {
   };
 }
 
+/** A releitura desiste em 8 s: rede que não responde não segura a próxima volta. */
+const REREAD_TIMEOUT_MS = 8_000;
+/** Com a sessão ainda não lida (rede ou atualização no ar), tenta sozinha. */
+const UNAVAILABLE_RETRY_MS = 15_000;
+
 /**
  * A aba que volta ao foco relê quem opera. Uma vez por app (o `nuxtApp` guarda a
  * marca), por mais componentes que chamem `useOperatorLock`: os ouvintes vivem o
  * tempo do app, e o aviso sai uma vez só. Ver `operatorChangeNotice`.
+ *
+ * Com alguém na tela, a pergunta é feita POR FORA do `useFetch`: relê-lo põe o estado
+ * em "pending" e, se falhar, apaga a sessão, e os apps desmontavam a página inteira a
+ * cada volta do celular (o texto digitado sumia e, sem rede, também a fila e o som).
+ * Só a RESPOSTA do servidor muda a tela: sessão travada, vencida, sem acesso ou de
+ * outra pessoa vale na hora, como antes. Rede que falha não é resposta.
  */
-function followOperatorAcrossApps(): void {
+function followOperatorAcrossApps(session: {
+  read: () => Promise<OperatorSession>;
+  status: Readonly<Ref<string>>;
+  unavailable: Readonly<Ref<boolean>>;
+}): void {
   if (!import.meta.client) return;
   const nuxtApp = useNuxtApp() as ReturnType<typeof useNuxtApp> & { _operatorFollow?: boolean };
   if (nuxtApp._operatorFollow) return;
   nuxtApp._operatorFollow = true;
   const { data } = useNuxtData<OperatorSession>("operator-session");
+  const reload = () => nuxtApp.runWithContext(() => refreshNuxtData("operator-session"));
+
+  async function readBehindThePage(before: OperatorSession): Promise<void> {
+    let fresh: OperatorSession;
+    try {
+      fresh = await session.read();
+    } catch (error) {
+      if ([401, 403].includes(httpError(error).status ?? 0)) await reload();
+      // silêncio-deliberado: sem resposta, a tela fica; a próxima volta ou a rede pergunta de novo.
+      return;
+    }
+    // Travar, destravar ou trocar de pessoa enquanto a pergunta viajava vence a resposta velha.
+    if (data.value === before && session.status.value !== "pending") data.value = fresh;
+  }
+
   let inFlight = false;
   async function reread(): Promise<void> {
-    if (inFlight || document.visibilityState !== "visible") return;
+    if (inFlight || document.visibilityState !== "visible" || session.status.value === "pending") return;
     inFlight = true;
     try {
       const before = data.value ?? null;
-      await nuxtApp.runWithContext(() => refreshNuxtData("operator-session"));
+      await (before ? readBehindThePage(before) : reload());
       const notice = operatorChangeNotice(before, data.value ?? null);
       if (!notice) return;
       useSonner.info(notice);
@@ -302,5 +342,9 @@ function followOperatorAcrossApps(): void {
     }
   }
   window.addEventListener("focus", () => void reread());
+  window.addEventListener("online", () => void reread());
   document.addEventListener("visibilitychange", () => void reread());
+  setInterval(() => {
+    if (session.unavailable.value) void reread();
+  }, UNAVAILABLE_RETRY_MS);
 }
