@@ -124,7 +124,6 @@ def test_two_products_become_two_cart_changes_with_what_was_said(conversation, m
     ("remove", 1, {"change": "remove", "quantity": "1"}),  # "tira 1"
     ("remove_all", 0, {"change": "remove_all"}),           # "tira o croissant"
     ("set", 3, {"change": "set", "quantity": "3"}),        # "muda para 3"
-    ("set", 0, {"change": "set"}),                         # "quero croissant", sem quanto
 ])
 def test_the_quantity_goes_as_said_with_how_it_changes_the_cart(conversation, menu, cart, change, qty, expected):
     cart.append({"sku": "CROISSANT", "name": "Croissant", "qty": 2})
@@ -132,6 +131,12 @@ def test_the_quantity_goes_as_said_with_how_it_changes_the_cart(conversation, me
                   "change": change}])
     [(act, fields)] = _fields(_read("croissant", ai)[0])
     assert (act, fields) == ("change_quantity", {"mention": "croissant", **expected})
+
+
+def test_wanting_it_without_how_many_asks_how_many(conversation, menu, cart):
+    """ "Quero croissant": sem o número a sacola não muda; a casa diz se tem e pergunta quantos (DEV-2026-1776)."""
+    ai = FakeAI([{"act": "change_quantity", "span": "quero croissant", "product": "croissant", "change": "set"}])
+    assert _fields(_read("quero croissant", ai)[0]) == [("ask_item", {"mention": "croissant"})]
 
 
 def test_more_one_without_a_name_goes_without_a_mention(conversation, menu, cart):
@@ -399,7 +404,7 @@ def test_without_knowing_what_leaves_the_swap_stays_as_read(conversation, menu, 
     # Sem "troca", "quero baguete" não tira nada da sacola.
     cart[:] = [{"sku": "CROISSANT", "qty": 2}]
     ai = FakeAI([{"act": "change_quantity", "span": "quero baguete", "product": "baguete", "change": "set"}])
-    assert _fields(_read("quero baguete", ai)[0]) == [("change_quantity", {"change": "set", "mention": "baguete"})]
+    assert _fields(_read("quero baguete", ai)[0]) == [("ask_item", {"mention": "baguete"})]
 
 
 def test_a_new_question_in_the_close_is_read_and_an_empty_ai_reading_takes_the_gate_one(conversation):

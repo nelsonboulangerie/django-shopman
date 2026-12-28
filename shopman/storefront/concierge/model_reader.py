@@ -28,7 +28,7 @@ import logging
 import re
 import time
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from conversational_commerce.contracts import Producer, Understanding
@@ -577,13 +577,72 @@ def done_choosing(context, lines: list[dict], text: str) -> bool:
     only, pending = bool(_ONLY_WORDS & said), context.pending
     if pending is None:
         # Depois da cortesia ("fica sem pedido por agora", "nós que agradecemos") não há o que fechar de novo.
-        last = next((turn.template_ids for turn in reversed(context.recent) if turn.role == "agent"), ())
+        last = _last_reply(context)
         return bool(last) and not any(str(template).startswith("acknowledge.") for template in last)
     if pending.kind == "terms_offer":
         return only  # "só isso" ao resumo não é o "sim": o resumo volta
     if pending.kind == "team_offer":
         return only or "nao" in said  # recusou a equipe, não o pedido
     return only or "deny" not in context.expected_acts
+
+
+#: No "ok" à sacola o cliente aceita o que viu e o pedido anda; no "sim" ou no "quero mais" ele quer outro item.
+_WANTS_MORE = frozenset({"sim", "s", "quero", "mais", "claro", "outro", "outra", "falta"})
+#: "Tem, sim. Quantas unidades você quer?": o "sim" é querer o item.
+_HOW_MANY = frozenset({"inform.item_available_ask", "inform.item_available_from_ask"})
+#: "Combinado: para 30/12." com a sacola cheia: o "sim" seguinte continua o fechamento.
+_TERMS_MOVES = frozenset({"set_fulfillment", "set_payment", "set_delivery_address"})
+
+
+def stray_yes(context, lines: list[dict], text: str) -> str:
+    """O ato do "sim" que não responde a uma pergunta de sim ou não; vazio quando ele responde, ou é só cortesia.
+
+    "Sim" a "Você vai retirar ou prefere entrega?" ou a "Quantas unidades você quer?" virava "Nós que agradecemos!
+    Qualquer coisa, é só chamar.": a Nice se despedia no meio da compra. Com o fechamento perguntando, a pergunta volta;
+    na escolha, a casa pergunta o que ele quer. Nunca registra: isso é só do "sim" ao resumo.
+    """
+    from .answer_reading import words
+    from .turn_framework import nice_templates
+
+    if context is None or "affirm" in context.expected_acts:
+        return ""
+    if context.open_conditions:
+        return "place_order"
+    last = _last_reply(context)
+    moves = {str(template).partition(".")[0] for template in last}
+    if any(line.get("qty") for line in lines) and (
+            _TERMS_MOVES & moves or "change_cart" in moves and not _WANTS_MORE & set(words(text))):
+        return "place_order"
+    if _HOW_MANY & set(last):
+        return "change_quantity"
+    copies = nice_templates()
+    if not any("?" in copies[template].text for template in last if template in copies):
+        return ""  # a última fala não perguntou nada: "ok" ao horário é só cortesia
+    return "unknown"
+
+
+#: O "sim" ou o "quero" a "Quantas unidades você quer?": um, à vista na sacola, e o cliente corrige.
+ONE_MORE = {"change": "add", "quantity": "1"}
+
+
+def how_many(act, context, allowed):
+    """ "Quero brioche", sem dizer quantos: a casa responde se tem e pergunta quantos, como a "tem brioche?".
+
+    Sem o número a sacola não muda, e o cliente ouvia "Isso eu não consigo fazer por aqui". Quem já ouviu a pergunta
+    e repete o "quero" leva um, para ela não voltar sem fim.
+    """
+    if act.act != "change_quantity" or act.fields.get("change") != "set" or act.fields.get("quantity"):
+        return act
+    mention = {"mention": act.fields["mention"]} if act.fields.get("mention") else {}
+    if _HOW_MANY & set(_last_reply(context)):
+        return replace(act, fields={**mention, **ONE_MORE})
+    return replace(act, act="ask_item", fields=mention) if mention and "ask_item" in allowed else act
+
+
+def _last_reply(context) -> tuple:
+    """Os moldes da última resposta da Nice."""
+    recent = context.recent if context is not None else ()
+    return next((turn.template_ids for turn in reversed(recent) if turn.role == "agent"), ())
 
 
 def swapped(acts: list[dict], lines: list[dict], text: str) -> list[dict]:
@@ -721,8 +780,28 @@ class NiceReader:
         self.last_acts, self.last_text = frozenset(), ""
         understanding, consumption = self._read(ctx, request)
         self.last_text = resolve_text(request.content_ref)
+        understanding = self._settled(ctx, request, understanding)
         self.last_acts = frozenset(act.act for act in understanding.acts)
         return understanding, consumption
+
+    def _settled(self, ctx, request, understanding) -> Understanding:
+        """A resposta curta da compra vira o passo certo: o "sim" que não responde sim ou não, e o "quero brioche"
+        sem número. Junto de outro ato, o "sim" solto sai ("sim, 2 brioches")."""
+        from .local_reader import _fold
+        from .ports import _conversation
+
+        context, acts = getattr(request, "context", None), list(understanding.acts)
+        allowed = {*(request.allowed_acts or ()), "unknown"}
+        if any(act.act == "affirm" for act in acts):
+            conversation = self._conversation if self._conversation is not None else _conversation(ctx)
+            step = stray_yes(context, self._lines_of(conversation), self.last_text)
+            if step in allowed:
+                others = [act for act in acts if act.act != "affirm"]
+                fields = ONE_MORE if step == "change_quantity" else {}
+                acts = others or [replace(acts[0], act=step, fields=fields)]
+        if not _SWAP_RE.search(_fold(self.last_text)):  # "troca por X" sem saber o que sai: fica como a IA leu
+            acts = [how_many(act, context, allowed) for act in acts]
+        return replace(understanding, acts=tuple(acts))
 
     def _read(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
         from .channel_reading import names_the_cart
