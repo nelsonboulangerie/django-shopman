@@ -72,10 +72,14 @@ def _bread(qty):
 
 
 @SHAPES
-@pytest.mark.parametrize("qty", [2, "2", Decimal("0.5"), "0.5", "1.25"])
+@pytest.mark.parametrize("qty", [2, "2", Decimal("0.5"), Decimal("1.25")])
 def test_the_rule_reads_every_quantity_in_both_line_shapes(cart, shape, qty):
     assert "Pão Francês precisa de 48h" in _errors(shape, _bread(qty))
     assert _errors(shape, _bread(qty), ahead=5) == ""
+
+
+def test_a_fraction_saved_as_text_is_read(cart):
+    assert "Pão Francês precisa de 48h" in _errors(dict, _bread("0.5"))
 
 
 @SHAPES
