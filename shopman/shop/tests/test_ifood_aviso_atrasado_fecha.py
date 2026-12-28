@@ -26,7 +26,9 @@ def _order(ref, status):
     old = {"event_id": ref, "observed_at": (timezone.now() - timedelta(days=5)).isoformat()}
     ifood = {"is_test": False, "delivered_by": "IFOOD", "remote_confirmed": old, "remote_dispatched": old}
     data = {"fulfillment_type": "delivery", "payment": {"method": "external", "status": "paid"}, "ifood": ifood}
-    return Order.objects.create(ref=ref, channel_ref="ifood", external_ref=ref, status=status, data=data)
+    order = Order.objects.create(ref=ref, channel_ref="ifood", external_ref=ref, status=status, data=data)
+    Order.objects.filter(pk=order.pk).update(created_at=timezone.now() - timedelta(days=5))  # tão velho quanto os fatos
+    return order
 
 
 def _cycle():
@@ -54,8 +56,8 @@ def test_aviso_fecha_so_quando_o_pedido_fecha_aqui(status, closes):
     assert _open(other.ref)
     if closes:
         alert = OperatorAlert.objects.get(type=ALERT_TYPE, order_ref=order.ref)
-        assert alert.resolved_by == "sistema: pedido encerrado aqui"
-        assert "1 aviso(s) de pedido já encerrado aqui fechado(s)" in out
+        assert alert.resolved_by == "sistema: pedido em dia com o iFood"
+        assert "1 aviso(s) de pedido que já não está atrasado fechado(s)" in out
 
 
 def test_pedido_que_o_proprio_ciclo_encerra_sai_com_o_aviso_fechado():

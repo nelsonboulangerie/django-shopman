@@ -26,8 +26,8 @@ _REASON_KEYS = ("reason", "description", "message", "details", "cancellationReas
 
 
 def requires_remote_decision(order) -> bool:
-    if order.channel_ref != "ifood" or remote_answer(order) == RemoteAnswer.CANCELLED:
-        return False  # o iFood já decidiu: não há a quem pedir
+    if order.channel_ref != "ifood" or remote_answer(order) in {RemoteAnswer.CANCELLED, RemoteAnswer.SILENT}:
+        return False  # o iFood já decidiu, ou não responde mais: não há a quem pedir
     if (order.data or {}).get(KEY):
         return True
     # Credentials affect delivery of a request, never the authority to cancel

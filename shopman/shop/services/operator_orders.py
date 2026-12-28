@@ -198,7 +198,7 @@ def _validate_operator_cancellation_code(order: Order, code: str) -> tuple[str, 
     refusal = concluded_refusal(order)
     if refusal:
         raise OperatorRefusal(refusal)
-    asks = order.channel_ref == "ifood" and remote_answer(order) != RemoteAnswer.CANCELLED
+    asks = order.channel_ref == "ifood" and remote_answer(order) not in {RemoteAnswer.CANCELLED, RemoteAnswer.SILENT}
     if asks and code not in {r["code"] for r in cancellation_reasons(order)}:
         raise OperatorRefusal("Escolha um motivo atualmente permitido pelo iFood para este pedido.")
     return _cancellation_identity(order)
@@ -304,7 +304,7 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
         order, current_status=order.status, target_status=next_status, payment_reads=payment_reads
     ):
         return AdvanceBlock.PAYMENT_NOT_CAPTURED
-    if order.channel_ref == "ifood":
+    if order.channel_ref == "ifood" and remote_answer(order) != RemoteAnswer.SILENT:
         from shopman.shop.services import ifood_schedule
 
         if ifood_schedule.block_reason(order):
@@ -2346,6 +2346,8 @@ def _preorder_not_due(order: Order) -> bool:
     from shopman.shop.services import ifood_schedule
     from shopman.shop.services.order_helpers import get_commitment_date
 
+    if remote_answer(order) == RemoteAnswer.SILENT:
+        return False
     if ifood_schedule.is_scheduled(order):
         return not ifood_schedule.is_due(order)
     target = get_commitment_date(order)
