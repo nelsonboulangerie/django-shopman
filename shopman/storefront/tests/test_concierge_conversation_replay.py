@@ -62,6 +62,68 @@ def test_replay_runs_todays_code_and_leaves_nothing_behind(history, outbox, monk
     assert outbox.sent == []  # nada foi enviado
 
 
+def test_replay_does_not_replace_names_in_the_process(history, outbox, monkeypatch, settings):
+    settings.SHOPMAN_CONCIERGE = CONCIERGE_SETTINGS
+    from shopman.storefront.concierge import service
+
+    before_dispatch = service._dispatch_reply
+    before_handoff = transport.handoff_for
+    seen = []
+    original_run_turn = service.run_turn
+
+    def spy(*args, **kwargs):
+        seen.append((service._dispatch_reply, transport.handoff_for))
+        return original_run_turn(*args, **kwargs)
+
+    monkeypatch.setattr(service, "run_turn", spy)
+    conversation_eval.replay_turns(days=1)
+
+    assert seen, "o replay passou pelo turno"
+    assert all(dispatch is before_dispatch for dispatch, _ in seen)
+    assert all(handoff is before_handoff for _, handoff in seen)
+
+
+def test_rehearsal_never_reaches_the_provider(history, monkeypatch):
+    from shopman.storefront.concierge import service
+
+    def must_not_reach(*args, **kwargs):
+        raise AssertionError("o ensaio chegou ao provedor")
+
+    monkeypatch.setattr(transport, "adapter_for", must_not_reach)
+    binding = _binding(history)
+    message = Message.objects.create(conversation=history, binding=binding, role="assistant",
+                                     kind="reply", text="oi", transport_state="prepared")
+    with transport.rehearsal():
+        assert transport.handoff_for(binding, True).state == "accepted"
+        assert transport.send_for(binding, "oi").state == "not_applied"
+        assert service._dispatch_reply(history, message).transport_state == "prepared"
+
+
+def test_rehearsal_does_not_leak_to_another_thread():
+    import threading
+
+    from shopman.storefront.concierge.transport import in_rehearsal, rehearsal
+
+    seen = []
+    with rehearsal():
+        assert in_rehearsal() is True
+        thread = threading.Thread(target=lambda: seen.append(in_rehearsal()))
+        thread.start()
+        thread.join()
+    assert seen == [False]
+    assert in_rehearsal() is False
+
+
+def test_rehearsal_turns_off_after_an_exception():
+    from shopman.storefront.concierge.transport import in_rehearsal, rehearsal
+
+    with pytest.raises(RuntimeError):
+        with rehearsal():
+            assert in_rehearsal() is True
+            raise RuntimeError("falha")
+    assert in_rehearsal() is False
+
+
 @pytest.fixture
 def thanks_history(conversation):
     from shopman.storefront.tests.test_concierge_engine import _create_inbound
