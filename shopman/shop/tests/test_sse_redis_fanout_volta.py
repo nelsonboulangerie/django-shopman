@@ -72,13 +72,14 @@ class _FakePubSub:
         self.queue = asyncio.Queue()
         self.server.queues.append(self.queue)
 
-    async def listen(self):
-        yield {"type": "subscribe", "channel": b"events_channel", "data": 1}
-        while True:
-            item = await self.queue.get()
-            if item is RedisConnectionError:
-                raise RedisConnectionError("Connection closed by server.")
-            yield {"type": "message", "channel": b"events_channel", "data": item}
+    async def get_message(self, timeout=None):
+        try:
+            item = await asyncio.wait_for(self.queue.get(), timeout)
+        except TimeoutError:
+            return None
+        if item is RedisConnectionError:
+            raise RedisConnectionError("Connection closed by server.")
+        return {"type": "message", "channel": b"events_channel", "data": item}
 
     async def aclose(self):
         pass
