@@ -349,7 +349,7 @@ def _ifood_binding_href(alert) -> str:
 #: A Concierge sem modelo (``concierge_no_model``): o rótulo do botão de cada causa (dono,
 #: 20/11/2026: o aviso leva até a tela que resolve, não ensina o caminho). O freio e as
 #: rotas moram em Configuração, Integrações, seção "Inteligência artificial".
-_NO_MODEL_LABELS = {"brake": "Abrir freio de IA", "ambiguous": "Abrir rotas de IA"}
+_NO_MODEL_LABELS = {"brake": "Abrir freio de IA", "ambiguous": "Abrir rotas de IA", "check_off": "Abrir rotas de IA"}
 _NO_MODEL_CAUSE = re.compile(r"Dedupe: concierge:no_model:(\w+)")
 
 

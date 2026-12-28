@@ -38,6 +38,30 @@ def test_a_ultima_porta_antes_da_ia_cobre_o_que_e_pessoal_e_a_falha_fica_anotada
     assert (mind(request), len(asked), mind.failures[-1]) == ("", 2, "turn_deadline")
 
 
+def test_a_conferencia_tem_rota_propria_nao_pensa_e_a_falha_dela_nao_para_a_conversa(ctx, monkeypatch):  # noqa: F811
+    from shopman.shop.conversational.turn import Request
+    from shopman.storefront.concierge.turn_mind import Mind
+    from shopman.storefront.concierge.turn_veil import Veil
+
+    assert "concierge_confer" in ai.PURPOSES, "a conferência ainda não tem rota própria"
+    asked = []
+
+    def client(purpose, **how):
+        def create(**request):
+            asked.append((purpose, how["max_retries"], request.get("thinking"), request["messages"][0]["content"]))
+            if purpose == "concierge_confer":
+                raise TimeoutError
+            return SimpleNamespace(stop_reason="end_turn", usage=None, content=[SimpleNamespace(type="text", text="{}")])
+        return SimpleNamespace(messages=SimpleNamespace(create=create)), "ia"
+
+    monkeypatch.setattr(ai, "anthropic_client", client)
+    ctx.conversation.claim_until = timezone.now() + timedelta(seconds=90)
+    mind = Mind(ctx.conversation, Veil())
+    assert mind(Request("fixo", "meu telefone é (43) 99912-3456", "confer")) == "" and mind(Request("fixo", "oi")) == "{}"
+    assert asked == [("concierge_confer", 0, {"type": "disabled"}, "meu telefone é [número 1]"), ("concierge_turn", 1, None, "oi")]
+    assert (mind.failures, mind.unchecked, mind.gone) == ([], ["TimeoutError"], set())
+
+
 def test_quanto_se_espera_pela_ia_e_da_rota_e_nunca_passa_do_que_resta(monkeypatch):
     import anthropic
 

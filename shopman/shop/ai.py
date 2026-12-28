@@ -30,6 +30,7 @@ from urllib.parse import urlparse
 PURPOSES = {
     "concierge": "Concierge: atendimento no WhatsApp",
     "concierge_turn": "Concierge: a conversa (lê a mensagem, pede as ações e escreve a resposta)",
+    "concierge_confer": "Concierge: a conferência (lê o que a resposta afirma, e a loja compara com o que ela tem)",
     "concierge_rewrite": "Concierge: reescrever a resposta reprovada na conferência (degrau barato)",
     "concierge_escalation": "Concierge: reescrever quando o degrau barato também foi reprovado (degrau capaz)",
     "triage": "Triagem das mensagens de clientes",
@@ -52,12 +53,12 @@ JEV_PURPOSES = frozenset({"decision", "incident"})
 
 #: Propósitos que mandam texto de cliente ao provedor.
 CUSTOMER_TEXT_PURPOSES = frozenset(
-    {"concierge", "concierge_turn", "concierge_rewrite", "concierge_escalation", "triage", "intents", "labeling"}
+    {"concierge", "concierge_turn", "concierge_confer", "concierge_rewrite", "concierge_escalation", "triage", "intents", "labeling"}
 )
 
 #: Quanto se espera por uma resposta, em segundos. A rota da loja pode dizer outro (``{"connection": ..., "wait_s": 30}``);
 #: propósito fora daqui espera o que quem chama pedir.
-WAIT_S = {"concierge_turn": 20.0}
+WAIT_S = {"concierge_turn": 20.0, "concierge_confer": 8.0}
 
 
 class AINotConfigured(Exception):

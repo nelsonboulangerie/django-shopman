@@ -22,6 +22,8 @@ formato. Com uma conexão só, tudo funciona sem rota nenhuma.
 | Propósito | Função | Leva mensagem de cliente |
 |---|---|---|
 | `concierge` | atendimento no WhatsApp | sim |
+| `concierge_turn` | a conversa da Concierge: lê a mensagem, pede as ações e escreve a resposta | sim |
+| `concierge_confer` | a conferência da Concierge: lê o que a resposta afirma, para a loja comparar com o que ela tem. Se não vier, sai só a frase da casa | sim |
 | `triage` | triagem das mensagens | sim |
 | `intents` | leitura de intenções (e seu placar) | sim |
 | `labeling` | pré-rótulo do gabarito do piloto de intenções | sim |

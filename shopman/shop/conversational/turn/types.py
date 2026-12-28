@@ -87,7 +87,7 @@ class Scene:
 class Request:
     system: str
     user: str
-    purpose: str = "turn"  # "accept": a leitura curta do aceite, de uma palavra (cabe um modelo menor)
+    purpose: str = "turn"  # "accept" (ele aceitou?) e "confer" (o que o texto afirma?): leituras curtas, cabe um modelo menor
 
 
 @dataclass
@@ -113,6 +113,9 @@ class Shop(Protocol):
     def edited(self, text: str, done: set[str]) -> tuple[str, list[str]]: ...  # a frase da IA pelas regras de saída da casa: como sai, e o que não pode sair pelo que se fez
     def answer(self, text: str) -> str: ...  # "yes" ou "no", se a fala é só isso; vazio, se diz mais ou deixa dúvida
     def unheard(self, asked: set[str]) -> str: ...  # o que ele disse e as ações pedidas não trataram, para a IA reler uma vez; vazio, se nada
+    topics: dict  # o que a IA pode afirmar sem número: assunto -> {"ask", "labels": {rótulo: o que quer dizer}, "free": os que não prometem nada}
+    def truth(self, done: set[str], items: set[str], days: set[str], text: str) -> dict[str, tuple[set[str], str]]: ...  # por assunto, os rótulos que a loja sustenta agora e a frase dela
+    def unread(self, truth: dict[str, tuple[set[str], str]]) -> list[str]: ...  # as frases da casa, no lugar do texto que ninguém pôde conferir
     def refuses(self, name: str, args: dict, scene: Scene) -> str: ...  # por que uma proposta não vale agora
     def run(self, name: str, args: dict) -> Outcome: ...
     def due(self) -> dict | None: ...  # a prévia que a casa mostra sozinha, porque não falta nada

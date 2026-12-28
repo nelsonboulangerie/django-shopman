@@ -51,17 +51,26 @@ def say(text, **more):
 @pytest.fixture
 def talk(conversation, outbox, monkeypatch):  # noqa: F811
     """``talk(fala, respostas da IA)``: a mensagem chega como chega do WhatsApp, sem identificador, e o turno roda."""
+    from shopman.storefront.concierge import turn_truth
+
     store = Shop.load()
     store.opening_hours = {day: {"open": "07:00", "close": "19:00"} for day in DAYS}
     store.conversational_live_inform = store.conversational_live_handoff = store.conversational_live_order = True
     store.save()
     Quant.objects.update(target_date=None)
-    script, asked, reads = [], [], []
+    script, asked, reads, checks = [], [], [], []
 
     def create(**request):
         if request["system"][0]["text"].startswith("Uma loja mostrou"):  # quem lê o aceite não é quem age
             reads.append(request)
             return SimpleNamespace(stop_reason="end_turn", usage=None, content=[SimpleNamespace(type="text", text=talk.reader)])
+        if request["system"][0]["text"].startswith("Uma loja vai mandar"):  # quem lê o que o texto afirma também não é quem age
+            checks.append(request)
+            found = talk.claims.pop(0) if talk.claims else {}
+            if isinstance(found, Exception):
+                raise found
+            text = json.dumps(dict.fromkeys(turn_truth.TOPICS, "nada") | found) if isinstance(found, dict) else found
+            return SimpleNamespace(stop_reason="end_turn", usage=None, content=[SimpleNamespace(type="text", text=text)])
         asked.append(request)
         answer = script.pop(0)() if script and callable(script[0]) else script.pop(0)
         if isinstance(answer, Exception):
@@ -84,6 +93,7 @@ def talk(conversation, outbox, monkeypatch):  # noqa: F811
         return outbox.sent[before:]
 
     talk.asked, talk.conversation, talk.reads, talk.reader = asked, conversation, reads, "aceita"
+    talk.checks, talk.claims = checks, []
     return talk
 
 

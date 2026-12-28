@@ -24,21 +24,23 @@ def t():
 @pytest.fixture
 def talk(t):
     class Talk:
-        shop, lines, memory, asked = Florist(), [], {}, []
+        shop, lines, memory, asked, checked = Florist(), [], {}, [], []
 
-        def say(self, said, *answers, reader="aceita"):
-            """``answers``: o que a IA que age responde. ``reader``: o que diz quem lê se ele aceitou."""
+        def say(self, said, *answers, reader="aceita", claims=()):
+            """``answers``: o que a IA que age responde. ``reader``: o que diz quem lê se ele aceitou. ``claims``: o que diz quem lê cada texto."""
+            claims = list(claims)
             box = [a if isinstance(a, (str, Exception)) else json.dumps(a) for a in answers]
             self.lines.append(t.Line("customer", said))
 
             def mind(request):
-                self.asked.append(request)
-                answer = reader if request.purpose == "accept" else box.pop(0)
+                (self.checked if request.purpose == "confer" else self.asked).append(request)
+                answer = reader if request.purpose == "accept" else box.pop(0) if request.purpose == "turn" else claims.pop(0) if claims else NOTHING
                 if isinstance(answer, Exception):
                     raise answer
                 return answer
 
             reply = t.turn(self.lines, self.shop, mind, self.memory)
+            self.reply = reply
             assert not box, "a IA foi chamada menos vezes do que o roteiro previa"
             self.memory = reply.memory
             self.lines.append(t.Line("house", " ".join([*reply.house, *reply.parts, *(b.text for b in reply.blocks)])))
@@ -47,6 +49,7 @@ def talk(t):
     return Talk()
 
 
+NOTHING = '{"pedido": "nada", "pagamento": "nada"}'
 PUT = {"do": "set_item", "item": "LIRIO", "quantity": 2}
 CLOSE = {"actions": [{"do": "place_order"}], "enough": True}
 

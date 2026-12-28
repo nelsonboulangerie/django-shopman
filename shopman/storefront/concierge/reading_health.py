@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 ALERT_TYPE = "concierge_no_model"
 #: Falhas seguidas da leitura, sem nenhum acerto, para contar como provedor fora.
 PROVIDER_FAILURES = 3
+#: A conferência já se repete dentro da mensagem: uma mensagem que saiu sem ela basta para avisar.
+CHECK_FAILURES = 1
 _FAILURES_KEY = "concierge:reading:failures"
 _FAILURES_TTL = 60 * 60
 
@@ -39,6 +41,11 @@ CAUSE_TEXT = {
     "brake": "o freio de gasto de IA cortou a leitura",
     "provider_failing": "as últimas leituras falharam no provedor de IA",
     "not_configured": "a leitura está sem conexão de IA utilizável",
+}
+#: A conversa responde, mas ninguém lê o que a IA afirma: sai só a frase da casa.
+UNCHECKED_TEXT = {
+    "check_off": "a função da conferência está sem conexão de IA utilizável",
+    "check_failing": "a última conferência falhou duas vezes no provedor de IA",
 }
 
 
@@ -60,7 +67,7 @@ def current() -> ReadingState:
     from shopman.shop import ai, ai_governor
 
     from . import service
-    from .turn_mind import PURPOSE  # fora do ``try``: se a finalidade mudar de lugar, isto quebra à vista
+    from .turn_mind import CHECK, PURPOSE  # fora do ``try``: se a finalidade mudar de lugar, isto quebra à vista
 
     if service.disabled_reason():
         return ReadingState(active=False)
@@ -75,30 +82,44 @@ def current() -> ReadingState:
         return ReadingState(True)
     if _failures() >= PROVIDER_FAILURES:
         return ReadingState(True, "provider_failing", f"{_failures()} leituras seguidas falharam")
+    try:
+        ai.resolve(CHECK)
+    except ai.AINotConfigured as exc:
+        return ReadingState(True, "check_off", str(exc))
+    if _failures(CHECK) >= CHECK_FAILURES:
+        return ReadingState(True, "check_failing", f"{_failures(CHECK)} mensagens seguidas sem conferência")
     return ReadingState(True)
 
 
-def _failures() -> int:
+def _failures(purpose: str = "") -> int:
     try:
-        return int(cache.get(_FAILURES_KEY) or 0)
+        return int(cache.get(_FAILURES_KEY + purpose) or 0)
     except Exception:
         logger.warning("concierge.reading_health.cache_unreadable")
         return 0
 
 
-def record_read(*, ok: bool) -> None:
-    """A leitura com modelo deu certo ou falhou (``turn_mind.Mind``)."""
+def record_read(*, ok: bool, purpose: str = "") -> None:
+    """A leitura com modelo deu certo ou falhou (``turn_mind.Mind``). A conferência tem a conta dela, uma por mensagem (``turn_run``)."""
+    from .turn_mind import CHECK
+
+    kind = purpose if purpose == CHECK else ""
     try:
         if ok:
-            cache.delete(_FAILURES_KEY)
+            cache.delete(_FAILURES_KEY + kind)
         else:
-            cache.set(_FAILURES_KEY, _failures() + 1, _FAILURES_TTL)
+            cache.set(_FAILURES_KEY + kind, _failures(kind) + 1, _FAILURES_TTL)
     except Exception:
         logger.warning("concierge.reading_health.cache_unwritable")
 
 
 def alert_message(state: ReadingState) -> str:
     """O texto do aviso: o que acontece com o cliente e a causa."""
+    if state.cause in UNCHECKED_TEXT:
+        return (
+            "A Concierge não consegue conferir o que a IA escreve, e o cliente recebe só a frase pronta da casa, sem a resposta "
+            f"ao que perguntou. Causa: {UNCHECKED_TEXT[state.cause]}. Confira a função em Conexões de IA."
+        )
     cause = CAUSE_TEXT.get(state.cause, CAUSE_TEXT["not_configured"])
     return (
         "A Concierge está atendendo sem modelo: sem ele ela não conversa, e cada cliente que escreve vai para a "
@@ -120,7 +141,7 @@ def sync_alert() -> dict[str, int]:
     keep = f"concierge:no_model:{state.cause}" if state.without_model else ""
     opened = resolved = 0
     try:
-        for cause in CAUSE_TEXT:
+        for cause in (*CAUSE_TEXT, *UNCHECKED_TEXT):
             other = f"concierge:no_model:{cause}"
             if other != keep:
                 resolved += alert_adapter.resolve_matching(

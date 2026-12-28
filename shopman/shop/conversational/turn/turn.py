@@ -6,11 +6,12 @@ import json
 import re
 from pathlib import Path
 
-from . import check
+from . import check, confer
 from .types import Action, Block, Choices, Line, Mind, Option, Outcome, Reply, Request, Scene, Shop
 
 INSTRUCTION = (Path(__file__).parent / "instruction.md").read_text(encoding="utf-8")
 MAX_CALLS = 3
+READS = 2  # quantas vezes se tenta ler o que o texto afirma
 MAX_ACTIONS = 8
 RECENT = 12  # falas cujos números a casa pode repetir
 HISTORY = 8000  # letras de conversa que a IA lê; acima disto, o começo sai
@@ -276,6 +277,23 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             awaited.clear()
         return found
 
+    def unbacked(text: str, done: set[str]) -> tuple[dict[str, str], list[str] | None]:
+        """O que o texto afirma e a loja não sustenta. A leitura que cai ou vem torta se repete uma vez; caiu de novo, o texto não sai: vem o que a casa diz no lugar."""
+        ask = confer.request(shop.topics, lines[-1].text, shop.as_read(text), {ref for ref, fields in scene.facts.items() if "state" in fields})
+        truth = shop.truth(done, *check.subjects(text, lines[-1].text, scene.facts), text)
+        for _ in range(READS):
+            raw = ""
+            try:
+                raw = mind(ask) or ""
+                return confer.denied(raw, shop.topics, truth), None
+            except (ValueError, TypeError, AttributeError, OSError) as failure:
+                fell = type(failure).__name__
+            finally:
+                trace["calls"].append({"purpose": "confer", "system": len(ask.system), "user": len(ask.user), "answer": len(raw)})
+        trace["confer"] = fell
+        told = made or any(_house_text(results)) or any(not o.ok and o.says and not o.internal for _, _, o in results)
+        return {}, [] if told else shop.unread(truth)  # o que a casa já tem a dizer nesta mensagem basta
+
     def closing() -> dict | None:
         """O resumo que falta mostrar: a sacola está completa, ele ainda não o viu como está, e nada mais nesta mensagem espera resposta."""
         call, outcomes = shop.due(), [(call["do"], o) for _, call, o in results if "do" in call]
@@ -371,6 +389,15 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             if reason:
                 problems.append(reason)
                 parts = []
+            wrong, instead = unbacked(" ".join(parts), done) if parts and (last or not problems) else ({}, None)  # na última, o que sobrou sai
+            if instead is not None:
+                parts, show, offer = instead, None, None
+            elif wrong:
+                trace["denied"] = trace.get("denied", 0) + 1
+                if last or trace["denied"] > 1:  # insistiu: diz a loja, com a frase dela
+                    parts, show, offer, trace["fallback"] = list(wrong.values()), None, None, "facts"
+                else:
+                    problems = [f"o texto afirma, sobre {topic}, o que a loja não tem. O que ela tem: {fact}" for topic, fact in wrong.items()]
             if not problems:
                 closed = True
                 break
@@ -409,7 +436,7 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
     asked = next((o.offer["do"] for o in outcomes if o.offer and any(b.asks for b in o.blocks)), "") if not verbatim else ""
     if not (handoff or choices or offer or any(block.asks for block in blocks) or any(part.endswith("?") for part in parts)):
         asked = next((name for name in waiting if shop.still_open(name)), "")
-        blocks += [Block("asks", left, asks=True)] if (left := shop.still_open(asked)) else []
+        blocks += [Block("asks", left, asks=True)] if (left := shop.still_open(asked)) and not any(left in part for part in parts) else []
     settled = any(o.ok and call.get("do") in catalog and catalog[call["do"]].confirm for _, call, o in results)  # fechou: o próximo pedido começa do zero
     proposed = bool(offer and not catalog[offer["do"]].preview or memory.get("proposed") and not settled)
     left = {} if handoff else {"offer": offer, "standing": standing, "asked": asked, "proposed": proposed, "shown": [{"ref": o.ref, "label": o.label} for o in choices.options] if choices else []}

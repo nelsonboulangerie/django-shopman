@@ -44,7 +44,7 @@ def test_the_alert_asks_about_the_same_purpose_the_conversation_uses(monkeypatch
     """Se a finalidade sumir ou mudar de lugar, este teste cai: o aviso perguntaria por outra coisa e ficaria calado."""
     asked = []
     monkeypatch.setattr("shopman.shop.ai.resolve", asked.append)
-    assert reading_health.current().active and asked == [turn_mind.PURPOSE] == ["concierge_turn"]
+    assert reading_health.current().active and asked == [turn_mind.PURPOSE, turn_mind.CHECK] == ["concierge_turn", "concierge_confer"]
 
 
 def test_without_a_key_one_error_alert_names_the_cause_and_does_not_repeat():
@@ -58,6 +58,17 @@ def test_without_a_key_one_error_alert_names_the_cause_and_does_not_repeat():
     assert alert.severity == "error" and alert.audience == "orders"
     assert "sem modelo" in alert.message and "conexão de IA" in alert.message
     assert "—" not in alert.message
+
+
+def test_a_conferencia_parada_tem_aviso_proprio_e_nao_diz_que_ela_deixou_de_conversar():
+    configure_ai("sk-teste")
+    reading_health.record_read(ok=False, purpose=turn_mind.CHECK)  # uma mensagem: a leitura já se repetiu dentro dela
+    assert reading_health.current().cause == "check_failing"
+    reading_health.sync_alert()
+    [alert] = _open()
+    assert "não consegue conferir o que a IA escreve" in alert.message and "não conversa" not in alert.message and "—" not in alert.message
+    reading_health.record_read(ok=True, purpose=turn_mind.CHECK)
+    assert reading_health.sync_alert() == {"opened": 0, "resolved": 1}
 
 
 def test_a_connection_without_a_key_is_its_own_cause():

@@ -126,6 +126,7 @@ class Screen:
             return
         today = timezone.localdate()
         self._days = list(dict.fromkeys([today, *calendar.available_dates(max_count=DAYS_AHEAD)]))
+        self.near = {day.isoformat() for day in self._days}
         # O que não muda de uma conversa para outra: lido sem sacola nenhuma, e igual para todos no mesmo dia.
         plain = catalog_for(self.ctx.channel_ref, today)
         choose = {p.sku for p in Product.objects.filter(sku__in=[i.sku for i in plain]) if any(group.min for group in product_options.parse(p))}
@@ -208,7 +209,7 @@ class Screen:
             day = today + timedelta(days=offset)
             hours = calendar.selling_hours_for(day) if calendar.is_open_on(day) else None
             span = f"{clock(hours[0].strftime('%H:%M'))} às {clock(hours[1].strftime('%H:%M'))}" if hours else "fechada"
-            facts[day.isoformat()] = {"day": day_name(day, today), "on": ("" if (day - today).days < 2 else "no " if day.weekday() > 4 else "na ") + day_name(day, today), "weekday": weekday(day), "date": f"{day:%d/%m}", "hours": span}
+            facts[day.isoformat()] = {"day": day_name(day, today), "on": self.spoken(day.isoformat()), "weekday": weekday(day), "date": f"{day:%d/%m}", "hours": span}
             rows.append(f"{day.isoformat()} {day_words(day, today)}: {span}")
         lines.append("Dias (referência, dia, funcionamento; campos `day`, `on` (o dia já com no ou na) e `hours`):\n  " + "\n  ".join(rows))
         choices["days"] = Choices("days", "Para que dia?", tuple(Option(d.isoformat(), day_words(d, today)) for d in open_days))
@@ -314,8 +315,24 @@ class Screen:
             found.append(order | {
                 "line": f"Pedido {made.ref}: {order['title']}." + ("" if order["needs_payment"] else f" {order['message']}"),
                 "stage": STAGES.get(made.status, "registrado"),
-                "paid": "devolvido" if get_payment_status(made) == "refunded" else "recebido" if has_sufficient_captured_payment(made) else owed})
+                "paid": "devolvido" if get_payment_status(made) == "refunded" else "recebido" if has_sufficient_captured_payment(made) else owed,
+                "discounted": made.events.filter(type="concierge_discount").exists(),
+                "day": str((made.data or {}).get("delivery_date") or ""), "delivery": (made.data or {}).get("fulfillment_type") == "delivery"})
         return found
+
+    def has(self, sku: str, day: str) -> bool:
+        """Se o item se vende nesse dia: o que a tela mostra, ou a consulta ao dia que ela não mostra."""
+        return self.items[sku].get(f"quantity@{day}") != "0" if day in self.near else self._stock_on(sku, date.fromisoformat(day)) != 0
+
+    @staticmethod
+    def spoken(day: str) -> str:
+        found, today = date.fromisoformat(day), timezone.localdate()
+        return ("" if (found - today).days < 2 else "no " if found.weekday() > 4 else "na ") + day_name(found, today)
+
+    def hours(self, day: str) -> str:
+        found = date.fromisoformat(day)
+        hours = calendar.selling_hours_for(found) if calendar.is_open_on(found) else None
+        return f"{self.spoken(day).capitalize()} a loja {f'abre das {clock(hours[0].isoformat()[:5])} às {clock(hours[1].isoformat()[:5])}' if hours else 'não abre'}."
 
     def _missing(self, session, data: dict, cart: dict) -> list[str]:
         """O que a revisão da loja diria que falta, sem gravar revisão nenhuma."""

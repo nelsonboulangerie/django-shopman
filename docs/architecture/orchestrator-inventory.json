@@ -3398,7 +3398,31 @@
             "_value",
             "arguments",
             "message",
-            "repeats"
+            "nearest",
+            "repeats",
+            "subjects"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/turn/confer.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "NONE",
+            "READ",
+            "denied",
+            "request"
           ]
         }
       ]
@@ -3422,6 +3446,7 @@
             "INSTRUCTION",
             "MAX_ACTIONS",
             "MAX_CALLS",
+            "READS",
             "RECENT",
             "Result",
             "SPEECH",
