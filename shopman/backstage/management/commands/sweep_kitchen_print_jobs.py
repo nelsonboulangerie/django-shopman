@@ -21,6 +21,4 @@ class Command(BaseCommand):
         alerted = sweep_stale_jobs()
         if alerted:
             self.stdout.write(f"{alerted} Via(s) Cozinha sem papel viraram alerta.")
-        notes = sweep_new_notes()
-        if notes:
-            self.stdout.write(f"{notes} nota(s) nova(s) foram para a impressora da estação.")
+        sweep_new_notes()

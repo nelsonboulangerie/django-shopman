@@ -314,75 +314,55 @@ def _open_paper_tickets():
     return KDSTicket.objects.filter(status__in=_OPEN, kds_instance__print_terminal__isnull=False)
 
 
-def review_paper_notes(session_key: str) -> int:
-    """Imprime a nota nova de cada ticket aberto da venda. Devolve quantos papéis saíram."""
-    if not session_key:
-        return 0
-    printed = 0
+def review_paper_notes(session_key: str) -> None:
+    """Imprime a nota nova de cada ticket aberto da venda."""
     for ticket in _open_paper_tickets().filter(session_key=session_key).select_related("kds_instance"):
         if not ticket.notes_changed():
             _settle(ticket)
             continue
         try:
-            printed += _print_new_note(ticket.pk) is not None
+            _print_new_note(ticket.pk)
         except Exception:
             logger.exception("kitchen_ticket_print.note_failed", extra={"ticket_pk": ticket.pk})
             _alert_stale_paper(ticket, _OLD_NOTE)
-    return printed
 
 
-def sweep_new_notes(*, now=None) -> int:
+def sweep_new_notes(*, now=None) -> None:
     """A nota nova que ainda não virou papel: a da comanda aberta e a que o commit não imprimiu."""
     from shopman.orderman.models import Session
 
-    now = now or timezone.now()
-    waiting = set(
-        _open_paper_tickets().exclude(known_notes=None).order_by().values_list("session_key", flat=True).distinct()
-    )
-    being_edited = Session.objects.filter(session_key__in=waiting, state="open", updated_at__gt=now - NOTE_SETTLE)
-    waiting -= set(being_edited.values_list("session_key", flat=True))
-    return sum(review_paper_notes(session_key) for session_key in sorted(waiting))
+    quiet = (now or timezone.now()) - NOTE_SETTLE
+    waiting = set(_open_paper_tickets().values_list("session_key", flat=True))
+    being_edited = Session.objects.filter(session_key__in=waiting, state="open", updated_at__gt=quiet)
+    for session_key in sorted(waiting - set(being_edited.values_list("session_key", flat=True))):
+        review_paper_notes(session_key)
 
 
-def _print_new_note(ticket_pk: int):
-    """Põe na fila o papel da nota nova, uma vez por nota. Devolve o ``PrintJob`` ou ``None``."""
-    from shopman.backstage.models import KDSTicket, PrintJob
+def _print_new_note(ticket_pk: int) -> None:
+    """Põe na fila o papel da nota nova, uma vez por nota."""
+    from shopman.backstage.models import PrintJob
     from shopman.backstage.projections.kds import current_display_ref_and_notes
 
     with transaction.atomic():
-        ticket = (
-            KDSTicket.objects.select_for_update(of=("self",))
-            .select_related("kds_instance", "kds_instance__print_terminal")
-            .filter(pk=ticket_pk, status__in=_OPEN)
-            .first()
-        )
+        locked = _open_paper_tickets().select_for_update(of=("self",))
+        ticket = locked.select_related("kds_instance", "kds_instance__print_terminal").filter(pk=ticket_pk).first()
         # Relido com a trava: outro processo pode ter acabado de imprimir esta nota.
         if ticket is None or not ticket.notes_changed() or _is_test_order(ticket):
-            return None
-        terminal = ticket.kds_instance.print_terminal
-        if terminal is None:
-            return None
+            return
         paper = paper_states([ticket.pk]).get(ticket.pk)
         if paper is not None and paper.failed and not paper.uncertain:
             # O papel do pedido não saiu: o alerta dele já pede a reimpressão, que leva a nota.
-            return None
+            return
+        terminal = ticket.kds_instance.print_terminal
         problem = _printer_problem(ticket.kds_instance, terminal)
         if not problem:
             series_ref = series_ref_for(ticket.pk, moment=MOMENT_NOTE)
-            last = PrintJob.objects.filter(series_ref=series_ref).order_by("-copy_number").first()
-            job = _create_job(
-                ticket,
-                terminal,
-                moment=MOMENT_NOTE,
-                series_ref=series_ref,
-                copy_number=(last.copy_number + 1) if last is not None else 1,
-            )
-            if job is not None:
+            copy_number = PrintJob.objects.filter(series_ref=series_ref).count() + 1
+            if _create_job(ticket, terminal, moment=MOMENT_NOTE, series_ref=series_ref, copy_number=copy_number):
                 _ref, ticket.known_notes = current_display_ref_and_notes(ticket.session_key)
                 ticket.save(update_fields=["known_notes"])
-            return job
+            return
     _alert_stale_paper(ticket, f"{_OLD_NOTE} {problem}")
-    return None
 
 
 def review_moved_tickets(ticket_pks) -> None:
@@ -784,8 +764,7 @@ _OLD_NOTE = "está com a nota antiga: ela mudou depois da impressão."
 
 
 def _alert_moved(ticket) -> None:
-    before = f"diz {ticket.known_ref}" if ticket.known_ref else "diz a comanda de antes"
-    _alert_stale_paper(ticket, f"ainda {before}: o prato mudou de comanda.")
+    _alert_stale_paper(ticket, f"ainda diz {ticket.known_ref or 'a comanda de antes'}: o prato mudou de comanda.")
 
 
 def _alert_stale_paper(ticket, what: str) -> None:
