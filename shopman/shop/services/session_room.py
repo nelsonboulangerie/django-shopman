@@ -40,6 +40,7 @@ class SessionRoom:
         #: O que cada linha leva, na ordem em que a troca de dia refaz a sacola.
         self._lines: dict[str, dict[str, Decimal]] = {}
         self._stay: set[str] = set()
+        self._read: dict[date, dict] = {}
         for hold in sorted(holds, key=lambda h: (h.line_pos is None, h.line_pos, h.pk)):
             self._by_sku.setdefault(hold.sku, []).append(hold)
             takes = self._lines.setdefault(_line_of(hold), {})
@@ -51,6 +52,14 @@ class SessionRoom:
         self.day: date | None = min(dated, default=None)
         #: Tudo de que a conta de outro dia precisa: quem lê o estoque em lote inclui estes.
         self.skus: list[str] = sorted(self._by_sku)
+
+    def holds(self, skus: Iterable[str]) -> bool:
+        return any(sku in self._by_sku for sku in skus)
+
+    def line_qty(self, sku: str, *, on: date) -> Decimal:
+        """Quanto a linha ``sku`` já reservou do próprio SKU para o dia ``on``."""
+        own = self._by_sku.get(sku, ())
+        return sum((h.quantity for h in own if _line_of(h) == sku and h.target_date == on), _ZERO)
 
     def reading(self, raws: Mapping[str, dict | None], *, sku: str, on: date, line: str = "", keep: bool = False):
         """A leitura de ``sku`` no dia ``on`` (``raws``: as do Stockman, por SKU) como a linha ``line`` pode pedir.
@@ -68,9 +77,18 @@ class SessionRoom:
         return found
 
     def _after_the_others(self, raws: Mapping[str, dict | None], *, on: date, line: str) -> dict[str, dict]:
-        """O que resta em ``on`` depois que a sacola solta tudo e as outras linhas vão para lá."""
+        """O que resta em ``on`` depois que a sacola solta tudo e as outras linhas vão para lá.
+
+        Quem decide um item só não leu o estoque das outras linhas: elas se leem aqui, uma vez por dia.
+        """
         from shopman.stockman.services.availability import decision_from_availability
 
+        from shopman.shop.services.availability import stock_on_dates
+
+        if set(self._lines) - {line} and not raws.keys() >= set(self.skus):
+            if on not in self._read:
+                self._read[on] = stock_on_dates(self.skus, [on], **self._scope)[on]
+            raws = {**self._read[on], **raws}
         left = {
             sku: _refilled(raws[sku], (h for h in own if self._counts(h, on)), kept=False)
             for sku, own in self._by_sku.items() if raws.get(sku) is not None
