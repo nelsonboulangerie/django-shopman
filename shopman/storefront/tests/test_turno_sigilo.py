@@ -48,7 +48,7 @@ READ = [
     (["dia 29/12 às 10h30, total R$ 1.066,20"], ["dia 29/12 às 10h30, total R$ 1.066,20"]),
     (["Rua Piauí 900 sala 4, 86020-060, amanhã às 10h?"], ["[endereço 1] [complemento 1], [número 1], amanhã às 10h?"]),
     (["quarenta e três nove nove um dois três quatro cinco"], ["quarenta e [número 1]"]),
-    (["manda no maria@x.com"], ["manda no [e-mail 1]"]),
+    (["manda no maria@x.com, sou a Marta Souza"], ["manda no [e-mail 1], sou a [nome 1]"]),
     (["qual a senha do wifi?"], ["qual a senha do wifi?"]),
 ]
 
