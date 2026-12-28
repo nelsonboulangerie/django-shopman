@@ -1354,7 +1354,8 @@ class TestNotificationSendHandler:
             session_key=f"session-{order_ref}",
             status="new",
             total_q=1500,
-            data=order_data,
+            # O chamado só sai com a vaga esperando resposta.
+            data={**order_data, "waitlist": {"state": "confirming"}},
         )
         directive = Directive.objects.create(
             topic="notification.send",
