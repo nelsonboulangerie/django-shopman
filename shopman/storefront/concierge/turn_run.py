@@ -7,6 +7,8 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
+from django.utils.dateparse import parse_datetime
+
 from shopman.shop.conversational.turn import Line, Reply, Request, turn
 from shopman.shop.models import ConversationMessage as Message
 
@@ -30,8 +32,8 @@ TIMEOUT_S = 25.0
 APART = timedelta(hours=12)
 #: Quantas mensagens para trás se olham; o tamanho do texto é teto do turno.
 LOOK_BACK = 200
-#: O que saiu para o cliente, ou pode ter saído. O que não saiu ele não leu, e um "sim" dele não o aceita.
-REACHED = ("accepted", "unknown", "executing")
+#: O que chegou ao cliente. O resto ele pode não ter lido, e um "sim" dele não o aceita.
+REACHED = "accepted"
 #: O que o cliente precisa saber que foi feito, mesmo que ele escreva no meio.
 TOLD = {"place_order", "cancel_order", "confirm_change", "pay_order"}
 #: Como a loja diz que uma recusa dela se resolve com uma pessoa.
@@ -91,46 +93,53 @@ class _Shop(ShopmanShop):
 
 
 def _before(conversation, first: Message) -> list[Message]:
-    """A conversa aberta: para trás, até um silêncio longo, só o que chegou aos dois lados."""
+    """A conversa aberta: para trás, até um silêncio longo, com o que se perdeu no caminho também."""
     found, after = [], first.created_at
     talk = Message.objects.filter(conversation=conversation, kind__in=[Message.Kind.INBOUND, Message.Kind.REPLY])
     for message in talk.exclude(kind=Message.Kind.INBOUND, pk__gte=first.pk).order_by("-pk")[:LOOK_BACK]:
         if after - message.created_at > APART:
             break
         after = message.created_at
-        if message.kind == Message.Kind.INBOUND or message.transport_state in REACHED:
-            found.insert(0, message)
+        found.insert(0, message)
     return found
 
 
-def _left(before: list[Message]) -> tuple[dict, dict]:
-    """O que o turno anterior guardou: ``(memória, referências do que é pessoal)``.
+def _left(before: list[Message], inbound: list[Message]) -> tuple[dict, dict]:
+    """O que o turno anterior guardou, só se vale: ``(memória, referências do que é pessoal)``.
 
-    A volta da equipe zera a mesa: nada do que se perguntou ou mostrou antes dela vale. Se a casa falou depois do turno
-    (a equipe respondeu, um aviso saiu), a última pergunta é outra: o "sim" solto não aceita mais a proposta antiga. O
-    resumo que o cliente viu segue de pé, e a loja o confere de novo antes de registrar.
+    Um "sim" só aceita o que chegou ao cliente (na dúvida, mostra-se de novo), antes de ele escrever, e nesta estada da
+    conversa: a volta da equipe zera. Se a casa falou depois do turno, a última pergunta é outra e só o resumo segue de pé.
+    A resposta que se perdeu não traz proposta, mas o que ela derrubou caiu.
     """
     replies = [m for m in reversed(before) if m.kind == Message.Kind.REPLY]
-    at = next((n for n, m in enumerate(replies) if "turn" in (m.envelope or {})), None)
-    if at is None:
-        return {}, {}
-    memory = dict(replies[at].envelope["turn"] or {})
     private = next((m.envelope["private"] for m in replies if (m.envelope or {}).get("private")), {})
-    if Message.objects.filter(conversation=replies[at].conversation_id, envelope__kind=RETURN_NOTE, pk__gt=replies[at].pk).exists():
+    turns = [m for m in replies if "turn" in (m.envelope or {})]
+    seen = next((n for n, m in enumerate(turns) if m.transport_state == REACHED), None)
+    if seen is None:
         return {}, private
-    return ({"standing": memory.get("standing") or {}} if at else memory), private
+    last = turns[seen]
+    wrote = [parse_datetime(str((m.envelope or {}).get("occurred_at") or "")) or m.created_at for m in inbound]
+    back = Message.objects.filter(conversation=last.conversation_id, envelope__kind=RETURN_NOTE, pk__gt=last.pk)
+    if min(wrote) < last.created_at or back.exists():
+        return {}, private
+    memory = dict(last.envelope["turn"] or {})
+    if last is replies[0]:
+        return memory, private
+    still = set.intersection(*(set(m.envelope["turn"].get("standing") or {}) for m in turns[:seen + 1]))
+    return {"standing": {name: what for name, what in (memory.get("standing") or {}).items() if name in still}}, private
 
 
 def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     """A resposta à fala ``said`` (as mensagens ``inbound``, juntas), já com o que a loja fez."""
     ctx = tools.ToolContext(conversation=conversation, channel_ref=conversation.channel_ref)
     before = _before(conversation, inbound[0])
-    memory, private = _left(before)
+    memory, private = _left(before, inbound)
     veil = Veil(private)
     shop = conversation._turn_shop = _Shop(ctx, [*(m.text for m in before if m.kind == Message.Kind.INBOUND), said], veil)
     orders = [order["order_ref"] for order in shop.orders()]  # só os de quem provou o número
     veil.orders = {ref.upper() for ref in orders}
-    read = ((m, m.envelope["as_read"] if "as_read" in (m.envelope or {}) else veil.hide(m.text)) for m in before)
+    read = ((m, m.envelope["as_read"] if "as_read" in (m.envelope or {}) else veil.hide(m.text)) for m in before
+            if m.kind == Message.Kind.INBOUND or m.transport_state == REACHED)
     lines = [Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text]
     lines.append(Line("customer", veil.hide(said, awaiting_address="delivery_address_details" in _address_pending(conversation)[0])))
     mind = Mind(conversation)
@@ -192,10 +201,10 @@ def envelopes(outcome: TurnOutcome, texts: list[str]) -> list[dict]:
     return [{"as_read": one, "turn": {}} for one in read[:-1]] + [{"as_read": read[-1], **outcome.kept}]
 
 
-def tell_what_was_done(conversation, inbound: list[Message]) -> bool:
+def tell_what_was_done(conversation, inbound: list[Message], heard=()) -> bool:
     """A resposta deste turno não vai sair, e a loja já registrou, mudou, cancelou ou cobrou um pedido: o recibo sai assim mesmo.
 
-    Uma vez só, e a fala que o pediu fica atendida; a que chegou no meio segue para outro turno, que lê o recibo.
+    Uma vez só, sem o que ele já recebeu (``heard``), e a fala que o pediu fica atendida; a que chegou no meio segue para outro turno, que lê o recibo.
     """
     shop = getattr(conversation, "_turn_shop", None)
     if shop is None or not shop.told:
@@ -204,6 +213,8 @@ def tell_what_was_done(conversation, inbound: list[Message]) -> bool:
     receipt = Reply(house=[o.verbatim for o in shop.told if o.verbatim], blocks=[b for o in shop.told for b in o.blocks])
     shop.told = []
     for number, (text, read) in enumerate(zip(messages(receipt), messages(receipt, shop.as_read), strict=True)):
+        if text in heard:
+            continue
         sent = send_out_of_turn(conversation, text, receipts={house_rules.ORDER}, send_key=f"turn:{inbound[-1].pk}:{number}")
         if sent is not None:
             sent.envelope = {**sent.envelope, "as_read": read, "turn": {}, "private": shop.veil.known}
