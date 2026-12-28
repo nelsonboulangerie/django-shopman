@@ -1,13 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
 import { declareCostOrigin } from "./costOrigin";
 
 const phase = process.env.GRID_EVIDENCE_PHASE || "after";
-const out = resolve("../../docs/coordination/EVIDENCE/ONDA4-3-tabelao-insumos");
 for (const theme of ["light", "dark"] as const) {
   for (const route of ["costs", "materials"]) {
-    test(`${route} ${theme} ${phase}`, async ({ page }) => {
+    test(`${route} ${theme} ${phase}`, async ({ page }, testInfo) => {
       const failures: string[] = [];
       page.on("response", (response) => {
         if (response.status() >= 400)
@@ -61,9 +58,8 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeVisible();
       }
       await page.waitForTimeout(500);
-      mkdirSync(out, { recursive: true });
       await page.screenshot({
-        path: resolve(out, `${phase}-${route}-${theme}.png`),
+        path: testInfo.outputPath(`${phase}-${route}-${theme}.png`),
         fullPage: true,
       });
       if (phase === "after") {

@@ -47,3 +47,11 @@ def test_o_documento_diz_o_caso_de_cada_app():
     assert trecho, "ci-escopo.md não diz qual app roda o visual no preflight"
     for grupo, presos in ((trecho[1], False), (trecho[2], True)):
         assert set(re.findall(r"`([\w-]+)`", grupo)) == {a["dir"] for a in VISUAIS if bool(a.get("visualRunner")) is presos}
+
+
+def test_o_visual_nao_escreve_no_repositorio():
+    """Foto gravada em `docs/` muda a árvore no meio da rodada, e a evidência do preflight sai `stale` (run 52370403160)."""
+    specs = [p for d in ("tests/visual", "tests/catalog") for p in (ROOT / "surfaces").glob(f"*/{d}/**/*.ts")]
+    assert specs
+    escrevem = [str(p.relative_to(ROOT)) for p in specs if "../docs/" in p.read_text(encoding="utf-8")]
+    assert not escrevem, f"use testInfo.outputPath: {escrevem}"

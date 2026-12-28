@@ -1,11 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
 import { declareCostOrigin } from "./costOrigin";
 
 const phase = process.env.GRID_SCOPE_PHASE || "after";
 for (const theme of ["light", "dark"] as const) {
-  test(`rascunho oculto do custo ${theme}`, async ({ page }) => {
+  test(`rascunho oculto do custo ${theme}`, async ({ page }, testInfo) => {
     const failures: string[] = [];
     page.on("response", (response) => {
       if (response.status() >= 400)
@@ -52,12 +50,8 @@ for (const theme of ["light", "dark"] as const) {
       name: "Salvar 1 custo",
       exact: true,
     });
-    const out = resolve(
-      "../../docs/coordination/EVIDENCE/ONDA4-3F-rascunhos-filtrados",
-    );
-    mkdirSync(out, { recursive: true });
     await page.screenshot({
-      path: resolve(out, `${phase}-filtered-cost-${theme}.png`),
+      path: testInfo.outputPath(`${phase}-filtered-cost-${theme}.png`),
       fullPage: true,
     });
     // Antes da correção, o valor válido visível fica bloqueado pelo erro escondido.
@@ -93,7 +87,7 @@ for (const theme of ["light", "dark"] as const) {
       page.getByText("Informe um valor de compra maior que zero."),
     ).toBeVisible();
     await page.screenshot({
-      path: resolve(out, `${phase}-preserved-draft-${theme}.png`),
+      path: testInfo.outputPath(`${phase}-preserved-draft-${theme}.png`),
       fullPage: true,
     });
     await page.getByRole("button", { name: "Desfazer", exact: true }).click();

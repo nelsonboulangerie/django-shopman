@@ -1,6 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
 import { captureOperatorEvidence } from "../../../operator-kit/visual/playwright";
 import { selectedOperatorViewports } from "../../../operator-kit/visual/matrix";
 
@@ -58,12 +56,10 @@ for (const viewport of selectedOperatorViewports(
       await page
         .getByRole("button", { name: "Salvar 2 custos", exact: true })
         .scrollIntoViewIfNeeded();
-      const out = resolve(
-        "../../docs/coordination/EVIDENCE/ONDA4-3-tabelao-insumos",
-      );
-      mkdirSync(out, { recursive: true });
       await page.screenshot({
-        path: resolve(out, `after-fix-costs-${viewport.id}-${theme}.png`),
+        path: testInfo.outputPath(
+          `after-fix-costs-${viewport.id}-${theme}.png`,
+        ),
         fullPage: true,
       });
       expect(failures).toEqual([]);
