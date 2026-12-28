@@ -933,7 +933,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
             <div v-if="correctableFloatQ !== null" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4" data-float-correction>
               <div class="grid gap-0.5">
                 <span class="text-sm text-muted-foreground">Fundo de troco</span>
-                <span class="text-2xl font-bold tabular-nums">{{ formatBRL(correctableFloatQ) }}</span>
+                <span class="text-xl font-bold tabular-nums">{{ formatBRL(correctableFloatQ) }}</span>
                 <span class="text-sm text-muted-foreground">
                   <template v-if="cashRuntime?.opened_by_username">Aberto por {{ cashRuntime.opened_by_username }}. </template>Nenhuma venda ainda.
                 </span>
