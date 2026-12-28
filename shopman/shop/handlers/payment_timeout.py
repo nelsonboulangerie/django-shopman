@@ -65,6 +65,10 @@ class PaymentTimeoutHandler:
         if payload.get("reason") == "charge_not_created":
             from shopman.shop.services import pos_sale_recovery
 
+            if str(payment_data.get("method") or "").lower() not in {"pix", "card", "link"}:
+                # O pedido passou a ser pago de outra forma (na retirada, no balcão):
+                # não espera mais cobrança nenhuma.
+                return
             if pos_sale_recovery._artifact_ok(order, str(payment_data.get("method") or "").lower()):
                 # O prazo da cobrança do balcão que não nasceu: ela nasceu depois
                 # ("Gerar de novo"), e o prazo que vale é o do QR ou do link, com a
@@ -91,6 +95,8 @@ class PaymentTimeoutHandler:
             # outro ou recebe de outra forma, que cancela este antes.
             return
         method = str(payment_data.get("method") or "").lower()
+        # O Pix que não chegou a nascer não "venceu": a frase é a do prazo.
+        never_charged = payload.get("reason") == "charge_not_created" and not payment_data.get("intent_ref")
         status = (payment_service.get_payment_status(order) or "").lower()
         if payment_service.has_sufficient_captured_payment(order) is True:
             return
@@ -141,7 +147,7 @@ class PaymentTimeoutHandler:
             actor="payment.timeout",
             extra_data={
                 "payment_timeout_at": timezone.now().isoformat(),
-                "cancellation_reason_key": cancel_reasons.payment_deadline_reason_key(method),
+                "cancellation_reason_key": cancel_reasons.payment_deadline_reason_key("" if never_charged else method),
             },
             expected_unpaid_intent_ref=str(payment_data.get("intent_ref") or ""),
         )

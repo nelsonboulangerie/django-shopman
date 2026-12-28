@@ -4029,6 +4029,23 @@ def _record_initiate_error(
     # nasce. "Tente de novo por aqui" ao cliente abriria uma tentativa paralela.
     if (order.data or {}).get("origin_channel") != "pos":
         _notify_payment_failed(order)
+        _hold_until_charge_deadline(order)
+
+
+def _hold_until_charge_deadline(order) -> None:
+    """O pedido sem operador (Loja, Concierge) cuja cobrança não nasceu ganha o prazo que ela teria.
+
+    A venda do PDV arma o dela no claim da tentativa (``pos_sale_recovery``). O Pix
+    do balcão que não nasce volta à forma anterior (``counter_pix.start``) e não
+    vence. O que falhar aqui, ``rearm_charge_deadlines`` arma no ciclo seguinte.
+    """
+    try:
+        from shopman.shop.services import counter_pix, pos_sale_recovery
+
+        if not counter_pix.governs(order):
+            pos_sale_recovery.hold_until_charge_deadline(order)
+    except Exception:
+        logger.warning("payment.charge_deadline_schedule_failed order=%s", order.ref, exc_info=True)
 
 
 def _create_payment_failed_alert(order, *, method: str, error: str) -> None:
