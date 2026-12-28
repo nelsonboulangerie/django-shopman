@@ -1,4 +1,5 @@
-import { getCurrentInstance, onBeforeUnmount, onMounted, watch } from "vue";
+import { getCurrentInstance, onMounted, watch } from "vue";
+import { coalesceRefresh } from "../utils/coalesceRefresh";
 import {
   accessResolved,
   deliveriesWaitingBadge,
@@ -25,34 +26,39 @@ export function useGestorRail() {
   }));
 }
 
-/** Os selos fora do painel: `orders/rail-counts/` a cada minuto enquanto `active()`.
- *  Leitura que falha não vira zero mentiroso: o selo some até a próxima dar certo. */
+export interface GestorOffBoardCounts {
+  intake: number;
+  exit: number;
+  /** Os novos que pedem alguém agora, na régua do painel: é por eles que o som toca. */
+  new_attention?: string[];
+  service_day?: string;
+}
+
+/** Os selos fora do painel: `orders/rail-counts/` a cada aviso do canal de pedidos (e a
+ *  cada minuto, sem ele) enquanto `active()`. Leitura que falha não vira zero mentiroso:
+ *  o selo some até a próxima dar certo, e o que pedia alguém continua pedindo. */
 export function useGestorRailCounts(active: () => boolean) {
-  const counts = useState<{ intake: number; exit: number }>(
+  const counts = useState<GestorOffBoardCounts>(
     "gestor-rail-counts",
     () => ({ intake: 0, exit: 0 }),
   );
   if (import.meta.server || !getCurrentInstance()) return counts;
-  let timer: ReturnType<typeof setInterval> | null = null;
-  async function read() {
+  const read = coalesceRefresh(async () => {
     if (!active()) return;
     try {
-      counts.value = await $fetch<{ intake: number; exit: number }>(
+      counts.value = await $fetch<GestorOffBoardCounts>(
         "/api/v1/backstage/orders/rail-counts/",
       );
     } catch {
-      counts.value = { intake: 0, exit: 0 };
+      counts.value = { ...counts.value, intake: 0, exit: 0 };
     }
-  }
-  onMounted(() => {
-    void read();
-    timer = setInterval(read, 60_000);
   });
+  onMounted(() => void read());
+  useBackstageEvents("orders", () => void read(), { pollMs: 60_000 });
   watch(active, (now) => {
     if (now) void read();
-  });
-  onBeforeUnmount(() => {
-    if (timer) clearInterval(timer);
+    // No painel quem toca é ele: ao sair, o que foi tratado ali não toca de novo.
+    else counts.value = { ...counts.value, new_attention: [] };
   });
   return counts;
 }

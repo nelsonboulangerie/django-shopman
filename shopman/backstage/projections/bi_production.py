@@ -254,12 +254,13 @@ def _stock_losses(date_from: date, date_to: date) -> tuple[BIStockLoss, ...]:
     from shopman.stockman.models import Move
 
     from shopman.backstage.bi.canonical import local_window
-    from shopman.backstage.services.closing import loss_day
+    from shopman.shop.services.in_house_stock import CLOSING_LOSS, loss_day, losses_of
 
     start, end = local_window(date_from, date_to)
     materials = in_house_materials()
-    # Um dia a mais: a perda do último dia pode ter sido baixada depois da meia-noite.
-    counted = Move.objects.filter(timestamp__gte=start, timestamp__lt=end + timedelta(days=1)).filter(
+    # A perda do fechamento conta no dia fechado, não na hora em que foi baixada.
+    in_window = Q(timestamp__gte=start, timestamp__lt=end) & ~CLOSING_LOSS
+    counted = Move.objects.filter(in_window | losses_of(date_from, date_to)).filter(
         Q(metadata__source=COUNT_SOURCE)
         | Q(
             delta__gt=0, kind=Move.Kind.ADJUST, reason__startswith="Ajuste: ", user__isnull=False,
@@ -273,12 +274,9 @@ def _stock_losses(date_from: date, date_to: date) -> tuple[BIStockLoss, ...]:
         material = materials.get(move.quant.sku)
         when = timezone.localtime(move.timestamp)
         closed_day = loss_day(move.reason)
-        day = closed_day or when.date()
-        if not date_from <= day <= date_to:
-            continue
         rows.append(
             BIStockLoss(
-                date=day.isoformat(),
+                date=(closed_day or when.date()).isoformat(),
                 at=format_clock(when),
                 name=material.name if material else move.quant.sku,
                 lot=move.quant.batch,

@@ -143,7 +143,7 @@ def test_payment_status_invalid_expiry_degrades_to_pending(order_with_payment):
     assert projection.is_terminal is False
 
 
-def test_payment_status_expired_pix_is_terminal(order_with_payment):
+def test_payment_status_expired_pix_waits_for_the_deadline(order_with_payment):
     order_with_payment.data["payment"]["expires_at"] = (
         timezone.now().replace(microsecond=0) - timezone.timedelta(minutes=5)
     ).isoformat()
@@ -152,7 +152,7 @@ def test_payment_status_expired_pix_is_terminal(order_with_payment):
     projection = payment_data.build_payment_status(order_with_payment)
 
     assert projection.is_expired is True
-    assert projection.is_terminal is True
+    assert projection.is_terminal is False
 
 
 def test_payment_is_due_true_for_accepted_unpaid_digital(order_with_payment):

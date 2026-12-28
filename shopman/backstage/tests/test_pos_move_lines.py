@@ -151,6 +151,78 @@ class POSMoveTabLinesTests(TestCase):
         self.assertEqual(target.data["customer"]["name"], "Bia")
         self.assertEqual(target.data["customer_ref"], "C-2")
 
+    def _with_note(self, tab: str, sku: str, note: str) -> Session:
+        session = self._open_with_item(tab, sku=sku, qty=1)
+        Session.objects.filter(pk=session.pk).update(data={**session.data, "order_notes": note})
+        session.refresh_from_db()
+        return session
+
+    def test_merge_carries_the_order_note_of_the_tab_that_goes_away(self) -> None:
+        """A comanda some; "alergia a castanha" não pode sumir com ela."""
+        source = self._with_note("00001007", "POS-A", "Alergia a castanha")
+        target = self._with_note("00001008", "POS-B", "Sem açúcar")
+
+        self._merge(source, target)
+
+        target.refresh_from_db()
+        self.assertEqual(target.data["order_notes"], "Sem açúcar\nAlergia a castanha")
+
+    def test_merge_does_not_repeat_the_same_note(self) -> None:
+        source = self._with_note("00001007", "POS-A", "Alergia a castanha")
+        target = self._with_note("00001008", "POS-B", "Alergia a castanha")
+
+        self._merge(source, target)
+
+        target.refresh_from_db()
+        self.assertEqual(target.data["order_notes"], "Alergia a castanha")
+
+    def test_merge_of_multiline_notes_does_not_repeat_a_line(self) -> None:
+        source = self._with_note("00001007", "POS-A", "Alergia a castanha\nSem açúcar")
+        target = self._with_note("00001008", "POS-B", "Alergia a castanha")
+
+        self._merge(source, target)
+
+        target.refresh_from_db()
+        self.assertEqual(target.data["order_notes"], "Alergia a castanha\nSem açúcar")
+
+    def test_notes_that_do_not_fit_together_are_refused_before_anything_moves(self) -> None:
+        """Gravar o excesso prendia a comanda que fica; cortar jogaria fora a alergia."""
+        source = self._with_note("00001007", "POS-A", "A" * 300)
+        target = self._with_note("00001008", "POS-B", "B" * 300)
+
+        with self.assertRaises(PosIntentError) as caught:
+            self._merge(source, target)
+
+        self.assertEqual(caught.exception.code, "order_notes_too_long")
+        self.assertIn("Encurte", caught.exception.recovery)
+        source.refresh_from_db()
+        target.refresh_from_db()
+        self.assertEqual((len(source.items), len(target.items), source.state), (1, 1, "open"))
+        self.assertEqual(target.data["order_notes"], "B" * 300)
+
+    def test_the_open_tab_tells_which_coupon_it_had(self) -> None:
+        """A tela que reabre a comanda precisa saber do cupom para dizer que ele ficou para trás."""
+        session = self._open_with_item("00001007", sku="POS-A", qty=1)
+        Session.objects.filter(pk=session.pk).update(data={**session.data, "coupon_code": "NELSON5"})
+        session.refresh_from_db()
+
+        self.assertEqual(build_open_tab(session).get("coupon_code"), "NELSON5")
+
+    def test_partial_transfer_keeps_the_note_where_it_is(self) -> None:
+        source = self._with_note("00001007", "POS-A", "Alergia a castanha")
+        target = self._open_with_item("00001008", sku="POS-B", qty=1)
+        pos_service.move_pos_tab_lines(
+            channel_ref="pdv",
+            from_session_key=source.session_key,
+            to_session_key=target.session_key,
+            line_ids=[source.items[0]["line_id"]],
+            actor="pos:alice", operator_username="alice",
+        )
+        source.refresh_from_db()
+        target.refresh_from_db()
+        self.assertEqual(source.data["order_notes"], "Alergia a castanha")
+        self.assertFalse(target.data.get("order_notes"))
+
     def test_transfer_does_not_move_customer(self) -> None:
         source = self._open_with_item("00001007", sku="POS-A", qty=1)
         target = self._open_with_item("00001008", sku="POS-B", qty=1)

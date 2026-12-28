@@ -30,6 +30,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_catalog_visibility  — produto fora do cardápio por coleção desativada vira alerta
   check_allergen_gaps       — alérgeno que a ficha comprova e a lista não diz vira alerta
   check_ingredient_text_gaps — texto de ingredientes à mão com ficha que mudou vira alerta
+  check_discount_hours      — desconto por horário que nunca encontra a casa aberta vira alerta
   check_integration_drift   — integração em configuração degradada vira alerta (push, não pull)
   check_geoip_freshness     — base de cidade velha vira alerta (velha, ela erra CALADA)
   check_ifood_store         — iFood fechado com a casa aberta (ou o contrário) vira alerta
@@ -271,6 +272,8 @@ MAINTENANCE_COMMANDS = (
     "check_allergen_gaps",
     # O texto de ingredientes escrito à mão cuja ficha mudou depois. Mesma cadência do de cima.
     "check_ingredient_text_gaps",
+    # O desconto por horário fora do expediente: a regra ou o horário da loja mudou.
+    "check_discount_hours",
     # Integração em configuração degradada (Pix no simulador, NFC-e em
     # homologação, ninguém entregando o código de login). A prontidão já sabia
     # e esperava alguém abrir /admin/diagnostics/; aqui ela passa a avisar. A

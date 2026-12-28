@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1765",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#5893: regra de desconto por horário fora do horário da loja nunca vale e ninguém é avisado",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_desconto_fora_do_horario.py"
+}

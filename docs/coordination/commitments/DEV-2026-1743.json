@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1743",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: nota ou observação do pedido que muda depois de ele estar na cozinha chega com o mesmo alarde das outras mudanças",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1743: `KDSTicket.known_notes` guarda as notas que a estação conhece e o card anuncia a diferença como mudança `note`; aceite shopman/backstage/tests/test_kds_nota_nova_com_alarde.py vermelho-verde na CI"
+}

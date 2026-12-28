@@ -2807,6 +2807,7 @@ AMEND_REFUSED = {
     "test_order": "O pedido {ref} é de teste e não se altera.",
     "fiscal_authorized": "A nota fiscal do pedido {ref} já foi emitida.",
     "already_in_preparation": "O pedido {ref} já está em preparo e o dia não muda mais.",
+    "ride_called": "O entregador do pedido {ref} já foi chamado.",
     "no_slot_at": "Não tenho horário de {mode} às {time} para {day}.",
     "slot_closed": "O horário {slot} não está disponível para {day}: {reason}.",
     "item_not_found": "Não achei {item} no pedido {ref}. O pedido tem: {items}.",

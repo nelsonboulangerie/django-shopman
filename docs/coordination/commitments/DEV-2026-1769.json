@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1769",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: o Pix da venda venceu sem pagar, o pedido foi cancelado, e a tela mandava receber de outra forma e acertar no pedido",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pos_gateway_handoff_boundary.py"
+}

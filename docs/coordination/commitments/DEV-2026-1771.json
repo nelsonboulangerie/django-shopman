@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1771",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Despachar à mão a entrega cuja maquininha ou troco já saiu na chamada do entregador não pode dar erro nem tirar o troco duas vezes (achado do passeio do Gestor, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_saida_com_custodia_da_chamada.py"
+}

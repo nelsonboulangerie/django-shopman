@@ -114,6 +114,11 @@ def _order_payment_status_label(order, payment_status: str) -> str:
 
     if payment_status in _PAYMENT_COMPLETE and is_simulated_order_payment(order):
         return SIMULATED_PAYMENT_LABEL
+    part_received = _offline_payment_settled((order.data or {}).get("payment") or {})
+    door = payment_svc.due_at_door(order) if part_received else ()
+    if door:
+        # Uma parte entrou antes e o resto é na porta: "Pago" faria a sacola sair sem cobrar.
+        return f"A receber R$ {format_money(sum(amount_q for _method, amount_q in door))}"
     if _card_capture_failed(order, payment_status):
         return CARD_CAPTURE_FAILED_LABEL
     if payment_status not in _PAYMENT_COMPLETE and payment_svc.awaiting_repayment(order) is not None:
@@ -1152,7 +1157,7 @@ def build_operator_order(order: Order, *, user=None, context: str = "orders") ->
         managers=_approver_options(user),
         contact_request=_contact_request(order),
         ifood_cancellation_notice=ifood_projection.cancellation_notice(order),
-        ifood_payment_summary=ifood_projection.payment_summary(order),
+        ifood_payment_summary=(*ifood_projection.payment_summary(order), *_door_not_registered(order)),
         ifood_operation_summary=ifood_projection.operation_summary(order),
         ifood_logistics_label=ifood_projection.logistics_label(order),
         test_order_label=_test_order_label(order),
@@ -2297,6 +2302,48 @@ def build_order_card(order: Order, *, user=None) -> OrderCardProjection:
     return _build_card(order, user=user)
 
 
+def new_orders_needing_someone() -> tuple[str, ...]:
+    """Os pedidos novos que pedem alguém agora: o som do Gestor fora do quadro.
+
+    A mesma régua do quadro (``card_attention``): o que só espera o Pix cair não toca.
+    Monta cartão só dos novos, com as leituras em lote: esta rota responde a cada
+    aviso do canal de pedidos, em todas as telas do Gestor.
+    """
+    from shopman.shop.services import waitlist
+    from shopman.shop.services.pos_sales_mode import is_pos_counter_order
+
+    orders = [
+        order for order in Order.objects.filter(status=Order.Status.NEW).order_by("created_at")
+        if not is_pos_counter_order(order)
+    ]
+    if not orders:
+        return ()
+    now = timezone.now()
+    items = order_composition.effective_items_by_order_id([order.pk for order in orders])
+    for order in orders:
+        order._queue_items = items.get(order.pk, [])
+        order._delivery_devices = []  # a maquininha não decide se o pedido novo pede alguém
+    configs = _channel_configs_for(orders)
+    reads = {
+        "payment_reads": payment_svc.read_payments_for(orders),
+        "waitlist_states": waitlist.states_for(orders),
+        "danfe_reads": order_danfe.read_for(orders),
+        "promise_reads": order_promise.read_for(orders, now=now),
+        "channel_names": _channel_names_for(orders),
+        "cash_context": _cash_settlement_context(orders),
+        "fiscal_states": _fiscal_states_for(orders),
+        "accept_batch": {},
+        "now": now,
+    }
+    deadlines = _confirmation_deadlines([order.ref for order in orders])
+    return tuple(
+        order.ref for order in orders
+        if _build_card(
+            order, channel_config=configs.get(order.channel_ref), deadline=deadlines.get(order.ref), **reads,
+        ).attention
+    )
+
+
 def board_rail_counts() -> dict[str, int]:
     """Os selos do rail do Gestor fora do quadro (G26): pedidos novos e o que está na Saída.
 
@@ -3255,7 +3302,10 @@ def _equipment_fields(order: Order, *, channel_config=None) -> dict:
     from shopman.backstage.models import DeliveryDevice
     from shopman.backstage.services.delivery_devices import PREFIX
 
-    allowed = operator_orders.equipment_options(order.channel_ref or "", channel_config=channel_config)
+    custody = operator_orders.equipment_custody(order)
+    # Com a maquininha já com o pedido, não há outra a oferecer.
+    allowed = [] if custody.pending else operator_orders.equipment_options(
+        order.channel_ref or "", channel_config=channel_config)
     devices = getattr(order, "_delivery_devices", None)
     if devices is None:
         devices = list(DeliveryDevice.objects.select_related("current_order")) if "card_machine" in allowed else []
@@ -3267,18 +3317,16 @@ def _equipment_fields(order: Order, *, channel_config=None) -> dict:
             reason=(f"Na rua com o pedido {operator_orders.short_ref(device.current_order.ref)}" if device.current_order_id else "Inativa" if not device.active else ""),
             order_ref=device.current_order.ref if device.current_order_id else "",
         ) for device in devices if device.active or device.current_order_id)
-    custody = operator_orders.equipment_custody(order)
     # O card diz o que saiu, enquanto não voltou; depois, nada (zero não é informação).
     label = ""
     if custody.pending:
         label = f"Saiu com a {machine_phrase((order.data or {}).get('dispatch', {}).get('device_label') or '')}"
-    from shopman.shop.adapters.delivery_devices import needs_card_machine
-
     return {
         "equipment_options": options,
         "equipment_label": label,
         "equipment_back_pending": custody.pending,
-        "dispatch_needs_machine": operator_orders.next_status_for(order) == "dispatched" and needs_card_machine(order),
+        "dispatch_needs_machine": operator_orders.next_status_for(order) == "dispatched"
+        and operator_orders.partner_custody_asks(order, dispatching=True)["needs_machine"],
         **_trip_fields(order),
     }
 
@@ -3451,28 +3499,32 @@ def _courier_change_fields(order: Order, by_order: dict[str, tuple[int, int | No
     """
     if not _is_delivery(order):
         return {}
-    payment = order.data.get("payment") or {}
-    # Quem diz que há dinheiro na porta é a parcela em espécie, não o método do
-    # topo: no pedido iFood o topo é `external` e a parcela mora na linha.
-    if operator_orders.cash_due_on_delivery_q(order) <= 0:
-        return {}
     if by_order is None:
         change = operator_orders.courier_change(order)
         out_q, back_q = change.out_q, change.back_q
     else:
         out_q, back_q = by_order.get(order.ref, (0, None))
-    change_for_q = operator_orders.change_for_q(order)
     suggested_q = operator_orders.change_out_suggested_q(order)
     pending = out_q > 0 and back_q is None
     return {
-        "change_out_suggested_q": suggested_q,
+        # O troco que já saiu na chamada do entregador não se pergunta de novo.
+        "change_out_suggested_q": operator_orders.partner_custody_asks(order, dispatching=True)["change_out_suggested_q"],
         "change_out_q": out_q,
         "change_back_pending": pending,
-        "change_label": _change_label(change_for_q, suggested_q, out_q, back_q, settled=bool(payment.get("cod_settled_at"))),
+        "change_label": _change_label(_change_asked_q(order), suggested_q, out_q, back_q),
     }
 
 
-def _change_label(change_for_q: int, suggested_q: int, out_q: int, back_q: int | None, *, settled: bool) -> str:
+def _change_asked_q(order: Order) -> int:
+    """Com quanto o cliente disse que paga na porta; zero quando não falta dinheiro lá.
+
+    Quem diz é a parcela em espécie, não o método do topo: no iFood o topo é ``external``.
+    """
+    cash = any(method in {"cash", "mixed"} for method, _amount in payment_svc.due_at_door(order))
+    return operator_orders.change_for_q(order) if cash else 0
+
+
+def _change_label(change_for_q: int, suggested_q: int, out_q: int, back_q: int | None) -> str:
     """A frase do troco, na ordem em que a história acontece.
 
     Antes do despacho: o que o cliente disse ("paga com R$ 50, levar R$ 20").
@@ -3482,7 +3534,7 @@ def _change_label(change_for_q: int, suggested_q: int, out_q: int, back_q: int |
         return f"Voltou R$ {format_money(back_q)} de troco" if out_q else ""
     if out_q > 0:
         return f"Entregador levou R$ {format_money(out_q)} de troco"
-    if settled or not change_for_q:
+    if not change_for_q:
         return ""
     if suggested_q > 0:
         return f"Cliente paga com R$ {format_money(change_for_q)} · levar R$ {format_money(suggested_q)} de troco"
@@ -3605,6 +3657,8 @@ def _payment_tone(order: Order, method: str, payment_status: str, payment_data: 
     """
     if order.channel_ref == "ifood" and method == "external":
         return "success" if payment_status in _PAYMENT_COMPLETE else "neutral" if payment_status == "pending" else "warning"
+    if payment_svc.due_at_door(order):
+        return "neutral"  # falta receber na porta, mesmo com uma parte já paga
     # Pago é pago, em qualquer canal ou meio: verde primeiro. Uma captura
     # registrada (pix/cartão) vale para qualquer canal (web, whatsapp, pdv).
     if payment_status in _PAYMENT_COMPLETE:
@@ -3886,12 +3940,21 @@ def _settlement_description(shift) -> str:
     return f"O dinheiro entra no caixa {terminal}, no turno aberto às {format_clock(opened)}."
 
 
+def _door_not_registered(order: Order) -> tuple[str, ...]:
+    """Por que "Entregador voltou" não lança o valor desta porta no caixa; vazio quando lança."""
+    reason = payment_svc.registers_at_door(order).reason if order.status not in (
+        Order.Status.CANCELLED, Order.Status.RETURNED) else ""
+    return (reason,) if reason else ()
+
+
 def _can_settle_delivery_cash(order: Order, payment_data: dict) -> bool:
     fulfillment_ready = (
         order.status == Order.Status.READY
         if not _is_delivery(order)
         else order.status in {Order.Status.DISPATCHED, Order.Status.DELIVERED, Order.Status.COMPLETED}
     )
+    if _is_delivery(order):
+        return fulfillment_ready and bool(payment_svc.registers_at_door(order).lines)
     return (
         payment_data.get("method") in {"cash", "credit", "debit", "mixed"}
         and payment_data.get("collection") == "on_delivery"

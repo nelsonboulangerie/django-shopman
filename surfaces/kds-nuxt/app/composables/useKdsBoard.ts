@@ -1,6 +1,7 @@
 // KDS board read-side (Arc 2). Single source for a station's board:
 //   - useFetch the canonical projection (GET /api/v1/backstage/kds/<ref>/);
-//   - poll every 15s only while the SSE is down (`shouldPollTick`, o mesmo do PDV);
+//   - poll every 15s only while the SSE is down (`shouldPollTick`, o mesmo do PDV) or
+//     the last read failed;
 //     com ele vivo, o relógio do card anda na tela e as viradas de tempo releem;
 //   - SSE realtime: EventSource same-origin no BFF (/sse/kds/<ref> → proxy do
 //     eventstream do Django) → refresh on push, and the fanfare while a ticket
@@ -18,6 +19,7 @@ import { useNowTick } from "../../../operator-kit/app/composables/useNowTick";
 import {
   openResilientEventSource,
   shouldPollTick,
+  SSE_SILENCE_MS,
   type RealtimeState,
   type ResilientEventSource,
 } from "../../../operator-kit/app/utils/resilientEventSource";
@@ -155,6 +157,10 @@ function announcedDecision(
     shouldStop: ids.length === 0,
   };
 }
+
+/** Prazo de cada escrita da estação. O BFF desiste do Django em 25 s e responde; passou
+ *  disso, a resposta não vem mais. */
+export const KDS_WRITE_TIMEOUT_MS = 30_000;
 
 export function useKdsBoard(stationRef: string) {
   const config = useRuntimeConfig();
@@ -345,10 +351,14 @@ export function useKdsBoard(stationRef: string) {
     source = openResilientEventSource({
       url: ssePath(`/sse/kds/${encodeURIComponent(stationRef)}`, config.app.baseURL),
       events: ["backstage-kds-update", "backstage-kds-created", "backstage-kds-status-changed", "backstage-kds-station-changed"],
+      // Os quatro nomes acima são todos os do canal da Cozinha: silêncio é stream morto.
+      silenceMs: SSE_SILENCE_MS,
       onEvent: () => { refresh(); },
-      onOpen: (reconnected) => {
+      // Toda abertura relê, a primeira também: o ticket criado entre a leitura que
+      // desenhou a página e o stream de pé não tem evento que o traga.
+      onOpen: () => {
         realtime.value = "live";
-        if (reconnected) refresh();
+        refresh();
       },
       onDown: () => { realtime.value = "polling"; },
     });
@@ -361,9 +371,11 @@ export function useKdsBoard(stationRef: string) {
     attentionReady = true;
     if (view.value) alertForUnseenWork(view.value);
     // O poll é a queda do SSE, não um segundo canal (#5263): com o stream vivo, o
-    // evento já releu e o relógio do card anda na tela.
+    // evento já releu e o relógio do card anda na tela. A leitura que FALHOU também é
+    // queda, mesmo com o stream vivo: o evento dela já passou, e sem outra tentativa o
+    // ticket novo ficava fora da tela até o próximo pedido.
     pollTimer = setInterval(() => {
-      if (shouldPollTick(realtime.value)) refresh();
+      if (shouldPollTick(realtime.value) || error.value) refresh();
     }, 15_000);
     connectSse();
     // Tablet dormiu / voltou à aba: refetch imediato (setInterval é throttlado em
@@ -403,7 +415,7 @@ export function useKdsBoard(stationRef: string) {
   // HTTP simples — o cast declara isso com precisão (resposta `unknown`) e corta a recursão.
   const postProxy = $fetch as (
     path: string,
-    opts: { method: string; body: Record<string, unknown>; keepalive?: boolean },
+    opts: { method: string; body: Record<string, unknown>; keepalive?: boolean; timeout?: number },
   ) => Promise<unknown>;
 
   function scheduleReconcile() {
@@ -411,8 +423,12 @@ export function useKdsBoard(stationRef: string) {
     reconcileTimer = setTimeout(() => refresh(), 500);
   }
 
+  // A fila é serial: sem prazo, um toque pendurado num Wi-Fi que caiu segurava todos os
+  // Prontos seguintes, calado. Repetir é seguro: o servidor trata o gesto repetido como feito.
   function enqueue(path: string, body?: Record<string, unknown>) {
-    const run = chain.then(() => postProxy(path, { method: "POST", body: body ?? {}, keepalive: true }));
+    const run = chain.then(() =>
+      postProxy(path, { method: "POST", body: body ?? {}, keepalive: true, timeout: KDS_WRITE_TIMEOUT_MS }),
+    );
     chain = run.then(() => undefined, () => undefined); // mantém a fila viva após erro
     return run;
   }
@@ -542,7 +558,7 @@ export function useKdsBoard(stationRef: string) {
 
   // A ciência da mudança (dono, 10/10/2026). No card cancelado inteiro é o
   // "Recebi o cancelamento" de sempre (o card sai). No card vivo, o servidor dá baixa
-  // nos cancelados que ele resumia e grava o nome que a tela mostrava: só o que a tela
+  // nos cancelados que ele resumia e grava o nome e as notas que a tela mostrava: só o que a tela
   // mostrou, para uma mudança que chegou depois continuar pedindo ciência. Otimista:
   // a caixa vermelha some na hora e volta, com aviso, se o servidor recusar.
   function acknowledgeChange(pk: number) {
@@ -559,6 +575,7 @@ export function useKdsBoard(stationRef: string) {
     enqueue(`/api/v1/backstage/kds/tickets/${pk}/changes/seen/`, {
       cancelled_pks: [...before.change_ticket_pks],
       seen_ref: card.order_ref,
+      seen_notes: { kitchen_note: card.kitchen_note, customer_note: card.customer_note },
     })
       .then(() => scheduleReconcile())
       .catch((err) => {

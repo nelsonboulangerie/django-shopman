@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from datetime import datetime, time, timedelta
+from datetime import datetime, time
 
 logger = logging.getLogger(__name__)
 
@@ -120,19 +120,22 @@ def left_today(skus) -> dict[str, int]:
     from django.utils import timezone
     from shopman.stockman import Move
 
+    from shopman.shop.services.in_house_stock import CLOSING_LOSS, losses_of
+
     skus = [sku for sku in dict.fromkeys(skus) if sku]
     if not skus:
         return {}
+    today = timezone.localdate()
     tz = timezone.get_current_timezone()
-    start = datetime.combine(timezone.localdate(), time.min, tzinfo=tz)
+    start = datetime.combine(today, time.min, tzinfo=tz)
     rows = (
         Move.objects.filter(
             quant__sku__in=skus,
             timestamp__gte=start,
             kind__in=(Move.Kind.SELL, Move.Kind.WASTE, Move.Kind.RETURN),
         )
-        # A perda do fechamento de ontem, baixada depois da meia-noite, não saiu hoje.
-        .exclude(kind=Move.Kind.WASTE, reason__endswith=f":{timezone.localdate() - timedelta(days=1)}")
+        # A perda do fechamento de outro dia, baixada hoje, não saiu hoje.
+        .exclude(CLOSING_LOSS & ~losses_of(today, today))
         .values("quant__sku")
         .annotate(total=Sum("delta"))
     )

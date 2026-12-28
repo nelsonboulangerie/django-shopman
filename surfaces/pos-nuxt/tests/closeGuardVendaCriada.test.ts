@@ -41,6 +41,18 @@ describe("closeGuard: a venda criada sem o pagamento registrado", () => {
     expect(notice?.canRelease).toBe(true);
   });
 
+  it("a venda que o prazo já cancelou diz 'cancelada', nunca 'criada'", () => {
+    const notice = closeGuardNotice({
+      ...base,
+      committedSale: { ...contextMissing, code: "sale_cancelled_uncharged",
+        message: "Venda PDV-261217-Z38 cancelada: o Pix não foi pago. Nada foi cobrado.",
+        recovery: "Se o cliente ainda quer levar, valide de novo para fazer outra venda." },
+    });
+    expect(notice?.title).toBe("Venda PDV-261217-Z38 cancelada");
+    expect(notice?.body).not.toContain("Não refaça");
+    expect(notice?.canRelease).toBe(true);
+  });
+
   it("a cobrança em consulta é a única que se resolve sozinha: ali Conferir agora fica", () => {
     const notice = closeGuardNotice({
       ...base,
