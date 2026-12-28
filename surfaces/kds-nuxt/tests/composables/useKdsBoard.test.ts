@@ -688,6 +688,44 @@ describe("useKdsBoard: a tela diz Ao vivo e não perde pedido", () => {
     } finally { unmount(); }
   });
 
+  // O useFetch do Nuxt zera o `data` quando a leitura falha: erro e dado nunca vêm juntos.
+  function failRead(status: number) {
+    env.fetchError.value = { status, data: null };
+    env.fetchData.value = undefined;
+  }
+
+  it("a leitura que falha não apaga os tickets, e a tela segue avisando a queda", async () => {
+    env.fetchData.value = board();
+    const { value, unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      failRead(502);
+      expect(value.view.value?.cards.map((card) => card.order_ref)).toEqual(["WEB-0007"]);
+      expect(value.error.value).toBeTruthy();
+      env.fetchError.value = undefined;
+      env.fetchData.value = board({ tickets: [ticket({ pk: 2, order_ref: "WEB-0008" })] });
+      expect(value.view.value?.cards.map((card) => card.order_ref)).toEqual(["WEB-0008"]);
+    } finally { unmount(); }
+  });
+
+  it("sem conexão, o toque ainda muda o ticket que está na tela", async () => {
+    env.fetchData.value = board({ tickets: [ticket({ status: "pending" })] });
+    const { value, unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      failRead(502);
+      value.start(1);
+      expect(value.view.value?.cards[0]?.status).toBe("in_progress");
+    } finally { unmount(); }
+  });
+
+  it("a estação que deixou de existir não guarda o último quadro", async () => {
+    env.fetchData.value = board();
+    const { value, unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));
+    try {
+      failRead(404);
+      expect(value.view.value).toBeNull();
+    } finally { unmount(); }
+  });
+
   it("stream mudo por um minuto deixa de ser Ao vivo e se recria", async () => {
     env.fetchData.value = board();
     const { value, unmount } = await withMountedBrowser(() => useKdsBoard("bancada"));

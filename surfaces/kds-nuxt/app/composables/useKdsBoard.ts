@@ -179,12 +179,32 @@ export function useKdsBoard(stationRef: string) {
     onResponseError: operatorSessionOnError,
   });
 
+  // A estação sumiu do cadastro (reseed, renomeada, desativada no Admin): o Django
+  // responde 404. Não é "sem conexão" — tentar de novo não traz a estação de volta,
+  // e o board em cache seria de uma estação que não existe. A tela troca para
+  // "escolha outra estação". O poll continua (barato): se a estação voltar com o
+  // mesmo ref, o quadro volta sozinho.
+  const stationMissing = computed(() => httpError(error.value).status === 404);
+
   // O relógio do card anda na tela (#5263): o relógio do kit, ancorado na hora da
   // leitura (`generated_at`), conta o que passou desde ela pelo relógio monotônico,
   // então nem o fuso nem o relógio errado do dispositivo entram na conta. O quadro
   // exposto é o da leitura avançado até agora; o write-side otimista segue mutando a
-  // leitura (`data`).
-  const read = computed<KDSBoardProjection | null>(() => data.value?.board ?? null);
+  // leitura (`read`).
+  //
+  // A leitura que falha não apaga a cozinha: o useFetch zera o `data` no erro, e no Wi-Fi
+  // que pisca ou no 502 de deploy os tickets em preparo sumiam da tela. Fica o último quadro
+  // lido, o mesmo objeto que os toques mudam, com o aviso de sem conexão em cima.
+  const lastBoard = shallowRef<KDSBoardProjection | null>(data.value?.board ?? null);
+  watch(
+    [() => data.value?.board, stationMissing] as const,
+    ([value, missing]) => {
+      if (missing) lastBoard.value = null;
+      else if (value) lastBoard.value = value;
+    },
+    { flush: "sync" },
+  );
+  const read = computed<KDSBoardProjection | null>(() => data.value?.board ?? lastBoard.value);
   const nowMs = useNowTick(() => read.value?.generated_at ?? "");
   const sinceRead = computed(() => {
     const at = Date.parse(read.value?.generated_at ?? "");
@@ -199,12 +219,6 @@ export function useKdsBoard(stationRef: string) {
     () => (read.value ? boardTurned(read.value, sinceRead.value) : false),
     (turned) => { if (turned) refresh(); },
   );
-  // A estação sumiu do cadastro (reseed, renomeada, desativada no Admin): o Django
-  // responde 404. Não é "sem conexão" — tentar de novo não traz a estação de volta,
-  // e o board em cache seria de uma estação que não existe. A tela troca para
-  // "escolha outra estação". O poll continua (barato): se a estação voltar com o
-  // mesmo ref, o quadro volta sozinho.
-  const stationMissing = computed(() => httpError(error.value).status === 404);
   // Marcados Pronto dentro da janela de "Desfazer": o servidor ainda os tem abertos,
   // e a grade também — apagados, no mesmo lugar, com o "Desfazer" ali. A view os
   // tira dos contadores e do "a fazer", então o poll e o SSE não os devolvem ao
@@ -313,7 +327,7 @@ export function useKdsBoard(stationRef: string) {
     const keys = [...attentionKeys.value];
     if (!keys.length) return;
     const pks = keys.map((key) => Number(key.split(":")[1])).filter((pk) => Number.isInteger(pk));
-    for (const card of data.value?.board?.tickets ?? []) if (pks.includes(card.pk)) card.seen = true;
+    for (const card of read.value?.tickets ?? []) if (pks.includes(card.pk)) card.seen = true;
     attentionKeys.value = [];
     stopAlert();
     postProxy(`/api/v1/backstage/kds/${encodeURIComponent(stationRef)}/seen/`, {
@@ -434,7 +448,7 @@ export function useKdsBoard(stationRef: string) {
   }
 
   function findTicket(pk: number): KDSTicketProjection | undefined {
-    return data.value?.board?.tickets?.find((x) => x.pk === pk);
+    return read.value?.tickets?.find((x) => x.pk === pk);
   }
 
   // Primeiro toque: em preparo. Otimista; reverte e avisa se o servidor recusar.
@@ -549,11 +563,11 @@ export function useKdsBoard(stationRef: string) {
   };
   // Recall: o concluído sai da lista de recentes; a reconciliação o traz de volta ao board ativo.
   const recall = (pk: number) => {
-    removeFrom(() => data.value?.board?.recent_done, pk, `/api/v1/backstage/kds/tickets/${pk}/recall/`);
+    removeFrom(() => read.value?.recent_done, pk, `/api/v1/backstage/kds/tickets/${pk}/recall/`);
   };
   // Reconhecer cancelado: some do board.
   const acknowledge = (pk: number) => {
-    removeFrom(() => data.value?.board?.cancelled_tickets, pk, `/api/v1/backstage/kds/tickets/${pk}/acknowledge/`);
+    removeFrom(() => read.value?.cancelled_tickets, pk, `/api/v1/backstage/kds/tickets/${pk}/acknowledge/`);
   };
 
   // A ciência da mudança (dono, 10/10/2026). No card cancelado inteiro é o
@@ -562,7 +576,7 @@ export function useKdsBoard(stationRef: string) {
   // mostrou, para uma mudança que chegou depois continuar pedindo ciência. Otimista:
   // a caixa vermelha some na hora e volta, com aviso, se o servidor recusar.
   function acknowledgeChange(pk: number) {
-    if (data.value?.board?.cancelled_tickets?.some((card) => card.pk === pk)) {
+    if (read.value?.cancelled_tickets?.some((card) => card.pk === pk)) {
       acknowledge(pk);
       return;
     }
