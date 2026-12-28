@@ -71,8 +71,8 @@ def test_a_sacola_volta_sem_venda_no_caixa_e_com_o_troco(client, operator, centr
     assert not Entry.objects.filter(kind="cod_settled").exists()
     assert not operator_orders.courier_change(order).pending
     assert cash.balance(operator.test_shift) == 10000
-    # Quem não recebeu não passa por "entregue" por causa deste gesto.
-    assert ("delivered" in _statuses(order.ref)) is central_said_delivered
+    # Quem não recebeu não passa por "entregue", nem quando a central encerra a corrida.
+    assert "delivered" not in _statuses(order.ref)
 
 
 def test_na_saida_com_dois_so_o_que_voltou_se_desfaz(client, operator, machines):  # noqa: F811
