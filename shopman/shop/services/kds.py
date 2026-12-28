@@ -166,7 +166,7 @@ def _customer_holds_the_goods(order) -> bool:
 
 
 def fire_lines(
-    *, session_key: str, lines: list[dict], prep_only: bool = False, sent_by: str = "",
+    *, session_key: str, lines: list[dict], prep_only: bool = False, sent_by: str = "", on_top: bool = False,
 ) -> list:
     """
     Route the not-yet-fired delta of ``lines`` to KDS instances.
@@ -187,6 +187,9 @@ def fire_lines(
 
     Idempotent per ``line_id``: a line already on a live (non-cancelled) ticket
     is skipped; a cancelled line may re-fire (reprint). Returns created tickets.
+
+    ``on_top=True``: ``lines`` é o que o pedido ganhou A MAIS numa linha que a Cozinha já
+    fez (``reconcile_to_lines``), e vai mesmo com a linha já enviada.
 
     ``sent_by`` (o login de quem mandou, no envio do PDV) é gravado uma vez em cada
     item do ticket (``items[].sent_by``): o aviso de pedido novo não vai a quem enviou.
@@ -228,6 +231,7 @@ def fire_lines(
             kds_adapter=kds_adapter,
             prep_only=prep_only,
             sent_by=sent_by,
+            on_top=on_top,
         )
 
 
@@ -258,8 +262,9 @@ def _unrouted_names(session_key: str) -> tuple[str, str]:
 
 def _fire_lines_locked(
     *, session_key: str, lines: list[dict], get_adapter, kds_adapter, prep_only: bool = False, sent_by: str = "",
+    on_top: bool = False,
 ) -> list:
-    already_fired = kds_adapter.fired_line_ids_for_session(session_key)
+    already_fired = set() if on_top else kds_adapter.fired_line_ids_for_session(session_key)
     pending = [
         ln for ln in lines
         if ln.get("line_id") and ln["line_id"] not in already_fired
@@ -658,7 +663,9 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
     então ``_order_to_lines(order)`` já devolve a lista nova. O trabalho aqui é
     só a DIFERENÇA contra o que já foi disparado:
 
-    - linha que saiu, ou cuja quantidade ou observação mudou, é **desfirada**
+    - linha que já tem Pronto e só mudou de quantidade: o que foi feito fica. A mais,
+      a Cozinha recebe só a diferença, num ticket novo; a menos, sai só a diferença;
+    - outra linha que saiu, ou cuja quantidade ou observação mudou, é **desfirada**
       (``unfire_session_lines``). Isso não apaga o fato: o adapter recorta a
       linha do ticket vivo e cria um ticket ``cancelled`` só com ela, que é o
       comprovante que o board mostra e que alguém precisa confirmar em "Recebi o
@@ -668,6 +675,8 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
       ``line_id``, então o que não mudou não vira ticket de novo, e a linha
       recém-desfirada volta com a quantidade certa (reimpressão = desfirar +
       firar, que é o contrato do adapter).
+    - se saiu ticket novo de um pedido **Pronto**, ele volta ao preparo, como quando a
+      estação reabre um ticket;
     - se o que saiu era a última coisa que faltava, o pedido fica **Pronto**
       (``_ready_after_reconcile``), como no toque da última estação.
 
@@ -686,24 +695,38 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
 
     lines = _order_to_lines(order)
     current_by_id = {line["line_id"]: line for line in lines}
-    stale = [
-        line["line_id"]
-        for line in previous_lines
-        if line["line_id"] in fired
-        and (
-            line["line_id"] not in current_by_id
-            or str(current_by_id[line["line_id"]]["qty"]) != str(line["qty"])
-            or current_by_id[line["line_id"]]["notes"] != line["notes"]
-        )
-    ]
+    done = kds_adapter.done_line_ids_for_session(order.session_key)
+    stale: list[str] = []
+    fewer: dict[str, Decimal] = {}
+    more: list[dict] = []
+    for before in previous_lines:
+        line_id = before["line_id"]
+        now = current_by_id.get(line_id)
+        if line_id not in fired:
+            continue
+        if now is None or now["notes"] != before["notes"]:
+            stale.append(line_id)
+            continue
+        had, wants = Decimal(str(before["qty"])), Decimal(str(now["qty"]))
+        if wants == had:
+            continue
+        if line_id not in done:
+            stale.append(line_id)
+        elif wants < had:
+            stale.append(line_id)
+            fewer[line_id] = (had - wants) / had
+        else:
+            more.append({**now, "qty": json_quantity(wants - had)})
     if stale:
-        unfire_lines(session_key=order.session_key, line_ids=stale)
+        unfire_lines(session_key=order.session_key, line_ids=stale, fractions=fewer)
 
-    tickets = fire_lines(
-        session_key=order.session_key,
-        lines=lines,
-        prep_only=_customer_holds_the_goods(order),
-    )
+    prep_only = _customer_holds_the_goods(order)
+    tickets = fire_lines(session_key=order.session_key, lines=lines, prep_only=prep_only)
+    if more:
+        tickets += fire_lines(session_key=order.session_key, lines=more, prep_only=prep_only, on_top=True)
+    if tickets:
+        # Continuando Pronto, a sacola saía sem o item novo, e o ticket dele fechava como feito.
+        _back_to_preparing(order, actor="system:kds_reconcile")
     if stale:
         # O que saiu podia ser a única coisa que faltava. Com o resto já no Pronto, nenhum
         # toque de estação chamaria a regra do último toque e o pedido ficava em preparo
@@ -1159,20 +1182,22 @@ def _reopen_ticket_locked(ticket, *, source, actor: str) -> bool:
         raise TicketRecallBlocked(blocked)
     ticket.save(update_fields=ticket.undo_completion(actor=actor))
 
-    order = source if isinstance(source, Order) else None
-    if (
-        order is not None
-        and order.status == Order.Status.READY
-        and order.can_transition_to(Order.Status.PREPARING)
-    ):
-        from shopman.shop.services import order_undo
-
-        # O pronto automático deixa de valer: as directives seguradas pelo
-        # token dele viram no-op, e o próximo pronto nasce com outro token.
-        order_undo.clear_auto_ready(order)
-        order.transition_status(Order.Status.PREPARING, actor=actor)
+    if isinstance(source, Order):
+        _back_to_preparing(source, actor=actor)
     logger.info("kds_recall ticket=%d session=%s", ticket.pk, ticket.session_key)
     return True
+
+
+def _back_to_preparing(order, *, actor: str) -> None:
+    """A Cozinha voltou a ter trabalho deste pedido: Pronto ele já não está."""
+    if order.status != Order.Status.READY or not order.can_transition_to(Order.Status.PREPARING):
+        return
+    from shopman.shop.services import order_undo
+
+    # O pronto automático deixa de valer: as directives seguradas pelo
+    # token dele viram no-op, e o próximo pronto nasce com outro token.
+    order_undo.clear_auto_ready(order)
+    order.transition_status(Order.Status.PREPARING, actor=actor)
 
 
 def acknowledge_ticket(ticket, *, actor: str) -> bool:
