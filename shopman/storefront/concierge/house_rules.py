@@ -435,7 +435,7 @@ _PROMISES: tuple[tuple[tuple[re.Pattern, ...], frozenset[str]], ...] = (
     (
         _compile(
             r"\bpedido\b(?:\s+\S*\d\S*)?\s+(?:confirmado|registrado|anotado)\b",
-            r"\bpedido\b.{0,40}\b(?:esta|foi|ficou)\s+(?:ja\s+)?(?:confirmado|registrado|anotado)\b",
+            r"\bpedido\b(?:(?!\bnao\b).){0,40}\b(?:esta|foi|ficou)\s+(?:ja\s+)?(?:confirmado|registrado|anotado)\b",
             r"\b(?:confirmei|registrei)\b",
         ),
         frozenset({ORDER}),

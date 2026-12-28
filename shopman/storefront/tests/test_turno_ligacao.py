@@ -229,7 +229,8 @@ def test_o_resumo_que_chegou_segue_valendo_se_a_resposta_seguinte_se_perdeu(talk
 def test_quem_so_disse_que_vai_ver_nao_registra_mesmo_que_a_ia_peca(talk):
     talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     talk.reader = "recusa"
-    assert talk("vou ver com meu marido", do(("place_order", {})), say("Claro, fico por aqui.")) == ["Claro, fico por aqui."]
+    assert talk("vou ver com meu marido", do(("place_order", {})), say("Claro, fico por aqui.")) == ["Claro, fico por aqui.\n\nO seu pedido ainda não foi registrado."]
+    assert "R6" not in str(Message.objects.filter(kind="reply").latest("pk").envelope["house_rules"])  # a frase é da casa: a tabela dela não a estranha
     assert not Order.objects.exists()
 
 

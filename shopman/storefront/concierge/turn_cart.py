@@ -74,7 +74,7 @@ class CartActions(Screen):
         except Exception as failure:  # noqa: BLE001 - ação que cai vira fato, nunca silêncio
             logger.warning("ação %s falhou", name, exc_info=True)
             if name == "place_order" and not again:  # a mesma revisão devolve o mesmo pedido e o mesmo Pix
-                return self.run(name, args, again=True)
+                return CartActions.run(self, name, args, again=True)
             if name in MOVES_STOCK:  # pode ter registrado, cancelado ou mudado antes de cair: não se diz que não
                 person = self.run("call_person", {"reason": f"{name} parou no meio: conferir no pedido se ficou feito"})
                 return Outcome(False, says="Isto parou no meio, e a equipe vai conferir se ficou feito.", handoff=person.handoff, verbatim=person.verbatim)
