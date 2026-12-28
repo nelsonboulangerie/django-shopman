@@ -1662,14 +1662,12 @@ def build_production_weighing(
         recipe: Recipe,
         quantity: Decimal,
         unit: str,
-        source: str,
+        sources: list[str],
         *,
         items: tuple[_RecipeItemData, ...] | None = None,
         batch_size: Decimal | None = None,
         lot_ref: str = "",
-    ) -> None:
-        if base_recipe and recipe.output_sku != base_recipe:
-            return
+    ) -> dict:
         ticket_items = items if items is not None else _recipe_items(recipe)
         ticket_batch_size = batch_size if batch_size is not None else recipe.batch_size
         snapshot_key = tuple((item.input_sku, str(item.quantity), item.unit, item.sort_order) for item in ticket_items)
@@ -1684,13 +1682,15 @@ def build_production_weighing(
                 "items": ticket_items,
                 "batch_size": ticket_batch_size,
                 "lot_refs": [],
+                # Quanto deste preparo ainda não abriu as partes dele (o do lote abre no laço).
+                "parts_due": Decimal("0"),
             },
         )
         entry["quantity"] += quantity
         if lot_ref and lot_ref not in entry["lot_refs"]:
             entry["lot_refs"].append(lot_ref)
-        if source not in entry["sources"]:
-            entry["sources"].append(source)
+        entry["sources"].extend(source for source in sources if source not in entry["sources"])
+        return entry
 
     for work_order in work_orders:
         recipe = work_order.recipe
@@ -1712,12 +1712,8 @@ def build_production_weighing(
         output_unit = _mass_output_unit(recipe)
         if base_items:
             for item in base_items:
-                add_ticket(
-                    active_recipes[item.input_sku],
-                    Decimal(str(item.quantity)) * coefficient,
-                    item.unit,
-                    source,
-                )
+                quantity = item.quantity * coefficient
+                add_ticket(active_recipes[item.input_sku], quantity, item.unit, [source])["parts_due"] += quantity
             # A peça é feita DE massa: o preparo dela é o ticket da massa. Mas
             # a ordem que rende massa é ela mesma um preparo, e a ficha dela é
             # a mistura final + as partes prontas (RECIPE-MODELING-BRIEF §0.2):
@@ -1730,7 +1726,7 @@ def build_production_weighing(
             recipe,
             effective_quantity,
             output_unit or "un.",
-            source,
+            [source],
             items=items,
             batch_size=batch_size,
             lot_ref=work_order.ref,
@@ -1750,6 +1746,24 @@ def build_production_weighing(
         margin_total = margins.pop(margin_key, None)
         if margin_total:
             entry["quantity"] += margin_total
+            entry["parts_due"] += margin_total
+
+    # A casa planeja o pão, não a massa: sem isto a Pasta Autolizada e o Levain entravam na
+    # linha da massa como se estivessem prontos, e a farinha deles não estava em ticket nenhum.
+    def add_parts(recipe_items, coefficient: Decimal, sources: list[str], path: tuple[int, ...]) -> None:
+        for item in recipe_items:
+            part = active_recipes.get(item.input_sku)
+            if part is None or part.pk in path or not part.batch_size:
+                continue
+            quantity = item.quantity * coefficient
+            add_ticket(part, quantity, item.unit, sources)
+            add_parts(_recipe_items(part), quantity / part.batch_size, sources, (*path, part.pk))
+
+    for entry, due in [(entry, entry["parts_due"]) for entry in tickets.values()]:
+        add_parts(entry["items"], due / entry["batch_size"], list(entry["sources"]), (entry["recipe"].pk,))
+
+    if base_recipe:
+        tickets = {key: entry for key, entry in tickets.items() if entry["recipe"].output_sku == base_recipe}
 
     ingredient_skus = {item.input_sku for entry in tickets.values() for item in entry["items"]}
     product_names = _product_names(ingredient_skus)
