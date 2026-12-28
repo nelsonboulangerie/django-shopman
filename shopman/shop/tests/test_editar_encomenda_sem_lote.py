@@ -11,10 +11,12 @@ from decimal import Decimal
 
 import pytest
 from shopman.offerman.models import Product
+from shopman.orderman.models import Order
 
 from shopman.shop.services import order_edit, stock
 from shopman.shop.tests.test_order_edit import (  # noqa: F401
     BAGUETE,
+    _day,
     _encomenda,
     _holds_by_sku,
     _noop_sku_validator,
@@ -73,6 +75,10 @@ def test_aumentar_ate_o_teto_da_data_vale_como_na_encomenda_nova(vitrine, monkey
 def test_a_liberacao_do_gerente_nao_vale_para_o_que_se_acrescenta(vitrine):  # noqa: F811
     _plan(BAGUETE, 3, 2, vitrine)
     order = _encomenda("ED-LIBERADA", qty=4)
+    order.snapshot = {**order.snapshot, "data": {"preorder_over_plan": {
+        "approved_by": "gerente", "lines": [{"sku": BAGUETE, "date": order.data["delivery_date"]}]}}}
+    Order.objects.filter(pk=order.pk).update(snapshot=order.snapshot)
+    assert stock.over_plan_approved_skus(order, stock.get_commitment_date(order)) == {BAGUETE}
     assert _demanda(order) == 2
 
     with pytest.raises(order_edit.EditRefused):
@@ -92,3 +98,33 @@ def test_o_preparado_na_hora_cresce_sem_lote(vitrine):  # noqa: F811
     _aceita(order, 3)
 
     assert _demanda(order) == 3
+
+
+def test_diminuir_com_o_produto_pausado_nao_perde_a_promessa(vitrine):  # noqa: F811
+    _plan(BAGUETE, 5, 1, vitrine)
+    order = _encomenda("ED-PAUSADA", qty=10)
+    Product.objects.filter(sku=BAGUETE).update(is_sellable=False)
+
+    _editar(order, 8)
+
+    assert _demanda(order) == 8
+    assert not order.data.get("hold_gaps")
+
+
+def test_mudar_a_data_e_a_quantidade_juntas_vale_pela_data_nova(vitrine, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(stock, "over_proposed_ceiling", lambda sku, qty, day: False)
+    _plan(BAGUETE, 3, 10, vitrine)
+    order = _encomenda("ED-OUTRA-DATA", qty=10)
+
+    dia = _day(4)
+    try:
+        order_edit.edit(
+            order, lines=[{"line_id": "L1", "sku": BAGUETE, "qty": 12}],
+            schedule={"date": dia.isoformat(), "slot": ""}, actor="pos:marina",
+        )
+    except order_edit.EditRefused as exc:
+        raise AssertionError(f"a data nova aceitaria 12: {exc.message}") from exc
+
+    order.refresh_from_db()
+    assert order.data["delivery_date"] == dia.isoformat()
+    assert _holds_by_sku(order) == {BAGUETE: Decimal("12")}

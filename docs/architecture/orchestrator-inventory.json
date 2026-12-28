@@ -1891,6 +1891,7 @@
             "retag_hold_reference",
             "return_fulfilled_hold",
             "return_hold_remainder",
+            "shrink_demand_hold",
             "stock_error_code",
             "unfulfilled_hold_skus",
             "waste_fulfilled_hold"
@@ -15797,9 +15798,7 @@
             "_component_quantities",
             "_expand_if_bundle",
             "_hold_across_quants_or_nothing",
-            "_hold_again",
             "_hold_anchored_by",
-            "_hold_as_demand",
             "_hold_gap_entry",
             "_is_fermata_hold",
             "_is_untracked",

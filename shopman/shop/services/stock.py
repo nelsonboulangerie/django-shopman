@@ -1311,11 +1311,15 @@ def _reconcile_increase(
 ) -> None:
     """Reserva o que o pedido passou a pedir a mais (e baixa, se o resto já baixou)."""
     parts = list(adapter.create_holds_up_to(sku=sku, qty=qty, **hold_kwargs))
-    if not fulfill_now:
-        parts += _hold_as_demand(
-            adapter, sku, qty - sum((part_qty for _hold_id, part_qty in parts), Decimal("0")), hold_kwargs,
-            allow_demand=lambda rest: _accepts_more_demand(order, sku, rest, hold_kwargs["target_date"]),
+    rest = qty - sum((part_qty for _hold_id, part_qty in parts), Decimal("0"))
+    if rest > 0 and not fulfill_now:
+        # O que nenhum saldo cobre, como demanda sem lote. O produto que aprova venda sem
+        # saldo (o preparado na hora) o Stockman aceita sozinho; o resto, só pela régua.
+        demand = adapter.create_hold(
+            sku=sku, qty=rest, allow_demand=_accepts_more_demand(order, sku, rest, hold_kwargs["target_date"]), **hold_kwargs,
         )
+        if demand.get("success"):
+            parts.append((demand["hold_id"], rest))
     if require_all:
         covered = sum((part_qty for _hold_id, part_qty in parts), Decimal("0"))
         if covered < qty:
@@ -1341,15 +1345,6 @@ def _reconcile_increase(
         _add_hold_gap(order, sku, remaining, summary)
 
 
-def _hold_as_demand(adapter, sku, qty, hold_kwargs, *, allow_demand) -> list[tuple[str, Decimal]]:
-    """O que nenhum saldo cobre, como demanda sem lote. O produto que aprova venda sem
-    saldo (o preparado na hora) o Stockman aceita sozinho; o resto depende de ``allow_demand``."""
-    if qty <= 0:
-        return []
-    result = adapter.create_hold(sku=sku, qty=qty, allow_demand=allow_demand(qty), **hold_kwargs)
-    return [(result["hold_id"], qty)] if result.get("success") else []
-
-
 def _accepts_more_demand(order, sku, qty, day) -> bool:
     """A encomenda pode crescer ``qty`` sem lote na data? A régua é a do pedido novo (``hold``).
 
@@ -1362,26 +1357,6 @@ def _accepts_more_demand(order, sku, qty, day) -> bool:
     if day < lead_time_service.earliest_allowed_date(sku, getattr(order, "channel_ref", None)):
         return False
     return not plan_backing_on([sku], day) and not over_proposed_ceiling(sku, qty, day)
-
-
-def _hold_again(adapter, order, sku, qty, entries, summary, *, hold_kwargs, was_demand) -> None:
-    """Reserva de volta o que ficou do pedido, na mesma condição que ele já tinha.
-
-    Demanda sem lote (encomenda para data ainda sem plano, item feito na hora) volta
-    como demanda no que nenhum saldo cobre: é promessa já aceita, não uma nova, e por
-    isso não passa de novo pelo teto da data. O que nem assim couber é dito.
-    """
-    parts = list(adapter.create_holds_up_to(sku=sku, qty=qty, **hold_kwargs))
-    remaining = qty - sum((part_qty for _hold_id, part_qty in parts), Decimal("0"))
-    if was_demand:
-        demand = _hold_as_demand(adapter, sku, remaining, hold_kwargs, allow_demand=lambda _rest: True)
-        parts += demand
-        remaining -= sum((part_qty for _hold_id, part_qty in demand), Decimal("0"))
-    for hold_id, part_qty in parts:
-        entries.append({"sku": sku, "hold_id": hold_id, "qty": float(part_qty)})
-        summary["held"].append({"sku": sku, "qty": float(part_qty)})
-    if remaining > 0:
-        _add_hold_gap(order, sku, remaining, summary)
 
 
 def _add_hold_gap(order, sku, qty, summary) -> None:
@@ -1416,16 +1391,24 @@ def _reconcile_decrease(adapter, order, sku, qty, entries, summary, *, hold_kwar
                 continue
             summary["returned"].append({"sku": sku, "qty": float(take)})
         elif state in ("pending", "confirmed"):
-            backing = adapter.hold_backing([entry["hold_id"]]).get(entry["hold_id"]) or {}
+            keep = entry_qty - take
+            if keep > 0 and adapter.shrink_demand_hold(entry["hold_id"], keep):
+                entry["qty"] = float(keep)
+                summary["released"].append({"sku": sku, "qty": float(take)})
+                remaining -= take
+                continue
             adapter.release_holds([entry["hold_id"]])
             summary["released"].append({"sku": sku, "qty": float(entry_qty)})
-            if entry_qty > take:
+            if keep > 0:
                 # Liberação parcial não existe: solta o hold inteiro e reserva
                 # de volta o que o pedido continua pedindo.
-                _hold_again(
-                    adapter, order, sku, entry_qty - take, entries, summary,
-                    hold_kwargs=hold_kwargs, was_demand=backing.get("backed") is False,
-                )
+                parts = adapter.create_holds_up_to(sku=sku, qty=keep, **hold_kwargs)
+                for hold_id, part_qty in parts:
+                    entries.append({"sku": sku, "hold_id": hold_id, "qty": float(part_qty)})
+                    summary["held"].append({"sku": sku, "qty": float(part_qty)})
+                    keep -= part_qty
+                if keep > 0:
+                    _add_hold_gap(order, sku, keep, summary)
         else:
             # ``released`` ou hold que sumiu: a entrada não cobre mais nada.
             logger.info(
