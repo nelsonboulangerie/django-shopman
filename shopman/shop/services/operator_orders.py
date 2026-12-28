@@ -969,14 +969,8 @@ def trip_machine(tid: str) -> dict | None:
 
 
 def _cod_pending(order: Order) -> bool:
-    """Pagamento na porta ainda não acertado no balcão."""
-    payment = (order.data or {}).get("payment") or {}
-    return (
-        get_fulfillment_type(order) == "delivery"
-        and payment.get("collection") == "on_delivery"
-        and payment.get("method") in {"cash", "credit", "debit", "mixed"}
-        and not payment.get("cod_settled_at")
-    )
+    """Pagamento na porta que a casa registra e ainda não acertou no balcão."""
+    return bool(payment_service.registers_at_door(order).lines)
 
 
 def must_come_back(order: Order) -> bool:
@@ -1063,9 +1057,9 @@ def courier_return(order: Order) -> CourierReturn:
             label = str(((member.data or {}).get("dispatch") or {}).get("device_label") or "")
             machine = machine or label or "maquininha"
     parts = tuple(
-        (m.ref, cash_due_on_delivery_q(m))
-        for m in members
-        if m.status != Order.Status.CANCELLED and _cod_pending(m) and cash_due_on_delivery_q(m) > 0
+        (m.ref, amount)
+        for m in members if m.status != Order.Status.CANCELLED
+        for method, amount in payment_service.registers_at_door(m).lines if method in {"cash", "mixed"}
     )
     change_q = sum(courier_change(m).out_q for m in members if courier_change(m).pending)
     return CourierReturn(
@@ -1101,12 +1095,12 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
             advance_order(member, actor=actor)
             member.refresh_from_db()
         change = courier_change(member)
-        if member.status != Order.Status.CANCELLED and _cod_pending(member) and payment_service.balance_due_q(member) != 0:
+        if member.status != Order.Status.CANCELLED and _cod_pending(member):
             settle_delivery_cash(member, cash_shift=cash_shift, actor=actor,
                                  change_back_q=change.out_q if change.pending else None)
         else:
-            # Venda cancelada não entra no caixa, a do iFood não é acertada aqui e
-            # a já paga não tem o que receber. O troco que saiu volta em todas,
+            # Venda cancelada não entra no caixa e a já paga (na casa ou no iFood)
+            # não tem o que receber. O troco que saiu volta em todas,
             # como ``courier_in`` ligado à saída original.
             if change.pending:
                 if cash_shift is None or not getattr(cash_shift, "is_open", False):
@@ -1171,21 +1165,21 @@ def change_for_q(order: Order) -> int:
 
 
 def cash_due_on_delivery_q(order: Order) -> int:
-    """Quanto desta entrega é recebido em ESPÉCIE na porta, em centavos.
+    """Quanto desta entrega o entregador recebe em ESPÉCIE, em centavos.
 
-    Antes do acerto, a parte em dinheiro de ``payment.due_at_door``, o cálculo
-    único do que falta receber na entrega. Depois dele, o que as linhas em
+    Antes do acerto, a parte em dinheiro de ``payment.leaves_with_courier``.
+    Depois dele, o que as linhas em
     dinheiro registraram: quem conta a volta do entregador ainda pergunta.
     """
     payment = (order.data or {}).get("payment") or {}
     if payment.get("cod_settled_at") and payment.get("collection") == "on_delivery":
         return sum(int(t.get("amount_q") or 0) for t in payment.get("tenders") or [] if t.get("method") == "cash")
-    return sum(amount for method, amount in payment_service.due_at_door(order) if method in {"cash", "mixed"})
+    return sum(amount for method, amount in payment_service.leaves_with_courier(order) if method in {"cash", "mixed"})
 
 
 def card_due_on_delivery_q(order: Order) -> int:
-    """Quanto desta entrega falta cobrar no CARTÃO (maquininha) na porta, em centavos."""
-    return sum(amount for method, amount in payment_service.due_at_door(order) if method in {"credit", "debit"})
+    """Quanto desta entrega o entregador cobra no CARTÃO (maquininha), em centavos."""
+    return sum(amount for method, amount in payment_service.leaves_with_courier(order) if method in {"credit", "debit"})
 
 
 def change_out_suggested_q(order: Order) -> int:
@@ -1599,7 +1593,8 @@ def collects_at_handoff(order: Order) -> bool:
     """O dinheiro deste pedido é recebido na mão, no hand-off (porta ou balcão)?
 
     - A marca canônica ``collection == "on_delivery"`` (PDV, loja online com
-      entrega em dinheiro, iFood com entrega da loja).
+      entrega em dinheiro, iFood com entrega da loja). Na entrega, quem responde
+      é ``payment.registers_at_door``.
     - A RETIRADA sem marca, em dinheiro/cartão ou sem forma dita e sem intent no
       Payman: é a encomenda da loja online "pago na retirada" (o checkout só
       carimba ``on_delivery`` na entrega) e o pedido que nunca disse a forma. Não
@@ -1619,6 +1614,8 @@ def collects_at_handoff(order: Order) -> bool:
     method = str(payment.get("method") or "").strip().lower()
     collection = str(payment.get("collection") or "").strip().lower()
     if collection == "on_delivery":
+        if get_fulfillment_type(order) == "delivery":
+            return _cod_pending(order)
         return method in {"cash", "credit", "debit", "mixed"}
     if order.channel_ref == "ifood":
         # Na retirada o saldo pendente do payload é recebido no balcão. Na
@@ -1945,12 +1942,6 @@ def settle_delivery_cash(
 
     data = dict(order.data or {})
     payment = dict(data.get("payment") or {})
-    if not collects_at_handoff(order):
-        raise OperatorRefusal(
-            "Pedido não está marcado para pagamento na retirada."
-            if fulfillment_type == "pickup"
-            else "Pedido não está marcado para recebimento na entrega."
-        )
     if payment.get("counter_takeover") and tenders is None:
         # A forma do pedido é o Pix/link cancelado: quem diz como entrou é o balcão.
         raise OperatorRefusal(CHOOSE_COUNTER_TENDER_MESSAGE)
@@ -1966,6 +1957,12 @@ def settle_delivery_cash(
         raise OperatorRefusal("Não deu para ler o que já foi pago. Confira o pagamento antes de registrar o recebimento.")
     if due <= 0:
         raise OperatorRefusal("Nada a receber: o pedido já está pago.")
+    if not collects_at_handoff(order):
+        raise OperatorRefusal(
+            "Pedido não está marcado para pagamento na retirada."
+            if fulfillment_type == "pickup"
+            else payment_service.registers_at_door(order).reason or "Pedido não está marcado para recebimento na entrega."
+        )
     amount = int(amount_q if amount_q is not None else due)
     if amount <= 0:
         raise OperatorRefusal("Valor de acerto inválido.")

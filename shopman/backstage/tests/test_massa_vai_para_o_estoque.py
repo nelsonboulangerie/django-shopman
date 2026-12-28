@@ -107,7 +107,7 @@ def test_da_massa_ao_pao_e_ao_fechamento(casa):
     assert [item.sku for item in build_day_closing().items] == [PAO]
     perform_day_closing(
         user=User.objects.create_user("fecha", is_superuser=True), items=build_day_closing().items,
-        quantities_by_sku={PAO: "10"},
+        quantities_by_sku={PAO: "10"}, closing_date=timezone.localdate(),
     )
     fechamento = DayClosing.objects.get().data
     assert [row["sku"] for row in fechamento["items"]] == [PAO]
