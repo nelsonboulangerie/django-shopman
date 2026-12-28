@@ -24,6 +24,13 @@ pytestmark = pytest.mark.django_db
 TICKET_Q = 5000
 
 
+@pytest.fixture(autouse=True)
+def dez_da_manha(monkeypatch):
+    """O relógio do Django parado às 10h de hoje: a rodada que cruza a meia-noite não muda de dia no meio do teste."""
+    momento = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(timezone, "now", lambda: momento)
+
+
 def _open(day: date, **fields) -> None:
     fields.setdefault("open_minutes", 540)
     DayContext.objects.update_or_create(date=day, defaults=fields)

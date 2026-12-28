@@ -7,7 +7,7 @@ p50/p90 e a COBERTURA declarada (fornadas medidas ÷ fechadas).
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -26,6 +26,13 @@ from shopman.backstage.services.production import (
     apply_oven_arm,
     apply_oven_conclude,
 )
+
+
+@pytest.fixture(autouse=True)
+def dez_da_manha(monkeypatch):
+    """O relógio do Django parado às 10h de hoje: a rodada que cruza a meia-noite não muda de dia no meio do teste."""
+    momento = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(timezone, "now", lambda: momento)
 
 
 def _view_bi_perm() -> Permission:
@@ -62,7 +69,7 @@ def recipe(db, position):
 
 
 def _finished_wo(recipe, *, partition=None, quantity="40"):
-    wo = craft.plan(recipe, Decimal(quantity), date=date.today(), position_ref="forno")
+    wo = craft.plan(recipe, Decimal(quantity), date=timezone.localdate(), position_ref="forno")
     craft.start(wo, quantity=Decimal(quantity), position_ref="forno", expected_rev=0)
     apply_finish(
         work_order_id=wo.pk,
@@ -144,7 +151,7 @@ def test_aproveitamento_and_loss_use_the_previsto_not_the_planejado(recipe):
     Aproveitamento = 9 ÷ 10 = 90% (a conta antiga, ÷ planejado, dava 75%);
     perda = previsto − realizado = 1 (a antiga dava 3).
     """
-    wo = craft.plan(recipe, Decimal("12"), date=date.today(), position_ref="forno")
+    wo = craft.plan(recipe, Decimal("12"), date=timezone.localdate(), position_ref="forno")
     craft.start(wo, quantity=Decimal("10"), position_ref="forno", expected_rev=0)
     craft.finish(wo, finished=Decimal("9"), actor="test")
 
@@ -159,7 +166,7 @@ def test_aproveitamento_and_loss_use_the_previsto_not_the_planejado(recipe):
 @pytest.mark.django_db
 def test_batch_closed_without_opening_is_counted_as_assumed(recipe):
     """Fechamento sem abertura: previsto assumido igual ao planejado, e CONTADO."""
-    wo = craft.plan(recipe, Decimal("10"), date=date.today(), position_ref="forno")
+    wo = craft.plan(recipe, Decimal("10"), date=timezone.localdate(), position_ref="forno")
     craft.finish(wo, finished=Decimal("8"), actor="test")
 
     report = build_bi_production()
@@ -170,7 +177,7 @@ def test_batch_closed_without_opening_is_counted_as_assumed(recipe):
 
 @pytest.mark.django_db
 def test_previous_window_totals_use_the_previsto(recipe):
-    yesterday_window = date.today() - timedelta(days=28)
+    yesterday_window = timezone.localdate() - timedelta(days=28)
     wo = craft.plan(recipe, Decimal("12"), date=yesterday_window, position_ref="forno")
     craft.start(wo, quantity=Decimal("10"), position_ref="forno", expected_rev=0)
     craft.finish(wo, finished=Decimal("9"), actor="test")
@@ -230,7 +237,7 @@ def test_window_normalization_swaps_and_defaults(db):
 
 @pytest.mark.django_db
 def test_oven_time_rows_and_coverage(recipe):
-    measured = craft.plan(recipe, Decimal("10"), date=date.today(), position_ref="forno")
+    measured = craft.plan(recipe, Decimal("10"), date=timezone.localdate(), position_ref="forno")
     craft.start(measured, quantity=Decimal("10"), position_ref="forno", expected_rev=0)
     apply_oven_arm(
         work_order_id=measured.pk,
@@ -274,7 +281,7 @@ def test_oven_time_rows_and_coverage(recipe):
 
 @pytest.mark.django_db
 def test_open_and_abandoned_runs_never_measure(recipe):
-    wo = craft.plan(recipe, Decimal("10"), date=date.today(), position_ref="forno")
+    wo = craft.plan(recipe, Decimal("10"), date=timezone.localdate(), position_ref="forno")
     craft.start(wo, quantity=Decimal("10"), position_ref="forno", expected_rev=0)
     apply_oven_arm(
         work_order_id=wo.pk,
