@@ -25,6 +25,7 @@
   "shopman/backstage/tests/test_dashboard_stock_alert_quantity_postgres.py": 0.0,
   "shopman/backstage/tests/test_delivery_devices.py": 7.3,
   "shopman/backstage/tests/test_drawer_pulse_postgres.py": 1.0,
+  "shopman/backstage/tests/test_contagem_de_abertura_postgresql.py": 3.0,
   "shopman/backstage/tests/test_fantasma_alpha_resultado.py": 10.3,
   "shopman/backstage/tests/test_feed_intentions.py": 3.6,
   "shopman/backstage/tests/test_gateway_smoke.py": 2.4,

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1872",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Contagem do Compras enviada duas vezes ao mesmo tempo com o estoque zerado soma o saldo em dobro (auditoria de 28/12, A7)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_contagem_de_abertura.py"
+}
