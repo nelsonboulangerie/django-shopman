@@ -3363,11 +3363,11 @@ class OrderCancelView(_OrderActionBase):
                     # O validador levanta com código próprio (`manager_approval_required`
                     # x `manager_approval_invalid`) e devolve o User que assinou — a
                     # tela distingue "falta gerente" de "PIN errado" sem ler a frase.
-                    pos_tabs_service.validate_manager_override(
+                    prepared["approver"] = pos_tabs_service.validate_manager_override(
                         request.data.get("manager_approval"),
                         operator_username=_username(request),
                         action="cancel_paid_order",
-                    )
+                    ).get_username()
                 except PosIntentError as exc:
                     return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
 
@@ -3380,7 +3380,8 @@ class OrderCancelView(_OrderActionBase):
 
         def execute(base):
             orders_service.cancel_order(order, reason=reason, actor=_actor(request),
-                reason_key=reason_key, internal_note=internal_note, expected_revision=base,
+                reason_key=reason_key, internal_note=internal_note,
+                approved_by=prepared.get("approver", ""), expected_revision=base,
                 expected_authority_revision=prepared["authority"], prepared_identity=prepared["identity"])
 
         # Credentials are validated transiently; they are never fingerprinted or retained.
