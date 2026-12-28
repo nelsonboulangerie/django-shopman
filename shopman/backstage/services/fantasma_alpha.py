@@ -43,17 +43,16 @@ ACTOR = "system:fantasma-alpha"
 WINDOW_FROM = time(10, 30)
 WINDOW_WEEKDAYS = frozenset(range(6))  # segunda (0) a sábado (5)
 #: A reserva da volta em andamento (impede duas voltas juntas). Curta de propósito: a volta de um
-#: dia que morreu sem gravar (deploy no meio, filho morto) reabre sozinha no ciclo seguinte à reserva.
+#: dia que morreu sem gravar (deploy no meio, processo morto) reabre sozinha no ciclo seguinte à reserva.
 #: Quem diz "já rodou hoje" é a linha durável ``FantasmaAlphaRun``, nunca a reserva.
 CADENCE_TTL_SECONDS = 20 * 60
 #: O erro da linha que a volta grava ANTES de começar: se o processo morrer no meio (sinal, falta de
 #: memória, deploy), o dia fica com o fato, e não com o silêncio. A volta que termina troca a linha.
-INTERROMPIDA = "a volta não terminou: o processo morreu antes de gravar o resultado"
+INTERROMPIDA = "a volta não terminou: parou antes de gravar o resultado"
 #: Quantas voltas interrompidas o dia aceita. A primeira morte pode ser o worker trocado por um deploy
 #: (12 deploys em 22/12/2026), acaso que não depende da volta: a segunda recupera o dia. A segunda morte
-#: já não é acaso: a volta custa sempre o mesmo (59 a 66 MB a mais no filho em 12 voltas medidas, L207)
-#: e a morte por memória pode levar o worker junto (o reinício das 10h40 de 22/12, #5705). Sem teto, a
-#: reserva de 20 min refazia o fork o dia inteiro.
+#: já não é acaso, e a volta que morre leva o worker junto (#5705). Sem teto, a reserva de 20 min a
+#: refazia o dia inteiro.
 VOLTAS_POR_DIA = 2
 #: Há quanto tempo o webhook de mentira está calado.
 SILENCE = timedelta(days=30)
@@ -119,25 +118,6 @@ def _comeca(now) -> int | None:
         return None
 
 
-def interrompida(*, sinal: int, now=None) -> None:
-    """O pai viu o filho morrer pelo ``sinal``: a linha do dia ganha o nome dele (sem linha, o pai a grava)."""
-    import signal as signals
-
-    from shopman.backstage.models import FantasmaAlphaRun
-
-    now = now or timezone.now()
-    try:
-        nome = signals.Signals(sinal).name
-    except ValueError:
-        nome = str(sinal)
-    error = f"{INTERROMPIDA} (morto pelo sinal {nome})"
-    voltas = FantasmaAlphaRun.objects.filter(day=timezone.localdate(now))
-    if voltas.filter(error=INTERROMPIDA).update(error=error):
-        return
-    if not voltas.exclude(error__startswith=INTERROMPIDA).exists():
-        FantasmaAlphaRun.objects.create(day=timezone.localdate(now), ran_at=now, ok=False, error=error)
-
-
 def _record(now, result: dict, *, error: str = "", pk: int | None = None) -> dict:
     """Grava a volta (com ``pk``, troca a linha do ``_comeca``), fora da transação desfeita; falha do banco não derruba a volta."""
     from shopman.backstage.models import FantasmaAlphaRun
@@ -169,11 +149,15 @@ def run(*, now=None, force: bool = False, rollback: bool = True) -> dict:
     """Uma volta da sonda. Devolve ``ran``, ``skipped``, ``checks`` e ``external_calls``."""
     if not rollback and not getattr(settings, "FANTASMA_ALPHA_ALLOW_COMMIT", False):
         raise ValueError("fantasma_alpha: rollback=False só existe para teste.")
+    from shopman.shop.management.commands.maintenance_worker import renew_after_cycle
+
     now = now or timezone.now()
     skipped = _gate(now, force=force)
     if skipped:
         return {"ran": False, "skipped": skipped, "checks": [], "external_calls": []}
 
+    # O processo que rodou a volta não volta ao trabalho: o adaptador importado no meio dela guarda o gravador.
+    renew_after_cycle("fantasma_alpha")
     pk = _comeca(now)
     calls: list[str] = []
     checks: list[dict] = []
@@ -198,6 +182,9 @@ def run(*, now=None, force: bool = False, rollback: bool = True) -> dict:
     except Exception as exc:
         _record(now, {"checks": checks, "external_calls": calls}, error=f"{type(exc).__name__}: {exc}", pk=pk)
         raise
+    except BaseException as exc:  # o prazo do worker: a volta conta como interrompida, com o nome de quem a parou
+        _record(now, {"checks": checks, "external_calls": calls}, error=f"{INTERROMPIDA} ({type(exc).__name__})", pk=pk)
+        raise
     result = {"ran": True, "skipped": "", "checks": checks, "external_calls": calls}
     _record(now, result, pk=pk)
     return result
@@ -213,10 +200,7 @@ def _gate(now, *, force: bool) -> str:
 
 
 def skip_reason(now, *, force: bool) -> str:
-    """Por que a volta não roda agora (vazio: roda), sem reservar: a regra única do pai (antes do fork) e do filho.
-
-    A reserva já tomada entra aqui, só lida: quem a toma é o ``_gate`` do filho.
-    """
+    """Por que a volta não roda agora (vazio: roda), sem reservar: a reserva já tomada entra aqui, só lida."""
     from shopman.shop.migration_safety import go_live_active
 
     if environment_name() != ENVIRONMENT:
@@ -229,9 +213,7 @@ def skip_reason(now, *, force: bool) -> str:
     if local.weekday() not in WINDOW_WEEKDAYS or local.time() < WINDOW_FROM:
         return "cadence"
     if cache.get(cadence_key(local.date())) is not None:
-        # A reserva de outra volta segue viva: o filho só bateria nela e sairia. Um fork desses
-        # levou o worker junto às 13:47:09Z de 23/12, sem volta nenhuma (#5705).
-        return "cadence"
+        return "cadence"  # a reserva de outra volta segue viva
     from shopman.backstage.models import FantasmaAlphaRun
 
     voltas = FantasmaAlphaRun.objects.filter(day=local.date())
