@@ -13803,6 +13803,20 @@
       ]
     },
     {
+      "path": "shopman/shop/services/noncash_receipts.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "payment.noncash-receipt-ledger"
+      ],
+      "responsibilities": [
+        "composição"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/services/notification.py",
       "touchpoints": [
         "service"
