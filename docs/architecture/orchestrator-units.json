@@ -9330,6 +9330,7 @@
           "path": "shopman/shop/services/customer.py",
           "symbols": [
             "register_strategy",
+            "person_name",
             "ensure",
             "refresh_insights",
             "SkipAnonymous",

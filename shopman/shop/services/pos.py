@@ -7763,8 +7763,9 @@ def _fallback_customer_name(*, phone: str, tax_id: str, email: str) -> tuple[str
 
 
 def should_refresh_name(customer) -> bool:
-    current = f"{customer.first_name} {customer.last_name}".strip().lower()
-    return not current or current.startswith("cliente ") or current == "cliente"
+    from shopman.shop.services.customer import person_name
+
+    return not person_name(f"{customer.first_name} {customer.last_name}")
 
 
 def _normalize_phone(value: str) -> str:
