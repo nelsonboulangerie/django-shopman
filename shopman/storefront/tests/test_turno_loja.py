@@ -140,12 +140,40 @@ def test_cancelar_pede_a_prova_completa_e_a_recusa_aponta_a_equipe(shop, ctx):  
     house = shop()
     order = _place(house)
     asked = house.run("ask_cancel", {"order": order.ref})
-    assert asked.offer == {"do": "cancel_order", "order": order.ref} and order.ref in asked.blocks[0].text and asked.blocks[0].asks
+    assert (asked.offer["do"], asked.offer["order"]) == ("cancel_order", order.ref) and order.ref in asked.blocks[0].text and asked.blocks[0].asks
     _only_the_number(ctx.conversation)
     for name in ("ask_cancel", "cancel_order"):
         assert "quem resolve é a equipe" in house.run(name, {"order": order.ref}).says
     order.refresh_from_db()
     assert order.status != "cancelled"
+
+
+def _accept(house, offer):
+    """O sim do cliente: a oferta que ele viu volta à loja como saiu."""
+    return house.run(offer["do"], {key: value for key, value in offer.items() if key != "do"})
+
+
+@pytest.mark.django_db(transaction=True)
+def test_o_cancelamento_guarda_no_pedido_as_palavras_do_cliente(shop):
+    order = _place(shop())
+    offer = shop("cancela, vou viajar").run("ask_cancel", {"order": order.ref}).offer
+    assert _accept(shop("cancela, vou viajar", "sim"), offer).ok
+    order.refresh_from_db()
+    assert order.status == "cancelled" and "vou viajar" in order.events.get(type="concierge_cancelled").payload["note"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_o_item_so_entra_no_pedido_pelo_total_que_ele_viu(shop):
+    order = _place(shop())
+    ask = {"order": order.ref, "what": "add_item", "item": SKU, "quantity": 1}
+    seen = shop().run("change_order", ask)
+    assert seen.ok and seen.offer["total_q"] > order.total_q, seen.says
+    changed = _accept(shop(), {**seen.offer, "total_q": seen.offer["total_q"] - 1})  # o preço subiu entre a prévia e o sim
+    order.refresh_from_db()
+    assert not changed.ok and "mostre a prévia de novo" in changed.says and order.total_q < seen.offer["total_q"]
+    assert _accept(shop(), seen.offer).ok
+    order.refresh_from_db()
+    assert order.total_q == seen.offer["total_q"]
 
 
 def test_a_equipe_chamada_recebe_a_conversa(shop):
