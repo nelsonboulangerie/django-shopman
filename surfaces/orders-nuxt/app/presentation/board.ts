@@ -967,6 +967,21 @@ export function attentionKeyRef(key: string): string {
   return mark ? key.slice(0, -mark.length) : key;
 }
 
+/** Onde mora o pedido que fez o aviso tocar: a zona do quadro, ou a lista de Encomendas
+ *  (`zone` nulo), que fica fora das zonas. `null` quando ele já saiu da leitura. */
+export function attentionCard(
+  zones: readonly Pick<ZoneView, "key" | "cards">[],
+  preorders: readonly Pick<PreorderGroup, "cards">[],
+  ref_: string,
+): { zone: ZoneView["key"] | null; card: OrderCardProjection } | null {
+  for (const zone of zones) {
+    const card = zone.cards.find((item) => item.ref === ref_);
+    if (card) return { zone: zone.key, card };
+  }
+  const card = preorders.flatMap((group) => group.cards).find((item) => item.ref === ref_);
+  return card ? { zone: null, card } : null;
+}
+
 /** A chave é a do atraso de uma etapa (`treatableAttentionKeys`)? */
 export function isLateAttentionKey(key: string): boolean {
   return key.includes(LATE_MARK);

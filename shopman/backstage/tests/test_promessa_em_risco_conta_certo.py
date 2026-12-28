@@ -79,6 +79,18 @@ def test_o_aviso_diz_a_quantidade_que_falta(lines, missing, expected):
     assert _message(_order(lines=lines), **missing) == expected
 
 
+@pytest.mark.parametrize("missing, expected", [("3", ["", "1"]), ("1", ["1", ""]), ("12", ["", "10"])])
+def test_a_quantidade_que_falta_vai_sem_zeros_a_mais(missing, expected):
+    """ "1.000" virava "Falta 1,000 de 3 unidades" na tela, lido como mil."""
+    order = _order(lines=[("CROIS", "2"), ("CROIS", "30")])
+
+    with _risk(CROIS=missing):
+        options = orders_service.customer_notice_options(order)
+
+    [notice] = [option for option in options["notices"] if option["kind"] == "item_missing"]
+    assert [line.get("missing_qty") for line in notice["lines"]] == expected
+
+
 def test_o_aviso_le_o_pedido_como_ele_esta_depois_da_edicao():
     """O pedido que trocou o croissant pelo queijo avisa do queijo, não do croissant."""
     order = _order(lines=(("CROIS", "5"),))

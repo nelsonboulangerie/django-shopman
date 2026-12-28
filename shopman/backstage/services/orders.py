@@ -527,7 +527,7 @@ def customer_notice_options(order):
                 "lines": [
                     {
                         "line_id": line.line_id, "name": line.name, "qty": str(line.qty), "qty_display": line.qty_display,
-                        "missing_qty": str(at_risk.get(line.line_id, "")),
+                        "missing_qty": at_risk.get(line.line_id, ""),
                     }
                     for line in option.lines
                 ],
@@ -537,7 +537,7 @@ def customer_notice_options(order):
     }
 
 
-def _at_risk_by_line(order) -> dict:
+def _at_risk_by_line(order) -> dict[str, str]:
     """Quanto falta de cada linha, quando falta só parte dela: a mesma conta do aviso de promessa em risco.
 
     A promessa mede o produto, e o pedido pode levá-lo em duas linhas: o que falta
@@ -562,7 +562,7 @@ def _at_risk_by_line(order) -> dict:
             continue
         left[line.sku] -= missing
         if missing < line.qty:
-            out[line.line_id] = missing
+            out[line.line_id] = format(missing.normalize(), "f")  # "1", nunca "1.000", que a tela leria como mil
     return out
 
 

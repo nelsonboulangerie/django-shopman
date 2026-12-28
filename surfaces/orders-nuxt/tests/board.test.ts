@@ -23,6 +23,7 @@ import {
   matchesFulfillment,
   matchesQuery,
   newlyTreatableOrderRefs,
+  attentionCard,
   attentionKeyRef,
   treatableAttentionKeys,
   treatableOrderRefs,
@@ -872,6 +873,15 @@ describe("aviso de pedido tratável — nasce da projection canônica", () => {
     expect(attentionKeyRef(keys[0]!)).toBe("PRE-1");
     // O mesmo fato, a mesma chave, quando a encomenda entra no fluxo do dia.
     expect([...treatableAttentionKeys({ ...queue([]), prep: [risky] }).keys()]).toEqual(keys);
+  });
+
+  it("Ver acha o pedido na zona dele ou na lista de Encomendas, que não é zona", () => {
+    const [today, future] = [card({ ref: "HOJE-1" }), card({ ref: "PRE-1", is_preorder: true })];
+    const boardZones = [{ key: "prep" as const, cards: [today] }];
+    const groups = [{ cards: [future] }];
+    expect(attentionCard(boardZones, groups, "HOJE-1")).toEqual({ zone: "prep", card: today });
+    expect(attentionCard(boardZones, groups, "PRE-1")).toEqual({ zone: null, card: future });
+    expect(attentionCard(boardZones, groups, "SAIU-1")).toBeNull();
   });
 
   it("encomenda futura não toca agora e toca quando entra no fluxo do dia", () => {
