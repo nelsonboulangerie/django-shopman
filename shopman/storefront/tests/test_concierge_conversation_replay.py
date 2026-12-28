@@ -75,15 +75,14 @@ def thanks_history(conversation):
 def test_replay_with_the_engine_on_answers_through_it_and_leaves_nothing(thanks_history, outbox, settings):
     """N9b: o mesmo replay com a chave ligada só dentro da transação; nada sai, nada fica."""
     from shopman.shop.models import Shop
-    from shopman.storefront.concierge.service import copy_message
 
     settings.SHOPMAN_CONCIERGE = CONCIERGE_SETTINGS
     before = Message.objects.count()
     [off], _ = conversation_eval.replay_turns(days=1)
-    [on], info = conversation_eval.replay_turns(days=1, framework=("inform",))
-    assert info["framework"] == ("inform",)
-    assert on.reply == copy_message("CONCIERGE_SMALL_TALK_THANKS").strip()  # a frase de hoje, pelo motor
-    assert off.reply  # sem a chave, o motor se abstém e a equipe assume com o aviso da casa
+    [on], info = conversation_eval.replay_turns(days=1, framework=("inform", "handoff", "order"))
+    assert info["framework"] == ("inform", "handoff", "order")
+    assert on.reply == "Chamei uma pessoa da equipe, que continua com você por aqui."  # o replay não paga IA, e sem ela a equipe assume
+    assert off.reply  # sem as três chaves, a equipe assume com o aviso da casa
     assert Message.objects.count() == before and outbox.sent == []
     # A chave da loja não mudou: nem no banco, nem no cache que os trabalhadores leem.
     assert not Shop.objects.get().conversational_live_inform

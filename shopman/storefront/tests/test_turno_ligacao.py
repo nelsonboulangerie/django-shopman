@@ -1,5 +1,6 @@
 """O atendimento pelo turno novo (DEV-2026-1815): da mensagem que chega à resposta que sai, com a IA roteirizada."""
 import json
+from copy import deepcopy
 from datetime import timedelta
 from importlib.util import find_spec
 from types import SimpleNamespace
@@ -9,6 +10,8 @@ from django.utils import timezone
 from shopman.orderman.models import Order, Session
 from shopman.stockman.models import Quant
 
+from shopman.backstage.models import OperatorAlert
+from shopman.backstage.projections.alerts import handoff_cards
 from shopman.shop import ai
 from shopman.shop.models import Conversation, Shop
 from shopman.shop.models import ConversationMessage as Message
@@ -41,8 +44,8 @@ def do(*actions, **more):
     return json.dumps({"actions": [{"do": name, **args} for name, args in actions], "enough": True, **more})
 
 
-def say(text, source="courtesy", **more):
-    return json.dumps({"say": [{"text": text, "from": [source]}], **more})
+def say(text, **more):
+    return json.dumps({"say": text, **more})
 
 
 @pytest.fixture
@@ -66,8 +69,7 @@ def talk(conversation, outbox, monkeypatch):  # noqa: F811
         text, stop = answer if isinstance(answer, tuple) else (answer, "end_turn")
         return SimpleNamespace(stop_reason=stop, usage=None, content=[SimpleNamespace(type="text", text=text)])
 
-    fake = SimpleNamespace(messages=SimpleNamespace(create=create))
-    monkeypatch.setattr(ai, "anthropic_client", lambda purpose, **how: (fake, "ia-de-teste"))
+    monkeypatch.setattr(ai, "anthropic_client", lambda purpose, **how: (SimpleNamespace(messages=SimpleNamespace(create=create)), "ia-de-teste"))
 
     def talk(said, *answers, proven=False, late=0):
         _turn_run()
@@ -86,15 +88,14 @@ def talk(conversation, outbox, monkeypatch):  # noqa: F811
 
 
 def _ready():
-    """Para amanhã: a retirada de hoje se combina de meia em meia hora, e os turnos (``slot-15``) valem de amanhã em diante."""
+    """Para amanhã: a retirada de hoje se combina de meia em meia hora, e os turnos (às 15h) valem de amanhã em diante."""
     day = _tomorrow()
-    return do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "pickup", "day": day, "slot": "slot-15"}),
+    return do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "pickup", "day": day, "time": "15:00"}),
               ("pay", {"method": "pix"}), ("review", {}))
 
 
 def test_do_primeiro_oi_ao_pedido_registrado_como_chega_do_whatsapp(talk):
-    [hello] = talk("oi, bom dia", say("Bom dia! Como posso ajudar?"))
-    assert hello == "Bom dia! Como posso ajudar?"
+    assert talk("oi, bom dia", say("Bom dia! Como posso ajudar?")) == ["Bom dia! Como posso ajudar?"]
     [summary] = talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     assert "4 Pão Francês" in summary and summary.endswith("Posso registrar?") and not Order.objects.exists()
     receipt, code = talk("sim", do(("place_order", {})))
@@ -105,7 +106,7 @@ def test_do_primeiro_oi_ao_pedido_registrado_como_chega_do_whatsapp(talk):
     talk("obrigado", say("Nós que agradecemos!"))
     assert code not in talk.asked[-1]["messages"][0]["content"] and order.ref in talk.asked[-1]["messages"][0]["content"]
     assert talk.asked[0]["system"][0]["text"] == talk.asked[1]["system"][0]["text"]
-    assert talk.asked[0]["system"][0]["cache_control"] and talk.asked[0]["thinking"] == {"type": "disabled"}
+    assert talk.asked[0]["system"][0]["cache_control"] and talk.asked[0]["output_config"] == {"effort": "low"}
 
 
 def test_o_que_e_pessoal_nao_chega_a_ia_nem_na_fala_seguinte(talk):
@@ -121,12 +122,10 @@ def test_o_telefone_partido_e_a_observacao_nao_chegam_a_ia(talk):
     talk("se eu não estiver, liga no 43 99912", do(("note", {"text": "avisar 43 99912-3456"}), enough=False), say("Anotei."))
     talk("3456", do(("review", {})))
     sent = json.dumps([r["messages"] for r in talk.asked], ensure_ascii=False)
-    assert "99912-3456" not in sent and "avisar [telefone" in sent and '"3456"' not in sent
+    assert "99912-3456" not in sent and "avisar [número" in sent and '"3456"' not in sent
 
 
 def test_contato_nao_liberado_e_concierge_desligada_seguem_sem_resposta(talk, settings):
-    from copy import deepcopy
-
     settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "enabled": False}
     assert talk("oi", say("Oi!")) == []
     others = deepcopy({**settings.SHOPMAN_CONCIERGE, "enabled": True})
@@ -139,9 +138,6 @@ def test_contato_nao_liberado_e_concierge_desligada_seguem_sem_resposta(talk, se
 @pytest.mark.parametrize("broken,cause", [(TimeoutError("demorou"), "TimeoutError"), (('{"say": [{"te', "max_tokens"), "max_tokens"),
                                           ("isto não é JSON", "")])
 def test_a_ia_que_falha_vira_registro_a_equipe_assume_e_o_cliente_e_avisado(talk, broken, cause):
-    from shopman.backstage.models import OperatorAlert
-    from shopman.backstage.projections.alerts import handoff_cards
-
     [told] = talk("vocês fazem bolo de casamento?", broken, broken, broken)
     assert told == "Chamei uma pessoa da equipe, que continua com você por aqui."
     read = Message.objects.filter(kind="inbound").latest("pk").envelope["reader"]
@@ -173,8 +169,7 @@ def test_o_que_a_mensagem_do_whatsapp_nao_pode_mudar_vai_para_a_equipe_com_frase
 
 
 def test_promessa_sem_lastro_nao_sai(talk):
-    [told] = talk("e aí?", say("Já avisei a equipe, pode deixar."), say("Como posso ajudar?"))
-    assert told == "Como posso ajudar?" and "não pode sair" in talk.asked[-1]["messages"][0]["content"]
+    assert talk("e aí?", say("Já avisei a equipe, pode deixar."), say("Como posso ajudar?")) == ["Como posso ajudar?"] and "não pode sair" in talk.asked[-1]["messages"][0]["content"]
 
 
 def test_quem_escreve_no_meio_do_registro_recebe_o_recibo_uma_vez(talk):
@@ -194,8 +189,7 @@ def test_quem_escreve_no_meio_do_registro_recebe_o_recibo_uma_vez(talk):
 
 
 def _lost(chat):
-    last = Message.objects.filter(kind="reply").latest("pk")
-    Message.objects.filter(pk=last.pk).update(transport_state="unknown")
+    Message.objects.filter(pk=Message.objects.filter(kind="reply").latest("pk").pk).update(transport_state="unknown")
 
 
 def _team_and_back(chat):
@@ -206,7 +200,7 @@ def _team_and_back(chat):
 
 def _refused_and_lost(chat):
     """Pediu 900, não cabe, e a resposta que dizia isso se perdeu: o sim de antes já não é o que ele quer."""
-    chat("muda pra 900", do(("set_item", {"item": SKU, "quantity": 900}), enough=False), say("Não há 900.", "R1"), say("Não há tantos."))
+    chat("muda pra 900", do(("set_item", {"item": SKU, "quantity": 900}), enough=False), say("Não há 900."), say("Não há tantos."))
     _lost(chat)
 
 
@@ -241,12 +235,11 @@ def test_quem_so_disse_que_vai_ver_nao_registra_mesmo_que_a_ia_peca(talk):
 
 def test_numero_nao_provado_nao_ve_nem_mexe(talk):
     _binding(talk.conversation).__class__.objects.update(identity_assurance="unverified")
-    [told] = talk("quero 4 pães", do(("set_item", {"item": SKU, "quantity": 4}), enough=False), say("Peça pelo site: {site.link}", "site"))
+    [told] = talk("quero 4 pães", do(("set_item", {"item": SKU, "quantity": 4}), enough=False), say("Peça pelo site: {site.link}"))
     assert told == f"Peça pelo site: {public_site_url()}" and not Session.objects.exists()
     assert "Ana" not in talk.asked[0]["messages"][0]["content"]
 
 
 def test_a_queda_no_turno_chama_a_equipe(talk, monkeypatch):
     monkeypatch.setattr(_turn_run(), "turn", lambda *a, **k: 1 / 0)
-    [told] = talk("oi", say("Oi!"))
-    assert told and talk.conversation.handoff_reason == service.ENGINE_ABSTAINED_REASON
+    assert talk("oi", say("Oi!")) and talk.conversation.handoff_reason == service.ENGINE_ABSTAINED_REASON
