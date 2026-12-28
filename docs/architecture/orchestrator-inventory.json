@@ -14580,6 +14580,7 @@
         {
           "responsibility": "leitura",
           "symbols": [
+            "charge_was_tried",
             "get_payment_status",
             "has_sufficient_captured_payment",
             "logger"
