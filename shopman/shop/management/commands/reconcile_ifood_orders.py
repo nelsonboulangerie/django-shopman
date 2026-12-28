@@ -124,9 +124,9 @@ def _behind_message(order, *, now) -> str:
         there = "o iFood já confirmou"
     elif ifood_events.went_silent(order, now=now):
         # Pedido pronto não se cancela em canal nenhum: o aviso não promete o que a tela recusa.
-        way_out = "avance o pedido até o fim"
+        way_out = "avance o pedido até o fim, no card ou no menu do pedido"
         if order.can_transition_to(Order.Status.CANCELLED):
-            way_out = "avance o pedido até o fim se foi entregue, ou cancele se não foi"
+            way_out += " se foi entregue, ou cancele se não foi"
         return (
             f"{here}, e o iFood não avisou o fim dele. Passado o dia, ele não avisa mais. "
             f"Confira no Portal do iFood o que houve e encerre aqui: {way_out}."
