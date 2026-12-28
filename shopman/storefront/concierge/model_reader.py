@@ -625,6 +625,28 @@ def stray_yes(context, lines: list[dict], text: str) -> str:
 ONE_MORE = {"change": "add", "quantity": "1"}
 
 
+#: "Quanto deu?", "qual o total?": com a sacola cheia, sem produto na fala, é o preço dela.
+_TOTAL_RE = re.compile(r"\bquanto (?:e|eh|deu|da|dara|fica|ficou|sai|saiu|custa|custou|esta|ta|foi|tudo)\b|"
+                       r"\b(?:total|valor|conta)\b")
+
+
+def whole_house(act, context, lines: list[dict], text: str, allowed):
+    """A pergunta sem produto nenhum: "o que vocês têm?" pede o cardápio, "quanto deu?" pede a sacola.
+
+    Sem produto, o motor não tem o que consultar, e o cliente ouvia "Desculpe, não entendi bem". A pergunta logo
+    depois de um item ("quanto custa?") segue sendo dele.
+    """
+    from .channel_reading import asks_for_the_menu
+    from .local_reader import _fold
+
+    if act.act not in {"ask_item", "ask_price", "ask_recommendation", "unknown"} or act.fields.get("mention") \
+            or any(str(template).startswith("inform.item") for template in _last_reply(context)):
+        return act
+    step = "ask_other_channel" if asks_for_the_menu(text) else (
+        "ask_order" if any(line.get("qty") for line in lines) and _TOTAL_RE.search(_fold(text)) else "")
+    return replace(act, act=step, fields={}) if step in allowed else act
+
+
 def how_many(act, context, allowed):
     """ "Quero brioche", sem dizer quantos: a casa responde se tem e pergunta quantos, como a "tem brioche?".
 
@@ -792,9 +814,12 @@ class NiceReader:
 
         context, acts = getattr(request, "context", None), list(understanding.acts)
         allowed = {*(request.allowed_acts or ()), "unknown"}
+        conversation = self._conversation if self._conversation is not None else _conversation(ctx)
+        lines = self._lines_of(conversation)
+        if len(acts) == 1:
+            acts = [whole_house(acts[0], context, lines, self.last_text, allowed)]
         if any(act.act == "affirm" for act in acts):
-            conversation = self._conversation if self._conversation is not None else _conversation(ctx)
-            step = stray_yes(context, self._lines_of(conversation), self.last_text)
+            step = stray_yes(context, lines, self.last_text)
             if step in allowed:
                 others = [act for act in acts if act.act != "affirm"]
                 fields = ONE_MORE if step == "change_quantity" else {}

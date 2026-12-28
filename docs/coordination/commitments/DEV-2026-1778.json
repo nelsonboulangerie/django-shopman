@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1778",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: a pergunta pelo cardapio ouvia 'nao entendi', e 'quanto deu?' nao mostrava a sacola",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_cardapio.py"
+}
