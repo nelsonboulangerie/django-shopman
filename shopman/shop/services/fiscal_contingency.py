@@ -44,7 +44,11 @@ def is_pending_result(result) -> bool:
 
 def pending(order) -> dict | None:
     """A pendência do pedido, ou ``None`` quando não há nota esperando a SEFAZ."""
-    value = (order.data or {}).get(PENDING_KEY)
+    return _marked(order.data)
+
+
+def _marked(data: dict | None) -> dict | None:
+    value = (data or {}).get(PENDING_KEY)
     return value if isinstance(value, dict) and value.get("since") else None
 
 
@@ -52,7 +56,8 @@ def still_pending(order) -> bool:
     """A pendência lida do banco agora: quem cancela pode ter o pedido lido antes de a nota efetivar."""
     from shopman.orderman.models import Order
 
-    return pending(Order.objects.only("data").get(pk=order.pk)) is not None
+    data = Order.objects.filter(pk=order.pk).values_list("data", flat=True).first()
+    return _marked(data) is not None
 
 
 def mark_pending(order) -> None:
