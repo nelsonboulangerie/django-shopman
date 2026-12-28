@@ -20,6 +20,14 @@ especial de véspera.
 
 ---
 
+## Qual dia se fecha
+
+O dia que a tela mostrou, nunca o do relógio na hora do toque. A tela manda `closing_date` e a régua mora em `closing_day()` (`shopman/backstage/services/closing.py`): vale hoje ou ontem, ainda sem fechamento. A contagem de 23h58 confirmada às 00h02 fecha o dia que acabou, e a perda, a validade, a produção, os pedidos e o aviso de caixa aberto vão para ele. Sem o dia, ou com outro, o servidor recusa (409 `closing_day_refused`) e diz o que fazer. O movimento de estoque guarda a hora do toque; o dia da perda se lê do motivo (`loss_day()`).
+
+O caixa segue a regra dele: o turno conta no dia em que **fechou**.
+
+---
+
 ## Informe “não vendidos” (às cegas)
 
 - O operador informa, **SKU a SKU**, apenas a quantidade que **sobrou fisicamente**.

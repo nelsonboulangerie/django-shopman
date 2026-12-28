@@ -17,6 +17,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.test import Client
+from django.utils import timezone
 
 from shopman.backstage.models import DayClosing, OperatorAlert
 from shopman.shop.api_errors import UNAVAILABLE_DETAIL
@@ -46,7 +47,7 @@ def test_falha_inesperada_no_fechamento_vira_500_com_alerta():
     with patch("shopman.backstage.api.operations.closing_service.perform_day_closing", _falha_inesperada):
         response = client.post(
             "/api/v1/backstage/closing/",
-            data={"quantities": {}},
+            data={"closing_date": timezone.localdate().isoformat(), "quantities": {}},
             content_type="application/json",
         )
 

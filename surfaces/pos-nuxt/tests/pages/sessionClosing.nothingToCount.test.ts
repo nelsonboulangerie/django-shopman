@@ -52,7 +52,7 @@ describe("fechamento do dia sem nada a contar", () => {
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
       description: "Fica registrado que não havia nada a contar. Não reabre: um fechamento por dia.",
     }));
-    expect(call).toHaveBeenCalledWith("/api/v1/backstage/closing/", expect.objectContaining({ body: { quantities: {}, nothing_to_count: true } }));
+    expect(call).toHaveBeenCalledWith("/api/v1/backstage/closing/", expect.objectContaining({ body: { closing_date: "2026-12-26", quantities: {}, nothing_to_count: true } }));
     page.unmount();
   });
 

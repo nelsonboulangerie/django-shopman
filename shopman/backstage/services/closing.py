@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -33,6 +33,39 @@ logger = logging.getLogger(__name__)
 
 #: O começo do motivo da perda por vencimento no fechamento, na vitrine e no insumo da casa.
 EXPIRED_AT_CLOSING = "perda_vencido:"
+
+
+class ClosingDayRefused(OperatorRefusal):
+    """O dia pedido não é um que se possa fechar. A camada HTTP responde 409."""
+
+    def __init__(self, message: str):
+        super().__init__(message, code="closing_day_refused")
+
+
+def closing_day(raw: date | str | None) -> date:
+    """O dia que se pode fechar: o que a tela mostrou, nunca o do relógio na hora do toque.
+
+    A contagem é do dia que estava na tela: a de 23h58 confirmada às 00h02 fecha o dia
+    que acabou. Vale hoje ou ontem, ainda sem fechamento.
+    """
+    today = timezone.localdate()
+    try:
+        day = raw if isinstance(raw, date) else date.fromisoformat(str(raw or ""))
+    except ValueError:
+        raise ClosingDayRefused("Atualize a tela antes de fechar o dia.") from None
+    window = (today, today - timedelta(days=1))
+    closed = set(DayClosing.objects.filter(date__in=(*window, day)).values_list("date", flat=True))
+    if day in closed:
+        which = "de hoje" if day == today else f"do dia {day:%d/%m}"
+        raise OperatorRefusal(f"Fechamento {which} já foi realizado.", code="day_already_closed")
+    if day not in window:
+        # Só hoje se oferece: é o dia que a tela mostra ao atualizar.
+        way_out = (
+            "O dia de hoje já foi fechado."
+            if today in closed else f"O dia aberto é {today:%d/%m}: atualize a tela e conte de novo."
+        )
+        raise ClosingDayRefused(f"O dia {day:%d/%m} não pode ser fechado agora. {way_out}")
+    return day
 
 
 class PendingProductionBlocksClosing(ValueError):
@@ -438,12 +471,15 @@ def perform_day_closing(
     user,
     items: Iterable,
     quantities_by_sku: dict[str, str],
-    closing_date: date | None = None,
+    closing_date: date,
     production_release: dict | None = None,
     expired_quantities: dict[str, str] | None = None,
     nothing_to_count: bool = False,
 ) -> date:
     """Execute day closing and return the closing date.
+
+    ``closing_date`` é o dia que a tela mostrou (:func:`closing_day`): tudo aqui se mede e se
+    carimba com ele, inclusive a perda, cujo motivo leva a data (:func:`loss_day`).
 
     ``nothing_to_count``: a tela não tinha o que perguntar (vendeu tudo, feriado). Se tem
     agora, recusa: a peça que entrou depois passaria por contada em zero. Pela mesma razão,
@@ -464,12 +500,9 @@ def perform_day_closing(
     abertos e aparecem de novo no Gestor no dia seguinte. O gesto em lote dos não
     retirados é :func:`resolve_not_picked_up`, antes do fechamento e opcional.
     """
-    closing_date = closing_date or timezone.localdate()
-    if DayClosing.objects.filter(date=closing_date).exists():
-        raise OperatorRefusal("Fechamento de hoje já foi realizado.")
-
+    closing_date = closing_day(closing_date)
     items = list(items)
-    if nothing_to_count and (items or expired_materials()):
+    if nothing_to_count and (items or expired_materials(closing_date)):
         raise OperatorRefusal("Há item para contar que não estava na tela. Conte antes de fechar o dia.")
     if uncounted := [item.name or item.sku for item in items if item.sku not in quantities_by_sku]:
         # A Produção pôs a peça na vitrine depois que a tela abriu. Contada em zero ela
@@ -695,6 +728,16 @@ def day_product_expires_on_close(sku: str) -> bool:
         return False
 
 
+def loss_day(reason: str) -> date | None:
+    """O dia que o fechamento baixou, lido do motivo da perda; ``None`` se a baixa não é de fechamento.
+
+    O movimento guarda a hora do toque, que pode ser a madrugada do dia seguinte.
+    """
+    if not reason.startswith(EXPIRED_AT_CLOSING):
+        return None
+    return date.fromisoformat(reason.removeprefix(EXPIRED_AT_CLOSING))
+
+
 def _write_off_lots(
     sku: str,
     counted: Decimal | int,
@@ -727,14 +770,14 @@ def _write_off_lots(
     return written_off
 
 
-def expired_materials() -> list[tuple[InHouseMaterial, list[Quant]]]:
+def expired_materials(closing_date: date) -> list[tuple[InHouseMaterial, list[Quant]]]:
     """O insumo da casa vencido fora da vitrine, por nome, com os saldos do mais antigo ao mais novo.
 
-    A régua é a da Contagem do Compras: o que vence hoje ainda vale hoje.
+    A régua é a da Contagem do Compras, no dia que fecha: o que vence nele ainda vale nele.
     """
     materials = in_house_materials()
     found: dict[str, list[Quant]] = {}
-    for quant, _until in expired_off_shelf(materials):
+    for quant, _until in expired_off_shelf(materials, closing_date):
         found.setdefault(quant.sku, []).append(quant)
     return sorted(((materials[sku], quants) for sku, quants in found.items()), key=lambda row: row[0].name)
 
@@ -746,7 +789,7 @@ def _write_off_expired_materials(quantities: dict[str, str], closing_date: date,
     própria. Zero, sem resposta ou reservado fica no estoque, dito no registro, e o dia fecha.
     """
     rows = []
-    for material, found in expired_materials():
+    for material, found in expired_materials(closing_date):
         locked = {quant.pk: quant for quant in Quant.objects.filter(pk__in=[q.pk for q in found]).select_for_update()}
         quants = [locked[quant.pk] for quant in found if quant.pk in locked]
         raw = quantities.get(material.sku)

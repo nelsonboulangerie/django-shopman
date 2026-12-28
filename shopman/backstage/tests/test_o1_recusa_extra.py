@@ -146,7 +146,8 @@ def test_fechamento_publica_o_recovery_da_quantidade_ilegivel(monkeypatch):
     from shopman.backstage.api import operations
     from shopman.backstage.api.operations import DayClosingView
 
-    monkeypatch.setattr(operations, "build_day_closing", lambda: SimpleNamespace(already_closed=False, items=[]))
+    monkeypatch.setattr(operations.closing_service, "closing_day", lambda raw: None)
+    monkeypatch.setattr(operations, "build_day_closing", lambda **kwargs: SimpleNamespace(already_closed=False, items=[]))
 
     def recusa(**kwargs):
         raise OperatorRefusal(

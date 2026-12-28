@@ -61,7 +61,7 @@ describe("useDayClosing", () => {
     expect(ok).toBe(true);
     expect(call).toHaveBeenCalledWith(
       "/api/v1/backstage/closing/",
-      expect.objectContaining({ body: { quantities: { PAO: "2" } } }),
+      expect.objectContaining({ body: { closing_date: "2026-07-17", quantities: { PAO: "2" } } }),
     );
     expect(data.refresh).toHaveBeenCalled();
     expect(toast.success).toHaveBeenCalled();
