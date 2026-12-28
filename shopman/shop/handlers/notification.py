@@ -15,6 +15,7 @@ import logging
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 from shopman.orderman.models import Directive
 
@@ -58,10 +59,57 @@ def _enrich_system_context(template: str, raw_context: object) -> dict:
     return context
 
 
-#: Pedido nestes estados não espera mais a data combinada: cancelado e devolvido
-#: morreram; despachado, entregue e concluído já saíram. O lembrete de véspera
-#: não tem mais nada a lembrar.
-PREORDER_REMINDER_DEAD_STATUSES = frozenset({"cancelled", "returned", "dispatched", "delivered", "completed"})
+_UNDONE = frozenset({"cancelled", "returned"})
+_CLOSED = _UNDONE | {"delivered", "completed"}
+_ALREADY_OUT = _CLOSED | {"dispatched"}
+
+#: Aviso → estados do pedido em que ele já não é verdade. O aviso conta uma ETAPA, e
+#: pode sair minutos (a régua de tentativas) ou horas (worker parado) depois dela:
+#: "está pronto e esperando por você" para quem cancelou é mentira na voz da casa.
+#: Quem não está aqui conta um fim ou um fato de dinheiro (``order_cancelled``,
+#: ``order_returned``, ``payment_refunded``), que segue verdadeiro depois.
+#: ``preparing`` fica fora do ``order_ready`` de propósito: a Cozinha pode chamar o
+#: pedido de volta, e o aviso sai uma vez só por pedido.
+STALE_NOTICE_STATUSES: dict[str, frozenset[str]] = {
+    "order_received": _ALREADY_OUT,
+    "order_accepted": _ALREADY_OUT,
+    "order_preparing": _ALREADY_OUT | {"ready"},
+    "order_ready": _ALREADY_OUT,
+    "order_dispatched": _CLOSED,
+    "order_delivered": _UNDONE,
+    "order_rescheduled": _CLOSED,
+    "order_updated": _CLOSED,
+    "order_delayed": _CLOSED,
+    "order_item_missing": _CLOSED,
+    "order_reschedule_needed": _CLOSED,
+    "payment_confirmed": _UNDONE,
+    "payment_failed": _ALREADY_OUT,
+    "preorder_reminder": _ALREADY_OUT,
+    "waitlist_available": _ALREADY_OUT,
+}
+
+
+def _stale_notice_reason(order, template: str) -> str | None:
+    """Por que este aviso não vale mais para o pedido de AGORA, ou ``None``.
+
+    Lido na última hora antes do envio, com o pedido travado. A cobrança
+    (``payment_requested``, ``payment_link_sent``) tem guarda própria no handler.
+    """
+    if order.status in STALE_NOTICE_STATUSES.get(template, ()):
+        return "preorder_not_awaiting" if template == "preorder_reminder" else "order_moved_on"
+    if template == "payment_failed":
+        from shopman.shop.services import payment as payment_svc
+
+        if payment_svc.has_sufficient_captured_payment(order) is True:
+            return "payment_not_pending"
+    if template == "waitlist_available":
+        from shopman.shop.services import waitlist
+
+        call = (order.data or {}).get(waitlist.WAITLIST_KEY) or {}
+        deadline = parse_datetime(str(call.get("deadline") or ""))
+        if call.get("state") != waitlist.CONFIRMING or (deadline and deadline <= timezone.now()):
+            return "waitlist_call_over"
+    return None
 
 
 class NotificationSendHandler:
@@ -141,11 +189,9 @@ class NotificationSendHandler:
                         self._record_skip(fresh, "payment_not_pending")
                         return
 
-                # O lembrete de véspera espera dias na fila, e a encomenda pode
-                # ter morrido (ou já saído) nesse meio-tempo: "sua encomenda é
-                # amanhã" para quem cancelou é mentira dita na voz da casa.
-                if template == "preorder_reminder" and order.status in PREORDER_REMINDER_DEAD_STATUSES:
-                    self._record_skip(fresh, "preorder_not_awaiting")
+                stale = _stale_notice_reason(order, template)
+                if stale is not None:
+                    self._record_skip(fresh, stale)
                     return
 
                 # O PIX pode ser confirmado enquanto esta Directive espera um
