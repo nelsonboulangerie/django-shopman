@@ -22,6 +22,7 @@ import html
 import random
 import re
 import time
+from collections.abc import Callable
 
 import requests
 
@@ -33,6 +34,15 @@ API = "api"
 _REFERENCE_RE = re.compile(r"Reference\s*#\s*([0-9A-Za-z.\-]+)")
 # Cabeçalhos que ajudam a rastrear a recusa; nunca inclui Authorization.
 _FORENSIC_HEADERS = ("x-ifood-request-id", "x-request-id", "x-correlation-id", "server", "date")
+
+
+def _nobody_watching() -> None:
+    """Fora do ``ifood_poll --watch`` ninguém espera sinal de vida."""
+
+
+#: Chamado a cada ida ao iFood (``ifood_http``) e a cada espera entre tentativas. O ``ifood_poll --watch`` liga aqui o
+#: cão de guarda dele: iFood lento ou fora do ar é dependência de fora, com prazo próprio por chamada, e não laço preso.
+on_progress: Callable[[], None] = _nobody_watching
 
 
 def denial_kind(resp: requests.Response) -> str:
@@ -85,6 +95,7 @@ def forensics(resp: requests.Response, *, include_body: bool = True) -> str:
 
 def sleep_backoff(backoff: float, attempt: int) -> None:
     """Espera exponencial com jitter, para não sincronizar retentativas."""
+    on_progress()
     if backoff <= 0:
         return
     delay = backoff * (2 ** (attempt - 1))
