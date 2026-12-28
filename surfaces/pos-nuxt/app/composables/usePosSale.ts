@@ -3531,7 +3531,7 @@ export function usePosSale(deps: PosSaleDeps) {
       return true;
     } catch (error) {
       if (!asked.stillHere()) {
-        asked.say(false, httpErrorMessage(error, ""));
+        asked.say(false, httpErrorMessage(error, "Confira os dados e salve o cadastro de novo."));
         return false;
       }
       const data = (httpError(error).data || {}) as { error?: { field?: string; candidates?: ServerConflictCandidate[] } };
