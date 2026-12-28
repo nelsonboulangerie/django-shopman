@@ -1193,6 +1193,10 @@ def _payment_after_settlement(
             pending[0]["amount_q"] = balance_after_q
             if door:
                 pending[0]["collection"] = "on_delivery"
+                if delivery_payment_method in _COUNTER_METHODS:
+                    # A forma dita agora vale também para quem já tinha outra combinada na porta.
+                    pending[0]["method"] = delivery_payment_method
+                    payment["method"] = "mixed" if len({t["method"] for t in tenders}) > 1 else delivery_payment_method
             payment["tenders"] = tenders
         elif tenders or not collects_by_hand:
             method = delivery_payment_method or (method_now if method_now in _COUNTER_METHODS else "")

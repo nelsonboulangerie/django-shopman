@@ -100,6 +100,17 @@ def test_mudar_a_forma_combinada_na_porta_recusa(vitrine):  # noqa: F811
     assert _recusa(lambda: order_edit.edit(order, fulfillment=no_cartao, notes="Troco não", actor="x")) == "ride_called"
 
 
+def test_mudar_a_forma_de_venda_do_pdv_com_a_linha_pendente_recusa(vitrine):  # noqa: F811
+    order = _entrega("CR-9", vitrine, corrida=CHAMADA)
+    order.data["payment"].update(
+        amount_q=2400, tenders=[{"method": "cash", "amount_q": 2400, "collection": "on_delivery", "status": "pending"}],
+    )
+    order.save(update_fields=["data", "updated_at"])
+
+    no_cartao = {"type": "delivery", "delivery_payment_method": "debit"}
+    assert _recusa(lambda: order_edit.edit(order, fulfillment=no_cartao, actor="x")) == "ride_called"
+
+
 def test_mudar_o_dia_com_o_entregador_chamado_recusa_e_ensina_a_saida(vitrine):  # noqa: F811
     order = _entrega("CR-4", vitrine, corrida=CHAMADA)
     _plan(BAGUETE, 4, 10, vitrine)
