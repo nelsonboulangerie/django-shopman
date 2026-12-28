@@ -60,6 +60,7 @@ RESPONSE_TIMEOUT_SECONDS = 2.0
 #: pendurado, só uma leitura a cada 5 s paga a espera da conexão, e não todas de todo request.
 READ_PAUSE_SECONDS = 5.0
 _reads_paused_until = 0.0
+_UNREACHABLE = "cache.unreachable key=%s: leitura pelo banco por %ds"
 
 
 def read_through(key: str, load: Callable[[], Any], timeout: int) -> Any:
@@ -75,7 +76,8 @@ def read_through(key: str, load: Callable[[], Any], timeout: int) -> Any:
     try:
         value = cache.get(key)
     except Exception:
-        _pause_reads(key)
+        logger.warning(_UNREACHABLE, key, READ_PAUSE_SECONDS, exc_info=True)
+        _pause_reads()
         return load()
     if value is not None:
         return value
@@ -84,14 +86,14 @@ def read_through(key: str, load: Callable[[], Any], timeout: int) -> Any:
         try:
             cache.set(key, value, timeout)
         except Exception:
-            _pause_reads(key)
+            logger.warning(_UNREACHABLE, key, READ_PAUSE_SECONDS, exc_info=True)
+            _pause_reads()
     return value
 
 
-def _pause_reads(key: str) -> None:
+def _pause_reads() -> None:
     global _reads_paused_until
     _reads_paused_until = time.monotonic() + READ_PAUSE_SECONDS
-    logger.warning("cache.unreachable key=%s: leitura pelo banco por %ds", key, READ_PAUSE_SECONDS, exc_info=True)
 
 
 def is_redis_cache_backend(backend: str) -> bool:
