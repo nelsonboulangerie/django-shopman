@@ -1867,7 +1867,7 @@ def return_to_concierge(
         if synced:
             from . import answer_reading, cancellation, inbound_sweep, order_amendment
 
-            team_since = current.handoff_at
+            team_since, handoff_reason = current.handoff_at, current.handoff_reason
             current.state = Conversation.State.ACTIVE
             current.turn_fence += 1
             current.handoff_reason = ""
@@ -1914,6 +1914,7 @@ def return_to_concierge(
                     "turn_fence": current.turn_fence,
                     "domain": _domain_on_return(current, facts, team_since=team_since),
                     "revoked_inbound_ids": revoked,
+                    "handoff_reason": handoff_reason,
                     **({"reason": reason} if reason else {}),
                 },
             )
