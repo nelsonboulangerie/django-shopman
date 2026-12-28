@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from datetime import date, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -28,6 +29,7 @@ from shopman.cashman import services as cash
 from shopman.cashman.models import Entry, Shift, Terminal
 from shopman.craftsman.models import ProductionMode, Recipe, RecipeItem
 from shopman.offerman.models import Listing, ListingItem, Product
+from shopman.orderman import dispatch
 from shopman.orderman.models import Directive, Order, Session
 from shopman.stockman import stock
 from shopman.stockman.models import Move, Position, PositionKind, Quant
@@ -35,6 +37,7 @@ from shopman.stockman.models import Move, Position, PositionKind, Quant
 from shopman.backstage.models import KDSInstance, KDSTicket, OperatorAlert, POSTab
 from shopman.backstage.tests.pos_test_runtime import bind_station
 from shopman.backstage.tests.test_pos_counter_handoff_integration import POS_TRANSITIONS
+from shopman.shop.handlers.made_to_order import MadeToOrderConsumeHandler
 from shopman.shop.models import Channel, Shop
 from shopman.shop.services import kds
 from shopman.shop.services import pos as pos_service
@@ -153,6 +156,39 @@ def test_o_insumo_do_cafe_sai_pelo_worker_e_nao_no_fechamento(fecha):
         call_command("process_directives", topics=[CONSUME], limit=50, verbosity=0)
     assert Quant.objects.get(sku="CAFE-GRAO").quantity == 993
     assert Move.objects.filter(metadata__source="sale", metadata__order_ref=order.ref).count() == 1
+
+
+def test_a_transacao_lenta_nao_traz_a_baixa_do_insumo_para_dentro_da_venda(fecha, monkeypatch):
+    """No alpha a venda leva 4 s: quando a transação grava, a hora da directive já passou."""
+    started = []
+    monkeypatch.setattr(
+        MadeToOrderConsumeHandler, "handle",
+        _seen(MadeToOrderConsumeHandler.handle, started),
+    )
+    with monkeypatch.context() as slow:
+        slow.setattr(dispatch, "timezone", SimpleNamespace(now=lambda: timezone.now() + timedelta(minutes=1)))
+        order, _sql = fecha()
+
+    directive = Directive.objects.get(topic=CONSUME, dedupe_key=order.ref)
+    assert started == ["signal_dispatch"], "o relógio adiantado tem de levar o despacho até a directive"
+    assert (directive.status, directive.attempts) == ("queued", 0)
+    assert not Move.objects.filter(metadata__source="sale").exists(), "a venda esperou a baixa do insumo do café"
+    assert Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).count() == 1
+
+    for _ in range(2):
+        call_command("process_directives", topics=[CONSUME], limit=50, verbosity=0)
+    directive.refresh_from_db()
+    assert (directive.status, directive.attempts) == ("done", 1)
+    assert Quant.objects.get(sku="CAFE-GRAO").quantity == 993
+    assert Move.objects.filter(metadata__source="sale", metadata__order_ref=order.ref).count() == 1
+
+
+def _seen(handle, started: list[str]):
+    def observed(self, *, message, ctx):
+        started.append(ctx["actor"])
+        return handle(self, message=message, ctx=ctx)
+
+    return observed
 
 
 def test_o_aviso_aberto_do_pedido_continua_fechando_com_quem_e_quando(balcao, django_capture_on_commit_callbacks):

@@ -318,7 +318,7 @@ def schedule_consumption(order) -> bool:
     skus = [sku for sku, _qty in _sold_components(order)]
     if not made_to_order_recipes(skus) and not _option_requirements(order):
         return False
-    from shopman.shop.directives import STOCK_CONSUME_MADE_TO_ORDER, create_persistently_deduped, for_the_worker
+    from shopman.shop.directives import STOCK_CONSUME_MADE_TO_ORDER, create_persistently_deduped
 
     directive = create_persistently_deduped(
         STOCK_CONSUME_MADE_TO_ORDER,
@@ -326,7 +326,7 @@ def schedule_consumption(order) -> bool:
         dedupe_key=order.ref,
         receipt_scope=CONSUME_RECEIPT_SCOPE,
         # A venda nunca espera pelo insumo (ADR-040).
-        available_at=for_the_worker(),
+        worker_only=True,
     )
     return directive is not None
 

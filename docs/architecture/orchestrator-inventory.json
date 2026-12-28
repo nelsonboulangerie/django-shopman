@@ -3441,8 +3441,12 @@
             "STOCK_CONSUME_MADE_TO_ORDER",
             "STOCK_SETTLE_MADE_TO_ORDER_CANCELLATION",
             "STOCK_SHELF_RECHECK",
-            "for_the_worker",
-            "logger"
+            "WORKER_ONLY",
+            "_INLINE_ACTOR",
+            "_WORKER_ONLY_DELAY",
+            "_for_the_worker",
+            "logger",
+            "return_to_worker"
           ]
         }
       ]
