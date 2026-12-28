@@ -67,15 +67,17 @@ def _reserva(quant: Quant, qty: int) -> Hold:
     )
 
 
-def test_toda_combinacao_de_saldo_reserva_e_falta_segue_a_regra(lote):
+@pytest.mark.parametrize("fatia", range(4))
+def test_toda_combinacao_de_saldo_reserva_e_falta_segue_a_regra(lote, fatia):
     """Até 3 saldos de 2 g, vencidos ou bons, com lote ou sem, reserva de 0 a 2, e toda falta possível.
 
     A posição na lista é a ordem de saída: vencido com lote, vencido sem lote, bom com lote, bom sem lote.
+    Em quatro fatias que correm ao mesmo tempo: num teste só eram 122 s de um processo (#6035).
     """
     saldos = list(product((True, False), (True, False), (0, 1, 2)))
     listas = [lista for n in (1, 2, 3) for lista in product(saldos, repeat=n)]
     listas = [lista for lista in listas if list(lista) == sorted(lista, key=lambda saldo: saldo[:2], reverse=True)]
-    for lista in sorted(listas, key=lambda lista: sum(reserva for *_, reserva in lista)):
+    for lista in sorted(listas, key=lambda lista: sum(reserva for *_, reserva in lista))[fatia::4]:
         with transaction.atomic():
             # Com lote, o que sai primeiro é criado por último: quem manda é a data, não a ordem de entrada.
             for i in sorted(range(len(lista)), key=lambda i: -i if lista[i][1] else i):

@@ -39,6 +39,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WEIGHTS = ROOT / "scripts" / "test-shard-weights.json"
+#: Diferença que não muda a partição (medido em 28/12/2026: mesmo equilíbrio com 250 pesos trocados ou com 1.561).
+NOISE = 2.0
 
 
 def expand(inputs: list[str], exclude: list[str]) -> list[str]:
@@ -79,9 +81,13 @@ def partition(files: list[str], parts: int, weights: dict[str, float]) -> list[l
 
 
 def measure(junit_files: list[Path]) -> dict[str, float]:
-    """Soma o tempo por arquivo a partir de ``--junitxml`` (classname → arquivo)."""
-    totals: dict[str, float] = {}
+    """Tempo por arquivo a partir de ``--junitxml`` (classname → arquivo), somado em cada run.
+
+    Vários runs (``<run>/junit-<shard>/<arquivo>.xml``) valem pela mediana: o primeiro teste de cada processo paga a
+    criação do banco (cerca de 80 s), e num run só esse tempo cai num arquivo qualquer (#6035)."""
+    runs: dict[Path, dict[str, float]] = {}
     for junit in junit_files:
+        totals = runs.setdefault(junit.resolve().parents[1], {})
         for case in ET.parse(junit).getroot().iter("testcase"):
             cls = case.get("classname", "")
             parts = cls.split(".")
@@ -91,7 +97,8 @@ def measure(junit_files: list[Path]) -> dict[str, float]:
                 if (ROOT / candidate).exists():
                     totals[candidate] = totals.get(candidate, 0.0) + float(case.get("time") or 0)
                     break
-    return {k: round(v, 2) for k, v in sorted(totals.items())}
+    files = sorted({f for totals in runs.values() for f in totals})
+    return {f: round(statistics.median(t[f] for t in runs.values() if f in t), 2) for f in files}
 
 
 def main() -> int:
@@ -108,7 +115,8 @@ def main() -> int:
     if args.measure:
         data = json.loads(args.weights.read_text()) if args.weights.exists() else {}
         seconds = data.get("seconds", {})
-        seconds.update(measure(args.measure))
+        default = statistics.median(seconds.values()) if seconds else 0.0
+        seconds.update((f, s) for f, s in measure(args.measure).items() if abs(s - seconds.get(f, default)) > NOISE)
         data["seconds"] = dict(sorted(seconds.items()))
         args.weights.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n")
         print(f"{len(seconds)} arquivos com peso em {args.weights}")

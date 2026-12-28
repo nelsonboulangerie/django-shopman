@@ -28,6 +28,8 @@ pytestmark = pytest.mark.django_db
 
 ZERO = Decimal("0")
 VENCEU, VENCE_HOJE, VALE_AMANHA = -1, 0, 1
+#: Todas as combinações, em partes que correm ao mesmo tempo: num teste só eram 320 s de um processo (#6035).
+FATIAS = 8
 
 
 @pytest.fixture(autouse=True)
@@ -82,16 +84,21 @@ def _exato(valor) -> Decimal:
     return Decimal(str(valor))
 
 
-def test_a_conta_fecha_em_cada_combinacao_de_ate_tres_saldos(vitrine):
+@pytest.mark.parametrize("fatia", range(FATIAS))
+def test_a_conta_fecha_em_cada_combinacao_de_ate_tres_saldos(vitrine, fatia):
     saldo = [
         (vence, qty, reservado)
         for vence, qty in product((VENCEU, VENCE_HOJE, VALE_AMANHA), ("2", "1.8")) for reservado in ("0", "1", qty)
     ]
+    todas = [
+        (lista, contou)
+        for n in (1, 2, 3) for lista in combinations_with_replacement(saldo, n)
+        for contou in range(int(sum(Decimal(qty) for _, qty, _ in lista)) + 2)
+    ]
     casos, contagens = {}, {}
-    for lista in (lista for n in (1, 2, 3) for lista in combinations_with_replacement(saldo, n)):
-        for contou in range(int(sum(Decimal(qty) for _, qty, _ in lista)) + 2):
-            sku = f"P{len(casos)}"
-            casos[sku], contagens[sku] = lista, contou
+    for lista, contou in todas[fatia::FATIAS]:
+        sku = f"P{len(casos)}"
+        casos[sku], contagens[sku] = lista, contou
     _monta(vitrine, casos)
 
     rows = _fecha(contagens)
