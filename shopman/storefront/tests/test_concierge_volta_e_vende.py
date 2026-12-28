@@ -192,8 +192,10 @@ def test_with_the_ai_down_the_product_question_about_an_allergen_goes_to_the_tea
 
 
 def test_asking_whether_the_house_sells_it_is_not_an_allergy(talk):
-    from shopman.storefront.concierge.handoff import about_allergy
+    from shopman.storefront.concierge import handoff
 
+    about_allergy = getattr(handoff, "about_allergy", None)
+    assert about_allergy, "a casa não separa a pergunta de alergia da pergunta de venda"
     assert about_allergy("O pão francês tem castanha?") and about_allergy("sou celíaco")
     assert not any(about_allergy(text) for text in ("vocês têm leite?", "tem pão de leite?", "quero 2 folhados"))
 
@@ -205,7 +207,8 @@ INGREDIENT_QUESTIONS = [
     "e gergelim, tem gergelim?", "tem derivado de leite?", "tem farinha de trigo nele?", "é zero lactose?",
     "quais os ingredientes do pão francês?", "do que é feito o pão francês?", "o que tem no pão francês?",
     "tem sal no pão francês?", "tem canela no pão francês?", "o pão francês tem fubá?", "tem contatos cruzados?",
-    "o que tem no meu pão?", "o que tem na minha baguete?",
+    "o que tem no meu pão?", "o que tem na minha baguete?", "e leite, vai?", "feito com o que?", "o que leva o pão francês?",
+    "vocês trabalham com amendoim?", "a baguete é de trigo?", "tem pão que não leve leite?", "tem semente de gergelim?",
 ]
 READINGS = {
     "produto": _act("ask_item", product=BREAD), "ingrediente como produto": _act("ask_item", product="leite"),
@@ -232,13 +235,16 @@ def test_every_ingredient_question_is_answered_by_the_record_or_the_team(talk, o
 
 
 def test_what_the_house_sells_and_how_it_is_ordered_is_not_an_ingredient_question():
-    from shopman.storefront.presentation.allergen_language import asks_ingredient
+    from shopman.storefront.presentation import allergen_language
 
+    asks_ingredient = getattr(allergen_language, "asks_ingredient", None)
+    assert asks_ingredient, "a casa não separa a pergunta de ingrediente da pergunta de venda"
     for text in ("vocês têm leite?", "tem pão de leite?", "tem ovos de páscoa?", "quero 2 folhados", "tem pão de queijo?",
                  "quero um café com leite", "tem croissant?", "vai abrir amanhã?", "leva 2 pães", "tem bolo de amendoim?",
                  "tem croissant de amêndoas?", "quero um café sem leite", "aqui tem leite?", "a padaria tem leite?",
                  "o que tem no cardápio?", "tem pão francês na loja?", "a baguete tem desconto?", "tem pão na chapa?",
                  "o croissant tem hoje?", "tem folhado no sábado?", "quero 2 pães na sacola", "o que vocês têm hoje?",
                  "possui estacionamento?", "o pedido inclui entrega?", "tem pão no freezer?", "a vitrine tem bolo?",
-                 "o que tem no café da manhã?", "o que tem no almoço?", "o cardápio tem leite?", "as padarias têm leite?"):
+                 "o que tem no café da manhã?", "o que tem no almoço?", "o cardápio tem leite?", "as padarias têm leite?",
+                 "tem mesa na rua?", "tem entrega no meu bairro?", "tem leite quente?", "tem pão com queijo?"):
         assert not asks_ingredient(text), text

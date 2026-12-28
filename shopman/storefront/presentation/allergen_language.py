@@ -90,7 +90,7 @@ OTHER_INGREDIENTS = (
 )
 _ALLERGEN = "|".join(spoken for _name, spoken, _written in ALLERGENS)
 _INGREDIENT = (
-    r"(?:(?:o|a|os|as|algum|alguma|muit[oa]|pouc[oa]|nada\s+de|um\s+pouco\s+de|tracos?\s+de|derivad[oa]s?\s+d[eoa]|"
+    r"(?:(?:o|a|os|as|algum|alguma|muit[oa]|pouc[oa]|bastante|nada\s+de|sementes?\s+de|creme\s+de|um\s+pouco\s+de|tracos?\s+de|derivad[oa]s?\s+d[eoa]|"
     r"proteina\s+d[eoa]|farinha\s+de)\s+)*"
     rf"(?:{_ALLERGEN}|{OTHER_INGREDIENTS})\b"
 )
@@ -104,7 +104,7 @@ _PLACES = (
 )
 #: Ingrediente que a tabela não conhece, pelo jeito de perguntar: "tem X no pão?", "o pão tem X?", "contém X?".
 _UNKNOWN_RE = re.compile(
-    rf"\btem\s+(?!como\b|que\b)\w+(?:\s+\w+)?\s+{_IN}\s+(?!{_PLACES})\w+|\b(?:contem|conter|possui|possuem|inclui)\s+"
+    rf"\btem\s+(?!como\b|que\b|mesas?\b|lugar\b|vagas?\b|entregas?\b|retirada\b|wifi\b)\w+(?:\s+\w+)?\s+{_IN}\s+(?!{_PLACES})\w+|\b(?:contem|conter|possui|possuem|inclui)\s+"
     r"(?!estacionamento|entrega|frete|taxa|wifi|mesa|banheiro|embalagem)\w+|\b(?:o|a|os|as|esse|essa|este|esta)\s+(?!senhor|entrega|pedido|loja|casa|padaria|conta|vitrine|cardapio|mercado|preco)\w+(?:\s+\w+){0,3}?\s+"
     r"(?:tem|leva|usa)\s+(?!desconto|promocao|estoque|hoje|ainda|dispon|pront|fresc|quente|preco|tamanho|opc|entrega|foto|"
     r"mais|outr|qual|quant|grama|quilo|fatia|unidade|agora|amanha|validade|peso|embalagem|para|pra|que|de|em)\w+\s*$"
@@ -112,7 +112,9 @@ _UNKNOWN_RE = re.compile(
 #: As formas de perguntar o que vai no produto. "Vocês têm leite?" pergunta o que a casa vende, e fica de fora.
 _ASKS_INGREDIENT_RE = re.compile(
     r"\b(?:glut[ei][nm]\w*|lactose|celiac\w*|alergen\w*|contaminac\w+|contatos?\s+cruzados?|origem\s+animal|tracos\s+de|"
-    r"ingredientes?|composicao)\b|\b(?:do|de|com|no)\s+que\s+(?:e|sao)\s+feit\w+|"
+    r"ingredientes?|composicao|low\s+carb|plant\s+based|tracos)\b|\b(?:do|de|com|no)\s+que\s+(?:e|sao)\b|"
+    r"\bfeit\w+\s+(?:com|de)\s+(?:o\s+)?que\b|\bo\s+que\s+levam?\b(?!\s+para)|\brecheio\s+(?:e\s+)?de\s+que\b|"
+    r"\b(?:qual|que)\s+(?:e\s+)?(?:o\s+)?recheio\b|\bleva\s+(?:vinho|rum|licor|conhaque|cerveja)\b|"
     rf"\bo\s+que\s+(?:tem|vai|leva)\s+(?:dentro|{_IN})\b(?!\s+{_PLACES})|"
     rf"{OTHER_RESTRICTION_RE}|"
     rf"\b(?:contem|conter|possui|possuem|inclui|leva|levam|usa|usam|usaram|vai|vao|vem|entra|colocam?|poem|ha)\s+{_INGREDIENT}|"
@@ -123,6 +125,13 @@ _ASKS_INGREDIENT_RE = re.compile(
     rf"\bbase\s+de\s+{_INGREDIENT}|\b(?:e|sao)\s+com\s+{_INGREDIENT}|"
     rf"\b(?:livres?|isent[oa]s?)\s+de\s+{_INGREDIENT}|\bzero\s+{_INGREDIENT}|\b(?:e|sao)\s+sem\s+{_INGREDIENT}|"
     rf"\b(?:tem|teria|ha|existe)\b.{{0,40}}\bsem\s+{_INGREDIENT}"
+)
+#: O ingrediente dito como coisa que se vende ou se pede: "vocês têm leite?", "pão de queijo", "café sem leite".
+_SOLD_RE = re.compile(
+    r"\b(?:voces?|vcs?|casa|loja|ai|aqui|padarias?|cardapio|mercado|hoje|ainda|que)\s+(?:tem|vendem?)\s+"
+    rf"{_INGREDIENT}|\bvendem?\s+{_INGREDIENT}|\bsem\s+{_INGREDIENT}|\bleite\s+(?:quente|gelado)\b|"
+    r"\b(?!(?:e|sao|feit\w+|preparad\w+|recheio|massa|base|vem|trabalh\w+|contato|risco|tem|leva|ou|livre)\b)\w+\s+"
+    rf"(?:de|com)\s+{_INGREDIENT}"
 )
 _ORDERS_RE = re.compile(r"\b(?:quero|queria|mais|menos|poe|coloca|adiciona|acrescenta|tira|troca|\d+)\b")
 _WITHOUT_RE = re.compile(rf"\bsem\s+{_INGREDIENT}")
@@ -135,7 +144,10 @@ def _speech(text: str) -> str:
 def asks_ingredient(text: str) -> bool:
     """A fala pergunta o que vai no produto ("vai leite?", "é vegano?"), em qualquer das formas de dizer."""
     speech = _speech(text)
-    return bool(_ASKS_INGREDIENT_RE.search(speech) or _UNKNOWN_RE.search(speech))
+    if _ASKS_INGREDIENT_RE.search(speech) or _UNKNOWN_RE.search(speech):
+        return True
+    # Pergunta que cita ingrediente é de ingrediente, diga como disser, salvo o que se vende ou se pede.
+    return "?" in text and not _ORDERS_RE.search(speech) and bool(re.search(rf"\b{_INGREDIENT}", _SOLD_RE.sub(" ", speech)))
 
 
 def wants_without(text: str) -> bool:
