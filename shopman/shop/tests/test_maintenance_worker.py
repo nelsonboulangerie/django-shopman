@@ -617,6 +617,7 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         call("check_catalog_visibility"),
         call("check_allergen_gaps"),
         call("check_ingredient_text_gaps"),
+        call("check_unstocked_products"),
         call("check_discount_hours"),
         call("check_integration_drift"),
         call("check_geoip_freshness"),

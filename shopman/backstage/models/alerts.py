@@ -146,6 +146,8 @@ class OperatorAlert(models.Model):
         ("allergen_missing", "Lista de alérgenos incompleta"),
         # A ficha mudou e o texto de ingredientes escrito à mão não. Um por produto.
         ("ingredients_text_outdated", "Texto de ingredientes a conferir"),
+        # Vendido fora do balcão sem nunca ter tido saldo: a venda não tem limite. Um aviso só, com a lista.
+        ("product_without_stock_control", "Item à venda sem controle de estoque"),
         # O desconto por horário ligado cuja janela não pega nenhum minuto de casa aberta.
         ("discount_outside_opening_hours", "Desconto fora do horário da casa"),
         ("stale_new_order", "Pedido parado aguardando confirmação"),

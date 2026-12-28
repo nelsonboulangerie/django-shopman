@@ -76,6 +76,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`check_catalog_visibility`](#check_catalog_visibility) | shop | Manutenção | Alerta produto que sumiu do cardápio porque a coleção dele foi desativada |
 | [`check_allergen_gaps`](#check_allergen_gaps) | shop | Manutenção | Alerta produto cuja lista de alérgenos omite o que a ficha comprova |
 | [`check_ingredient_text_gaps`](#check_ingredient_text_gaps) | shop | Manutenção | Alerta produto com texto de ingredientes escrito à mão cuja ficha mudou depois |
+| [`check_unstocked_products`](#check_unstocked_products) | shop | Manutenção | Alerta item vendido fora do balcão que nunca teve saldo no estoque |
 | [`check_discount_hours`](#check_discount_hours) | shop | Manutenção | Alerta desconto por horário cuja janela nunca encontra a casa aberta |
 | [`check_integration_drift`](#check_integration_drift) | backstage | Manutenção | Alerta integração em configuração insegura/incompleta — a prontidão deixa de esperar alguém abrir a tela |
 | [`export_marketing_client`](#export_marketing_client) | backstage | Dev/CI | Gera e verifica schema, OpenAPI e cliente TypeScript de Marketing v2 |
@@ -1231,6 +1232,27 @@ python manage.py check_ingredient_text_gaps --all   # confere todos os produtos 
 **Alerta:** `ingredients_text_outdated` (severidade `warning`), um por produto, com o que a ficha diz hoje e onde
 corrigir. A varredura inteira roda uma vez por dia; quem tem aviso aberto é reconferido a cada ciclo. O aviso se fecha
 sozinho quando o texto é editado ou volta a ser igual ao da ficha.
+
+---
+
+### check_unstocked_products
+
+**App:** `shopman.shop`
+**Arquivo:** `shopman/shop/management/commands/check_unstocked_products.py`
+
+Item sem nenhum registro no estoque não tem limite de venda: a loja aceita qualquer quantidade e o pedido nasce sem
+reserva. O comando lista os que se vendem em algum canal além do PDV. Ficam de fora o feito na hora e o de política
+`demand_ok`; no pacote, conta o componente.
+
+**Uso:**
+```bash
+python manage.py check_unstocked_products             # o que o ciclo roda
+python manage.py check_unstocked_products --dry-run   # só lista
+```
+
+**Alerta:** `product_without_stock_control` (severidade `warning`), um só, com a lista. Item novo na lista reabre o
+aviso; sem item nenhum, ele se fecha sozinho. Para sair da lista: contar no Compras (zero vale), planejar o primeiro
+lote na Produção ou tirar da venda.
 
 ---
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1869",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aviso: item vendido fora do balcão que nunca teve saldo aceita qualquer quantidade, e ninguém fica sabendo (auditoria de 28/12, A6)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_item_a_venda_sem_saldo_avisa.py"
+}
