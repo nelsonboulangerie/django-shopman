@@ -1,8 +1,12 @@
 import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
-import { nextTick } from "vue";
+import { describe, expect, it, vi } from "vitest";
+import { computed, nextTick, ref, watch } from "vue";
 import CourierDifferentDialog from "../../app/components/CourierDifferentDialog.vue";
 import { agreedAnswer, differentBody, handLines, isAnswered, methodOptions, modeOptions } from "../../app/presentation/courierBack";
+
+vi.stubGlobal("computed", computed);
+vi.stubGlobal("ref", ref);
+vi.stubGlobal("watch", watch);
 
 const ana = { ref: "WEB-261228-0412", name: "Ana", amount_q: 7400, method: "cash", change_q: 2600, not_received_block: "" };
 const bruno = { ref: "WEB-261228-0415", name: "Bruno", amount_q: 3800, method: "debit", change_q: 0, not_received_block: "" };
