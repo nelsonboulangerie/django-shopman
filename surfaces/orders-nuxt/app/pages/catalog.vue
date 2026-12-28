@@ -1595,7 +1595,7 @@ useHead({ title: "Catálogo" });
             @keyup.enter="applyBulkPrice"
           />
         </div>
-        <p v-if="priceBulkError" class="mt-1.5 text-xs text-error" role="alert" data-bulk-price-error>
+        <p v-if="priceBulkError" class="mt-1.5 text-xs text-error" aria-live="polite" data-bulk-price-error>
           {{ priceBulkError }}
         </p>
         <p class="mt-1.5 text-xs leading-tight text-muted-foreground">
