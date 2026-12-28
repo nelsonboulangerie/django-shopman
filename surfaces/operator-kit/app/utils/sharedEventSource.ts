@@ -37,7 +37,12 @@ interface Hub {
 const hubs = new Map<string, Hub>();
 
 export function subscribeSharedEventSource(
-  options: { url: string; events: string[] } & SharedEventSourceSubscriber,
+  options: {
+    url: string;
+    events: string[];
+    /** Prazo de silêncio do canal (ver `openResilientEventSource`); vale o do primeiro que assina. */
+    silenceMs?: number;
+  } & SharedEventSourceSubscriber,
 ): SharedEventSourceSubscription {
   const key = `${options.url}#${[...options.events].sort().join(",")}`;
   const subscriber: SharedEventSourceSubscriber = {
@@ -54,6 +59,7 @@ export function subscribeSharedEventSource(
       source: openResilientEventSource({
         url: options.url,
         events: options.events,
+        silenceMs: options.silenceMs,
         onEvent: (event) => {
           for (const each of [...subscribers]) each.onEvent(event);
         },

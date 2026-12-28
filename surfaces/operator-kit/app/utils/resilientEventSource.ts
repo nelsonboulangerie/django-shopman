@@ -26,6 +26,9 @@ const KEEP_ALIVE_EVENT = "keep-alive";
 /** Três `keep-alive` perdidos: o prazo de silêncio do canal que o vigia (`silenceMs`).
  *  É o mesmo que o BFF usa para o lado de lá (`server/utils/eventStream.ts`). */
 export const SSE_SILENCE_MS = 60_000;
+/** Prazo da leitura que o push e o poll pedem: acima dos 25 s em que o BFF desiste do
+ *  Django. Passou disso, a conexão do dispositivo morreu calada, e a próxima lê de novo. */
+export const LIVE_READ_TIMEOUT_MS = 30_000;
 
 export interface ResilientEventSourceOptions {
   /** URL same-origin do BFF (use `ssePath`). */
