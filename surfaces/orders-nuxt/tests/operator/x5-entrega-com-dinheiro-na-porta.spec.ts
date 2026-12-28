@@ -38,8 +38,8 @@ test("X5: entrega em dinheiro com troco, da venda ao livro do caixa", async ({ b
   const card = await revealCard(gestor, ref);
   await expect(card.getByRole("button", { name: /^Despachar/ })).toBeVisible({ timeout: 90_000 });
   await card.getByRole("button", { name: /^Despachar/ }).click();
-  const trip = gestor.locator("[data-dispatch-dialog]");
-  const change = trip.locator("[data-dispatch-change] input");
+  const trip = gestor.getByRole("dialog", { name: "Saída para entrega" });
+  const change = trip.getByRole("textbox", { name: /^Troco que o entregador leva/ });
   await expect(change, "o troco sugerido já vem escrito").toHaveValue(/\d+,\d{2}/);
   const taken = await change.inputValue();
   await capture(gestor, testInfo, "gestor-troco-que-sai");
