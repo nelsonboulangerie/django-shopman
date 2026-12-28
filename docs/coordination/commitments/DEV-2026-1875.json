@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1875",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Entregador volta com a sacola: o cliente não recebeu e o pedido volta sem registrar a venda",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_voltou_com_a_sacola.py"
+}
