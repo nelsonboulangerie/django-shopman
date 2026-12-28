@@ -17622,7 +17622,7 @@
             "_WEEKDAYS",
             "_component_skus",
             "_components",
-            "_line_value",
+            "line_value",
             "_needed_by_sku",
             "_product_name",
             "batch_day_phrase",
