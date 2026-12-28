@@ -40,7 +40,7 @@ def late_holds_of_order(session_key: str, order_day, items) -> list[tuple[str, s
         return []
     order_skus: set[str] = set()
     for item in items or ():
-        sku = _line_value(item, "sku")
+        sku = line_value(item, "sku")
         if not sku:
             continue
         order_skus.add(sku)
@@ -122,10 +122,10 @@ def _needed_by_sku(items, skus: set[str]) -> dict[str, Decimal]:
     """Quanto o pedido precisa de cada um destes SKUs, abrindo os combos."""
     needed: dict[str, Decimal] = {}
     for item in items or ():
-        sku = _line_value(item, "sku")
+        sku = line_value(item, "sku")
         if not sku:
             continue
-        qty = Decimal(str(_line_value(item, "qty") or 0))
+        qty = Decimal(str(line_value(item, "qty") or 0))
         for comp_sku, comp_qty in _components(sku, qty):
             if comp_sku in skus:
                 needed[comp_sku] = needed.get(comp_sku, Decimal("0")) + comp_qty
@@ -156,11 +156,11 @@ def refusal_error(items, too_late: list, order_day):
     _hold_id, late_sku, batch_date = max(too_late, key=lambda row: row[2])
     display = late_sku
     for item in items or ():
-        sku = _line_value(item, "sku")
+        sku = line_value(item, "sku")
         if not sku:
             continue
         if sku == late_sku or late_sku in _component_skus(sku):
-            display = _line_value(item, "name") or _product_name(sku) or sku
+            display = line_value(item, "name") or _product_name(sku) or sku
             break
     return ValidationError(
         code=ORDER_DATE_BEFORE_BATCH,
@@ -174,7 +174,7 @@ def refusal_error(items, too_late: list, order_day):
     )
 
 
-def _line_value(line, key: str):
+def line_value(line, key: str):
     """Linha de pedido (dict do snapshot) ou de sacola (dict ou objeto)."""
     if isinstance(line, dict):
         return line.get(key)

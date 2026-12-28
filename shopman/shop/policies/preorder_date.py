@@ -156,12 +156,13 @@ def _lead_time_refusal(
 
     from decimal import Decimal
 
+    from shopman.shop.policies.order_date_before_batch import line_value
     from shopman.shop.projections import checkout_context
     from shopman.shop.services import availability, lead_time
 
     session_held: dict[str, int] | None = None
     for line in cart_lines:
-        sku = getattr(line, "sku", None)
+        sku = line_value(line, "sku")
         if not sku:
             continue
         hours = lead_time.effective_lead_time_hours(sku, channel_ref)
@@ -179,7 +180,7 @@ def _lead_time_refusal(
                 if session_key
                 else {}
             )
-        qty = int(getattr(line, "qty", 0) or 0)
+        qty = int(line_value(line, "qty") or 0)
         needed = max(qty - session_held.get(sku, 0), 0)
         if needed == 0:
             continue  # a própria sessão já reservou quants da data
@@ -189,7 +190,7 @@ def _lead_time_refusal(
         if decision["ok"] and decision.get("is_tracked") is not False:
             continue
 
-        name = getattr(line, "name", None) or sku
+        name = line_value(line, "name") or sku
         return (
             f"{name} precisa de {hours}h de antecedência. "
             f"A primeira data possível é {earliest.strftime('%d/%m')}."
