@@ -38,7 +38,6 @@ FLOW = (*BEFORE_READY, "ready", "dispatched", "delivered")
 ROWS = [(mode, status) for mode in ("IFOOD", "MERCHANT") for status in FLOW]
 ROWS += [("pickup", status) for status in FLOW[:4]]
 SAID = ("nada", "concluiu", "cancelou", "pendente", "pendente e concluiu", "recusado", "não chegou")
-#: O dia que passa não muda resposta nenhuma: o silêncio do iFood é outra tarefa.
 COLUMNS = [(said, late) for said in SAID for late in (False, True)] + [("pendente e cancelou", True)]
 
 
@@ -162,18 +161,19 @@ def test_cancelado_la_nao_vira_venda_por_nenhum_caminho(mode, status, django_cap
 
 
 #: O que ainda pode estar pendente na entrega da loja quando o fim chega, e em que estado. A fila é a DEV-2026-1803.
-PENDING = {"dinheiro": FLOW[3:], "cartão": FLOW[3:], "troco": FLOW[4:], "outro pedido junto": FLOW[4:], "corrida": FLOW[3:5],
+PENDING = {"dinheiro": FLOW[3:], "cartão": FLOW[3:], "troco": FLOW[4:], "troco na chamada": FLOW[3:4], "outro pedido junto": FLOW[4:], "corrida": FLOW[3:5],
            "saída a gravar": FLOW[3:4], "retirada a pagar": FLOW[3:4]}
-#: O texto do dinheiro que o entregador pode ter trazido.
-DOOR = {"cartão": ("29,00", "maquininha")} | dict.fromkeys(("dinheiro", "troco", "outro pedido junto"), ("29,00", "Entrada de caixa"))
+DOOR = {"cartão": ("29,00", "maquininha")} | dict.fromkeys(("dinheiro", "troco", "troco na chamada", "outro pedido junto"), ("29,00", "Entrada de caixa"))
 
 
 def _pending_order(what: str, status: str, shift, ref: str = "remoto") -> Order:
     due = {"pending_q": 2900, "methods": [{"method": "CASH", "prepaid": False, "value_q": 2900}]}
     order = Order.objects.create(ref=ref, channel_ref="ifood", external_ref=ref, status="ready", total_q=2900, data={
         "fulfillment_type": "pickup" if "retirada" in what else "delivery", "ifood": {"delivered_by": "MERCHANT", "payments": due},
-        "payment": {"method": "debit" if what == "cartão" else "cash", "collection": "on_delivery", "change_for_q": 5000 * (what == "troco")}})
-    if what == "corrida":
+        "payment": {"method": "debit" if what == "cartão" else "cash", "collection": "on_delivery", "change_for_q": 5000 * ("troco" in what)}})
+    if what == "troco na chamada":  # a custódia sai com o pedido ainda "pronto"
+        operator_orders.record_partner_custody(order, actor="gestor:marina", change_out_q=2100, cash_shift=shift)
+    if what in ("corrida", "troco na chamada"):
         order.data["courier"] = {"ride_ref": "R1", "status": "A"}
         order.save(update_fields=["data"])
     if what == "saída a gravar":
@@ -204,7 +204,7 @@ def test_pendencia_na_hora_do_fim(what, status, end):
     else:
         ifood_events._process_conclusion("con", "remoto")
     order.refresh_from_db()
-    if what == "corrida":
+    if what in ("corrida", "troco na chamada"):
         assert [courier.apply_status(order, letter, source="webhook") for letter in "EF"] == ["applied"] * 2
     if what == "saída a gravar":
         order_undo.commit_handoff(order.ref, order_undo.pending_handoff(order).get("token", ""))
@@ -213,7 +213,7 @@ def test_pendencia_na_hora_do_fim(what, status, end):
     if cancelled:
         assert "iFood cancelou" in screen.advance_block_reason and not screen.can_settle_delivery_cash
         assert "iFood cancelou" in operator_orders.counter_hand_over_block(order) or "retirada" not in what
-        if status != "ready" and what in DOOR:
+        if (status != "ready" or "chamada" in what) and what in DOOR:
             assert all(word in text for word in DOOR[what] for text in (screen.advance_block_reason, " ".join(screen.courier_return_lines)))
     for gesture in (
         lambda: _leave(order, what, shift), lambda: operator_orders.courier_returned(order, actor="gestor:marina", cash_shift=shift),
@@ -242,7 +242,6 @@ def test_o_que_ja_foi_acertado_nao_diz_que_ficou_fora_do_caixa():
 def test_codigo_de_entrega_validado_vale_como_conclusao():
     step = {"DELIVERY_DROP_CODE_VALIDATION_SUCCESS": {"observed_at": timezone.now().isoformat()}}
     order = _order("IFOOD", "new", logistics=step)
-    screen = build_operator_order(order, user=None)
-    assert not screen.can_cancel
+    assert not build_operator_order(order, user=None).can_cancel
     assert "Concluído no iFood" in ifood_projection.remote_ahead_label(order)
     assert ifood_callbacks.remote_status_observed(order, "accepted")

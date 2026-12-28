@@ -1016,11 +1016,12 @@ def waits_for_courier(order: Order) -> bool:
 
 
 def _cancelled_on_the_way(order: Order) -> bool:
-    """Cancelado aqui, ou lá depois da saída: volta a custódia, não entra venda."""
-    return order.status == Order.Status.CANCELLED or (
-        order.status in (Order.Status.DISPATCHED, Order.Status.DELIVERED)
-        and remote_answer(order) == RemoteAnswer.CANCELLED
-    )
+    """Cancelado aqui, ou lá com a sacola, o troco ou a maquininha já com o entregador: não entra venda."""
+    if order.status == Order.Status.CANCELLED or remote_answer(order) != RemoteAnswer.CANCELLED:
+        return order.status == Order.Status.CANCELLED
+    collected = ((order.data or {}).get("courier") or {}).get("status") in ("E", "F")  # "pronto" aqui: não anda mais
+    return (collected or order.status in (Order.Status.DISPATCHED, Order.Status.DELIVERED)
+            or equipment_custody(order).pending or courier_change(order).pending)
 
 
 def cancelled_door_money(order: Order) -> str:
@@ -1058,7 +1059,7 @@ def courier_return_members(order: Order, *, among: list[Order] | None = None) ->
         # recebimento. O troco e a maquininha que já saíram, porém, continuam
         # sendo custódia física da loja e precisam fechar o ciclo.
         return _trip_open(member) or (
-            member.status == Order.Status.CANCELLED
+            _cancelled_on_the_way(member)
             and (courier_change(member).pending or equipment_custody(member).pending)
             and not ((member.data or {}).get("dispatch") or {}).get("courier_back_at")
         )
