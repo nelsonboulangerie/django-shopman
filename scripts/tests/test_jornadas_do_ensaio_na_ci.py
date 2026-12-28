@@ -28,6 +28,10 @@ STEPS = {
     "o pão sem PIN": "x0",
     "o caixa de ontem, a trava da gaveta e a venda em dinheiro": "x1",
     "o fim do dia": "x9",
+    "cartão, nota com CPF e cancelamento": "x2",
+    "o lanche alterado com a Cozinha já preparando": "x3",
+    "sem internet e com dois terminais": "x6",
+    "o Pix da venda": "x8",
 }
 
 

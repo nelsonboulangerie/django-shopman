@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1826",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "levar as jornadas X1 a X10 ao main, empilhadas no #6099, em PRs de até 600 linhas, sem encarecer o PR comum: cartão, nota, Cozinha, rede e Pix (X2, X3, X6 e X8)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1826: cartão, Cozinha, rede e Pix em navegador, cada uma na própria pilha, na matriz de ensaio-journeys.yml; aceite scripts/tests/test_jornadas_do_ensaio_na_ci.py vermelho-verde na CI"
+}
