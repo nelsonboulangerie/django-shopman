@@ -202,6 +202,9 @@ class CartActions(Screen):
         kept = dict(data.get("delivery_address_structured") or {}) if same else {}
         if mode == "delivery":
             if address.startswith("address:"):
+                if address not in self._cited and (written := self._elsewhere(address)):
+                    self._cited.add(address)  # pedido de novo, vale: ele pode ter citado um lugar e escolhido o outro
+                    return Outcome(False, says=f"Ele escreveu {written}, que é outro lugar, e não {address}. Use o que ele escreveu, em `address`.", internal=True)
                 said = {"saved_address_pk": int(address.split(":")[1])}
             elif address == "location":
                 said = {"use_shared_location": True}

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1981",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sobre a brecha pequena: há todo um mecanismo de status do pedido!!!! não podemos simplesmente cruzar com isso antes de afirmar algo sobre o status do pedido ao cleinte???????? KISS!!!",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_turno_fatos.py"
+}

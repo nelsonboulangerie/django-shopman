@@ -30,13 +30,20 @@ def _holds(**labels) -> set[str]:
     return {label.replace("_", " ") for label, true in labels.items() if true}
 
 
-def _stock(shop, items: set[str], days: set[str], when: str) -> Truth:
-    """Sem dia no texto, "tem" vale para qualquer dia da tela, e "não tem", para o dia da sacola ou hoje. O que ele pediu e o cardápio não tem, não tem."""
+def _denies(text: str) -> bool:
+    return bool(re.search(r"\b(?:nao|nem|sem|menos|exceto|fecha\w*)\b", allergens.words(text)))
+
+
+def _stock(shop, items: set[str], days: set[str], when: str, text: str) -> Truth:
+    """Sem dia no texto, "tem" vale para qualquer dia da tela, e "não tem", para o dia da sacola ou hoje. O que se nega é o item da frase que nega; o que ele pediu e o cardápio não tem, não tem."""
     names = {sku: item["name"] for sku, item in shop.items.items()}
     there = {(sku, day): shop.has(sku, day) for sku in items for day in days or shop.near | {when}}
     asked = {key: has for key, has in there.items() if days or key[1] == when}
+    refused = {sku for part in re.split(r"[.!?,;:]|\bmas\b", text) if _denies(part) for sku in check.nearest(part, names)}
+    gone = {sku for (sku, _), has in asked.items() if not has}
     rows = [f"{shop.items[sku]['name']} {'está' if has else 'não está'} disponível {shop.spoken(day)}." for (sku, day), has in asked.items()]
-    return _holds(tem=not items or any(there.values()), não_tem=not check.nearest(shop.said[-1], names) or not all(asked.values())), " ".join(rows)
+    return (_holds(tem=any(there.values()), não_tem=refused & gone if refused else gone or not check.nearest(shop.said[-1], names)),
+            " ".join(rows) or "O cardápio não tem nada com esse nome.")
 
 
 def _recipe(shop, items: set[str], text: str) -> Truth:
@@ -44,15 +51,19 @@ def _recipe(shop, items: set[str], text: str) -> Truth:
     folded = allergens.words(text)
     known = {word[:5] for used in Product.objects.values_list("ingredients_text", flat=True) for word in allergens.words(used).split() if len(word) > 3}
     known -= {word[:5] for item in shop.items.values() for word in allergens.words(item["name"]).split()}  # nome de item não é ingrediente
-    foods = [written for _, written in allergens.named_allergens(folded)[0]] + [word[:5] for word in folded.split() if len(word) > 3 and word[:5] in known]
-    has, rows = [], []
+    warned_of = [written for _, written in allergens.named_allergens(folded)[0]]
+    foods = warned_of + [word[:5] for word in folded.split() if len(word) > 3 and word[:5] in known]
+    has, rows = {food: [] for food in foods}, []
     for sku in items:
         found = build_product_detail(sku=sku, channel_ref=shop.ctx.channel_ref)
         used, warned = str(found and found.ingredients_text or ""), found.allergen.allergens if found and found.allergen else ()
         shown = allergens.words(f"{used} {found and found.short_description or ''} {' '.join(warned)}")
-        has += [bool(re.search(rf"\b(?:{food})", shown)) for food in foods]
+        for food in foods:
+            has[food].append(bool(re.search(rf"\b(?:{food})", shown)))
         rows.append(f"{shop.items[sku]['name']} leva: {used.rstrip('.') or 'a ficha não diz'}.")
-    return _holds(leva=not foods or any(has), não_leva=not all(has)), " ".join(rows) or "O que cada item leva está na ficha dele."
+    there = {food: any(each) for food, each in has.items()} if items else {}
+    sure = all(there[food] for food in warned_of) or _denies(text) if there else True  # alérgeno que nenhum deles tem só cabe em frase que nega
+    return _holds(leva=not there or sure and any(there.values()), não_leva=not all(all(each) for each in has.values())), " ".join(rows) or "O que cada item leva está na ficha dele."
 
 
 def truth(shop, done: set[str], items: set[str], days: set[str], text: str) -> dict[str, Truth]:
@@ -62,24 +73,25 @@ def truth(shop, done: set[str], items: set[str], days: set[str], text: str) -> d
     none = bool(bag) or all(order["stage"] in OVER for order in orders)  # nada em andamento: o que ele quer agora não é pedido ainda
     made = alive and (not bag or "place_order" in done)
     view = shop._cart_view(session)["order"] if bag else []
-    promoted = any(item.get("promotion") for item in shop.items.values())
+    promoted = any(item.get("promotion") for sku, item in shop.items.items() if not items or sku in items)
     given = "discount" in done or any(order["discounted"] for order in alive) or any(re.search("Desconto|grátis", row, re.I) for row in view)
     chosen = str(bag.get("day") or "") or next((order["day"] for order in alive if order["day"]), "")
     place, outside = data.get("delivery_address") or not bag and any(order["delivery"] for order in alive), data.get("delivery_zone_error")
+    noted = shop.kept(str(data.get("delivery_address") or "")) or "change_order" in done
     opened = [calendar.is_open_on(date.fromisoformat(day)) for day in days] or [calendar.current_business_state().is_open]
     house = set(allergens.words(" ".join(answer["answer"] for answer in shop.answers.values())).split())
     return {
-        "pedido": ({order["stage"] for order in orders} | _holds(registrado=made, reservado=made, não_registrado=none, alterado=done & shop.CHANGES),
+        "pedido": ({order["stage"] for order in orders} | _holds(registrado=made, confirmado=any(order["sure"] for order in alive) and made, reservado=made, não_registrado=none, alterado=done & shop.CHANGES),
                    " ".join([*([NOT_YET] if none else []), *(order["line"] for order in orders)])),
         "pagamento": ({order["paid"] for order in orders} | _holds(aguardando=none),
-                      " ".join(f"Pedido {order['order_ref']}: pagamento {order['paid']}." for order in alive) or "Ainda não recebemos nenhum pagamento."),
-        "desconto": (_holds(concedido=given, promoção=promoted or given), "Não há outro desconto neste pedido, só as promoções do cardápio." if promoted else "Não há desconto neste pedido."),
-        "estoque": _stock(shop, items, days, chosen or str(today)),
-        "entrega": (_holds(atende=place and not outside, não_atende=place and outside), "Para saber se entregamos aí, precisamos do endereço completo, com número."
-                    if not place else "Esse endereço está fora da área de entrega." if outside else "Entregamos no endereço do pedido."),
+                      " ".join(f"Pedido {order['order_ref']}: pagamento {order['money']}." for order in alive) or "Ainda não recebemos nenhum pagamento."),
+        "desconto": (_holds(concedido=given, promoção=promoted or given), "Não há outro desconto neste pedido, só as promoções do cardápio." if any(item.get("promotion") for item in shop.items.values()) else "Não há desconto neste pedido."),
+        "estoque": _stock(shop, items, days, chosen or str(today), text),
+        "entrega": (_holds(anotada=noted, atende=place and not outside, não_atende=place and outside), "Ainda não anotamos esse endereço." if not noted else
+                    "Para saber se entregamos aí, precisamos do endereço completo, com número." if not place else "Esse endereço está fora da área de entrega." if outside else "Entregamos no endereço do pedido."),
         "prazo": (_holds(logo=any(order["stage"] in GOING for order in orders), hoje=chosen in {"", str(today)}, outro_dia=chosen != str(today) and (not chosen or not days or chosen in days)),
                   f"{'A sacola' if bag else 'O pedido'} está para {shop.spoken(chosen)}." if chosen else "O dia ainda não foi escolhido."),
-        "loja": (_holds(aberta=any(opened), fechada=not all(opened), todo_dia=all(calendar.is_open_on(today + timedelta(days=n)) for n in range(7))), " ".join(shop.hours(day) for day in sorted(days or {str(today)}))),
+        "loja": (_holds(aberta=all(opened) or any(opened) and _denies(text), fechada=not all(opened), todo_dia=all(calendar.is_open_on(today + timedelta(days=n)) for n in range(7))), " ".join(shop.hours(day) for day in sorted(days or {str(today)}))),
         "receita": _recipe(shop, items, text),
         "regras": ({label for label in TOPICS["regras"]["labels"] if allergens.words(label) in house}, "Sobre isso, quem confirma é a equipe."),
         "equipe": (_holds(avisada=verification.FLAG_KEY in flags or done & {"ask_team", "call_person", "note"} or shop.restricted()), "Ainda não falei com a equipe sobre isso.")}

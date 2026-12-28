@@ -157,6 +157,6 @@ def sync_alert() -> dict[str, int]:
             )
             opened = 1 if created is not None else 0
     except Exception:
-        logger.warning("concierge.reading_health.alert_failed", exc_info=True)
+        logger.exception("concierge.reading_health.alert_failed")  # erro: o aviso que não abre não pode sumir calado
         return {"opened": 0, "resolved": 0}
     return {"opened": opened, "resolved": resolved}

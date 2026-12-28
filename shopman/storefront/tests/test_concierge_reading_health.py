@@ -11,10 +11,17 @@ Hoje isso só se descobria quando o cliente reclamava. Aqui:
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
+from django.core.management import call_command
+from django.utils import timezone
+from shopman.orderman import worker_heartbeat
 from shopman.watchman.contracts import Status
 
 from shopman.backstage.models import OperatorAlert
+from shopman.shop.management.commands.maintenance_worker import MAINTENANCE_COMMANDS
+from shopman.shop.services import flow_watch
 from shopman.shop.tests.ai_support import configure_ai
 from shopman.storefront.concierge import reading_health, turn_mind
 from shopman.storefront.tests.test_concierge_engine import CONCIERGE_SETTINGS
@@ -69,6 +76,26 @@ def test_a_conferencia_parada_tem_aviso_proprio_e_nao_diz_que_ela_deixou_de_conv
     assert "não consegue conferir o que a IA escreve" in alert.message and "não conversa" not in alert.message and "—" not in alert.message
     reading_health.record_read(ok=True, purpose=turn_mind.CHECK)
     assert reading_health.sync_alert() == {"opened": 0, "resolved": 1}
+
+
+def test_quem_avisa_nao_depende_da_conversa_e_a_rotina_parada_tambem_tem_aviso(monkeypatch):
+    """Com o atendimento quebrado e ninguém escrevendo, a rotina do servidor avisa; parada ela, avisa o vigia dela, que roda em outro processo."""
+    from shopman.storefront.concierge import service, turn_run
+
+    def broken(*args, **kwargs):
+        raise AssertionError("o aviso não passa pelo atendimento")
+
+    for module, name in ((service, "run_turn"), (turn_run, "answer"), (turn_mind.Mind, "__call__")):
+        monkeypatch.setattr(module, name, broken)
+    configure_ai("")
+    assert "concierge_reading_check" in MAINTENANCE_COMMANDS
+    call_command("concierge_reading_check")
+    assert len(_open()) == 1
+
+    worker_heartbeat.beat("maintenance_worker")
+    assert flow_watch.check_maintenance_worker() == 0
+    assert flow_watch.check_maintenance_worker(now=timezone.now() + timedelta(hours=2)) == 1
+    assert OperatorAlert.objects.filter(type=flow_watch.WORKER_ALERT, resolved_at__isnull=True).count() == 1
 
 
 def test_a_connection_without_a_key_is_its_own_cause():

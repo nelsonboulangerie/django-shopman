@@ -8,17 +8,20 @@ import re
 from datetime import date, timedelta
 
 from django.utils import formats, timezone
+from django.utils.dateparse import parse_datetime
 from shopman.offerman.models import Product
 from shopman.orderman.models import Order
 from shopman.utils.monetary import format_money
 
 from shopman.shop import product_options
+from shopman.shop.config import ChannelConfig
 from shopman.shop.conversational.turn import Choices, Option, Scene
 from shopman.shop.models import Shop
 from shopman.shop.policies.order_payment import conversation_payment_methods
 from shopman.shop.projections.cart import build_cart
 from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as cart_service
+from shopman.shop.services import payment
 from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.channel_switch import is_channel_active
 from shopman.shop.services.copy_assist import brand_voice
@@ -31,7 +34,7 @@ from shopman.storefront.presentation.public_information import build_public_faq
 
 from . import address as places
 from . import tools
-from .turn_veil import Veil
+from .turn_veil import REF, Veil
 
 DAYS_AHEAD = 4
 #: O que falta para fechar, como a revisão da loja o nomeia, em palavras.
@@ -68,6 +71,11 @@ def money(value_q) -> str:
 def day_name(day: date, today: date) -> str:
     """O dia como se fala: hoje, amanhã, quarta (30/12)."""
     return NEAR.get((day - today).days) or f"{weekday(day)}, {day:%d/%m}"
+
+
+def _place(text: str) -> set[str]:
+    """As palavras que dizem onde é: o nome da rua e os números."""
+    return {word for word in re.findall(r"\w+", places._fold(text)) if word.isdigit() or len(word) > 3} - {"avenida", "alameda", "travessa", "numero"}
 
 
 def weekday(day: date) -> str:
@@ -139,13 +147,13 @@ class Screen:
             rows.append(" | ".join(part for part in (
                 item.sku, item.name, facts["price"], facts["size"], facts["promotion"] and f"promoção: {facts['promotion']}",
                 "precisa de uma escolha que se faz pelo site (`send_link`)" if item.sku in choose else "",
-                (item.short_description or "").rstrip("."), "também chamado de: " + ", ".join(item.tags) if item.tags else "") if part))
+                (item.short_description or "").rstrip("."), "acha-se por: " + ", ".join(item.tags) if item.tags else "") if part))
             self.items[item.sku] = {k: v for k, v in facts.items() if v}
         others = Product.objects.filter(is_published=True, is_sellable=True).exclude(sku__in=self.items).order_by("name")
         faq = build_public_faq(channel_ref=self.ctx.channel_ref, shop=Shop.load())
         self.answers = {f"faq:{entry.ref}": {"answer": entry.answer, "question": entry.question} for entry in faq}
         self._shelf = (
-            "# Cardápio\n\nReferência | nome | preço | tamanho | descrição | outros nomes. Campos para marcador: `name`, `price`, `size`, "
+            "# Cardápio\n\nReferência | nome | preço | tamanho | descrição | palavras que levam a ele, que não são o nome dele. Campos para marcador: `name`, `price`, `size`, "
             "`promotion`. Quantos há em cada dia está na tela, que muda a cada mensagem.\n\n" + "\n".join(rows)
             + "\n\nExistem na casa, mas não se vendem por aqui: " + ", ".join(p.name for p in others)
             + ".\nO que não está em nenhuma das duas listas, a casa não tem.\n\n# Respostas da casa\n\n"
@@ -260,7 +268,7 @@ class Screen:
             rows.append("entrega ou retirada: " + (MODES.get(mode, "não escolhido"))
                         + f"; dia da sacola inteira: {day_words(chosen, today) if chosen else 'hoje, se nada for dito'}"
                         + f"; horário: {cart['fulfillment']['slot_label'] or 'não escolhido'}"
-                        + (f"; endereço: {'informado' if data.get('delivery_address') else 'não informado'}" if mode == "delivery" else "")
+                        + (f"; endereço: {self._which(data['delivery_address']) if data.get('delivery_address') else 'não informado'}" if mode == "delivery" else "")
                         + f"; pagamento: {tools.PAYMENT_LABELS.get((data.get('payment') or {}).get('method'), 'não escolhido')}")
             notes = [f"{self._notes_read((i.get('meta') or {}).get('notes'))} ({i.get('name')})" for i in session.items if (i.get("meta") or {}).get("notes")]
             if data.get("order_notes") or notes:
@@ -280,15 +288,16 @@ class Screen:
             lines.append("O cliente mandou a localização dele: em `receive`, `address` aceita `location`.")
         if self.proven and tools._transfer_enabled() and tools.site_cart(self.ctx) is not None:
             lines.append("Há uma sacola dele aberta no site: `bring_site_cart` a traz para cá.")
-        lines += [self._stock, "Outras listas: `days`, `modes` (" + ", ".join(modes) + "), `payments` (" + ", ".join(methods) + ")."]
+        lines += [self._stock, "Outras listas: `days`, `modes` (" + ", ".join(modes) + "), `payments` (" + ", ".join(methods)
+                  + f"; cobrados ao registrar, e o Pix sem pagamento em {ChannelConfig.for_channel(self.ctx.channel_ref).payment.timeout_minutes} minutos solta a reserva)."]
         for order in self.orders():
             ref = order["order_ref"]
             facts[ref] = {k: v for k, v in {
-                "ref": ref, "state": order["line"],
+                "ref": ref, "state": order["line"], "received": order["received"], "due": order["due"],
                 **self._closed_as(ref), "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
-            lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}. Situação: {order['stage']}. Pagamento: {order['paid']}. A página dele diz: {order['title']}. {order['message']} "
+            lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}. Situação: {order['stage']}. Pagamento: {order['money']}. A página dele diz: {order['title']}. {order['message']} "
                          f"Itens: {', '.join(order['items'])}. {'Para ' + facts[ref]['when'] + '. ' if 'when' in facts[ref] else ''}Total {facts[ref]['total']}. "
-                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(campos `when`, `items`, `total`, `link`)")
+                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(campos `when`, `items`, `total`, `received`, `due`, `link`)")
         if not self.proven:
             facts["site"] = {"link": tools.public_site_url()}
             lines.append("O número desta conversa ainda não foi confirmado: sacola, pedidos e cadastro não abrem por aqui. Quem quer pedir "
@@ -312,10 +321,14 @@ class Screen:
         for order in (tools.order_status(self.ctx).get("orders") or [])[:2] if self.proven else []:
             made = Order.objects.get(ref=order["order_ref"])
             owed = "não recebido" if made.status in Order.TERMINAL_STATUSES else "aguardando"
+            paid = "devolvido" if get_payment_status(made) == "refunded" else "recebido" if has_sufficient_captured_payment(made) else owed
+            received, due = (money(q) if q and paid == "aguardando" else "" for q in (payment.captured_balance_q(made), payment.balance_due_q(made)))
+            limit = parse_datetime(str(order["deadline_at"] or "")) if order["needs_payment"] else None
+            partly, until = f"já pago {received}, falta {due}" if received and due else "", f" até {calendar.format_deadline(limit)}" if limit else ""
             found.append(order | {
-                "line": f"Pedido {made.ref}: {order['title']}." + ("" if order["needs_payment"] else f" {order['message']}"),
-                "stage": STAGES.get(made.status, "registrado"),
-                "paid": "devolvido" if get_payment_status(made) == "refunded" else "recebido" if has_sufficient_captured_payment(made) else owed,
+                "line": f"Pedido {made.ref}: {order['title']}{until and ',' + until}." + ("" if order["needs_payment"] else f" {order['message']}") + (f" Pagamento: {partly}." if partly else ""),
+                "stage": STAGES.get(made.status, "registrado"), "paid": paid, "money": partly or paid + until, "received": received, "due": due if received else "",
+                "sure": paid == "recebido" or made.status not in {Order.Status.NEW, *Order.TERMINAL_STATUSES} and not order["needs_payment"],
                 "discounted": made.events.filter(type="concierge_discount").exists(),
                 "day": str((made.data or {}).get("delivery_date") or ""), "delivery": (made.data or {}).get("fulfillment_type") == "delivery"})
         return found
@@ -392,13 +405,25 @@ class Screen:
         return [f"Endereço: {line}" + (f", {extra}" if extra and extra not in line else "")] if data.get("fulfillment_type") == "delivery" and line else []
 
     def _rows_read(self, rows: list[str], notes: tuple[str, ...] = ()) -> str:
-        """As linhas como a IA as lê: que há endereço e restrição ela sabe; quais são, não. ``notes``: as observações que elas trazem."""
+        """As linhas como a IA as lê: que há restrição ela sabe, e qual não; do endereço, de onde veio. ``notes``: as observações que elas trazem."""
         def read(row: str) -> str:
             for note in filter(None, notes):
                 row = row.replace(note, self._notes_read(note))
-            return "Endereço: (escrito aqui para o cliente conferir)" if row.startswith("Endereço: ") else row
+            return f"Endereço: ({self._which(row)}, escrito aqui para o cliente conferir)" if row.startswith("Endereço: ") else row
 
         return "\n".join(map(read, rows))
+
+    def _which(self, line: str) -> str:
+        """De onde veio este endereço, sem dizê-lo: do que o cliente escreveu na conversa, ou do cadastro."""
+        written = [ref for ref, said in self.veil.known.items() if ref.startswith("endereço ") and _place(said) <= _place(line)]
+        saved = [f"address:{s.pk}" for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if _place(places.short_line(s)) <= _place(line)]
+        return f"[{written[-1]}], que ele escreveu" if written else f"{saved[0]}, do cadastro" if saved else "outro que ele informou"
+
+    def _elsewhere(self, address: str) -> str:
+        """O endereço que ele escreveu nesta fala, quando o escolhido do cadastro é outro lugar."""
+        line = next((places.short_line(s) for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if f"address:{s.pk}" == address), "")
+        written = [ref for ref in REF.findall(self.as_read(self.said[-1])) if ref.startswith("endereço ")]
+        return f"[{written[-1]}]" if line and written and not _place(self.veil.known.get(written[-1], "")) <= _place(line) else ""
 
     def _notes_read(self, notes: str) -> str:
         """A observação como a IA a lê: o que é pessoal vira referência, e que há restrição ela sabe; qual é, só a cozinha e o cliente."""

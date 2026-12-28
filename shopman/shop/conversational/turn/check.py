@@ -74,8 +74,25 @@ def _spoken(text: str, items: dict[str, str]) -> set[str]:
     return named | {ref for ref, name in items.items() if set(_starts(name, True)) & said}
 
 
+def _whole(text: str, items: dict[str, str]) -> set[str]:
+    """Os itens de nome inteiro no texto, sem o que vem entre parênteses; o mais longo primeiro, que um pode conter o outro."""
+    low, found = text.lower(), set()
+    for ref, name in sorted(((ref, name.split(" (")[0].lower()) for ref, name in items.items()), key=lambda item: -len(item[1])):
+        if re.search(rf"(?<!\w){re.escape(name)}", low):
+            low, found = low.replace(name, " "), found | {ref}
+    return found
+
+
+def _led(text: str, items: dict[str, str]) -> set[str]:
+    """Os que o texto chama pela primeira palavra do nome: "gergelim" sozinho é ingrediente, não a baguete dele."""
+    said = set(_starts(text))
+    return {ref for ref in nearest(text, items) if set(_starts(items[ref], True)[:1]) & said} | _whole(text, items)
+
+
 def nearest(text: str, items: dict[str, str]) -> set[str]:
-    """Os itens de que o texto fala, sem os que só dividem com eles parte do nome."""
+    """Os itens de que o texto fala, sem os que só dividem com eles parte do nome; quem tem o nome inteiro escrito, só eles."""
+    if whole := _whole(text, items):
+        return whole
     said = set(_starts(text))
     shared = {ref: set(_starts(items[ref], True)) & said for ref in _spoken(text, items)}
     led = {ref for ref in shared if set(_starts(items[ref], True)[:1]) & said}
@@ -85,7 +102,7 @@ def nearest(text: str, items: dict[str, str]) -> set[str]:
 def subjects(text: str, said: str, facts: dict) -> tuple[set[str], set[str]]:
     """De que itens e dias o texto fala; se não diz, os da fala a que responde."""
     items = {ref: fields["name"] for ref, fields in facts.items() if fields.get("name") and fields.get("price")}
-    return nearest(text, items) or nearest(said, items), _named_days(text, facts) or _named_days(said, facts)
+    return _led(text, items) or _led(said, items) or nearest(text, items) or nearest(said, items), _named_days(text, facts) or _named_days(said, facts)
 
 
 def repeats(part: str, receipts: list[str]) -> bool:
