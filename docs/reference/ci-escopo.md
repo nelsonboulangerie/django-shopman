@@ -75,7 +75,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 | Production Contract, Security Gate (CodeQL) | se mexeu código | sempre |
 | `operator-kit`, `<app>-nuxt` (Surfaces Gate) | leve, só nos apps tocados; os outros reportam verde | inteiro: navegador, visual, geometria, a11y, segurança, catálogo |
 | Retratos macOS — `pos-nuxt` / `marketing-nuxt` (**não obrigatório**) | se tocou o app, a layer ou o contrato | não roda; noturno no `main` |
-| Jornadas do PDV ao vivo (**não obrigatório**) | se tocou o PDV, a Cozinha, a Produção, a layer, o harness ou os arquivos `pos*`/`kds*`/`production*` de `shopman/` | não roda; noturno no `main` |
+| Jornadas do PDV ao vivo, em duas metades (**não obrigatório**) | se tocou o PDV, a Cozinha, a Produção, a layer, o harness ou os arquivos `pos*`/`kds*`/`production*` de `shopman/` | não roda; noturno no `main` |
 | Jornadas do Gestor ao vivo (**não obrigatório**) | se tocou o Gestor, a layer, o harness, a suíte de operador da Produção ou os arquivos `order*` de `shopman/` | não roda; noturno no `main` |
 | Shop heavy/rest, Backstage seed-1/seed-2/heavy/rest-1/rest-2 (partidos por peso, `scripts/test_shards.py`), Coverage Gate | pulado (agregadores `Testes (test-shop)`/`(test-backstage)` verdes) | sempre |
 | Docker deploy image | pulado | sempre |
@@ -136,8 +136,14 @@ PDV, Cozinha e Produção compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-
   A dívida declarada nela (jornada que ainda pede peça que o harness não sobe) só encolhe.
   Ela reprova também a jornada que a CI roda e que pula (#5483): pulo guardado por variável
   passa só se o passo dá a variável, e a rodada (as duas de Pix da J6) só se algum passo dá o
-  valor dela. Por isso o workflow tem dois passos: todas as jornadas com a rodada `nao-chega`
-  e, numa pilha nova, o Pix da J6 com a rodada `pago`.
+  valor dela. Por isso o workflow roda todas as jornadas com a rodada `nao-chega` e, noutra
+  pilha, o Pix da J6 com a rodada `pago`.
+- São **dois trabalhos em paralelo**, cada um com banco, build e pilha próprios (DEV-2026-1796):
+  **Jornadas do PDV ao vivo** (todas as jornadas) e **Jornadas do PDV ao vivo (Pix pago e texto
+  cortado)** (a rodada `pago` e a sonda). Num trabalho só, a rodada levava de 43 a 54 min. O custo é
+  uma máquina a mais por rodada e uns 5 min de preparo repetido. O disparo à mão com filtro roda só
+  no primeiro. De madrugada um terceiro trabalho lê os dois e avisa numa issue só, inclusive quando um
+  deles é cortado por tempo; só os dois verdes a fecham.
 - O custo: uma regressão do balcão pode entrar se o autor ignorar o vermelho do PR, ou se mexer
   em `shopman/` fora dos `pos*`/`kds*` (rodar em todo PR Python disputaria runner com a fila); a
   rodada da madrugada a acusa no dia seguinte.

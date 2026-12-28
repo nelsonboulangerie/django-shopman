@@ -36,9 +36,14 @@ class Reading:
     baseline: float | None
     fired: bool
     message: str
+    #: Só na quebra de caixa: os turnos da janela que fecharam com diferença. Turno novo aqui é diferença nova.
+    variance_shifts: list[int] | None = None
+    #: Destes, os das gavetas acima da régua.
+    over_shifts: list[int] | None = None
 
     def as_json(self) -> dict:
-        return {"value": self.value, "baseline": self.baseline, "fired": self.fired, "message": self.message}
+        reading = {"value": self.value, "baseline": self.baseline, "fired": self.fired, "message": self.message}
+        return reading if self.variance_shifts is None else {**reading, "variance_shifts": self.variance_shifts}
 
 
 @dataclass
@@ -88,19 +93,27 @@ def _evaluate(rule, now, summary: CycleSummary) -> None:
         summary.abstained += 1
 
     fields = ["last_evaluated_at", "last_reading"]
+    new_variance = _has_new_variance((rule.last_reading or {}).get("variance_shifts"), reading)
     rule.last_evaluated_at = now
     rule.last_reading = reading.as_json()
     if reading.fired:
-        in_cooldown = rule.last_fired_at is not None and (
+        # Diferença nova no caixa não espera a pausa do aviso anterior.
+        in_cooldown = not new_variance and rule.last_fired_at is not None and (
             now - rule.last_fired_at < timedelta(minutes=rule.cooldown_minutes)
         )
         if in_cooldown:
             summary.silenced += 1
         else:
-            _fire(rule, reading, now)
+            _fire(rule, reading, now, reopen=new_variance)
             rule.last_fired_at = now
             fields.append("last_fired_at")
             summary.fired += 1
+    elif (reading.value is not None or reading.variance_shifts is not None) and (still_open := _open_alert(rule)):
+        # A leitura voltou à régua, ou a quebra saiu da janela: o aviso fecha sozinho. Sem amostra
+        # (``value`` vazio) as outras regras não opinam; no caixa, janela sem turno é janela sem quebra.
+        from shopman.backstage.services.alerts import resolve_alert_pk
+
+        resolve_alert_pk(still_open.pk, actor="sistema: a leitura do B.I. voltou à régua")
     # A história da regra é a régua que o gestor mudou; a leitura deste ciclo é
     # operação e não pode engordar a tabela a cada cinco minutos.
     rule.skip_history_when_saving = True
@@ -211,16 +224,43 @@ def _public_message(rule, reading: Reading) -> str:
     return reading.message
 
 
-def _fire(rule, reading: Reading, now) -> None:
+def _has_new_variance(seen: list[int] | None, reading: Reading) -> bool:
+    """Alguma gaveta acima da régua tem turno com diferença que a última leitura não viu?
+
+    O total não serve de prova: ele sobe e desce só com um dia saindo da janela.
+    """
+    return seen is not None and bool(set(reading.over_shifts or []) - set(seen))
+
+
+def _open_alert(rule):
+    """O aviso ainda aberto desta regra, quando ela mede um ESTADO.
+
+    O dia fraco é um fato por dia, e cada um tem o seu aviso. As outras métricas medem um
+    estado que dura (a quebra dos últimos 7 dias): repetir o aviso a cada dia empilhava sete
+    vezes a mesma quebra.
+    """
+    from shopman.backstage.models import BIAlertRule, OperatorAlert
+
+    if rule.metric == BIAlertRule.Metric.DAILY_REVENUE_VS_BASELINE:
+        return None
+    return OperatorAlert.objects.filter(bi_alert_events__rule=rule, resolved_at__isnull=True).order_by("-pk").first()
+
+
+def _fire(rule, reading: Reading, now, *, reopen: bool = False) -> None:
     from shopman.backstage.models import BIAlertEvent
     from shopman.backstage.services.alerts import create_alert
+    from shopman.shop.adapters import alert as alert_adapter
 
     alert_type = _ALERT_TYPE_BY_METRIC[rule.metric]
     public_message = _public_message(rule, reading)
+    text = f"{rule.label}: {public_message}"
     with transaction.atomic():
-        operator_alert = create_alert(
-            type=alert_type, severity=rule.severity, message=f"{rule.label}: {public_message}",
-        )
+        operator_alert = _open_alert(rule)
+        if operator_alert is None:
+            operator_alert = create_alert(type=alert_type, severity=rule.severity, message=text)
+        else:
+            # O aviso segue a leitura; o Visto de ontem não vale para a diferença nova de hoje.
+            alert_adapter.revise(operator_alert.pk, message=text, severity=rule.severity, reopen=reopen)
         BIAlertEvent.objects.create(
             rule=rule,
             severity=rule.severity,
@@ -382,18 +422,21 @@ def cash_variance_by_drawer(rule, *, today: date) -> Reading:
     # TODOS os turnos somados; some quando a janela mistura gente.
     quem: dict[str, set[str]] = {}
     shifts = 0
+    with_variance: dict[int, str] = {}
     for shift in cashman.read_closed_shifts(since, until):
         shifts += 1
         gaveta = shift.terminal_key or "—"
         by_drawer[gaveta] = by_drawer.get(gaveta, 0) + (shift.difference_q or 0)
+        if shift.difference_q:
+            with_variance[shift.key] = gaveta
         sozinho = shift.sole_operator_key
         quem.setdefault(gaveta, set()).add(sozinho if sozinho else "")
     if not shifts:
-        return Reading(value=None, baseline=float(threshold), fired=False,
+        return Reading(value=None, baseline=float(threshold), fired=False, variance_shifts=[],
                        message=f"nenhum turno fechado nos últimos {days} dias: sem leitura")
     over = {gaveta: total for gaveta, total in by_drawer.items() if abs(total) > threshold}
     if not over:
-        return Reading(value=0.0, baseline=float(threshold), fired=False,
+        return Reading(value=0.0, baseline=float(threshold), fired=False, variance_shifts=sorted(with_variance),
                        message=f"{shifts} turno(s) em {days} dias; nenhuma gaveta acima da régua")
 
     def _rotulo(gaveta: str) -> str:
@@ -409,6 +452,8 @@ def cash_variance_by_drawer(rule, *, today: date) -> Reading:
     )
     return Reading(
         value=float(len(over)), baseline=float(threshold), fired=True,
+        variance_shifts=sorted(with_variance),
+        over_shifts=sorted(key for key, gaveta in with_variance.items() if gaveta in over),
         message=f"{len(over)} gaveta(s) com quebra acumulada acima de {_brl(threshold)} em {days} dias: {detail}",
     )
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1750",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ensaio de ponta a ponta (NJORN, 27/12): com a gaveta aberta, o pedido de gerente e PIN abre por baixo do aviso Gaveta aberta e ninguem consegue assinar",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1750: `OperatorManagerAuth` declara a camada das sobreposições; aceite surfaces/pos-nuxt/tests/components/OperatorManagerAuth.camada.test.ts vermelho-verde na CI"
+}

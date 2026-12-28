@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1819",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "tenho interesse de preencher lacunas retroativamente também, para efeito de histórico, mesmo que fique em niveis anuais ou sementrais ou algo assim... Memória da Anaïs e diário semanal. Planejar linha do tempo privada, livro e projeção pública só com autorização específica. (#6148)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "#6148",
+  "estado": "ABERTO",
+  "prova": "-"
+}

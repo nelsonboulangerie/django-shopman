@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1740",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "KDS: tirar o último item que faltava deixa o pedido Pronto, em vez de preso em preparo",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1740: a retirada do último item que faltava chama a mesma regra do último toque; aceite shopman/shop/tests/test_kds_item_retirado_nao_prende_o_pedido.py vermelho-verde na CI"
+}

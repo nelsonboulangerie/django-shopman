@@ -101,6 +101,26 @@ describe("Avisar o cliente", () => {
     });
   });
 
+  it("falta parte da linha: a tela e o aviso dizem só o que falta", () => {
+    const partial = {
+      ...pickedNotice(options, "item_missing")!,
+      lines: [
+        { line_id: "L1", name: "Croissant", qty: "5", qty_display: "5 unidades", missing_qty: "2" },
+        { line_id: "L2", name: "Queijo", qty: "0.5", qty_display: "0,5 kg", missing_qty: "0.35" },
+        { line_id: "L3", name: "Brioche", qty: "1", qty_display: "1 unidade", missing_qty: "" },
+      ],
+    };
+    expect(lineItems(partial).map((item) => item.description)).toEqual([
+      "Faltam 2 de 5 unidades",
+      "Falta 0,35 de 0,5 kg",
+      "1 unidade",
+    ]);
+    expect(noticeInputs(partial, { kind: "item_missing", eta: "", lines: ["L1", "L2", "L3"] })).toEqual({
+      kind: "item_missing",
+      lines: [{ line_id: "L1", qty: "2" }, { line_id: "L2", qty: "0.35" }, { line_id: "L3" }],
+    });
+  });
+
   it("nunca diz enviado: a fila e o recibo do pedido", () => {
     expect(SENT_SENTENCE).not.toMatch(/enviad/i);
     expect(SENT_SENTENCE).toContain("Avisos ao cliente");

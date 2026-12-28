@@ -16,6 +16,9 @@ import { formatClock } from "../../../operator-kit/app/presentation/clock";
 /** Formas que se recebem sem rede: dinheiro, e a maquininha com chip e 4G próprios. */
 export const OFFLINE_PAYMENT_METHODS = ["cash", "credit", "debit", "external"] as const;
 
+/** O botão que abre a lista de vendas guardadas, igual onde quer que apareça. */
+export const OFFLINE_SALES_LIST_LABEL = "Ver vendas guardadas";
+
 export type OfflineSaleStatus = "pending" | "conflict";
 
 export interface OfflineSaleError {
@@ -298,7 +301,7 @@ export function offlineQueueAlert(input: {
             ? "Esta loja não vende sem conexão. 1 venda guardada antes segue na lista."
             : `Esta loja não vende sem conexão. ${pending} vendas guardadas antes seguem na lista.`)
         : "Esta loja não vende sem conexão. Os itens ficam na comanda até a rede voltar.",
-      actionLabel: pending ? "Ver vendas guardadas" : "",
+      actionLabel: pending ? OFFLINE_SALES_LIST_LABEL : "",
     };
   }
   if (!online) {
@@ -310,7 +313,7 @@ export function offlineQueueAlert(input: {
       description: pending
         ? "Elas seguem sozinhas quando a conexão voltar. Não limpe os dados do navegador."
         : "Em dinheiro e na maquininha. Pix, entrega, encomenda e desconto esperam a conexão.",
-      actionLabel: pending ? "Ver vendas guardadas" : "O que funciona agora",
+      actionLabel: pending ? OFFLINE_SALES_LIST_LABEL : "O que funciona agora",
     };
   }
   if (pending > 0) {
@@ -320,7 +323,7 @@ export function offlineQueueAlert(input: {
         ? `Enviando ${pending === 1 ? "1 venda guardada" : `${pending} vendas guardadas`}…`
         : `${pending === 1 ? "1 venda guardada espera" : `${pending} vendas guardadas esperam`} envio.`,
       description: "Seguem sozinhas. Repetir o envio não duplica a venda.",
-      actionLabel: "Ver vendas guardadas",
+      actionLabel: OFFLINE_SALES_LIST_LABEL,
     };
   }
   return null;

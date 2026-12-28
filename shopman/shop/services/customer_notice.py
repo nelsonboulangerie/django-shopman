@@ -26,7 +26,7 @@ from django.utils import formats, timezone
 from shopman.orderman.models import Directive, Order
 from shopman.utils.formatting import format_clock
 
-from shopman.shop.services import notification
+from shopman.shop.services import notification, order_composition
 from shopman.shop.services.order_helpers import is_test_order
 
 logger = logging.getLogger(__name__)
@@ -206,8 +206,9 @@ def eta_phrase(at: datetime, *, now: datetime | None = None) -> str:
 
 
 def missing_lines(order: Order) -> tuple[MissingLine, ...]:
-    """As linhas do pedido, na ordem dele, com a quantidade como o cliente a lê."""
-    units = _units({item.sku for item in order.items.all()})
+    """As linhas que o pedido tem agora (com a edição), com a quantidade como o cliente a lê."""
+    items = order_composition.effective_items(order)
+    units = _units({item.sku for item in items})
     return tuple(
         MissingLine(
             line_id=item.line_id,
@@ -215,7 +216,7 @@ def missing_lines(order: Order) -> tuple[MissingLine, ...]:
             qty=item.qty,
             qty_display=qty_display(item.qty, units.get(item.sku, "")),
         )
-        for item in order.items.all().order_by("pk")
+        for item in items
     )
 
 
@@ -240,8 +241,8 @@ def missing_phrase(order: Order, chosen: list[dict]) -> str:
     ``chosen``: ``[{"line_id": ..., "qty": ...}]``; sem ``qty``, a linha inteira.
     """
     lines = {line.line_id: line for line in missing_lines(order)}
-    units = _units({item.sku for item in order.items.all()})
-    skus = {item.line_id: item.sku for item in order.items.all()}
+    skus = {item.line_id: item.sku for item in order_composition.effective_items(order)}
+    units = _units(set(skus.values()))
     parts = []
     seen = set()
     for entry in chosen or []:
@@ -327,7 +328,7 @@ def notice_revision(order: Order) -> str:
     return mutation_fingerprint(
         {
             "status": order.status,
-            "items": sorted((item.line_id, str(item.qty)) for item in order.items.all()),
+            "items": sorted((item.line_id, str(item.qty)) for item in order_composition.effective_items(order)),
             "delivery_date": data.get("delivery_date"),
             "delivery_time_slot": data.get("delivery_time_slot"),
         }

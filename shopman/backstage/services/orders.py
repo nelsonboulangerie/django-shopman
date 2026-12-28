@@ -512,6 +512,7 @@ def customer_notice_options(order):
     """Os três avisos do "Avisar o cliente" (WP-G07), com o que cada um pede e a revisão lida."""
     from shopman.shop.services import customer_notice
 
+    at_risk = _at_risk_by_line(order)
     return {
         "base_revision": customer_notice.notice_revision(order),
         "notices": [
@@ -524,13 +525,45 @@ def customer_notice_options(order):
                     {"value": choice.value, "label": choice.label} for choice in option.delay_choices
                 ],
                 "lines": [
-                    {"line_id": line.line_id, "name": line.name, "qty": str(line.qty), "qty_display": line.qty_display}
+                    {
+                        "line_id": line.line_id, "name": line.name, "qty": str(line.qty), "qty_display": line.qty_display,
+                        "missing_qty": at_risk.get(line.line_id, ""),
+                    }
                     for line in option.lines
                 ],
             }
             for option in customer_notice.availability(order)
         ],
     }
+
+
+def _at_risk_by_line(order) -> dict[str, str]:
+    """Quanto falta de cada linha, quando falta só parte dela: a mesma conta do aviso de promessa em risco.
+
+    A promessa mede o produto, e o pedido pode levá-lo em duas linhas: o que falta
+    preenche as linhas na ordem do pedido. A linha que falta inteira fica de fora:
+    sem quantidade, o aviso já fala dela toda.
+    """
+    from decimal import Decimal
+
+    from shopman.backstage.projections import order_promise
+    from shopman.shop.services import order_composition
+
+    promise = order_promise.read_for([order]).get(order.ref)
+    left = {
+        item.sku: Decimal(item.missing_qty.replace(",", "."))
+        for item in (promise.items if promise is not None else ())
+        if item.at_risk and item.missing_qty
+    }
+    out = {}
+    for line in order_composition.effective_items(order):
+        missing = min(line.qty, left.get(line.sku, Decimal("0")))
+        if missing <= 0:
+            continue
+        left[line.sku] -= missing
+        if missing < line.qty:
+            out[line.line_id] = format(missing.normalize(), "f")  # "1", nunca "1.000", que a tela leria como mil
+    return out
 
 
 def preview_customer_notice(order, *, kind: str, eta: str = "", lines=None) -> dict:

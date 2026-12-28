@@ -518,7 +518,7 @@ export interface PreorderGroup {
 }
 
 /** Group the queue's future preorders by commitment date, soonest first.
- *  The server already sorts cards by (commitment_date, created_at). */
+ *  The server already sorts cards by agreed day and time. */
 export function preorderGroups(
   queue: Pick<TwoZoneQueueProjection, "preorders">,
 ): PreorderGroup[] {
@@ -797,7 +797,8 @@ export function treatableOrderRefs(
   // fazia o sino do Gestor tocar no instante da venda, embora o próprio board a
   // colocasse corretamente em "Encomendas". Quando a data chega, a projeção (e,
   // quando aplicável, o despertador do lifecycle) leva o card ao fluxo do dia;
-  // só então ele entra neste conjunto e a atenção toca uma única vez.
+  // só então ele entra neste conjunto e a atenção toca uma única vez. A exceção é a
+  // promessa em risco: ela pede alguém agora, na data que for, e a Fila já a mostra.
   const cards = [
     ...queue.intake,
     ...queue.prep,
@@ -805,6 +806,7 @@ export function treatableOrderRefs(
     ...queue.expedition_delivery,
     ...queue.expedition_delivery_transit,
     ...(queue.ifood_negotiation_orders ?? []),
+    ...preordersAtRisk(queue),
   ];
   return new Set(treatableCards(cards).map((card) => card.ref));
 }
@@ -826,6 +828,13 @@ function treatableCards<C extends TreatableSource>(cards: C[]): C[] {
   return cards.filter((card) => Boolean(card.attention));
 }
 
+/** As encomendas da lista "Encomendas" cuja promessa está em risco. */
+function preordersAtRisk(queue: TwoZoneQueueProjection): OrderCardProjection[] {
+  return (queue.preorders ?? []).filter((card) => card.attention === PROMISE_ATTENTION);
+}
+
+const PROMISE_ATTENTION = "promise";
+const PROMISE_MARK = "@promessa";
 const KITCHEN_ARRIVAL_MARK = "@cozinha";
 const LATE_MARK = "@atraso:";
 
@@ -926,6 +935,8 @@ export function stageLateMessage(
  * chega à Cozinha (`kitchen_released_at_iso`): quem a aceitou ontem já "viu" o ref, e
  * sem a segunda chave a chegada dela ao fluxo do dia passaria em silêncio. O pedido
  * que passa da meta da etapa (`isStageLate`) também é fato novo: uma chave por etapa.
+ * A promessa em risco tem chave própria: quem aceitou o pedido de manhã já "viu" o ref,
+ * e o lote cancelado à tarde passaria em silêncio.
  */
 export function treatableAttentionKeys(
   queue: TwoZoneQueueProjection | null,
@@ -934,8 +945,12 @@ export function treatableAttentionKeys(
   const keys = new Map<string, string>();
   if (!queue) return keys;
   const refs = treatableOrderRefs(queue);
-  for (const card of attentionCards(queue)) {
+  for (const card of [...attentionCards(queue), ...preordersAtRisk(queue)]) {
     if (!refs.has(card.ref)) continue;
+    if (card.attention === PROMISE_ATTENTION) {
+      keys.set(`${card.ref}${PROMISE_MARK}`, card.ref);
+      continue;
+    }
     const arrived = card.status === "accepted" && card.kitchen_released_at_iso;
     keys.set(arrived ? `${card.ref}${KITCHEN_ARRIVAL_MARK}` : card.ref, card.ref);
     if (isStageLate(card, nowMs))
@@ -948,9 +963,23 @@ export function treatableAttentionKeys(
 export function attentionKeyRef(key: string): string {
   const late = key.indexOf(LATE_MARK);
   if (late >= 0) return key.slice(0, late);
-  return key.endsWith(KITCHEN_ARRIVAL_MARK)
-    ? key.slice(0, -KITCHEN_ARRIVAL_MARK.length)
-    : key;
+  const mark = [KITCHEN_ARRIVAL_MARK, PROMISE_MARK].find((end) => key.endsWith(end));
+  return mark ? key.slice(0, -mark.length) : key;
+}
+
+/** Onde mora o pedido que fez o aviso tocar: a zona do quadro, ou a lista de Encomendas
+ *  (`zone` nulo), que fica fora das zonas. `null` quando ele já saiu da leitura. */
+export function attentionCard(
+  zones: readonly Pick<ZoneView, "key" | "cards">[],
+  preorders: readonly Pick<PreorderGroup, "cards">[],
+  ref_: string,
+): { zone: ZoneView["key"] | null; card: OrderCardProjection } | null {
+  for (const zone of zones) {
+    const card = zone.cards.find((item) => item.ref === ref_);
+    if (card) return { zone: zone.key, card };
+  }
+  const card = preorders.flatMap((group) => group.cards).find((item) => item.ref === ref_);
+  return card ? { zone: null, card } : null;
 }
 
 /** A chave é a do atraso de uma etapa (`treatableAttentionKeys`)? */

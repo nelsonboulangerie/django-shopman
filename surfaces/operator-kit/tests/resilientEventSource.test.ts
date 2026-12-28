@@ -125,3 +125,70 @@ describe("shouldPollTick: o poll é fallback, não segundo canal", () => {
     expect(shouldPollTick("connecting")).toBe(true);
   });
 });
+
+// O que o navegador não conta: o Wi-Fi trocou de antena ou o dispositivo dormiu, a
+// conexão morreu sem fechar, e o EventSource segue OPEN, mudo, para sempre.
+describe("openResilientEventSource: silêncio é stream morto", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeEventSource.instances = [];
+    vi.stubGlobal("EventSource", FakeEventSource);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function watched() {
+    const onDown = vi.fn();
+    const onEvent = vi.fn();
+    const stream = openResilientEventSource({ url: "/sse/kds/forno", events: ["x"], onEvent, onDown, silenceMs: 60_000 });
+    FakeEventSource.instances[0]!.open();
+    return { onDown, onEvent, stream };
+  }
+
+  it("sem evento nem keep-alive no prazo, avisa e recria o stream", async () => {
+    const { onDown } = watched();
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(onDown).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(onDown).toHaveBeenCalledTimes(1);
+    expect(FakeEventSource.instances[0]!.close).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
+  it.each(["keep-alive", "x"])("cada '%s' recomeça o prazo: canal calado e vivo não cai", async (name) => {
+    const { onDown, onEvent } = watched();
+    for (let i = 0; i < 10; i += 1) {
+      await vi.advanceTimersByTimeAsync(20_000);
+      FakeEventSource.instances[0]!.emit(name);
+    }
+    expect(onDown).not.toHaveBeenCalled();
+    expect(FakeEventSource.instances).toHaveLength(1);
+    // O keep-alive é sinal de vida, não notícia: a tela não relê por ele.
+    expect(onEvent).toHaveBeenCalledTimes(name === "x" ? 10 : 0);
+  });
+
+  it("voltar à tela troca na hora o stream aberto que ficou calado", async () => {
+    const { onDown, stream } = watched();
+    await vi.advanceTimersByTimeAsync(10_000);
+    stream.reconnectNow();
+    expect(FakeEventSource.instances).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(25_000);
+    stream.reconnectNow();
+    expect(onDown).toHaveBeenCalledTimes(1);
+    expect(FakeEventSource.instances[0]!.close).toHaveBeenCalled();
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
+  it("fechado não ressuscita quando o prazo vence, e sem `silenceMs` nada muda", async () => {
+    const { onDown, stream } = watched();
+    stream.close();
+    openResilientEventSource({ url: "/sse/orders", events: ["x"], onEvent: vi.fn(), onDown });
+    FakeEventSource.instances[1]!.open();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(onDown).not.toHaveBeenCalled();
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+});

@@ -217,12 +217,15 @@ def apply_final_items(
     event_id: str,
     stock_reference: str,
     require_stock: bool = False,
+    date_moves: bool = False,
 ) -> dict:
     """Grava o ajuste e traz estoque e cozinha para a lista nova.
 
     Chamada com o pedido travado, dentro da transação do chamador: se o estoque
     recusar no meio (``require_stock=True``), a exceção desfaz o ajuste e as
-    reservas juntos. Devolve ``{revision, total_q, previous_total_q, diff,
+    reservas juntos. ``date_moves=True``: a data também muda nesta edição, e quem
+    refaz a reserva inteira, com os itens novos e na data nova, é o reagendar que
+    vem em seguida; conferir antes julgaria a data que está saindo. Devolve ``{revision, total_q, previous_total_q, diff,
     stock, kds}``.
     """
     from shopman.shop.services import kds as kds_service
@@ -248,7 +251,7 @@ def apply_final_items(
         "diff": difference,
     }
     if order.status in GOODS_STILL_IN_THE_HOUSE:
-        outcome["stock"] = stock.reconcile_to_items(
+        outcome["stock"] = {"skipped": "date_moves"} if date_moves else stock.reconcile_to_items(
             order, items=items, reference=stock_reference, require_all=require_stock,
         )
         outcome["kds"] = kds_service.reconcile_to_lines(order, previous_lines=previous_lines)
@@ -418,6 +421,11 @@ def plan(
     if payment_after is not None:
         data_updates["payment"] = payment_after
 
+    _refuse_stale_ride(
+        order, moved=schedule_changed or not _RIDE_DESTINATION_KEYS.isdisjoint(data_updates),
+        total_changed=total_q != previous_total_q, balance_after_q=balance_after_q, payment_after=payment_after,
+    )
+
     if receiving["type"] == "delivery" and (receiving["changed"] or items_changed):
         require_delivery_identity(order, data_updates, total_q=total_q)
 
@@ -525,6 +533,7 @@ def edit(
                     event_id=f"{_ID_PREFIXES[source][0]}:{locked.ref}:{_next_revision(locked)}",
                     stock_reference=f"{_ID_PREFIXES[source][1]}:{locked.ref}",
                     require_stock=True,
+                    date_moves=result.schedule_changed and result.date_after != str((locked.data or {}).get("delivery_date") or ""),
                 )
             except ValidationError as exc:
                 raise EditRefused(stock_refusal(locked, exc, result.items), code=exc.code, field="items") from None
@@ -848,6 +857,35 @@ def _receiving(order, fulfillment, before: str, fee_lines, products_q: int, next
     return {"type": "delivery", "changed": True, "fee_lines": fee_payload, "data_updates": updates, "address": address_text}
 
 
+#: As chaves do pedido que dizem para onde o entregador vai.
+_RIDE_DESTINATION_KEYS = frozenset({"fulfillment_type", "delivery_address", "delivery_address_structured"})
+
+
+def _refuse_stale_ride(
+    order, *, moved: bool, total_changed: bool, balance_after_q: int, payment_after: dict | None,
+) -> None:
+    """Com a corrida chamada, o entregador já sabe o destino, a hora e quanto cobrar na porta.
+
+    Só o que muda ESSE combinado recusa: observação, e item de pedido já pago
+    que continua sem cobrança na porta, seguem livres. A corrida nunca se
+    cancela sozinha (pode ter custo): a recusa diz qual é o toque.
+    """
+    from shopman.shop.services import courier
+    from shopman.shop.services import payment as payment_service
+
+    door = payment_service.due_at_door(order)
+    if not moved:
+        # As formas que ESPERAM a porta, antes e depois: a do topo diria "mixed" nos dois lados.
+        after = payment_after or {}
+        waiting = {t.get("method") for t in after.get("tenders") or [after] if t.get("status") != "received"}
+        method_changed = bool(door) and payment_after is not None and waiting != {method for method, _amount in door}
+        amount_changed = total_changed and sum(amount for _method, amount in door) != balance_after_q
+        if not (method_changed or amount_changed):
+            return
+    if courier.has_active_ride(order) or courier.ride_is_live(order):
+        raise EditRefused(courier.RIDE_CALLED_MESSAGE, code=courier.RIDE_CALLED_CODE)
+
+
 #: O que faz de um endereço o MESMO endereço. A tela remonta o dicionário
 #: (chaves vazias, instruções, ordem): comparar o dicionário inteiro faria uma
 #: entrega sem mudança nenhuma recalcular a taxa.
@@ -1157,6 +1195,10 @@ def _payment_after_settlement(
             pending[0]["amount_q"] = balance_after_q
             if door:
                 pending[0]["collection"] = "on_delivery"
+                if delivery_payment_method in _COUNTER_METHODS:
+                    # A forma dita agora vale também para quem já tinha outra combinada na porta.
+                    pending[0]["method"] = delivery_payment_method
+                    payment["method"] = "mixed" if len({t["method"] for t in tenders}) > 1 else delivery_payment_method
             payment["tenders"] = tenders
         elif tenders or not collects_by_hand:
             method = delivery_payment_method or (method_now if method_now in _COUNTER_METHODS else "")
@@ -1188,6 +1230,14 @@ def _payment_after_settlement(
                 )
             payment["method"] = method
             payment["collection"] = "on_delivery"
+    elif any(t.get("status") == "received" for t in tenders):
+        # Nada mais a receber: a forma que esperava a porta sai com o saldo dela.
+        # Sem isso o pedido pago pede cobrança que não existe e a entrega não fecha.
+        kept = [t for t in tenders if t.get("status") == "received" or t.get("method") == "account"]
+        if len(kept) < len(tenders):
+            payment["tenders"] = kept
+            payment["method"] = "mixed" if len({t["method"] for t in kept}) > 1 else kept[0]["method"]
+            payment["collection"] = kept[0].get("collection") or "terminal"
     return payment if payment != original else None
 
 

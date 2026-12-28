@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1748",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor: encomenda com a promessa em risco: o aviso ao cliente diz que falta tudo quando falta parte, o Resolver abre a mais distante primeiro, e o risco na lista de Encomendas não toca (N2, N3 e N4 da verificação de 01/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_promessa_em_risco_conta_certo.py"
+}

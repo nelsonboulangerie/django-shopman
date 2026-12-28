@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from shopman.shop.policies.promise_expiry_margin import expiry_margin_for_target
@@ -372,7 +372,6 @@ def reserve_ceding_cart_holds(
         ``ceded`` com uma entrada por reserva cedida: ``{hold_id, reference,
         qty, ceded_qty, remainder_hold_id}``.
     """
-    from django.db import transaction
     from shopman.stockman.models import Hold
     from shopman.stockman.service import Stock as stock
 
@@ -809,6 +808,27 @@ def extend_hold(hold_id: str, *, expires_at=None) -> bool:
     return extended
 
 
+def shrink_demand_hold(hold_id: str, qty: Decimal) -> bool:
+    """A demanda sem lote passa a pedir ``qty``. ``False`` quando o hold tem lastro ou não vale mais.
+
+    Demanda não prende saldo nenhum: diminuir é só pedir menos. Soltar e registrar
+    de novo passaria outra vez pelo portão da venda, e o produto pausado depois da
+    encomenda perderia a promessa que continua de pé.
+    """
+    from shopman.stockman.models import Hold
+
+    pk = str(hold_id).rpartition(":")[2]
+    if not pk.isdigit():
+        return False
+    with transaction.atomic():
+        hold = Hold.objects.select_for_update().active().filter(pk=int(pk), quant__isnull=True).first()
+        if hold is None or not 0 < qty < hold.quantity:
+            return False
+        hold.quantity = qty
+        hold.save(update_fields=["quantity"])
+    return True
+
+
 def hold_state(hold_id: str) -> str | None:
     """O estado do hold (``pending``/``confirmed``/``fulfilled``/``released``).
 
@@ -963,7 +983,6 @@ def waste_fulfilled_hold(hold_id: str, qty: Decimal, *, reason: str, metadata: d
         True se a perda está escrita (agora ou antes); False se o hold não está
         FULFILLED ou não tem saldo ligado.
     """
-    from django.db import transaction
     from shopman.stockman import Move
     from shopman.stockman.services.movements import StockMovements
 

@@ -1310,7 +1310,16 @@ def _reconcile_increase(
     adapter, order, sku, qty, entries, summary, *, hold_kwargs, fulfill_now, require_all=False,
 ) -> None:
     """Reserva o que o pedido passou a pedir a mais (e baixa, se o resto já baixou)."""
-    parts = adapter.create_holds_up_to(sku=sku, qty=qty, **hold_kwargs)
+    parts = list(adapter.create_holds_up_to(sku=sku, qty=qty, **hold_kwargs))
+    rest = qty - sum((part_qty for _hold_id, part_qty in parts), Decimal("0"))
+    if rest > 0 and not fulfill_now:
+        # O que nenhum saldo cobre, como demanda sem lote. O produto que aprova venda sem
+        # saldo (o preparado na hora) o Stockman aceita sozinho; o resto, só pela régua.
+        demand = adapter.create_hold(
+            sku=sku, qty=rest, allow_demand=_accepts_more_demand(order, sku, rest, hold_kwargs["target_date"]), **hold_kwargs,
+        )
+        if demand.get("success"):
+            parts.append((demand["hold_id"], rest))
     if require_all:
         covered = sum((part_qty for _hold_id, part_qty in parts), Decimal("0"))
         if covered < qty:
@@ -1333,14 +1342,28 @@ def _reconcile_increase(
             _alert_hold_gap(order, sku, part_qty, result.get("error_code") or "fulfill_failed")
             summary["gaps"].append({"sku": sku, "qty": float(part_qty), "reason": "fulfill_failed"})
     if remaining > 0:
-        _alert_hold_gap(order, sku, remaining, "patched_increase")
-        from shopman.stockman.protocols.sku import PromiseReasonCode
+        _add_hold_gap(order, sku, remaining, summary)
 
-        summary["gaps"].append({
-            "sku": sku,
-            "qty": float(remaining),
-            "reason": PromiseReasonCode.INSUFFICIENT_SUPPLY.value,
-        })
+
+def _accepts_more_demand(order, sku, qty, day) -> bool:
+    """A encomenda pode crescer ``qty`` sem lote na data? A régua é a do pedido novo (``hold``).
+
+    Data com lote planejado: o plano é o teto, e a liberação que o gerente deu à
+    encomenda original não se estende ao que se acrescenta depois. Data sem lote:
+    até o teto proposto, dentro da antecedência do produto.
+    """
+    if day is None or day <= timezone.localdate() or not _channel_allows_preorder(order):
+        return False
+    if day < lead_time_service.earliest_allowed_date(sku, getattr(order, "channel_ref", None)):
+        return False
+    return not plan_backing_on([sku], day) and not over_proposed_ceiling(sku, qty, day)
+
+
+def _add_hold_gap(order, sku, qty, summary) -> None:
+    from shopman.stockman.protocols.sku import PromiseReasonCode
+
+    _alert_hold_gap(order, sku, qty, "patched_increase")
+    summary["gaps"].append({"sku": sku, "qty": float(qty), "reason": PromiseReasonCode.INSUFFICIENT_SUPPLY.value})
 
 
 def _reconcile_decrease(adapter, order, sku, qty, entries, summary, *, hold_kwargs, reference) -> None:
@@ -1368,15 +1391,24 @@ def _reconcile_decrease(adapter, order, sku, qty, entries, summary, *, hold_kwar
                 continue
             summary["returned"].append({"sku": sku, "qty": float(take)})
         elif state in ("pending", "confirmed"):
+            keep = entry_qty - take
+            if keep > 0 and adapter.shrink_demand_hold(entry["hold_id"], keep):
+                entry["qty"] = float(keep)
+                summary["released"].append({"sku": sku, "qty": float(take)})
+                remaining -= take
+                continue
             adapter.release_holds([entry["hold_id"]])
             summary["released"].append({"sku": sku, "qty": float(entry_qty)})
-            if entry_qty > take:
+            if keep > 0:
                 # Liberação parcial não existe: solta o hold inteiro e reserva
                 # de volta o que o pedido continua pedindo.
-                parts = adapter.create_holds_up_to(sku=sku, qty=entry_qty - take, **hold_kwargs)
+                parts = adapter.create_holds_up_to(sku=sku, qty=keep, **hold_kwargs)
                 for hold_id, part_qty in parts:
                     entries.append({"sku": sku, "hold_id": hold_id, "qty": float(part_qty)})
                     summary["held"].append({"sku": sku, "qty": float(part_qty)})
+                    keep -= part_qty
+                if keep > 0:
+                    _add_hold_gap(order, sku, keep, summary)
         else:
             # ``released`` ou hold que sumiu: a entrada não cobre mais nada.
             logger.info(

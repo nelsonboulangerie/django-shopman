@@ -23,6 +23,9 @@ import {
   matchesFulfillment,
   matchesQuery,
   newlyTreatableOrderRefs,
+  attentionCard,
+  attentionKeyRef,
+  treatableAttentionKeys,
   treatableOrderRefs,
   nextSort,
   preorderGroups,
@@ -857,6 +860,28 @@ describe("aviso de pedido tratável — nasce da projection canônica", () => {
       card({ ref: "PIX-1", can_confirm: false, can_advance: false }),
     ]);
     expect(newlyTreatableOrderRefs(before, after)).toEqual([]);
+  });
+
+  it("encomenda com a promessa em risco toca na lista de Encomendas, uma vez por fato", () => {
+    const risky = card({ ref: "PRE-1", is_preorder: true, attention: "promise" });
+    const list = { ...queue([]), preorders: [risky, card({ ref: "PRE-2", is_preorder: true, attention: "" })] };
+    expect([...treatableOrderRefs(list)]).toEqual(["PRE-1"]);
+    const keys = [...treatableAttentionKeys(list).keys()];
+    // Quem aceitou o pedido hoje já viu o ref: o risco que chega depois é outro fato.
+    expect(keys).toHaveLength(1);
+    expect(keys).not.toContain("PRE-1");
+    expect(attentionKeyRef(keys[0]!)).toBe("PRE-1");
+    // O mesmo fato, a mesma chave, quando a encomenda entra no fluxo do dia.
+    expect([...treatableAttentionKeys({ ...queue([]), prep: [risky] }).keys()]).toEqual(keys);
+  });
+
+  it("Ver acha o pedido na zona dele ou na lista de Encomendas, que não é zona", () => {
+    const [today, future] = [card({ ref: "HOJE-1" }), card({ ref: "PRE-1", is_preorder: true })];
+    const boardZones = [{ key: "prep" as const, cards: [today] }];
+    const groups = [{ cards: [future] }];
+    expect(attentionCard(boardZones, groups, "HOJE-1")).toEqual({ zone: "prep", card: today });
+    expect(attentionCard(boardZones, groups, "PRE-1")).toEqual({ zone: null, card: future });
+    expect(attentionCard(boardZones, groups, "SAIU-1")).toBeNull();
   });
 
   it("encomenda futura não toca agora e toca quando entra no fluxo do dia", () => {

@@ -76,6 +76,7 @@ chamada de escrita à API da DigitalOcean ou do Sentry.
 | [`check_catalog_visibility`](#check_catalog_visibility) | shop | Manutenção | Alerta produto que sumiu do cardápio porque a coleção dele foi desativada |
 | [`check_allergen_gaps`](#check_allergen_gaps) | shop | Manutenção | Alerta produto cuja lista de alérgenos omite o que a ficha comprova |
 | [`check_ingredient_text_gaps`](#check_ingredient_text_gaps) | shop | Manutenção | Alerta produto com texto de ingredientes escrito à mão cuja ficha mudou depois |
+| [`check_discount_hours`](#check_discount_hours) | shop | Manutenção | Alerta desconto por horário cuja janela nunca encontra a casa aberta |
 | [`check_integration_drift`](#check_integration_drift) | backstage | Manutenção | Alerta integração em configuração insegura/incompleta — a prontidão deixa de esperar alguém abrir a tela |
 | [`export_marketing_client`](#export_marketing_client) | backstage | Dev/CI | Gera e verifica schema, OpenAPI e cliente TypeScript de Marketing v2 |
 | [`diagnose_marketing`](#diagnose_marketing) | shop | Diagnóstico | Resume outbox/ledger/alertas sem PII, escrita ou provider |
@@ -1230,6 +1231,26 @@ python manage.py check_ingredient_text_gaps --all   # confere todos os produtos 
 **Alerta:** `ingredients_text_outdated` (severidade `warning`), um por produto, com o que a ficha diz hoje e onde
 corrigir. A varredura inteira roda uma vez por dia; quem tem aviso aberto é reconferido a cada ciclo. O aviso se fecha
 sozinho quando o texto é editado ou volta a ser igual ao da ficha.
+
+---
+
+### check_discount_hours
+
+**App:** `shopman.shop`
+**Arquivo:** `shopman/shop/management/commands/check_discount_hours.py`
+
+Compara a janela do desconto por horário ligado (`happy_hour`) com os turnos vivos da casa
+(`business_calendar.weekly_shifts`). A janela que não pega nenhum minuto de casa aberta, em nenhum dia da
+semana, nunca dá desconto.
+
+**Uso:**
+```bash
+python manage.py check_discount_hours
+```
+
+**Alerta:** `discount_outside_opening_hours` (severidade `warning`), um só, com a janela, o horário da casa e o
+botão que abre a regra no Admin. Fecha sozinho quando a janela ou o horário muda e os dois se encontram, ou quando
+a regra é desligada. Loja sem horário cadastrado não gera aviso.
 
 ---
 

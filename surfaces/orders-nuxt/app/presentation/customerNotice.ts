@@ -18,6 +18,8 @@ export interface CustomerNoticeLine {
   name: string;
   qty: string;
   qty_display: string;
+  /** Quanto falta da linha quando só parte dela está em risco; vazio: a linha inteira. */
+  missing_qty?: string;
 }
 
 export type CustomerNoticeKind = "delayed" | "item_missing" | "reschedule";
@@ -114,7 +116,9 @@ export function lineItems(notice: CustomerNoticeOption | null) {
   return (notice?.lines ?? []).map((line) => ({
     value: line.line_id,
     label: line.name,
-    description: line.qty_display,
+    description: line.missing_qty
+      ? `${Number(line.missing_qty) < 2 ? "Falta" : "Faltam"} ${line.missing_qty.replace(".", ",")} de ${line.qty_display}`
+      : line.qty_display,
     "data-notice-line": line.line_id,
   }));
 }
@@ -151,7 +155,9 @@ export function noticeInputs(
     const marked = new Set(pick.lines);
     return {
       kind: notice.kind,
-      lines: notice.lines.filter((line) => marked.has(line.line_id)).map((line) => ({ line_id: line.line_id })),
+      lines: notice.lines.filter((line) => marked.has(line.line_id)).map((line) =>
+        line.missing_qty ? { line_id: line.line_id, qty: line.missing_qty } : { line_id: line.line_id },
+      ),
     };
   }
   return { kind: notice.kind };

@@ -9047,6 +9047,8 @@
             "free_ride_numbers",
             "next_ride_number",
             "ride_is_live",
+            "RIDE_CALLED_CODE",
+            "RIDE_CALLED_MESSAGE",
             "dispatch_tasks_for",
             "_LIVE_TASK_STATUSES",
             "_RECEIPT_STATES",
@@ -11354,6 +11356,7 @@
           "path": "shopman/shop/services/kds.py",
           "symbols": [
             "kitchen_done_session_keys",
+            "_last_done_ticket_id",
             "on_all_tickets_done",
             "_ticket_order",
             "_order_for_session_key",
@@ -11497,6 +11500,7 @@
             "acknowledge_ticket",
             "_acknowledge_ticket_locked",
             "acknowledge_changes",
+            "_tell_station_it_was_seen",
             "_lock_ticket_after_source",
             "_payment_allows_physical_work",
             "_ensure_order_preparing_for_work",
@@ -11537,6 +11541,7 @@
           "symbols": [
             "cancel_tickets",
             "reconcile_to_lines",
+            "_ready_after_reconcile",
             "cancel_tickets_for_session",
             "close_open_tickets"
           ]
@@ -14155,7 +14160,9 @@
             "_COUNTER_METHODS",
             "_ADDRESS_IDENTITY",
             "MAX_ITEM_CHANGES_DESCRIBED",
-            "_address_key"
+            "_address_key",
+            "_RIDE_DESTINATION_KEYS",
+            "_refuse_stale_ride"
           ]
         }
       ],
@@ -14973,6 +14980,12 @@
             "captured_balance_q",
             "on_account_q",
             "balance_due_q",
+            "due_at_door",
+            "leaves_with_courier",
+            "DoorRegister",
+            "registers_at_door",
+            "house_receivable_q",
+            "_ifood_receivable_q",
             "has_sufficient_captured_payment",
             "_PAID_STATUSES",
             "cancelled_money",
@@ -16182,6 +16195,7 @@
             "CHARGE_DEADLINE_REASON",
             "COUNTER_SWITCH_REASON",
             "CHARGE_NOT_CREATED",
+            "SALE_CANCELLED_UNCHARGED",
             "_PAID_OR_PAYING",
             "_method",
             "_gateway_alone",
@@ -16200,6 +16214,8 @@
             "attempt_in_flight_until",
             "SHIFT_CLOSED_NOTE",
             "_hosted_unbooked",
+            "money_ever_moved",
+            "_no_longer_settleable",
             "_noted_after_close",
             "link_never_born",
             "rearm_charge_deadlines",

@@ -110,6 +110,12 @@ watch(
 // (o PDV prova: `sessionIndex.layout.test.ts`, "o PIN do gerente sobe POR CIMA").
 const dialogContent = { "data-drawer-manager-auth": "" } as Record<string, string>;
 
+// A assinatura sobe na camada das sobreposições. O `NuxtModal` não declara camada, e o
+// diálogo que pede a assinatura pode ser um `UiDialog` (a trava da gaveta e a revisão
+// da encomenda, no PDV), que declara: a assinatura nascia por baixo dele, borrada e sem
+// toque (ensaio de 27/12/2026, DEV-2026-1750). No empate, vale a ordem em que se monta.
+const layer = { overlay: "z-[var(--op-layer-overlay)]", content: "z-[var(--op-layer-overlay)]" };
+
 function onPin(payload: { username: string; pin: string }) {
   if (props.busy || !payload.username || !payload.pin) return;
   emit("authorize", payload.username, payload.pin);
@@ -136,6 +142,7 @@ function onBadge(token: string) {
     :title="title"
     :description="reason"
     :content="dialogContent"
+    :ui="layer"
     class="border border-warning/50 sm:max-w-sm"
     @update:open="(value: boolean) => emit('update:open', value)"
   >

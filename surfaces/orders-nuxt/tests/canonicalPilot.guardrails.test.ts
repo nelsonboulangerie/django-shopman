@@ -257,6 +257,9 @@ describe("Gestor canônico em Nuxt UI", () => {
       // A faixa invertida (dono, 13/11/2026): o ícone leva o tom do aviso, porque o
       // fundo é um só para todas as gravidades.
       "operator-kit/OperatorBand.vue",
+      // A autorização do gerente (DEV-2026-1750): declara a camada da sobreposição, para
+      // abrir por cima do aviso "Gaveta aberta" do PDV. Só a camada: o desenho é o do tema.
+      "operator-kit/OperatorManagerAuth.vue",
     ]);
     expect(
       runtimeOffenders(/\b:ui=|\bui="/).filter((file) => !kitPieceUi.has(file)),

@@ -144,6 +144,11 @@ _REDIS_CHANNEL = "events_channel"
 #: Esperas entre tentativas de voltar a assinar o Redis: 0,5 s, 1 s, 2 s... até 5 s.
 _RETRY_BASE_SECONDS = 0.5
 _RETRY_CAP_SECONDS = 5.0
+#: Assinatura muda por este tempo: vai uma PING. O Redis gerenciado derruba a conexão parada
+#: aos 300 s, e em hora calma ninguém publica: o tempo real caía a cada 5 minutos.
+_PING_AFTER_SECONDS = 60.0
+#: PING sem resposta neste prazo é queda: a conexão morreu sem avisar.
+_PONG_WITHIN_SECONDS = 10.0
 #: Redis fora por este tempo: a queda vira aviso de sistema. Antes disso a tela já está no
 #: poll, e uma queda curta (failover) volta sozinha sem acordar ninguém.
 _ALERT_AFTER_SECONDS = 30.0
@@ -178,6 +183,9 @@ class _RedisFanout:
     O cliente desta assinatura não tenta de novo por dentro (``retries=0``): uma queda curta
     curada em silêncio pelo ``redis-py`` perderia os eventos do meio sem ninguém saber. Aqui
     toda queda fecha os streams, e cada tela refaz o fetch canônico ao reabrir (ADR-016).
+
+    Em silêncio, a assinatura manda uma PING (:meth:`_read`): não é derrubada por estar
+    parada, e a conexão que morre calada também é percebida.
     """
 
     def __init__(self) -> None:
@@ -229,22 +237,39 @@ class _RedisFanout:
         from redis.asyncio import Redis
         from redis.asyncio.retry import Retry
         from redis.backoff import NoBackoff
-        from redis.exceptions import ConnectionError as RedisConnectionError
 
         client = Redis(**settings.EVENTSTREAM_REDIS, retry=Retry(NoBackoff(), 0))
         pubsub = client.pubsub()
         try:
             await pubsub.subscribe(_REDIS_CHANNEL)
             await self._came_up()
-            async for message in pubsub.listen():
-                if message.get("type") == "message":
-                    self._deliver(manager, message["data"])
-            raise RedisConnectionError("a assinatura do Redis terminou")
+            await self._read(manager, pubsub)
         finally:
             with contextlib.suppress(Exception):
                 await pubsub.aclose()
             with contextlib.suppress(Exception):
                 await client.aclose()
+
+    async def _read(self, manager, pubsub) -> None:
+        """Entrega o que chega, até a conexão cair ou uma PING ficar sem resposta.
+
+        O ``health_check_interval`` do ``redis-py`` não serve aqui: na assinatura assíncrona
+        ele só age antes de uma leitura e não acusa a PING que ninguém respondeu.
+        """
+        from redis.exceptions import ConnectionError as RedisConnectionError
+
+        waiting_pong = False
+        while True:
+            message = await pubsub.get_message(timeout=_PONG_WITHIN_SECONDS if waiting_pong else _PING_AFTER_SECONDS)
+            if message is not None:  # evento, PONG ou confirmação: a conexão está viva
+                waiting_pong = False
+                if message.get("type") == "message":
+                    self._deliver(manager, message["data"])
+            elif waiting_pong:
+                raise RedisConnectionError("o Redis não respondeu à PING da assinatura")
+            else:
+                await pubsub.ping()
+                waiting_pong = True
 
     @staticmethod
     def _deliver(manager, raw) -> None:

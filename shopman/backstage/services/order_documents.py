@@ -194,8 +194,9 @@ def _values_are_hidden(order) -> bool:
     if data.get("gift_hide_values") is not True:
         return False
 
-    payment = data.get("payment") if isinstance(data.get("payment"), dict) else {}
-    if _charging_at_the_door(order, payment):
+    from shopman.shop.services import payment as payment_svc
+
+    if payment_svc.due_at_door(order):
         # ⚠️ A razão ANTES do retorno, como na via do entregador: quem lê o log
         # precisa saber que o valor saiu no papel de um presente e que não foi
         # descuido de ninguém. Sem esta linha a correção iria para o lugar
@@ -208,20 +209,6 @@ def _values_are_hidden(order) -> bool:
         )
         return False
     return True
-
-
-def _charging_at_the_door(order, payment: dict) -> bool:
-    """Ainda há dinheiro para entrar NA PORTA deste pedido?
-
-    Pergunta ao dono da resposta (``receipt_escpos``), que é quem os papéis com
-    valor já consultam para imprimir o bloco de cobrança. Um segundo cálculo
-    aqui apareceria como o entregador cobrando um valor que o papel não traz.
-    """
-    from shopman.backstage.services import receipt_escpos
-    from shopman.shop.services import payment as payment_svc
-
-    paid = (payment_svc.get_payment_status(order) or "") in {"captured", "paid"}
-    return receipt_escpos._charging_at_the_door(order, payment, paid=paid)
 
 
 #: O relé de voz do iFood: um 0800 e um localizador. Liga-se para o 0800,
