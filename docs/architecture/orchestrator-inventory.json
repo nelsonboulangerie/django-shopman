@@ -2971,6 +2971,7 @@
             "SHARED_POOL_REDIS_BACKEND",
             "SharedPoolRedisCache",
             "SharedPoolRedisCacheClient",
+            "_UNREACHABLE",
             "_options_key",
             "_pause_reads",
             "_pools",
