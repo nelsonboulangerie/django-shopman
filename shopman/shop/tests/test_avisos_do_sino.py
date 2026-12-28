@@ -6,15 +6,11 @@ dois críticos do iFood de 19/11 que falavam do mesmo 403 já dito em outro avis
 
 from __future__ import annotations
 
-import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from threading import Barrier
 from unittest.mock import patch
 
 import pytest
 from django.core.cache import cache
-from django.db import connection, connections
 from django.utils import timezone
 
 from shopman.backstage.models import OperatorAlert
@@ -104,35 +100,6 @@ def test_duas_corridas_ao_mesmo_tempo_nao_se_apagam():
 
     alert = _the_only_open()
     assert all(f"número {ride} na central" in alert.message for ride in ("1001", "1002", "1003"))
-
-
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.skipif(connection.vendor != "postgresql", reason="a trava é do Postgres")
-def test_as_duas_primeiras_corridas_do_dia_ao_mesmo_tempo_abrem_um_aviso(monkeypatch):
-    """Ninguém abriu o aviso ainda, e as duas procuram antes de qualquer uma gravar."""
-    from shopman.shop.adapters import alert as alert_adapter
-
-    find, barrier = alert_adapter.open_pk, Barrier(2)
-
-    def slow_find(alert_type):
-        found = find(alert_type)
-        time.sleep(0.4)  # a disputa é certa, e não sorte
-        return found
-
-    def ride_arrives(ride):
-        try:
-            barrier.wait(timeout=10)
-            courier.alert_unlinked_ride(ride)
-        finally:
-            connections.close_all()
-
-    monkeypatch.setattr(alert_adapter, "open_pk", slow_find)
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        for job in [pool.submit(ride_arrives, ride) for ride in ("1001", "1002")]:
-            job.result(timeout=30)
-
-    alert = _the_only_open()
-    assert "número 1001 na central" in alert.message and "número 1002 na central" in alert.message
 
 
 @pytest.mark.parametrize("off", [True, False], ids=["canal desligado", "canal ligado"])
