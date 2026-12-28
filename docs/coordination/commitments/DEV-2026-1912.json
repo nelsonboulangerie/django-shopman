@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1912",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Nota retida por pagamento abaixo do total: a tela diz que a nota não saiu e o Reprocessar NFC-e que o aviso manda tocar aparece",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_nfce_retida_pelo_pagamento.py"
+}

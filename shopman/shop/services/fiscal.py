@@ -477,6 +477,7 @@ def emit(order) -> None:
     )
     if created is not None:
         logger.info("fiscal.emit: queued for order %s", order.ref)
+        _resolve_payment_mismatch(order)
 
 
 # ── Quando a nota nasce: uma regra, um dono ─────────────────────────────
@@ -1030,6 +1031,24 @@ def _alert_intermediary_benefit_unattributed(order) -> None:
     )
 
 
+def payment_mismatch_reason(order) -> str:
+    """Por que a nota deste pedido está retida pelo pagamento, ou ``""`` se não está."""
+    payment = _fiscal_payment(order, order.data or {})
+    if not _payment_below_total(payment, order):
+        return ""
+    return (
+        f"O pagamento registrado (R$ {format_money(_declared_payment_q(payment))}) está abaixo do valor "
+        f"da nota (R$ {format_money(note_base_q(order))})."
+    )
+
+
+def _resolve_payment_mismatch(order) -> None:
+    """A nota entrou na fila: o pagamento que a barrava está certo, e o aviso acaba."""
+    from shopman.shop.adapters import alert as alert_adapter
+
+    alert_adapter.resolve(PAYMENT_MISMATCH_ALERT_TYPE, order_ref=order.ref, actor="fiscal.emit")
+
+
 def _alert_payment_mismatch(order, payment: dict) -> None:
     from shopman.shop.services.observability import create_operator_alert
 
@@ -1040,14 +1059,14 @@ def _alert_payment_mismatch(order, payment: dict) -> None:
         declared_q, base_q, order.ref,
     )
     create_operator_alert(
-        type="fiscal_payment_mismatch",
+        type=PAYMENT_MISMATCH_ALERT_TYPE,
         severity="critical",
         message=(
             f"A NFC-e do pedido {order.ref} não foi emitida: o pagamento registrado "
             f"(R$ {format_money(declared_q)}) está abaixo do valor que a nota deve "
             f"declarar (R$ {format_money(base_q)}). Emitir assim colocaria na "
-            "nota um desconto que não houve. Registre o pagamento que falta no pedido "
-            "e toque em Reprocessar NFC-e."
+            "nota um desconto que não houve. Confira o que falta receber, registre e "
+            "toque em Reprocessar NFC-e no pedido. Se o cliente já pagou tudo, avise o suporte."
         ),
         order_ref=order.ref,
         dedupe_key=f"fiscal_payment_mismatch:{order.ref}",
@@ -1366,6 +1385,12 @@ FISCAL_STATES = (
 _DIRECTIVE_ATTEMPTED = frozenset({"queued", "running", "done"})
 
 EMIT_FAILED_ALERT_TYPE = "fiscal_emit_failed"
+PAYMENT_MISMATCH_ALERT_TYPE = "fiscal_payment_mismatch"
+
+#: Os avisos que dizem "a nota não saiu e não está na fila". O segundo nasce sem
+#: Directive nenhuma: sem ele aqui, a tela dizia "em emissão" para uma nota que
+#: ninguém ia emitir, e escondia o Reprocessar que o próprio aviso manda tocar.
+UNISSUED_ALERT_TYPES = (EMIT_FAILED_ALERT_TYPE, PAYMENT_MISMATCH_ALERT_TYPE)
 
 
 def latest_emit_directive_status(order_ref: str) -> str:
@@ -1382,20 +1407,25 @@ def latest_emit_directive_status(order_ref: str) -> str:
 
 
 def emit_failed_alert_open(order_ref: str) -> bool:
-    """Há alerta ``fiscal_emit_failed`` ABERTO para este pedido?
+    """Há aviso ABERTO de que a nota deste pedido não saiu (:data:`UNISSUED_ALERT_TYPES`)?
 
-    Cobre a falha que morreu antes de virar Directive (o fechamento do PDV que
-    não conseguiu enfileirar) e a falha terminal do worker — as duas gritam
-    pelo mesmo tipo, com ``Dedupe: fiscal_emit_failed:{ref}`` no corpo.
+    Cobre a falha terminal do worker e a retenção pelo pagamento, que não chega a
+    virar Directive. Os dois gravam ``Dedupe: <tipo>:{ref}`` no corpo.
     """
     from django.utils import timezone
 
     from shopman.shop.adapters import alert as alert_adapter
 
+    since = timezone.now()
     return alert_adapter.recent_exists(
         EMIT_FAILED_ALERT_TYPE,
-        timezone.now(),
+        since,
         message_contains=f"{EMIT_FAILED_ALERT_TYPE}:{order_ref}",
+        order_ref=order_ref,
+    ) or alert_adapter.recent_exists(
+        PAYMENT_MISMATCH_ALERT_TYPE,
+        since,
+        message_contains=f"{PAYMENT_MISMATCH_ALERT_TYPE}:{order_ref}",
         order_ref=order_ref,
     )
 
@@ -1406,7 +1436,7 @@ def fiscal_state(order, *, directive_status: str | None = None, emit_failed_aler
     - ``authorized``: a nota do pedido (:func:`note`) tem chave. É FATO, e vale
       antes de qualquer regra.
     - ``failed``: a Directive de emissão mais recente morreu (``failed``) ou há
-      alerta ``fiscal_emit_failed`` aberto para o pedido.
+      aviso aberto de nota que não saiu (:data:`UNISSUED_ALERT_TYPES`).
     - ``queued``: há Directive viva/concluída sem chave ainda — ou a emissão é
       esperada, o dinheiro não segura, e a nota só está esperando a vez.
     - ``not_expected``: :func:`emission_expected` disse não.
@@ -1438,7 +1468,7 @@ def fiscal_state(order, *, directive_status: str | None = None, emit_failed_aler
         return FISCAL_STATE_FAILED
     if emit_failed_alert is None:
         emit_failed_alert = emit_failed_alert_open(order.ref)
-    if emit_failed_alert:
+    if emit_failed_alert and (directive_status or str(order.status) != "cancelled"):
         return FISCAL_STATE_FAILED
     if directive_status in _DIRECTIVE_ATTEMPTED:
         return FISCAL_STATE_QUEUED
