@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
+from rest_framework.test import APIClient
 from shopman.guestman.models import Customer
 from shopman.offerman.models import Collection, CollectionItem, Product
 from shopman.orderman.models import Directive, Order, OrderItem
@@ -44,10 +45,10 @@ from shopman.shop.tests.test_order_edit import (  # noqa: F401
     casa,
     vitrine,
 )
+from shopman.storefront.cart import CartService
 from shopman.storefront.concierge import cancellation, tools
 from shopman.storefront.concierge.effect_site import ConciergeEffectSite
-from shopman.storefront.presentation import reorder
-from shopman.storefront.services import account_export
+from shopman.storefront.services import account_export, orders
 
 pytestmark = pytest.mark.django_db
 
@@ -131,8 +132,13 @@ def test_o_frete_do_bi_e_o_da_edicao(trocada):
     assert fees_for([trocada.ref]) == {trocada.ref: 900}
 
 
-def test_pedir_de_novo_repete_o_que_ficou(trocada):
-    assert [item.sku for item in reorder._conflict_items(trocada, order_composition.effective_payloads(trocada))][:2] == [CROISSANT, "BRIOCHE"]
+def test_pedir_de_novo_repete_o_que_ficou(trocada, monkeypatch):
+    # Com a sacola cheia, a API devolve o que será repetido para a pessoa escolher.
+    monkeypatch.setattr(orders, "get_accessible_order_with_mode", lambda request, ref: (trocada, orders.ACCESS_FULL))
+    monkeypatch.setattr(CartService, "has_items", lambda request: True)
+    resposta = APIClient().post(f"/api/v1/storefront/orders/{trocada.ref}/reorder/", {}, format="json")
+    assert resposta.status_code == 409, resposta.content
+    assert [item["sku"] for item in resposta.json()["items"]][:2] == [CROISSANT, "BRIOCHE"]
     assert [row["sku"] for row in customer_orders._reorder_display_items(trocada)][:2] == [CROISSANT, "BRIOCHE"]
 
 
