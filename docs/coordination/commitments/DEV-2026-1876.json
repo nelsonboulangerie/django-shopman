@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1876",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Resetar o PIN pela API e desbloquear o PIN deixam registro de quem fez",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1876: record_credential_change no reset pela API e no desbloqueio; aceite shopman/backstage/tests/test_credencial_mexida_fica_no_historico.py vermelho no main por asserção e verde aqui, pela CI do PR"
+}
