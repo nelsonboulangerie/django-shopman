@@ -6,10 +6,14 @@
 // dois sons, e com a mesma voz, a mesma memória e o mesmo mudo dele.
 import { readAnnounced, rememberAnnounced } from "../../../operator-kit/app/utils/announcedFacts";
 import { GESTOR_ALERT, GESTOR_ANNOUNCED_SCOPE } from "~/composables/useOrdersBoard";
+import { useLockedOrderCounts } from "~/composables/useLockedOrderCounts";
 import type { GestorOffBoardCounts } from "~/composables/useGestorSections";
 import { showTreatableOrderNotification } from "~/utils/treatableNotification";
 
-const counts = useState<GestorOffBoardCounts>("gestor-rail-counts");
+// Com a tela de PIN (`locked`) toca igual, sem dizer nada do pedido: a leitura traz só
+// marcas opacas, e não sai aviso do dispositivo.
+const props = defineProps<{ locked?: boolean }>();
+const counts = props.locked ? useLockedOrderCounts() : useState<GestorOffBoardCounts>("gestor-rail-counts");
 const { playbackCount, soundBlocked, startAlert, stopAlert } = useAlertSound("gestor_sound", GESTOR_ALERT);
 
 // O que já foi ouvido nesta montagem: sem `localStorage` (janela privada, cota cheia) a
@@ -29,6 +33,7 @@ function evaluate() {
   if (!arrived) return;
   heard = false;
   startAlert();
+  if (props.locked) return;
   // Tela fora de vista, ou som que o navegador ainda não liberou: avisa pelo dispositivo.
   if (document.visibilityState === "visible" && !soundBlocked.value) return;
   void showTreatableOrderNotification(arrived, {

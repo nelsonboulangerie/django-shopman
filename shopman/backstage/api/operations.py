@@ -2840,6 +2840,29 @@ class OrderRailCountsView(APIView):
         })
 
 
+class LockedOrderAlertView(APIView):
+    """O pedido novo toca também com o Gestor travado pela tela de PIN (DEV-2026-1970).
+
+    Antessala: sem ninguém identificado, a resposta não diz nada do pedido. Cada novo que
+    pede alguém vira uma marca opaca, que só serve para o dispositivo tocar uma vez por ele.
+    """
+
+    permission_classes = [IsTrustedStation]
+
+    def get(self, request):
+        from django.utils.crypto import salted_hmac
+
+        from shopman.backstage.projections.order_queue import new_orders_needing_someone
+
+        return Response({
+            "new_attention": [
+                salted_hmac("backstage.locked-order-alert", ref, algorithm="sha256").hexdigest()[:16]
+                for ref in new_orders_needing_someone()
+            ],
+            "service_day": timezone.localdate().isoformat(),
+        })
+
+
 class OrderBoardLayoutView(APIView):
     """A arrumação das colunas do Gestor neste POSTO (SUITE-UX §16, lei L7).
 
