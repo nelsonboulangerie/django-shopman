@@ -100,7 +100,7 @@ def test_do_primeiro_oi_ao_pedido_registrado_como_chega_do_whatsapp(talk):
     assert "4 Pão Francês" in summary and summary.endswith("Posso registrar?") and not Order.objects.exists()
     receipt, code = talk("sim", do(("place_order", {})))
     order = Order.objects.get()
-    assert order.ref in receipt and code == order.data["payment"]["copy_paste"] and len(talk.reads) == 1
+    assert order.ref in receipt and code == order.data["payment"]["copy_paste"] and talk.reads == []  # o sim puro não paga leitura
     assert talk.conversation.last_order_ref == order.ref and talk.conversation.state == "active"
     # O que a IA relê do turno anterior é o texto sem o código, e o texto fixo é sempre o mesmo, para o cache valer.
     talk("obrigado", say("Nós que agradecemos!"))
