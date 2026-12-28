@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1842",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Alérgenos: a varredura diária morta no meio só volta no dia seguinte (#5924)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1842: a varredura diária só marca o dia quando chega ao fim; aceite em shopman/shop/tests/test_varredura_interrompida_volta_no_mesmo_dia.py, vermelho-verde na CI"
+}

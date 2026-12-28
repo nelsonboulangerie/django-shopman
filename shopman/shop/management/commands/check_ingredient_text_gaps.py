@@ -6,7 +6,7 @@ baixo dele: tirar o malte da massa e a loja seguir dizendo malte. A regra mora e
 
 Um aviso por produto, com o que a ficha diz hoje e onde corrigir:
 
-* a varredura inteira roda uma vez por dia (``--all`` roda na hora);
+* a varredura inteira roda uma vez por dia (``--all`` roda na hora); interrompida no meio, volta no mesmo dia;
 * o aviso se fecha sozinho quando o texto é editado ou volta a ser igual ao da ficha;
 * com o Visto, ele fica quieto, e só volta à tela se a ficha mudar de novo.
 
@@ -17,13 +17,10 @@ Uso:
 
 from __future__ import annotations
 
-from django.core.cache import cache
 from django.core.management.base import BaseCommand
-from django.utils import timezone
 
 ALERT_TYPE = "ingredients_text_outdated"
 ACTOR = "sistema: texto de ingredientes conferido com a ficha"
-DAY_SECONDS = 24 * 60 * 60
 
 
 class Command(BaseCommand):
@@ -34,12 +31,14 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         from shopman.shop.adapters import alert as alert_adapter
+        from shopman.shop.daily_sweep import DailySweep
         from shopman.shop.services.nutrition_from_recipe import ingredient_text_gaps, mark_ingredients_checked
         from shopman.shop.services.observability import create_operator_alert
 
         open_by_sku = {sku: pk for pk, _born, _done, sku in alert_adapter.rows_with_detail(ALERT_TYPE)}
-        today = f"check_ingredient_text_gaps:{timezone.localdate():%Y-%m-%d}"
-        whole = options["all"] or cache.add(today, True, DAY_SECONDS)
+        sweep = DailySweep("check_ingredient_text_gaps")
+        daily = not options["all"] and sweep.take_turn()
+        whole = options["all"] or daily
         if not whole and not open_by_sku:
             return
         gaps, waiting = ingredient_text_gaps(None if whole else list(open_by_sku))
@@ -48,6 +47,7 @@ class Command(BaseCommand):
         for sku, pk in open_by_sku.items():
             if sku not in still_open:
                 alert_adapter.resolve_pk(pk, actor=ACTOR)
+        untold = False
         for gap in gaps:
             text = (
                 f"{gap.name}: a ficha mudou e o texto de ingredientes não. A ficha diz hoje: {gap.recipe_text} "
@@ -64,5 +64,9 @@ class Command(BaseCommand):
                 mark_ingredients_checked(gap.sku, gap.recipe_text, alerted=True)
             else:
                 # O aviso não saiu: a mudança continua por avisar, e o próximo ciclo tenta de novo.
-                cache.delete(today)
+                untold = True
+        if untold:
+            sweep.redo()
+        elif daily:
+            sweep.finish()
         self.stdout.write(f"check_ingredient_text_gaps: {len(gaps)} produto(s) com texto de ingredientes a conferir")
