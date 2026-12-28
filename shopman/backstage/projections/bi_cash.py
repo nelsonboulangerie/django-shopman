@@ -296,10 +296,12 @@ def _received_by_method(date_from: date, date_to: date) -> dict[str, int]:
     from shopman.backstage.bi.canonical import local_window
     from shopman.shop.services.payment_provenance import exclude_provider_simulated
 
+    start, end = local_window(date_from, date_to)
     totals: dict[str, int] = defaultdict(int)
     rows = (
         PaymentTransaction.objects.filter(
-            created_at__range=local_window(date_from, date_to),
+            created_at__gte=start,
+            created_at__lt=end,
             intent__in=exclude_provider_simulated(PaymentIntent.objects.all()),
         )
         .values_list("intent__method", "type")
