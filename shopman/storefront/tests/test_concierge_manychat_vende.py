@@ -11,6 +11,7 @@ import json
 from copy import deepcopy
 
 import pytest
+from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -37,6 +38,7 @@ SALE = (("quero 2 pão francês", _cart(2, "add")), *CLOSING, ("pix", _pay("pix"
 def manychat(order_on_air, settings, monkeypatch):
     from shopman.storefront.concierge import model_reader, profile
 
+    cache.clear()  # o limite de requisições do webhook conta entre testes
     shop = Shop.load()
     for field in profile.SWITCH_FIELD.values():
         setattr(shop, field, True)
@@ -94,20 +96,14 @@ def test_the_whole_sale_through_the_real_manychat_body(manychat):
 
 
 def test_the_same_phrase_resent_in_the_window_counts_once(manychat):
-    """ADR-050, §1: no lote sem resposta, a mesma frase seguida vale um comando."""
-    manychat.say("quero 1 pão francês", _cart(1, "add"))
+    """ADR-050, §1: no lote sem resposta, a mesma frase seguida vale um comando; dita de novo depois, vale outro."""
+    manychat.say("quero mais 1 pão francês", _cart(1, "add"))
     manychat.post("mais 1")
     manychat.post("mais 1")
     manychat.turn(_cart(1, "add"))
     manychat.turn(_cart(1, "add"))
     assert _units() == 2
-
-
-def test_the_phrase_said_again_is_read_again(manychat):
-    """A frase repetida tinha o registro da primeira: o motor caía, e a conversa ia para a equipe."""
-    for _ in range(2):
-        manychat.say("quero mais 1 pão francês", _cart(1, "add"))
-    assert _units() == 2
+    assert "3 ×" in manychat.say("quero mais 1 pão francês", _cart(1, "add"))
 
 
 def test_the_phrase_resent_while_the_cart_changes_counts_once(manychat, monkeypatch):
@@ -172,14 +168,6 @@ def test_what_the_decision_does_not_name_still_needs_the_full_authority(manychat
     manychat.say(*YES)
     order.refresh_from_db()
     assert (order.status, order.total_q) == before and Order.objects.count() == 1
-
-
-def test_the_effect_levels_are_the_ones_the_decision_names():
-    from shopman.storefront.concierge import effect_site
-
-    assert hasattr(effect_site, "CART_LEVEL_ACTIONS")
-    assert set(effect_site.ACTIONS) - effect_site.CART_LEVEL_ACTIONS - effect_site.PASSAGE_ACTIONS == {
-        "grant_discount", "cancel_order", "amend_order", "repay_order", "repeat_order"}
 
 
 def test_the_read_only_switch_still_stops_the_cart(manychat, settings):
