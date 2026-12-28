@@ -140,8 +140,8 @@ class ConciergeEffectSite:
         from shopman.orderman.models import Session
 
         from .effect_authority import lock_turn_authority
-        from .order_addition import own_order
         from .service import TurnRevoked
+        from .subject_order import subject_order
 
         conversation = self.tool_context.conversation
         if command.action in PASSAGE_ACTIONS:
@@ -172,7 +172,7 @@ class ConciergeEffectSite:
                 raise PortError(ErrorCode.OBJECT_FORBIDDEN, "sujeito que não é o da conversa")
             return Reading(ownership_epoch=epoch)
         if not cart:
-            order = own_order(conversation, target)
+            order = subject_order(conversation, order_ref=target).order
             if order is None:
                 raise PortError(ErrorCode.OBJECT_FORBIDDEN, "pedido que não é do cliente da conversa")
             # A versão que os termos da mudança citam (``commerce_read.quote_change``): o pedido mudado entre a
