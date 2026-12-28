@@ -77,7 +77,7 @@ Revisa o [#3757](https://github.com/nelsonboulangerie/django-shopman/pull/3757)
 
 - **[MEDIDO]** O pacote tem 13.160 linhas; a adaptação da Nice (`shopman/storefront/concierge/`) tem 26.925, das quais 2.890 só em `intents.py`, o caminho antigo que respondeu o replay.
 - **[MEDIDO]** A regra 2 do dono já está no pacote: `recommend` só com necessidade declarada (`need_explicit`) e limite de iniciativa não pedida por episódio (`catalog/preconditions.py:28,200,292`). As alternativas do caminho antigo (`intents._offer_alternatives`) não passam por essa política.
-- **[MEDIDO]** O pacote não tem movimento nem molde de disponibilidade. Os moldes de `inform` são só horário e preço (`inform.price` recusado pelo dono em 22/11). Logo, "tem X?" nunca é atendido pelo motor: sai sempre do caminho antigo, com composição e alternativas próprias.
+- **[MEDIDO]** O pacote não tem movimento nem molde de disponibilidade. Os moldes de `inform` são só horário e preço (`inform.price` ficou sem frase em 22/11; em 28/12 o dono deu a frase do preço, a mesma de "tem X?"). Logo, "tem X?" nunca é atendido pelo motor: sai sempre do caminho antigo, com composição e alternativas próprias.
 - **[MEDIDO]** O motor só pega turno de uma bolha (`service.py:1082`) e de classe ligada no `Shop`; as três chaves nascem desligadas. **[INFERÊNCIA]** Não medi quanto do tráfego real passou pelo motor; o log `concierge.turn_framework.legacy` com o motivo (`class_off`, `no_nice_template`) é o que conta.
 - **[MEDIDO]** Parte do defeito é **da base**: o `confer()` que exige próximo passo para ser "útil" e dá "correto" a quem é por molde mora no pacote (`reply/conference.py:105,112`), não na Nice.
 

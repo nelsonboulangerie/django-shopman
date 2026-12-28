@@ -758,8 +758,7 @@ class NiceReader:
         acts = []
         for reading in readings:
             if reading.act == "ask_price" and "ask_item" in allowed:
-                # "Quanto custa X?" e "tem X?" têm a mesma resposta aprovada, que diz o preço e se há hoje. A frase
-                # só de preço (``inform.price``) o dono recusou (22/11), e sem ela o turno ia inteiro à equipe.
+                # "Quanto custa X?" e "tem X?" têm a mesma resposta, a frase do dono de 28/12: diz que tem e o preço.
                 reading = replace(reading, act="ask_item")
             if reading.act == "change_quantity":
                 fields = cart_fields(reading)

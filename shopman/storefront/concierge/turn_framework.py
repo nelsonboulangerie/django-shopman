@@ -35,9 +35,9 @@ logger = logging.getLogger(__name__)
 
 #: Molde do motor → a chave de copy com a frase da Nice. As duas primeiras são a MESMA frase do
 #: caminho de hoje (prévia de 22/11: "Igual"); as cinco seguintes são as frases novas que o dono
-#: aprovou na prévia frase a frase (22/11, #3298). As que ele recusou (``ask_clarification.which``,
-#: ``inform.price``, ``cover_readings.prices``) ficam de fora de propósito: o turno que precisaria
-#: delas segue o caminho de hoje, com a frase de hoje.
+#: aprovou na prévia frase a frase (22/11, #3298). ``inform.price`` e ``cover_readings.prices`` ficam de
+#: fora: em 28/12 o dono deu UMA frase para "quanto custa?" e "tem?" (``inform.item_available_ask``), e o
+#: leitor manda as duas perguntas a ela. Preço, portanto, a Concierge diz.
 NICE_TEMPLATE_COPY = {
     "acknowledge.got_it": "CONCIERGE_MEMORY_DECLINED",
     "acknowledge.thanks": "CONCIERGE_SMALL_TALK_THANKS",

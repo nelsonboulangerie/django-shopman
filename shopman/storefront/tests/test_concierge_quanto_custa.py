@@ -1,7 +1,7 @@
 """Perguntar o preço ou se tem recebe resposta da Concierge, e não a equipe (DEV-2026-1747, #3943).
 
-- "Quanto custa X?" ia inteiro à equipe: a frase só de preço o dono recusou (22/11/2026), e nada respondia no
-  lugar. A resposta é a mesma de "tem X?", que já diz o preço.
+- "Quanto custa X?" ia inteiro à equipe, porque nenhuma frase aprovada respondia. O dono deu a frase em 28/12/2026,
+  e ela vale também para "tem X?".
 - O feito na hora (sem estoque contado), perguntado depois do último horário do dia, virava pergunta à equipe.
 """
 
@@ -33,8 +33,8 @@ from shopman.storefront.tests.test_concierge_mudanca_no_pedido import order_clas
 pytestmark = pytest.mark.django_db(transaction=True)
 
 BREAD = "“Pão Francês” (R$ 0,90) está disponível hoje."
-#: Num item só, a Concierge confirma e pergunta quantos.
-ASK_BREAD = "Tem, sim: “Pão Francês” (R$ 0,90). Quantas unidades você quer?"
+#: Num item só, a frase do dono, palavra por palavra.
+ASK_BREAD = "Tem, sim. “Pão Francês” R$ 0,90 cada. Quantas unidades você gostaria?"
 
 
 def _product(sku, name, policy, stock=None):
@@ -90,7 +90,7 @@ def test_the_price_question_gets_the_item_answer(ask, act, names, said):
 
 @pytest.mark.parametrize("act", ["ask_price", "ask_item"])
 def test_made_to_order_is_answered_by_day_and_after_the_last_slot(ask, act):
-    assert ask(act, "Cappuccino").startswith("Tem, sim: “Cappuccino” (R$ 15,00).")
+    assert ask(act, "Cappuccino").startswith("Tem, sim. “Cappuccino” R$ 15,00 cada.")
 
 
 @pytest.mark.parametrize("act", ["ask_price", "ask_item"])
