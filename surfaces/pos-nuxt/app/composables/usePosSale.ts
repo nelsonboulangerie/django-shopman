@@ -3404,6 +3404,34 @@ export function usePosSale(deps: PosSaleDeps) {
     }
   }
 
+  /**
+   * O pedido de cadastro de UM cliente, numa comanda. A resposta demora o que a rede
+   * demorar, e no caminho a Caixa abre outra comanda, tira ou troca o cliente: aí o que
+   * voltou não é mais do que está na tela, e se diz sem tocar nela.
+   */
+  function customerOfTheTap(ref: string, name: string) {
+    const tap = tabOfTheTap();
+    return {
+      stillHere: (answeredRef = "") => {
+        if (tap.sessionKey && !tap.current()) return false;
+        const now = cart.customerRef.trim();
+        if (now) return now === ref || now === answeredRef;
+        return !ref && customerDraftPending.value;
+      },
+      say: (saved: boolean, reason = "") => {
+        const who = name || "cliente sem nome";
+        const left = tap.sessionKey && !tap.current();
+        const description = [reason, left
+          ? `Você abriu outra comanda no caminho. Confira o cliente da comanda ${tap.label}.`
+          : "O cliente da comanda mudou no caminho e segue como está na tela."].filter(Boolean).join(" ");
+        toast[saved ? "info" : "warning"](saved ? `Cadastro salvo: ${who}` : `Cadastro não salvo: ${who}`, {
+          description,
+          ...(left ? { action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } } } : {}),
+        });
+      },
+    };
+  }
+
   async function resolveCustomer(options: { contactCorrection?: boolean } = {}): Promise<boolean> {
     const customerRef = cart.customerRef.trim();
     const name = cart.customerName.trim();
@@ -3431,6 +3459,7 @@ export function usePosSale(deps: PosSaleDeps) {
       }
     }
 
+    const asked = customerOfTheTap(customerRef, name);
     lookupBusy.value = true;
     serverError.value = "";
     try {
@@ -3455,6 +3484,10 @@ export function usePosSale(deps: PosSaleDeps) {
             : {}),
         },
       });
+      if (!asked.stillHere(response.customer?.ref)) {
+        asked.say(Boolean(response.customer));
+        return false;
+      }
       customerDecision.value = null;
       if (!response.customer) return false;
       // "Criei agora" ≠ "achei": a confirmação visual do modal distingue.
@@ -3497,6 +3530,10 @@ export function usePosSale(deps: PosSaleDeps) {
       toast.success(response.created ? "Cliente cadastrado." : "Cadastro do cliente salvo.");
       return true;
     } catch (error) {
+      if (!asked.stillHere()) {
+        asked.say(false, httpErrorMessage(error, ""));
+        return false;
+      }
       const data = (httpError(error).data || {}) as { error?: { field?: string; candidates?: ServerConflictCandidate[] } };
       if (httpErrorCode(error) === "customer_conflict") {
         const decision = conflictDecision({
@@ -3725,6 +3762,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const target = value.trim() || decision.typed || decision.other?.value || "";
     if (!field || !target) return;
     const { typedField } = conflictSource(decision.field);
+    const tap = tabOfTheTap();
     customerReleaseBusy.value = true;
     try {
       const path = actionHref(
@@ -3733,6 +3771,11 @@ export function usePosSale(deps: PosSaleDeps) {
         "/api/v1/backstage/pos/customer/contact/release/",
       );
       await action.call(path, { body: { field, value: target, confirmed: true } });
+      if (!tap.current()) {
+        // O cadastro e a venda que esperavam a liberação ficaram na outra comanda.
+        toast.success(`O ${decisionFieldLabel(decision.field)} foi liberado.`, { description: `Volte à comanda ${tap.label} para salvar o cliente.` });
+        return;
+      }
       customerDecision.value = null;
       toast.success(`O ${decisionFieldLabel(decision.field)} foi liberado. A venda segue.`);
       // Liberado o contato, o mesmo gesto que falhou agora passa. Só o campo do
