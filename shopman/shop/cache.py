@@ -205,7 +205,8 @@ class RateLimitCache(SharedPoolRedisCache):
             try:
                 return getattr(super(), name)(key, *args, **kwargs)
             except self._cache._lib.RedisError:
-                _pause_reads(key)
+                logger.warning(_UNREACHABLE, key, READ_PAUSE_SECONDS, exc_info=True)
+                _pause_reads()
         return getattr(self._local, name)(key, *args, **kwargs)
 
     def get(self, key, default=None, version=None):
@@ -222,6 +223,7 @@ class RateLimitCache(SharedPoolRedisCache):
             try:
                 return super().incr(key, delta, version=version)
             except self._cache._lib.RedisError:
-                _pause_reads(key)
+                logger.warning(_UNREACHABLE, key, READ_PAUSE_SECONDS, exc_info=True)
+                _pause_reads()
         self._local.add(key, 0, self.LOCAL_TTL_SECONDS, version=version)
         return self._local.incr(key, delta, version=version)
