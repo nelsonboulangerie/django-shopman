@@ -117,6 +117,7 @@ def ciclo(self):
     worker.renew_after_cycle("teste")
 worker.Command._run_commands = passos
 worker.Command._run_cycle = ciclo
+worker.Command._nap_until = lambda self, prazo: os._exit(0)  # dormiu em vez de se trocar
 call_command("maintenance_worker")
 """
 
