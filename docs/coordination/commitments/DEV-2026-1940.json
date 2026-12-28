@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1940",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Garantias das falhas: a conferência local diz que os testes que leem a tela rodaram, e nenhuma suíte rodou (#6114)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "scripts/tests/test_leitores_de_tela_so_cobertos_por_suite.py"
+}

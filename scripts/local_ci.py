@@ -813,7 +813,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
         steps += surface_steps(root, entries, LIGHT_PHASES, remote, touched, install=level == "full")
 
     if level == "impact":
-        steps += surface_readers_step(root, py, steps)
+        steps += surface_readers_step(root, py, steps, pr["surface_readers"] == "true")
         return Plan(level, pr, steps, remote, notes)
 
     # ── preflight/full: o pesado da fila que este diff alcança ──────────
@@ -850,7 +850,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
     if surfaces != "[]":
         entries = surface_matrix(root, heavy=True, surfaces=surfaces)
         steps += surface_steps(root, entries, BROWSER_PHASES, remote, touched, install=level == "full")
-    steps += surface_readers_step(root, py, steps)
+    steps += surface_readers_step(root, py, steps, pr["surface_readers"] == "true")
     if python:
         remote += [
             "PostgreSQL + Redis runtime stress gate (`make up` + `make test-runtime` reproduz)",
@@ -914,8 +914,8 @@ PY_SURFACE_READERS = {
 }
 
 
-def surface_readers_step(root: Path, py: Path, steps: list) -> list:
-    if not any(s.name.startswith("Testes (test-") for s in steps):
+def surface_readers_step(root: Path, py: Path, steps: list, no_pr: bool = False) -> list:
+    if not no_pr and not any(s.name.startswith("Testes (test-") for s in steps):
         return []
     readers = tests_reading(root, SURFACE_PATH_RE)
     if not readers:
@@ -1073,7 +1073,7 @@ def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> 
     print(f"  escopo {plan.scope} · máquina: {slots} vaga(s) × {workers} workers")
     failed = False
     waited_total = 0.0
-    reused_suite = False
+    ran_suite = reused_suite = False
     tree_intact = True
     major = ci_node_major(root)
     node_ok = node_major(Path(shutil.which("node", path=env["PATH"]) or "/nonexistent").parent) == major
@@ -1089,8 +1089,9 @@ def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> 
         if (failed and not keep_going) or (not node_ok and needs_node(step)):
             results.append({**asdict(step), "status": "not-run", "seconds": 0})
             continue
-        if step.name == SURFACE_READERS and not reused_suite:
-            # Toda suíte rodou de novo nesta árvore: esses testes já rodaram dentro dela.
+        if step.name == SURFACE_READERS and ran_suite and not reused_suite:
+            # Toda suíte rodou de novo nesta árvore: esses testes já rodaram dentro dela. Sem suíte nenhuma (o PR
+            # só de tela), nada os cobre: o passo roda (#6114).
             results.append({**asdict(step), "status": "covered", "seconds": 0})
             print(f"[{i}/{len(plan.steps)}] {step.name}\n   ↳ coberto: as suítes rodaram inteiras", flush=True)
             continue
@@ -1102,6 +1103,7 @@ def run_plan(root: Path, py: Path, plan: Plan, diff: Diff, keep_going: bool) -> 
             print(f"[{i}/{len(plan.steps)}] {step.name}\n   ↺ reaproveitado: mesmas entradas verdes em "
                   f"{previous['at']} ({previous['seconds']:.0f}s poupados)", flush=True)
             continue
+        ran_suite = ran_suite or step.name.startswith("Testes (test-")
         print(f"[{i}/{len(plan.steps)}] {step.name}", flush=True)
         log = logs / f"{i:02d}-{re.sub(r'[^a-zA-Z0-9]+', '-', step.name)[:60]}.log"
         # A faixa rápida (fast/impact) não espera atrás de um passo de 17 min de
@@ -1586,8 +1588,8 @@ def main() -> int:
         p.add_argument("--keep-going", action="store_true", help="não para na primeira falha")
         p.add_argument("--json", action="store_true")
     sub.add_parser("origin")
-    p = sub.add_parser("readers", help="testes do app que leem docs/ (grupo da fila só de docs)")
-    p.add_argument("app", choices=("shop", "backstage", "storefront"))
+    p = sub.add_parser("readers", help="testes do app que leem docs/ (grupo da fila só de docs), ou os que leem surfaces/")
+    p.add_argument("app", choices=("shop", "backstage", "storefront", "surfaces"))
     sub.add_parser("migrations")
     p = sub.add_parser("pins")
     p.add_argument("--fix", action="store_true")
@@ -1609,7 +1611,7 @@ def main() -> int:
     if args.command == "origin":
         return cmd_origin(root)
     if args.command == "readers":
-        files = docs_readers(root, args.app)
+        files = tests_reading(root, SURFACE_PATH_RE) if args.app == "surfaces" else docs_readers(root, args.app)
         print("\n".join(files))
         return 0 if files else 1
     if args.command == "migrations":

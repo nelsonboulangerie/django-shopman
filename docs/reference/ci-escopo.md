@@ -62,7 +62,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 |---|---|---|
 | `docs/**`, `evidence/**`, `prototypes/**`, qualquer `*.md` | documentação | só as travas sempre ligadas |
 | `packages/**`, `shopman/**`, `config/**`, `tools/**`, `locale/**`, `manage.py` | Python | Testes (cores, storefront, counter-agent), Admin/Unfold, Admin CSP, Production Contract, CodeQL |
-| `surfaces/<app>/**` | superfície | unit, component, lint e typecheck daquele app **e** do `operator-kit` (os guardrails do kit leem os apps irmãos), Production Contract, CodeQL |
+| `surfaces/<app>/**` | superfície | os testes Python que leem `surfaces/` (só eles, em `Testes (test-storefront)`), unit, component, lint e typecheck daquele app **e** do `operator-kit` (os guardrails do kit leem os apps irmãos; e as travas dos apps que leem o kit rodam no job dele, projeto `operator-kit:siblings`), Production Contract, CodeQL |
 | `.github/**`, `scripts/**`, `Makefile`, `Dockerfile`, `constraints.txt`, `.do/**`, raiz de `surfaces/`, pasta nova | infraestrutura | todo o leve, em todos os apps |
 
 ## O que roda onde
@@ -71,7 +71,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 |---|---|---|
 | Ficou de fora declarado, Quality + deploy contract, Gate da meia-correção, Versões das superfícies, Contrato canônico das superfícies | sempre | sempre |
 | Operator Groups Contract | escopo próprio (já existia) | sempre |
-| Testes (test-cores / test-storefront / test-counter-agent), Admin/Unfold gate, Admin CSP | se mexeu Python | sempre |
+| Testes (test-cores / test-storefront / test-counter-agent), Admin/Unfold gate, Admin CSP | se mexeu Python; se mexeu só em tela, `test-storefront` roda os testes Python que leem `surfaces/` | sempre |
 | Production Contract, Security Gate (CodeQL) | se mexeu código | sempre |
 | `operator-kit`, `<app>-nuxt` (Surfaces Gate) | leve, só nos apps tocados; os outros reportam verde | inteiro: navegador, visual, geometria, a11y, segurança, catálogo |
 | Retratos macOS — `pos-nuxt` / `marketing-nuxt` (**não obrigatório**) | se tocou o app, a layer ou o contrato | não roda; noturno no `main` |

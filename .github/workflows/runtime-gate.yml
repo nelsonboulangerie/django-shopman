@@ -45,6 +45,7 @@ jobs:
     outputs:
       python: ${{ steps.scope.outputs.python }}
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      surface_readers: ${{ steps.scope.outputs.surface_readers }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -103,7 +104,7 @@ jobs:
       # O classificador decide o que o PR deixa de rodar: erro nele solta código
       # sem teste no PR (a fila ainda pega). Ver docs/reference/ci-escopo.md.
       - name: Escopo da CI erra para o lado de rodar
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_ci_scope.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_ci_scope.py scripts/tests/test_leitores_de_tela_so_cobertos_por_suite.py -q
 
       # DEV-2026-098: o executor local (make check-*/preflight/ready) lê os passos
       # DESTE arquivo; estes testes avisam quando um workflow muda de forma e o
@@ -492,6 +493,9 @@ jobs:
       # (test_error_dialect e outros): roda só os que leem docs/ (DEV-2026-182, docs/reference/ci-escopo.md).
       DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
       RUN_SUITE: ${{ (github.event_name != 'pull_request' || needs.scope.outputs.python != 'false') && (needs.scope.outputs.docs_only != 'true' || matrix.suite == 'test-storefront') }}
+      # PR que mexe numa tela roda aqui os testes Python que a leem (registro, rotas, contratos), num
+      # job só: sem isto eles reprovavam tarde, na fila (DEV-2026-1782).
+      SURFACE_READERS: ${{ needs.scope.outputs.surface_readers == 'true' && matrix.suite == 'test-storefront' }}
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     # ⚠️ O relógio do step precisa de folga sobre a suíte mais lenta: em
     # 27/08 o test-backstage passou VERDE em 20min04s e o timeout de 20 min
@@ -514,26 +518,26 @@ jobs:
 
     steps:
       - name: Fora do escopo deste PR
-        if: env.RUN_SUITE != 'true'
+        if: env.RUN_SUITE != 'true' && env.SURFACE_READERS != 'true'
         run: echo "${{ matrix.suite }} não roda aqui (PR sem Python, que roda na fila, ou grupo da fila só de docs/, que ela não lê)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout
-        if: env.RUN_SUITE == 'true'
+        if: env.RUN_SUITE == 'true' || env.SURFACE_READERS == 'true'
         uses: actions/checkout@v7
 
       - name: Set up Python
-        if: env.RUN_SUITE == 'true'
+        if: env.RUN_SUITE == 'true' || env.SURFACE_READERS == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Create virtualenv
-        if: env.RUN_SUITE == 'true'
+        if: env.RUN_SUITE == 'true' || env.SURFACE_READERS == 'true'
         run: python -m venv .venv
 
       - name: Install dependencies
-        if: env.RUN_SUITE == 'true'
+        if: env.RUN_SUITE == 'true' || env.SURFACE_READERS == 'true'
         run: make install
 
       # Grupo da fila só de docs/: o storefront roda só os testes que leem docs/ (abaixo).
@@ -555,6 +559,11 @@ jobs:
         if: env.RUN_SUITE == 'true' && env.DOCS_ONLY == 'true'
         timeout-minutes: 30
         run: .venv/bin/python -m pytest $(.venv/bin/python scripts/local_ci.py readers storefront) -q -n auto
+
+      - name: Testes Python que leem as superfícies (PR que mexe em tela)
+        if: env.SURFACE_READERS == 'true'
+        timeout-minutes: 30
+        run: .venv/bin/python -m pytest $(.venv/bin/python scripts/local_ci.py readers surfaces) -q -n auto
 
       - name: Publicar cobertura do shard
         if: env.RUN_SUITE == 'true' && env.DOCS_ONLY != 'true' && matrix.suite == 'test-storefront'
