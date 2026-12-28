@@ -85,7 +85,7 @@ _BARE = re.compile(rf"(\s*(?:(?:\w{{1,2}}\s+)+(?=\d{{3}}))?)({_NUMBER}|{_SAID_NU
 #: Dito o que é, some antes de tudo, inteiro ou não.
 _LED = tuple((kind, re.compile(f"({_TOLD.format(lead=lead)})({_DIGITS})")) for kind, lead in (
     ("documento", "(?:cpf|cnpj|rg)"), ("telefone", "(?:telefone|fone|celular|zap|zapzap|whats|whatsapp|contato)")))
-_CLAUSE = re.compile(r"(\s*[,;!?\n]\s*)")
+_CLAUSE = re.compile(r"(\s*(?:[;!?\n]|(?<!\d),|,(?!\d))\s*)")  # a vírgula de R$ 61,20 não separa nada
 
 
 class Veil:
@@ -96,7 +96,8 @@ class Veil:
         self.orders = {ref.upper() for ref in visible_orders}
         self._seen = {(ref.rsplit(" ", 1)[0], kept.casefold()): ref for ref, kept in self.known.items()}
 
-    def _ref(self, kind: str, value: str) -> str:
+    def ref(self, kind: str, value: str) -> str:
+        """A referência deste valor, a mesma se ele já é conhecido."""
         value = " ".join(value.split())
         ref = self._seen.get((kind, value.casefold()))
         if ref is None:
@@ -105,7 +106,7 @@ class Veil:
         return f"[{ref}]"
 
     def _swap(self, kind: str) -> Callable[[re.Match], str]:
-        return lambda m: m[0].replace(m[0].strip(" ,"), self._ref(kind, m[0].strip(" ,")), 1)
+        return lambda m: m[0].replace(m[0].strip(" ,"), self.ref(kind, m[0].strip(" ,")), 1)
 
     def hide_talk(self, texts: list[str], *, awaiting_address: bool = False) -> list[str]:
         """As falas do cliente em ordem, lidas juntas: o número e o endereço partidos entre mensagens somem em todas elas."""
@@ -114,10 +115,10 @@ class Veil:
             whole = max(pieces) in {10, 11} or max(pieces) > 7 and sum(pieces) < 13  # um número inteiro, e outra coisa ao lado
             if whole or sum(pieces) < 8 or re.search(_CEP, match[0]):
                 return match[0]
-            return re.sub(_RUN, lambda run: SECRET if sum(pieces) > 12 else self._ref("telefone", run[0].strip()) + run[0][len(run[0].rstrip()):], match[0])
+            return re.sub(_RUN, lambda run: SECRET if sum(pieces) > 12 else self.ref("telefone", run[0].strip()) + run[0][len(run[0].rstrip()):], match[0])
 
         whole = _JOINT.sub(joined, _CUT.join(texts))
-        whole = _STREET_AHEAD.sub(lambda m: m[1] + self._ref("endereço", m[2]) + m[3] + (self._ref("número", m[4]) if m[4] else ""), whole)
+        whole = _STREET_AHEAD.sub(lambda m: m[1] + self.ref("endereço", m[2]) + m[3] + (self.ref("número", m[4]) if m[4] else ""), whole)
         parts = whole.split(_CUT)
         return [self.hide(part, awaiting_address=awaiting_address and n == len(parts)) for n, part in enumerate(parts, 1)]
 
@@ -136,12 +137,12 @@ class Veil:
         text = privacy._URL_RE.sub(self._swap("link"), str(text or ""))
         for pattern in _GONE:
             text = pattern.sub(SECRET, text)
-        text = _ORDER.sub(lambda m: m[0] if m[0].upper() in self.orders else self._ref("pedido", m[0]), text)
+        text = _ORDER.sub(lambda m: m[0] if m[0].upper() in self.orders else self.ref("pedido", m[0]), text)
         pieces = {kept.casefold() for ref, kept in self.known.items() if ref.startswith("número ")}
-        bare = lambda m: m[1] + self._ref("número", m[2]) + m[3] if awaiting_address or m[2].casefold() in pieces else m[0]  # noqa: E731
+        bare = lambda m: m[1] + self.ref("número", m[2]) + m[3] if awaiting_address or m[2].casefold() in pieces else m[0]  # noqa: E731
         text = "".join(bare(m) if (m := _BARE.fullmatch(part)) else part for part in _CLAUSE.split(text))
         for kind, pattern in _LED:
-            text = pattern.sub(lambda m, kind=kind: m[1] + self._ref(kind, m[2]), text)
+            text = pattern.sub(lambda m, kind=kind: m[1] + self.ref(kind, m[2]), text)
         for kind, pattern in _KINDS:
             text = pattern.sub(self._swap(kind), text)
         for pattern, label in _SENSITIVE:
@@ -152,13 +153,13 @@ class Veil:
         def said(match: re.Match) -> str:
             lead = privacy._NAME_LEAD.match(match.group(0))
             kept = match.group(0)[:lead.end()] if lead else ""
-            return kept + self._ref("nome", match.group(0)[len(kept):].strip(" .!"))
+            return kept + self.ref("nome", match.group(0)[len(kept):].strip(" .!"))
 
         for pattern in privacy._NAME_PATTERNS:
             text = pattern.sub(said, text)
         for name in privacy._name_tokens(privacy._known_names.get()):
             text = re.sub(rf"(?<![\w\[]){re.escape(name)}(?!\w)", lambda m: m[0] if m.string[:m.start()].rstrip().rsplit(" ", 1)[-1].casefold()
-                          in privacy._PRODUCT_NOUNS else self._ref("nome", m[0]), text, flags=re.I)
+                          in privacy._PRODUCT_NOUNS else self.ref("nome", m[0]), text, flags=re.I)
         return text
 
     def restore(self, text: str) -> str:
