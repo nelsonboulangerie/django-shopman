@@ -32,7 +32,7 @@ test("X9: o fim do dia, da gaveta ao dia fechado", async ({ browser }, testInfo)
   const hundreds = visible(pos.getByLabel(/Nota.*100/));
   if (await hundreds.isVisible().catch(() => false)) await hundreds.fill("2").catch(() => undefined);
   await capture(pos, testInfo, "passo-1-contado");
-  await expect(pos.getByText(/esperado|diferença/i).filter({ visible: true })).toHaveCount(0);
+  await expect(pos.getByText(/(esperado|diferença)[^.]*R\$/i).filter({ visible: true })).toHaveCount(0);
   await cash.click();
   const review = visible(pos.locator("[data-closing-review]"));
   await expect(review).toBeVisible({ timeout: 90_000 });

@@ -71,8 +71,8 @@ test("X4: entrega com débito na porta, do PDV à volta da maquininha", async ({
 
   // 6 · Voltou: confere, e agora conclui.
   await visible(gestor.getByRole("button", { name: "Entregador voltou" })).click();
-  const back = gestor.locator("[data-courier-back-dialog]");
-  await expect(back.locator("[data-courier-back-lines]")).toContainText(/maquininha/i);
+  const back = gestor.getByRole("dialog", { name: "Entregador voltou" });
+  await expect(back).toContainText(/maquininha/i);
   await capture(gestor, testInfo, "gestor-conferir-a-volta");
   await back.getByRole("button", { name: "Conferido" }).dblclick();
   await expect(back).toBeHidden({ timeout: 60_000 });

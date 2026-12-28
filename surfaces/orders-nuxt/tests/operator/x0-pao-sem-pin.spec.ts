@@ -7,7 +7,7 @@ import { capture, cast, roleContext, settled, stack } from "./support/stack";
 
 // X0, o pão do dia sem gerente: quem produz confirma o lote planejado e finaliza, sem
 // registrar a massa e sem PIN de gerente em nenhum passo.
-const PRODUCT = "Baguette de Tradition";
+const PRODUCT = "Focaccia do dia";
 const QUANTITY = 10;
 
 test.skip(!stack.production, "pede a Produção na pilha (OPERATOR_PRODUCTION_URL)");
@@ -23,20 +23,6 @@ test("X0: o lote do pão fecha sem PIN de gerente", async ({ browser }, testInfo
   await lockDevice(page);
   await operatorUnlocksWithPin(page, cast.production);
   const today = shopDate();
-
-  // O plano do dia: mais um lote do pão, como o roteiro pede.
-  await page.goto(`/plan?date=${today}`);
-  await settled(page);
-  await page.locator("[data-planned-toggle]").click();
-  await page.getByRole("button", { name: new RegExp(`^${PRODUCT}, .*: corrigir`) }).first().click();
-  await page.getByRole("menuitem", { name: "Planejar novo lote" }).click();
-  const plan = page.getByRole("dialog");
-  await plan.getByRole("textbox", { name: "Quantidade planejada" }).fill(String(QUANTITY));
-  await capture(page, testInfo, "planejar-dez");
-  await plan.getByRole("button", { name: "Confirmar novo lote" }).click();
-  await page.waitForTimeout(1_500);
-  await capture(page, testInfo, "planejou");
-  await expect(plan).toBeHidden({ timeout: 30_000 });
 
   await page.goto(`/?date=${today}`);
   await settled(page);

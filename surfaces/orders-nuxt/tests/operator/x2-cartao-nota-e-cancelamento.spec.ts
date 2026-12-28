@@ -65,7 +65,8 @@ test("X2: CPF na nota, crédito, débito, e o débito cancelado com o estorno na
   expect(closes.filter((close) => close.status === 200).length, "um fechamento por venda").toBe(3);
 
   // 3 · Cancelar o débito pelas Últimas vendas.
-  await visible(pos.getByRole("button", { name: /Últimas vendas/ })).click();
+  await visible(pos.getByRole("button", { name: "Mais ações", exact: true })).click();
+  await visible(pos.getByRole("menuitem", { name: /Últimas vendas/ })).click();
   const sheet = pos.getByRole("dialog", { name: "Últimas vendas" });
   await expect(sheet).toBeVisible();
   const sale = sheet.getByRole("listitem").filter({ hasText: debit.split("-").pop()! }).first();
