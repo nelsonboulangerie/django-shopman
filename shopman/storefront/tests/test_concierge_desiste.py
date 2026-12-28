@@ -33,6 +33,18 @@ CLOSING = (("pode fechar", _act("place_order")), ("quarta", _act("choose_fulfill
            ("às 15h", _act("choose_fulfillment", time="15:00")), ("pix", _act("choose_payment", payment="pix")))
 
 
+@pytest.fixture
+def brioche(order_on_air):
+    product = Product.objects.create(sku="BRI", name="Brioche", base_price_q=1500, is_published=True,
+                                     is_sellable=True, availability_policy="stock_only")
+    CollectionItem.objects.create(collection=Collection.objects.get(ref="paes"), product=product, sort_order=2)
+    for listing in Listing.objects.all():
+        ListingItem.objects.create(listing=listing, product=product, price_q=1500, is_published=True,
+                                   is_sellable=True)
+    _seed_stock("BRI", Decimal("5"))
+    return product
+
+
 def _cart():
     return [line["sku"] for line in Session.objects.latest("pk").items]
 
@@ -66,14 +78,7 @@ def test_with_an_empty_cart_nothing_changes(talk, order_on_air):
 @pytest.mark.parametrize(("said", "read"), [
     ("cancela tudo", CANCEL), ("tira tudo", _act("change_quantity", change="remove_all")),
 ], ids=["cancela", "tira"])
-def test_every_item_leaves_the_cart(talk, said, read):
-    brioche = Product.objects.create(sku="BRI", name="Brioche", base_price_q=1500, is_published=True,
-                                     is_sellable=True, availability_policy="stock_only")
-    CollectionItem.objects.create(collection=Collection.objects.get(ref="paes"), product=brioche, sort_order=2)
-    for listing in Listing.objects.all():
-        ListingItem.objects.create(listing=listing, product=brioche, price_q=1500, is_published=True,
-                                   is_sellable=True)
-    _seed_stock("BRI", Decimal("5"))
+def test_every_item_leaves_the_cart(talk, brioche, said, read):
     talk("quero 2 pão francês", BUY)
     talk("e 1 brioche", _act("change_quantity", product="brioche", qty=1, change="add"))
     assert len(_cart()) == 2

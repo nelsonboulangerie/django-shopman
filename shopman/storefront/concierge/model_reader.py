@@ -289,6 +289,12 @@ def conversation_note(context, resolve=None) -> str:
     return note
 
 
+def _customer_before(context, resolve) -> str:
+    """As últimas falas do cliente, como ele as escreveu."""
+    turns = context.recent if context is not None else ()
+    return " ".join(resolve(turn.content_ref) or "" for turn in turns if turn.role == "customer" and turn.content_ref)
+
+
 def build_request(text: str, *, allowed: tuple[str, ...], cart_note: str = "", model: str = "",
                   context_note: str = "") -> dict:
     content = f"Mensagem do cliente:\n<<<\n{text}\n>>>"
@@ -374,8 +380,14 @@ def close_word(word: str, said: list[str]) -> bool:
     return bool(get_close_matches(word, said, n=1, cutoff=SPELLING_CUTOFF))
 
 
-def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
-    """As partes da resposta, validadas. Levanta ``ValueError`` fora do esquema."""
+#: "2 de cada", "quero os dois", "um de cada um": os produtos são os que o cliente acabou de dizer.
+_EACH_RE = re.compile(r"\bde cada\b|\bcada um\b|\bamb[ao]s\b|\b(?:os|as|dos|das) (?:dois|duas|tres)\b")
+
+
+def parse(raw: str, text: str, allowed: tuple[str, ...], before: str = "") -> list[Reading]:
+    """As partes da resposta, validadas. Levanta ``ValueError`` fora do esquema.
+
+    ``before``: as falas anteriores do cliente. "2 de cada" não repete os nomes, e vale o que ele já disse."""
     from .local_reader import _fold
 
     data = json.loads(raw)
@@ -383,6 +395,7 @@ def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
     if not isinstance(items, list):
         raise ValueError("resposta sem lista de atos")
     folded = _fold(text)
+    earlier = _fold(before) if _EACH_RE.search(folded) else ""
     found: list[Reading] = []
     for item in items[:MAX_ACTS]:
         if not isinstance(item, dict):
@@ -390,7 +403,8 @@ def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
         name = item.get("act") if item.get("act") in allowed else "unknown"
         qty = item.get("qty")
         qty = qty if isinstance(qty, int) and not isinstance(qty, bool) and 0 <= qty <= MAX_QTY else 0
-        product = _said(_clean(item.get("product"), 80), folded)
+        product = _clean(item.get("product"), 80)
+        product = _said(product, folded) or (_said(product, earlier) if earlier else "")
         # A preocupação que não está na fala também não existe: a IA não acrescenta alérgeno.
         concern = _said(_clean(item.get("concern"), 40), folded) if name == ALLERGEN_ACT else ""
         change = item.get("change") if item.get("change") in CHANGES else ""
@@ -962,7 +976,7 @@ class NiceReader:
         try:
             if getattr(response, "stop_reason", "") in {"refusal", "max_tokens"}:
                 raise ValueError(str(response.stop_reason))
-            readings = parse(raw, redacted, allowed)
+            readings = parse(raw, redacted, allowed, _customer_before(context, resolve_text))
         except (ValueError, json.JSONDecodeError) as exc:
             # A leitura falhou: o provedor respondeu (e cobrou: o ``AiInvocation`` é o medidor da chamada), mas a
             # resposta ilegível ou recusada não é leitura. Conta como queda da IA no aviso (``reading_health``).

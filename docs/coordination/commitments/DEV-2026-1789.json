@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1789",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: cliente pergunta de brioche e pao frances, escreve 2 de cada e ela diz que nao consegue",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_de_cada.py"
+}
