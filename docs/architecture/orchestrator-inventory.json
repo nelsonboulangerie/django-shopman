@@ -2013,7 +2013,6 @@
             "_fix_for",
             "_known_vendors",
             "_model_vendor",
-            "_protocol",
             "_route_ref",
             "_routes_of",
             "_shop",
@@ -2578,7 +2577,6 @@
             "Resolved",
             "_FittedMessages",
             "_connection_for",
-            "_protocol_for",
             "_route",
             "_routes",
             "_with_text",
@@ -2591,6 +2589,7 @@
             "is_configured",
             "jev_endpoint",
             "jev_post",
+            "protocols_for",
             "resolve"
           ]
         }
