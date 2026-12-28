@@ -54,4 +54,4 @@ def test_o_visual_nao_escreve_no_repositorio():
     specs = [p for d in ("tests/visual", "tests/catalog") for p in (ROOT / "surfaces").glob(f"*/{d}/**/*.ts")]
     assert specs
     escrevem = [str(p.relative_to(ROOT)) for p in specs if "../docs/" in p.read_text(encoding="utf-8")]
-    assert not escrevem, f"use testInfo.outputPath: {escrevem}"
+    assert not escrevem, f"grave em test-results/: {escrevem}"
