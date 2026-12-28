@@ -74,7 +74,7 @@ def test_a_single_item_on_sale_is_confirmed_with_the_quantity_question(conversat
     _listed("CPG", "Pain de Campagne")
     acts[:] = _ask("CPG")
     assert _say(conversation, "tem pain de campagne?").text == (
-        "Tem, sim: “Pain de Campagne” (R$ 12,00). Quantas unidades você quer?")
+        "Tem, sim. “Pain de Campagne” R$ 12,00 cada. Quantas unidades você gostaria?")
 
 
 def test_a_conversation_whose_cart_closed_still_reads_the_menu(conversation, acts):
@@ -90,7 +90,7 @@ def test_a_conversation_whose_cart_closed_still_reads_the_menu(conversation, act
     result = _say(conversation, "tem pain de campagne?")
 
     assert not [item for item in result.fallbacks if item.startswith("reference_failed")], result.fallbacks
-    assert result.text == "Tem, sim: “Pain de Campagne” (R$ 12,00). Quantas unidades você quer?"
+    assert result.text == "Tem, sim. “Pain de Campagne” R$ 12,00 cada. Quantas unidades você gostaria?"
 
 
 def test_two_items_asked_together_are_said_each_without_the_question(conversation, acts):

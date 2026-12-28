@@ -193,7 +193,7 @@ APPROVED = {  # prévia frase a frase de 22/11/2026: "sim" do dono (#3298)
     # O6, aprovadas pelo dono em 01/12 ("Aprovo todas").
     "inform.item_available": "“{name}” ({price}) está disponível hoje.",
     "inform.item_available_from": "“{name}” ({price}) está disponível hoje a partir das {available_from}.",
-    "inform.item_available_ask": "Tem, sim: “{name}” ({price}). Quantas unidades você quer?",
+    "inform.item_available_ask": "Tem, sim. “{name}” {price} cada. Quantas unidades você gostaria?",
     "inform.item_available_from_ask": "Tem, sim: “{name}” ({price}), disponível hoje a partir das {available_from}. Quantas unidades separo para você?",
     "inform.item_unavailable": "“{name}” não está disponível agora.",
     "inform.item_not_for_sale": "“{name}” não está disponível agora.",

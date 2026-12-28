@@ -96,6 +96,8 @@ class OrderOwner:
 OrderPresenter = Callable[[Any], dict]
 #: Os estados de saída em que a resposta chegou ao fornecedor (``ConversationMessage.transport_state``).
 PIX_SENT_STATES = ("accepted", "delivered", "read")
+#: A casa vende o item e não o entrega mais hoje (depois do último horário, ou dia fechado).
+NOT_TODAY = "not_today"
 #: Quantos pedidos a situação mostra: os mesmos três da consulta de hoje (``order_status`` da Concierge).
 ORDERS_SHOWN = 3
 
@@ -413,15 +415,22 @@ class ShopmanCommerceRead:
                 planned = self._known(_text(reading.planned), "stockman:planned")
         available_from = self._available_from(ref, when, source) if decision.get("approved") else Unknown(
             reason="not_supported")
+        if available_from is NOT_TODAY:
+            # A casa vende, mas não entrega mais hoje (depois do último horário, ou dia fechado). Com o item em mãos
+            # quem responde é o pronto; sem ele, hoje não cabe: "não está disponível agora", e não uma pergunta à
+            # equipe (o feito na hora, #3943).
+            available_from = Unknown(reason="not_supported")
+            if factual is not failed and not _in_hand(factual, quantity):
+                promisable = self._known(False, source)
         return PromiseReading(ref=ref, quantity=quantity, factual=factual, expected=expected, planned=planned,
                               promisable=promisable, available_from=available_from)
 
-    def _available_from(self, ref: str, when: str, source: str):
+    def _available_from(self, ref: str, when: str, source: str) -> Any:
         """Em mãos agora (``None``) ou a hora de hoje a partir da qual sai (``"HH:MM"``): a régua da Loja.
 
         A mesma ``ready_window`` que escreve "Disponível agora" e "Disponível a partir das 15h" na Loja
         (``storefront/presentation/promise.promise_for``): a Concierge e a Loja nunca divergem. Sem horário
-        hoje (a primeira janela cai noutro dia) ou sem leitura, não se sabe: ``Unknown``.
+        hoje (a primeira janela cai noutro dia), ``NOT_TODAY``; sem leitura, não se sabe: ``Unknown``.
         """
         from django.utils import timezone
 
@@ -437,8 +446,10 @@ class ShopmanCommerceRead:
         except Exception:  # noqa: BLE001
             logger.warning("conversational.promise: hora de pronto falhou", exc_info=True)
             return Unknown(reason="source_failed")
-        if window is None or window.day != facts.today:
+        if window is None:
             return Unknown(reason="not_supported")
+        if window.day != facts.today:
+            return NOT_TODAY
         now_clock = timezone.localtime(moment).time()
         if window.target == facts.today and (window.ready_at is None or window.ready_at <= now_clock):
             return self._known(None, source)
@@ -826,6 +837,12 @@ ADDRESS_CODES = ("delivery_address_saved", "delivery_address", "delivery_address
 #: O quando, na ordem do fechamento de hoje (``order_closing.advance``): o dia, retirar ou entregar, e o horário
 #: da retirada (o ``review_order`` da casa não grava retirada sem ele).
 FULFILLMENT_CODES = ("fulfillment_date", "fulfillment_type", "delivery_time_slot")
+
+
+def _in_hand(factual, quantity: Quantity) -> bool:
+    """O pronto de agora cobre a quantidade. Sem ledger no Stockman, não se sabe: não cobre."""
+    return isinstance(factual, Known) and factual.value is not None and (
+        Decimal(str(factual.value)) >= Decimal(quantity.value))
 
 
 def _fulfillment_requirements(data: dict, channel_ref: str) -> dict:
