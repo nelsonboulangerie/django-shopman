@@ -114,11 +114,46 @@ def _consumable_quants(sku: str):
 
 def work_order_needs(work_order, *, quantity=None, lock: bool = False) -> list[Need]:
     """O que o lote tira do estoque agora. ``lock`` segura o saldo dos preparos até o commit."""
+    return _needs(_formula_lines(work_order, quantity), lock=lock)
+
+
+def dough_needs(sku: str, quantity: Decimal, unit: str) -> list[Need]:
+    """O que ``quantity`` de um preparo tira do estoque, fora de um lote: ele mesmo e, no que faltar, a ficha dele."""
+    return _needs([_Line(sku, unit, quantity, quantity)], lock=True)
+
+
+def preparos_of(work_order) -> list[tuple[str, str, Decimal]]:
+    """``(sku, unidade, quantidade bruta)`` do que a ficha do lote usa e a casa faz."""
+    from shopman.shop.services.receiving_position import in_house_material_skus
+
+    lines = _formula_lines(work_order, None)
+    made_here = in_house_material_skus({line.sku for line in lines})
+    return [(line.sku, line.unit, line.gross) for line in lines if line.sku in made_here]
+
+
+def take(need: Need, *, reason: str, metadata: dict, user=None) -> Decimal:
+    """Tira ``need`` do estoque na ordem do consumo, fora do fechamento de um lote; devolve o que faltou."""
+    from shopman.stockman.models import Move
+    from shopman.stockman.services.movements import StockMovements
+
+    from shopman.shop.services.made_to_order import in_consumption_order
+
+    missing = Decimal(0) if need.uncounted else need.quantity
+    for quant in in_consumption_order(need.sku, _consumable_quants(need.sku)):
+        amount = min(missing, quant.available)
+        if amount > 0:
+            StockMovements.issue(
+                quantity=amount, quant=quant, user=user, reason=reason, kind=Move.Kind.MAKE, metadata=metadata,
+            )
+            missing -= amount
+    return missing
+
+
+def _needs(pending: list[_Line], *, lock: bool) -> list[Need]:
     from shopman.craftsman.models import Recipe
 
     from shopman.shop.services.receiving_position import in_house_material_skus, uncounted_material_skus
 
-    pending = _formula_lines(work_order, quantity)
     recipes: dict[str, object] = {}
     left: dict[str, Decimal] = {}
     seen: set[str] = set()
