@@ -281,6 +281,7 @@ class ProductionPurchaseRequestResponse:
 
     requested_skus: list[str]
     detail: str
+    left_out: str
 
 
 @dataclass(frozen=True)

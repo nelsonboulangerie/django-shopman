@@ -685,6 +685,7 @@ def _purchase_status(user, base: str, label: str, now: datetime, out: _Collected
     from django.apps import apps
 
     from shopman.backstage.projections.purchase import _purchase_meta, _purchase_request_status
+    from shopman.shop.services.receiving_position import is_uncounted
 
     Material = apps.get_model("buyman", "Material")
     on_the_way: set[str] = set()
@@ -695,11 +696,12 @@ def _purchase_status(user, base: str, label: str, now: datetime, out: _Collected
             ref = str(meta.get("request_ref") or "").strip()
             on_the_way.add(ref or f"sku:{material.sku}")
         # A Produção solicitou e o Compras ainda não pediu ao fornecedor.
-        requested += sum(
-            1
-            for entry in meta.get("internal_requests") or ()
-            if isinstance(entry, dict) and entry.get("status") == "open"
-        )
+        if not is_uncounted(material):
+            requested += sum(
+                1
+                for entry in meta.get("internal_requests") or ()
+                if isinstance(entry, dict) and entry.get("status") == "open"
+            )
     parts = []
     if requested:
         parts.append(_plural(requested, "solicitação da Produção", "solicitações da Produção"))

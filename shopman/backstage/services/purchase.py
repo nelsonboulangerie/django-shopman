@@ -30,7 +30,7 @@ from shopman.utils.formatting import format_local
 from shopman.backstage.projections.purchase import build_purchase, cost_origins
 from shopman.shop.adapters.purchase_invoice_nfe import INVOICE_PRODUCT_MAP_KEYS
 from shopman.shop.services import sku_records
-from shopman.shop.services.receiving_position import receiving_position
+from shopman.shop.services.receiving_position import is_uncounted, receiving_position
 from shopman.shop.services.remote_mutations import (
     RemoteMutationInProgress,
     run_idempotent_mutation,
@@ -1292,7 +1292,9 @@ def _close_purchase_request(material, *, internal: str) -> None:
 INTERNAL_REQUESTS_KEPT_CLOSED = 10
 
 
-def _transition_internal_requests(raw: Any, *, from_status: tuple[str, ...], to_status: str) -> list[dict[str, Any]]:
+def _transition_internal_requests(
+    raw: Any, *, from_status: tuple[str, ...], to_status: str, status_by: str | None = None
+) -> list[dict[str, Any]]:
     """Move as solicitações da Produção de um estado a outro e poda as encerradas."""
     now = timezone.now().isoformat()
     requests: list[dict[str, Any]] = []
@@ -1303,8 +1305,10 @@ def _transition_internal_requests(raw: Any, *, from_status: tuple[str, ...], to_
         if entry.get("status") in from_status:
             entry["status"] = to_status
             entry["status_at"] = now
+            if status_by is not None:
+                entry["status_by"] = status_by
         requests.append(entry)
-    closed = [entry for entry in requests if entry.get("status") == "received"]
+    closed = [entry for entry in requests if entry.get("status") in {"received", "not_bought"}]
     drop = {id(entry) for entry in closed[: max(0, len(closed) - INTERNAL_REQUESTS_KEPT_CLOSED)]}
     return [entry for entry in requests if id(entry) not in drop]
 
@@ -1318,13 +1322,21 @@ class ProductionPurchaseRequestItem:
     unit: str
 
 
+@dataclass(frozen=True)
+class ProductionPurchaseRequestResult:
+    """O que foi solicitado e o que a casa declarou que não compra."""
+
+    requested: list[str]
+    left_out: list[str]
+
+
 def request_purchase_from_production(
     *,
     work_order_ref: str,
     product_name: str,
     items: list[ProductionPurchaseRequestItem],
     user,
-) -> list[str]:
+) -> ProductionPurchaseRequestResult:
     """A Produção solicita ao Compras o insumo que falta para o lote (decisão do dono, 26/11).
 
     Quem não opera o Compras não pede ao fornecedor: deixa a solicitação no cadastro
@@ -1332,19 +1344,23 @@ def request_purchase_from_production(
     "Comprar" mostra a quem opera. Nada sai para fora da casa. Uma solicitação
     aberta por (insumo, lote): pedir de novo atualiza a quantidade e o autor, não
     duplica. A linha do insumo fica travada durante a escrita, para dois tablets
-    pedindo ao mesmo tempo não se apagarem. Devolve os SKUs solicitados.
+    pedindo ao mesmo tempo não se apagarem.
     """
     Material = apps.get_model("buyman", "Material")
     username = getattr(user, "get_username", lambda: "")() if user else ""
     requested_by_name = _first_name(user)
     now = timezone.now().isoformat()
     requested: list[str] = []
+    left_out: list[str] = []
     with transaction.atomic():
         for item in items:
             if item.quantity <= 0:
                 continue
             material = Material.objects.select_for_update().filter(sku=item.sku).first()
             if material is None:
+                continue
+            if is_uncounted(material):
+                left_out.append(material.name or material.sku)
                 continue
             metadata = dict(material.metadata or {})
             purchase = dict(metadata.get("purchase") or {})
@@ -1385,7 +1401,30 @@ def request_purchase_from_production(
             ",".join(requested),
             username,
         )
-    return requested
+    return ProductionPurchaseRequestResult(requested=requested, left_out=left_out)
+
+
+def close_internal_requests_for_uncounted(sender, instance, update_fields=None, **kwargs) -> None:
+    """Encerra a solicitação aberta quando a casa marca que não compra o insumo."""
+    if update_fields is not None and "metadata" not in update_fields:
+        return
+    if not is_uncounted(instance):
+        return
+    metadata = dict(instance.metadata or {})
+    purchase = dict(metadata.get("purchase") or {})
+    raw = purchase.get("internal_requests")
+    if not any(isinstance(entry, dict) and entry.get("status") == "open" for entry in raw or ()):
+        return
+    from simple_history.models import HistoricalRecords
+
+    request = getattr(HistoricalRecords.context, "request", None)
+    user = getattr(request, "user", None)
+    username = user.get_username() if user is not None and getattr(user, "is_authenticated", False) else ""
+    purchase["internal_requests"] = _transition_internal_requests(
+        raw, from_status=("open",), to_status="not_bought", status_by=username
+    )
+    metadata["purchase"] = purchase
+    instance.metadata = metadata
 
 
 def _first_name(user) -> str:

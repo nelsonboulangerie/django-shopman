@@ -128,7 +128,11 @@ describe("ShortageDialog — quem não opera o Compras solicita", () => {
     });
 
   it("toca em Solicitar ao Compras, o servidor grava, e o botão vira a confirmação", async () => {
-    requestProductionPurchase.mockResolvedValue({ requested_skus: ["INS-MANTEIGA"], detail: "Solicitado ao Compras." });
+    requestProductionPurchase.mockResolvedValue({
+      requested_skus: ["INS-MANTEIGA"],
+      detail: "Solicitado ao Compras.",
+      left_out: "",
+    });
     const wrapper = mountDialog(requesting());
 
     expect(wrapper.find("[data-shortage-purchase]").exists()).toBe(false);
@@ -143,6 +147,22 @@ describe("ShortageDialog — quem não opera o Compras solicita", () => {
     // O diálogo segue aberto: a pessoa ainda decide o lote.
     expect(wrapper.get("[data-shortage-open-anyway]").text()).toBe("Abrir assim mesmo");
     expect(wrapper.emitted("update:open")).toBeUndefined();
+  });
+
+  it("mostra no mesmo parágrafo o insumo que a casa não compra", async () => {
+    requestProductionPurchase.mockResolvedValue({
+      requested_skus: ["INS-FARINHA"],
+      detail: "Solicitado ao Compras.",
+      left_out: "Manteiga ficou de fora: a casa não compra.",
+    });
+    const wrapper = mountDialog(requesting());
+
+    await wrapper.get("[data-shortage-request-purchase]").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("[data-shortage-requested]").text()).toBe(
+      "O Compras vê a solicitação no Comprar. Manteiga ficou de fora: a casa não compra.",
+    );
   });
 
   it("a recusa do servidor aparece na tela, com a frase dele", async () => {
