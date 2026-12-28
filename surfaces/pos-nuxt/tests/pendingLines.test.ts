@@ -15,6 +15,10 @@ describe("pendingLines: a comanda relida com o que falta gravar por cima", () =>
     expect(keep([line("A"), line("C")], mine, mine)).toEqual([["A", 1, ""], ["C", 1, ""]]);
   });
 
+  it("transferida enquanto a pessoa somava mais uma: a unidade nova fica, a que foi não volta", () => {
+    expect(keep([], [line("A", { qty: 3 })], [line("A", { qty: 2 })])).toEqual([["NOVA", 1, ""]]);
+  });
+
   it("quantidade e observação mudadas na tela ficam; a linha removida antes de ir à cozinha não volta", () => {
     const before = [line("A"), line("B")];
     expect(keep(before, [line("A", { qty: 3, notes: "sem sal" })], before)).toEqual([["A", 3, "sem sal"]]);

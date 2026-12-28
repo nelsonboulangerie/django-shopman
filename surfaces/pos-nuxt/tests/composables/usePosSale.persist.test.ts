@@ -130,6 +130,32 @@ describe("usePosSale — autosave debounced (auto-persist estilo Odoo)", () => {
     h.handles.dispose();
   });
 
+  it("a observação recusada também não some calada ao trocar", async () => {
+    const h = saleWithOpenTab(vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/save/")) throw { status: 409, data: { detail: "Outra estação alterou a comanda." } };
+      return {};
+    }));
+    h.sale.cart.orderNotes = "sem cebola";
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(1200);
+    await h.sale.openTab("M2", { drawerChecked: true });
+    expect(h.sale.cart.orderNotes).toBe("sem cebola");
+    h.handles.dispose();
+  });
+
+  it("gravada antes da troca, a comanda não deixa relógio para gravar em nome da outra", async () => {
+    const h = saleWithOpenTab();
+    h.handles.actionCall.mockImplementation(async (path: string) =>
+      (String(path).includes("/tabs/M2/open/") ? makeTabPayload({ tab_ref: "M2", session_key: "s2", tab_session_key: "s2", items: [] }) : {}));
+    h.sale.addProduct(h.handles.posValue.value!.products[0]!);
+    await nextTick();
+    await h.sale.openTab("M2", { drawerChecked: true });
+    expect(h.sale.cart.tabRef).toBe("M2");
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(h.handles.actionCall.mock.calls.filter((c: unknown[]) => String(c[0]).includes("/tabs/save/"))).toHaveLength(1);
+    h.handles.dispose();
+  });
+
   it("sem conexão, abrir outra comanda avisa antes de largar o item não salvo", async () => {
     const h = saleWithOpenTab();
     h.sale.addProduct(h.handles.posValue.value!.products[0]!);

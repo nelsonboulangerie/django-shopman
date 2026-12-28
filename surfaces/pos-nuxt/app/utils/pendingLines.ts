@@ -52,5 +52,10 @@ export function keepPendingLines(
     }
   }
   const added = screen.filter((item) => !fromServer.has(item.line_id) && !saved.has(item.line_id));
+  // A linha saiu daqui (transferida, tirada em outra estação): só as unidades lançadas depois ficam.
+  for (const mine of screen) {
+    const more = mine.qty - (saved.get(mine.line_id)?.qty ?? mine.qty);
+    if (!fromServer.has(mine.line_id) && more > 0) extra.push({ ...mine, line_id: newLineId(), qty: more, fired: false, fired_qty: 0 });
+  }
   return { items: [...items, ...extra, ...added], sentMeanwhile };
 }
