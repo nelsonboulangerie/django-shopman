@@ -56,7 +56,7 @@ def still_pending(order) -> bool:
     """A pendência lida do banco agora: quem cancela pode ter o pedido lido antes de a nota efetivar."""
     from shopman.orderman.models import Order
 
-    data = Order.objects.filter(pk=order.pk).values_list("data", flat=True).first()
+    data = Order.objects.filter(ref=order.ref).values_list("data", flat=True).first()
     return _marked(data) is not None
 
 
