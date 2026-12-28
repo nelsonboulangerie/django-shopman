@@ -40,7 +40,7 @@ def _desfecho(client) -> str:
 
 
 def _fechar(client, **vencido) -> dict:
-    corpo = {"quantities": {PAO: "10"}, "expired_materials": vencido}
+    corpo = {"closing_date": timezone.localdate().isoformat(), "quantities": {PAO: "10"}, "expired_materials": vencido}
     resposta = client.post(FECHAMENTO, corpo, content_type="application/json")
     assert resposta.status_code == 200, resposta.content
     registro = DayClosing.objects.get().data

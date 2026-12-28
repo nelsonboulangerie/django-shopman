@@ -69,7 +69,10 @@ def _fecha(contagens: dict[str, int]) -> dict[str, dict]:
     user = get_user_model().objects.create_user(username="quem-fecha", password="x")
     items = [SimpleNamespace(sku=sku, qty_available=99) for sku in contagens]
     try:
-        perform_day_closing(user=user, items=items, quantities_by_sku={k: str(v) for k, v in contagens.items()})
+        perform_day_closing(
+            user=user, items=items, quantities_by_sku={k: str(v) for k, v in contagens.items()},
+            closing_date=timezone.localdate(),
+        )
     except StockError as exc:
         raise AssertionError(f"o dia não fechou: {exc}") from exc
     return {row["sku"]: row for row in DayClosing.objects.get().data["items"]}
