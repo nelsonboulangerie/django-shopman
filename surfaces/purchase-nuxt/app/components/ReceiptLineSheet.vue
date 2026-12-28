@@ -90,18 +90,29 @@ const [DefineBody, ReuseBody] = createReusableTemplate();
 type PadField = "qty" | "cost";
 const padField = ref<PadField>("qty");
 const padFresh = ref(true);
+// "1," e "1,0" ainda não são número: o texto fica aqui até virar 1,5. Sem ele, a
+// vírgula se perdia e 1,5 kg virava 15.
+const qtyDraft = ref("");
+const qtyNumber = (text: string) => Number(text.replace(",", ".")) || 0;
+const qtyText = computed(() => {
+  const qty = Number(purchaseQty.value) || 0;
+  return qtyDraft.value && qtyNumber(qtyDraft.value) === qty ? qtyDraft.value : String(qty).replace(".", ",");
+});
+function typeQty(text: string) {
+  qtyDraft.value = text.replace(/^0+(?=\d)/, "");
+  purchaseQty.value = qtyNumber(qtyDraft.value);
+}
 watch(
   () => props.preview?.line.id,
   () => {
     padField.value = "qty";
     padFresh.value = true;
+    qtyDraft.value = "";
   },
 );
 function padDigit(digit: string) {
   if (padField.value === "qty") {
-    const current = padFresh.value ? "" : String(purchaseQty.value ?? "").replace(".", ",");
-    const next = `${current}${digit}`;
-    purchaseQty.value = Number(next.replace(",", ".")) || 0;
+    typeQty(`${padFresh.value ? "" : qtyText.value}${digit}`);
   } else {
     const current = padFresh.value ? "" : String(costInput.value ?? "");
     costInput.value = `${current}${digit}`;
@@ -111,20 +122,21 @@ function padDigit(digit: string) {
 function padComma() {
   if (padField.value === "cost") {
     if (!String(costInput.value).includes(",")) costInput.value = `${padFresh.value ? "0" : costInput.value},`;
+  } else if (padFresh.value || !qtyText.value.includes(",")) {
+    typeQty(`${padFresh.value ? "0" : qtyText.value},`);
   }
   padFresh.value = false;
 }
 function padBackspace() {
   if (padField.value === "qty") {
-    const text = String(purchaseQty.value ?? "");
-    purchaseQty.value = Number(text.slice(0, -1)) || 0;
+    typeQty(qtyText.value.slice(0, -1));
   } else {
     costInput.value = String(costInput.value ?? "").slice(0, -1);
   }
   padFresh.value = false;
 }
 function padClear() {
-  if (padField.value === "qty") purchaseQty.value = 0;
+  if (padField.value === "qty") typeQty("");
   else costInput.value = "";
   padFresh.value = true;
 }
@@ -365,7 +377,7 @@ function onCheck(checked: boolean) {
             >
               <span class="text-xs font-medium text-muted-foreground">Quantidade{{ preview.purchaseUnitLabel ? ` (${preview.purchaseUnitLabel})` : "" }}</span>
               <span class="flex w-full items-baseline justify-between gap-2">
-                <span class="text-2xl font-semibold tabular-nums">{{ String(preview.line.purchaseQty ?? 0).replace(".", ",") }}</span>
+                <span class="text-2xl font-semibold tabular-nums">{{ qtyText }}</span>
                 <span v-if="preview.baseQtyKnown && preview.line.materialSku" class="text-xs font-normal text-muted-foreground tabular-nums">
                   entra {{ formatQty(preview.baseQty, preview.material.unit) }}
                 </span>
