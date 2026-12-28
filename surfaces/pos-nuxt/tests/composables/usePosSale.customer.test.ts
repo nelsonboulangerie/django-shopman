@@ -337,7 +337,7 @@ describe("usePosSale — a lista de clientes é para reconhecer, não para ler",
 describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pediram", () => {
   const BIA = lookupProjection({ ref: "CUST-B", name: "Bia", phone: "+5543999990002" });
   const CARLA = { ref: "CUST-C", name: "Carla", phone: "", document: "", email: "" };
-  let disposers: Array<() => void> = [];
+  const disposers: Array<() => void> = [];
   afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
 
   /** A comanda M1 com a Bia digitada e o cadastro dela pedido, sem resposta ainda. */
