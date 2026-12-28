@@ -14,7 +14,7 @@ from shopman.storefront.presentation.product_detail import build_product_detail
 
 from . import cancellation, discount, house_rules, order_addition, order_amendment, tools, verification
 from .service import copy_message
-from .turn_cart import CODE, MOVES_STOCK, CartActions
+from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, CartActions
 from .turn_screen import RESTRICTION, day_words
 from .turn_veil import for_team
 
@@ -89,6 +89,8 @@ class ShopmanShop(CartActions):
         return found.texts[0], wrong
 
     def refuses(self, name: str, args: dict, scene: Scene) -> str:
+        if self.off and name not in WHILE_OFF:
+            return OFF
         if name == "set_item":
             day = tools._parse_date(str(args.get("day") or "")) or tools.cart_day(self.ctx)
             there = self._stock_on(args["item"], day)
