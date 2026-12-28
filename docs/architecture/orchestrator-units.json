@@ -1355,7 +1355,8 @@
       ],
       "ports": [
         "adapter:production",
-        "shopman.offerman.protocols.projection"
+        "shopman.offerman.protocols.projection",
+        "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
       "directives": [
@@ -5916,7 +5917,8 @@
       ],
       "ports": [
         "adapter:catalog",
-        "adapter:stock"
+        "adapter:stock",
+        "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
       "directives": [],
@@ -8309,7 +8311,9 @@
         "orderman",
         "stockman"
       ],
-      "ports": [],
+      "ports": [
+        "shopman.stockman.adapters.sku_validation"
+      ],
       "events": [],
       "directives": [],
       "config_surface": [
@@ -17697,7 +17701,9 @@
       "domains": [
         "stockman"
       ],
-      "ports": [],
+      "ports": [
+        "shopman.stockman.adapters.sku_validation"
+      ],
       "events": [],
       "directives": [],
       "config_surface": [],
@@ -19757,7 +19763,8 @@
         "stockman"
       ],
       "ports": [
-        "adapter:production"
+        "adapter:production",
+        "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
       "directives": [],
