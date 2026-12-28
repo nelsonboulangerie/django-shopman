@@ -1032,7 +1032,12 @@ def _shelf_value(metric: str, shelf, *, sku: str, day: date, leftovers, selling_
 
 
 def _leftovers_by_day(date_from: date, date_to: date) -> dict:
-    """Sobra por (dia, sku) a partir do fechamento — quem conta é o operador."""
+    """Sobra por (dia, sku) a partir do fechamento: ``qty_applied``, as peças contadas.
+
+    É o que ficou na vitrine, vá para o dia seguinte ou vire perda. ``qty_remaining``
+    não serve: desde que a sobra deixou de se mover, é o que ninguém contou, e a
+    contagem certa o deixa em zero.
+    """
     from shopman.backstage.models import DayClosing
 
     out: dict[tuple, float] = {}
@@ -1042,7 +1047,7 @@ def _leftovers_by_day(date_from: date, date_to: date) -> dict:
             sku = row.get("sku")
             if not sku:
                 continue
-            out[(closing.date, sku)] = float(row.get("qty_remaining") or 0)
+            out[(closing.date, sku)] = float(row.get("qty_applied") or 0)
     return out
 
 
