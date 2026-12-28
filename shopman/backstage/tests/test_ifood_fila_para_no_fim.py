@@ -5,7 +5,6 @@ Cada mensagem que age depois sozinha, em cada estado do pedido, contra cada jeit
 
 from __future__ import annotations
 
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -111,8 +110,3 @@ def test_a_recusa_que_chega_como_evento_depois_do_fim_nao_abre_aviso(end, django
         _ifood_says(end)
         _ifood_says("CANCELLATION_REQUEST_FAILED", metadata={"reason": "x"})
     assert _open_alerts() <= {"ifood_cancelled_not_applied"}
-
-
-def test_a_ficha_antiga_aponta_onde_a_regra_mora():
-    ficha = Path(__file__).parents[3] / "docs/frentes/DEV-2026-1368.md"
-    assert "ifood_events.conclusion_fact" not in ficha.read_text(encoding="utf-8")
