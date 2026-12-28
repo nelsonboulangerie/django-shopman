@@ -9,6 +9,10 @@ operador nao executa Docker diretamente: use os wrappers `make`.
 - `WARN`: ha risco ou ambiente incompleto; confirmar contexto antes de agir.
 - `FAIL`: ha acao operacional pendente. Preserve evidencia antes de corrigir.
 
+## Para a equipe da loja
+
+- [Quando algo cair: o que a equipe faz](quando-algo-cair.md) (uma folha, sem termo técnico)
+
 ## Runbooks
 
 ### Marketing — decisão e recuperação
