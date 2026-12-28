@@ -2135,20 +2135,24 @@ export function usePosSale(deps: PosSaleDeps) {
   function addWeighedProduct(product: POSProductProjection, weighed: POSWeighedEntry) {
     weighedPrompt.value = null;
     addProduct(product, weighed);
+    askNextAfterClose();
   }
 
   function cancelWeighedPrompt() {
     weighedPrompt.value = null;
+    askNextAfterClose();
   }
 
   /** A confirmação do diálogo de escolhas (lista vazia = nada do opcional). */
   function addOptionsProduct(product: POSProductProjection, options: POSCartItemOption[]) {
     optionsPrompt.value = null;
     addProduct(product, undefined, options);
+    askNextAfterClose();
   }
 
   function cancelOptionsPrompt() {
     optionsPrompt.value = null;
+    askNextAfterClose();
   }
 
   /**
@@ -2158,15 +2162,15 @@ export function usePosSale(deps: PosSaleDeps) {
    */
   let toAsk: POSProductProjection[] = [];
   let askingIn = "";
+  /** Respondida ou cancelada uma pergunta, a seguinte. O diálogo fecha antes: assim ele
+   *  abre limpo, mesmo quando o próximo é o mesmo produto. */
+  function askNextAfterClose() {
+    if (toAsk.length) void nextTick(askNextProduct);
+  }
   function askNextProduct() {
     if (askingIn && askingIn !== cart.tabSessionKey) toAsk = [];
     while (toAsk.length && !weighedPrompt.value && !optionsPrompt.value) addProduct(toAsk.shift()!);
   }
-  watch([weighedPrompt, optionsPrompt], async () => {
-    if (!toAsk.length || weighedPrompt.value || optionsPrompt.value) return;
-    await nextTick(); // o diálogo fecha antes: o seguinte abre limpo, mesmo sendo o mesmo produto
-    askNextProduct();
-  });
 
   /**
    * ⚠️ AGREGA ENQUANTO NÃO FOI PARA A COZINHA, e nunca depois.
@@ -4069,7 +4073,7 @@ export function usePosSale(deps: PosSaleDeps) {
       }
     }
     if (missing.length) {
-      toast.warning(`Não entrou na comanda: ${missing.join(", ")}`, {
+      toast.info(`Não entrou na comanda: ${missing.join(", ")}`, {
         description: "Estava no último pedido e não está à venda no balcão agora.",
         duration: 8000,
       });

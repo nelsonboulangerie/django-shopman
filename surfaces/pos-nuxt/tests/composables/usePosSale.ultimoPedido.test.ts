@@ -40,7 +40,7 @@ function customerWhoTook(lines: Array<[sku: string, name: string, qty: number]>)
 const settled = async () => { await nextTick(); await nextTick(); await nextTick(); };
 const lines = () => h.sale.cart.items.map((item) => [item.sku, item.qty]);
 
-beforeEach(() => { vi.mocked(toast.info).mockClear(); vi.mocked(toast.warning).mockClear(); });
+beforeEach(() => { vi.mocked(toast.info).mockClear(); });
 afterEach(() => h.handles.dispose());
 
 describe("usePosSale: repetir o último pedido", () => {
@@ -82,7 +82,7 @@ describe("usePosSale: repetir o último pedido", () => {
     const sale = customerWhoTook([["PAO", "Pão", 1], ["BRIOCHE", "Brioche de Natal", 1], ["TARTE", "Tarte de figo", 2]]);
     sale.repeatCustomerLastOrder();
     expect(lines()).toEqual([["PAO", 1]]);
-    const said = String(vi.mocked(toast.warning).mock.calls.at(-1)?.[0]);
+    const said = String(vi.mocked(toast.info).mock.calls.at(-1)?.[0]);
     expect(said).toContain("Brioche de Natal");
     expect(said).toContain("Tarte de figo");
     expect(said).not.toContain("Pão");
