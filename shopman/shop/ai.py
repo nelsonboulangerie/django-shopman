@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import copy
 import json
-import time
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -55,10 +54,6 @@ CUSTOMER_TEXT_PURPOSES = frozenset(
     {"concierge", "concierge_turn", "concierge_rewrite", "concierge_escalation", "triage", "intents", "labeling"}
 )
 
-#: Quanto se espera por uma resposta, em segundos. A rota da loja pode dizer outro (``{"connection": ..., "wait_s": 30}``);
-#: propósito fora daqui espera o que quem chama pedir.
-WAIT_S = {"concierge_turn": 20.0}
-
 
 class AINotConfigured(Exception):
     """O propósito não tem conexão utilizável. A mensagem diz por quê, para o Admin.
@@ -81,7 +76,6 @@ class Resolved:
     api_key: str
     model: str
     customer_text_approved: bool
-    wait_s: float | None = None
 
     @property
     def extras(self) -> frozenset[str]:
@@ -194,7 +188,6 @@ def resolve(purpose: str) -> Resolved:
         api_key=api_key,
         model=model,
         customer_text_approved=connection.customer_text_approved,
-        wait_s=route.get("wait_s") or WAIT_S.get(purpose),
     )
 
 
@@ -204,27 +197,6 @@ def is_configured(purpose: str) -> bool:
     except AINotConfigured:  # silêncio-deliberado: não configurado é a própria resposta
         return False
     return True
-
-
-def _on_the_clock(wait_s: float):
-    """O cliente HTTP cuja resposta inteira cabe em ``wait_s``: o tempo do ``httpx`` conta só o silêncio, e o provedor que
-    manda sinal de vida enquanto pensa nunca se cala. Passou, é ``ReadTimeout``, e o SDK tenta de novo como em qualquer outro."""
-    import anthropic
-    import httpx2 as httpx  # o do SDK
-
-    class Clock(httpx.HTTPTransport):
-        def handle_request(self, request):
-            ends = time.monotonic() + wait_s
-            answer, body = super().handle_request(request), []
-            for chunk in answer.stream:
-                body.append(chunk)
-                if time.monotonic() > ends:
-                    answer.close()
-                    raise httpx.ReadTimeout(f"a resposta passou de {wait_s:g} s", request=request)
-            answer.close()
-            return httpx.Response(answer.status_code, headers=answer.headers, stream=httpx.ByteStream(b"".join(body)), extensions=answer.extensions)
-
-    return anthropic.DefaultHttpxClient(transport=Clock())
 
 
 def anthropic_client(purpose: str, *, timeout: float | None = None, max_retries: int | None = None):
@@ -239,11 +211,8 @@ def anthropic_client(purpose: str, *, timeout: float | None = None, max_retries:
     kwargs: dict = {"api_key": resolved.api_key}
     if resolved.base_url:
         kwargs["base_url"] = resolved.base_url
-    waits = [seconds for seconds in (timeout, resolved.wait_s) if seconds]
-    if waits:
-        kwargs["timeout"] = min(waits)  # nem mais do que o propósito espera, nem mais do que quem chama ainda tem
-    if resolved.wait_s:
-        kwargs["http_client"] = _on_the_clock(kwargs["timeout"])
+    if timeout is not None:
+        kwargs["timeout"] = timeout
     if max_retries is not None:
         kwargs["max_retries"] = max_retries
     client = FittedClient(
