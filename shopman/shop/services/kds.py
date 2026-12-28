@@ -675,6 +675,8 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
       ``line_id``, então o que não mudou não vira ticket de novo, e a linha
       recém-desfirada volta com a quantidade certa (reimpressão = desfirar +
       firar, que é o contrato do adapter).
+    - se saiu ticket novo de um pedido **Pronto**, ele volta ao preparo, como quando a
+      estação reabre um ticket;
     - se o que saiu era a última coisa que faltava, o pedido fica **Pronto**
       (``_ready_after_reconcile``), como no toque da última estação.
 
@@ -722,6 +724,9 @@ def reconcile_to_lines(order, *, previous_lines: list[dict]) -> dict:
     tickets = fire_lines(session_key=order.session_key, lines=lines, prep_only=prep_only)
     if more:
         tickets += fire_lines(session_key=order.session_key, lines=more, prep_only=prep_only, on_top=True)
+    if tickets:
+        # Continuando Pronto, a sacola saía sem o item novo, e o ticket dele fechava como feito.
+        _back_to_preparing(order, actor="system:kds_reconcile")
     if stale:
         # O que saiu podia ser a única coisa que faltava. Com o resto já no Pronto, nenhum
         # toque de estação chamaria a regra do último toque e o pedido ficava em preparo
@@ -1177,20 +1182,22 @@ def _reopen_ticket_locked(ticket, *, source, actor: str) -> bool:
         raise TicketRecallBlocked(blocked)
     ticket.save(update_fields=ticket.undo_completion(actor=actor))
 
-    order = source if isinstance(source, Order) else None
-    if (
-        order is not None
-        and order.status == Order.Status.READY
-        and order.can_transition_to(Order.Status.PREPARING)
-    ):
-        from shopman.shop.services import order_undo
-
-        # O pronto automático deixa de valer: as directives seguradas pelo
-        # token dele viram no-op, e o próximo pronto nasce com outro token.
-        order_undo.clear_auto_ready(order)
-        order.transition_status(Order.Status.PREPARING, actor=actor)
+    if isinstance(source, Order):
+        _back_to_preparing(source, actor=actor)
     logger.info("kds_recall ticket=%d session=%s", ticket.pk, ticket.session_key)
     return True
+
+
+def _back_to_preparing(order, *, actor: str) -> None:
+    """A Cozinha voltou a ter trabalho deste pedido: Pronto ele já não está."""
+    if order.status != Order.Status.READY or not order.can_transition_to(Order.Status.PREPARING):
+        return
+    from shopman.shop.services import order_undo
+
+    # O pronto automático deixa de valer: as directives seguradas pelo
+    # token dele viram no-op, e o próximo pronto nasce com outro token.
+    order_undo.clear_auto_ready(order)
+    order.transition_status(Order.Status.PREPARING, actor=actor)
 
 
 def acknowledge_ticket(ticket, *, actor: str) -> bool:
