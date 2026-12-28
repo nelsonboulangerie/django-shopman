@@ -216,6 +216,7 @@ READERS = {
         order_queue._ride_candidate orders.courier_group_dispatch payment.registers_at_door
         receipt_escpos._charge_at_the_door_lines""",
     "registra": """financial_reconciliation._door_payment_unregistered operator_orders._cod_pending
+        operator_orders.delivered_waits_for_check
         operator_orders.collects_at_handoff operator_orders.counter_hand_over_block operator_orders.courier_return
         operator_orders.courier_returned operator_orders.must_come_back operator_orders.settle_delivery_cash
         order_queue._can_settle_delivery_cash order_queue._door_not_registered orders.courier_returned""",

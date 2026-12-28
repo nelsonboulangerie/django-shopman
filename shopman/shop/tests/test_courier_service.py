@@ -853,7 +853,8 @@ def test_collection_dispatches_with_cash_at_the_door_without_inventing_custody(s
     courier.apply_status(order, status, source="poll")
     courier.apply_status(order, status, source="poll")  # replay: no-op
     order.refresh_from_db()
-    assert order.status in ({"dispatched"} if status == "E" else {"delivered", "completed"})
+    # O F não diz que o cliente recebeu: com a porta por conferir, o pedido segue na rua.
+    assert order.status == "dispatched"
     assert order.data["dispatch"]["collector"] == "courier_partner"
     # Fato externo não lança troco da gaveta.
     assert not Entry.objects.filter(kind=Entry.Kind.COURIER_OUT, order_ref=order.ref).exists()
