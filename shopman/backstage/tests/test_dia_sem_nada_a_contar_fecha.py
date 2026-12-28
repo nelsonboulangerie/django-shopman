@@ -20,7 +20,7 @@ NADA = {"quantities": {}, "nothing_to_count": True}
 
 
 def _fecha(client, corpo):
-    return client.post(FECHAMENTO, corpo, content_type="application/json")
+    return client.post(FECHAMENTO, {"closing_date": timezone.localdate().isoformat(), **corpo}, content_type="application/json")
 
 
 def _pao_na_vitrine(casa):  # noqa: F811

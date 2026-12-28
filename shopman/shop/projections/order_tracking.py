@@ -1679,7 +1679,8 @@ def _retry_deadline(order, expires_at: str | None) -> dict:
 
 
 def _payment_retry_promise(order, *, method: str, expires_at: str | None = None) -> TrackingPromiseData:
-    """intent_error + sessão hospedada sem URL: o POST de conferência refaz a cobrança."""
+    """intent_error + sessão hospedada sem URL: o POST de conferência refaz a cobrança; do cartão, o Pix também é saída."""
+    pix_switch = _pix_switch_action(order)
     return _promise(
         state="payment_retry",
         tone="warning",
@@ -1693,6 +1694,7 @@ def _payment_retry_promise(order, *, method: str, expires_at: str | None = None)
                 method="POST",
                 idempotency="none",
             ),
+            *((pix_switch,) if pix_switch is not None else ()),
         ),
         payment_method=method,
     )
