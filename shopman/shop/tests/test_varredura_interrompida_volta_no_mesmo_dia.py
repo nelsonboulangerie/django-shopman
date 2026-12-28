@@ -104,6 +104,44 @@ def test_dois_processos_ao_mesmo_tempo_nao_varrem_juntos(monkeypatch, command, r
     assert sweeps.whole == 1
 
 
+@pytest.mark.parametrize(("command", "reader", "nothing"), SWEEPS)
+def test_a_que_atravessa_a_meia_noite_segue_unica(monkeypatch, later, command, reader, nothing):
+    sweeps = Sweeps(nothing)
+    monkeypatch.setattr(reader, sweeps)
+
+    def other_worker_after_midnight():
+        sweeps.during = None
+        later(minutes=4)
+        run(command)
+
+    later(hours=11, minutes=58)
+    sweeps.during = other_worker_after_midnight
+    run(command)
+    assert sweeps.whole == 1, "dois processos varreram juntos na virada do dia"
+
+    run(command)
+    assert sweeps.whole == 2, "a varredura do dia novo não aconteceu"
+
+
+def test_a_conferencia_pedida_na_hora_nao_solta_a_vez_de_quem_esta_varrendo(monkeypatch):
+    gap = AllergenGap(sku="KUP", name="Kouign", missing={"soja": ["Gotas de chocolate"]})
+    sweeps = Sweeps([gap])
+    monkeypatch.setattr(ALLERGENS, sweeps)
+
+    def database_down(*args, **kwargs):
+        raise RuntimeError("banco fora")
+
+    def others():
+        sweeps.during = None
+        call_command("check_allergen_gaps", "--all", stdout=StringIO())
+        run("check_allergen_gaps")
+
+    monkeypatch.setattr(alert_adapter, "create", database_down)
+    sweeps.during = others
+    run("check_allergen_gaps")
+    assert sweeps.whole == 2, "outro processo varreu com a varredura diária em curso"
+
+
 def test_o_aviso_de_alergeno_que_nao_foi_gravado_sai_no_ciclo_seguinte(monkeypatch):
     gap = AllergenGap(sku="KUP", name="Kouign", missing={"soja": ["Gotas de chocolate"]})
     monkeypatch.setattr(ALLERGENS, lambda skus=None: [gap] if skus is None or "KUP" in skus else [])
