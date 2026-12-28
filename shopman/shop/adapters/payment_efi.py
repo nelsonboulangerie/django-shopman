@@ -165,10 +165,17 @@ def _get_access_token() -> str:
     issued for the previous context.  ``cache.add`` is an atomic, cross-worker
     best-effort single-flight on the production Redis backend; waiters reuse the
     winner's token instead of stampeding the OAuth endpoint.
+
+    Com o cache fora, a credencial é pedida direto à Efí a cada chamada: mais uma
+    ida, e o Pix segue nascendo.
     """
     config = _get_config()
     cache_key = _token_cache_key(config)
-    token = cache.get(cache_key)
+    try:
+        token = cache.get(cache_key)
+    except Exception:
+        logger.warning("efi.token_cache_unreachable: credencial pedida direto à Efí", exc_info=True)
+        return _request_access_token(config)
     if token:
         return token
 

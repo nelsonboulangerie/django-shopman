@@ -2705,7 +2705,8 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "ClientIpAnonRateThrottle"
+            "ClientIpAnonRateThrottle",
+            "RateLimitCacheMixin"
           ]
         }
       ]
@@ -2965,9 +2966,11 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CONNECT_TIMEOUT_SECONDS",
+            "RATE_LIMIT_BACKEND",
             "READ_PAUSE_SECONDS",
             "REDIS_CACHE_BACKENDS",
             "RESPONSE_TIMEOUT_SECONDS",
+            "RateLimitCache",
             "SHARED_POOL_REDIS_BACKEND",
             "SharedPoolRedisCache",
             "SharedPoolRedisCacheClient",

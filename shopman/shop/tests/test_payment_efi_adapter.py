@@ -738,6 +738,24 @@ def test_efi_token_is_reused_for_same_environment_and_identity(tmp_path):
     request_token.assert_called_once_with(config)
 
 
+def test_with_the_cache_down_the_token_still_comes(tmp_path):
+    """Redis fora não pode impedir o Pix de nascer: a credencial vem direto da Efí."""
+    certificate = tmp_path / "efi.pem"
+    certificate.write_text("certificate-a")
+
+    with (
+        override_settings(SHOPMAN_EFI=_efi_config(str(certificate))),
+        patch.object(payment_efi, "_request_access_token", return_value="sandbox-token"),
+        patch.object(payment_efi.cache, "get", side_effect=ConnectionError("Valkey fora")),
+    ):
+        try:
+            token = payment_efi._get_access_token()
+        except ConnectionError as exc:
+            token = str(exc)
+
+    assert token == "sandbox-token"
+
+
 def test_efi_token_refresh_is_single_flight_for_concurrent_callers(tmp_path):
     certificate = tmp_path / "efi.pem"
     certificate.write_text("certificate-a")

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1946",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "com o Redis fora do ar, ninguém entra com PIN, finaliza pedido nem gera Pix, porque o limite de tentativas dá erro 500 (auditoria de quedas 28/12, achado 1)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1946: aceite shopman/storefront/tests/test_redis_fora_a_loja_abre.py vermelho-verde na CI"
+}

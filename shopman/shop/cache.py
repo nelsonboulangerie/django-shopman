@@ -31,12 +31,16 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from django.core.cache.backends.base import DEFAULT_TIMEOUT
+from django.core.cache.backends.locmem import LocMemCache
 from django.core.cache.backends.redis import RedisCache, RedisCacheClient
 
 logger = logging.getLogger(__name__)
 
 #: Caminho deste backend em ``CACHES["default"]["BACKEND"]``.
 SHARED_POOL_REDIS_BACKEND = "shopman.shop.cache.SharedPoolRedisCache"
+#: O dos freios de tentativas (``CACHES["ratelimit"]``).
+RATE_LIMIT_BACKEND = "shopman.shop.cache.RateLimitCache"
 #: Backends Redis que os checks e gates do Shopman aceitam como cache compartilhado.
 REDIS_CACHE_BACKENDS = frozenset({
     "django.core.cache.backends.redis.RedisCache",
@@ -176,3 +180,50 @@ class SharedPoolRedisCache(RedisCache):
     def __init__(self, server, params):
         super().__init__(server, params)
         self._class = SharedPoolRedisCacheClient
+
+
+class RateLimitCache(SharedPoolRedisCache):
+    """Onde os freios contam tentativas; com o Redis fora, a conta segue na memória do processo.
+
+    O django-ratelimit e o DRF não tratam a falha do cache: sem isto, entrar com PIN, usar cupom,
+    finalizar pedido e toda leitura anônima da loja viravam erro 500 enquanto o Redis estivesse
+    fora. Aqui o freio não abre nem some: cada processo conta sozinho, então o teto passa a valer
+    por processo, e a conta recomeça na queda e na volta. Só serve para freio. Trava, uso único e
+    batimento ficam no ``default``, que continua recusando.
+    """
+
+    #: Chave que só o Redis conhecia quando caiu: vale até o fim da maior janela de freio (1 h).
+    LOCAL_TTL_SECONDS = 3600
+
+    def __init__(self, server, params):
+        super().__init__(server, params)
+        # O padrão de 300 chaves descarta contas quando enche: trocar de IP zeraria a dos outros.
+        self._local = LocMemCache("shopman-ratelimit", {"OPTIONS": {"MAX_ENTRIES": 20_000}})
+
+    def _count(self, name: str, key, *args, **kwargs):
+        if time.monotonic() >= _reads_paused_until:
+            try:
+                return getattr(super(), name)(key, *args, **kwargs)
+            except self._cache._lib.RedisError:
+                logger.warning(_UNREACHABLE, key, READ_PAUSE_SECONDS, exc_info=True)
+                _pause_reads()
+        return getattr(self._local, name)(key, *args, **kwargs)
+
+    def get(self, key, default=None, version=None):
+        return self._count("get", key, default, version=version)
+
+    def set(self, key, value, timeout=DEFAULT_TIMEOUT, version=None):
+        return self._count("set", key, value, timeout, version=version)
+
+    def add(self, key, value, timeout=DEFAULT_TIMEOUT, version=None):
+        return self._count("add", key, value, timeout, version=version)
+
+    def incr(self, key, delta=1, version=None):
+        if time.monotonic() >= _reads_paused_until:
+            try:
+                return super().incr(key, delta, version=version)
+            except self._cache._lib.RedisError:
+                logger.warning(_UNREACHABLE, key, READ_PAUSE_SECONDS, exc_info=True)
+                _pause_reads()
+        self._local.add(key, 0, self.LOCAL_TTL_SECONDS, version=version)
+        return self._local.incr(key, delta, version=version)

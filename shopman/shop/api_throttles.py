@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+from django.conf import settings
+from django.core.cache import caches
 from rest_framework.throttling import AnonRateThrottle
 
 
-class ClientIpAnonRateThrottle(AnonRateThrottle):
+class RateLimitCacheMixin:
+    """O throttle do DRF conta no mesmo cache do django-ratelimit, que não cai com o Redis."""
+
+    @property
+    def cache(self):
+        return caches[getattr(settings, "RATELIMIT_USE_CACHE", "default")]
+
+
+class ClientIpAnonRateThrottle(RateLimitCacheMixin, AnonRateThrottle):
     """``AnonRateThrottle`` com o balde no IP de ``auth.client_ip``.
 
     O ``get_ident`` do DRF só sabe contar ``NUM_PROXIES`` da direita. Pedido que
