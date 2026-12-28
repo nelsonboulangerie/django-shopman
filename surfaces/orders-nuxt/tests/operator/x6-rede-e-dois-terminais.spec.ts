@@ -93,16 +93,23 @@ test("X6c: dois terminais no mesmo caixa, a mesma comanda recebida uma vez", asy
   await expect(shared).toBeVisible({ timeout: 60_000 });
   await shared.click();
   await expect(visible(second.pos.locator("[data-item-select]"))).toContainText(PRODUCT, { timeout: 60_000 });
+  // O segundo vai ao Pagamento e salva a comanda; a do primeiro ficou velha. O primeiro toca em
+  // Pagamento, a venda não abre, e o aviso traz o botão que resolve.
+  await goesToPayment(second.pos);
+  await expect(second.pos.locator("[data-pos-total]")).toBeVisible({ timeout: 30_000 });
+  await visible(first.pos.getByRole("button", { name: /^Pagamento/ })).click();
+  const refresh = visible(first.pos.getByRole("button", { name: "Descartar minhas alterações e atualizar" }));
+  const more = visible(first.pos.getByRole("button", { name: /^e mais \d+ aviso/ }));
+  await expect(refresh.or(more).first()).toBeVisible({ timeout: 30_000 });
+  await capture(first.pos, testInfo, "comanda-mudou");
+  if (!(await refresh.isVisible())) {
+    console.log("X6c: a saída ficou em 'e mais N avisos'");
+    await more.click();
+  }
+  await refresh.click();
+  await expect(refresh).toBeHidden({ timeout: 30_000 });
+  await goesToPayment(first.pos);
   for (const { pos } of [first, second]) {
-    await visible(pos.getByRole("button", { name: /^Pagamento/ })).click();
-    await pos.waitForTimeout(3_000);
-    await capture(pos, testInfo, "toca-pagamento");
-    const more = visible(pos.getByRole("button", { name: /^e mais \d+ aviso/ }));
-    if (await more.isVisible().catch(() => false)) {
-      await more.click();
-      await capture(pos, testInfo, "avisos-abertos");
-    }
-    await expect(pos.locator("[data-pos-total]")).toBeVisible({ timeout: 30_000 });
     await paysWith(pos, "cash");
     await expect(validateButton(pos)).toBeEnabled({ timeout: 30_000 });
   }
