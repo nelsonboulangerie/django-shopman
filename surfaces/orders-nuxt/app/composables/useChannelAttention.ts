@@ -1,6 +1,7 @@
 import { useOperatorResourceKey } from "./useOperatorResourceKey";
 import { useSharedLive } from "../../../operator-kit/app/composables/useSharedLive";
 import { coalesceRefresh } from "../../../operator-kit/app/utils/coalesceRefresh";
+import { SSE_SILENCE_MS } from "../../../operator-kit/app/utils/resilientEventSource";
 import { subscribeSharedEventSource } from "../../../operator-kit/app/utils/sharedEventSource";
 // Canais desligados, pausados ou divergentes — o ponto na navegação ("Canais") e o
 // aviso da fila de Pedidos. O fetch REST é a fonte da verdade; o SSE de catálogo
@@ -42,6 +43,7 @@ export function useChannelAttention() {
       const stream = subscribeSharedEventSource({
         url: ssePath("/sse/catalog", config.app.baseURL),
         events: ["backstage-catalog-update"],
+        silenceMs: SSE_SILENCE_MS,
         onEvent: () => void refresh(),
         onOpen: (reconnected) => {
           if (reconnected) void refresh();

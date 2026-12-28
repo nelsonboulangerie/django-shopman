@@ -32,6 +32,8 @@ import { readAnnounced, rememberAnnounced } from "../../../operator-kit/app/util
 import { useOperatorAppName } from "../../../operator-kit/app/composables/useOperatorWindowTitle";
 import { windowTitle } from "../../../operator-kit/app/presentation/windowTitle";
 import {
+  LIVE_READ_TIMEOUT_MS,
+  SSE_SILENCE_MS,
   openResilientEventSource,
   type ResilientEventSource,
 } from "../../../operator-kit/app/utils/resilientEventSource";
@@ -161,6 +163,7 @@ export function useOrdersBoard() {
     key: useOperatorResourceKey("orders-queue"),
     dedupe: "defer",
     server: false,
+    timeout: LIVE_READ_TIMEOUT_MS,
     // Sessão expirou no meio do turno → o poll passa a 401/403. Reabre o gate de
     // operador (re-fetch da sessão) em vez de deixar "reconectando…" para sempre.
     onResponseError: operatorSessionOnError,
@@ -478,8 +481,13 @@ export function useOrdersBoard() {
     // ficaria CLOSED e o board, só no poll de 30 s, até alguém recarregar).
     source = openResilientEventSource({
       url: ssePath("/sse/orders", config.app.baseURL),
-      events: ["backstage-orders-update"],
-      onEvent: onPush,
+      // Os dois nomes são todos os do canal: silêncio é stream morto. A posição do
+      // entregador só prova que ele vive; o painel não relê por ela.
+      events: ["backstage-orders-update", "backstage-courier-position"],
+      silenceMs: SSE_SILENCE_MS,
+      onEvent: (event) => {
+        if (event.type === "backstage-orders-update") onPush();
+      },
       onOpen: () => {
         realtime.value = "live";
         refresh();

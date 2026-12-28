@@ -30,6 +30,8 @@ import {
 } from "~/presentation/conciergeVerification";
 import { useConfirm } from "../../../operator-kit/app/composables/useConfirm";
 import {
+  LIVE_READ_TIMEOUT_MS,
+  SSE_SILENCE_MS,
   openResilientEventSource,
   type ResilientEventSource,
 } from "../../../operator-kit/app/utils/resilientEventSource";
@@ -50,6 +52,7 @@ export function useAlerts() {
       key: useOperatorResourceKey("operator-alerts"),
       query: { scope: "orders" },
       server: true,
+      timeout: LIVE_READ_TIMEOUT_MS,
     },
   );
 
@@ -79,7 +82,9 @@ export function useAlerts() {
     // refaz também: o alerta que nasceu com o push fora não veio por ele.
     source = openResilientEventSource({
       url: ssePath("/sse/alerts", config.app.baseURL),
+      // O único nome do canal de avisos: silêncio é stream morto.
       events: ["backstage-alerts-update"],
+      silenceMs: SSE_SILENCE_MS,
       onEvent: () => refreshFromPush(),
       onOpen: (reconnected) => {
         if (reconnected) refreshFromPush();
@@ -87,9 +92,12 @@ export function useAlerts() {
     });
   }
 
-  // Aba ou rede de volta: tenta o stream já, sem esperar o backoff.
+  // Aba ou rede de volta: relê os avisos e tenta o stream já, sem esperar o backoff. O
+  // que nasceu com a tela dormindo não chega pelo stream, e o poll levava até 60 s.
   const onVisible = () => {
-    if (document.visibilityState === "visible") source?.reconnectNow();
+    if (document.visibilityState !== "visible") return;
+    refreshFromPush();
+    source?.reconnectNow();
   };
 
   onMounted(() => {
