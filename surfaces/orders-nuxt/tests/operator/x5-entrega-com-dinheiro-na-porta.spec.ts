@@ -25,7 +25,7 @@ test("X5: entrega em dinheiro com troco, da venda ao livro do caixa", async ({ b
   await visible(pos.getByRole("button", { name: "Na entrega", exact: true })).click();
   await paysWith(pos, "cash");
   // Na porta não há cédula para tocar: a pessoa digita com quanto o cliente vai pagar.
-  for (const key of "10000") await visible(pos.getByRole("button", { name: `Dígito ${key}`, exact: true })).click();
+  for (const key of "100") await visible(pos.getByRole("button", { name: `Dígito ${key}`, exact: true })).click();
   await capture(pos, testInfo, "pdv-cliente-paga-com-cem");
   const ref = await validates(pos);
   await expect(visible(pos.locator("[data-sale-result]"))).toBeVisible({ timeout: 60_000 });
