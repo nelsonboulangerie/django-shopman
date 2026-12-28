@@ -8,11 +8,13 @@ nunca era conferida.
 from __future__ import annotations
 
 from datetime import timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
 
+from shopman.shop.models import Channel
 from shopman.shop.policies.preorder_date import preorder_date_errors
 from shopman.storefront.concierge import tools
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixtures)
@@ -56,11 +58,41 @@ def test_the_summary_refuses_a_day_saved_before_the_lead_time(ctx, cart):  # noq
     assert "delivery_date" in review["missing"] and "48h de antecedência" in review["date_error"], review
 
 
-@pytest.mark.parametrize("shape", [dict, lambda **line: SimpleNamespace(**line)], ids=["dicionario", "objeto"])
-def test_the_rule_reads_both_line_shapes(cart, shape):
-    def errors(ahead):
-        return preorder_date_errors(_day(ahead), cart_lines=[shape(sku=SKU, name="Pão Francês", qty=2)],
-                                    channel_ref=CHANNEL)
+SHAPES = pytest.mark.parametrize("shape", [dict, lambda **line: SimpleNamespace(**line)], ids=["dicionario", "objeto"])
+FEE = {"sku": "__DELIVERY_FEE__", "name": "Taxa de entrega", "qty": 1, "meta": {"type": "delivery_fee"}}
 
-    assert "Pão Francês precisa de 48h" in errors(1).get("delivery_date", "")
-    assert errors(5) == {}
+
+def _errors(shape, *lines, ahead=1):
+    return preorder_date_errors(_day(ahead), cart_lines=[shape(**line) for line in lines],
+                                channel_ref=CHANNEL).get("delivery_date", "")
+
+
+def _bread(qty):
+    return {"sku": SKU, "name": "Pão Francês", "qty": qty}
+
+
+@SHAPES
+@pytest.mark.parametrize("qty", [2, "2", Decimal("0.5"), "0.5", "1.25"])
+def test_the_rule_reads_every_quantity_in_both_line_shapes(cart, shape, qty):
+    assert "Pão Francês precisa de 48h" in _errors(shape, _bread(qty))
+    assert _errors(shape, _bread(qty), ahead=5) == ""
+
+
+@SHAPES
+def test_the_delivery_fee_is_not_a_product_with_lead_time(cart, surface, shape):  # noqa: F811
+    channel = Channel.objects.get(ref=CHANNEL)
+    channel.config = {**channel.config, "stock": {**channel.config["stock"], "default_lead_time_hours": 24}}
+    channel.save()
+    assert "Pão Francês precisa de 48h" in _errors(shape, FEE, _bread(2))
+    surface.metadata = {**surface.metadata, "lead_time_hours": 0}
+    surface.save()
+    assert _errors(shape, FEE, _bread(2)) == ""
+
+
+@SHAPES
+def test_two_lines_of_the_same_product_ask_for_the_sum(cart, surface, shape):  # noqa: F811
+    from shopman.stockman.service import Stock
+
+    Stock.plan(Decimal("3"), surface, timezone.localdate() + timedelta(days=1))
+    assert _errors(shape, _bread(2)) == ""
+    assert "Pão Francês precisa de 48h" in _errors(shape, _bread(2), _bread(2))

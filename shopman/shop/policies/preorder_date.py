@@ -156,15 +156,11 @@ def _lead_time_refusal(
 
     from decimal import Decimal
 
-    from shopman.shop.policies.order_date_before_batch import line_value
     from shopman.shop.projections import checkout_context
     from shopman.shop.services import availability, lead_time
 
-    session_held: dict[str, int] | None = None
-    for line in cart_lines:
-        sku = line_value(line, "sku")
-        if not sku:
-            continue
+    session_held: dict[str, Decimal] | None = None
+    for sku, (qty, name) in _demand(cart_lines).items():
         hours = lead_time.effective_lead_time_hours(sku, channel_ref)
         if hours <= 0:
             continue
@@ -180,19 +176,36 @@ def _lead_time_refusal(
                 if session_key
                 else {}
             )
-        qty = int(line_value(line, "qty") or 0)
-        needed = max(qty - session_held.get(sku, 0), 0)
-        if needed == 0:
+        needed = qty - session_held.get(sku, 0)
+        if needed <= 0:
             continue  # a própria sessão já reservou quants da data
         decision = availability.check(
-            sku, Decimal(needed), channel_ref=channel_ref, target_date=chosen_date
+            sku, needed, channel_ref=channel_ref, target_date=chosen_date
         )
         if decision["ok"] and decision.get("is_tracked") is not False:
             continue
 
-        name = line_value(line, "name") or sku
         return (
             f"{name} precisa de {hours}h de antecedência. "
             f"A primeira data possível é {earliest.strftime('%d/%m')}."
         )
     return None
+
+
+def _demand(cart_lines) -> dict:
+    """``{sku: (quantidade, nome)}`` do que a sacola pede, com as linhas do mesmo produto somadas.
+
+    A taxa de entrega é linha da sacola, mas não é produto. A quantidade é ``Decimal``: meio quilo não é zero.
+    """
+    from decimal import Decimal
+
+    from shopman.shop.policies.order_date_before_batch import line_value
+
+    wanted: dict = {}
+    for line in cart_lines:
+        sku = line_value(line, "sku")
+        if not sku or sku == "__DELIVERY_FEE__" or (line_value(line, "meta") or {}).get("type") == "delivery_fee":
+            continue
+        before, name = wanted.get(sku, (Decimal("0"), ""))
+        wanted[sku] = (before + Decimal(str(line_value(line, "qty") or 0)), name or line_value(line, "name") or sku)
+    return wanted

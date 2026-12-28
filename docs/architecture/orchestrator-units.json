@@ -17670,6 +17670,7 @@
         {
           "path": "shopman/shop/policies/preorder_date.py",
           "symbols": [
+            "_demand",
             "_lead_time_refusal",
             "cart_day_change_refusal",
             "cart_day_refusal",
