@@ -282,7 +282,7 @@ _REPAIR_ACTOR_PREFIX = "system:ifood"
 def phase_superseded(order, phase: str) -> bool:
     """A fase chegou tarde e não deve mais nada: fecha sem alerta crítico (#3029).
 
-    Dois casos, medidos nos alertas de 19/11/2026:
+    Três casos, os dois primeiros medidos nos alertas de 19/11/2026:
 
     - o pedido de TESTE (``is_test_order``): é inerte, não deve cozinha, nota nem
       aviso a ninguém;
@@ -292,6 +292,9 @@ def phase_superseded(order, phase: str) -> bool:
       entregador do iFood (DSP) aplicada logo depois do "Iniciar preparo": o
       pedido já saiu (IFOOD-261205-2013, 17/12/2026). Quem levou o pedido adiante
       foi o fato do iFood, não a casa.
+    - o preparo que a Cozinha JÁ CONCLUIU (``kds.kitchen_done_session_keys``). O
+      pedido que espera em "Aceito" sobe os degraus de uma vez quando o pronto da
+      estação ou a coleta chega antes do "Iniciar preparo": não falta nada a fazer.
 
     O preparo obsoleto de um pedido real fechado pela casa (cancelado no Gestor,
     concluído no balcão) continua visível: a tarefa falha e o alerta sai, porque
@@ -302,7 +305,9 @@ def phase_superseded(order, phase: str) -> bool:
         return True
     if phase != "on_preparing" or order.status not in _PAST_PREPARING_STATUSES:
         return False
-    return _closed_by_repair(order)
+    from shopman.shop.services import kds
+
+    return order.session_key in kds.kitchen_done_session_keys([order.session_key]) or _closed_by_repair(order)
 
 
 def _closed_by_repair(order) -> bool:
