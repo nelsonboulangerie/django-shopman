@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { toast } from "vue-sonner";
 
@@ -21,8 +21,17 @@ const REFUSAL = {
   },
 };
 
-function saleWithChangedTab() {
-  const h = makeSale({ projection: makeProjection(), actionCall: vi.fn().mockRejectedValue(REFUSAL) });
+const INVALID_CPF = {
+  status: 422,
+  data: { detail: "CPF/CNPJ inválido: confira os dígitos.", error: { code: "invalid_customer_tax_id", field: "customer_tax_id" } },
+};
+
+type Sale = ReturnType<typeof makeSale>["sale"];
+const payment = (sale: Sale) => sale.prepareCheckout();
+const fire = (sale: Sale) => sale.fireTab();
+
+function openSale(actionCall: ReturnType<typeof vi.fn>) {
+  const h = makeSale({ projection: makeProjection(), actionCall });
   h.sale.cart.tabRef = "00001008";
   h.sale.cart.tabDisplay = "1008";
   h.sale.cart.tabSessionKey = "sess-1";
@@ -31,23 +40,49 @@ function saleWithChangedTab() {
   return h;
 }
 
-describe("a comanda mudou em outro dispositivo", () => {
-  beforeEach(() => { vi.mocked(toast.error).mockClear(); });
+async function said(tap: () => Promise<unknown>): Promise<string> {
+  vi.mocked(toast.error).mockClear();
+  await tap();
+  await nextTick();
+  return vi.mocked(toast.error).mock.calls.map(([message]) => String(message)).join(" | ");
+}
 
-  it.each([
-    ["Pagamento", (sale: ReturnType<typeof makeSale>["sale"]) => sale.prepareCheckout()],
-    ["Enviar à cozinha", (sale: ReturnType<typeof makeSale>["sale"]) => sale.fireTab()],
-  ])("%s aponta o botão que resolve, e não manda tentar de novo", async (_gesture, tap) => {
-    const h = saleWithChangedTab();
-    await tap(h.sale);
-    await nextTick();
+describe("a comanda mudou em outro dispositivo", () => {
+  it.each([["Pagamento", payment], ["Enviar à cozinha", fire]])(
+    "%s aponta o botão que resolve, no primeiro toque e no seguinte",
+    async (_gesture, tap) => {
+      const h = openSale(vi.fn().mockRejectedValue(REFUSAL));
+      for (const words of [await said(() => tap(h.sale)), await said(() => tap(h.sale))]) {
+        expect(words).toContain("toque em Descartar minhas alterações e atualizar");
+        expect(words).not.toContain("Tente de novo");
+      }
+      expect(h.sale.tabConflict.value).toBe(true);
+      expect(h.sale.cart.items).toHaveLength(1);
+      h.handles.dispose();
+    },
+  );
+
+  it("a recusa que chega no envio, depois de a conta gravar, também prende a comanda e aponta o botão", async () => {
+    const h = openSale(vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/fire/")) throw REFUSAL;
+      return { revision: "v2" };
+    }));
+    expect(await said(() => fire(h.sale))).toContain("toque em Descartar minhas alterações e atualizar");
     expect(h.sale.tabConflict.value).toBe(true);
-    const said = vi.mocked(toast.error).mock.calls.map(([message]) => String(message)).join(" | ");
-    expect(said).toContain("toque em Descartar minhas alterações e atualizar");
-    expect(said).not.toContain("Tente de novo");
-    expect(h.sale.cart.items).toHaveLength(1);
     h.handles.dispose();
   });
+
+  it.each([["Pagamento", payment], ["Enviar à cozinha", fire]])(
+    "%s com o CPF recusado diz o CPF, no primeiro toque e no seguinte",
+    async (_gesture, tap) => {
+      const h = openSale(vi.fn().mockRejectedValue(INVALID_CPF));
+      for (const words of [await said(() => tap(h.sale)), await said(() => tap(h.sale))]) {
+        expect(words).toContain("CPF/CNPJ inválido");
+        expect(words).not.toContain("outro dispositivo");
+      }
+      h.handles.dispose();
+    },
+  );
 
   it("o aviso com o botão vem antes dos que não prendem a venda", () => {
     // Nenhum teste monta `pages/index.vue` inteira; o cabeçalho mostra só o primeiro da lista.
