@@ -3369,6 +3369,40 @@
       ]
     },
     {
+      "path": "shopman/shop/conversational/turn/check.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "DAY_NAMES",
+            "HIDDEN",
+            "MARK",
+            "MONEY",
+            "NO_FACT",
+            "NUMBER",
+            "_day",
+            "_join",
+            "_list",
+            "_named_days",
+            "_numbers",
+            "_others",
+            "_part",
+            "arguments",
+            "cited",
+            "message"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/conversational/turn/types.py",
       "touchpoints": [
         "outro"
