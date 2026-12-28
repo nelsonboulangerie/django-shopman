@@ -886,6 +886,10 @@ class NiceReader:
         today = self._today or _store_today()
         acts = []
         for reading in readings:
+            if reading.act == "ask_price" and "ask_item" in allowed:
+                # "Quanto custa X?" e "tem X?" têm a mesma resposta aprovada, que diz o preço e se há hoje. A frase
+                # só de preço (``inform.price``) o dono recusou (22/11), e sem ela o turno ia inteiro à equipe.
+                reading = replace(reading, act="ask_item")
             if reading.act == "change_quantity":
                 fields = cart_fields(reading)
             elif reading.act in {"ask_item", "ask_price"} and reading.product:
