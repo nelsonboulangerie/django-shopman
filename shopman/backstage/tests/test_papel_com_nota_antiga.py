@@ -1,9 +1,7 @@
 """A nota que chega depois do papel sai sozinha num papel curto (DEV-2026-1845, #6057).
 
-Na estação com tela, a nota nova chega com som e Visto (DEV-2026-1743). Na que só tem
-impressora, "Cliente alérgico a nozes" escrito no Gestor com o papel já na bancada não
-chegava a ninguém. Sai o papel NOTA NOVA, uma vez por nota; o alerta da Via Cozinha abre
-se ele não sair, e também quando o prato muda de comanda com o papel já impresso.
+Na estação só com impressora, "Cliente alérgico a nozes" escrito com o papel já na bancada não chegava
+a ninguém. O alerta abre se o papel da nota não sair, e quando o prato impresso muda de comanda.
 """
 
 from __future__ import annotations
@@ -116,15 +114,9 @@ def test_nota_nova_sai_sozinha_num_papel_curto(cozinha):
     assert "sem pressa" not in papel
     assert cozinha.alertas() == []
 
-
-def test_a_mesma_nota_nao_sai_duas_vezes(cozinha):
-    cozinha.imprime()
-    cozinha.nota("Sem nozes")
-    assert "Sem nozes" in (cozinha.papel() or "")
-
-    cozinha.nota("Sem nozes")
+    # A mesma nota gravada de novo não sai outra vez.
+    cozinha.nota("Cliente alérgico a nozes")
     cozinha.varredura()
-
     assert cozinha.papel() is None
 
 

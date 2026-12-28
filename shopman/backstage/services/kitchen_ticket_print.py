@@ -53,18 +53,12 @@ com o posto e o pedido no texto. Ele fecha sozinho quando o papel sai.
 
 ## A nota que muda depois da impressão
 
-A estação com tela recebe a nota nova com som e Visto. Na que só tem impressora
-sai sozinho um papel curto, NOTA NOVA, só com o pedido e a nota (decisão do dono,
-28/12/2026), uma vez por nota: imprimir é o "Visto" da estação sem tela, e grava em
-``KDSTicket.known_notes`` a nota que o papel leva (:func:`review_paper_notes`). A nota
-do pedido sai no commit. A da comanda aberta sai da varredura
-(:func:`sweep_new_notes`), depois de :data:`NOTE_SETTLE` sem mexer nela: o PDV grava
-enquanto a pessoa digita, e meia nota não pode virar papel.
-
-## O prato que muda de comanda
-
-O papel na bancada segue dizendo a comanda de antes. O alerta pede a reimpressão
-(:func:`review_moved_tickets`), que diz a comanda de agora e "Era a comanda Mesa 5".
+Na estação com tela ela chega com som e Visto. Na que só tem impressora sai sozinho
+um papel curto, NOTA NOVA, só com o pedido e a nota (decisão do dono, 28/12/2026), uma
+vez por nota: o papel é o "Visto" dela, e grava ``KDSTicket.known_notes``. A nota do
+pedido sai no commit; a da comanda aberta, na varredura, depois de :data:`NOTE_SETTLE`
+sem mexer nela (o PDV grava enquanto a pessoa digita, e meia nota não vira papel).
+O prato que muda de comanda abre o alerta de reimprimir: o papel diz a de antes.
 
 ## Reimprimir
 
