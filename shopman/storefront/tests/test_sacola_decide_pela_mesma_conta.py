@@ -211,9 +211,9 @@ def test_a_reserva_so_volta_se_o_stockman_ainda_conta_o_saldo(change):
                 sku, target_date=on, expiry_margin_days=expiry_margin_for_target(margin, on), **scope,
             ).values_list("pk", flat=True))
             for hold in room._by_sku[sku]:
-                assert room._counts(hold, on) is (hold.quant_id in counted), (sku, on)
+                assert room._counts(hold, hold.quant, on) is (hold.quant_id in counted), (sku, on)
     [brioche] = room._by_sku["BRIOCHE"]
-    assert room._counts(brioche, TUESDAY) is (change == "nada")
+    assert room._counts(brioche, brioche.quant, TUESDAY) is (change == "nada")
 
 
 def test_quem_decide_um_item_so_tambem_sabe_das_outras_linhas():
