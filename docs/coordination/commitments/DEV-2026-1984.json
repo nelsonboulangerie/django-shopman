@@ -7,6 +7,6 @@
   "criado": "2026-12-28",
   "revisar_em": "2027-01-04",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1984: aceite shopman/shop/tests/test_ifood_preso_se_religa.py vermelho-verde na CI"
 }
