@@ -35,6 +35,7 @@ from shopman.utils.monetary import format_money
 from shopman.backstage.presentation.status import order_status_label, payment_method_label
 from shopman.backstage.projections.order_queue import _format_customer_display
 from shopman.shop.services import order_composition
+from shopman.shop.services import payment as payment_svc
 
 PAGE_SIZE = 30
 
@@ -330,30 +331,46 @@ _GATEWAY_METHODS = frozenset({"pix", "card", "link"})
 
 
 def _money_outcome(order, method: str) -> tuple[str, bool]:
-    """Para onde foi o dinheiro do pedido que não foi entregue.
+    """Para onde foi o dinheiro do pedido que não foi entregue, ou que voltou em parte.
 
     Lido dos pagamentos do pedido (todos, inclusive o Pix registrado à parte):
-    quanto entrou e quanto já voltou. "Pix · R$ 18,70" num cancelado lia igual a
-    um concluído, e o gestor não sabia se o cliente tinha o dinheiro de volta.
+    quanto entrou, quanto já voltou (estornado ou contestado no banco), quanto fica
+    com a loja (não retirado) e quanto ainda falta voltar. "Pix · R$ 18,70" num cancelado lia igual a um
+    concluído, e o gestor não sabia se o cliente tinha o dinheiro de volta.
     """
-    if order.status not in {"cancelled", "returned"} or order.channel_ref == "ifood":
+    closed = order.status in {"cancelled", "returned"}
+    reduced = bool((order.data or {}).get("returns")) or order_composition.is_adjusted(order)
+    if order.channel_ref == "ifood" or not (closed or reduced):
         return "", False
     from shopman.payman import PaymentService
 
-    captured_q = refunded_q = 0
+    captured_q = refunded_q = contested_q = 0
     for intent in PaymentService.get_by_order(order.ref).filter(status__in=("captured", "refunded")):
         captured_q += PaymentService.captured_total(intent.ref)
         refunded_q += PaymentService.refunded_total(intent.ref)
+        contested_q += PaymentService.chargeback_total(intent.ref)
     if captured_q <= 0:
-        return ("Nada foi cobrado", False) if method else ("", False)
+        return ("Nada foi cobrado", False) if closed and method else ("", False)
+    held_q = max(0, captured_q - refunded_q - contested_q)
+    kept_q = min(held_q, payment_svc.retained_q(order)) if closed else 0
+    owed_q = held_q - kept_q if closed else payment_svc.overpaid_q(order)
+    if not (closed or refunded_q or contested_q or owed_q):
+        return "", False
     gateway = method in _GATEWAY_METHODS
     done, todo = ("estornado", "a estornar") if gateway else ("devolvido", "a devolver")
     money = f"R$ {format_money(captured_q)}"
-    if refunded_q >= captured_q:
-        return f"{money} {done}", False
+    parts = []
     if refunded_q > 0:
-        return f"R$ {format_money(refunded_q)} de {money} {done}, R$ {format_money(captured_q - refunded_q)} {todo}", True
-    return f"{money} {todo}", True
+        back = f"R$ {format_money(refunded_q)}"
+        parts.append(f"{money} {done}" if refunded_q >= captured_q else f"{back} de {money} {done}")
+    if contested_q > 0:
+        parts.append(f"R$ {format_money(contested_q)} contestado no banco")
+    if owed_q > 0:
+        owed = f"R$ {format_money(owed_q)}"
+        parts.append(f"{owed} {todo}" if parts or owed_q >= captured_q else f"{owed} de {money} {todo}")
+    if kept_q > 0:
+        parts.append(f"R$ {format_money(kept_q)} com a loja")
+    return ", ".join(parts), owed_q > 0
 
 
 def _row(order, channel_labels: dict[str, str], today: date) -> OrderHistoryRowProjection:
