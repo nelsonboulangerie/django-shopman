@@ -43,7 +43,8 @@ def _delivered(client, ref):
     assert _call(client, ref, change_out="26,00").status_code == 200
     order = _collect(ref)
     courier.apply_status(order, "F", source="webhook")
-    assert Order.objects.get(ref=ref).status == "delivered"
+    # O dinheiro da porta ainda não foi conferido: a corrida acabou, o pedido espera na rua.
+    assert Order.objects.get(ref=ref).status == "dispatched"
 
 
 def test_devolver_com_o_entregador_na_rua_diz_o_que_fazer_e_nada_se_perde(client, operator):  # noqa: F811

@@ -406,7 +406,8 @@ def _stop(order: Order, *, reads: _Reads, with_asks: bool = False, user=None) ->
         longitude=longitude,
         stage="Pronto" if order.status == Order.Status.READY else "Em preparo",
         volumes=_declared_volumes(order),
-        done=order.status in (Order.Status.DELIVERED, Order.Status.COMPLETED),
+        # A parada acabou quando a corrida diz; o pedido pode ainda esperar a conferência do pagamento.
+        done=order.status in (Order.Status.DELIVERED, Order.Status.COMPLETED) or block.get("status") == "F",
         change_out_suggested_q=change_q,
         needs_machine=bool(asks.get("needs_machine")),
         change_label=_courier_change_fields(order).get("change_label", "") if change_q else "",

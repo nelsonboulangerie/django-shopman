@@ -13562,6 +13562,8 @@
             "_cod_pending",
             "must_come_back",
             "waits_for_courier",
+            "_ride_finished",
+            "delivered_waits_for_check",
             "_conclude_if_closed",
             "_trip_open",
             "trip_revision"

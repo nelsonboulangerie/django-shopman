@@ -155,7 +155,8 @@ def test_por_onde_a_entrega_chegar_o_pedido_espera_o_entregador(client, operator
     ARRIVALS[arrival](order)
     _run_phases(order)
 
-    assert order.status == "delivered"
+    # A central e o prazo não dizem que o cliente recebeu: com a porta por conferir, segue na rua.
+    assert order.status == ("dispatched" if arrival in ("TaOn finalizou", "prazo da entrega") else "delivered")
     card = _board_card(client, order.ref)
     assert card["attention"] == "courier_back"
     assert card["courier_return_lines"] == ["Maquininha Azul"]
@@ -166,7 +167,7 @@ def test_o_que_tem_de_voltar_segura_e_o_gesto_da_volta_conclui(client, operator,
     order = _on_the_road(operator, machine, PAYMENTS[payment])
     _webhook(order)
     _run_phases(order)
-    assert order.status == "delivered"
+    assert order.status == ("delivered" if payment == "pago, com maquininha" else "dispatched")
     # "Concluir" à mão não aparece ao lado: o gesto é um só.
     actions = _actions(client, order.ref)
     assert actions["courier-back"]["enabled"] is True

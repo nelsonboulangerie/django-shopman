@@ -340,12 +340,12 @@ def _open_order_path(order) -> str:
     """O caminho de um pedido aberto que não ficou pronto: o que o Gestor oferece a ele."""
     from shopman.orderman.models import Order
 
-    from shopman.shop.services import reschedule
+    from shopman.shop.services import operator_orders, reschedule
 
+    if order.status == Order.Status.DELIVERED or operator_orders.waits_for_courier(order):
+        return OPEN_COURIER_BACK
     if order.status in (Order.Status.READY, Order.Status.DISPATCHED):
         return OPEN_CONCLUDE
-    if order.status == Order.Status.DELIVERED:
-        return OPEN_COURIER_BACK
     if reschedule.physical_work_started(order):
         return OPEN_CONCLUDE_OR_CANCEL
     # A mesma régua do "Remarcar" do PDV: o pedido do iFood tem a data combinada lá.
