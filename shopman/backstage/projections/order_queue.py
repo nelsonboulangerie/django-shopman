@@ -114,6 +114,11 @@ def _order_payment_status_label(order, payment_status: str) -> str:
 
     if payment_status in _PAYMENT_COMPLETE and is_simulated_order_payment(order):
         return SIMULATED_PAYMENT_LABEL
+    part_received = _offline_payment_settled((order.data or {}).get("payment") or {})
+    door = payment_svc.due_at_door(order) if part_received else ()
+    if door:
+        # Uma parte entrou antes e o resto é na porta: "Pago" faria a sacola sair sem cobrar.
+        return f"A receber R$ {format_money(sum(amount_q for _method, amount_q in door))}"
     if _card_capture_failed(order, payment_status):
         return CARD_CAPTURE_FAILED_LABEL
     if payment_status not in _PAYMENT_COMPLETE and payment_svc.awaiting_repayment(order) is not None:
@@ -3297,7 +3302,10 @@ def _equipment_fields(order: Order, *, channel_config=None) -> dict:
     from shopman.backstage.models import DeliveryDevice
     from shopman.backstage.services.delivery_devices import PREFIX
 
-    allowed = operator_orders.equipment_options(order.channel_ref or "", channel_config=channel_config)
+    custody = operator_orders.equipment_custody(order)
+    # Com a maquininha já com o pedido, não há outra a oferecer.
+    allowed = [] if custody.pending else operator_orders.equipment_options(
+        order.channel_ref or "", channel_config=channel_config)
     devices = getattr(order, "_delivery_devices", None)
     if devices is None:
         devices = list(DeliveryDevice.objects.select_related("current_order")) if "card_machine" in allowed else []
@@ -3309,18 +3317,16 @@ def _equipment_fields(order: Order, *, channel_config=None) -> dict:
             reason=(f"Na rua com o pedido {operator_orders.short_ref(device.current_order.ref)}" if device.current_order_id else "Inativa" if not device.active else ""),
             order_ref=device.current_order.ref if device.current_order_id else "",
         ) for device in devices if device.active or device.current_order_id)
-    custody = operator_orders.equipment_custody(order)
     # O card diz o que saiu, enquanto não voltou; depois, nada (zero não é informação).
     label = ""
     if custody.pending:
         label = f"Saiu com a {machine_phrase((order.data or {}).get('dispatch', {}).get('device_label') or '')}"
-    from shopman.shop.adapters.delivery_devices import needs_card_machine
-
     return {
         "equipment_options": options,
         "equipment_label": label,
         "equipment_back_pending": custody.pending,
-        "dispatch_needs_machine": operator_orders.next_status_for(order) == "dispatched" and needs_card_machine(order),
+        "dispatch_needs_machine": operator_orders.next_status_for(order) == "dispatched"
+        and operator_orders.partner_custody_asks(order, dispatching=True)["needs_machine"],
         **_trip_fields(order),
     }
 
@@ -3507,7 +3513,8 @@ def _courier_change_fields(order: Order, by_order: dict[str, tuple[int, int | No
     suggested_q = operator_orders.change_out_suggested_q(order)
     pending = out_q > 0 and back_q is None
     return {
-        "change_out_suggested_q": suggested_q,
+        # O troco que já saiu na chamada do entregador não se pergunta de novo.
+        "change_out_suggested_q": operator_orders.partner_custody_asks(order, dispatching=True)["change_out_suggested_q"],
         "change_out_q": out_q,
         "change_back_pending": pending,
         "change_label": _change_label(change_for_q, suggested_q, out_q, back_q, settled=bool(payment.get("cod_settled_at"))),
@@ -3647,6 +3654,8 @@ def _payment_tone(order: Order, method: str, payment_status: str, payment_data: 
     """
     if order.channel_ref == "ifood" and method == "external":
         return "success" if payment_status in _PAYMENT_COMPLETE else "neutral" if payment_status == "pending" else "warning"
+    if payment_svc.due_at_door(order):
+        return "neutral"  # falta receber na porta, mesmo com uma parte já paga
     # Pago é pago, em qualquer canal ou meio: verde primeiro. Uma captura
     # registrada (pix/cartão) vale para qualquer canal (web, whatsapp, pdv).
     if payment_status in _PAYMENT_COMPLETE:

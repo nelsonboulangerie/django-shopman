@@ -218,6 +218,11 @@ def _fanout_alerts() -> list[tuple[str, bool]]:
     from shopman.backstage.models import OperatorAlert
 
     try:
+        if connection.vendor == "sqlite":
+            # Cache compartilhado: sem isto, ler enquanto a outra thread grava dá "table is
+            # locked" na hora, e a leitura também podia derrubar a gravação do aviso.
+            with connection.cursor() as cursor:
+                cursor.execute("PRAGMA read_uncommitted = true")
         return [
             (message, resolved_at is not None)
             for message, resolved_at in OperatorAlert.objects.filter(

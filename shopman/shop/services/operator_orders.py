@@ -319,7 +319,7 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
     if next_status == Order.Status.DISPATCHED:
         from shopman.shop.adapters import delivery_devices
 
-        if delivery_devices.needs_card_machine(order) and not delivery_devices.has_available(order):
+        if partner_custody_asks(order, dispatching=True)["needs_machine"] and not delivery_devices.has_available(order):
             return AdvanceBlock.DEVICE_UNAVAILABLE
     if order.status == Order.Status.ACCEPTED and _preorder_not_due(order):
         return AdvanceBlock.PREORDER_NOT_DUE
@@ -416,11 +416,10 @@ def dispatch_custody_question(order: Order) -> str:
     """
     if get_fulfillment_type(order) != "delivery":
         return ""
-    from shopman.shop.adapters.delivery_devices import needs_card_machine
-
-    if needs_card_machine(order):
+    asks = partner_custody_asks(order, dispatching=True)
+    if asks["needs_machine"]:
         return "machine"
-    if change_out_suggested_q(order) > 0:
+    if asks["change_out_suggested_q"] > 0:
         return "change"
     return ""
 
@@ -561,7 +560,14 @@ def advance_order(
     if partner_dispatch:
         taken, trip, device_fields = [], "", {}
     elif dispatching:
-        suggested_q = change_out_suggested_q(order)
+        asks = partner_custody_asks(order, dispatching=True)
+        if asks["recorded"]:
+            # O troco já saiu da gaveta na chamada do entregador: lançar de novo
+            # tiraria o mesmo dinheiro duas vezes.
+            change_out_q = None
+            if not asks["needs_machine"]:
+                equipment = None
+        suggested_q = asks["change_out_suggested_q"]
         if change_out_q is None and suggested_q > 0:
             raise ChangeOutRequired(suggested_q)
         change_out = int(change_out_q or 0)
@@ -571,15 +577,22 @@ def advance_order(
             raise OperatorRefusal("Abra um turno de caixa para o entregador levar troco da gaveta.")
         from shopman.shop.adapters import delivery_devices
 
+        # A maquininha separada na chamada já está com este pedido: nada a reservar.
+        machine_out = asks["recorded"] and not asks["needs_machine"]
+        if machine_out and equipment_custody(order).pending:
+            # Ela saiu na corrida deste pedido: entrar na saída de outro poria duas
+            # maquininhas numa volta só, e a tela mostraria uma.
+            trip_ref = None
+
         if hold_seconds := _handoff_hold_seconds(order, next_status, undo_window=undo_window, handoff_token=handoff_token):
             # Valida o que a gravação vai exigir (saída aberta, maquininha
             # prevista), sem reservar nada: a reserva é da gravação.
             open_trip = _open_trip(trip_ref, order) if trip_ref else ""
             joins_machine = bool(open_trip and trip_machine(open_trip)) and (
-                delivery_devices.needs_card_machine(order)
+                asks["needs_machine"]
                 or any(str(ref).startswith(delivery_devices.reference_prefix()) for ref in (equipment or []))
             )
-            if not joins_machine:
+            if not joins_machine and not machine_out:
                 _clean_equipment(order, equipment)
             order_undo.request_handoff(
                 order, to_status=next_status, actor=actor, seconds=hold_seconds,
@@ -589,9 +602,11 @@ def advance_order(
 
         trip = _open_trip(trip_ref, order) if trip_ref else ""
         shared = trip_machine(trip) if trip else None
-        wants_machine = delivery_devices.needs_card_machine(order) or any(
+        wants_machine = asks["needs_machine"] or any(
             str(ref).startswith(delivery_devices.reference_prefix()) for ref in (equipment or []))
-        if shared and wants_machine:
+        if machine_out:
+            taken, device_fields = [], {}
+        elif shared and wants_machine:
             # A maquininha já está nesta saída: o pedido entra nela, sem reserva nova.
             taken, device_fields = ["card_machine"], shared
         else:
@@ -633,7 +648,10 @@ def advance_order(
             # dinheiro, então não vai ao livro do caixa.
             data = dict(order.data or {})
             data["dispatch"] = {
-                **dict(data.get("dispatch") or {}),
+                **{
+                    k: v for k, v in dict(data.get("dispatch") or {}).items()
+                    if not (taken and k in ("equipment_back_at", "equipment_back_by"))
+                },
                 **({"trip_ref": trip} if trip else {}),
                 **({
                     "equipment": taken,
@@ -1159,42 +1177,21 @@ def change_for_q(order: Order) -> int:
 
 
 def cash_due_on_delivery_q(order: Order) -> int:
-    """Quanto desta entrega será recebido em ESPÉCIE na porta, em centavos.
+    """Quanto desta entrega é recebido em ESPÉCIE na porta, em centavos.
 
-    A parcela em dinheiro está nas LINHAS (``payment.tenders``) quando elas
-    existem; só na ausência delas o método do topo responde pelo pedido
-    inteiro. Perguntar ao topo primeiro deixava o pedido de marketplace de
-    fora: lá o método é ``external`` — quem precifica e concilia é o iFood — e
-    a parcela em dinheiro aparece apenas na linha.
-
-    Não desconta acerto já feito: quem cuida disso é quem pergunta.
+    Antes do acerto, a parte em dinheiro de ``payment.due_at_door``, o cálculo
+    único do que falta receber na entrega. Depois dele, o que as linhas em
+    dinheiro registraram: quem conta a volta do entregador ainda pergunta.
     """
     payment = (order.data or {}).get("payment") or {}
-    if get_fulfillment_type(order) != "delivery" or payment.get("collection") != "on_delivery":
-        return 0
-    tenders = payment.get("tenders") or []
-    if tenders:
-        return sum(int(t.get("amount_q") or 0) for t in tenders if t.get("method") == "cash")
-    if payment.get("method") not in {"cash", "mixed"}:
-        return 0
-    return order_composition.effective_total_q(order)
+    if payment.get("cod_settled_at") and payment.get("collection") == "on_delivery":
+        return sum(int(t.get("amount_q") or 0) for t in payment.get("tenders") or [] if t.get("method") == "cash")
+    return sum(amount for method, amount in payment_service.due_at_door(order) if method in {"cash", "mixed"})
 
 
 def card_due_on_delivery_q(order: Order) -> int:
-    """Quanto desta entrega será cobrado no CARTÃO (maquininha) na porta, em centavos.
-
-    Mesma régua de ``cash_due_on_delivery_q``: as linhas respondem quando
-    existem; sem elas, o método do topo responde pelo pedido inteiro.
-    """
-    payment = (order.data or {}).get("payment") or {}
-    if get_fulfillment_type(order) != "delivery" or payment.get("collection") != "on_delivery":
-        return 0
-    tenders = payment.get("tenders") or []
-    if tenders:
-        return sum(int(t.get("amount_q") or 0) for t in tenders if t.get("method") in {"credit", "debit"})
-    if payment.get("method") not in {"credit", "debit"}:
-        return 0
-    return order_composition.effective_total_q(order)
+    """Quanto desta entrega falta cobrar no CARTÃO (maquininha) na porta, em centavos."""
+    return sum(amount for method, amount in payment_service.due_at_door(order) if method in {"credit", "debit"})
 
 
 def change_out_suggested_q(order: Order) -> int:
@@ -1213,7 +1210,7 @@ def change_out_suggested_q(order: Order) -> int:
     return max(0, change_for_q(order) - cash_due)
 
 
-def partner_custody_asks(order: Order) -> dict:
+def partner_custody_asks(order: Order, *, dispatching: bool = False) -> dict:
     """O que a chamada do entregador da TaOn pergunta antes de abrir a corrida.
 
     ``change_out_suggested_q``: o troco que sai da gaveta (zero: não pergunta).
@@ -1221,6 +1218,9 @@ def partner_custody_asks(order: Order) -> dict:
     junto. ``recorded``: a custódia já foi registrada numa chamada anterior
     (a corrida não foi aceita e o operador chama de novo): nada se pergunta.
     Pedido pago: tudo zero, a confirmação não pergunta nada.
+
+    ``dispatching``: a mesma régua para o despacho à mão. Só a maquininha que já
+    voltou antes da saída ("Maquininha voltou") é pedida outra vez.
     """
     from shopman.shop.adapters.delivery_devices import needs_card_machine
 
@@ -1228,7 +1228,9 @@ def partner_custody_asks(order: Order) -> dict:
     recorded = bool(dispatch.get("custody_at"))
     return {
         "change_out_suggested_q": 0 if recorded else change_out_suggested_q(order),
-        "needs_machine": False if recorded else needs_card_machine(order),
+        "needs_machine": needs_card_machine(order) and not (
+            recorded and not (dispatching and not equipment_custody(order).pending)
+        ),
         "recorded": recorded,
     }
 

@@ -72,8 +72,8 @@ class KDSChangeProjection:
     silenciosamente!". O card mostra a mudança até alguém da estação dar Visto.
 
     ``kind``: ``cancelled`` (o item saiu: não preparar) · ``qty`` (a quantidade
-    mudou) · ``note`` (a observação mudou) · ``resent`` (o item foi enviado de
-    novo, igual) · ``moved`` (o pedido mudou de nome: a comanda foi paga e virou
+    mudou) · ``note`` (a observação do item, ou a nota do pedido, mudou) ·
+    ``resent`` (o item foi enviado de novo, igual) · ``moved`` (o pedido mudou de nome: a comanda foi paga e virou
     pedido, foi transferida ou renomeada).
     """
 
@@ -1244,22 +1244,47 @@ def _item_change(before: dict, now: dict | None) -> KDSChangeProjection:
     return KDSChangeProjection(kind="resent", text=f"{name}: enviado de novo")
 
 
-def current_display_ref(session_key: str) -> str:
-    """O nome que o quadro mostra hoje para esta venda ("Mesa 5", "0042").
+#: As notas do pedido que o card mostra: ``campo do card → (chave em data, nova, retirada)``.
+_ORDER_NOTES = {
+    "kitchen_note": ("kitchen_note", "Nota nova para a cozinha", "Nota para a cozinha retirada"),
+    "customer_note": ("order_notes", "Observação nova no pedido", "Observação do pedido retirada"),
+}
 
-    O mesmo cálculo do card (``_display_order_refs``), para o ``known_ref`` gravado
-    no envio poder ser comparado com o que a estação vê depois.
+
+def order_notes_on_card(source_data: dict) -> dict[str, str]:
+    """As notas do PEDIDO como o card as mostra, por campo do card."""
+    return {field: str(source_data.get(key) or "") for field, (key, _new, _gone) in _ORDER_NOTES.items()}
+
+
+def _order_note_changes(known: dict | None, notes: dict[str, str]) -> tuple[KDSChangeProjection, ...]:
+    """A nota do pedido que mudou depois do envio (ou do último Visto), em palavras da cozinha."""
+    if not isinstance(known, dict):
+        return ()
+    found = []
+    for field, (_key, new, gone) in _ORDER_NOTES.items():
+        now = notes[field].strip()
+        if now != str(known.get(field) or "").strip():
+            found.append(KDSChangeProjection(kind="note", text=f"{new}: {now}" if now else gone))
+    return tuple(found)
+
+
+def current_display_ref_and_notes(session_key: str) -> tuple[str, dict[str, str] | None]:
+    """O nome ("Mesa 5", "0042") e as notas que o quadro mostra hoje para esta venda.
+
+    O mesmo cálculo do card (``_display_order_refs``, ``order_notes_on_card``), para o
+    ``known_ref`` e o ``known_notes`` gravados no envio poderem ser comparados com o que
+    a estação vê depois. Sem origem, não há referência: ``("", None)``.
     """
     from types import SimpleNamespace
 
     source = _resolve_ticket_source(SimpleNamespace(session_key=session_key))
     if source is None:
-        return ""
+        return "", None
     source_data = getattr(source, "data", None) or {}
     order_ref, _previous = _display_order_refs(
         source, source_data, getattr(source, "handle_ref", "") or "", session_key
     )
-    return order_ref
+    return order_ref, order_notes_on_card(source_data)
 
 
 #: "A origem não foi resolvida ainda": ``None`` já é resposta (comanda descartada no PDV,
@@ -1333,6 +1358,9 @@ def _build_ticket(
     )
 
     item_changes, change_ticket_pks = changes or ((), ())
+    notes = order_notes_on_card(source_data)
+    if ticket.status in ACTIVE_TICKET_STATUSES and source is not None:
+        item_changes = (*_order_note_changes(ticket.known_notes, notes), *item_changes)
     if ticket.status in ACTIVE_TICKET_STATUSES and ticket.known_ref and ticket.known_ref != order_ref:
         # O pedido mudou de nome na cozinha (comanda paga, transferida ou renomeada).
         item_changes = (
@@ -1357,8 +1385,7 @@ def _build_ticket(
         is_cancelled=is_cancelled,
         cancelled_at_display=_format_time(ticket.cancelled_at),
         completed_at_display=_format_time(ticket.completed_at),
-        kitchen_note=str(source_data.get("kitchen_note", "") or ""),
-        customer_note=str(source_data.get("order_notes", "") or ""),
+        **notes,
         service_label=counter_service_label(source_data),
         test_order_label=_test_order_label(source) if source is not None else "",
         is_preorder=_is_preorder(source),
