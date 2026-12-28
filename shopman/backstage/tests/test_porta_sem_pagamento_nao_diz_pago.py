@@ -40,7 +40,13 @@ IFOOD = {
     "parte paga no iFood e pix": (
         [_method("CREDIT", 1900, prepaid=True), _method("PIX", 1000)], f"R$ 10,00 em Pix ainda não pago: {ASK}",
     ),
-    "forma que a casa não nomeia": ([_method("MEAL_VOUCHER", TOTAL_Q)], f"Pagamento pendente: {ASK}"),
+    "forma que a casa não nomeia": ([_method("MEAL_VOUCHER", TOTAL_Q)], f"R$ 29,00 ainda não pago: {ASK}"),
+    "pix e vale-refeição": (
+        [_method("PIX", 1000), _method("MEAL_VOUCHER", 1900)], f"R$ 29,00 ainda não pago: {ASK}",
+    ),
+    "parte paga no iFood e vale-refeição": (
+        [_method("CREDIT", 1900, prepaid=True), _method("MEAL_VOUCHER", 1000)], f"R$ 10,00 ainda não pago: {ASK}",
+    ),
     "o iFood não disse se foi pago": ([_method("CREDIT", TOTAL_Q, prepaid=None)], f"Pagamento pendente: {ASK}"),
     "as formas somam menos que o pedido": (
         [_method("CASH", 1000), _method("CREDIT", 1900, prepaid=None)],
@@ -97,8 +103,8 @@ def test_o_entregador_so_le_pago_quando_nao_falta_pagar(scenario):
 
 
 @pytest.mark.parametrize(("payment", "expected"), [
-    ({"method": "pix", "status": "pending"}, f"Pagamento pendente: {ASK}"),
-    ({"method": "card", "status": "authorized"}, f"Pagamento pendente: {ASK}"),
+    ({"method": "pix", "status": "pending"}, f"R$ 29,00 ainda não pago: {ASK}"),
+    ({"method": "card", "status": "authorized"}, f"R$ 29,00 ainda não pago: {ASK}"),
     ({"method": "pix", "status": "captured"}, PAID),
     ({"method": "account"}, PAID),
     ({"method": "cash", "collection": "on_delivery", "cod_settled_at": "2026-12-28T12:00:00+00:00"}, PAID),
