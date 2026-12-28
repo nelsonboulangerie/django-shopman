@@ -285,7 +285,8 @@ def delete_account(*, customer, idempotency_key: str, authorized_at) -> Deletion
                     ]
                 )
                 return DeletionOutcome(receipt_ref=str(receipt.ref), replayed=True)
-            blocker = _deletion_blocker(locked_customer)
+            people = (locked_customer, *account_service.absorbed_customers(locked_customer))
+            blocker = next(filter(None, map(_deletion_blocker, people)), "")
             if blocker:
                 raise AccountDeletionBlocked(blocker)
 
@@ -299,7 +300,8 @@ def delete_account(*, customer, idempotency_key: str, authorized_at) -> Deletion
             if surgiu or manychat_erasure.resolution_pending(locked_customer):
                 raise ProviderErasureIncomplete("manychat_link_appeared_during_erasure")
 
-            _settle_storefront_records(locked_customer)
+            for person in people:
+                _settle_storefront_records(person)
             # A lápide nasce JUNTO com a anonimização: se a exclusão rolar para
             # trás, não pode sobrar lápide recusando o sync de uma conta viva.
             manychat_erasure.remember(erasure.subscriber_ids)
@@ -569,10 +571,11 @@ def _plan_erasure(receipt, customer) -> _ErasurePlan:
             # reproduzir o recibo anterior e recusar, com o código de sempre.
             return _ErasurePlan()
 
-        blocker = _deletion_blocker(locked_customer)
+        people = (locked_customer, *account_service.absorbed_customers(locked_customer))
+        blocker = next(filter(None, map(_deletion_blocker, people)), "")
         if blocker:
             raise AccountDeletionBlocked(blocker)
-        in_flight = _storefront_in_flight_blocker(locked_customer)
+        in_flight = next(filter(None, map(_storefront_in_flight_blocker, people)), "")
         if in_flight:
             raise AccountDeletionBlocked(in_flight)
 
