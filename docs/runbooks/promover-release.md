@@ -2,8 +2,8 @@
 
 > WP-RELEASE-01 R2. Contrato: [release-contract.md](../reference/release-contract.md);
 > decisão de fundo: [ADR-043](../decisions/adr-043-build-once-promote-e-convivencia-v1-v2.md).
-> Rollback por release set é a R3 e ainda não existe: até lá, vale o
-> [rollback de deploy](rollback-de-deploy.md).
+> Rollback por release set é a R3 e ainda não existe: até lá, voltar é promover o Release ID
+> anterior ([rollback de deploy, §3](rollback-de-deploy.md#3-rollback-de-código)).
 
 ## O caminho
 
