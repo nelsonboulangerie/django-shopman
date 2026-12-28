@@ -133,7 +133,7 @@ def test_o_pedido_aceito_que_volta_a_pedir_alguem_tambem_toca_fora_do_painel(cou
 
     asked = {row["ref"]: row["attention"] for row in read.get("other_attention") or []}
     assert asked == {"IFD-NEG": "negotiation", "IFD-SEM-ACEITE": "ifood_accept", "WEB-RISCO": "promise"}
-    queue = build_two_zone_queue()
+    queue = build_two_zone_queue(user=get_user_model().objects.get(username="marina"))
     on_board = {card.ref: card.attention_since_iso for card in (
         *queue.prep, *queue.preorders, *queue.ifood_negotiation_orders,
     )}
@@ -143,7 +143,8 @@ def test_o_pedido_aceito_que_volta_a_pedir_alguem_tambem_toca_fora_do_painel(cou
     assert read["new_attention"] == []
 
 
-def test_a_leitura_segue_leve_com_muitos_pedidos_pedindo_alguem(counts):
+def test_a_leitura_segue_leve_com_o_painel_cheio(counts):
+    """O pedido aceito que não pede ninguém não monta cartão, e não custa consulta."""
     def cost():
         with CaptureQueriesContext(connection) as queries:
             counts()
@@ -153,6 +154,7 @@ def test_a_leitura_segue_leve_com_muitos_pedidos_pedindo_alguem(counts):
     counts()
     one = cost()
     for index in range(1, 6):
-        _ifood(f"IFD-{index}", **_negotiation())
+        _order(f"WEB-{index}", "preparing")
+        _ifood(f"IFD-{index}")
 
     assert cost() == one

@@ -2841,7 +2841,7 @@ class OrderRailCountsView(APIView):
         return Response({
             **board_rail_counts(),
             "new_attention": new_orders_needing_someone(),
-            "other_attention": orders_needing_someone_beyond_the_new(),
+            "other_attention": orders_needing_someone_beyond_the_new(user=request.user),
             "service_day": timezone.localdate().isoformat(),
         })
 

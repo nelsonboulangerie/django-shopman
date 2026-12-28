@@ -2322,11 +2322,12 @@ def new_orders_needing_someone() -> tuple[str, ...]:
 _OFF_BOARD_KINDS = frozenset({"negotiation", "ifood_accept", PROMISE_ATTENTION})
 
 
-def orders_needing_someone_beyond_the_new() -> tuple[dict, ...]:
+def orders_needing_someone_beyond_the_new(*, user=None) -> tuple[dict, ...]:
     """Os pedidos já aceitos em que algo pede alguém agora, para o som fora do quadro.
 
     Só os três fatos de ``_OFF_BOARD_KINDS``, na régua do quadro (``card_attention``),
-    com o que a tela precisa para montar a mesma chave de aviso do quadro.
+    com o que a tela precisa para montar a mesma chave de aviso do quadro. ``user`` é quem
+    está operando: a negociação só pede quem pode responder a ela, como no quadro.
     """
     from shopman.shop.services import ifood_accept_sync
     from shopman.shop.services.pos_sales_mode import is_pos_counter_order
@@ -2352,12 +2353,14 @@ def orders_needing_someone_beyond_the_new() -> tuple[dict, ...]:
     asking = [order for order in orders if may_ask(order)]
     return tuple(
         {"ref": card.ref, "attention": card.attention, "attention_since_iso": card.attention_since_iso}
-        for card in _off_board_cards(asking, now=now, accept_batch=accept_batch, promise_reads=promise_reads)
+        for card in _off_board_cards(asking, now=now, accept_batch=accept_batch, promise_reads=promise_reads, user=user)
         if card.attention in _OFF_BOARD_KINDS
     )
 
 
-def _off_board_cards(orders, *, now, accept_batch=None, promise_reads=None) -> tuple[OrderCardProjection, ...]:
+def _off_board_cards(
+    orders, *, now, accept_batch=None, promise_reads=None, user=None,
+) -> tuple[OrderCardProjection, ...]:
     """O cartão destes pedidos fora do quadro, com as leituras em lote: a rota que o usa
     responde a cada aviso do canal de pedidos, em todas as telas do Gestor."""
     if not orders:
@@ -2380,6 +2383,7 @@ def _off_board_cards(orders, *, now, accept_batch=None, promise_reads=None) -> t
         "fiscal_states": _fiscal_states_for(orders),
         "accept_batch": accept_batch or {},
         "now": now,
+        "user": user,
     }
     in_kitchen = [order for order in orders if order.status in (Order.Status.ACCEPTED, Order.Status.PREPARING)]
     if in_kitchen:
