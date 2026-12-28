@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1730",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Últimas vendas do PDV: Reprocessar NFC-e é sempre recusado, e cancelar venda no cartão não avisa que falta estornar na maquininha",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pos_reprocessar_nfce.py"
+}

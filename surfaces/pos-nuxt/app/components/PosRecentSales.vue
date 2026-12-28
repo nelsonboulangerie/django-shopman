@@ -14,7 +14,8 @@ import { toast } from "vue-sonner";
 import { ownErrorMessage } from "../../../operator-kit/app/utils/httpError";
 
 import {
-  cancelSaleRefusalText, danfeSays, fiscalStateLabel, paperOutcomeNotice, receiptSays, type PaperSays,
+  cancelledSaleNotice, cancelSaleRefusalText, danfeSays, fiscalStateLabel, paperOutcomeNotice, receiptSays,
+  type CardMachineRefundDue, type PaperSays,
 } from "~/presentation/saleResult";
 import { announcePaper, dismissPaper, paperNoticeId, reportPaperOutcome } from "~/composables/usePosDanfePrint";
 
@@ -40,6 +41,8 @@ interface RecentSale {
   can_print_danfe: boolean;
   can_resend_email: boolean;
   can_requeue_fiscal: boolean;
+  /** O que o servidor confere no reprocessar: a nota que esta lista leu e quem a leu. */
+  fiscal_requeue?: { base_revision: string; expected_actor_id: number | null } | null;
   /** A regra da casa não emitiu e a emissão avulsa pode sair (o servidor decide
    *  e impõe de novo). Opcional: backend anterior não manda. */
   can_emit_fiscal?: boolean;
@@ -241,20 +244,36 @@ async function sendPaymentNotice(sale: RecentSale) {
   }
 }
 
+// Uma chave por intenção (venda e nota lida): o toque repetido depois da resposta
+// perdida devolve o mesmo resultado em vez de pedir outra emissão. Com resposta do
+// servidor, a intenção acabou e o próximo toque é outra.
+let requeueAttempt: { orderRef: string; revision: string; id: string } | null = null;
+
 async function requeueFiscal(sale: RecentSale) {
+  if (busyRef.value === sale.order_ref) return;
   busyRef.value = sale.order_ref;
+  const revision = sale.fiscal_requeue?.base_revision ?? "";
+  if (requeueAttempt?.orderRef !== sale.order_ref || requeueAttempt.revision !== revision) {
+    requeueAttempt = { orderRef: sale.order_ref, revision, id: newClientRequestId() };
+  }
   try {
     await $fetch(
       apiPath(`/api/v1/backstage/orders/${encodeURIComponent(sale.order_ref)}/requeue-fiscal/`),
-      { method: "POST", credentials: "include" },
+      { method: "POST", credentials: "include", body: { ...sale.fiscal_requeue, idempotency_key: requeueAttempt.id } },
     );
+    requeueAttempt = null;
     toast.success(`NFC-e de ${sale.order_ref} enviada de novo. A lista mostra quando ela for autorizada.`);
-    await load();
   } catch (error) {
-    toast.error(`${messageOf(error)} A NFC-e não foi enviada de novo. Atualize a lista e confira a nota antes de repetir.`);
+    if (httpError(error).status) {
+      requeueAttempt = null;
+      toast.error(`${messageOf(error)} A NFC-e não foi enviada de novo. Confira a nota na lista antes de repetir.`);
+    } else {
+      toast.error(`A resposta não chegou. Confira na lista se a NFC-e de ${sale.order_ref} foi enviada antes de repetir.`);
+    }
   } finally {
     busyRef.value = "";
   }
+  await load();
 }
 
 // Emissão avulsa: a venda não pediu nota, o cliente voltou pedindo. Exceção
@@ -354,7 +373,7 @@ async function submitCancel(aprovacao: Record<string, string>) {
     if (!cancelAttempt || cancelAttempt.orderRef !== orderRef || cancelAttempt.reason !== reason) {
       cancelAttempt = { orderRef, reason, id: newClientRequestId() };
     }
-    await $fetch(apiPath("/api/v1/backstage/pos/sale/recent/cancel/"), {
+    const response = await $fetch<{ card_machine_refund?: CardMachineRefundDue | null }>(apiPath("/api/v1/backstage/pos/sale/recent/cancel/"), {
       method: "POST",
       credentials: "include",
       body: {
@@ -368,9 +387,8 @@ async function submitCancel(aprovacao: Record<string, string>) {
     cancelDialogOpen.value = false;
     cancelTargetRef.value = "";
     cancelReason.value = "";
-    toast.success("Venda cancelada", {
-      description: `O pedido ${orderRef} foi cancelado dentro da janela do operador.`,
-    });
+    const notice = cancelledSaleNotice(response?.card_machine_refund, `O pedido ${orderRef} foi cancelado dentro da janela do operador.`);
+    toast[notice.tone](notice.title, { description: notice.description, duration: notice.duration });
     emit("cancelled", orderRef);
     await load();
   } catch (error) {

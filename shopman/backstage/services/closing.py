@@ -446,7 +446,8 @@ def perform_day_closing(
     """Execute day closing and return the closing date.
 
     ``nothing_to_count``: a tela não tinha o que perguntar (vendeu tudo, feriado). Se tem
-    agora, recusa: a peça que entrou depois passaria por contada em zero.
+    agora, recusa: a peça que entrou depois passaria por contada em zero. Pela mesma razão,
+    item sem resposta em ``quantities_by_sku`` recusa; vitrine vazia se responde com "0".
 
     ``expired_quantities`` é o insumo da casa vencido, fora da vitrine, que quem fecha
     confirmou (:func:`_write_off_expired_materials`).
@@ -470,6 +471,12 @@ def perform_day_closing(
     items = list(items)
     if nothing_to_count and (items or expired_materials()):
         raise OperatorRefusal("Há item para contar que não estava na tela. Conte antes de fechar o dia.")
+    if uncounted := [item.name or item.sku for item in items if item.sku not in quantities_by_sku]:
+        # A Produção pôs a peça na vitrine depois que a tela abriu. Contada em zero ela
+        # viraria diferença num registro que não reabre, e a vencida ficaria no estoque.
+        raise OperatorRefusal(
+            f"Falta contar {', '.join(uncounted)}: não estava na tela. Conte antes de fechar o dia."
+        )
 
     pending_production = _pending_production_snapshot(closing_date)
     release_record = None
@@ -485,7 +492,7 @@ def perform_day_closing(
     with transaction.atomic():
         for item in items:
             sku = item.sku
-            qty_reported = _parse_qty(quantities_by_sku.get(sku, "0"), sku=sku)
+            qty_reported = _parse_qty(quantities_by_sku[sku], sku=sku)
 
             # A conta que tem de fechar, com a fração: antes = ficou + perda. O saldo é
             # lido aqui, travado, e não da tela que montou a lista.
