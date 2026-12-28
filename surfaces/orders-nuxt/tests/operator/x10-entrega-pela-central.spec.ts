@@ -17,6 +17,9 @@ const CUSTOMER = { name: "Maria Santos", phone: "43991111111" };
 test("X10: a central leva a maquininha e o pedido espera a volta", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(900_000);
   const at = await atCounterHour();
+  const started = Date.now();
+  // A hora do aviso é a do relógio da pilha agora: aviso mais velho que a chamada é ignorado.
+  const now = () => new Date(Date.parse(at) + (Date.now() - started) + 1_000).toISOString();
   const { context: gestorContext, gestor } = await gestorOpens(browser, baseURL!, undefined, at);
   const out = gestor.locator("[data-equipment-out-menu]").filter({ visible: true });
   await expect(out).toHaveText(/1 maquininha na rua/, { timeout: 60_000 });
@@ -54,16 +57,18 @@ test("X10: a central leva a maquininha e o pedido espera a volta", async ({ brow
   await settled(gestor);
   await expect(visible(gestor.getByText("Procurando entregador"))).toBeVisible({ timeout: 90_000 });
   await capture(gestor, testInfo, "gestor-procurando");
-  await courierSays(ref, "A", at);
+  await courierSays(ref, "A", now());
   await expect(visible(gestor.getByText(/a caminho da loja/i))).toBeVisible({ timeout: 90_000 });
   await capture(gestor, testInfo, "gestor-a-caminho");
-  await courierSays(ref, "E", at);
+  await gestor.waitForTimeout(3_000);
+  await courierSays(ref, "E", now());
   await expect(visible(gestor.getByText("Saiu para entrega"))).toBeVisible({ timeout: 90_000 });
   await capture(gestor, testInfo, "gestor-saiu");
   await expect(out).toHaveText(/1 maquininha na rua/, { timeout: 90_000 });
 
   // 3 · Terminou: entregue, mas o pedido fica.
-  await courierSays(ref, "F", at);
+  await gestor.waitForTimeout(3_000);
+  await courierSays(ref, "F", now());
   const returned = visible(gestor.getByRole("button", { name: "Entregador voltou" }));
   await expect(returned).toBeVisible({ timeout: 90_000 });
   await gestor.reload();
