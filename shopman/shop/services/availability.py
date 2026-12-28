@@ -539,6 +539,9 @@ def decide(
 
     components = _expand_if_bundle(sku, qty_d)
     if components is not None:
+        if not get_adapter("catalog").is_sellable(sku):
+            paused = _listing_gate_decision(sku, qty_d, {"is_sellable": False}, target_date=target_date)
+            return {**paused, "source": "availability.bundle_decision"}
         bundle_result = _check_bundle(
             sku,
             qty_d,
@@ -1096,12 +1099,13 @@ def _reserve_listing_gate_error(
     qty_d: Decimal,
     *,
     channel_ref: str | None,
+    paused: bool = False,
 ) -> dict | None:
     """O portão da vitrine na reserva: a MESMA decisão de ``_listing_gate_decision``."""
     gate = _listing_gate_decision(
         sku,
         qty_d,
-        _sku_in_channel_listing(sku, channel_ref),
+        {"is_sellable": False} if paused else _sku_in_channel_listing(sku, channel_ref),
         target_date=None,
     )
     if gate is None:
@@ -1309,9 +1313,13 @@ def reconcile(
     channel_ref: str | None = None,
     target_date: date | None = None,
     ttl_minutes: int | None = None,
+    line_qty: Decimal | None = None,
 ) -> dict:
     """
     Bring the total reserved qty for `(session_key, sku)` to exactly `new_qty`.
+
+    ``line_qty``: quanto do SKU a sacola tem antes do ajuste. Serve ao kit pausado, que
+    pode diminuir e não crescer; sem ele, vale o que a sacola segura.
 
     ``ttl_minutes=None`` resolve o TTL configurado no canal
     (``ChannelConfig.stock.hold_ttl_minutes``), como o ``reserve``; sem
@@ -1368,6 +1376,13 @@ def reconcile(
     if new_qty_d > 0:
         components = _expand_if_bundle(sku, new_qty_d)
         if components is not None:
+            current = session_line_held_qty(session_key, sku) if line_qty is None else line_qty
+            if new_qty_d > current:
+                # O kit que cresce passa pelas pausas DELE, como o primeiro kit. Diminuir não passa por aqui.
+                paused = not get_adapter("catalog").is_sellable(sku)
+                refused = _reserve_listing_gate_error(sku, new_qty_d, channel_ref=channel_ref, paused=paused)
+                if refused is not None:
+                    return {**refused, "released_ids": []}
             return _reconcile_bundle_components(
                 sku, new_qty_d, components,
                 session_key=session_key,

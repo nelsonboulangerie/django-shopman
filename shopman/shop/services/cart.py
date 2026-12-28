@@ -581,6 +581,7 @@ def update_qty(
             session_key=session_key,
             channel_ref=channel_ref,
             target_date=_cart_date(session),
+            line_qty=sum((Decimal(str(i.get("qty") or 0)) for i in session.items if i.get("sku") == line_sku), Decimal("0")),
         )
         if not result["ok"]:
             # A recusa não toca na reserva que existia: o teto da linha é o que
