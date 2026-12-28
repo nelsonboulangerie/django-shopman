@@ -100,6 +100,35 @@ def test_sem_ninguem_tocar_o_prazo_do_pix_solta_a_venda_e_o_estoque(close_counte
     assert Quant.objects.get(sku="BREAD")._quantity == Decimal("10")
 
 
+def test_gerar_de_novo_depois_do_prazo_diz_que_a_venda_caiu_e_manda_vender_de_novo(close_counter):  # noqa: F811
+    """Cancelada pelo prazo, "não refaça a venda" deixava o cliente sem compra."""
+    order, _ = _close_without_pix(close_counter)
+    _run_deadline(order)
+
+    again = _retry(close_counter)
+
+    assert isinstance(again, PosCommittedSaleError)
+    assert again.code == "sale_cancelled_uncharged"
+    assert again.message == f"Venda {order.ref} cancelada: o Pix não foi pago. Nada foi cobrado."
+    assert "Não refaça" not in again.recovery and "outra venda" in again.recovery
+
+
+def test_venda_cancelada_que_ja_teve_dinheiro_nunca_diz_que_nada_foi_cobrado(close_counter):  # noqa: F811
+    """Estornado, ou cobrado por outra forma: o dinheiro andou, e a frase não pode negar."""
+    from shopman.payman.models import PaymentIntent
+
+    order, _ = _close_without_pix(close_counter)
+    _run_deadline(order)
+    PaymentIntent.objects.create(
+        ref="PI-ESTORNADO", order_ref=order.ref, method="card", amount_q=order.total_q, status="refunded",
+    )
+
+    again = _retry(close_counter)
+
+    assert again.code == "sale_no_longer_settleable", again
+    assert "Nada foi cobrado" not in again.message
+
+
 def test_o_prazo_do_pix_que_nao_nasceu_nao_derruba_o_pix_gerado_depois(close_counter):  # noqa: F811
     order, _ = _close_without_pix(close_counter)
     assert not isinstance(_retry(close_counter), PosCommittedSaleError)

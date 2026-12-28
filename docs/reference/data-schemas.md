@@ -3191,6 +3191,7 @@ Sobrescrito a cada ciclo do `evaluate_bi_alerts`; o disparo propriamente dito é
 | `baseline` | `float \| null` | O esperado (cadência em dias; média do mesmo dia da semana em centavos). |
 | `fired` | `bool` | Passou da régua nesta avaliação (independe do cooldown). |
 | `message` | `str` | A frase que foi (ou seria) para o operador, em pt-BR. |
+| `variance_shifts` | `list[int]` | Só na quebra de caixa: os turnos da janela que fecharam com diferença. Turno que não estava na leitura anterior é diferença nova. Ausente nas outras métricas. |
 
 
 ## BIScenarioReport.inputs / .scenarios
@@ -3591,6 +3592,14 @@ do item no ticket vivo e cria um ticket `cancelled` só com a diferença, marcad
 `"partial_cancel": true`. A linha continua no ledger (segue enviada). A projeção do PDV
 (`_kitchen_status_by_line`) ignora esse comprovante para o selo da linha (ela não foi
 cancelada, encolheu); o KDS o mostra como qualquer cancelamento, com "Recebi o cancelamento".
+
+### KDSTicket.known_notes — as notas do pedido que a estação conhece
+
+`{"kitchen_note": str, "customer_note": str}`: a nota para a cozinha (`Order.data.kitchen_note`)
+e a observação do pedido (`order_notes`) como o card as mostrava no envio, regravadas a cada
+Visto com o que a tela mostrava (`POST kds/tickets/<pk>/changes/seen/`, `seen_notes`). Nota
+diferente da conhecida vira mudança `note` no card, com o alarde das outras (decisão do dono,
+10/10/2026). `null` = ticket sem referência (anterior ao campo): nada se anuncia.
 
 
 ### courier.dispatch — recibo da tentativa externa

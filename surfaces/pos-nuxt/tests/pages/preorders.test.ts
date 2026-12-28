@@ -694,6 +694,26 @@ describe("Detalhe — o saldo em Pix no balcão (#2897)", () => {
     expect(call.mock.calls.filter(([path]) => String(path).endsWith("/pix/"))).toHaveLength(2);
   });
 
+  it("a encomenda cancelada enquanto o Pix esperava sai do recebimento e não manda receber de outra forma", async () => {
+    const { toast } = await import("vue-sonner");
+    const info = vi.spyOn(toast, "info");
+    answerPix();
+    const wrapper = await mount(DetailPage);
+    await opensPayment(wrapper);
+    await tap(wrapper, '[data-payment-method="pix"]');
+    await cta(wrapper).trigger("click");
+    await settle();
+
+    lastPoll()[1].onOutcome("terminal", { is_terminal: true, is_cancelled: true });
+    await settle();
+    await flushPromises();
+
+    expect(wrapper.find("[data-preorder-balance-payment]").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("O Pix não foi confirmado.");
+    expect(info.mock.calls.at(-1)![0]).toMatch(/foi cancelada\. Não receba por ela\.$/);
+    info.mockRestore();
+  });
+
   it("receber em outra forma volta às formas limpas (receber cancela o Pix no servidor)", async () => {
     answerPix();
     const wrapper = await mount(DetailPage);
