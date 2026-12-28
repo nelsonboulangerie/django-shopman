@@ -756,7 +756,39 @@ export function receiptLineInBaseUnit(line: ReceiptLine): boolean {
  */
 export function receiptDefaultConversionId(line: ReceiptLine, candidates: MaterialConversion[]): string | null {
   if (receiptLineInBaseUnit(line)) return null;
+  // "10 UN" de um insumo em g: qual embalagem é cada unidade é pergunta, não palpite.
+  if (Object.keys(line.invoiceUnitFactors ?? {}).length) return null;
   return candidates[0]?.id ?? null;
+}
+
+/**
+ * O que muda na linha quando ela passa a apontar para outro insumo.
+ *
+ * "Precisa de embalagem?" depende da unidade da nota E da do insumo, então a resposta da
+ * leitura (feita antes de alguém escolher o insumo) não vale depois: "10 UN" de um insumo
+ * em g entravam como 10 g. A quantidade que ninguém editou volta a ser a da nota, na
+ * unidade nova, e a embalagem que a nota sugeria era a do insumo sugerido.
+ */
+export function receiptLineForMaterial(
+  line: ReceiptLine,
+  materialSku: string,
+  materialUnit: string | undefined,
+  candidates: MaterialConversion[],
+): Partial<ReceiptLine> {
+  const patch: Partial<ReceiptLine> = { materialSku, checked: false };
+  if (materialSku !== line.suggestedMaterialSku) patch.conversionSuggestion = null;
+  const invoiceQty = line.invoiceQty ?? 0;
+  if (materialUnit && line.invoiceUnit && line.invoiceUnitFactors) {
+    const factor = Number(line.invoiceUnitFactors[materialUnit] ?? 0);
+    patch.requiresConversion = !(factor > 0);
+    if (invoiceQty > 0) {
+      patch.invoicePurchaseQty = factor > 0 ? Number((invoiceQty * factor).toFixed(6)) : invoiceQty;
+      patch.purchaseQty = line.purchaseQtyEdited ? line.purchaseQty : patch.invoicePurchaseQty;
+      patch.purchaseQtyEdited = Boolean(line.purchaseQtyEdited);
+    }
+  }
+  patch.conversionId = receiptDefaultConversionId({ ...line, ...patch, conversionId: null }, candidates);
+  return patch;
 }
 
 /**

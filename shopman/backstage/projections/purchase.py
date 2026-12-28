@@ -19,6 +19,7 @@ from django.db.models import Exists, OuterRef, Q, Sum
 from django.utils import timezone
 from shopman.utils.formatting import format_clock, format_local
 
+from shopman.shop.adapters.purchase_invoice_nfe import invoice_unit_factors
 from shopman.shop.purchase_policy import PurchasePolicy, resolve_purchase_policy
 from shopman.shop.services.in_house_stock import COUNT_SOURCE
 from shopman.shop.services.receiving_position import is_uncounted
@@ -288,6 +289,9 @@ class ReceiptLineProjection:
     invoiceDescription: str
     invoiceQty: float
     invoiceUnit: str
+    #: Quanto vale UMA ``invoiceUnit`` em cada unidade que a física alcança; vazio em
+    #: embalagem. A tela pergunta a embalagem quando o insumo escolhido não está aqui.
+    invoiceUnitFactors: dict[str, str]
     invoiceTaxQty: float
     invoiceTaxUnit: str
     #: O que a nota cobra pelo item: produto, menos desconto, mais frete e impostos.
@@ -1080,6 +1084,7 @@ def _receipt_line_projection(line: dict[str, Any]) -> ReceiptLineProjection:
         invoiceDescription=str(line.get("invoiceDescription") or line.get("invoice_description") or ""),
         invoiceQty=_number(_decimal(line.get("invoiceQty", line.get("invoice_qty", 0)))),
         invoiceUnit=str(line.get("invoiceUnit") or line.get("invoice_unit") or ""),
+        invoiceUnitFactors=invoice_unit_factors(str(line.get("invoiceUnit") or line.get("invoice_unit") or "")),
         invoiceTaxQty=_number(_decimal(line.get("invoiceTaxQty", line.get("invoice_tax_qty", 0)))),
         invoiceTaxUnit=str(line.get("invoiceTaxUnit") or line.get("invoice_tax_unit") or ""),
         invoiceTotal=str(line.get("invoiceTotal") or line.get("invoice_total") or ""),

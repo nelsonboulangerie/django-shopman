@@ -399,6 +399,9 @@ export interface ReceiptLine {
   invoiceDescription?: string;
   invoiceQty?: number;
   invoiceUnit?: string;
+  // Quanto vale UMA unidade da nota em cada unidade que a fisica alcanca (vem do
+  // servidor). Vazio em embalagem ("CX"): ai quem diz e o cadastro.
+  invoiceUnitFactors?: Record<string, string>;
   invoiceTaxQty?: number;
   invoiceTaxUnit?: string;
   // O que a nota cobra pelo item: produto, menos desconto, mais frete e impostos.
