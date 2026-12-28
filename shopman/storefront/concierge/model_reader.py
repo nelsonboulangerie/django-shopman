@@ -71,6 +71,8 @@ INFO_ACT = "ask_info"
 ALLERGEN_ACT = "ask_allergen"
 #: O assunto de outra mesa da casa, com a mesa (``desk``). Quem responde é a equipe, no lugar certo.
 INQUIRY_ACT = "business_inquiry"
+#: A mesa da reclamação: a equipe da loja (``turn_framework.DESK_INTENTS`` dá o título e a urgência do cartão).
+COMPLAINT_DESK = "complaint"
 DESKS = ("special_order", "job", "partnership", "supplier")
 #: O pedido das opções da pergunta no ar ("outro"): só pelo portão da casa, nunca pela IA (sem descrição).
 OPTIONS_ACT = "ask_options"
@@ -681,9 +683,13 @@ class NiceReader:
                             guarantees={"priced": False, "calls_model": True, "falls_back_to": "local_rules"})
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
+        from .ports import resolve_text
+
         understanding, consumption = self._read(ctx, request)
         if ALLERGEN_ACT in (request.allowed_acts or ()):
             understanding = self._health_first(ctx, request, understanding)
+        if INQUIRY_ACT in (request.allowed_acts or ()):
+            understanding = complaint_to_the_team(understanding, resolve_text(request.content_ref) or "")
         return understanding, consumption
 
     def _health_first(self, ctx: TrustedContext, request, understanding: Understanding) -> Understanding:
@@ -896,6 +902,24 @@ class NiceReader:
         return Adjudication(choice=choice if valid else None,
                             consumption=Consumption(model=Producer(name=VERIFIER.name, version=model or PURPOSE),
                                                     calls=1, cost=NO_PRICE))
+
+
+def complaint_to_the_team(understanding: Understanding, text: str) -> Understanding:
+    """Reclamação vai à equipe, agora, como assunto dela (regra R4 da casa); a regra local nunca é tirada pela IA.
+
+    Antes, "o pão veio queimado" ouvia "Isso eu não consigo fazer por aqui". Quem pede para pagar de novo segue no
+    pagamento: é ele que resolve a queixa do Pix (o ``complain`` fica para o motor dar por resolvida).
+    """
+    from .handoff import classify_handoff_request
+
+    names = {act.act for act in understanding.acts}
+    if "complain" not in names and classify_handoff_request(text) != "complaint" or "request_human" in names:
+        return understanding
+    to_pay = REPAY_ACT in names
+    kept = [act for act in understanding.acts if act.act not in {"complain", "unknown"}]
+    fields = {} if to_pay else {"desk": COMPLAINT_DESK}
+    return replace(understanding, alternatives=(), acts=[*kept, {
+        "act": "complain" if to_pay else INQUIRY_ACT, "fields": fields, "confidence": UNAVAILABLE}])
 
 
 def allergy_was_with_the_team(conversation) -> bool:
