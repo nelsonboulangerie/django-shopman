@@ -19,6 +19,8 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from shopman.shop.policies.ifood_concluded import DELIVERED_STEP, RemoteAnswer, remote_answer
+
 #: Pedidos mais velhos que isto já não são da operação do dia.
 LOOKBACK = timedelta(days=30)
 #: Fato mais velho que isto não é aplicado sozinho: o pedido andaria agora e o
@@ -37,13 +39,14 @@ class Command(BaseCommand):
 
         from shopman.shop.services import ifood_events, ifood_ingest
 
-        facts = Q(**{f"data__ifood__logistics__{ifood_events.DELIVERED_STEP}__isnull": False})
+        facts = Q(**{f"data__ifood__logistics__{DELIVERED_STEP}__isnull": False})
         for marker in ("remote_confirmed", "remote_dispatched", "remote_concluded"):
             facts |= Q(**{f"data__ifood__{marker}__isnull": False})
         pending = (
             Order.objects.filter(channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, created_at__gte=timezone.now() - LOOKBACK)
             .exclude(status__in=Order.TERMINAL_STATUSES)
             .filter(facts)
+            .filter(data__ifood__remote_cancelled__isnull=True)  # tem aviso próprio, e não anda mais aqui
         )
         moved = 0
         now = timezone.now()
@@ -91,13 +94,11 @@ def _stale_test_conclusion(order) -> bool:
     """
     from shopman.shop.services.order_helpers import is_test_order
 
-    return is_test_order(order) and bool(((order.data or {}).get("ifood") or {}).get("remote_concluded"))
+    return is_test_order(order) and remote_answer(order) == RemoteAnswer.CONCLUDED
 
 
 def _latest_fact_at(order, *, default):
     from django.utils.dateparse import parse_datetime
-
-    from shopman.shop.services.ifood_events import DELIVERED_STEP
 
     facts = (order.data or {}).get("ifood") or {}
     records = [facts.get(marker) for marker in ("remote_confirmed", "remote_dispatched", "remote_concluded")]
@@ -111,7 +112,7 @@ def _alert_behind(order) -> None:
     from shopman.shop.services.observability import create_operator_alert
 
     facts = (order.data or {}).get("ifood") or {}
-    if facts.get("remote_concluded"):
+    if remote_answer(order) == RemoteAnswer.CONCLUDED:
         there = "o iFood já concluiu"
     elif facts.get("remote_dispatched"):
         there = "o entregador do iFood já retirou"

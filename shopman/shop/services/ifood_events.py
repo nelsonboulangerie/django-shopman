@@ -51,6 +51,12 @@ import threading
 
 from django.conf import settings
 
+from shopman.shop.policies.ifood_concluded import (
+    RemoteAnswer,
+    cancellation_requested,
+    conclusion_fact,
+    remote_answer,
+)
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services import ifood_accept_sync, ifood_http, ifood_ingest, ifood_orders, webhook_idempotency
 
@@ -1409,7 +1415,10 @@ def _process_remote_progress(event_id: str, order_id: str, *, dispatch: bool) ->
             _record_remote(order, marker, event_id)
             # O iFood tem o aceite: o aviso de "não recebeu o aceite" perde o objeto.
             ifood_accept_sync.on_remote_confirmed(order)
-            ready_here = order.status == expected or (dispatch and _collected_by_ifood_courier(order))
+            # Cancelado lá, o pedido não anda mais aqui: o fato fica gravado e só.
+            ready_here = remote_answer(order) != RemoteAnswer.CANCELLED and (
+                order.status == expected or (dispatch and _collected_by_ifood_courier(order))
+            )
             if not already_applied and not ready_here:
                 # ACK é "armazenei", não "apliquei" (doc do polling). O fato fica no
                 # pedido e a reconciliação o aplica quando o estado local chegar lá
@@ -1502,7 +1511,7 @@ def _alert_cancelled_not_applied(order, facts: dict) -> None:
         message=(
             f"O iFood cancelou o pedido {name}, mas aqui ele já está "
             f"{order.get_status_display().lower()} e não pôde ser cancelado sozinho. "
-            f"{cancellation_reason_copy(facts)}. Não entregue: confira no Portal do iFood e encerre o pedido aqui."
+            f"{cancellation_reason_copy(facts)}. Não entregue: confira no Portal do iFood e chame o gerente."
         ),
         order_ref=order.ref,
         dedupe_key=f"{CANCELLED_NOT_APPLIED_ALERT}:{order.ref}",
@@ -1601,10 +1610,10 @@ def _process_cancellation(event_id: str, order_id: str, metadata=None) -> str:
         return "deduped"
 
     try:
-        from shopman.shop.services import cancellation, ifood_cancellation
+        from shopman.shop.services import cancellation
 
         # Quem pediu o cancelamento por aqui já sabe: o aviso é para o que vem de fora.
-        requested_here = ifood_cancellation.is_pending(order)
+        requested_here = cancellation_requested(order)
         _record_cancellation_facts(order, facts, event_id)
         ifood_handshake.close_for_cancelled_order(order, event_id=event_id)
         cancelled = cancellation.cancel(
@@ -1730,7 +1739,9 @@ def _process_conclusion(event_id: str, order_id: str) -> str:
                 return "deduped"
 
             _record_remote(order, "remote_concluded", event_id)
-            if not conclusion_allowed(order) and not concluded_there_closes_here(order):
+            if remote_answer(order) == RemoteAnswer.CANCELLED or not (
+                conclusion_allowed(order) or concluded_there_closes_here(order)
+            ):
                 # O iFood já encerrou, mas aqui o pedido ainda não chegou à entrega
                 # (entrega própria parada em preparo, retirada ainda não pronta).
                 # A regra de NÃO pular a custódia do entregador continua de pé; o
@@ -1819,24 +1830,6 @@ def conclusion_allowed(order) -> bool:
     return fulfillment_type == "pickup" and order.status == Order.Status.READY
 
 
-#: O código de entrega validado: o cliente recebeu a sacola do entregador do iFood.
-DELIVERED_STEP = "DELIVERY_DROP_CODE_VALIDATION_SUCCESS"
-
-
-def conclusion_fact(facts: dict) -> str:
-    """Qual fato diz que o iFood já encerrou o pedido: ``"CON"``, ``"DELIVERED"`` ou ``""``.
-
-    Com entregador do iFood, o código de entrega validado é o mesmo fim que o CON:
-    o cliente recebeu (IFOOD-261205-2013 ficou "Aceito" com o CON perdido).
-    """
-    if facts.get("remote_concluded"):
-        return "CON"
-    by_ifood = str(facts.get("delivered_by") or "").upper() == "IFOOD"
-    if by_ifood and (facts.get("logistics") or {}).get(DELIVERED_STEP):
-        return "DELIVERED"
-    return ""
-
-
 def concluded_there_closes_here(order) -> bool:
     """Com o CON gravado, o pedido pode andar até concluir mesmo sem a entrega local?
 
@@ -1890,12 +1883,12 @@ def _walk_locked(order) -> None:
     from shopman.shop.services.order_helpers import get_fulfillment_type
 
     for _ in range(6):
-        if order.status in Order.TERMINAL_STATUSES:
+        if order.status in Order.TERMINAL_STATUSES or remote_answer(order) == RemoteAnswer.CANCELLED:
             return
         facts = (order.data or {}).get("ifood") or {}
         concluded = conclusion_fact(facts)
         if concluded and conclusion_allowed(order):
-            if ifood_cancellation.is_pending(order):
+            if cancellation_requested(order):
                 # CON confirma a entrega, não o cancelamento. Guarda o pedido
                 # original para auditoria e aposenta a trava operacional dele na
                 # mesma transação da conclusão.
@@ -1975,7 +1968,7 @@ def run_once() -> dict:
     return process_events(poll())
 
 
-__all__ = ["acknowledge", "concluded_there_closes_here", "conclusion_allowed", "conclusion_fact", "poll", "polling_configured", "process_events", "run_once"]
+__all__ = ["acknowledge", "concluded_there_closes_here", "conclusion_allowed", "poll", "polling_configured", "process_events", "run_once"]
 
 
 def _process_handshake(event: dict, *, settlement: bool) -> str:

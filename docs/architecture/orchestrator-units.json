@@ -7438,7 +7438,7 @@
     },
     {
       "id": "order.ifood-concluded",
-      "question": "O iFood já concluiu o pedido, e por isso recusar/cancelar não segue?",
+      "question": "O que o iFood já disse sobre o fim do pedido (cancelou, concluiu, deve resposta ou nada)?",
       "owner": "order.ifood-concluded",
       "responsibility": "decisão",
       "public_entrypoint": "shopman.shop.policies.ifood_concluded:concluded_refusal",
@@ -7447,7 +7447,13 @@
         {
           "path": "shopman/shop/policies/ifood_concluded.py",
           "symbols": [
-            "concluded_refusal"
+            "CANCELLED_THERE",
+            "DELIVERED_STEP",
+            "RemoteAnswer",
+            "cancellation_requested",
+            "concluded_refusal",
+            "conclusion_fact",
+            "remote_answer"
           ]
         }
       ],
@@ -7460,13 +7466,15 @@
       "directives": [],
       "config_surface": [],
       "tests": [
-        "shopman/shop/tests/test_ifood_concluded_policy.py::test_concluded_refusal_names_the_time_and_the_verb"
+        "shopman/shop/tests/test_ifood_concluded_policy.py::test_concluded_refusal_names_the_time_and_the_verb",
+        "shopman/backstage/tests/test_ifood_resposta_unica.py::test_celula"
       ],
       "test_gap_reason": null,
       "policy": true,
       "out_of_extraction": false,
       "authoritative_symbols": [
-        "shopman.shop.policies.ifood_concluded:concluded_refusal"
+        "shopman.shop.policies.ifood_concluded:concluded_refusal",
+        "shopman.shop.policies.ifood_concluded:remote_answer"
       ]
     },
     {
@@ -13561,6 +13569,7 @@
             "_cod_pending",
             "must_come_back",
             "waits_for_courier",
+            "_cancelled_on_the_way",
             "_conclude_if_closed",
             "_trip_open",
             "trip_revision"

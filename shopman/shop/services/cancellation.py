@@ -181,7 +181,7 @@ def operator_cancel_policy(order) -> OperatorCancelPolicy:
     if order.status == Order.Status.CANCELLED:
         return OperatorCancelPolicy(allowed=False, reason="Este pedido já está cancelado.")
 
-    from shopman.shop.policies.ifood_concluded import concluded_refusal
+    from shopman.shop.policies.ifood_concluded import CANCELLED_THERE, RemoteAnswer, concluded_refusal, remote_answer
 
     concluded = concluded_refusal(order)
     if concluded:
@@ -190,7 +190,10 @@ def operator_cancel_policy(order) -> OperatorCancelPolicy:
     if not order.can_transition_to(Order.Status.CANCELLED):
         return OperatorCancelPolicy(
             allowed=False,
-            reason=f"Pedido {order.get_status_display()} não pode ser cancelado.",
+            reason=(
+                CANCELLED_THERE if remote_answer(order) == RemoteAnswer.CANCELLED
+                else f"Pedido {order.get_status_display()} não pode ser cancelado."
+            ),
         )
 
     # Dinheiro capturado não impede — exige assinatura. E "incerto" recebe o

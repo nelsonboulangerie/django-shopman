@@ -9,6 +9,7 @@ from django.utils import timezone
 from shopman.orderman.models import Order
 
 from shopman.shop.directives import IFOOD_STATUS_CALLBACK, create_deduped
+from shopman.shop.policies.ifood_concluded import RemoteAnswer, remote_answer
 
 KEY = "ifood_cancellation_request"
 TERMINAL_STATUSES = {"cancelled", "completed", "returned"}
@@ -25,8 +26,8 @@ _REASON_KEYS = ("reason", "description", "message", "details", "cancellationReas
 
 
 def requires_remote_decision(order) -> bool:
-    if order.channel_ref != "ifood":
-        return False
+    if order.channel_ref != "ifood" or remote_answer(order) == RemoteAnswer.CANCELLED:
+        return False  # o iFood já decidiu: não há a quem pedir
     if (order.data or {}).get(KEY):
         return True
     # Credentials affect delivery of a request, never the authority to cancel
@@ -36,11 +37,7 @@ def requires_remote_decision(order) -> bool:
 
 
 def is_pending(order) -> bool:
-    request = (order.data or {}).get(KEY) or {}
-    return order.status not in TERMINAL_STATUSES and (
-        request.get("state") in {"queued", "sent"}
-        or (request.get("state") == "error" and request.get("retryable") is True)
-    )
+    return order.status not in TERMINAL_STATUSES and remote_answer(order) == RemoteAnswer.WAITING
 
 
 def enqueue_locked(order, *, reason: str, actor: str, extra_data: dict | None) -> bool:
