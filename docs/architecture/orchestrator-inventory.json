@@ -8917,6 +8917,7 @@
           "responsibility": "leitura",
           "symbols": [
             "PaymentStatusData",
+            "_deadline_cancels",
             "_payment_flags",
             "build_payment_status",
             "logger"

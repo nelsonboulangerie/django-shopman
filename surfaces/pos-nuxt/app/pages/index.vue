@@ -275,6 +275,7 @@ const {
   saleBlockedReason,
   saleTotalPaused,
   submitSale,
+  offlineSalesOpen,
   dismissResult,
   markFiscalState,
   invoicePapersDue,
@@ -525,7 +526,7 @@ const screenTitle = computed(() => {
   // A barra do topo não pode discordar da tela (cobrança recusada, Pix
   // pendente ou vencido): ela é a periferia da visão do operador, e deriva do
   // mesmo título da tela de resultado (`saleResultBarTitle`).
-  if (result.value) return saleResultBarTitle(result.value.salesMode, result.value.payment, pixStatus.value);
+  if (result.value) return saleResultBarTitle(result.value.salesMode, result.value.payment, pixStatus.value, result.value.saleCancelled);
   if (checkoutMode.value) return cart.tabDisplay ? `Pagamento · #${cart.tabDisplay}` : "Pagamento";
   if (editing.value) return orderEditTitle(editOrderRef.value);
   if (inSaleView.value) return cart.tabDisplay || "Venda";
@@ -1015,7 +1016,6 @@ const headerActions = computed<OperatorHeaderAction[]>(() => {
 const compactOptions = computed(() => headerActions.value.map(({ priority: _p, ...action }) => action));
 // A VENDA SEM CONEXÃO: a fila de vendas guardadas e a lista que o aviso abre.
 const offlineSales = usePosOfflineSales({ saleEnabled: () => pos.value?.offline_sale_enabled === true });
-const offlineSalesOpen = ref(false);
 
 // Avisos da tela no lugar da suíte (`alerts` do cabeçalho), cada um com a saída.
 const screenAlerts = computed<OperatorScreenAlert[]>(() => {
