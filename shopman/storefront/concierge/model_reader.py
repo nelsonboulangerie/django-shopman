@@ -253,6 +253,19 @@ PENDING_TEXT = {
 }
 
 
+#: As respostas da Nice que terminam em "Quer que eu chame alguém da equipe?" sem o motor pôr a pergunta no ar
+#: (``TEAM_OFFER_TEMPLATES`` do pacote traz as outras). O "sim" do turno seguinte é pedir a equipe (#3481).
+TEAM_OFFERED_BY = frozenset({"inform_limitation.change_refused"})
+
+
+def team_offered(context) -> bool:
+    """A última coisa que a Nice disse ofereceu a equipe, e nenhuma outra pergunta está no ar."""
+    if context is None or context.pending is not None:
+        return False
+    last = next((turn for turn in reversed(context.recent) if turn.role == "agent"), None)
+    return last is not None and last is context.recent[-1] and bool(TEAM_OFFERED_BY & set(last.template_ids))
+
+
 def conversation_note(context, resolve=None) -> str:
     """A conversa em volta da fala, para a IA (ADR-051): a pergunta da Nice no ar e as últimas falas do cliente,
     redigidas como a fala do turno (P17). Vazio sem contexto. É dado, nunca instrução."""
@@ -271,6 +284,7 @@ def conversation_note(context, resolve=None) -> str:
                           for code in (str(template).removeprefix("present_terms.needs_"),)
                           if str(template).startswith("present_terms.needs_") and code in PENDING_TEXT), "")
             asked = asked or (PENDING_TEXT["terms"] if "present_terms.confirm" in turn.template_ids else "")
+            asked = asked or (PENDING_TEXT["team_offer"] if TEAM_OFFERED_BY & set(turn.template_ids) else "")
             lines.append(f"- Nice: perguntou {asked}" if asked else "- Nice: respondeu")
     note = "Conversa até aqui (da casa, não do cliente):\n" + "\n".join(lines) if lines else ""
     pending = context.pending
@@ -700,6 +714,11 @@ class NiceReader:
         gated = self._gate(text) if text else ""
         self.last_gate = gated  # o que o portão leu, mesmo fora dos atos permitidos (diagnóstico do turno)
         gated = gated if gated in allowed else ""
+        offered = team_offered(context) and "request_human" in allowed
+        if offered and gated == "affirm":
+            return self._understanding(ctx, request, [{"act": "request_human", "fields": {},
+                                                       "confidence": UNAVAILABLE}],
+                                       GATE_READER), Consumption(model=GATE_READER, calls=0, cost=NO_PRICE)
         # O portão decide sozinho quando a frase sozinha basta: no começo da conversa, num cumprimento ou num
         # agradecimento, ou quando o ato dele responde à pergunta no ar ("sim" à pergunta de sim ou não). Com a
         # conversa em andamento, a IA lê com o contexto, e a leitura do portão vai junto: se discordarem, o
@@ -791,6 +810,8 @@ class NiceReader:
                 fields = {}
             acts.append({"act": reading.act, "fields": fields, "confidence": UNAVAILABLE})
         acts = swapped(acts, lines, text)
+        if offered:
+            acts = [{**act, "act": "request_human"} if act["act"] == "affirm" else act for act in acts]
         consumption = Consumption(model=Producer(name=READER.name, version=model or PURPOSE), calls=1, cost=NO_PRICE)
         alternatives = ()
         if gated and not [act for act in acts if act["act"] != "unknown"]:
