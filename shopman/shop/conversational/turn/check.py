@@ -1,28 +1,41 @@
-"""A conferência: só estrutura e valores. Nenhuma lista de palavras.
+"""A conferência: só estrutura e valores. Nenhuma lista de frases.
 
-Vale para a mensagem inteira: o que uma parte cita sustenta as outras. Um campo com dia (``quantity@2026-12-29``) só
-sustenta o que se diz daquele dia, e o dia de que a mensagem fala se reconhece pelos nomes que a tela dá a ele. Quem tem
-campo com dia fala por si: numa parte sobre ele não valem os valores de outro nem os das listas daquele dia.
+A IA escreve o texto e não declara de onde tirou: quem acha o apoio é o código. Cada número tem espécie (hora, data, dinheiro, desconto,
+quantidade) e só se apoia em outro igual que a loja mostra. Dia, horário, sacola, pedido e resultado valem em qualquer frase. Preço e
+quantidade são de um item, e só valem na frase que fala dele; os de um dia (``quantity@2026-12-29``), só quando a mensagem fala desse dia.
+O dinheiro que só o cliente disse não vira dinheiro da loja.
 """
 from __future__ import annotations
 
 import re
 
-MARK = re.compile(r"\{([^{}\s.]+)\.([a-z_]+(?:@\d{4}-\d\d-\d\d)?)\}")
-#: Referência a um trecho pessoal que a IA não vê ("[endereço 1]"): o número dela não é número de nada.
-HIDDEN = re.compile(r"\[[^\[\]]*\]")
-NUMBER = re.compile(r"\d+(?:[.,:h/]\d+)*")
-#: Preço e desconto escritos à mão: só a loja os diz.
-MONEY = re.compile(r"R\$\s*(\d+(?:[.,]\d+)*)|(\d+(?:[.,]\d+)*)\s*(?:%|reais\b)")
-#: O que uma parte pode declarar no lugar de um fato.
-NO_FACT = ("ask", "courtesy", "unknown")
-#: Os campos de um dia que são nomes dele.
-DAY_NAMES = ("day", "weekday", "date")
+MARK = re.compile(r"\{([^{}\s.]+)(?:\.([a-z_]+(?:@\d{4}-\d\d-\d\d)?))?\}")
+#: Referência ao que o cliente escreveu e a IA não vê ("[endereço 1]", "[número 1]"). Na conferência ela é um número que ele disse: serve de quantidade, nunca de preço.
+HIDDEN, UNSEEN = re.compile(r"\[[^\[\]]*\]"), "999999999"
+#: Um número e a espécie dele; o preço zero se escreve por extenso.
+NUMBER = re.compile(r"(R\$\s*)?(\d+(?:[.,:h/]\d+)*)(\s*h(?:oras?)?\b|\s*%|\s*reais\b)?|\b(gr[áa]tis|gratuit[oa]s?)\b", re.I)
+#: Os campos de um dia que são nomes dele, e os que um marcador sem campo escreve.
+DAY_NAMES, NAMES = ("day", "weekday", "date"), ("name", "day", "ref")
+
+
+def _kind(found: re.Match) -> str:
+    """O número de um jeito só: 09:00, 9h00 e 9h são o mesmo; R$ 5,00 e 5 reais também; 12 pães não são 12h."""
+    money, number, unit, free = found.groups()
+    unit = (unit or "").strip().lower()
+    if free:
+        return "$0"
+    if "/" in number:
+        return "/".join(part.lstrip("0") for part in number.split("/"))
+    if unit.startswith("h") or re.search("[:h]", number):
+        hour, _, minute = number.replace(":", "h").partition("h")
+        return f"{int(hour) if hour.isdigit() else hour}h{'' if minute == '00' else minute}"
+    if money or unit == "reais" or re.search(r",\d\d$", number):
+        return "$" + number.removesuffix(",00")
+    return number.lstrip("0") + unit if number.strip("0") else "0" + unit
 
 
 def _numbers(text: str) -> set[str]:
-    """Os números do texto, inteiros e em partes ("09:00" também é 09); data não se parte: 30/12 não é doze de nada."""
-    return {n for whole in NUMBER.findall(text) for n in (whole, *(() if "/" in whole else re.findall(r"\d+", whole)))}
+    return {_kind(found) for found in NUMBER.finditer(HIDDEN.sub(UNSEEN, text))}
 
 
 def _day(field: str) -> str:
@@ -33,29 +46,32 @@ def _list(value) -> list:
     return [value] if isinstance(value, str) else value if isinstance(value, list) else []
 
 
+def _starts(text: str, name: bool = False) -> list[str]:
+    """O começo de cada palavra: "a baguete" e "Baguette de Tradition" se encontram por ele. Num nome, só as que têm maiúscula: "para" não é o pão."""
+    return [word[:4].lower() for word in re.findall(r"\w{4,}", text) if not name or word[0].isupper()]
+
+
+def _value(facts: dict, ref: str, field: str) -> str:
+    fields = facts.get(ref) or {}
+    return str(fields.get(field) or "") if field else next((str(fields[name]) for name in NAMES if fields.get(name)), "")
+
+
 def _named_days(text: str, facts: dict) -> set[str]:
     """Os dias de que o texto fala, pelos nomes que a tela dá a cada um."""
-    dated = {_day(field) for fields in facts.values() for field in fields} & set(facts)
-    return {day for day in dated for name in DAY_NAMES
-            if facts[day].get(name) and re.search(rf"(?<!\w){re.escape(facts[day][name])}(?!\w)", text, re.I)}
+    return {ref for ref, fields in facts.items() if "weekday" in fields for name in DAY_NAMES
+            if fields.get(name) and re.search(rf"(?<!\w){re.escape(fields[name])}(?!\w)", text, re.I)}
 
 
-def cited(part: dict) -> set[str]:
-    """O que a parte cita, em `from` ou por marcador."""
-    return {ref for ref in _list(part.get("from")) if isinstance(ref, str)} | {ref for ref, _ in MARK.findall(part.get("text") or "")}
-
-
-def _others(text: str, facts: dict) -> set[str]:
-    """Os itens de que a frase não fala, quando ela fala de algum: preço e quantidade deles não valem nela."""
-    items = {ref: fields["name"].lower() for ref, fields in facts.items() if fields.get("name") and fields.get("price")}
-    starts, low, named = lambda words: [word[:4] for word in re.findall(r"\w{4,}", words)], text.lower(), set()
+def _spoken(text: str, items: dict[str, str]) -> set[str]:
+    """Os itens de que o texto fala: pelo nome inteiro, pela primeira palavra dele ou por outra igual; na dúvida entre parecidos, todos."""
+    low, named = text.lower(), set()
     for ref, name in sorted(items.items(), key=lambda item: -len(item[1])):  # o nome mais longo primeiro: um pode conter o outro
-        if re.search(rf"(?<!\w){re.escape(name)}", low):
-            low, named = low.replace(name, " "), named | {ref}
-    said = set(starts(low))  # o nome dito pela metade ("a rosa", "a baguete") conta pela primeira palavra dele; na dúvida, por qualquer uma
-    if not named and not any(set(starts(name)[:1]) & said for name in items.values()):
+        if re.search(rf"(?<!\w){re.escape(name.lower())}", low):
+            low, named = low.replace(name.lower(), " "), named | {ref}
+    said, whole = set(_starts(low)), set(re.findall(r"\w{5,}", low))
+    if not named and not any(set(_starts(name, True)[:1]) & said or whole & {w.lower() for w in re.findall(r"\b[A-ZÀ-Ý]\w{4,}", name)} for name in items.values()):
         return set()
-    return {ref for ref, name in items.items() if ref not in named and not set(starts(name)) & said}
+    return named | {ref for ref, name in items.items() if set(_starts(name, True)) & said}
 
 
 def _join(before: str, value: str) -> str:
@@ -68,84 +84,77 @@ def _join(before: str, value: str) -> str:
     return before + value
 
 
-def message(parts: list, facts: dict[str, dict[str, str]], said: str, about: dict[str, set[str]],
-            shown: set[str], offer: dict | None = None) -> tuple[list[str | None], list[str]]:
-    """As partes prontas para sair, com ``None`` no lugar das reprovadas, e os problemas destas.
+def message(parts: list[str], facts: dict[str, dict[str, str]], lists: dict[str, dict[str, str]], about: dict[str, set[str]],
+            said: str, asked: str, offer: dict | None = None) -> tuple[list[str | None], list[str]]:
+    """As frases prontas para sair, com ``None`` no lugar das reprovadas, e os problemas destas.
 
-    ``about``: do que trata cada resultado (o item, o dia, o horário da ação), que entra na base junto com ele.
-    ``shown``: o que a mensagem mostra em opções, que também é base.
+    ``lists``: as listas da tela; ``about``: as listas de cada dia e o que cada ação tratou.
+    ``said``: o que o cliente escreveu; ``asked``: a última fala, que diz de que item é a resposta sem nome.
     ``offer``: a proposta da mensagem; a pergunta que a faz pode dizer a quantidade dela.
     """
-    parts = [part if isinstance(part, dict) else {} for part in parts]
-    raws = [part["text"] if isinstance(part.get("text"), str) else "" for part in parts]
-    bases = [[ref for ref in _list(part.get("from")) if isinstance(ref, str)] for part in parts]
-    marks = [mark for raw in raws for mark in MARK.findall(raw)]
-    used = {ref for base in bases for ref in base} | {ref for ref, _ in marks} | shown
-    direct, lent = set(used), set(shown)
-    for ref in direct:
-        used |= about.get(ref, set())
-        lent |= about.get(ref, set()) if "weekday" in facts.get(ref, {}) else set()
-    own = {ref for ref in used if any(map(_day, facts.get(ref, {})))}
-    days = _named_days(" ".join(MARK.sub(lambda m: str((facts.get(m[1]) or {}).get(m[2]) or ""), raw) for raw in raws), facts)
-    heard = _numbers(HIDDEN.sub(" ", said))
+    items = {ref: fields["name"] for ref, fields in facts.items() if fields.get("name") and fields.get("price")}
+    plain = [MARK.sub(lambda m: _value(facts, m[1], m[2]), part) for part in parts]
+    marks = [{ref for ref, _ in MARK.findall(part)} for part in parts]
+    days, spoken = _named_days(" ".join(plain), facts), _spoken(" ".join(plain), items)
+    in_play = spoken | set().union(*marks) & set(items) or _spoken(asked, items) | set().union(*about.values()) & set(items)
+    dated = {ref: about.get(ref, set()) for ref, fields in facts.items() if "weekday" in fields}
+    other_days = set().union(*(found for day, found in dated.items() if day not in days)) - set().union(*(dated[day] for day in days)) if days else set()
+    public = {ref for ref, fields in facts.items() if ref not in items and "answer" not in fields}
+    said_numbers = {n for n in _numbers(said) if n[0] != "$" and n[-1] != "%"}
+    heard = {UNSEEN} | said_numbers | {f"{n}h" for n in said_numbers} | (_numbers(str(offer.get("quantity"))) if isinstance(offer, dict) else set())
+    everything = {**facts, **lists}
 
     def backing(refs: set[str]) -> set[str]:
-        return set().union(*(_numbers(str(value)) for ref in refs & set(facts) for field, value in facts[ref].items()
+        return set().union(*(_numbers(str(value)) for ref in refs for field, value in everything.get(ref, {}).items()
                              if not _day(field) or _day(field) in days))
 
     texts, problems = [], []
-    for raw, base in zip(raws, bases, strict=True):
-        asked = _numbers(str(offer.get("quantity"))) if "ask" in base and isinstance(offer, dict) else set()
-        mine = {*base, *(ref for ref, _ in MARK.findall(raw))}
-        others = _others(MARK.sub(lambda m: str((facts.get(m[1]) or {}).get(m[2]) or ""), raw), facts)
-        told = backing((used - own - (lent - mine) | mine if mine & own else used) - others)
-        text, wrong = _part(raw, base, facts, days, asked | heard | told)
-        wrong += [f"{n} é o que o cliente disse, não a loja: use o valor dela, ou responda sem ele"
-                  for pair in MONEY.findall(MARK.sub(" ", raw)) for n in pair if n in heard - told]
-        wrong += [f"{{{ref}.{field}}} é de outro item, não do que a frase fala" for ref, field in MARK.findall(raw) if ref in others]
+    for raw, words, marked in zip(parts, plain, marks, strict=True):
+        here = _spoken(words, items)
+        answers = {ref for ref, fields in facts.items() if "answer" in fields and len({*_starts(words)} & {*_starts(" ".join(fields.values()))}) > 1
+                   and (not here or here & _spoken(fields["answer"], items))}  # a resposta geral da casa não fala deste item
+        # Na frase que fala de um item, não vale o resultado de outro, nem a hora de uma lista: ela é de buscar ou receber, não a de ele sair.
+        foreign = {ref for ref in public if about.get(ref, set()) & set(items) and not about[ref] & here} if here else other_days
+        told = backing((here or in_play) | answers | marked - set(items) | (public | (set() if here else set(lists))) - foreign)
+        text, wrong = _part(raw, facts, days, heard | told)
+        if his := sorted(_numbers(raw) & (_numbers(said) - heard) - told):
+            wrong = [f"{', '.join(n.replace('$', 'R$ ').replace(UNSEEN, '[...]') for n in his)} é o que ele disse, não a loja: não repita o número (\"o valor que você pediu\")"]
+        wrong += [f"{{{ref}}} é de outro item, não do que a frase fala" for ref in marked & set(items) - here if here]
         problems += [f"{w} (em: {raw[:80]})" for w in wrong]
         texts.append(None if wrong else text)
     return texts, problems
 
 
-def _part(raw: str, base: list[str], facts: dict, days: set[str], backed: set[str]) -> tuple[str, list[str]]:
-    if not raw.strip():
-        return "", ["parte sem texto"]
+def _part(raw: str, facts: dict, days: set[str], backed: set[str]) -> tuple[str, list[str]]:
     problems = []
-    if not any(ref in facts or ref in NO_FACT for ref in base) and not MARK.search(raw):
-        problems.append(f"a base {', '.join(base)} não existe" if base else "parte sem base")
 
     def value(match: re.Match) -> str:
-        found, day = (facts.get(match.group(1)) or {}).get(match.group(2)), _day(match.group(2))
-        if found in (None, ""):
-            problems.append(f"o marcador {match.group(0)} não tem valor")
-            return ""
-        if day and days and day not in days:
-            problems.append(f"{match.group(0)} é do dia {day}, e a mensagem fala de {', '.join(sorted(days))}")
-        return str(found)
+        found, day = _value(facts, match[1], match[2]), _day(match[2] or "")
+        if not found:
+            problems.append(f"o marcador {match[0]} não tem valor")
+        elif day and days and day not in days:
+            problems.append(f"{match[0]} é do dia {day}, e a mensagem fala de {', '.join(sorted(days))}")
+        return found
 
     text, end = "", 0
     for match in MARK.finditer(raw):
         text, end = _join(text + raw[end:match.start()], value(match)), match.end()
     text = " ".join((text + raw[end:]).split())
-    literal = HIDDEN.sub(" ", MARK.sub(" ", raw))
+    literal = HIDDEN.sub(UNSEEN, MARK.sub(" ", raw))
     if "{" in literal or "}" in literal:
         problems.append("marcador malformado")
-    loose = sorted(n for n in NUMBER.findall(literal) if n not in backed)
+    loose = sorted({found[0].strip() for found in NUMBER.finditer(literal) if _kind(found) not in backed})
     if loose:
-        problems.append(f"número sem fato: {', '.join(loose)}. Use o marcador, ou cite em `from` de onde ele vem "
-                        "(quantidade: diga também o dia)")
+        problems.append(f"a loja não mostra: {', '.join(loose).replace(UNSEEN, '[...]')}. Use o marcador, ou não diga; preço e quantidade vão na mesma frase do nome do item, e a mensagem diz o dia")
     return text, problems
 
 
 def arguments(action, given: dict, facts: dict, choices: dict) -> list[str]:
     """Os problemas dos argumentos de uma ação, pelo que a tela mostra."""
     problems = [f"falta {name}" for name, arg in action.args.items() if arg.required and given.get(name) in (None, "")]
-    listed = {option.ref for found in choices.values() for option in found.options}
     known, words = lambda v: isinstance(v, str) and v in facts, lambda v: isinstance(v, str)
     rules = {
         "quantity": (lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0, "precisa ser um número inteiro"),
-        "listed": (lambda v: words(v) and v in listed, "não está em nenhuma lista da tela"),
         "item": (known, "não está na tela"), "order": (known, "não está na tela"),
         "items": (lambda v: all(map(known, _list(v) or [None])), "precisa ser uma lista de referências da tela"),
         "text": (words, "precisa ser texto"), "day": (words, "precisa ser texto")}

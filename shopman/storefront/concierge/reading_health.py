@@ -59,12 +59,13 @@ def current() -> ReadingState:
     """O estado de agora. Nunca levanta: falha ao medir conta como "não sei", sem aviso."""
     from shopman.shop import ai, ai_governor
 
-    from . import service, turn_run
+    from . import service
+    from .turn_mind import PURPOSE  # fora do ``try``: se a finalidade mudar de lugar, isto quebra à vista
 
     if service.disabled_reason():
         return ReadingState(active=False)
     try:
-        ai.resolve(turn_run.PURPOSE)
+        ai.resolve(PURPOSE)
     except (ai_governor.AIDisabled, ai_governor.AIBudgetExceeded) as exc:
         return ReadingState(True, "brake", str(exc))
     except ai.AINotConfigured as exc:
@@ -86,7 +87,7 @@ def _failures() -> int:
 
 
 def record_read(*, ok: bool) -> None:
-    """A leitura com modelo deu certo ou falhou (``turn_run.Mind``)."""
+    """A leitura com modelo deu certo ou falhou (``turn_mind.Mind``)."""
     try:
         if ok:
             cache.delete(_FAILURES_KEY)

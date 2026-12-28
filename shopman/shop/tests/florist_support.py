@@ -14,7 +14,9 @@ class Florist:
     shelf = lambda self: "# Catálogo\n" + "\n".join(f"{r} | {n} | {p}" for r, (n, p, _) in self.prices.items())  # noqa: E731
     always = lambda self: ()  # noqa: E731
     as_read = as_written = lambda self, text: text  # noqa: E731
-    edited = lambda self, text, cited, done: (text, ["diz que anotou, e nada foi anotado"] if "Anotei" in text and not done else [])  # noqa: E731
+    answer = lambda self, text: ""  # noqa: E731
+    still_open = lambda self, awaiting: "Posso registrar?" if awaiting and self.bag else ""  # noqa: E731
+    edited = lambda self, text, done: (text, ["diz que anotou, e nada foi anotado"] if "Anotei" in text and not done else [])  # noqa: E731
 
     def scene(self):
         facts = {r: {"name": n, "price": p, "quantity": str(q)} for r, (n, p, q) in self.prices.items()}
@@ -38,6 +40,8 @@ class Florist:
             return Outcome(True, says="Na sacola.", blocks=(Block("cart", f"Sacola: {self.bag}"),))
         if name == "look":
             return Outcome(True, says="Use `storage` para responder.")
+        if name == "review" and not self.bag:
+            return Outcome(False, says="A sacola está vazia.")
         if name == "review":
             text = f"Seu pedido: {self.bag}. Posso registrar?"
             return Outcome(True, blocks=(Block("review", text, asks=True),), offer={"do": "place_order"})
