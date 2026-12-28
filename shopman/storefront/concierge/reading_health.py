@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 ALERT_TYPE = "concierge_no_model"
 #: Falhas seguidas da leitura, sem nenhum acerto, para contar como provedor fora.
 PROVIDER_FAILURES = 3
+#: A conferência já se repete dentro da mensagem: uma mensagem que saiu sem ela basta para avisar.
+CHECK_FAILURES = 1
 _FAILURES_KEY = "concierge:reading:failures"
 _FAILURES_TTL = 60 * 60
 
@@ -40,10 +42,10 @@ CAUSE_TEXT = {
     "provider_failing": "as últimas leituras falharam no provedor de IA",
     "not_configured": "a leitura está sem conexão de IA utilizável",
 }
-#: A conversa responde, mas ninguém lê o que ela afirma antes de sair.
+#: A conversa responde, mas ninguém lê o que a IA afirma: sai só a frase da casa.
 UNCHECKED_TEXT = {
     "check_off": "a função da conferência está sem conexão de IA utilizável",
-    "check_failing": "as últimas conferências falharam no provedor de IA",
+    "check_failing": "a última conferência falhou duas vezes no provedor de IA",
 }
 
 
@@ -84,8 +86,8 @@ def current() -> ReadingState:
         ai.resolve(CHECK)
     except ai.AINotConfigured as exc:
         return ReadingState(True, "check_off", str(exc))
-    if _failures(CHECK) >= PROVIDER_FAILURES:
-        return ReadingState(True, "check_failing", f"{_failures(CHECK)} conferências seguidas falharam")
+    if _failures(CHECK) >= CHECK_FAILURES:
+        return ReadingState(True, "check_failing", f"{_failures(CHECK)} mensagens seguidas sem conferência")
     return ReadingState(True)
 
 
@@ -98,7 +100,7 @@ def _failures(purpose: str = "") -> int:
 
 
 def record_read(*, ok: bool, purpose: str = "") -> None:
-    """A leitura com modelo deu certo ou falhou (``turn_mind.Mind``). A conferência tem a conta dela."""
+    """A leitura com modelo deu certo ou falhou (``turn_mind.Mind``). A conferência tem a conta dela, uma por mensagem (``turn_run``)."""
     from .turn_mind import CHECK
 
     kind = purpose if purpose == CHECK else ""
@@ -115,8 +117,8 @@ def alert_message(state: ReadingState) -> str:
     """O texto do aviso: o que acontece com o cliente e a causa."""
     if state.cause in UNCHECKED_TEXT:
         return (
-            "A Concierge está respondendo sem a conferência do que ela afirma: um erro sobre pedido, pagamento ou item "
-            f"pode chegar ao cliente. Causa: {UNCHECKED_TEXT[state.cause]}. Confira a função em Conexões de IA."
+            "A Concierge não consegue conferir o que a IA escreve, e o cliente recebe só a frase pronta da casa, sem a resposta "
+            f"ao que perguntou. Causa: {UNCHECKED_TEXT[state.cause]}. Confira a função em Conexões de IA."
         )
     cause = CAUSE_TEXT.get(state.cause, CAUSE_TEXT["not_configured"])
     return (

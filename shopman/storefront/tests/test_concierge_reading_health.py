@@ -62,12 +62,11 @@ def test_without_a_key_one_error_alert_names_the_cause_and_does_not_repeat():
 
 def test_a_conferencia_parada_tem_aviso_proprio_e_nao_diz_que_ela_deixou_de_conversar():
     configure_ai("sk-teste")
-    for _ in range(reading_health.PROVIDER_FAILURES):
-        reading_health.record_read(ok=False, purpose=turn_mind.CHECK)
+    reading_health.record_read(ok=False, purpose=turn_mind.CHECK)  # uma mensagem: a leitura já se repetiu dentro dela
     assert reading_health.current().cause == "check_failing"
     reading_health.sync_alert()
     [alert] = _open()
-    assert "sem a conferência" in alert.message and "não conversa" not in alert.message and "—" not in alert.message
+    assert "não consegue conferir o que a IA escreve" in alert.message and "não conversa" not in alert.message and "—" not in alert.message
     reading_health.record_read(ok=True, purpose=turn_mind.CHECK)
     assert reading_health.sync_alert() == {"opened": 0, "resolved": 1}
 

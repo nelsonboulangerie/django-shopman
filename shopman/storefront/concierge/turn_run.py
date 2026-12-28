@@ -16,9 +16,10 @@ from shopman.shop.models import Shop
 from . import house_rules, metrics, tools
 from .effect_site import address_clauses
 from .model_reader import _address_pending
+from .reading_health import record_read
 from .service import RETURN_NOTE, _alert, assert_turn_authority, send_out_of_turn
 from .triage import NOW, TEAM, Triage
-from .turn_mind import WHY, Mind
+from .turn_mind import CHECK, WHY, Mind
 from .turn_outcome import TurnOutcome
 from .turn_shop import ShopmanShop
 from .turn_text import messages
@@ -116,7 +117,10 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     assert_turn_authority(conversation, for_mutation=False)  # perdeu a vez no meio: daqui em diante só sai o recibo
     _goes_to_the_team(reply, shop)
     fallback, done = reply.trace.get("fallback", ""), {a["call"].get("do") for a in reply.trace["actions"] if a["ok"]}
-    _record(inbound[-1], reply, mind.failures, fallback)
+    if any(call.get("purpose") == "confer" for call in reply.trace["calls"]):
+        record_read(ok="confer" not in reply.trace, purpose=CHECK)
+    unchecked = [f"conferência: {mind.unchecked[-1] if mind.unchecked else 'leitura torta'}"] if "confer" in reply.trace else []
+    _record(inbound[-1], reply, [*mind.failures, *unchecked], fallback)
     if reply.unfinished and not reply.handoff:  # o cliente leu o que foi feito, e a resposta parou ali
         _alert(conversation, UNFINISHED, f"A Concierge fez isto e não terminou de responder: {for_team(reply.unfinished)} Veja se falta algo ao cliente.")
     receipts = shop.receipts(done | ({"call_person"} if reply.handoff else set()))

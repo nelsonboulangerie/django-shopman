@@ -6,7 +6,7 @@ from importlib import import_module
 import pytest
 
 from shopman.shop.tests.florist_support import Florist
-from shopman.shop.tests.test_turno_da_conversa import CLOSE, PUT, t, talk  # noqa: F401 - fixtures
+from shopman.shop.tests.test_turno_da_conversa import CLOSE, NOTHING, PUT, t, talk  # noqa: F401 - fixtures
 
 
 def test_mudanca_recusada_derruba_o_resumo(talk):
@@ -30,7 +30,7 @@ def test_a_pergunta_no_ar_fecha_a_mensagem_e_o_sim_de_depois_ainda_vale(talk):
     assert talk.say("pode", CLOSE).blocks[0].text == "Pedido registrado." and talk.shop.orders == 1
 
 
-@pytest.mark.parametrize("step", ["scene", "shelf", "voice", "actions", "always", "as_read", "as_written", "edited", "answer", "refuses", "still_open", "due", "unheard", "run"])
+@pytest.mark.parametrize("step", ["scene", "shelf", "voice", "actions", "always", "as_read", "as_written", "edited", "answer", "refuses", "still_open", "due", "unheard", "truth", "run"])
 @pytest.mark.parametrize("time", [1, 2, 3])
 def test_erro_nosso_em_qualquer_etapa_nao_vira_silencio(t, step, time):
     shop, count = Florist(), [0]
@@ -47,7 +47,7 @@ def test_erro_nosso_em_qualquer_etapa_nao_vira_silencio(t, step, time):
 
     setattr(shop, step, breaks)
     box = [json.dumps(a) for a in (CLOSE, {"say": "Abre às 9h."}, {"say": "Até logo."})]
-    reply = t.turn([*lines, t.Line("customer", "sim, registra")], shop, lambda r: "aceita" if r.purpose == "accept" else box.pop(0), memory)
+    reply = t.turn([*lines, t.Line("customer", "sim, registra")], shop, lambda r: {"accept": "aceita", "confer": NOTHING}.get(r.purpose) or box.pop(0), memory)
     text = " ".join([*reply.house, *reply.parts, *(b.text for b in reply.blocks)])
     assert text.strip() and (not shop.orders or "Pedido registrado" in text)
 

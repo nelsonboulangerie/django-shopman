@@ -18,7 +18,14 @@ class Florist:
     unheard = lambda self, asked: ""  # noqa: E731
     due = lambda self: None  # noqa: E731
     still_open = lambda self, name: "Posso registrar?" if self.bag and name else ""  # noqa: E731
+    topics = {"pedido": {"ask": "o pedido", "free": {}, "labels": {"registrado": "foi feito", "não registrado": "não foi feito"}},
+              "pagamento": {"ask": "o pagamento", "free": {"forma": "a forma"}, "labels": {"recebido": "chegou"}}}
+    unread = lambda self, truth: [truth["pedido"][1]]  # noqa: E731
     edited = lambda self, text, done: (text, ["diz que anotou, e nada foi anotado"] if "Anotei" in text and not done else [])  # noqa: E731
+
+    def truth(self, done, items, days, text):
+        return {"pedido": ({"registrado"}, "Pedido registrado.") if self.orders else ({"não registrado"}, "O seu pedido ainda não foi registrado."),
+                "pagamento": (set(), "Ainda não recebemos o pagamento.")}
 
     def scene(self):
         facts = {r: {"name": n, "price": p, "quantity": str(q)} for r, (n, p, q) in self.prices.items()}

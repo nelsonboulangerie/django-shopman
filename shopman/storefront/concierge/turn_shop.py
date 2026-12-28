@@ -12,7 +12,17 @@ from shopman.shop.projections.cart import build_cart
 from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
 
-from . import answer_reading, cancellation, discount, house_rules, order_addition, order_amendment, tools, verification
+from . import (
+    answer_reading,
+    cancellation,
+    discount,
+    house_rules,
+    order_addition,
+    order_amendment,
+    tools,
+    turn_truth,
+    verification,
+)
 from .service import copy_message
 from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, CartActions, minutes
 from .turn_screen import RESTRICTION, day_words
@@ -22,7 +32,14 @@ from .turn_veil import for_team
 CART = ("set_item", "receive", "pay", "note", "allergy", "discount", "bring_site_cart", "repeat_order")
 
 
+#: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
+A_PERSON = "Se preferir falar com uma pessoa da equipe, é só pedir."
+
+
 class ShopmanShop(CartActions):
+    topics = turn_truth.TOPICS
+    CHANGES = {*CART, "confirm_change"}
+
     def actions(self) -> tuple[Action, ...]:
         self.methods = tuple(conversation_payment_methods(self.ctx.channel_ref))  # as que a Loja oferece agora
         item, day = Arg("item", "REF"), Arg("day", "AAAA-MM-DD", required=False)
@@ -91,6 +108,14 @@ class ShopmanShop(CartActions):
         # Para a tabela, "anotei" é o pedido registrado; aqui há o que se anota de verdade (observação, horário, pagamento).
         return found.texts[0], [f"\"{v.found}\" não pode sair ({house_rules.RULES_BY_ID[v.rule].title}): não foi feito agora nem está na tela"
                                 for v in found.held if not (v.found == "anotei" and done)]
+
+    def truth(self, done: set[str], items: set[str], days: set[str], text: str) -> dict[str, turn_truth.Truth]:
+        self._load()
+        return turn_truth.truth(self, done, items, days, text)
+
+    def unread(self, truth: dict[str, turn_truth.Truth]) -> list[str]:
+        """O que há dos itens de que se falava, e como está o pedido: fatos da loja, sem uma palavra da IA."""
+        return [fact for fact in (truth["estoque"][1], truth["pedido"][1], A_PERSON) if fact]
 
     def unheard(self, asked: set[str]) -> str:
         """Alimento que causa alergia, citado sem que ninguém o tenha tratado: pode ser nome de item, pode ser restrição dita de outro jeito."""

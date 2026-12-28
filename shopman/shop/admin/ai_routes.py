@@ -41,6 +41,12 @@ def model_field(key: str) -> str:
 
 
 
+def _protocol(key: str) -> str:
+    from shopman.shop.models import AIProtocol
+
+    return AIProtocol.JEV if key in ai.JEV_PURPOSES else AIProtocol.ANTHROPIC
+
+
 def form_fields() -> dict[str, forms.Field]:
     """Os campos da página. As opções dependem das conexões e entram no ``__init__``."""
     fields: dict[str, forms.Field] = {}
@@ -84,10 +90,10 @@ def _empty_connection_label(key: str) -> str:
 
 
 def connection_choices(key: str, current: str) -> list[tuple[str, str]]:
-    """Só conexão ativa de um formato da função; a gravada que saiu da lista fica, marcada."""
+    """Só conexão ativa do formato da função; a gravada que saiu da lista fica, marcada."""
     from shopman.shop.models import AIConnection
 
-    active = AIConnection.objects.filter(is_active=True, protocol__in=ai.protocols_for(key)).order_by("name", "ref")
+    active = AIConnection.objects.filter(is_active=True, protocol=_protocol(key)).order_by("name", "ref")
     choices = [("", _empty_connection_label(key))]
     choices += [(connection.ref, _connection_label(connection, key)) for connection in active]
     if current and current not in {ref for ref, _label in choices}:
@@ -102,7 +108,7 @@ def model_choices(key: str, current: str) -> list[tuple[str, str]]:
     known = [] if key in ai.JEV_PURPOSES else list(LLM_PRICES)
     known += [
         model
-        for model in AIConnection.objects.filter(is_active=True, protocol__in=ai.protocols_for(key))
+        for model in AIConnection.objects.filter(is_active=True, protocol=_protocol(key))
         .exclude(model="")
         .order_by("model")
         .values_list("model", flat=True)
@@ -129,10 +135,10 @@ def why_unusable(key: str, ref: str) -> str:
     connection = AIConnection.objects.filter(ref=ref).first()
     if connection is None:
         return "não existe mais"
-    wanted = ai.protocols_for(key)
-    if connection.protocol not in wanted:
+    wanted = _protocol(key)
+    if connection.protocol != wanted:
         have = PROTOCOL_NAMES.get(connection.protocol, connection.protocol)
-        return f"é do formato {have}, não {' nem '.join(PROTOCOL_NAMES.get(each, each) for each in wanted)}"
+        return f"é do formato {have}, não {PROTOCOL_NAMES.get(wanted, wanted)}"
     if not connection.is_active:
         return "está inativa"
     return "não pode ser usada"
@@ -226,9 +232,6 @@ def clean(form, cleaned_data: dict) -> None:
         if not (ref and model):
             continue
         connection = AIConnection.objects.filter(ref=ref).first()
-        if connection is not None and connection.protocol == "jev" and model in LLM_PRICES:
-            form.add_error(model_field(key), f"O modelo {model} não roda na conexão {connection.name}, que é Jev. Deixe o modelo da conexão.")
-            continue
         vendor = _model_vendor(model)
         have = _connection_vendor(connection) if connection is not None else ""
         known = _known_vendors()
@@ -284,7 +287,7 @@ def _fix_for(purpose: str) -> tuple[str, str]:
     ref = str(route.get("connection") or "") if isinstance(route, dict) else ""
     connection = AIConnection.objects.filter(ref=ref).first() if ref else None
     if connection is None and not ref:
-        candidates = list(AIConnection.objects.filter(is_active=True, protocol=ai.protocols_for(purpose)[0])[:2])
+        candidates = list(AIConnection.objects.filter(is_active=True, protocol=_protocol(purpose))[:2])
         connection = candidates[0] if len(candidates) == 1 else None
         if len(candidates) > 1:
             return "Escolher a conexão", f"#id_{connection_field(purpose)}"

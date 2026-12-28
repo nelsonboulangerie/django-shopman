@@ -51,10 +51,6 @@ PURPOSES = {
 #: de texto livre é outro propósito, no formato Anthropic.
 JEV_PURPOSES = frozenset({"decision", "incident"})
 
-#: Propósitos que aceitam os dois formatos: quem chama sabe fazer a mesma pergunta por texto e por decisão tipada. A rota
-#: da loja escolhe; sem rota própria, vale o formato Anthropic.
-EITHER_PURPOSES = frozenset({"concierge_confer"})
-
 #: Propósitos que mandam texto de cliente ao provedor.
 CUSTOMER_TEXT_PURPOSES = frozenset(
     {"concierge", "concierge_turn", "concierge_confer", "concierge_rewrite", "concierge_escalation", "triage", "intents", "labeling"}
@@ -93,13 +89,10 @@ class Resolved:
         return extras_for(self.base_url)
 
 
-def protocols_for(purpose: str) -> tuple[str, ...]:
-    """Os formatos que o propósito aceita; o primeiro é o de quem não tem rota própria."""
+def _protocol_for(purpose: str) -> str:
     from shopman.shop.models import AIProtocol
 
-    if purpose in EITHER_PURPOSES:
-        return AIProtocol.ANTHROPIC, AIProtocol.JEV
-    return (AIProtocol.JEV,) if purpose in JEV_PURPOSES else (AIProtocol.ANTHROPIC,)
+    return AIProtocol.JEV if purpose in JEV_PURPOSES else AIProtocol.ANTHROPIC
 
 
 def _routes(shop=None) -> dict:
@@ -135,11 +128,11 @@ def _connection_for(purpose: str, shop=None):
     """``(conexão, rota)`` do propósito: a da rota, a da ``default`` ou a única ativa do formato."""
     from shopman.shop.models import AIConnection
 
-    protocols = protocols_for(purpose)
-    protocol, route = protocols[0], _route(purpose, shop)
+    protocol = _protocol_for(purpose)
+    route = _route(purpose, shop)
     active = AIConnection.objects.filter(is_active=True, protocol=protocol)
     if route:
-        connection = AIConnection.objects.filter(is_active=True, protocol__in=protocols, ref=route["connection"]).first()
+        connection = active.filter(ref=route["connection"]).first()
         if connection is None:
             raise AINotConfigured(
                 f"a rota de IA '{purpose}' aponta para a conexão '{route['connection']}', "
@@ -420,7 +413,7 @@ def jev_endpoint(*, customer_text: bool) -> tuple[str, str, str]:
     return resolved.base_url or JEV_DEFAULT_URL, resolved.api_key, resolved.model
 
 
-def jev_post(session, url: str, api_key: str, body: dict, *, timeout: float, model: str, purpose: str = "decision"):
+def jev_post(session, url: str, api_key: str, body: dict, *, timeout: float, model: str):
     """``POST`` ao Jev, freado e medido como qualquer chamada paga. Devolve a resposta HTTP.
 
     O custo vem do ``usage.input_tokens`` da resposta (saída grátis); sem ele, a
@@ -433,13 +426,13 @@ def jev_post(session, url: str, api_key: str, body: dict, *, timeout: float, mod
     from shopman.shop import ai_governor
 
     try:
-        connection_ref = _connection_for(purpose)[0].ref
+        connection_ref = _connection_for("decision")[0].ref
     except AINotConfigured:
         connection_ref = "jev"
     tokens_in = ai_governor.estimate_input_tokens({"messages": body})
     estimate = ai_governor.estimate_usd(model, tokens_in=tokens_in, tokens_out=0, protocol="jev")
     with ai_governor.metered(
-        purpose, connection_ref=connection_ref, model=model, estimate_usd_value=estimate, protocol="jev"
+        "decision", connection_ref=connection_ref, model=model, estimate_usd_value=estimate, protocol="jev"
     ) as box:
         response = session.post(url, json=body, headers={"Authorization": f"Bearer {api_key}"}, timeout=timeout)
         if response.status_code >= 400:

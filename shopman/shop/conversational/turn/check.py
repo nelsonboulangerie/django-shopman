@@ -74,6 +74,20 @@ def _spoken(text: str, items: dict[str, str]) -> set[str]:
     return named | {ref for ref, name in items.items() if set(_starts(name, True)) & said}
 
 
+def nearest(text: str, items: dict[str, str]) -> set[str]:
+    """Os itens de que o texto fala, sem os que só dividem com eles parte do nome."""
+    said = set(_starts(text))
+    shared = {ref: set(_starts(items[ref], True)) & said for ref in _spoken(text, items)}
+    led = {ref for ref in shared if set(_starts(items[ref], True)[:1]) & said}
+    return {ref for ref, words in shared.items() if (ref in led or not led) and not any(words < other for other in shared.values())}
+
+
+def subjects(text: str, said: str, facts: dict) -> tuple[set[str], set[str]]:
+    """De que itens e dias o texto fala; se não diz, os da fala a que responde."""
+    items = {ref: fields["name"] for ref, fields in facts.items() if fields.get("name") and fields.get("price")}
+    return nearest(text, items) or nearest(said, items), _named_days(text, facts) or _named_days(said, facts)
+
+
 def repeats(part: str, receipts: list[str]) -> bool:
     """A frase só repete o recibo da casa, que sai na mesma mensagem ("Pedido registrado.")."""
     words = set(_starts(re.split(",", part)[0]))
