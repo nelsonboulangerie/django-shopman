@@ -116,6 +116,8 @@ def _behind_message(order, *, now) -> str:
     name = f"{order.ref} (iFood #{display})" if display else order.ref
     here = f'O pedido {name} está "{order.get_status_display()}" aqui'
     in_house = order.status in (Order.Status.NEW, Order.Status.ACCEPTED, Order.Status.PREPARING, Order.Status.READY)
+    if order.status in Order.TERMINAL_STATUSES:
+        return ""  # encerrado, inclusive por este ciclo, não está atrás de ninguém
     if operator_orders.waits_for_courier(order):
         return ""  # "Entregador voltou" é o gesto, e o quadro já o pede
     if ifood_events.conclusion_fact(facts):

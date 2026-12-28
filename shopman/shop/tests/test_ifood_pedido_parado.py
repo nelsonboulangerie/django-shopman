@@ -113,6 +113,21 @@ def test_o_aviso_nao_fecha_enquanto_o_pedido_segue_atras_do_ifood():
     assert [alert.order_ref for alert in _behind()] == [order.ref]
 
 
+def test_o_pedido_que_o_ciclo_encerra_sai_com_o_aviso_fechado():
+    """O fim chegou dias depois do silêncio: o mesmo ciclo encerra o pedido e fecha o aviso."""
+    order = _order("preparing", minutes_ago=2 * DAY, ifood={"remote_confirmed": _fact(2 * DAY)})
+    _sweep()
+    assert [alert.order_ref for alert in _behind()] == [order.ref]
+
+    order.data["ifood"]["remote_concluded"] = _fact(1)
+    order.save(update_fields=["data"])
+    _sweep()
+
+    order.refresh_from_db()
+    assert order.status == "completed"
+    assert _behind() == []
+
+
 # ── O fim que o iFood nunca avisou ───────────────────────────────────────────
 
 STUCK = {
