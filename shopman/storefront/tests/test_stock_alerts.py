@@ -15,7 +15,6 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import urlsplit
 
 import pytest
-from django.core.cache import cache
 from django.core.management import call_command
 from django.db import IntegrityError
 from django.utils import timezone
@@ -40,14 +39,6 @@ def configured_channel():
 
 
 PHONE = "+5543999990001"
-
-
-@pytest.fixture
-def isolated_stock_intent_rate_limit():
-    """Intent cases must not spend the shared in-memory limiter of later cases."""
-    cache.clear()
-    yield
-    cache.clear()
 
 
 def _state(can_add: bool, available_qty: int | None = None):
@@ -626,7 +617,7 @@ def test_global_optout_is_rechecked_immediately_before_stock_alert_send():
 # ── endpoint ────────────────────────────────────────────────────────
 
 
-def test_anonymous_intent_records_only_short_lived_session_proof(client, isolated_stock_intent_rate_limit):
+def test_anonymous_intent_records_only_short_lived_session_proof(client):
     product = _publish(sku="SKU-INTENT")
 
     response = client.post(
@@ -653,7 +644,7 @@ def test_anonymous_intent_records_only_short_lived_session_proof(client, isolate
     assert "cpf" not in marker
 
 
-def test_anonymous_intent_requires_explicit_adult_declaration(client, isolated_stock_intent_rate_limit):
+def test_anonymous_intent_requires_explicit_adult_declaration(client):
     product = _publish(sku="SKU-INTENT-NO-CONSENT")
 
     response = client.post(
@@ -667,7 +658,7 @@ def test_anonymous_intent_requires_explicit_adult_declaration(client, isolated_s
     assert client.session.get("stock_alert_intents") in (None, [])
 
 
-def test_authenticated_return_consumes_matching_session_intent_automatically(client, isolated_stock_intent_rate_limit):
+def test_authenticated_return_consumes_matching_session_intent_automatically(client):
     product = _publish(sku="SKU-INTENT-RETURN")
     prepared = client.post(
         f"/api/v1/availability/{product.sku}/notify/intent/",
@@ -691,7 +682,7 @@ def test_authenticated_return_consumes_matching_session_intent_automatically(cli
     assert marker["completed_customer_ref"] == customer.ref
 
 
-def test_manipulated_or_cross_session_intent_cannot_subscribe(client, isolated_stock_intent_rate_limit):
+def test_manipulated_or_cross_session_intent_cannot_subscribe(client):
     from django.test import Client
 
     product = _publish(sku="SKU-INTENT-BOUNDARY")
@@ -714,7 +705,7 @@ def test_manipulated_or_cross_session_intent_cannot_subscribe(client, isolated_s
     assert not StockAlertSubscription.objects.filter(sku=product.sku).exists()
 
 
-def test_expired_session_intent_cannot_subscribe(client, isolated_stock_intent_rate_limit):
+def test_expired_session_intent_cannot_subscribe(client):
     product = _publish(sku="SKU-INTENT-EXPIRED")
     prepared = client.post(
         f"/api/v1/availability/{product.sku}/notify/intent/",
@@ -737,7 +728,7 @@ def test_expired_session_intent_cannot_subscribe(client, isolated_stock_intent_r
     assert not StockAlertSubscription.objects.filter(sku=product.sku).exists()
 
 
-def test_completed_intent_replays_for_same_customer_after_lost_response(client, isolated_stock_intent_rate_limit):
+def test_completed_intent_replays_for_same_customer_after_lost_response(client):
     product = _publish(sku="SKU-INTENT-REPLAY")
     prepared = client.post(
         f"/api/v1/availability/{product.sku}/notify/intent/",
@@ -763,7 +754,7 @@ def test_completed_intent_replays_for_same_customer_after_lost_response(client, 
     assert StockAlertSubscription.objects.filter(sku=product.sku).count() == 1
 
 
-def test_completed_intent_replay_does_not_resume_a_later_pause(client, isolated_stock_intent_rate_limit):
+def test_completed_intent_replay_does_not_resume_a_later_pause(client):
     product = _publish(sku="SKU-INTENT-PAUSED-REPLAY")
     prepared = client.post(
         f"/api/v1/availability/{product.sku}/notify/intent/",
@@ -793,7 +784,7 @@ def test_completed_intent_replay_does_not_resume_a_later_pause(client, isolated_
     assert StockAlertSubscription.objects.filter(sku=product.sku).count() == 1
 
 
-def test_completed_intent_replay_does_not_recreate_a_cancelled_alert(client, isolated_stock_intent_rate_limit):
+def test_completed_intent_replay_does_not_recreate_a_cancelled_alert(client):
     product = _publish(sku="SKU-INTENT-CANCELLED-REPLAY")
     prepared = client.post(
         f"/api/v1/availability/{product.sku}/notify/intent/",
@@ -827,7 +818,6 @@ def test_completed_intent_replay_does_not_recreate_a_cancelled_alert(client, iso
 @pytest.mark.parametrize("decision", ["pause", "cancel"])
 def test_inflight_intent_snapshot_cannot_undo_a_later_decision(
     client,
-    isolated_stock_intent_rate_limit,
     decision,
 ):
     """A second worker may have read the session before the first one commits."""
@@ -872,7 +862,7 @@ def test_inflight_intent_snapshot_cannot_undo_a_later_decision(
     assert str(customer.ref) not in str(receipt.response_body)
 
 
-def test_known_minor_cannot_complete_prelogin_intent(client, isolated_stock_intent_rate_limit):
+def test_known_minor_cannot_complete_prelogin_intent(client):
     product = _publish(sku="SKU-INTENT-MINOR")
     prepared = client.post(
         f"/api/v1/availability/{product.sku}/notify/intent/",
