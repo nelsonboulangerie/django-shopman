@@ -24,7 +24,7 @@ const VENDA = {
 };
 
 const calls = (path: string) => fetchMock.mock.calls.filter(([url]) => String(url).includes(path));
-const bodyOf = (call: unknown[] | undefined) => (call?.[1] as { body?: Record<string, unknown> } | undefined)?.body;
+const bodyOf = (call: unknown[] | undefined) => (call?.[1] as { body?: Record<string, unknown> } | undefined)?.body ?? {};
 const button = (text: string) =>
   Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent?.trim() === text)!;
 
