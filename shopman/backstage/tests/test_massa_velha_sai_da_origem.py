@@ -107,7 +107,9 @@ def test_a_sobra_do_pao_espera_o_lote_da_massa_que_esta_aberto(casa, fecha):  # 
         _fechar(massa, 1800)
         assert _saldos()[MASSA] == D(1440)
     else:
-        production.apply_void(work_order_id=massa.pk, actor="t", expected_rev=massa.rev, reason="caiu no chão")
+        production.apply_void(
+            work_order_id=massa.pk, actor="t", expected_rev=massa.rev, idempotency_key="v1", reason="caiu no chão"
+        )
         assert _saiu(antes) == PELA_FICHA
 
 
