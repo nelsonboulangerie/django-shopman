@@ -40,14 +40,6 @@ class ClosingDayRefused(OperatorRefusal):
     """O dia pedido não pode ser fechado. A camada HTTP responde 409 com o ``code``."""
 
 
-def _shown_day(raw: date | str | None) -> date | None:
-    """O dia que a tela mandou; ``None`` se ela não mandou ou mandou o que não é dia."""
-    try:
-        return raw if isinstance(raw, date) else date.fromisoformat(str(raw or ""))
-    except ValueError:
-        return None
-
-
 def closing_day(raw: date | str | None) -> date:
     """O dia que se pode fechar: o que a tela mostrou, nunca o do relógio na hora do toque.
 
@@ -55,9 +47,10 @@ def closing_day(raw: date | str | None) -> date:
     que acabou. Vale hoje ou ontem, ainda sem fechamento.
     """
     today = timezone.localdate()
-    day = _shown_day(raw)
-    if day is None:
-        raise ClosingDayRefused("Atualize a tela antes de fechar o dia.", code="closing_day_refused")
+    try:
+        day = raw if isinstance(raw, date) else date.fromisoformat(str(raw or ""))
+    except ValueError:
+        raise ClosingDayRefused("Atualize a tela antes de fechar o dia.", code="closing_day_refused") from None
     closed = set(DayClosing.objects.filter(date__in=(today, day)).values_list("date", flat=True))
     if day in closed:
         raise _already_closed(day)
@@ -195,8 +188,9 @@ def resolve_not_picked_up(*, user, release: dict | None) -> dict:
     from shopman.shop.services.pos import validate_manager_override
 
     today = timezone.localdate()
-    day = _shown_day((release or {}).get("closing_date"))
-    if day not in (today, today - timedelta(days=1)):
+    shown = {day.isoformat(): day for day in (today, today - timedelta(days=1))}
+    day = shown.get(str((release or {}).get("closing_date")))
+    if day is None:
         raise ClosingDayRefused(
             "Atualize a tela antes de encerrar os pedidos não retirados.", code="closing_day_refused"
         )
