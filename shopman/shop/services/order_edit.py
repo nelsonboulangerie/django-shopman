@@ -217,12 +217,15 @@ def apply_final_items(
     event_id: str,
     stock_reference: str,
     require_stock: bool = False,
+    date_moves: bool = False,
 ) -> dict:
     """Grava o ajuste e traz estoque e cozinha para a lista nova.
 
     Chamada com o pedido travado, dentro da transação do chamador: se o estoque
     recusar no meio (``require_stock=True``), a exceção desfaz o ajuste e as
-    reservas juntos. Devolve ``{revision, total_q, previous_total_q, diff,
+    reservas juntos. ``date_moves=True``: a data também muda nesta edição, e quem
+    refaz a reserva inteira, com os itens novos e na data nova, é o reagendar que
+    vem em seguida; conferir antes julgaria a data que está saindo. Devolve ``{revision, total_q, previous_total_q, diff,
     stock, kds}``.
     """
     from shopman.shop.services import kds as kds_service
@@ -248,7 +251,7 @@ def apply_final_items(
         "diff": difference,
     }
     if order.status in GOODS_STILL_IN_THE_HOUSE:
-        outcome["stock"] = stock.reconcile_to_items(
+        outcome["stock"] = {"skipped": "date_moves"} if date_moves else stock.reconcile_to_items(
             order, items=items, reference=stock_reference, require_all=require_stock,
         )
         outcome["kds"] = kds_service.reconcile_to_lines(order, previous_lines=previous_lines)
@@ -525,6 +528,7 @@ def edit(
                     event_id=f"{_ID_PREFIXES[source][0]}:{locked.ref}:{_next_revision(locked)}",
                     stock_reference=f"{_ID_PREFIXES[source][1]}:{locked.ref}",
                     require_stock=True,
+                    date_moves=result.schedule_changed and result.date_after != str((locked.data or {}).get("delivery_date") or ""),
                 )
             except ValidationError as exc:
                 raise EditRefused(stock_refusal(locked, exc, result.items), code=exc.code, field="items") from None

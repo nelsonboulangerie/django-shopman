@@ -6,6 +6,7 @@ import { mockNuxtImport, mountSuspended, registerEndpoint } from "@nuxt/test-uti
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, nextTick, reactive, ref } from "vue";
+import { toast } from "vue-sonner";
 
 import SessionPage from "~/pages/session/index.vue";
 import { cashOpenReturnTarget, openShiftGate, SALE_HOME } from "~/presentation/cash";
@@ -22,7 +23,10 @@ import { makeProjection } from "../composables/_posSaleHarness";
 const read = (path: string) => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), path), "utf8");
 const salePage = read("../../app/pages/index.vue");
 
+vi.mock("vue-sonner", async (original) => ({ ...(await original<object>()), toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), dismiss: vi.fn() } }));
+
 const openCashShift = vi.fn().mockResolvedValue(true);
+const recordedFloatQ = ref<number | null>(null);
 let projection: POSProjection;
 
 mockNuxtImport("usePosCashSession", () => () => ({
@@ -30,6 +34,7 @@ mockNuxtImport("usePosCashSession", () => () => ({
   movementKinds: computed(() => ["sangria", "suprimento"]),
   managerChallenge: ref(null),
   openCashShift,
+  recordedFloatQ,
   closeCashShift: vi.fn().mockResolvedValue(true),
   offlineReviewSales: ref([]),
   offlineSales: {
@@ -85,6 +90,9 @@ beforeEach(() => {
   projection = makeProjection({ has_open_cash_session: false });
   navigate.mockClear();
   openCashShift.mockClear();
+  recordedFloatQ.value = null;
+  vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.warning).mockClear();
   route.query = {};
 });
 
@@ -141,6 +149,24 @@ describe("caixa fechado: aberto o caixa, a antesala volta para o gesto", () => {
   it("sem destino, volta para a venda", async () => {
     await arriveAndOpen({ open: "1" });
     expect(navigate).toHaveBeenLastCalledWith(SALE_HOME);
+  });
+
+  it("o fundo gravado é o digitado: confirma o valor", async () => {
+    recordedFloatQ.value = 10000;
+    await arriveAndOpen({ open: "1" });
+    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("100,00"));
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it("já aberto em outra tela com outro fundo: diz o que vale e leva ao caixa", async () => {
+    recordedFloatQ.value = 8000;
+    await arriveAndOpen({ open: "1" });
+    expect(toast.success).not.toHaveBeenCalled();
+    const [message, options] = vi.mocked(toast.warning).mock.calls[0]!;
+    expect(message).toContain("80,00");
+    expect(message).toContain("100,00");
+    (options as { action: { onClick: () => void } }).action.onClick();
+    expect(navigate).toHaveBeenLastCalledWith("/session");
   });
 
   it.each(["https://x", "//x", "/\\x", "http:/x", "javascript:alert(1)"])(
