@@ -7,6 +7,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
+from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 from shopman.guestman.models import Customer
@@ -136,7 +137,7 @@ def test_pedir_de_novo_repete_o_que_ficou(trocada, monkeypatch):
     # Com a sacola cheia, a API devolve o que será repetido para a pessoa escolher.
     monkeypatch.setattr(orders, "get_accessible_order_with_mode", lambda request, ref: (trocada, orders.ACCESS_FULL))
     monkeypatch.setattr(CartService, "has_items", lambda request: True)
-    resposta = APIClient().post(f"/api/v1/storefront/orders/{trocada.ref}/reorder/", {}, format="json")
+    resposta = APIClient().post(reverse("api-order-reorder", args=[trocada.ref]), {}, format="json")
     assert resposta.status_code == 409, resposta.content
     assert [item["sku"] for item in resposta.json()["items"]][:2] == [CROISSANT, "BRIOCHE"]
     assert [row["sku"] for row in customer_orders._reorder_display_items(trocada)][:2] == [CROISSANT, "BRIOCHE"]
