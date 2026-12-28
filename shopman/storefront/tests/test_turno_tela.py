@@ -102,3 +102,29 @@ def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, custome
     assert "Ana" not in stranger.text and "WHA-281226-M50" not in stranger.text
     assert "ainda não foi confirmado" in stranger.text and stranger.facts["site"]["link"]
     assert SKU in stranger.facts  # o cardápio é público
+
+
+def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):  # noqa: F811
+    from shopman.shop.services import cart
+
+    personal = ("(43) 99912-3456", "123.456.789-09", "Marta")
+    assert tools.execute("set_item", {"sku": SKU, "qty": 4}, ctx)["ok"]
+    session = tools._open_session(ctx)
+    cart.set_line_notes(session_key=session.session_key, channel_ref=CHANNEL, line_id=tools._line_for_sku(session, SKU)["line_id"],
+                        notes="sem fatiar, avisar (43) 99912-3456")
+    tools._set_session_data(ctx, session.session_key, {"order_notes": "deixar com a dona Marta do 302. CPF 123.456.789-09"})
+    one = screen()
+    text = one.scene().text
+    assert "observações: sem fatiar, avisar [telefone 1] (Pão Francês); deixar com a [nome 1]. CPF [documento 1]" in text
+    assert not [each for each in personal if each in text]
+    assert one.as_written("[telefone 1]") == "(43) 99912-3456"
+
+
+def test_o_numero_nao_provado_nao_ve_a_sacola_que_ficou_aberta(screen, ctx, conversation):  # noqa: F811
+    assert tools.execute("set_item", {"sku": SKU, "qty": 4}, ctx)["ok"]
+    tools._set_session_data(ctx, tools._open_session(ctx).session_key, {"order_notes": "interfone 302"})
+    conversation._commercial_authority = conversation._cart_authority = False
+    one = screen()
+    found = one.scene()
+    assert "cart" not in found.facts and "Sacola: vazia." in found.text and one._bag() == {}
+    assert "302" not in found.text and "4 por" not in found.text
