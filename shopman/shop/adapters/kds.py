@@ -253,10 +253,10 @@ def unfire_session_lines(
 
 
 def scrub_customer_notes(session_keys) -> int:
-    """Tira a observação do cliente dos tickets e das Vias Cozinha destas vendas.
+    """Tira o texto do cliente dos tickets e das Vias Cozinha destas vendas.
 
     É a parte da Cozinha na exclusão da conta: o ticket leva uma cópia da observação de
-    cada item, e a Via Cozinha congela o ticket (documento e bytes do papel). O que foi
+    cada item e o nome da comanda, e a Via Cozinha congela o ticket (documento e bytes do papel). O que foi
     preparado, quando e por quem fica. ``update`` de propósito: não é mudança de pedido,
     não avisa estação nem reimprime. Devolve quantos registros mudaram.
     """
@@ -270,10 +270,10 @@ def scrub_customer_notes(session_keys) -> int:
         return [{**item, "notes": ""} if isinstance(item, dict) and item.get("notes") else item for item in items or []]
 
     changed = 0
-    for pk, items in KDSTicket.objects.filter(session_key__in=keys).values_list("pk", "items"):
+    for pk, items, known_ref in KDSTicket.objects.filter(session_key__in=keys).values_list("pk", "items", "known_ref"):
         cleaned = clean(items)
-        if cleaned != items:
-            KDSTicket.objects.filter(pk=pk).update(items=cleaned)
+        if cleaned != items or known_ref:
+            KDSTicket.objects.filter(pk=pk).update(items=cleaned, known_ref="")
             changed += 1
 
     jobs = PrintJob.objects.filter(kind=PrintJob.Kind.KITCHEN_TICKET, document__session_key__in=keys)

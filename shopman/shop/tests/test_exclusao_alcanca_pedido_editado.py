@@ -2,9 +2,10 @@
 
 A edição (``order_edit.edit``) copia a observação de cada item para a lista final, para o
 ticket da Cozinha e para a Via Cozinha; a observação do pedido, para o registro da edição
-(antes e depois); e o endereço novo, para a frase do aviso ao cliente. O teste edita pelo
-caminho real, mede no banco inteiro onde cada texto ficou e prova que a exclusão apaga
-todos. ``LUGARES`` é a lista medida: gravar num lugar novo reprova aqui.
+(antes e depois); o endereço novo, para a frase do aviso ao cliente; e o CPF da entrega,
+para o pedido. O pedido traz ainda o que a venda gravou: quem compra, quem recebe, a
+comanda com o nome dele e as notas da equipe. O teste edita pelo caminho real, mede no
+banco inteiro onde cada texto ficou e prova que a exclusão apaga todos. ``LUGARES`` é a lista medida: gravar num lugar novo reprova aqui.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 import pytest
 from shopman.cashman.models import Terminal
 from shopman.guestman.models import Customer
-from shopman.orderman.models import Directive, Order, OrderEvent
+from shopman.orderman.models import Directive, Order, OrderEvent, Session
 
 from shopman.backstage.models import KDSInstance, KDSTicket, PrintAgentCredential, PrintJob
 from shopman.shop.services import kds, order_composition, order_edit
@@ -36,7 +37,10 @@ RUA = "RUADAMARINA"
 INSTRUCAO = "PORTAODAMARINA"
 NOME = "MARINATITULAR"
 RECEBE = "QUEMRECEBEMARINA"
-AGULHAS = (ITEM, NOTA_ANTES, NOTA_DEPOIS, RUA, INSTRUCAO, NOME, RECEBE)
+COMANDA = "COMANDAMARINA"
+EQUIPE = "NOTADAEQUIPEMARINA"
+CPF = "52998224725"
+AGULHAS = (ITEM, NOTA_ANTES, NOTA_DEPOIS, RUA, INSTRUCAO, NOME, RECEBE, COMANDA, EQUIPE, CPF)
 
 LUGARES = {
     ("orderman_orderitem.meta", ITEM),
@@ -52,6 +56,21 @@ LUGARES = {
     ("orderman_order.data", INSTRUCAO),
     ("orderman_order.data", NOME),
     ("orderman_order.data", RECEBE),
+    ("orderman_order.data", CPF),
+    ("orderman_order.data", COMANDA),
+    ("orderman_order.data", EQUIPE),
+    ("orderman_order.handle_ref", COMANDA),
+    ("backstage_kdsticket.known_ref", COMANDA),
+    # As cópias da venda: a sacola e o retrato selado do pedido.
+    ("orderman_order.snapshot", NOTA_ANTES),
+    ("orderman_order.snapshot", NOME),
+    ("orderman_order.snapshot", RECEBE),
+    ("orderman_order.snapshot", COMANDA),
+    ("orderman_session.data", NOTA_ANTES),
+    ("orderman_session.data", NOME),
+    ("orderman_session.data", RECEBE),
+    ("orderman_session.data", COMANDA),
+    ("orderman_session.handle_ref", COMANDA),
 }
 
 
@@ -73,10 +92,27 @@ def editado(vitrine, django_capture_on_commit_callbacks):  # noqa: F811
         customer_ref=customer.ref,
         order_notes=NOTA_ANTES,
         recipient={"name": RECEBE, "phone": "+5543991239999"},
+        tab_ref=COMANDA,
+        tab_display=COMANDA,
+        transferred_from={"tab_ref": COMANDA, "tab_display": COMANDA, "at": "2026-12-28T10:00:00-03:00"},
     )
+    Session.objects.create(
+        session_key=order.session_key, channel_ref=order.channel_ref, state="committed",
+        handle_type="pos_tab", handle_ref=COMANDA, data=order.data,
+    )
+    Order.objects.filter(pk=order.pk).update(
+        snapshot={**order.snapshot, "data": order.data}, handle_type="pos_tab", handle_ref=COMANDA,
+        data={
+            **order.data, "kitchen_note": EQUIPE, "cancellation_internal_note": EQUIPE,
+            "returns": [{"reason": EQUIPE, "refund_total_q": 0, "items": []}],
+        },
+    )
+    order.refresh_from_db()
     order.items.update(meta={"notes": ITEM, "customer_note": ITEM, "gift_wrap": True})
     with django_capture_on_commit_callbacks(execute=True):
         assert kds.dispatch(order)
+    # O envio antes do pagamento grava no ticket o nome da comanda.
+    KDSTicket.objects.update(known_ref=COMANDA)
     with django_capture_on_commit_callbacks(execute=True):
         order_edit.edit(
             order,
@@ -90,6 +126,7 @@ def editado(vitrine, django_capture_on_commit_callbacks):  # noqa: F811
                     "state_code": "PR", "postal_code": "86010-000", "delivery_instructions": INSTRUCAO,
                 },
                 "delivery_fee_override_q": 800,
+                "fiscal_tax_id": CPF,
                 "delivery_payment_method": "cash",
             },
             actor="pos:marina",
@@ -128,4 +165,27 @@ def test_a_exclusao_alcanca_cada_lugar_e_guarda_a_venda(editado):
     trilha = OrderEvent.objects.get(order=order, type=order_edit.EVENT_TYPE).payload
     assert trilha["total_q"] == 4400 and trilha["diff"]["changed"]
     assert all(item["sku"] == BAGUETE for ticket in KDSTicket.objects.all() for item in ticket.items)
+    assert order.data["returns"] == [{"reason": "", "refund_total_q": 0, "items": []}]
     assert not PrintJob.objects.filter(status=PrintJob.Status.QUEUED).exists()
+
+
+def test_com_nota_emitida_o_cpf_fica_so_no_pedido_que_a_nota_documenta(editado):
+    """A página de privacidade diz: a nota emitida com o CPF continua com ele. A DANFE sai do pedido."""
+    customer, order = editado
+    Order.objects.filter(pk=order.pk).update(data={**order.data, "nfce_access_key": "4" * 44})
+
+    anonymize_customer(customer)
+
+    assert _onde() == {("orderman_order.data", CPF)}
+
+
+def test_a_comanda_numerada_nao_diz_quem_e_e_fica(editado):
+    customer, order = editado
+    Order.objects.filter(pk=order.pk).update(
+        handle_ref="00000013", data={**order.data, "tab_ref": "00000013", "tab_display": "13"},
+    )
+
+    anonymize_customer(customer)
+
+    order.refresh_from_db()
+    assert (order.handle_ref, order.data["tab_ref"], order.data["tab_display"]) == ("00000013", "00000013", "13")

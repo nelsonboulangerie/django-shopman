@@ -799,7 +799,11 @@ _PII_DATA_KEYS: tuple[str, ...] = (
     "recipient",  # presente para terceiro: nome e telefone de quem recebe
     "gift_message",
     "order_notes",  # texto livre escrito pelo cliente
+    "kitchen_note",  # texto livre da equipe sobre o pedido: pode dizer de quem é
+    "cancellation_internal_note",
 )
+#: O motivo escrito à mão em cada troca de data e em cada devolução.
+_PII_HISTORY_KEYS: tuple[str, ...] = ("reschedule_history", "returns")
 
 _PII_NESTED_KEYS: dict[str, frozenset[str]] = {
     "receipt": frozenset({"email", "customer_name", "customer_phone"}),
@@ -811,8 +815,9 @@ _PII_NESTED_KEYS: dict[str, frozenset[str]] = {
     "customer_rating": frozenset({"comment"}),
 }
 
-# Handles que SÃO a pessoa. `pos_tab`, `table` e o código de pedido do iFood
-# identificam a comanda, a mesa ou o pedido — não o titular — e ficam como estão.
+# Handles que SÃO a pessoa. `table`, o código de pedido do iFood e a comanda numerada
+# (`pos_tab`) identificam a mesa, o pedido ou a comanda, não o titular, e ficam como
+# estão. A comanda em texto livre pode ser o nome dele (`_handle_says_who`).
 _PERSONAL_HANDLE_TYPES: frozenset[str] = frozenset({"phone", "customer", "whatsapp", "manychat"})
 
 # Tipo de handle de um pedido cujo titular pediu exclusão. Trocar o TIPO junto
@@ -969,6 +974,21 @@ def _delete_customer_conversations(customer_ref: str, phone: str) -> int:
     return deleted
 
 
+_FISCAL_PII_KEYS = frozenset({"tax_id", "cpf", "cnpj"})
+
+
+def _is_named_tab(ref) -> bool:
+    """A comanda em texto livre pode ser o nome de alguém; a numerada, não."""
+    return bool(str(ref or "").strip()) and not str(ref).strip().isdigit()
+
+
+def _scrub_tab_name(payload) -> tuple[dict, bool]:
+    if not isinstance(payload, dict):
+        return payload, False
+    named = frozenset(key for key in ("tab_ref", "tab_display") if _is_named_tab(payload.get(key)))
+    return _scrub_closed_payload_keys(payload, named)
+
+
 def _scrub_pii(payload) -> tuple[dict, bool]:
     """Devolve (cópia sem as chaves de PII, houve mudança)."""
     if not isinstance(payload, dict):
@@ -983,6 +1003,25 @@ def _scrub_pii(payload) -> tuple[dict, bool]:
         if len(scrubbed) != len(nested):
             clean[container] = scrubbed
             changed = True
+    # O CPF da nota fica enquanto o pedido tem a nota: a DANFE sai dele, e o fisco exige o documento.
+    fiscal = clean.get("fiscal")
+    if isinstance(fiscal, dict) and not clean.get("nfce_access_key"):
+        scrubbed, fiscal_changed = _scrub_closed_payload_keys(fiscal, _FISCAL_PII_KEYS)
+        if fiscal_changed:
+            clean["fiscal"] = scrubbed
+            changed = True
+    for key in _PII_HISTORY_KEYS:
+        rows = clean.get(key)
+        if isinstance(rows, list) and any(isinstance(row, dict) and row.get("reason") for row in rows):
+            clean[key] = [{**row, "reason": ""} if isinstance(row, dict) and "reason" in row else row for row in rows]
+            changed = True
+    # A comanda pode ter o nome do cliente ("Marina"); a numerada não diz quem é.
+    clean, tab_changed = _scrub_tab_name(clean)
+    changed = changed or tab_changed
+    origin, origin_changed = _scrub_tab_name(clean.get("transferred_from"))
+    if origin_changed:
+        clean["transferred_from"] = origin
+        changed = True
     # O pedido editado guarda aqui a lista final de itens, com a observação de cada um.
     adjustment = clean.get("adjustment")
     if isinstance(adjustment, dict):
@@ -1091,6 +1130,8 @@ def _scrub_session_event_payload(payload) -> tuple[dict, bool]:
     clean, changed = _scrub_closed_payload_keys(payload, _SESSION_EVENT_PII_KEYS)
     if not isinstance(clean, dict):
         return clean, changed
+    clean, tab_changed = _scrub_tab_name(clean)
+    changed = changed or tab_changed
     for container, personal_keys in _SESSION_EVENT_NESTED_PII_KEYS.items():
         nested = clean.get(container)
         if not isinstance(nested, dict):
@@ -1156,6 +1197,12 @@ def _scrub_gateway_pii(value):
             changed = changed or nested_changed
         return clean, changed
     return value, False
+
+
+def _handle_says_who(record) -> bool:
+    return record.handle_type in _PERSONAL_HANDLE_TYPES or (
+        record.handle_type == "pos_tab" and _is_named_tab(record.handle_ref)
+    )
 
 
 def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> dict[str, int]:
@@ -1261,7 +1308,7 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
                 snapshot["items"] = snap_items
             fields["snapshot"] = snapshot
 
-        if order.handle_ref and order.handle_type in _PERSONAL_HANDLE_TYPES:
+        if order.handle_ref and _handle_says_who(order):
             fields["handle_type"] = ANONYMIZED_HANDLE_TYPE
             fields["handle_ref"] = pseudonym
 
@@ -1313,7 +1360,7 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
         data, changed = _scrub_pii(session.data)
         if changed:
             fields["data"] = data
-        if session.handle_ref and session.handle_type in _PERSONAL_HANDLE_TYPES:
+        if session.handle_ref and _handle_says_who(session):
             fields["handle_type"] = ANONYMIZED_HANDLE_TYPE
             fields["handle_ref"] = pseudonym
         if not fields and not item_meta_changed and not event_payload_changed:
