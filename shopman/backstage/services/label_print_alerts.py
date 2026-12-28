@@ -18,7 +18,7 @@ ALERT_TYPE = "production_labels_not_printed"
 KINDS = (PrintJob.Kind.PRODUCTION_WEIGHING, PrintJob.Kind.PRODUCTION_PREPARATION)
 
 _PROBLEMS = {
-    PrintJob.Status.FAILED: "A impressora recusou o papel. Confira a bobina e a tampa.",
+    PrintJob.Status.FAILED: "A impressão falhou. Confira a impressora, a bobina e a tampa.",
     PrintJob.Status.EXPIRED: "A impressora não buscou o papel. Confira se o computador dela está ligado.",
     PrintJob.Status.UNCERTAIN: "O computador da impressora parou no meio do envio. Confira o papel antes de reimprimir.",
 }
