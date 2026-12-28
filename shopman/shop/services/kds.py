@@ -87,8 +87,9 @@ def kitchen_face(data) -> tuple:
         data.get("fulfillment_type") or data.get("delivery_method") or "",
         data.get("delivery_date") or "",
         data.get("delivery_time_slot") or "",
-        pos.get("sales_mode") or "",
-        pos.get("counter_service") or "",
+        # "Consumir aqui" / "Para levar" só existe na venda de balcão, que é o modo de
+        # quem ainda não escolheu nenhum.
+        (pos.get("counter_service") or "") if (pos.get("sales_mode") or "counter") == "counter" else "",
     )
 
 

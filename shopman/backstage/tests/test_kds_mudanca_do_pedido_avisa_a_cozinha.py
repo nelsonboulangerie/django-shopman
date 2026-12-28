@@ -141,8 +141,11 @@ def _save(client, body):
 
 
 def test_observacao_na_comanda_ja_enviada_avisa_uma_vez(client, heard, fired_tab):
-    body = _save(client, fired_tab)
     heard.clear()
+
+    # A primeira gravação carimba o modo de venda, que o card não mostra: ninguém acorda.
+    body = _save(client, fired_tab)
+    assert heard == []
 
     body = _save(client, {**body, "order_notes": "alergia a leite"})
     assert heard == ["lanches"]

@@ -469,7 +469,7 @@ def _on_payment_changed(sender, intent=None, order_ref=None, **kwargs):
 
         order = Order.objects.get(ref=order_ref)
     except Exception:
-        logger.debug("_sse_emitters._on_payment_changed degraded; using fallback", exc_info=True)
+        logger.warning("sse_payment_order_unresolved order=%s", order_ref, exc_info=True)
         return
 
     # O card diz "Pix não confirmado" e trava o Pronto: a confirmação tem de soltá-lo na hora.
