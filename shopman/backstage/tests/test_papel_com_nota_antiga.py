@@ -102,17 +102,17 @@ def cozinha(db, django_capture_on_commit_callbacks):
 def test_nota_nova_sai_sozinha_num_papel_curto(cozinha):
     cozinha.imprime()
 
-    cozinha.nota("Cliente alérgico a nozes")
+    cozinha.nota("Alérgico a nozes")
 
     papel = cozinha.papel()
     assert papel is not None, "a nota mudou com o papel na bancada, e ela não saiu em papel"
-    assert all(texto in papel for texto in ("NOTA NOVA", "WEB-1", "Cliente alérgico a nozes")), papel
+    assert all(texto in papel for texto in ("NOTA NOVA", "WEB-1", "Alérgico a nozes")), papel
     # Só o pedido e a nota: com os itens, o papel seria lido como outro pedido.
     assert "Croque" not in papel and "sem pressa" not in papel, papel
     assert cozinha.alertas() == []
 
     # A mesma nota gravada de novo não sai outra vez.
-    cozinha.nota("Cliente alérgico a nozes")
+    cozinha.nota("Alérgico a nozes")
     cozinha.varredura()
     assert cozinha.papel() is None
 
