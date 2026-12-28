@@ -194,8 +194,11 @@ def test_a_rua_dita_continua_com_a_geocodificacao(text, google):
     assert found.get("route") != "Rua Pará"  # a rua do CEP nunca troca a que o cliente escreveu
 
 
-def test_a_rua_para_sem_o_rua_nao_se_confunde_com_a_preposicao():
-    assert address.cep_said("86010-450, Pará 140") == ({"postal_code": "86010-450"}, False)
+def test_a_rua_para_sem_o_rua_nao_se_confunde_com_a_preposicao(google):
+    with _viacep(RUA_PARA):
+        found = _compose("86010-450, Pará 140")
+    assert google[0] == "86010-450, Pará 140"  # pode ser a rua: a geocodificação responde primeiro
+    assert (found.get("route"), found.get("street_number")) == ("Rua Pará", None)
 
 
 def test_a_localizacao_enviada_nao_sai_do_lugar_por_causa_do_cep(monkeypatch):
