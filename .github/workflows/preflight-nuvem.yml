@@ -1,49 +1,35 @@
 name: Preflight na nuvem
 
-# DEV-2026-122: o mesmo `make preflight` (scripts/local_ci.py run preflight) num runner
-# da nuvem, para tirar o teste pesado do Mac do dono. Não é check obrigatório, não roda
-# em pull_request nem na fila: só sob demanda.
-#
-# Disparo:
-#   gh workflow run preflight-nuvem.yml --ref <branch> [-f runner=<rótulo>]
-#   (workflow_dispatch exige o arquivo no main) ou push num branch `ci-preflight/**`,
-#   que usa o arquivo do próprio branch e mede antes de entrar no main.
-#
-# Saída: o artefato `preflight-<hash da árvore>` com a evidência JSON no formato que o
-# `make ready` já lê. O repositório é público: o runner padrão não gera cobrança.
-# Runner pago (ex. ubicloud-standard-8) só entra por `-f runner=`, com a palavra do dono.
-
+# RAMO DESCARTÁVEL (TFILA, 28/12): nunca vira PR. Roda, na árvore exata do HEAD de cada PR da
+# fila de hoje, o `make varredura` que o `make ready` roda no Mac e que a CI do PR não roda.
 "on":
-  workflow_dispatch:
-    inputs:
-      runner:
-        description: Rótulo do runner (padrão ubuntu-latest, grátis)
-        default: ubuntu-latest
   push:
-    branches: ["ci-preflight/**"]
-
-concurrency:
-  group: preflight-nuvem-${{ github.ref }}
-  cancel-in-progress: true
-
+    branches: ["ci-preflight/tfila-varredura"]
 permissions:
   contents: read
-
-env:
-  # Fetch parado não falha sozinho; com isto o git desiste e o checkout tenta de novo.
-  GIT_HTTP_LOW_SPEED_LIMIT: "1000000"
-  GIT_HTTP_LOW_SPEED_TIME: "60"
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-  PYTHONUNBUFFERED: "1"
-
 jobs:
-  preflight:
-    name: Preflight (${{ inputs.runner || 'ubuntu-latest' }})
-    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
-    timeout-minutes: 120
+  varredura:
+    name: "varredura #${{ matrix.pr }}"
+    runs-on: ubicloud-standard-8
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {pr: 6092, sha: c170801806bfe781fd1b75e6d1b5e418ca2bf7ae}
+          - {pr: 6104, sha: 90b169df09b7b42af2d4e6d499b4997f41725a4e}
+          - {pr: 6105, sha: dc3e95c286dca3f3fd8509ca70fe5b16aafaab9b}
+          - {pr: 6106, sha: 5afcd9cf903fc4e63d4cfc204a135f54ed2ed782}
+          - {pr: 6122, sha: f7786af53bc9030a2fea1d8c1aa2ea7adcab55fe}
+          - {pr: 6126, sha: cf3a50aef208d1ee5ca79425c64ffac9c3224681}
+          - {pr: 6135, sha: 9f4fdfc2e27faf1d1daedb2baad41885a9f52db7}
+          - {pr: 6099, sha: 309c4e019fb785367e6ffec2ba84b1496876c386}
+          - {pr: 6107, sha: 09f4aaa2b43762a55e205f57e43f155e7da0e65c}
+          - {pr: 6109, sha: 9cc3065f87ca9c2c3bd418a8d221f1759159a335}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ matrix.sha }}
           fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
@@ -56,21 +42,11 @@ jobs:
         run: |
           python -m venv .venv
           make install
-      - name: Preflight
-        id: preflight
+      - name: Varredura na árvore exata
         env:
-          SHOPMAN_LOCAL_CI_HOME: ${{ runner.temp }}/local-ci
-          GH_TOKEN: ${{ github.token }}
+          DJANGO_DEBUG: "true"
+          DJANGO_SECRET_KEY: ci-runtime-gate-local-secret-key
+          DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
         run: |
-          git fetch --no-tags origin main:refs/remotes/origin/main
-          set -o pipefail
-          .venv/bin/python scripts/local_ci.py run preflight 2>&1 | tee preflight.log
-      - name: Evidência
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: preflight-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/local-ci/evidence/*.json
-            preflight.log
-          if-no-files-found: warn
+          echo "commit $(git rev-parse HEAD) arvore $(git rev-parse HEAD^{tree})"
+          make varredura
