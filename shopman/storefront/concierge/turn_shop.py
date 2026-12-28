@@ -37,9 +37,9 @@ class ShopmanShop(CartActions):
                        "address": Arg("text", "um endereço do cadastro, pela referência da lista", required=False),
                        "street": Arg("text", "a rua que ele escreveu, com a referência como aparece (`[endereço 1]`)", required=False),
                        "number": Arg("text", 'o número (`[número 1]`), ou "s/n"', required=False),
-                       "complement": Arg("text", 'apartamento, sala, bloco (`[complemento 1]`), ou "sem complemento"', required=False),
+                       "complement": Arg("text", 'apartamento, sala, bloco (`apto [número 2]`, `[complemento 1]`), ou "sem complemento"', required=False),
                        "neighborhood": Arg("text", "o bairro", required=False),
-                       "postal_code": Arg("text", "o CEP (`[cep 1]`)", required=False)}),
+                       "postal_code": Arg("text", "o CEP (`[número 3]`)", required=False)}),
             Action("pay", "forma de pagamento", {"method": Arg("choice", values=self.methods)}),
             Action("note", 'o que a loja precisa saber e não tem campo próprio ("sem fatiar", para quem é, o combinado); com `item`, é daquele item '
                    'da sacola. Escreva a observação inteira: ela substitui a que havia',
@@ -160,7 +160,7 @@ class ShopmanShop(CartActions):
             person = self._do_call_person(f"alergia ou restrição: {concern}")
             return Outcome(True, says=person.says, handoff=person.handoff, verbatim="\n\n".join([*rows, person.verbatim]))
         rows.append(copy_message("CONCIERGE_ALLERGY_TEAM_OFFER"))
-        return Outcome(True, verbatim="\n\n".join(rows), offer={"do": "call_person", "reason": f"alergia ou restrição: {self.as_read(concern)}"},
+        return Outcome(True, verbatim="\n\n".join(rows), offer={"do": "call_person", "reason": f"alergia ou restrição: {self.veil.hide(concern)}"},
                        says="A casa respondeu com o texto dela." + ("" if items else " Se ele falou de algum item do cardápio, refaça com `items`."))
 
     def _do_ask_cancel(self, order: str) -> Outcome:
@@ -168,7 +168,7 @@ class ShopmanShop(CartActions):
         if found is None:
             return Outcome(False, says="Este pedido não se cancela por aqui; quem resolve é a equipe.")
         text = cancellation._copy(cancellation.CONFIRM_COPY_KEY, order_ref=found.ref, items=cancellation._items_summary(found))
-        return Outcome(True, says="Pergunta mostrada.", offer={"do": "cancel_order", "order": order, "request": self.as_read(self.said[-1])}, blocks=(Block("change", text, asks=True),))
+        return Outcome(True, says="Pergunta mostrada.", offer={"do": "cancel_order", "order": order, "request": self.veil.hide(self.said[-1])}, blocks=(Block("change", text, asks=True),))
 
     def _do_cancel_order(self, order: str, request: str = "") -> Outcome:
         result = cancellation._execute(self.ctx.conversation, {"order_ref": order, "request": request})  # o porquê, nas palavras dele, fica no pedido

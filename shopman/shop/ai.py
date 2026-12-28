@@ -54,6 +54,10 @@ CUSTOMER_TEXT_PURPOSES = frozenset(
     {"concierge", "concierge_turn", "concierge_rewrite", "concierge_escalation", "triage", "intents", "labeling"}
 )
 
+#: Quanto se espera por uma resposta, em segundos. A rota da loja pode dizer outro (``{"connection": ..., "wait_s": 30}``);
+#: propósito fora daqui espera o que quem chama pedir.
+WAIT_S = {"concierge_turn": 20.0}
+
 
 class AINotConfigured(Exception):
     """O propósito não tem conexão utilizável. A mensagem diz por quê, para o Admin.
@@ -76,6 +80,7 @@ class Resolved:
     api_key: str
     model: str
     customer_text_approved: bool
+    wait_s: float | None = None
 
     @property
     def extras(self) -> frozenset[str]:
@@ -188,6 +193,7 @@ def resolve(purpose: str) -> Resolved:
         api_key=api_key,
         model=model,
         customer_text_approved=connection.customer_text_approved,
+        wait_s=route.get("wait_s") or WAIT_S.get(purpose),
     )
 
 
@@ -211,8 +217,9 @@ def anthropic_client(purpose: str, *, timeout: float | None = None, max_retries:
     kwargs: dict = {"api_key": resolved.api_key}
     if resolved.base_url:
         kwargs["base_url"] = resolved.base_url
-    if timeout is not None:
-        kwargs["timeout"] = timeout
+    waits = [seconds for seconds in (timeout, resolved.wait_s) if seconds]
+    if waits:
+        kwargs["timeout"] = min(waits)  # nem mais do que o propósito espera, nem mais do que quem chama ainda tem
     if max_retries is not None:
         kwargs["max_retries"] = max_retries
     client = FittedClient(
