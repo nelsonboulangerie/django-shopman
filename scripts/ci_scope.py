@@ -20,6 +20,8 @@ Este script só CLASSIFICA. Recebe a lista de arquivos do PR (o
 ``surfaces``  ``all`` ou a lista JSON de diretórios de ``surfaces/`` que o PR
               tocou, com o ``operator-kit`` sempre junto (os guardrails dele
               leem os apps irmãos).
+``surface_readers`` true só no ``pull_request`` que mexe em ``surfaces/``: liga os testes
+              Python que leem as telas (``local_ci.py readers surfaces``), e só eles.
 ``heavy``     true fora do ``pull_request``: a fila, o push e o disparo manual.
 ``docs_only`` true só no ``merge_group`` cujo grupo inteiro mexe SÓ em ``docs/``
               (decisão do dono, 04/12/2026, "Pode pular, ok"). Quem liga os
@@ -81,6 +83,7 @@ def classify(event: str, files: list[str]) -> dict[str, str]:
         # pasta nova: alcance desconhecido, roda todo o leve.
         full = True
 
+    surface_readers = not heavy and any(f.startswith("surfaces/") and not is_doc(f) for f in files)
     if surfaces:
         surfaces.add("operator-kit")
 
@@ -98,6 +101,7 @@ def classify(event: str, files: list[str]) -> dict[str, str]:
         "docs_only": flag(docs_only),
         "code": flag(full or code),
         "python": flag(full or python),
+        "surface_readers": flag(surface_readers),
         "surfaces": "all" if full and not docs_only else json.dumps(sorted(surfaces)),
     }
 
