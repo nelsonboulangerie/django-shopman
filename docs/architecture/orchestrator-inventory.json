@@ -12049,7 +12049,9 @@
             "failed_event_end",
             "is_known_code",
             "logger",
-            "polling_configured"
+            "polling_configured",
+            "reread_exhausted",
+            "reread_patched"
           ]
         }
       ]
