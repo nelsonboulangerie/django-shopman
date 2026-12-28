@@ -130,14 +130,17 @@ def test_someone_elses_order_is_never_cancelled(placed, conversation, django_cap
     assert result.code == "refused"
     placed.refresh_from_db()
     assert placed.status == "new"
-    assert cancellation.target_order(conversation, f"cancela o pedido {placed.ref}") is None
+    from shopman.storefront.concierge.subject_order import subject_order
+
+    assert subject_order(conversation, f"cancela o pedido {placed.ref}").order is None
 
 
 def test_a_cited_number_must_be_one_of_hers(placed, conversation):  # noqa: F811
-    conversation._commercial_authority = True
+    from shopman.storefront.concierge.subject_order import subject_order
+
     code = placed.ref.rsplit("-", 1)[-1]
-    assert cancellation.target_order(conversation, f"cancela o {code}") == placed
-    assert cancellation.target_order(conversation, "cancela o pedido NB-261003-Z99") is None
+    assert subject_order(conversation, f"cancela o {code}").order == placed
+    assert subject_order(conversation, "cancela o pedido NB-261003-Z99").order is None
 
 
 def test_payment_line_says_only_what_the_system_did():
