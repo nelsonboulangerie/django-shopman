@@ -2723,14 +2723,36 @@ UNLINKED_RIDE_ALERT_STATUSES = frozenset({"A", "S", "E", "F"})
 _UNLINKED_ALERT_TYPE = "courier_ride_unlinked"
 
 
+#: Cada corrida citada no aviso do dia: ``número 802581672 na central, às 14h05``.
+_UNLINKED_ENTRY = re.compile(r"número \S+ na central(?:, às [^;.]+)?")
+
+
+def _unlinked_message(service: str, entries: list[str]) -> str:
+    what = (
+        f"A {service} abriu uma corrida que não está ligada a nenhum pedido: {entries[0]}. "
+        f"Confira no painel da {service} de qual pedido ela é."
+        if len(entries) == 1 else
+        f"A {service} abriu {len(entries)} corridas hoje que não estão ligadas a nenhum pedido: {'; '.join(entries)}. "
+        f"Confira no painel da {service} de qual pedido é cada uma."
+    )
+    return f"{what} Se foi a casa que pediu direto no painel, feche este aviso."
+
+
 def alert_unlinked_ride(ride_ref: str) -> None:
     """A central avisou de uma corrida que nenhum pedido da casa tem: o operador fica sabendo, uma vez.
+
+    Um aviso por DIA, com todas as corridas dele (#4767): um aviso por corrida
+    enchia o sino (71 abertos em 27/12, até 10 num dia) e escondia os outros.
+    Corrida nova reabre o aviso já visto; aviso fechado não volta, e a corrida
+    seguinte abre outro.
 
     O aviso não se resolve sozinho: a corrida segue sem pedido depois do fim. A
     corrida que a TaOn abre sozinha vem sem ``numero_pedido`` nem ``external_id``
     (laudo de 16/12, #4564), então não há prova para ligá-la a um pedido: o botão
     leva às Entregas e o texto diz onde conferir.
     """
+    from shopman.utils.formatting import format_clock
+
     from shopman.shop.adapters import alert as alert_adapter
 
     marker = _sync_alert_marker(ride_ref)
@@ -2748,12 +2770,18 @@ def alert_unlinked_ride(ride_ref: str) -> None:
         if alert_adapter.exists(_UNLINKED_ALERT_TYPE, message_contains=marker):
             return
         service = delivery_services.service_name()
-        alert_adapter.create(
-            _UNLINKED_ALERT_TYPE,
-            "warning",
-            f"A {service} abriu uma corrida que não está ligada a nenhum pedido ({marker}). "
-            f"Confira no painel da {service} de qual pedido ela é.",
-        )
+        entry = f"{marker}, às {format_clock(timezone.now())}"
+        current = alert_adapter.get(alert_adapter.open_pk(_UNLINKED_ALERT_TYPE))
+        if (
+            current is not None
+            and timezone.localdate(current.created_at) == timezone.localdate()
+            and alert_adapter.revise(
+                current.pk, reopen=True,
+                amend=lambda message: _unlinked_message(service, [*_UNLINKED_ENTRY.findall(message), entry]),
+            )
+        ):
+            return
+        alert_adapter.create(_UNLINKED_ALERT_TYPE, "warning", _unlinked_message(service, [entry]))
     except Exception:
         # Sem aviso gravado, a próxima letra da corrida pode tentar de novo.
         cache.delete(lock_key)
