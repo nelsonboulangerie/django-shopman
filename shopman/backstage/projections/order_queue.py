@@ -114,6 +114,11 @@ def _order_payment_status_label(order, payment_status: str) -> str:
 
     if payment_status in _PAYMENT_COMPLETE and is_simulated_order_payment(order):
         return SIMULATED_PAYMENT_LABEL
+    part_received = _offline_payment_settled((order.data or {}).get("payment") or {})
+    door = payment_svc.due_at_door(order) if part_received else ()
+    if door:
+        # Uma parte entrou antes e o resto é na porta: "Pago" faria a sacola sair sem cobrar.
+        return f"A receber R$ {format_money(sum(amount_q for _method, amount_q in door))}"
     if _card_capture_failed(order, payment_status):
         return CARD_CAPTURE_FAILED_LABEL
     if payment_status not in _PAYMENT_COMPLETE and payment_svc.awaiting_repayment(order) is not None:
@@ -3647,6 +3652,8 @@ def _payment_tone(order: Order, method: str, payment_status: str, payment_data: 
     """
     if order.channel_ref == "ifood" and method == "external":
         return "success" if payment_status in _PAYMENT_COMPLETE else "neutral" if payment_status == "pending" else "warning"
+    if payment_svc.due_at_door(order):
+        return "neutral"  # falta receber na porta, mesmo com uma parte já paga
     # Pago é pago, em qualquer canal ou meio: verde primeiro. Uma captura
     # registrada (pix/cartão) vale para qualquer canal (web, whatsapp, pdv).
     if payment_status in _PAYMENT_COMPLETE:

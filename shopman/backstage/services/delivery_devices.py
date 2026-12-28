@@ -10,11 +10,9 @@ PREFIX = "card_machine:"
 
 
 def needs_card_machine(order):
-    payment = (order.data or {}).get("payment") or {}
-    return payment.get("collection") == "on_delivery" and not payment.get("cod_settled_at") and (
-        payment.get("method") in {"credit", "debit"}
-        or any(t.get("method") in {"credit", "debit"} for t in payment.get("tenders") or [])
-    )
+    from shopman.shop.services.operator_orders import card_due_on_delivery_q
+
+    return card_due_on_delivery_q(order) > 0
 
 
 def has_available(order):

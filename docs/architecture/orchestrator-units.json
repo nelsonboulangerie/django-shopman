@@ -14975,6 +14975,7 @@
             "captured_balance_q",
             "on_account_q",
             "balance_due_q",
+            "due_at_door",
             "has_sufficient_captured_payment",
             "_PAID_STATUSES",
             "cancelled_money",

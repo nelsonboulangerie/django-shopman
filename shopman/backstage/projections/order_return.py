@@ -16,7 +16,7 @@ from shopman.orderman.models import Order
 from shopman.utils.monetary import format_money
 
 from shopman.shop.handlers.returns import returned_qty_by_line
-from shopman.shop.services import order_composition
+from shopman.shop.services import operator_orders, order_composition
 from shopman.shop.services import payment as payment_svc
 from shopman.shop.services.order_edit import DELIVERY_FEE_SKU
 
@@ -65,6 +65,11 @@ def return_block_reason(order: Order) -> str:
         return "Este pedido já foi devolvido."
     if order.status not in RETURNABLE_STATUSES:
         return "A devolução é para pedido entregue ou concluído."
+    if operator_orders.waits_for_courier(order):
+        # Devolver tudo agora tiraria do pedido o "Entregador voltou", e o troco e o
+        # dinheiro que estão com ele ficariam sem gesto que os receba.
+        return ('O entregador ainda não voltou com o que levou deste pedido. Toque em "Entregador voltou" '
+                "e depois registre a devolução.")
     payment = (order.data or {}).get("payment") or {}
     if payment_svc._pays_on_account(payment) and payment_svc.account_debt_settled(order):
         # A conta acertada é dinheiro já recebido: estornar é com o Dono (#3151).
