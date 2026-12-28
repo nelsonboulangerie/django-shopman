@@ -8,7 +8,9 @@ Core (orderman_directive_live_dedupe_unique) — violação é dedupe-hit, não 
 """
 
 import logging
+from datetime import timedelta
 
+from django.utils import timezone
 from shopman.orderman.models import Directive
 
 logger = logging.getLogger(__name__)
@@ -180,6 +182,16 @@ def queue(topic, order, **extra):
         payload["channel_ref"] = order.channel_ref
     payload.update(extra)
     return Directive.objects.create(topic=topic, payload=payload)
+
+
+def for_the_worker():
+    """O ``available_at`` da directive que não pode rodar dentro do request que a cria.
+
+    Sem hora, o despacho do Core roda o handler logo depois do commit, no mesmo
+    processo, e quem espera a resposta paga por ele. Com hora à frente quem executa é
+    o ``directive-worker``, que lê a fila a cada 2 s.
+    """
+    return timezone.now() + timedelta(seconds=1)
 
 
 def create_deduped(topic, *, payload, dedupe_key, available_at=None):

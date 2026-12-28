@@ -193,6 +193,7 @@
             "open_pk",
             "open_rows",
             "open_rows_with_ref",
+            "open_types",
             "recent_exists",
             "resolve",
             "resolve_matching",
@@ -3440,6 +3441,7 @@
             "STOCK_CONSUME_MADE_TO_ORDER",
             "STOCK_SETTLE_MADE_TO_ORDER_CANCELLATION",
             "STOCK_SHELF_RECHECK",
+            "for_the_worker",
             "logger"
           ]
         }
