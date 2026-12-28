@@ -242,7 +242,7 @@ class TestSingleReadEqualsTheOldComposition:
             with monkeypatch.context() as old:
                 old.setattr(
                     product_detail, "_availability",
-                    lambda sku, channel_ref: catalog_context.availability_for_sku(sku, channel_ref=channel_ref),
+                    lambda sku, channel_ref, **_: catalog_context.availability_for_sku(sku, channel_ref=channel_ref),
                 )
                 expected = projection_data(product_detail.build_product_detail(sku=sku, channel_ref="web"))
             assert product_detail._availability is candidate

@@ -8470,7 +8470,6 @@
             "availability_and_today_for_skus",
             "availability_for_sku",
             "availability_for_skus",
-            "availability_with_own_hold",
             "basic_availability",
             "bundle_availability_for_skus",
             "bundle_availability_from_components",
@@ -8504,7 +8503,7 @@
             "nutrition_facts",
             "option_groups",
             "orderable_ceiling",
-            "own_holds_by_sku",
+            "orderable_for_skus",
             "planned_supply_for_skus",
             "price_q_for_product",
             "product_exists",
@@ -15648,6 +15647,30 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CommitAuthority"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/session_room.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": true,
+      "unit_ids": [],
+      "responsibilities": [
+        "leitura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "SessionRoom",
+            "_ZERO",
+            "_by_stage",
+            "_line_of",
+            "_number",
+            "session_room"
           ]
         }
       ]
