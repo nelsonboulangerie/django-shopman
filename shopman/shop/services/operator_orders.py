@@ -1213,11 +1213,11 @@ def change_out_suggested_q(order: Order) -> int:
     """Quanto de troco a loja sugere que o entregador leve: ``change_for_q − parcela em dinheiro``.
 
     Só enquanto é entrega em dinheiro na porta ainda não acertada; zero quando o
-    cliente não pediu troco, pediu abaixo do total (erro de digitação) ou o
-    dinheiro já entrou.
+    cliente não pediu troco, pediu abaixo do total (erro de digitação), o
+    dinheiro já entrou ou o pedido é de teste (não mexe na gaveta).
     """
     payment = (order.data or {}).get("payment") or {}
-    if payment.get("cod_settled_at"):
+    if payment.get("cod_settled_at") or is_test_order(order):
         return 0
     cash_due = cash_due_on_delivery_q(order)
     if cash_due <= 0:

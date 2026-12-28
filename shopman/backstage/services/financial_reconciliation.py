@@ -509,6 +509,12 @@ def _door_payment_unregistered(order: Order) -> bool:
     return out and operator_orders._cod_pending(order)
 
 
+def _expected_from_customer_q(order: Order) -> int:
+    """O que o Payman precisa mostrar deste pedido: do pago em parte no iFood, só a parte que a casa recebe."""
+    house_q = payment_service.house_receivable_q(order)
+    return order_composition.effective_total_q(order) if house_q is None else house_q
+
+
 def _check_order_payment_link(
     *,
     order: Order,
@@ -594,9 +600,7 @@ def _check_order_intent_amounts(
       soar como divergência.
     """
     settled = [intent for intent in order_intents if intent.status in _SETTLED_STATUSES]
-    # Do pedido do iFood pago em parte online, o Payman só conhece a parte que a casa recebe.
-    house_q = payment_service.house_receivable_q(order)
-    order_total_q = order_composition.effective_total_q(order) if house_q is None else house_q
+    order_total_q = _expected_from_customer_q(order)
     adjusted = order_composition.is_adjusted(order)
     # O pagamento digital que chegou DEPOIS de o balcão receber (#1176, #2346) não
     # pagou o pedido: o cliente pagou duas vezes e esse dinheiro volta inteiro, no
@@ -850,7 +854,7 @@ def _check_intent(
     if (
         order.status in strict_paid_statuses
         and _payment_method(order) in _AUDITED_METHODS
-        and net_q < order_composition.effective_total_q(order)
+        and net_q < _expected_from_customer_q(order)
     ):
         issues.append(
             FinancialReconciliationIssue(
@@ -861,7 +865,7 @@ def _check_intent(
                 intent_ref=intent.ref,
                 context={
                     "net_q": net_q,
-                    "order_total_q": order_composition.effective_total_q(order),
+                    "order_total_q": _expected_from_customer_q(order),
                     "status": order.status,
                 },
             )

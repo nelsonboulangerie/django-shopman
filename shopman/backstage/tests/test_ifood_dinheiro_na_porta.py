@@ -68,7 +68,9 @@ def _delivery(operator, machine, methods, *, is_test=False):  # noqa: F811
         },
     )
     OrderItem.objects.create(order=order, line_id="1", sku="PAO", name="Pão", qty=1, unit_price_q=TOTAL_Q, line_total_q=TOTAL_Q)
-    with_card = any(m["method"] in {"DEBIT", "CREDIT"} and not m["prepaid"] for m in methods)
+    with_card = any(m["method"] in {"DEBIT", "CREDIT"} and not m["prepaid"] for m in methods) and not is_test
+    if is_test:
+        assert operator_orders.dispatch_custody_question(order) == ""  # nem troco da gaveta, nem maquininha
     operator_orders.advance_order(
         order, actor="gestor:marina", cash_shift=operator.test_shift,
         change_out_q=operator_orders.change_out_suggested_q(order) or None,
@@ -117,6 +119,7 @@ def test_o_entregador_voltou_lanca_no_caixa_o_que_a_casa_recebeu(
 
 def test_acertar_entrega_avulso_tambem_vale_para_o_ifood(client, operator, machine):  # noqa: F811
     order = _delivery(operator, machine, DOOR["dinheiro sem troco"][0])
+    assert _board_card(client, order.ref)["can_settle_delivery_cash"] is True
 
     assert operator_orders.settle_delivery_cash(order, cash_shift=operator.test_shift, actor="marina") == TOTAL_Q
     with pytest.raises(operator_orders.OperatorRefusal, match="já foi acertado"):
@@ -129,7 +132,9 @@ def test_acertar_entrega_avulso_tambem_vale_para_o_ifood(client, operator, machi
     ([_method("PIX", TOTAL_Q)], False),
     ([_method("CREDIT", TOTAL_Q, prepaid=True)], False),
     ([_method("CASH", TOTAL_Q)], True),
-], ids=["pix do portal", "pago no iFood", "pedido de teste"])
+    ([_method("CASH", TOTAL_Q, change_for_q=5000)], True),
+    ([_method("DEBIT", TOTAL_Q)], True),
+], ids=["pix do portal", "pago no iFood", "teste em dinheiro", "teste com troco", "teste no débito"])
 def test_sem_valor_que_a_casa_registre_o_gesto_nao_aparece_e_o_pedido_conclui(client, operator, machine, methods, is_test):  # noqa: F811
     order = _delivery(operator, machine, methods, is_test=is_test)
     assert _board_card(client, order.ref)["can_settle_delivery_cash"] is False
@@ -139,3 +144,22 @@ def test_sem_valor_que_a_casa_registre_o_gesto_nao_aparece_e_o_pedido_conclui(cl
     order.refresh_from_db()
     assert order.status == "completed"
     assert not Entry.objects.filter(order_ref=order.ref).exists()
+
+
+@pytest.mark.parametrize("tender", ["cash", "debit"])
+def test_retirada_paga_em_parte_no_ifood_bate_na_conferencia(operator, tender):  # noqa: F811
+    payments = {"prepaid_q": 1900, "pending_q": 1000,
+                "methods": [_method("CREDIT", 1900, prepaid=True), _method(tender.upper(), 1000)]}
+    order = Order.objects.create(
+        ref="IFOOD-261227-R01", channel_ref="ifood", external_ref="order-2", status="ready", total_q=TOTAL_Q,
+        data={"customer": {"name": "Ana"}, "fulfillment_type": "pickup",
+              "payment": {"method": "external", "gateway": "ifood",
+                          "status": ifood_ingest.payment_status_from_payload(payments, TOTAL_Q)},
+              "ifood": {"payments": payments, "delivered_by": "MERCHANT", "is_test": False}},
+    )
+    OrderItem.objects.create(order=order, line_id="1", sku="PAO", name="Pão", qty=1, unit_price_q=TOTAL_Q, line_total_q=TOTAL_Q)
+
+    operator_orders.hand_over_at_counter(
+        order, cash_shift=operator.test_shift, actor="marina", tenders=[{"method": tender, "amount_q": 1000}])
+
+    assert _divergences() == []

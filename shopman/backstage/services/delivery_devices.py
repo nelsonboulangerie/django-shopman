@@ -5,11 +5,14 @@ from django.db import transaction
 from shopman.orderman.models import Order
 
 from shopman.backstage.models import DeliveryDevice
+from shopman.shop.services.order_helpers import is_test_order
 
 PREFIX = "card_machine:"
 
 
 def needs_card_machine(order):
+    if is_test_order(order):
+        return False  # ninguém cobra na porta: a maquininha da casa não sai
     payment = (order.data or {}).get("payment") or {}
     return payment.get("collection") == "on_delivery" and not payment.get("cod_settled_at") and (
         payment.get("method") in {"credit", "debit"}
