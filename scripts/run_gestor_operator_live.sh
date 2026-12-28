@@ -151,6 +151,18 @@ PRINT_BEARER="$(manage issue_print_agent_credential --terminal pdv-main --label 
   | sed -n 's/^bearer=//p')"
 [[ -n "${PRINT_BEARER}" ]] || { echo "A credencial da impressora simulada não saiu (issue_print_agent_credential)." >&2; exit 1; }
 
+# O agente do balcão das jornadas X (o programa da impressora e da gaveta, que o navegador
+# acha na loopback): quem responde é a jornada (support/counter.ts). O terminal só precisa do
+# token que o Admin gera ao salvar; sem ele, o PDV diz "Gaveta não configurada".
+manage shell -c "
+from shopman.cashman.models import Terminal
+t = Terminal.objects.get(ref='pdv-main')
+hardware = dict((t.metadata or {}).get('hardware') or {})
+hardware['cash_drawer'] = {**(hardware.get('cash_drawer') or {}), 'token': 'agente-simulado'}
+t.metadata = {**(t.metadata or {}), 'hardware': hardware, 'auto_lock_seconds': 900}
+t.save(update_fields=['metadata'])
+"
+
 # ── Sobe tudo ──────────────────────────────────────────────────────────────────
 trap cleanup EXIT INT TERM
 

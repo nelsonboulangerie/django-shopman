@@ -1,0 +1,102 @@
+import { expect, test } from "@playwright/test";
+import { adds, backToTheBoard, CounterAgent, counterOpens, goesToPayment, paysWith, takesNextTab, validateButton, visible, watchesCloses } from "./support/counter";
+import { capture, cast, settled } from "./support/stack";
+
+// X6, a rede e os dois terminais no mesmo caixa: a internet cai no Validar, e a venda fecha
+// sozinha quando ela volta, uma vez; a resposta que se perde depois de o servidor gravar não
+// vira segunda venda; e dois dispositivos no mesmo posto não vendem a mesma comanda duas vezes.
+const PRODUCT = "Espresso";
+
+test("X6a: a internet cai no Validar e a venda conclui uma vez só", async ({ browser }, testInfo) => {
+  test.setTimeout(900_000);
+  const { context, pos } = await counterOpens(browser, { agent: new CounterAgent() });
+  const closes = watchesCloses(pos);
+  await takesNextTab(pos);
+  await adds(pos, PRODUCT);
+  await goesToPayment(pos);
+  await paysWith(pos, "cash");
+  await expect(validateButton(pos)).toBeEnabled({ timeout: 30_000 });
+
+  await context.setOffline(true);
+  await validateButton(pos).click({ timeout: 10_000 }).catch(() => undefined);
+  await expect(visible(pos.getByText(/a venda espera a rede voltar/i))).toBeVisible({ timeout: 45_000 });
+  await capture(pos, testInfo, "sem-conexao-no-validar");
+  await expect(pos.locator("[data-sale-result]").filter({ visible: true })).toHaveCount(0);
+
+  await context.setOffline(false);
+  await pos.waitForTimeout(3_000);
+  const result = visible(pos.locator("[data-sale-result]"));
+  if (!(await result.isVisible().catch(() => false))) await validateButton(pos).click({ timeout: 30_000 }).catch(() => undefined);
+  await expect(result).toContainText("Venda concluída", { timeout: 60_000 });
+  await capture(pos, testInfo, "rede-voltou-venda-concluida");
+  await pos.waitForTimeout(35_000); // a sincronização do balcão roda a cada 30 s
+  const accepted = closes.filter((close) => close.status === 200);
+  expect(new Set(accepted.map((close) => close.ref)).size, JSON.stringify(closes)).toBe(1);
+  await context.close();
+});
+
+test("X6b: a resposta do fechamento se perde, o segundo toque não faz outra venda", async ({ browser }, testInfo) => {
+  test.setTimeout(900_000);
+  const { context, pos } = await counterOpens(browser, { agent: new CounterAgent() });
+  await takesNextTab(pos);
+  await adds(pos, PRODUCT);
+  await goesToPayment(pos);
+  await paysWith(pos, "cash");
+  const refs: string[] = [];
+  await pos.route("**/sale/close/", async (route) => {
+    const response = await route.fetch();
+    refs.push(String(((await response.json().catch(() => ({}))) as { order_ref?: string }).order_ref ?? response.status()));
+    if (refs.length === 1) return route.abort("connectionreset");
+    return route.fulfill({ response });
+  });
+  await validateButton(pos).click();
+  await expect.poll(() => refs.length, { timeout: 60_000 }).toBeGreaterThan(0);
+  await pos.waitForTimeout(3_000);
+  await capture(pos, testInfo, "resposta-perdida");
+  const result = visible(pos.locator("[data-sale-result]"));
+  if (!(await result.isVisible().catch(() => false))) await validateButton(pos).click({ timeout: 30_000 }).catch(() => undefined);
+  await expect(result).toContainText("Venda concluída", { timeout: 60_000 });
+  await capture(pos, testInfo, "segundo-toque");
+  expect(new Set(refs).size, JSON.stringify(refs)).toBe(1);
+  await context.close();
+});
+
+test("X6c: dois terminais no mesmo caixa, a mesma comanda recebida uma vez", async ({ browser }, testInfo) => {
+  test.setTimeout(900_000);
+  const first = await counterOpens(browser, { agent: new CounterAgent() });
+  const second = await counterOpens(browser, { who: cast.manager });
+  const closes = [watchesCloses(first.pos), watchesCloses(second.pos)];
+
+  // Os dois tocam na próxima livre ao mesmo tempo: cada um fica com a sua.
+  const [a, b] = await Promise.all([takesNextTab(first.pos), takesNextTab(second.pos)]);
+  await capture(second.pos, testInfo, "dois-terminais-segundo");
+  await adds(first.pos, PRODUCT);
+  await expect(visible(first.pos.locator("[data-item-select]"))).toContainText(PRODUCT);
+  await capture(first.pos, testInfo, "dois-terminais-primeiro");
+  console.log(`X6c: comandas ${a} e ${b}`);
+
+  // A mesma comanda aberta nos dois, no pagamento, e os dois validam.
+  await first.pos.waitForTimeout(3_000);
+  await backToTheBoard(second.pos);
+  await second.pos.reload();
+  await settled(second.pos);
+  await backToTheBoard(second.pos);
+  const shared = second.pos.locator("[data-pos-tab-card]").and(second.pos.getByRole("button", { name: new RegExp(`^Comanda #${a},`) })).filter({ visible: true });
+  await expect(shared).toBeVisible({ timeout: 60_000 });
+  await shared.click();
+  await expect(visible(second.pos.locator("[data-item-select]"))).toContainText(PRODUCT, { timeout: 60_000 });
+  for (const { pos } of [first, second]) {
+    await goesToPayment(pos);
+    await paysWith(pos, "cash");
+    await expect(validateButton(pos)).toBeEnabled({ timeout: 30_000 });
+  }
+  await Promise.all([validateButton(first.pos).click(), validateButton(second.pos).click()]);
+  await expect.poll(() => closes.flat().filter((close) => close.status !== null).length, { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+  await first.pos.waitForTimeout(2_000);
+  await capture(first.pos, testInfo, "dois-validam-primeiro");
+  await capture(second.pos, testInfo, "dois-validam-segundo");
+  const refs = new Set(closes.flat().filter((close) => close.status === 200).map((close) => close.ref));
+  expect(refs.size, `uma venda só: ${JSON.stringify(closes)}`).toBe(1);
+  await second.context.close();
+  await first.context.close();
+});
