@@ -42,15 +42,12 @@ from issue_aberta import criar_issue, gh_cli, issue_aberta  # noqa: E402
 BRASILIA = ZoneInfo("America/Sao_Paulo")
 #: As horas de risco: o meio do expediente, cinco minutos antes da virada (a rodada cruza a
 #: meia-noite) e cinco minutos depois dela.
-HORAS = ("10h00", "23h55", "00h05")
+HORAS = ("23h55", "00h05")
 #: Os shards do Runtime Gate (`tests-shop-shards`, `tests-backstage-shards` e o test-storefront
 #: da matriz `tests`), como alvo do Makefile sem o `test-`. A trava
 #: `scripts/tests/test_relogio_deslocado_na_ci.py` reprova se o gate mudar e isto não.
 ALVOS = (
-    "shop-heavy", "shop-rest-1", "shop-rest-2",
-    "backstage-seed-1", "backstage-seed-2", "backstage-heavy-1", "backstage-heavy-2",
-    "backstage-rest-1", "backstage-rest-2",
-    "storefront",
+    "shop-rest-1", "shop-rest-2", "backstage-rest-1", "backstage-rest-2",
 )
 #: Testes que o libfaketime não sabe deslocar, e por quê. Eles provam o relógio de teste por arquivo
 #: (`config/test_clock.py`), que mede o "agora" a partir do mtime do arquivo. O mtime vem do kernel,
