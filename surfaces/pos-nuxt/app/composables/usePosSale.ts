@@ -1142,7 +1142,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // janela certa (instalado, o Gestor tem janela própria; na aba, a mesma).
     // Cancelado, o pedido não resolve mais nada: a saída é vender de novo.
     if (outcome === "cancelled") {
-      toast.warning(`O Pix do pedido ${orderRef} não foi pago e o pedido foi cancelado. Nada foi cobrado.`, {
+      toast.info(`O Pix do pedido ${orderRef} não foi pago e o pedido foi cancelado. Nada foi cobrado.`, {
         description: "Se o cliente ainda quer levar, faça a venda de novo.",
       });
       return;
@@ -4386,7 +4386,7 @@ export function usePosSale(deps: PosSaleDeps) {
       }
       // O checkout não abriu de verdade: volta à venda com o motivo no toast.
       checkoutMode.value = false;
-      serverError.value = refusedByVersion(error)
+      serverError.value = refusedByVersion(error) && tabConflict.value
         ? `A cobrança não abriu. ${TAB_CONFLICT_WAY_OUT}`
         : `${httpErrorMessage(error, "A cobrança não abriu.")} A venda voltou para a tela com os itens intactos. Tente de novo.`;
     } finally {

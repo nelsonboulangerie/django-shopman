@@ -1,5 +1,6 @@
 """Real commit callbacks: gateway capture precedes handoff and fiscal snapshot."""
 
+from dataclasses import asdict
 from datetime import datetime, timedelta
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
@@ -160,7 +161,8 @@ def test_unpaid_pix_is_only_over_when_the_order_says_how_it_ended(close_counter)
         PaymentTimeoutHandler().handle(message=directive, ctx={})
         order.refresh_from_db()
         ended = build_payment_status(order)
-    assert (ended.is_cancelled, ended.is_terminal, ended.cancelled_after_payment) == (True, True, False)
+    assert (ended.is_cancelled, ended.is_terminal) == (True, True)
+    assert asdict(ended).get("cancelled_after_payment") is False
 
 
 def test_order_cancelled_after_the_pix_was_paid_never_reads_as_uncharged(close_counter):
@@ -169,7 +171,10 @@ def test_order_cancelled_after_the_pix_was_paid_never_reads_as_uncharged(close_c
         payment.mock_confirm(order)
     Order.objects.filter(pk=order.pk).update(status=Order.Status.CANCELLED)
     order.refresh_from_db()
-    assert build_payment_status(order).cancelled_after_payment is True
+    assert asdict(build_payment_status(order)).get("cancelled_after_payment") is True
+    # Pedido antigo, sem cobrança no Payman: vale o estado gravado nele.
+    order.ref, order.data = "PDV-ANTIGO", {"payment": {"method": "pix", "status": "captured"}}
+    assert asdict(build_payment_status(order)).get("cancelled_after_payment") is True
 
 
 def test_unpaid_pix_of_an_order_the_kitchen_started_stays_open(close_counter):

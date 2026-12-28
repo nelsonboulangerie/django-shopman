@@ -696,7 +696,7 @@ describe("Detalhe — o saldo em Pix no balcão (#2897)", () => {
 
   it("a encomenda cancelada enquanto o Pix esperava sai do recebimento e não manda receber de outra forma", async () => {
     const { toast } = await import("vue-sonner");
-    const warning = vi.spyOn(toast, "warning");
+    const info = vi.spyOn(toast, "info");
     answerPix();
     const wrapper = await mount(DetailPage);
     await opensPayment(wrapper);
@@ -710,8 +710,8 @@ describe("Detalhe — o saldo em Pix no balcão (#2897)", () => {
 
     expect(wrapper.find("[data-preorder-balance-payment]").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("O Pix não foi confirmado.");
-    expect(warning.mock.calls.at(-1)![0]).toMatch(/foi cancelada\. Não receba por ela\.$/);
-    warning.mockRestore();
+    expect(info.mock.calls.at(-1)![0]).toMatch(/foi cancelada\. Não receba por ela\.$/);
+    info.mockRestore();
   });
 
   it("receber em outra forma volta às formas limpas (receber cancela o Pix no servidor)", async () => {

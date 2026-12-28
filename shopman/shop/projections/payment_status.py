@@ -55,7 +55,7 @@ def build_payment_status(order) -> PaymentStatusData:
         is_cancelled=is_cancelled,
         is_expired=is_expired,
         is_terminal=is_paid or is_cancelled or (is_expired and not _deadline_cancels(order)),
-        cancelled_after_payment=is_cancelled and money_ever_moved(order),
+        cancelled_after_payment=is_cancelled and (is_paid or money_ever_moved(order)),
     )
 
 
