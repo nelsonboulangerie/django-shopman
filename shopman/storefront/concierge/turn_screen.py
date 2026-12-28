@@ -73,6 +73,10 @@ def clock(value: str) -> str:
     return f"{int(hour)}h{minute if minute and minute != '00' else ''}" if hour.isdigit() else ""
 
 
+#: A voz da casa termina com uma ordem para quem pede um texto só (``copy_assist``). Não é voz: aqui a resposta é o objeto do turno.
+ONE_TEXT = re.compile(r"\s*Responda APENAS com o texto pedido[^.]*\.")
+
+
 def catalog_for(channel_ref: str, day: date, session=None) -> tuple:
     """O cardápio de um dia, como a sacola ``session`` (ou nenhuma) o pode pedir; cada item uma vez.
 
@@ -93,7 +97,7 @@ class Screen:
 
     def voice(self) -> str:
         return (f"{VOICE.format(house=Shop.load().name)}\n\nComo a casa escreve (vale para o texto de `say`; a sua resposta continua sendo o objeto JSON):\n\n"
-                f"{brand_voice()}")
+                f"{ONE_TEXT.sub('', brand_voice())}")
 
     def _catalogs(self, days: list[date]) -> dict[date, tuple]:
         """O cardápio de cada dia como esta sacola pode pedir."""
