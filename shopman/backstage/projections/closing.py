@@ -347,21 +347,18 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
 
 
 def _cash_review(today: date, *, operator=None) -> tuple[ShiftCashReviewProjection, ...]:
-    """Os turnos fechados hoje e o que o livro de cada um mostra (WP-E11).
+    """Os turnos fechados no dia da tela e o que o livro de cada um mostra (WP-E11).
 
     Falha de leitura vira tupla vazia: o fechamento do dia não depende disto.
     """
-    from datetime import datetime, time
-
     from shopman.backstage.permissions import can_see_cash_difference
 
     try:
         from shopman.cashman.models import Shift
 
-        start = timezone.make_aware(datetime.combine(today, time.min))
         audita = bool(operator is not None and can_see_cash_difference(operator))
         shifts = (
-            Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__gte=start)
+            Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__date=today)
             .select_related("terminal")
             .order_by("closed_at", "pk")
         )
