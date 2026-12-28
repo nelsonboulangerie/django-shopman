@@ -76,6 +76,9 @@ class FocusNFePayloadError(ValueError):
 #: como transiente e consulta a referência antes de reenviar.
 _TRANSPORT_ERRORS = (OSError, HTTPException, json.JSONDecodeError)
 
+#: O ``status`` com que a Focus diz que a nota está cancelada.
+_CANCELLED_STATUSES = frozenset({"cancelado", "cancelled"})
+
 
 class FocusNFeBackend:
     """FiscalBackend implementation for Focus NFe NFC-e emission."""
@@ -216,13 +219,35 @@ class FocusNFeBackend:
 
         status = _norm(response.get("status"))
         protocol = _first(response, "protocolo_cancelamento", "protocolo", "numero_protocolo")
-        success = status in {"cancelado", "cancelled"} or bool(protocol)
+        success = status in _CANCELLED_STATUSES or bool(protocol)
         return FiscalCancellationResult(
             success=success,
             protocol_number=str(protocol) if protocol else None,
             cancellation_date=_first(response, "data_cancelamento", "cancelled_at"),
             error_code=None if success else str(_first(response, "codigo", "codigo_erro", default="focus_nfe_cancel_failed")),
             error_message=None if success else _response_error_message(response),
+        )
+
+    def query_cancellation(self, *, reference: str) -> FiscalCancellationResult:
+        """A nota desta referência já está cancelada na Focus? Só consulta, nunca cancela.
+
+        O cancelamento cuja resposta se perdeu responde 422 (``already_processed``,
+        "A nota fiscal foi cancelada") ao segundo pedido, e o 422 também recusa a
+        nota não autorizada (https://doc.focusnfe.com.br/reference/cancelar_nfce):
+        quem distingue os dois é o ``status`` da consulta. O protocolo que ela
+        trouxer não é gravado: não dá para saber se é o da autorização.
+        """
+        config = _get_config()
+        try:
+            response = _request("GET", _nfce_path(reference, config, consult=True), None, config)
+        except _TRANSPORT_ERRORS as exc:
+            return _cancellation_error_result(exc)
+        if _norm(response.get("status")) in _CANCELLED_STATUSES:
+            return FiscalCancellationResult(
+                success=True, cancellation_date=_first(response, "data_cancelamento", "cancelled_at"),
+            )
+        return FiscalCancellationResult(
+            success=False, error_code="focus_nfe_not_cancelled", error_message=_response_error_message(response),
         )
 
 

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1834",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cancelamento da NFC-e com a resposta perdida: a nota cancelada na Focus fica cancelada aqui, sem aviso falso",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_nfce_cancelada_resposta_perdida.py"
+}
