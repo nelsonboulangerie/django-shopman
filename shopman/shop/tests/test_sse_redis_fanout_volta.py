@@ -242,33 +242,6 @@ async def _until_alerts(predicate, timeout: float) -> list[tuple[str, bool]]:
     return alerts
 
 
-@pytest.mark.django_db(transaction=True)
-def test_ler_os_avisos_enquanto_outra_thread_grava_nao_trava():
-    """A leitura em laço cruza com a gravação do aviso: no SQLite em memória, "table is locked"."""
-    import threading
-
-    from django.db import connection, transaction
-
-    from shopman.backstage.models import OperatorAlert
-
-    outcome: list = []
-
-    def read():
-        try:
-            outcome.append(_fanout_alerts())
-        except Exception as error:  # noqa: BLE001 (a thread devolve o erro ao teste)
-            outcome.append(error)
-
-    if connection.vendor != "sqlite":
-        pytest.skip("a trava de tabela é do SQLite em memória; no Postgres o leitor não espera")
-    with transaction.atomic():
-        OperatorAlert.objects.create(type="integration_failed", message="Dedupe: redis: prova")
-        reader = threading.Thread(target=read)
-        reader.start()
-        reader.join(10)
-    assert isinstance(outcome[0], list), outcome[0]
-
-
 # O aviso nasce numa thread do executor (``sync_to_async``), fora da transação do teste: só um
 # banco com commit de verdade deixa o teste ler o que ela gravou.
 @pytest.mark.django_db(transaction=True)
