@@ -112,6 +112,13 @@ def open_cash_shift(*, operator, opening_amount_raw="0", terminal_ref: str = "")
         raise POSError(exc.message) from exc
 
 
+def recorded_float_q(shift) -> int:
+    """O fundo de troco que está no livro do turno, e não o que a tela digitou."""
+    from shopman.cashman.models import Entry
+
+    return sum(shift.entries.filter(kind=Entry.Kind.FLOAT_IN).values_list("amount_q", flat=True))
+
+
 def movement_removes_cash(movement_type: str, amount_q: int) -> bool:
     """O movimento TIRA dinheiro da gaveta?
 
