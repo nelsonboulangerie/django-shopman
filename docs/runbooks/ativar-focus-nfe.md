@@ -28,9 +28,16 @@ série. Antes da virada, quem tem login na Focus confere:
 
 - [ ] a série da NFC-e de produção na Focus é uma que o sistema antigo **não** usou (o contador diz quais usou);
 - [ ] ou, se for a mesma, o próximo número é maior que o último autorizado, e o sistema antigo parou de emitir;
+- [ ] a comparação foi feita com o **último** cupom com nota de cada caixa do sistema antigo, depois da última venda nele;
 - [ ] CSC e ID do CSC cadastrados no ambiente de **produção**, que são outros que não os de homologação.
 
 A limpeza dos dados de teste não mexe na numeração: ela mora na Focus.
+
+**Colidiu com a loja vendendo:** a venda está feita e a nota fica pendente. Corrigir a série ou o próximo número no painel
+da Focus e tocar em "Reprocessar NFC-e" em cada pedido.
+
+O comando `fiscal_probe_numbering` descobre o número livre emitindo e cancelando uma nota. Em produção é documento fiscal
+real: só com a palavra do dono naquela hora.
 
 ## Bucket 2 — Ligar no ambiente (engenharia)
 
