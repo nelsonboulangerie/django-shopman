@@ -1,4 +1,4 @@
-"""A encomenda dentro de um combo conta ao abrir, fechar e reduzir o lote (DEV-2026-XXXX)."""
+"""A encomenda dentro de um combo conta ao abrir, fechar e reduzir o lote (DEV-2026-1955)."""
 
 # A fixture ``ficha`` vem do teste irmão e entra como parâmetro de cada teste.
 # ruff: noqa: F811

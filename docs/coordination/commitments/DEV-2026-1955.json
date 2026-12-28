@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1955",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Encomenda dentro de combo não conta ao abrir e fechar o lote: a tela não pergunta quem fica sem (auditoria de 28/12, A10)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_encomenda_no_combo_conta_no_lote.py"
+}
