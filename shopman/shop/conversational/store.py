@@ -54,6 +54,10 @@ def _dedupe_key(event: InteractionEvent) -> str | None:
     return f"{binding.channel}\x1f{binding.conversation_ref}\x1f{identity.id}"[:512]
 
 
+#: A entrada cujo turno foi interrompido sem nada feito: a próxima leitura a recebe como nova.
+RELEASED = "released\x1f"
+
+
 class ShopmanStore:
     """A porta de armazenamento do framework sobre as tabelas ``shop.Conversational*``."""
 
@@ -79,6 +83,10 @@ class ShopmanStore:
             existing = ConversationalRecord.objects.filter(**_scope(ctx), dedupe_key=key).first()
             if existing is not None:
                 return InteractionEvent.from_document(existing.document), False
+            released = ConversationalRecord.objects.filter(**_scope(ctx), dedupe_key=(RELEASED + key)[:512])
+            row = released.first()
+            if row is not None and released.update(dedupe_key=key):
+                return InteractionEvent.from_document(row.document), True
         try:
             with transaction.atomic():
                 ConversationalRecord.objects.create(
@@ -89,6 +97,26 @@ class ShopmanStore:
             existing = ConversationalRecord.objects.get(**_scope(ctx), dedupe_key=key)
             return InteractionEvent.from_document(existing.document), False
         return event, True
+
+    def received(self, ctx: TrustedContext, content_refs) -> dict[str, int]:
+        """As entradas que um turno já recebeu, e quando (a ordem de gravação). A devolvida à leitura conta: a retomada
+        também pode cair, e o que o turno dela fez continua feito."""
+        rows = ConversationalRecord.objects.filter(**_scope(ctx), schema=InteractionEvent.SCHEMA,
+                                                   document__content_ref__in=list(content_refs))
+        return {row.document["content_ref"]: row.pk for row in rows}
+
+    def written_since(self, ctx: TrustedContext, since: int, episode_ids, schema: str) -> list[dict[str, Any]]:
+        """Os documentos deste contrato que os episódios ganharam depois da gravação ``since``, na ordem."""
+        return list(ConversationalRecord.objects.filter(
+            **_scope(ctx), pk__gt=since, episode_id__in=list(episode_ids), schema=schema)
+            .order_by("pk").values_list("document", flat=True))
+
+    def release_events(self, ctx: TrustedContext, content_refs) -> None:
+        """Devolve à leitura as entradas de um turno interrompido que não fez nada: a próxima as lê de novo."""
+        rows = ConversationalRecord.objects.filter(**_scope(ctx), schema=InteractionEvent.SCHEMA,
+                                                   document__content_ref__in=list(content_refs))
+        for row in rows.exclude(dedupe_key=None).exclude(dedupe_key__startswith=RELEASED):
+            ConversationalRecord.objects.filter(pk=row.pk).update(dedupe_key=(RELEASED + row.dedupe_key)[:512])
 
     # ── leitura ──────────────────────────────────────────────────────────────
     def load_episode(self, ctx: TrustedContext, episode_id: str) -> Episode | None:

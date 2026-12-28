@@ -1172,7 +1172,8 @@ EFFECT_HELD_MINUTES = 10
 
 
 def send_voiced_parts(conversation, result, voice: frozenset[str]) -> bool:
-    """Rede de segurança: depois do efeito, a parte cujo molde não tem frase da Nice CAI, e o resto sai.
+    """Rede de segurança: depois do efeito, a parte cujo molde não tem frase da Nice CAI, e o resto sai. A resposta
+    inteira que parou porque o cliente escreveu no meio (``revoked``) também sai: a sacola já mudou.
 
     Só quando o único achado é esse (``template_not_in_voice``) e há parte com voz. Qualquer outro achado
     (referência que não resolve, número sem lastro) segura a mensagem inteira, e quem responde é o recuo.
@@ -1181,7 +1182,8 @@ def send_voiced_parts(conversation, result, voice: frozenset[str]) -> bool:
 
     reply = getattr(result, "reply", None)
     findings = list(reply.verification.findings) if reply is not None else []
-    if not findings or any(f.code != "template_not_in_voice" for f in findings):
+    stopped = getattr(result, "outcome", "") == "revoked" and type(conversation).objects.filter(pk=conversation.pk, state="active").exists()
+    if reply is None or not (findings or stopped) or any(f.code != "template_not_in_voice" for f in findings):
         return False
     voiced = [part for part in reply.verification.parts if part.template_id in voice]
     if not voiced:
@@ -1229,11 +1231,7 @@ def answer_after_effect(conversation, result) -> None:
 
     actions = sorted({command.action for command in result.commands})
     decision = getattr(result.decision, "decision_id", "") or ""
-    text = (service.copy_message(EFFECT_HELD_COPY) or "").strip()
-    sent = None
-    if text:
-        receipts = frozenset({house_rules.ORDER} if "commit_order" in actions else {house_rules.CART})
-        sent = service.send_out_of_turn(conversation, text, receipts=receipts, send_key=f"held:{decision}")
+    # O cartão antes da frase que promete a equipe: se o processo cair entre os dois, a promessa não fica sem ninguém.
     create_operator_alert(
         type=EFFECT_HELD_ALERT, severity="warning",
         message=(f"A Concierge fez {', '.join(actions)} e não conseguiu confirmar ao cliente. "
@@ -1242,6 +1240,11 @@ def answer_after_effect(conversation, result) -> None:
         conversation_id=conversation.pk, owner_role="atendimento",
         respond_by=timezone.now() + timedelta(minutes=EFFECT_HELD_MINUTES),
     )
+    text = (service.copy_message(EFFECT_HELD_COPY) or "").strip()
+    sent = None
+    if text:
+        receipts = frozenset({house_rules.ORDER} if "commit_order" in actions else {house_rules.CART})
+        sent = service.send_out_of_turn(conversation, text, receipts=receipts, send_key=f"held:{decision}")
     if sent is None:
         logger.warning("concierge.turn_framework.held_after_effect_unsent conversation=%s", conversation.pk)
 
@@ -1322,40 +1325,70 @@ def run(conversation, inbound, *, channel=None, interrupted=None):
     efeito, revogado (``interrupted``: a conversa mudou de dono no meio), envio falhado ou motor que caiu:
     ``None``, e quem chama se abstém pelo caminho nobre (``service.run_turn``: a equipe, com aviso e cartão).
     """
+    from . import turn_resume
+    from .ports import MESSAGE_PREFIX
+
     try:
-        bubbles = _bubbles(conversation, inbound)
-        said = "\n".join(str(message.text or "") for message in (
-            inbound if isinstance(inbound, (list, tuple)) else [inbound]))
-        live = build_engine(conversation, environment=ENVIRONMENT, channel=channel, said=said)
+        messages = list(inbound) if isinstance(inbound, (list, tuple)) else [inbound]
+        live = build_engine(conversation, environment=ENVIRONMENT, channel=channel, said=_said(messages))
         if live is None:
             return None
-        result = live.turn(live.ports.clock.ctx, bubbles, interrupted=interrupted)
-        _record_reading(inbound, live.ports.model, result)
-        if result.outcome != "answered" or getattr(result, "exposure", None) is None:
-            if any(receipt.status == "success" for receipt in result.receipts):
-                # O efeito aconteceu e a mensagem segurou (o porteiro de voz, uma referência que não resolve, o
-                # verificador que segura). Nunca termina em silêncio nem refaz o efeito: o recuo da casa, lastreado
-                # só no recibo, e um cartão para a equipe cumprir.
-                logger.warning("concierge.turn_framework.held_after_effect conversation=%s outcome=%s findings=%s",
-                               conversation.pk, result.outcome, _findings(result))
-                if not send_voiced_parts(conversation, result, frozenset(live.house_templates)):
-                    answer_after_effect(conversation, result)
-                send_house_extras(conversation, result, live)
-                return result
-            logger.warning("concierge.turn_framework.not_sent conversation=%s outcome=%s fallbacks=%s findings=%s",
-                           conversation.pk, result.outcome, list(result.fallbacks), _findings(result))
+        ctx, bubbles = live.ports.clock.ctx, _bubbles(conversation, messages)
+        fallen = turn_resume.look(live, _episodes_of(conversation, ctx), conversation, bubbles)
+        if fallen.step == turn_resume.LOST:
             return None
-        send_house_extras(conversation, result, live)
-        handoffs = list(getattr(live.ports.channel, "handoffs", None) or [])
-        if handoffs:
-            # A resposta ("Solicitei atendimento a alguém da equipe…") já saiu; o serviço entrega a conversa à
-            # equipe ao fechar o turno (``service.run_turn``), uma vez só.
-            conversation._framework_handoff = handoffs[0]
+        if fallen.step in (turn_resume.READ, turn_resume.TELL):
+            live.ports.store.release_events(ctx, [f"{MESSAGE_PREFIX}{ref}" for ref in fallen.refs])
+        if fallen.step == turn_resume.READ:
+            return _turn(live, conversation, messages, bubbles, interrupted)
+        before = [bubble for bubble in bubbles if bubble["message_ref"] in fallen.refs]
+        result = _turn(live, conversation, messages, before, interrupted, reader=turn_resume.Situation(fallen.act)
+                       ) if fallen.step == turn_resume.TELL else fallen
+        new = {bubble["message_ref"] for bubble in bubbles if bubble["message_ref"] > max(fallen.refs)}
+        rest = [message for message in messages if message.pk in new]
+        if fallen.step == turn_resume.TEAM:
+            conversation._framework_handoff = fallen.handoff_reason
+        elif result is not None and rest:
+            # O que chegou depois do turno que caiu é uma fala nova, e se lê agora, na mesma volta.
+            return run(conversation, rest, channel=channel, interrupted=interrupted)
         return result
     except Exception:  # noqa: BLE001 — o motor que cai nunca derruba o turno: quem chama se abstém pela equipe
         logger.warning("concierge.turn_framework.failed conversation=%s", getattr(conversation, "pk", None),
                        exc_info=True)
         return None
+
+
+def _said(messages) -> str:
+    return "\n".join(str(message.text or "") for message in messages)
+
+
+def _turn(live, conversation, inbound, bubbles, interrupted, *, reader=None):
+    """Um turno do motor sobre ``bubbles``, com o que a casa diz ao lado dele. ``None``: nada chegou ao cliente."""
+    if reader is not None:
+        live.ports = replace(live.ports, model=reader)
+    result = live.turn(live.ports.clock.ctx, bubbles, interrupted=interrupted)
+    _record_reading(inbound, live.ports.model, result)
+    if result.outcome != "answered" or getattr(result, "exposure", None) is None:
+        if any(receipt.status == "success" for receipt in result.receipts):
+            # O efeito aconteceu e a mensagem segurou (o porteiro de voz, uma referência que não resolve, o
+            # verificador que segura). Nunca termina em silêncio nem refaz o efeito: o recuo da casa, lastreado
+            # só no recibo, e um cartão para a equipe cumprir.
+            logger.warning("concierge.turn_framework.held_after_effect conversation=%s outcome=%s findings=%s",
+                           conversation.pk, result.outcome, _findings(result))
+            if not send_voiced_parts(conversation, result, frozenset(live.house_templates)):
+                answer_after_effect(conversation, result)
+            send_house_extras(conversation, result, live)
+            return result
+        logger.warning("concierge.turn_framework.not_sent conversation=%s outcome=%s fallbacks=%s findings=%s",
+                       conversation.pk, result.outcome, list(result.fallbacks), _findings(result))
+        return None
+    send_house_extras(conversation, result, live)
+    handoffs = list(getattr(live.ports.channel, "handoffs", None) or [])
+    if handoffs:
+        # A resposta ("Solicitei atendimento a alguém da equipe…") já saiu; o serviço entrega a conversa à
+        # equipe ao fechar o turno (``service.run_turn``), uma vez só.
+        conversation._framework_handoff = handoffs[0]
+    return result
 
 
 #: O aviso de prazo vencido sai pelos moldes ``wait.*`` (``Engine.tick``, ``only=("wait",)``).
@@ -1463,14 +1496,18 @@ def _back_from_the_team(conversation, ctx: TrustedContext) -> None:
             store.commit_transition(ctx, Transition(episode=episode, expected_version=seen.version), (episode,), ())
 
 
-def _only_this_conversation(engine, conversation) -> None:
-    """O livro do motor carrega todo compromisso aberto do inquilino; o tick desta conversa só vê os dela."""
+def _episodes_of(conversation, ctx) -> set[str]:
+    """Os episódios desta conversa: os de cada vínculo de transporte, e os da própria conversa."""
     from shopman.shop.conversational.store import _scope
     from shopman.shop.models import ConversationalEpisode
 
-    ctx = engine.ports.clock.ctx
-    mine = set(ConversationalEpisode.objects.filter(**_scope(ctx), subject__in=_subjects_of(conversation))
+    return set(ConversationalEpisode.objects.filter(**_scope(ctx), subject__in=_subjects_of(conversation))
                .values_list("episode_id", flat=True))
+
+
+def _only_this_conversation(engine, conversation) -> None:
+    """O livro do motor carrega todo compromisso aberto do inquilino; o tick desta conversa só vê os dela."""
+    mine = _episodes_of(conversation, engine.ports.clock.ctx)
     ledger = engine.commitments
     ledger.entries = {cid: entry for cid, entry in ledger.entries.items() if entry.commitment.episode_id in mine}
 
