@@ -4292,15 +4292,10 @@ def _production_demand(orders, sku: str) -> tuple[Decimal, tuple[tuple[str, Deci
     menos o que já está na prateleira, a mesma conta do alocador. O pedido servido
     da vitrine não trava o lote.
     """
-    from shopman.shop.handlers.production_order_sync import (
-        _production_quantity,
-        _shelf_quantities,
-    )
+    from shopman.shop.handlers.production_order_sync import _production_quantities
 
-    shelf = _shelf_quantities(orders)
-    lines = tuple(
-        (order.ref, quantity) for order in orders if (quantity := _production_quantity(order, sku, shelf)) > 0
-    )
+    owed = _production_quantities(orders)
+    lines = tuple((order.ref, quantity) for order in orders if (quantity := owed[order.ref].get(sku, Decimal("0"))) > 0)
     return sum((quantity for _, quantity in lines), Decimal("0")), lines
 
 
@@ -4319,23 +4314,15 @@ def _locked_work_order_order_shortage(
 
     from shopman.shop.handlers.production_order_sync import (
         ACTIVE_ORDER_STATUSES,
-        _adjusted_active_order_ids,
         _allocate_pending_links,
         _match_strategy,
+        active_order_ids,
+        lines_to_produce,
     )
-    from shopman.shop.services import order_composition
 
-    order_ids = set(
-        Order.objects.filter(
-            status__in=ACTIVE_ORDER_STATUSES,
-            items__sku=work_order.output_sku,
-        )
-        .values_list("pk", flat=True)
-        .distinct()
-    ) | _adjusted_active_order_ids([work_order.output_sku])
     orders = list(
         Order.objects.select_for_update()
-        .filter(pk__in=order_ids, status__in=ACTIVE_ORDER_STATUSES)
+        .filter(pk__in=active_order_ids([work_order.output_sku]), status__in=ACTIVE_ORDER_STATUSES)
         .prefetch_related("items")
         .order_by("pk")
     )
@@ -4380,10 +4367,10 @@ def _locked_work_order_order_shortage(
         orders=lines,
         order_lines=tuple(
             sorted(
-                (order.ref, str(item.line_id), _qty(item.qty))
-                for order in covered_orders
-                for item in order_composition.effective_items(order)
-                if item.sku == work_order.output_sku
+                (ref, line_id, _qty(quantity))
+                for ref, rows in lines_to_produce(covered_orders).items()
+                for line_id, sku, quantity in rows
+                if sku == work_order.output_sku
             )
         ),
     )
@@ -4843,9 +4830,9 @@ def _check_linked_order_coverage(
 
         from shopman.shop.handlers.production_order_sync import (
             ACTIVE_ORDER_STATUSES,
-            _adjusted_active_order_ids,
             _allocate_pending_links,
             _match_strategy,
+            active_order_ids,
         )
 
         recipe = Recipe.objects.get(pk=recipe_id)
@@ -4888,18 +4875,10 @@ def _check_linked_order_coverage(
                     "candidates": [work_order.ref for work_order in work_orders],
                 },
             )
-        order_ids = set(
-            Order.objects.filter(
-                status__in=ACTIVE_ORDER_STATUSES,
-                items__sku=recipe.output_sku,
-            )
-            .values_list("pk", flat=True)
-            .distinct()
-        ) | _adjusted_active_order_ids([recipe.output_sku])
         active_orders = list(
             Order.objects.select_for_update()
             .filter(
-                pk__in=order_ids,
+                pk__in=active_order_ids([recipe.output_sku]),
                 status__in=ACTIVE_ORDER_STATUSES,
             )
             .prefetch_related("items")
