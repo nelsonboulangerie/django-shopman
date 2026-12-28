@@ -8,7 +8,7 @@ import { capture, settled } from "../support/stack";
 // servidor guardou, e confere: cada comanda tem os dois itens, e a venda cobra os dois.
 const FIRST = "Espresso";
 const LAST = "Cappuccino";
-const PAUSES = [100, 600, 1_000, 1_500];
+const PAUSES = (process.env.X11_PAUSES || "100,600,1000,1500").split(",").map(Number);
 
 test("X11: trocar de comanda logo depois do último item não perde o item", async ({ browser }, testInfo) => {
   test.setTimeout(600_000);
@@ -23,13 +23,21 @@ test("X11: trocar de comanda logo depois do último item não perde o item", asy
   const search = visible(pos.getByPlaceholder(/Buscar produto/));
   const last = visible(pos.locator("button[data-pos-product]").filter({ has: pos.locator("[data-pos-product-name]", { hasText: LAST }) }));
   const took: number[] = [];
+  let from = 0;
+  // Quando a gravação sai e volta, contado do toque no último item: é o que explica o que se perdeu.
+  pos.on("request", (request) => {
+    if (from && /\/pos\/tabs\/save\//.test(request.url())) console.log(`X11: gravação saiu ${Date.now() - from} ms depois do item`);
+  });
+  pos.on("response", (response) => {
+    if (from && /\/pos\/tabs\/(save|open)\//.test(response.url())) console.log(`X11: ${response.url().includes("/save/") ? "gravação" : "abertura"} respondeu ${response.status()} em ${Date.now() - from} ms`);
+  });
   for (const [round, pause] of PAUSES.entries()) {
     await adds(pos, FIRST);
     await search.fill(LAST);
     await expect(last).toBeVisible({ timeout: 30_000 });
     await pos.waitForTimeout(2_500); // a conversa com o cliente: o primeiro item já foi gravado
     await last.click();
-    const from = Date.now();
+    from = Date.now();
     await expect(items.filter({ hasText: LAST }).first()).toBeVisible({ timeout: 5_000 });
     await pos.waitForTimeout(Math.max(0, pause - 100 - (Date.now() - from)));
     await back.click();
