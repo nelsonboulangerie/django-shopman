@@ -68,12 +68,8 @@ class PreorderActivateHandler:
 
         from shopman.shop.lifecycle import KITCHEN_RELEASED_AT_KEY
 
-        order = Order.objects.filter(ref=order_ref).only("status", "data").first()
-        return (
-            order is not None
-            and order.status == Order.Status.ACCEPTED
-            and not (order.data or {}).get(KITCHEN_RELEASED_AT_KEY)
-        )
+        status, data = Order.objects.filter(ref=order_ref).values_list("status", "data").first() or ("", None)
+        return status == Order.Status.ACCEPTED and not (data or {}).get(KITCHEN_RELEASED_AT_KEY)
 
     @transaction.atomic
     def handle(self, *, message: Directive, ctx: dict) -> None:
