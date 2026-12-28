@@ -1161,14 +1161,20 @@ def cash_due_on_delivery_q(order: Order) -> int:
     fora: lá o método é ``external`` — quem precifica e concilia é o iFood — e
     a parcela em dinheiro aparece apenas na linha.
 
-    Não desconta acerto já feito: quem cuida disso é quem pergunta.
+    A linha recebida ANTES da saída (a venda paga no balcão que virou entrega)
+    não se cobra de novo: só a pendente. Não desconta o acerto da própria
+    entrega: quem cuida disso é quem pergunta.
     """
     payment = (order.data or {}).get("payment") or {}
     if get_fulfillment_type(order) != "delivery" or payment.get("collection") != "on_delivery":
         return 0
     tenders = payment.get("tenders") or []
     if tenders:
-        return sum(int(t.get("amount_q") or 0) for t in tenders if t.get("method") == "cash")
+        settled = bool(payment.get("cod_settled_at"))
+        return sum(
+            int(t.get("amount_q") or 0) for t in tenders
+            if t.get("method") == "cash" and (settled or t.get("status") != "received")
+        )
     if payment.get("method") not in {"cash", "mixed"}:
         return 0
     return order_composition.effective_total_q(order)
@@ -1185,7 +1191,11 @@ def card_due_on_delivery_q(order: Order) -> int:
         return 0
     tenders = payment.get("tenders") or []
     if tenders:
-        return sum(int(t.get("amount_q") or 0) for t in tenders if t.get("method") in {"credit", "debit"})
+        settled = bool(payment.get("cod_settled_at"))
+        return sum(
+            int(t.get("amount_q") or 0) for t in tenders
+            if t.get("method") in {"credit", "debit"} and (settled or t.get("status") != "received")
+        )
     if payment.get("method") not in {"credit", "debit"}:
         return 0
     return order_composition.effective_total_q(order)

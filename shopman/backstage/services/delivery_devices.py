@@ -11,10 +11,11 @@ PREFIX = "card_machine:"
 
 def needs_card_machine(order):
     payment = (order.data or {}).get("payment") or {}
-    return payment.get("collection") == "on_delivery" and not payment.get("cod_settled_at") and (
-        payment.get("method") in {"credit", "debit"}
-        or any(t.get("method") in {"credit", "debit"} for t in payment.get("tenders") or [])
-    )
+    if payment.get("collection") != "on_delivery" or payment.get("cod_settled_at"):
+        return False
+    # O cartão já passado no balcão não pede maquininha na porta: só a linha pendente.
+    tenders = payment.get("tenders") or [{"method": payment.get("method")}]
+    return any(t.get("method") in {"credit", "debit"} and t.get("status") != "received" for t in tenders)
 
 
 def has_available(order):
