@@ -15,6 +15,8 @@ PURPOSE = "concierge_turn"
 REASONING = {"thinking": {"type": "disabled"}, "max_tokens": 2000}
 #: Três respostas cabem na posse da conversa (120 s), com folga para a loja.
 TIMEOUT_S = 25.0
+#: A leitura do aceite é de uma palavra: se demora, é dúvida, e o resumo volta ao cliente.
+ACCEPT_TIMEOUT_S = 8.0
 WHY = {"max_tokens": "a resposta da IA foi cortada no limite", "refusal": "a IA se recusou a responder"}
 
 
@@ -38,7 +40,7 @@ class Mind:
         assert_turn_authority(self.conversation, for_mutation=False)  # ele escreveu no meio: outra resposta já não serve
         meter = getattr(self.conversation, "_meter", None)
         try:
-            client, model = ai.anthropic_client(PURPOSE, timeout=TIMEOUT_S, max_retries=0)
+            client, model = ai.anthropic_client(PURPOSE, timeout=ACCEPT_TIMEOUT_S if request.purpose == "accept" else TIMEOUT_S, max_retries=0)
             client = meter.wrap(client, "turn") if meter is not None else client
             answer = client.messages.create(  # o texto fixo vai primeiro e marcado, para o cache valer
                 model=model, **REASONING, messages=[{"role": "user", "content": self.veil.cover(request.user)}],

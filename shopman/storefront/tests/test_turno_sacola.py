@@ -88,11 +88,20 @@ def test_a_fala_nova_no_meio_para_a_acao_em_vez_de_virar_recusa(shop, conversati
 def test_a_ia_rele_o_resumo_sem_o_que_a_observacao_tem_de_pessoal(shop):
     house, _ = _reviewed(shop)
     assert house.run("note", {"item": SKU, "text": "sem fatiar, avisar (43) 99912-3456"}).ok
-    noted = house.run("note", {"text": "deixar com a dona Marta do 302"})
+    assert house.run("note", {"text": "deixar com a dona Marta do 302"}).says == "Observação anotada."
     [review] = house.run("review", {}).blocks
     assert "(sem fatiar, avisar (43) 99912-3456)" in review.text and "dona Marta do 302" in review.text  # o cliente confere inteiro
     assert "4 Pão Francês: R$ 3,60 (sem fatiar, avisar [telefone 1])" in review.read and "Observação: deixar com a [nome 1]" in review.read
-    assert "Marta" not in noted.says
+
+
+def test_a_restricao_dita_antes_entra_em_cada_pedido_e_nenhuma_substitui_a_outra(shop):
+    house, _ = _reviewed(shop)
+    house.veil.ref("restrição", "minha filha tem alergia a leite")
+    house.veil.ref("restrição", "eu não como amendoim")
+    assert house.run("note", {"text": "sem fatiar"}).ok and house.run("note", {"text": "embrulhar separado"}).ok
+    [review] = house.run("review", {}).blocks
+    assert 'citada pelo cliente: "minha filha tem alergia a leite; eu não como amendoim". embrulhar separado' in review.text
+    assert "leite" not in review.read and "a equipe lê qual é no pedido" in review.read
 
 
 @pytest.mark.django_db(transaction=True)

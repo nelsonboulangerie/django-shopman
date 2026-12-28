@@ -25,7 +25,7 @@ from . import address as places
 from . import tools
 from .effect_site import address_parts
 from .service import TurnRevoked, copy_message
-from .turn_screen import ALLERGY, MISSING, MODES, Screen, day_words
+from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, day_words
 
 logger = logging.getLogger(__name__)
 CODE = "(código Pix para copiar)"
@@ -60,6 +60,9 @@ class CartActions(Screen):
             return Outcome(False, says="Isso não se faz por aqui; quem resolve é a equipe.")
         except Exception as failure:  # noqa: BLE001 - ação que cai vira fato, nunca silêncio
             logger.warning("ação %s falhou", name, exc_info=True)
+            if name in MOVES_STOCK:  # pode ter registrado, cancelado ou mudado antes de cair: não se diz que não
+                person = self.run("call_person", {"reason": f"{name} parou no meio: conferir no pedido se ficou feito"})
+                return Outcome(False, says="Isto parou no meio, e a equipe vai conferir se ficou feito.", handoff=person.handoff, verbatim=person.verbatim)
             return Outcome(False, says="A ação não funcionou agora.", facts={"error": type(failure).__name__})
 
     def _allowed(self, name: str) -> None:
@@ -189,41 +192,38 @@ class CartActions(Screen):
         nowhere = not result.get("ok") and set(result.get("errors") or {}) == {"delivery_address"}
         if nowhere or result.get("code") in {"saved_address_offer", "saved_addresses"}:
             self._save(session, {"fulfillment_type": mode, "delivery_time_slot": slot})
-            return Outcome(True, says="Entrega anotada. " + ("Falta o endereço." if nowhere else "Há endereço no cadastro: pergunte se é nele (lista `addresses`)."))
+            return Outcome(True, says="Entrega anotada. " + ("Falta o endereço." if nowhere else "Falta dizer se é no endereço do cadastro ou em outro."))
         if not result.get("ok"):
             return Outcome(False, says=str(result.get("message") or ""))
         if result.get("delivery_out_of_zone"):
             return Outcome(False, says="Esse endereço está fora da área de entrega.")
         facts = {"mode": MODES[mode], "slot": result["fulfillment"]["slot_label"], "fee": result.get("delivery_fee") or ""}
         return Outcome(True, facts={k: v for k, v in facts.items() if v},
-                       says="Anotado."
+                       says=f"Anotado: {', '.join(v for v in (facts['mode'], facts['slot'][:1].lower() + facts['slot'][1:]) if v)}."
                        + (f" No endereço falta: {', '.join(result['address_missing'])}." if result.get("address_missing") else ""),
                        blocks=self._cart_block() if facts["fee"] else ())
 
     def _do_pay(self, method: str) -> Outcome:
-        session = tools._ensure_session(self.ctx)
-        self._save(session, {"payment": {"method": method}})
+        self._save(tools._ensure_session(self.ctx), {"payment": {"method": method}})
         return Outcome(True, says=f"Pagamento: {tools.PAYMENT_LABELS[method]}.")
 
     def _do_note(self, text: str, item: str = "") -> Outcome:
         session = tools._ensure_session(self.ctx)
         text = " ".join(text.split())[:200]
-        if not item:
-            text = self._with_allergy(text, dict(session.data or {}))
-        if item:
-            line = tools._line_for_sku(session, item)
-            if line is None:
-                return Outcome(False, says="Esse item não está na sacola.")
+        line = tools._line_for_sku(session, item) if item else None
+        if item and line is None:
+            return Outcome(False, says="Esse item não está na sacola.")
+        if line:
             cart_service.set_line_notes(session_key=session.session_key, channel_ref=self.ctx.channel_ref, line_id=line["line_id"], notes=text)
         else:
-            self._save(session, {"order_notes": text})
-        return Outcome(True, says=f"Observação anotada: {self._notes_read(text)}")
+            self._save(session, {"order_notes": self._with_allergy(text, dict(session.data or {}))})
+        return Outcome(True, says="Observação anotada.")
 
-    @staticmethod
-    def _with_allergy(text: str, data: dict, concern: str = "") -> str:
-        """A observação do pedido com a restrição que o cliente contou: ela não some quando a observação muda."""
-        kept = re.search(rf"{ALLERGY}[^.]*\.", str(data.get("order_notes") or ""))
-        told = f'{ALLERGY}"{concern}".' if concern else kept.group(0) if kept else ""
+    def _with_allergy(self, text: str, data: dict) -> str:
+        """A observação com todas as restrições que o cliente contou na conversa: elas só se somam, em cada pedido dela."""
+        kept = re.search(rf'{ALLERGY}"([^.]*)"\.', str(data.get("order_notes") or ""))
+        concerns = "; ".join(dict.fromkeys([*(kept[1].split("; ") if kept else []), *(v for ref, v in self.veil.known.items() if ref.startswith(RESTRICTION))]))
+        told = f'{ALLERGY}"{concerns}".' if concerns else ""
         return " ".join(part for part in (told, re.sub(rf"{ALLERGY}[^.]*\.\s*", "", text)) if part)
 
     def _do_review(self) -> Outcome:
@@ -231,6 +231,9 @@ class CartActions(Screen):
         if session is None or not session.items:
             return Outcome(False, says="A sacola está vazia.")
         data = dict(session.data or {})
+        notes = self._with_allergy(str(data.get("order_notes") or ""), data)  # a restrição dita antes vale para este pedido também
+        if notes != str(data.get("order_notes") or ""):
+            self._save(session, {"order_notes": notes})
         missing = self._missing(session, data, tools._cart_payload(self.ctx, session))
         if missing:
             return Outcome(False, says=f"Ainda falta: {', '.join(missing)}.")

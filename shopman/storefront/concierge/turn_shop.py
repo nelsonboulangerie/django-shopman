@@ -14,8 +14,8 @@ from shopman.storefront.presentation.product_detail import build_product_detail
 
 from . import cancellation, discount, house_rules, order_addition, order_amendment, tools, verification
 from .service import copy_message
-from .turn_cart import CODE, CartActions
-from .turn_screen import day_words
+from .turn_cart import CODE, MOVES_STOCK, CartActions
+from .turn_screen import RESTRICTION, day_words
 from .turn_veil import for_team
 
 #: O que muda a sacola e o resumo dela.
@@ -47,12 +47,14 @@ class ShopmanShop(CartActions):
             Action("review", "confere a sacola e mostra o resumo ao cliente, com a pergunta se pode registrar", after=CART),
             Action("place_order", "registra o pedido do resumo que o cliente viu", confirm=True, preview="review", after=CART),
             Action("look_day", "o que há num dia: todos os itens, ou só os citados",
-                   {"day": Arg("day", "AAAA-MM-DD"), "items": Arg("items", "[REF, ...]", required=False)}),
-            Action("item_details", "ficha do item: ingredientes, conservação, tamanho", {"item": item}),
+                   {"day": Arg("day", "AAAA-MM-DD"), "items": Arg("items", "[REF, ...]", required=False)}, reads=True),
+            Action("item_details", "ficha do item: ingredientes, conservação, tamanho", {"item": item}, reads=True),
             Action("allergy", "a resposta da casa sobre a alergia ou restrição que o cliente contou, com os alérgenos declarados de cada item citado", {
-                "items": Arg("items", "[REF, ...] os itens de que ele falou", required=False)}),
+                "items": Arg("items", "[REF, ...] os itens de que ele falou", required=False),
+                "undone": Arg("text", "só se ele desfez o que tinha dito: as palavras dele, copiadas", required=False)}),
             Action("discount", "o desconto que a casa dá a quem pede, sobre a sacola como está"),
-            Action("cancel_order", "cancela um pedido já registrado", {"order": Arg("order", "número do pedido")}, confirm=True),
+            Action("ask_cancel", "mostra que pedido seria cancelado, com a pergunta se cancela", {"order": Arg("order", "número do pedido")}),
+            Action("cancel_order", "cancela o pedido da pergunta que o cliente viu", confirm=True, preview="ask_cancel"),
             Action("change_order", "prepara uma mudança num pedido já registrado e mostra a prévia, com a pergunta se pode mudar", {
                 "order": Arg("order", "número do pedido"),
                 "what": Arg("choice", values=("schedule", "add_item", "remove_item", "address")),
@@ -71,15 +73,27 @@ class ShopmanShop(CartActions):
             Action("call_person", "passa a conversa para uma pessoa da equipe, e você sai dela: nada mais se faz nem se pergunta por aqui", {"reason": Arg("text", "o motivo")}),
         )
 
+    def edited(self, text: str, cited: set[str], done: set[str]) -> tuple[str, list[str]]:
+        """O texto da IA pela tabela de saída da casa (``house_rules``), com o recibo do que se fez agora ou do que ele cita da tela."""
+        receipts = {house_rules.CART} if done & {"set_item", "repeat_order", "bring_site_cart"} or "cart" in cited else set()
+        if done & MOVES_STOCK or {ref.upper() for ref in cited} & self.veil.orders:
+            receipts |= {house_rules.CART, house_rules.ORDER}
+        if done & {"ask_team", "call_person"} or verification.current(self.ctx.conversation):
+            receipts |= {house_rules.VERIFY, house_rules.TEAM_NOTIFIED, house_rules.HANDOFF}
+        found = house_rules.review([text], house_rules.ReplyContext(
+            receipts=frozenset(receipts), customer_text=self.said[-1], house_contacts=house_rules.house_contacts()))
+        # Para a tabela, "anotei" é o pedido registrado; aqui há o que se anota de verdade (observação, horário, pagamento).
+        wrong = [f"\"{v.found}\" não pode sair: {house_rules.RULES_BY_ID[v.rule].title}" for v in found.held if not (v.found == "anotei" and done)]
+        if "discount" not in done and house_rules.asks_negotiation(self.said[-1]) and house_rules.asks_negotiation(text):
+            wrong.append("desconto só pelo que `discount` disser: use a ação, ou não fale dele")
+        return found.texts[0], wrong
+
     def refuses(self, name: str, args: dict, scene: Scene) -> str:
         if name == "set_item":
             day = tools._parse_date(str(args.get("day") or "")) or tools.cart_day(self.ctx)
             there = self._stock_on(args["item"], day)
             if there is not None and args["quantity"] > there:
                 return f"só há {there} de {scene.facts[args['item']]['name']}"
-        if name == "cancel_order":
-            if cancellation.self_cancellable(self.ctx.conversation, order_ref=args["order"]) is None:
-                return "este pedido não se cancela por aqui; quem resolve é a equipe"
         return ""
 
     def always(self) -> tuple[dict, ...]:
@@ -112,19 +126,24 @@ class ShopmanShop(CartActions):
                             "Depois de aberto, cortado ou descongelado, o prazo é outro: se a ficha não o diz, você não sabe.")
 
     def _told(self) -> str:
-        """A restrição nas palavras do cliente, nunca nas da IA: das falas em que a casa a reconhece, as frases que a contam ou
-        dizem o alimento; sem nenhuma, a última fala."""
-        phrases = [phrase for said in self.said if house_rules._entry_allergy(said) for phrase in re.split(r"(?<=[.!?\n])\s+", said)
-                   if house_rules._entry_allergy(phrase) or allergens.named_allergens(allergens.words(phrase))[0]]
-        return "; ".join(dict.fromkeys(p[:120].replace(".", "").strip() for p in phrases[-4:] or self.said[-1:]))
+        """A restrição que esta fala conta, inteira e nas palavras do cliente: as frases em que a casa a reconhece ou que dizem o alimento; sem
+        nenhuma, a fala toda."""
+        said = self.said[-1]
+        phrases = [phrase for phrase in re.split(r"(?<=[.!?\n])\s+", said) if house_rules._entry_allergy(said) and (
+            house_rules._entry_allergy(phrase) or allergens.named_allergens(allergens.words(phrase))[0])]
+        return "; ".join(dict.fromkeys(phrases or [said]))
 
-    def _do_allergy(self, items: list | None = None) -> Outcome:
+    def _do_allergy(self, items: list | None = None, undone: str = "") -> Outcome:
         """A resposta da casa, a mesma leitura do caminho de hoje (``commerce_read.safety``), sem redação da IA."""
-        concern = self._told()
-        if self.proven:  # a cozinha lê no pedido, e a conversa não esquece
+        concern = self._copied(undone) if undone else self._told()
+        # A conversa não esquece, e a cozinha lê no pedido. Nem o que ele desfez some: a equipe lê as duas falas.
+        self.veil.ref(RESTRICTION, ("depois escreveu: " if undone else "") + concern.replace(".", "").replace('"', ""))
+        if self.proven:
             session = tools._ensure_session(self.ctx)
             data = dict(session.data or {})
-            self._save(session, {"order_notes": self._with_allergy(str(data.get("order_notes") or ""), data, concern)})
+            self._save(session, {"order_notes": self._with_allergy(str(data.get("order_notes") or ""), data)})
+        if undone:
+            return Outcome(True, says="Anotado: a equipe lê no pedido o que ele tinha dito e o que disse agora.")
         read = ShopmanCommerceRead(channel_ref=self.ctx.channel_ref, ownership=None, safety_language=allergens.AllergenLanguage())
         found = [getattr(read.safety(None, item, concern), "value", None) for item in ([items] if isinstance(items, str) else items) or [None]]
         if not all(found) or not found[0]["notice"]:
@@ -141,6 +160,13 @@ class ShopmanShop(CartActions):
         rows.append(copy_message("CONCIERGE_ALLERGY_TEAM_OFFER"))
         return Outcome(True, verbatim="\n\n".join(rows), offer={"do": "call_person", "reason": f"alergia ou restrição: {self.as_read(concern)}"},
                        says="A casa respondeu com o texto dela." + ("" if items else " Se ele falou de algum item do cardápio, refaça com `items`."))
+
+    def _do_ask_cancel(self, order: str) -> Outcome:
+        found = cancellation.self_cancellable(self.ctx.conversation, order_ref=order)
+        if found is None:
+            return Outcome(False, says="Este pedido não se cancela por aqui; quem resolve é a equipe.")
+        text = cancellation._copy(cancellation.CONFIRM_COPY_KEY, order_ref=found.ref, items=cancellation._items_summary(found))
+        return Outcome(True, says="Pergunta mostrada.", offer={"do": "cancel_order", "order": order}, blocks=(Block("change", text, asks=True),))
 
     def _do_cancel_order(self, order: str) -> Outcome:
         result = cancellation._execute(self.ctx.conversation, {"order_ref": order, "request": ""})
@@ -234,10 +260,13 @@ class ShopmanShop(CartActions):
         return Outcome(False, says=f"{rows}. A loja não soma outro desconto a item em promoção; quem pode decidir diferente é a equipe.",
                        facts={"percent": percent, "promotion": promotion})
 
-    def _do_ask_team(self, words: str) -> Outcome:
-        """A equipe lê o que o cliente escreveu: o trecho que a IA apontou, se é mesmo dele; senão, a fala inteira."""
+    def _copied(self, words: str) -> str:
+        """O que o cliente escreveu: o trecho que a IA apontou, se é mesmo dele; senão, a fala inteira."""
         plain = lambda text: " ".join(text.split()).casefold()  # noqa: E731
-        asked = words if any(plain(words) in plain(said) for said in self.said) else self.said[-1]
+        return words if any(plain(words) in plain(said) for said in self.said) else self.said[-1]
+
+    def _do_ask_team(self, words: str) -> Outcome:
+        asked = self._copied(words)
         # O cartão de hoje passa a pergunta por um redator que corta tudo depois de "pix"; aqui só sai o que é segredo.
         record = verification.open_for(self.ctx.conversation, asked, actor="concierge", redact=for_team)
         if not record:

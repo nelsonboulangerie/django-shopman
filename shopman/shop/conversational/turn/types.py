@@ -53,17 +53,19 @@ class Action:
     args: dict[str, Arg] = field(default_factory=dict)
     #: Só roda depois do sim do cliente ao que ele viu; os argumentos são os do que ele viu.
     confirm: bool = False
-    #: A ação que mostra ao cliente o que esta confirma. Sem nada mostrado, ou se mudou, é ela que roda no lugar.
+    #: A ação que mostra ao cliente, com o texto da casa, o que esta confirma. Sem nada mostrado, ou se mudou, é ela que roda no lugar.
     preview: str = ""
     #: Pedidas na mesma resposta, estas vêm antes desta; e se uma delas não deu, esta espera.
     after: tuple[str, ...] = ()
+    #: Só consulta: nada muda na loja, e o que ela diz é para a IA, nunca para o cliente.
+    reads: bool = False
 
 
 @dataclass
 class Outcome:
     ok: bool
     facts: dict = field(default_factory=dict)
-    says: str = ""  # o fato seco, nas palavras do domínio (serve à IA e à queda)
+    says: str = ""  # o fato seco, nas palavras do domínio (serve à IA e, se ela cair, ao cliente)
     verbatim: str = ""  # texto da casa que sai como está (alergia, aviso de equipe)
     blocks: tuple[Block, ...] = ()
     offer: dict | None = None  # o que um "sim" à próxima mensagem aceita (o resumo propõe registrar)
@@ -85,6 +87,7 @@ class Scene:
 class Request:
     system: str
     user: str
+    purpose: str = "turn"  # "accept": a leitura curta do aceite, de uma palavra (cabe um modelo menor)
 
 
 @dataclass
@@ -94,7 +97,8 @@ class Reply:
     choices: Choices | None = None
     blocks: list[Block] = field(default_factory=list)
     handoff: str = ""
-    memory: dict = field(default_factory=dict)
+    unfinished: str = ""  # a loja já agiu e a IA não terminou: o cliente leu o fato seco, e a equipe precisa saber
+    memory: dict = field(default_factory=dict)  # volta no próximo turno, se esta resposta chegou ao cliente
     trace: dict = field(default_factory=dict)
 
 
@@ -106,6 +110,7 @@ class Shop(Protocol):
     def always(self) -> tuple[dict, ...]: ...  # o que a casa faz por esta fala mesmo que a IA não peça (segurança)
     def as_read(self, text: str) -> str: ...  # o texto como a IA pode ler: o que é pessoal vira referência ("[endereço 1]")
     def as_written(self, text: str) -> str: ...  # o original de volta no lugar das referências que a loja conhece
+    def edited(self, text: str, cited: set[str], done: set[str]) -> tuple[str, list[str]]: ...  # o texto da IA pelas regras de saída da casa: como sai, e o que não pode sair, pelo que ele cita e pelo que se fez
     def refuses(self, name: str, args: dict, scene: Scene) -> str: ...  # por que uma proposta não vale agora
     def run(self, name: str, args: dict) -> Outcome: ...
 

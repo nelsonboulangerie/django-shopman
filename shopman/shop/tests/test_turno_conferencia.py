@@ -7,6 +7,8 @@ import sys
 from importlib.util import find_spec
 from pathlib import Path
 
+from shopman.shop.tests.florist_support import Florist
+
 PACKAGE = Path(__file__).resolve().parents[1] / "conversational" / "turn"
 
 FACTS = {
@@ -21,7 +23,7 @@ ABOUT = {"2026-12-29": {"slot-09"}}
 
 
 def _check(*parts, said="", shown=(), offer=None):
-    assert find_spec("shopman.shop.conversational.turn"), "o turno ainda não mora no repositório"
+    assert find_spec("shopman.shop.conversational.turn.check"), "a conferência do turno ainda não mora no repositório"
     from shopman.shop.conversational.turn import check
 
     return check.message([{"text": text, "from": list(base)} for text, base in parts], FACTS, said, ABOUT, set(shown), offer)
@@ -80,8 +82,19 @@ def test_a_pergunta_pode_dizer_a_quantidade_que_propoe():
     assert _check(("Levo 4 para você?", ["ask"]), offer=offer)[0] == [None]
 
 
+def test_o_preco_que_so_o_cliente_disse_nao_e_o_da_loja():
+    texts, problems = _check(("Isso, sai por R$ 50,00.", ["ROSA"]), said="vocês cobram R$ 50,00?")
+    assert texts == [None] and "é o que o cliente disse, não a loja" in problems[0]
+    assert _check(("Isso, sai por R$ 80,00.", ["ROSA"]), said="vocês cobram R$ 80,00?")[1] == []
+
+
+def test_o_valor_de_outro_item_nao_entra_na_frase_deste():
+    texts, problems = _check(("As rosas saem por {LIRIO.price}.", ["ROSA", "LIRIO"]))
+    assert texts == [None] and "é de outro item" in problems[-1]
+
+
 def test_os_argumentos_da_acao_saem_da_tela():
-    assert find_spec("shopman.shop.conversational.turn"), "o turno ainda não mora no repositório"
+    assert find_spec("shopman.shop.conversational.turn.check"), "a conferência do turno ainda não mora no repositório"
     from shopman.shop.conversational.turn import Action, Arg, Choices, Option, check
 
     action = Action("set_item", "põe na sacola", {
@@ -98,3 +111,13 @@ def test_os_argumentos_da_acao_saem_da_tela():
     assert wrong(item="ROSA", quantity=1, slot="slot-22", method="fiado", color="azul") == [
         "slot slot-22 não está em nenhuma lista da tela", "method fiado precisa ser um de: pix, card",
         "color não existe em set_item"]
+
+
+def test_a_loja_de_brinquedo_passa_pela_mesma_conferencia():
+    assert find_spec("shopman.shop.conversational.turn.check"), "a conferência do turno ainda não mora no repositório"
+    from shopman.shop.conversational.turn import check
+
+    shop = Florist()
+    put, scene = shop.actions()[0], shop.scene()
+    assert check.arguments(put, {"item": "ROSA", "quantity": 2}, scene.facts, scene.choices) == []
+    assert check.message([{"text": "Há {ROSA.quantity} {ROSA.name}.", "from": ["ROSA"]}], scene.facts, "", {}, set()) == (["Há 3 Rosas."], [])

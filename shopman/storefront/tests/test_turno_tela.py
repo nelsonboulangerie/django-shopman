@@ -120,10 +120,10 @@ def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):  # noq
     assert one.as_written("[telefone 1]") == "(43) 99912-3456"
 
 
-def test_o_numero_nao_provado_nao_ve_a_sacola_que_ficou_aberta(screen, ctx, conversation):  # noqa: F811
+def test_o_numero_nao_provado_nao_ve_a_sacola_que_ficou_aberta(screen, ctx):  # noqa: F811
     assert tools.execute("set_item", {"sku": SKU, "qty": 4}, ctx)["ok"]
     tools._set_session_data(ctx, tools._open_session(ctx).session_key, {"order_notes": "interfone 302"})
-    conversation._commercial_authority = conversation._cart_authority = False
+    ctx.conversation._commercial_authority = ctx.conversation._cart_authority = False
     one = screen()
     found = one.scene()
     assert "cart" not in found.facts and "Sacola: vazia." in found.text and one._bag() == {}
