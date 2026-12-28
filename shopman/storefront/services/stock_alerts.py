@@ -961,6 +961,36 @@ def _first_name(sub) -> str:
         return ""
 
 
+def _recipient_phone(sub) -> str:
+    """Para onde o aviso vai: o número que a conta tem HOJE.
+
+    Quem pediu com conta pediu para si, não para o número daquele dia: trocou de número,
+    o aviso vai junto; ficou sem número, não há para onde mandar. Só a assinatura sem
+    conta usa o número que veio com ela.
+    """
+    ref = (sub.customer_ref or "").strip()
+    if not ref:
+        return (sub.contact_phone or "").strip()
+    from shopman.shop.services import auth as auth_service
+
+    return (getattr(auth_service.customer_by_ref(ref), "phone", "") or "").strip()
+
+
+def forget_left_number(customer_ref: str, phone: str) -> int:
+    """O número saiu da conta: os avisos dela esquecem o número e seguem com a conta.
+
+    Sem isto, quem recebe o número depois veria como seus os avisos de quem o tinha
+    (``subscribed_skus`` e ``_owned_by`` também casam pelo telefone).
+    """
+    if not customer_ref or not phone:
+        return 0
+    from shopman.storefront.models import StockAlertSubscription
+
+    return StockAlertSubscription.objects.filter(
+        customer_ref=customer_ref, contact_phone=phone,
+    ).update(contact_phone="")
+
+
 def delivery_backend(sub) -> str:
     """O backend de notificação que entrega o aviso desta assinatura.
 
@@ -987,9 +1017,7 @@ def _deliver(
     from shopman.shop.services import storefront_links
     from shopman.shop.services.availability_copy import availability_phrase
 
-    # subscribe() stores contact_phone = phone OR the customer's phone, so a
-    # bare customer_ref without phone has no reachable recipient.
-    recipient = (sub.contact_phone or "").strip()
+    recipient = _recipient_phone(sub)
     if not recipient:
         logger.debug("stock_alerts: no recipient for sub=%s", sub.pk)
         from shopman.shop.protocols import NotificationResult
