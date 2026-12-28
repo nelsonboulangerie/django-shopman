@@ -5087,9 +5087,17 @@ export function usePosSale(deps: PosSaleDeps) {
       const sourceRef = cart.tabRef;
       const sourceTitle = tabTitleView(cart.tabDisplay, "").title;
       if (response.source_closed || !response.source) {
-        const left = keepPendingLines([], cart.items, savedLines, newLineId).items.map((item) => item.name);
+        const left = keepPendingLines([], cart.items, savedLines, newLineId).items;
         resetCart();
-        if (left.length) serverError.value = `${left.join(", ")}: lançado durante a transferência e não salvo. A comanda ${sourceTitle} foi liberada. Lance de novo.`;
+        if (left.length) {
+          // Lançado durante a transferência: a comanda não ficou vazia, então reabre com o item.
+          // Se ela não abrir (outra estação a ocupou), o item segue na mão e o quadro pergunta onde entra.
+          cart.items = left;
+          busy.value = false;
+          await openTab(sourceRef, { preserveDraft: true });
+          scheduleAutosave();
+          return;
+        }
       } else {
         await setFromTabPayload(response.source, { keepPending: true });
       }

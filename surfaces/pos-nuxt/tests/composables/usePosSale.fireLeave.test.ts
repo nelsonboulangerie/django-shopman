@@ -184,20 +184,24 @@ describe("usePosSale: o que a Caixa lança durante o envio não some quando a re
     expect(lines(h)).toEqual([["CAP", 1, false], ["PAO", 1, false]]);
   });
 
-  it("a transferência esvazia e libera a comanda: o que foi lançado no meio é dito pelo nome", async () => {
+  it("a transferência libera a comanda com um item lançado no meio: ela reabre com ele e o grava", async () => {
     let release!: (value: unknown) => void;
     const moved = new Promise((resolve) => { release = resolve; });
-    const actionCall = vi.fn().mockImplementation(async (path: string) => (String(path).includes("/tabs/move-lines/") ? moved : {}));
+    const actionCall = vi.fn().mockImplementation(async (path: string) => {
+      if (String(path).includes("/tabs/move-lines/")) return moved;
+      return String(path).includes("/tabs/1015/open/") ? { ...tabA, session_key: "sess-c", tab_session_key: "sess-c", items: [] } : {};
+    });
     const h = makeSale({ actionCall });
     instances.push(h);
     await h.sale.loadPreparedTab(tabA as never);
-    vi.mocked(toast.error).mockClear();
     const moving = h.sale.submitMove({ mode: "transfer", lineIds: ["L1"], closeSource: true } as never);
     await vi.waitFor(() => expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/move-lines/"))).toBe(true));
     h.sale.addProduct(pao);
     release({ source_closed: true, source: null });
     await moving;
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(String(vi.mocked(toast.error).mock.calls.at(-1)?.[0])).toContain("Pão: lançado durante a transferência");
+    expect(lines(h)).toEqual([["PAO", 1, false]]);
+    expect(h.sale.cart.tabRef).toBe("1015");
+    const saved = () => actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/save/")).at(-1)?.[1].body;
+    await vi.waitFor(() => expect(saved()?.items.map((item: { sku: string }) => item.sku)).toEqual(["PAO"]), { timeout: 3000 });
   });
 });
