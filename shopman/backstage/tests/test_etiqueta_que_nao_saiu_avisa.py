@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from django.core.management import call_command
+from django.core.management import call_command, get_commands
 from django.urls import reverse
 from django.utils import timezone
 
@@ -31,10 +31,15 @@ def _message():
     return _open()[0].message
 
 
+def _sweep():
+    assert "sweep_label_print_jobs" in get_commands(), "ninguém procura a etiqueta que não saiu"
+    call_command("sweep_label_print_jobs")
+
+
 def _sweep_after(**minutes):
     past = timezone.now() - timedelta(**minutes)
     PrintJob.objects.filter(status__in=("queued", "prepared")).update(expires_at=past, updated_at=past)
-    call_command("sweep_label_print_jobs")
+    _sweep()
 
 
 def test_a_impressora_recusou_e_o_topo_diz_o_que_faltou_e_abre_o_trabalho(balcao, client):  # noqa: F811
@@ -54,7 +59,7 @@ def test_a_impressora_recusou_e_o_topo_diz_o_que_faltou_e_abre_o_trabalho(balcao
 def test_ninguem_reimprime_sozinho_e_o_gesto_da_pessoa_encerra_o_aviso(balcao):  # noqa: F811
     job = balcao.print_all()
     balcao.agent(status="failed")
-    call_command("sweep_label_print_jobs")
+    _sweep()
     assert (len(_open()), balcao.agent(), PrintJob.objects.count()) == (1, None, 2)
 
     print_jobs.retry_job(job=print_jobs.current_job(job), actor=balcao.actor, idempotency_key=next(_keys))
@@ -72,16 +77,16 @@ def test_ninguem_reimprime_sozinho_e_o_gesto_da_pessoa_encerra_o_aviso(balcao): 
 )
 def test_o_papel_que_ficou_calado_vira_um_aviso_so(balcao, transport, lead, reason):  # noqa: F811
     balcao.print_all(transport=transport)
-    call_command("sweep_label_print_jobs")
+    _sweep()
     assert _open() == [], "o papel ainda está a caminho"
 
     _sweep_after(minutes=6)
-    call_command("sweep_label_print_jobs")
+    _sweep()
     assert lead in _message() and reason in _message()
     assert balcao.agent() is None, "papel vencido não sai sozinho depois"
 
     OperatorAlert.objects.update(resolved_at=timezone.now())
-    call_command("sweep_label_print_jobs")
+    _sweep()
     assert _open() == [], "quem encerrou o aviso não o vê voltar"
 
 
@@ -92,5 +97,5 @@ def test_o_aviso_do_dia_que_passou_se_encerra(balcao, monkeypatch):  # noqa: F81
 
     tomorrow = timezone.localdate() + timedelta(days=1)
     monkeypatch.setattr("shopman.backstage.services.label_print_alerts.timezone.localdate", lambda: tomorrow)
-    call_command("sweep_label_print_jobs")
+    _sweep()
     assert _open() == []
