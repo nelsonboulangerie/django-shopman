@@ -255,11 +255,7 @@ def test_cash_variance_by_operator_and_missing_closings(db):
     cash.record(Entry.Kind.DRAWER_UNLOCK, shift=shift, operator=operator, approved_by=manager, reason="emperrou")
     cash.record(Entry.Kind.CHANGE_REQUESTED, shift=shift, operator=operator, payload={"amount_q": 5000})
     cash.close_shift(shift, counted_q=4800, actor=operator)
-    DayClosing.objects.create(
-        date=timezone.localdate(),
-        closed_by=operator,
-        data={"cash_shift_summary": {"payment_method_totals": {"pix": 4000, "cash": 6000, "cod_pending_count": 2}}},
-    )
+    DayClosing.objects.create(date=timezone.localdate(), closed_by=operator, data={})
 
     report = build_bi_cash()
     today = report.days[-1]
@@ -271,7 +267,6 @@ def test_cash_variance_by_operator_and_missing_closings(db):
     assert (ana.drawer_openings, ana.drawer_unlocks, ana.change_requests) == (2, 1, 1)
     hour = timezone.localtime(timezone.now()).hour
     assert [(row.hour, row.drawer_openings, row.drawer_unlocks) for row in report.drawer_by_hour] == [(hour, 2, 1)]
-    assert {(m.method, m.amount_q) for m in report.payment_methods} == {("pix", 4000), ("cash", 6000)}
     # 28 dias de janela, só hoje fechado: 27 buracos DECLARADOS.
     assert report.closings_missing == 27
 

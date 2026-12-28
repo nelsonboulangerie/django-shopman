@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1867",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Meios de pagamento do B.I. perde o que entra depois do fechamento, não desconta estorno posterior e soma cobrança pendente (auditoria dos números, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_bi_meios_de_pagamento_ao_vivo.py"
+}

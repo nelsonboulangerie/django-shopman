@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Caixa — quebra por dia e por operador, sangrias/suprimentos e o mix de
-// pagamento consolidado pelo fechamento. `closings_missing` fica à vista:
+// pagamento, pelo dia em que o dinheiro entrou. `closings_missing` fica à vista:
 // buraco declarado, nunca silenciado.
 //
 // Esta tela é a AUDITORIA DO DONO: o endpoint exige `cashman.audit_shift`, que só o
@@ -186,7 +186,7 @@ const exceptionTone = (value: number) => (value ? "font-semibold text-highlighte
             title="Dias sem fechamento do dia"
             :value="formatInt(report.closings_missing)"
             :tone="report.closings_missing ? 'warning' : undefined"
-            hint="Na janela. Os meios de pagamento só cobrem dias com fechamento do dia."
+            hint="Na janela"
           />
           <OperatorMetric title="Sangrias" :value="formatMoney(sangriaTotal)" hint="Retiradas do caixa no período" />
         </div>
@@ -335,7 +335,7 @@ const exceptionTone = (value: number) => (value ? "font-semibold text-highlighte
 
           <OperatorReadingCard
             title="Meios de pagamento"
-            description="Consolidado dos fechamentos do dia no período"
+            description="Recebido no período, já sem os estornos"
             :csv="methodRows.length ? methodsCsv(methodRows) : undefined"
           >
             <OperatorTable
@@ -345,8 +345,8 @@ const exceptionTone = (value: number) => (value ? "font-semibold text-highlighte
               :row-key="(row) => row.method"
               caption="Meios de pagamento no período"
               empty-icon="i-lucide-credit-card"
-              empty-title="Nenhum fechamento do dia na janela ainda"
-              empty-description="Os meios de pagamento saem do fechamento do dia."
+              empty-title="Nenhum pagamento no período"
+              empty-description="O que for recebido aparece aqui na hora."
               data-bi-payment-methods
             >
               <template #amount-cell="{ row }">{{ formatMoney(row.original.amount_q) }}</template>
