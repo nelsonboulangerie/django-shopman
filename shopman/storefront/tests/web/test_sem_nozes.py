@@ -49,6 +49,6 @@ def test_the_customer_reads_it_on_the_menu_the_page_and_the_favorites(client: Cl
     favorites.toggle(customer.ref, product.sku)
     assert _warnings(client, product.sku) == [[], [], []]  # sem a restrição marcada, nada muda
 
-    account_service.toggle_food_preference(customer.ref, "sem_nozes")
+    account_service.set_food_preference(customer.ref, "sem_nozes", enabled=True)
 
     assert _warnings(client, product.sku) == [["Contém castanha-de-caju", "Contém amendoim"]] * 3
