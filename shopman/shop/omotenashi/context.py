@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from django.http import HttpRequest
@@ -131,10 +131,13 @@ def _compute_moment(now: datetime, state: Any) -> str:
 
     closes_at = getattr(state, "closes_at", None)
     if closes_at:
-        close_t = time.fromisoformat(closes_at)
-        close_dt = datetime.combine(now.date(), close_t, tzinfo=now.tzinfo)
-        if close_dt - now <= timedelta(hours=1):
-            return MOMENT_FECHANDO
+        from shopman.shop.projections.opening_hours import closing_time
+
+        close_t = closing_time(closes_at)
+        if close_t is not None:
+            close_dt = datetime.combine(now.date(), close_t, tzinfo=now.tzinfo)
+            if close_dt - now <= timedelta(hours=1):
+                return MOMENT_FECHANDO
     h = now.hour
     if h < 11:
         return MOMENT_MANHA

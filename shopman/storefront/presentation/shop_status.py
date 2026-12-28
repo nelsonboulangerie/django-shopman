@@ -127,11 +127,14 @@ def _closing_soon(state, *, threshold_min: int = 60) -> bool:
     resolved_at = getattr(state, "resolved_at", None)
     if not (state.closes_at and resolved_at):
         return False
-    try:
-        hour, minute = (int(part) for part in state.closes_at.split(":"))
-    except (ValueError, AttributeError):  # silêncio-deliberado: sem hora de fechar legível, não se anuncia "fecha logo"
+    from shopman.shop.projections.opening_hours import closing_time
+
+    close_t = closing_time(state.closes_at)
+    if close_t is None:  # silêncio-deliberado: sem hora de fechar legível, não se anuncia "fecha logo"
         return False
-    close_dt = resolved_at.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    close_dt = resolved_at.replace(
+        hour=close_t.hour, minute=close_t.minute, second=close_t.second, microsecond=close_t.microsecond
+    )
     delta_min = (close_dt - resolved_at).total_seconds() / 60
     return 0 < delta_min <= threshold_min
 

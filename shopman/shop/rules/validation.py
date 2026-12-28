@@ -80,12 +80,14 @@ class BusinessHoursRule(BaseRule):
                 return True
             try:
                 open_time = time.fromisoformat(day_hours["open"])
-                close_time = time.fromisoformat(day_hours["close"])
             except (KeyError, ValueError):
+                open_time = None
+            from shopman.shop.projections.opening_hours import closing_time, split_by_breaks
+
+            close_time = closing_time(day_hours.get("close"))
+            if open_time is None or close_time is None:
                 open_time = self.start
                 close_time = self.end
-            from shopman.shop.projections.opening_hours import split_by_breaks
-
             # Intervalo entre turnos (``breaks``) também é fora do horário.
             shifts = split_by_breaks((open_time, close_time), day_hours)
             return not any(start <= now_time < end for start, end in shifts)
