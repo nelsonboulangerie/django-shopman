@@ -61,13 +61,17 @@ def casa(client):
     return client
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def relogio(monkeypatch):
-    """Adianta a hora do sistema e a das assinaturas."""
-    agora, hora = timezone.now, time.time
+    """A hora do sistema e a das assinaturas, paradas às 10h de hoje até o teste adiantar.
+
+    Os 10 minutos de espera, contados das 23h55, caem no dia seguinte: o lote e a encomenda de
+    hoje saem da tela, e o que o teste mede deixa de ser o prazo (#5963).
+    """
+    momento = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0)
     passou = [0]
-    monkeypatch.setattr(timezone, "now", lambda: agora() + timedelta(seconds=passou[0]))
-    monkeypatch.setattr(time, "time", lambda: hora() + passou[0])
+    monkeypatch.setattr(timezone, "now", lambda: momento + timedelta(seconds=passou[0]))
+    monkeypatch.setattr(time, "time", lambda: momento.timestamp() + passou[0])
     return lambda segundos: passou.__setitem__(0, passou[0] + segundos)
 
 
