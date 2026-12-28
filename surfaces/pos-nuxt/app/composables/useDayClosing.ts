@@ -41,7 +41,7 @@ interface DayClosingDeps {
  * responde 409 quando o dia já fechou — o refresh resolve a tela sozinho. O dia fechado
  * na releitura vale mais que a falha da chamada: a resposta pode ter se perdido.
  *
- * O dia é o da tela aberta: a releitura e o fechamento o mandam (`closing_date`), e a
+ * O dia é o da tela aberta: a releitura, o fechamento e o gesto dos não retirados o mandam (`closing_date`), e a
  * contagem de 23h58 confirmada às 00h02 fecha o dia que acabou.
  */
 export async function useDayClosing({ action }: DayClosingDeps) {
@@ -64,6 +64,16 @@ export async function useDayClosing({ action }: DayClosingDeps) {
     return status === 401 || status === 403;
   });
 
+  // O dia da tela não vale mais: a frase diz o que fazer. Reler traria o mesmo dia velho.
+  function refuseDay(message: string): false {
+    toast.error(message, {
+      id: "closing-day-refused",
+      duration: Infinity,
+      action: { label: "Atualizar a tela", onClick: () => reloadNuxtApp({ force: true }) },
+    });
+    return false;
+  }
+
   const submitting = ref(false);
 
   // Produção aberta IMPEDE selar o dia (decisão do dono, 05/11/2026): o servidor
@@ -83,7 +93,7 @@ export async function useDayClosing({ action }: DayClosingDeps) {
     resolvingNotPickedUp.value = true;
     try {
       const result = (await action.call("/api/v1/backstage/closing/not-picked-up/", {
-        body: release as unknown as Record<string, unknown>,
+        body: { closing_date: closing.value?.today, ...release },
       })) as { orders?: string[] } | null;
       readyChallenge.value = null;
       await refresh();
@@ -96,6 +106,7 @@ export async function useDayClosing({ action }: DayClosingDeps) {
         readyChallenge.value = { code, message: httpErrorMessage(err, "Revise o gerente e o PIN.") };
         return false;
       }
+      if (code === "closing_day_refused") return refuseDay(httpErrorMessage(err, "Atualize a tela antes de encerrar os pedidos não retirados."));
       await refresh();
       toast.warning(httpErrorMessage(err, "Nenhum pedido foi encerrado. Confira a lista e tente de novo."));
       return false;
@@ -134,15 +145,7 @@ export async function useDayClosing({ action }: DayClosingDeps) {
         releaseChallenge.value = { code, message: httpErrorMessage(err, "Revise o gerente e o PIN.") };
         return false;
       }
-      // O dia da tela não fecha mais: a frase diz qual está aberto. Reler traria a contagem velha.
-      if (code === "closing_day_refused") {
-        toast.error(httpErrorMessage(err, "Atualize a tela antes de fechar o dia."), {
-          id: "closing-day-refused",
-          duration: Infinity,
-          action: { label: "Atualizar a tela", onClick: () => reloadNuxtApp({ force: true }) },
-        });
-        return false;
-      }
+      if (code === "closing_day_refused") return refuseDay(httpErrorMessage(err, "Atualize a tela antes de fechar o dia."));
       // A leitura do dia manda: o fechamento pode ter sido gravado e a resposta não chegar.
       await refresh();
       if (closing.value?.already_closed) {

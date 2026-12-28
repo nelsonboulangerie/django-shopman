@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1822",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fim do dia: encerrar os não retirados confere a lista pelo dia que a tela mostrou, não pelo dia de agora (#6108)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_encerrar_nao_retirados_do_dia_da_tela.py"
+}

@@ -2588,8 +2588,8 @@ class DayClosingNotPickedUpView(APIView):
     """O gesto em lote do fechamento: encerrar como não retirado os prontos da lista.
 
     Opcional (decisão da coordenação em 22/11/2026, reversível): fechar o dia não
-    depende dele. Body: ``{"orders": [{"ref", "revision"}], "manager_approval":
-    {"username", "pin"} | {"badge"}}``.
+    depende dele. Body: ``{"closing_date": "AAAA-MM-DD" (o dia que a tela mostrou),
+    "orders": [{"ref", "revision"}], "manager_approval": {"username", "pin"} | {"badge"}}``.
     """
 
     permission_classes = [HasBackstagePermission]
@@ -2599,6 +2599,8 @@ class DayClosingNotPickedUpView(APIView):
         body = request.data if isinstance(getattr(request, "data", None), dict) else {}
         try:
             record = closing_service.resolve_not_picked_up(user=request.user, release=body)
+        except closing_service.ClosingDayRefused as exc:
+            return Response({"detail": str(exc), "error": named_error_payload(exc)}, status=409)
         except closing_service.NotPickedUpBatchRefused as exc:
             return Response(
                 {
