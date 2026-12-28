@@ -45,6 +45,7 @@ def test_api_availability_mounted_at_v1():
 @pytest.mark.django_db
 def test_api_geocode_mounted_at_v1():
     assert reverse("api-geocode-reverse").startswith("/api/v1/")
+    assert reverse("api-geocode-cep").startswith("/api/v1/")
 
 
 @pytest.mark.django_db

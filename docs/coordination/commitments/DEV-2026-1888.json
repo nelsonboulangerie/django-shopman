@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1888",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "uma jornada nova para o ensaio de amanhã, terça: entrega paga com cartão na porta, do pedido no PDV ao Entregador voltou e ao fechamento do dia, com o dinheiro conferido no fim",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1888: aceite shopman/backstage/tests/test_cartao_da_porta_entra_na_conferencia.py vermelho-verde na CI; jornadas X14 e X15 do ensaio"
+}

@@ -199,7 +199,8 @@ def test_cada_forma_responde_as_tres_perguntas_e_todas_as_saidas_concordam(clien
 ASKS = {
     "due_at_door": "combinado", "leaves_with_courier": "sai", "registers_at_door": "registra",
     "cash_due_on_delivery_q": "sai", "card_due_on_delivery_q": "sai", "needs_card_machine": "sai",
-    "change_out_suggested_q": "sai", "partner_custody_asks": "sai", "_cod_pending": "registra", "collects_at_handoff": "registra",
+    "change_out_suggested_q": "sai", "partner_custody_asks": "sai", "collects_at_handoff": "registra",
+    "owes_at_door": "registra", "owed_q": "registra",
 }
 #: Quem pergunta o quê. Leitor novo reprova o teste até entrar aqui, em UMA das três.
 READERS = {
@@ -215,7 +216,7 @@ READERS = {
         order_queue._courier_block order_queue._courier_change_fields order_queue._equipment_fields
         order_queue._ride_candidate orders.courier_group_dispatch payment.registers_at_door
         receipt_escpos._charge_at_the_door_lines""",
-    "registra": """financial_reconciliation._door_payment_unregistered operator_orders._cod_pending
+    "registra": """financial_reconciliation._door_payment_unregistered operator_orders.owes_at_door payment.owed_q
         operator_orders.delivered_waits_for_check
         operator_orders.collects_at_handoff operator_orders.counter_hand_over_block operator_orders.courier_return
         operator_orders.courier_returned operator_orders.must_come_back operator_orders.not_received_block
@@ -230,12 +231,10 @@ def _door_readers():
     for path in Path(operator_orders.__file__).resolve().parents[2].rglob("*.py"):
         if "tests" in path.parts or not any(name in (text := path.read_text()) for name in ASKS):
             continue
-        # ``receipt_escpos._cod_pending`` é outra conta: lê as linhas do recibo, não a porta.
-        own = {"_cod_pending"} if path.stem == "receipt_escpos" else set()
         for node in ast.parse(text).body:
             for call in (sub for sub in ast.walk(node) if isinstance(sub, ast.Call)):
                 name = getattr(call.func, "id", getattr(call.func, "attr", ""))
-                if name in ASKS and name not in own:
+                if name in ASKS:
                     found.setdefault(f"{path.stem}.{getattr(node, 'name', '')}", set()).add(ASKS[name])
     return found
 

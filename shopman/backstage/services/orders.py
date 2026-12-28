@@ -13,6 +13,7 @@ from shopman.backstage.services.exceptions import (
     RescheduleError,
 )
 from shopman.shop.services import operator_orders, order_composition
+from shopman.shop.services import payment as payment_service
 from shopman.shop.services.operator_orders import OrderStateConflict
 
 #: A recusa do Core que não é de estado (``InvalidTransition`` com outro ``code``).
@@ -271,7 +272,7 @@ def courier_returned(order, *, actor: str, expected_revision=None, not_received=
     needs_shift = any(
         operator_orders.courier_change(member).pending
         or (member.ref not in (not_received or {}) and member.status != member.Status.CANCELLED
-            and operator_orders._cod_pending(member))
+            and payment_service.owed_q(member) != 0)
         for member in operator_orders.courier_return_members(order)
     )
     try:
