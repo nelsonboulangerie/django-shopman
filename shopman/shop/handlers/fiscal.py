@@ -686,7 +686,7 @@ class NFCeContingencyCheckHandler:
             # Sem chave, protocolo e hora gravados, a efetivação não está provada: confere de novo.
             document = fiscal_documents.record_authorized(order_ref, status)
             if document.protocol_number and document.authorized_at:
-                fiscal_contingency.settle(order)
+                self._settle(order)
                 return
         if not status.success and not _is_transient(status.error_code):
             fiscal_contingency.alert_refused(order, entry, status.error_message)
@@ -697,6 +697,25 @@ class NFCeContingencyCheckHandler:
         raise DirectiveTransientError(
             f"NFC-e do pedido {order_ref} em contingência, ainda sem autorização da SEFAZ: conferir de novo."
         )
+
+    @staticmethod
+    def _settle(order) -> None:
+        """A nota efetivou: sai a pendência e, se a venda foi desfeita no meio, pede o cancelamento.
+
+        ``fiscal.cancel`` não cancela nota em contingência e conta com esta chamada. As
+        duas gravações andam juntas: sem a pendência, a conferência refeita não volta aqui.
+        O status se lê depois da trava que o ``settle`` põe na linha do pedido.
+        """
+        from django.db import transaction
+        from shopman.orderman.models import Order
+
+        from shopman.shop.services import fiscal, fiscal_contingency
+
+        with transaction.atomic():
+            fiscal_contingency.settle(order)
+            order.status = Order.objects.values_list("status", flat=True).get(pk=order.pk)
+            if order.status in (Order.Status.CANCELLED, Order.Status.RETURNED):
+                fiscal.cancel(order)
 
     def on_terminal_failure(self, *, message: Directive) -> None:
         """A régua acabou com a nota ainda pendente: o aviso tem de existir."""
