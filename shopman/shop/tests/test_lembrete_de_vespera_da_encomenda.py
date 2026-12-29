@@ -103,11 +103,12 @@ def test_encomenda_que_ainda_deve_o_pagamento_antecipado_nao_recebe_lembrete(met
 
 
 def test_a_hora_do_lembrete_e_a_que_o_agendamento_usa():
-    from shopman.shop.handlers.notification import PREORDER_REMINDER_TIME
+    from shopman.shop.handlers import notification as handler
     from shopman.shop.services.reschedule import schedule_preorder_reminder
 
     order = Order.objects.create(
         ref="ENC-HORA", status="accepted", total_q=1000,
         data={"delivery_date": (timezone.localdate() + timedelta(days=5)).isoformat()},
     )
-    assert timezone.localtime(schedule_preorder_reminder(order).available_at).time() == PREORDER_REMINDER_TIME
+    agendado = timezone.localtime(schedule_preorder_reminder(order).available_at).time()
+    assert agendado == getattr(handler, "PREORDER_REMINDER_TIME", None)
