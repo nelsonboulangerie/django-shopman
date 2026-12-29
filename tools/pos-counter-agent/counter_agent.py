@@ -26,6 +26,7 @@ import calendar
 import csv
 import hashlib
 import hmac
+import html
 import json
 import logging
 import os
@@ -41,6 +42,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -3267,24 +3269,68 @@ def _autostart_macos(target: Path) -> None:
 
 
 def _windows_launcher(target: Path) -> Path:
-    """Um `.cmd` que sobe o agente, para o `schtasks` receber UM caminho só.
+    """Um `.cmd` que sobe o agente: o que a pasta Inicializar roda, e o dos dois cliques na mão.
 
-    A primeira versão passava o comando inteiro em `/tr`, com três trechos entre
-    aspas. O `schtasks` é notoriamente ruim com aspas aninhadas: ele aceita, e
-    grava a tarefa com o comando mutilado. Resultado no balcão: a tarefa existe,
-    o agente não sobe, e nada avisa — porque o `--kick` da linha de comando é
-    outro processo e continua funcionando.
-
-    Com o launcher, `/tr` recebe um caminho sem espaço para ambiguidade. De
-    quebra, dá para dar dois cliques nele para subir o agente na mão.
+    O `cmd` lê o arquivo na página de código da máquina (850 no Brasil). Sem o `chcp`, o perfil
+    "João" virava outro caminho e o agente não subia no logon seguinte. O `%` do caminho se dobra
+    para não virar variável, e o `start` fecha a janela preta assim que o agente sobe.
     """
     launcher = INSTALL_DIR / WINDOWS_LAUNCHER_NAME
-    runner, *args = _windows_agent_command(target)
-    launcher.write_text(
-        f'@echo off\r\n"{runner}" "{args[0]}" {args[1]} "{args[2]}"\r\n',
-        encoding="utf-8",
-    )
+    runner, alvo, opcao, log = (parte.replace("%", "%%") for parte in _windows_agent_command(target))
+    linhas = ("@echo off", "chcp 65001 >nul", f'start "" "{runner}" "{alvo}" {opcao} "{log}"')
+    launcher.write_bytes("".join(f"{linha}\r\n" for linha in linhas).encode("utf-8"))
     return launcher
+
+
+def _windows_task_xml(target: Path) -> str:
+    """A tarefa do logon de quem instala, com o comando inteiro e sem as regras de fábrica do agendador.
+
+    Pelo `/tr` a tarefa vale para o logon de qualquer pessoa, e o Windows a nega a quem não é
+    administrador; com o `UserId` de quem instala, aceita. O `/tr` também troca as letras com acento
+    do caminho ("João" vira "Joao") e a tarefa aponta para um arquivo que não existe. E a de fábrica
+    não sobe com o computador na bateria e encerra o programa na queda de luz ou depois de 72 horas:
+    aqui o programa é o próprio agente, então as três regras saem.
+    """
+    runner, alvo, opcao, log = _windows_agent_command(target)
+    de_quem = "".join(f"<UserId>{html.escape(nome)}</UserId>" for nome in _usuario_do_windows()[:1])
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers><LogonTrigger><Enabled>true</Enabled>{de_quem}</LogonTrigger></Triggers>
+  <Principals><Principal id="Author">{de_quem}<LogonType>InteractiveToken</LogonType></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="Author"><Exec>
+    <Command>{html.escape(runner)}</Command>
+    <Arguments>{html.escape(f'"{alvo}" {opcao} "{log}"')}</Arguments>
+  </Exec></Actions>
+</Task>
+"""
+
+
+def _texto_do_windows(saida: bytes) -> str:
+    """O que um comando do Windows escreveu: UTF-8 ou a página da máquina, conforme o console ("João", e não "JoÃ£o")."""
+    for pagina in ("utf-8", "oem"):
+        try:
+            return (saida or b"").decode(pagina).strip()
+        except (UnicodeDecodeError, LookupError):  # silêncio-deliberado: tenta a próxima; fora do Windows não há "oem"
+            continue
+    return saida.decode("utf-8", "replace").strip()
+
+
+def _usuario_do_windows() -> list[str]:
+    """Como o agendador chama quem está logado: o SID, que não tem acento para errar, e os dois nomes."""
+    try:
+        lido = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, check=False).stdout
+    except OSError:  # silêncio-deliberado: sem whoami vale o nome do ambiente
+        lido = b""
+    linhas = [linha for linha in csv.reader(_texto_do_windows(lido).splitlines()) if len(linha) == 2]
+    nomes = [nome for conta, sid in linhas if sid.startswith("S-1-") for nome in (sid, conta)]
+    do_ambiente = "\\".join(filter(None, (os.environ.get("USERDOMAIN"), os.environ.get("USERNAME"))))
+    return nomes + ([do_ambiente] if do_ambiente else [])
 
 
 def _windows_agent_command(target: Path) -> list[str]:
@@ -3354,76 +3400,164 @@ _PYTHON_IMAGE = re.compile(r"pythonw?(\d+(\.\d+)*)?\.exe", re.IGNORECASE)
 
 
 def _autostart_windows(target: Path, port: int = 47811) -> None:
-    """Tarefa agendada no logon, apontando para o launcher.
+    """Deixa pronto o início automático e SÓ ENTÃO troca o agente que atende pelo novo.
 
-    `pythonw` para o agente não abrir uma janela preta de console no balcão a
-    cada boot. Sem privilégio de administrador: a tarefa é do usuário que está
-    instalando.
+    Tarefa agendada no logon de quem instala; recusada, o launcher vai para a pasta Inicializar. Nada
+    disso precisa do agente antigo no chão, então o que pode falhar (arquivo travado, agendador que
+    nega) falha com ele de pé. Derrubado, o `finally` sobe o novo aconteça o que acontecer: a pasta
+    Inicializar só age no PRÓXIMO logon, e a gaveta do PDV não espera por ele (DEV-2026-1489).
     """
-    launcher = _windows_launcher(target)
-    _stop_running_windows_agent(port)
-    created = subprocess.run(
-        ["schtasks", "/create", "/f", "/tn", WINDOWS_TASK_NAME, "/tr", str(launcher), "/sc", "onlogon"],
-        capture_output=True,
-        check=False,
-    )
-    if created.returncode != 0:
-        detail = (created.stdout or b"").decode("utf-8", "replace").strip()
-        print(f"aviso: não consegui agendar o início automático ({detail or 'schtasks falhou'}).")
-        startup = _windows_startup_dir()
-        recusa = f"o agendador recusou a tarefa ({(detail or 'schtasks falhou')[:120]})"
-        try:
-            startup.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(launcher, startup / launcher.name)
-            print(f"       Coloquei na pasta Inicializar: {startup / launcher.name}")
-            _gravar_inicio_automatico("startup", recusa)
-        except OSError as exc:
-            print(f"       Não consegui pôr na pasta Inicializar ({exc}).")
-            print("       Ao reiniciar o computador, o agente NÃO volta sozinho: abra o instalador de novo.")
-            _gravar_inicio_automatico("none", f"{recusa} e a pasta Inicializar também ({exc.__class__.__name__})")
-        # A pasta Inicializar só age no PRÓXIMO logon, e o agente antigo acabou
-        # de cair. Sem subir o novo AGORA, reinstalar desligava a gaveta do PDV
-        # até alguém reiniciar o computador: no balcão sem administrador o
-        # `schtasks /sc onlogon` é negado, e o dono ficou com a gaveta só pelo
-        # terminal (DEV-2026-1489).
-        _start_windows_agent(target, launcher)
-        return
-    _gravar_inicio_automatico("task", "")
-    subprocess.run(["schtasks", "/run", "/tn", WINDOWS_TASK_NAME], capture_output=True, check=False)
+    recusas = {}
+    try:
+        tarefa = INSTALL_DIR / "inicio-automatico.xml"
+        tarefa.write_text(_windows_task_xml(target), encoding="utf-16")
+        created = subprocess.run(
+            ["schtasks", "/create", "/f", "/tn", WINDOWS_TASK_NAME, "/xml", str(tarefa)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,  # a recusa do schtasks sai no erro, e é o motivo que se conta
+            check=False,
+        )
+        if created.returncode != 0:
+            recusas["task"] = f"o agendador recusou a tarefa ({(_texto_do_windows(created.stdout) or 'schtasks falhou')[:80]})"
+    except OSError as exc:
+        recusas["task"] = f"não consegui preparar a tarefa agendada ({exc.__class__.__name__})"
+
+    pela_tarefa = "task" not in recusas or _a_tarefa_me_serve()[0]  # recusada a troca, a de antes ainda pode servir
+    launcher, copia = INSTALL_DIR / WINDOWS_LAUNCHER_NAME, _windows_startup_dir() / WINDOWS_LAUNCHER_NAME
+    try:
+        _windows_launcher(target)
+        if not pela_tarefa:
+            copia.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(launcher, copia)
+    except OSError as exc:
+        recusas["startup"] = f"não consegui pôr o atalho na pasta Inicializar ({exc.__class__.__name__})"
+    if pela_tarefa:
+        # A cópia de uma instalação anterior sem a tarefa subiria um segundo agente a cada logon.
+        _rm(copia)
+    estado = _conferir_inicio_automatico(recusas)
+    if estado["mode"] == "startup":
+        print(f"aviso: {estado['reason']}.\n       O agente vai voltar pela pasta Inicializar: {copia}")
+    elif estado["mode"] == "none":
+        print(f"aviso: {estado['reason']}.")
+        print("       Ao reiniciar o computador, o agente NÃO volta sozinho. Feche o que estiver usando a pasta")
+        print(f"       {INSTALL_DIR} e abra o instalador de novo.")
+
+    try:
+        stop_legacy_service()
+        _stop_running_windows_agent(port)
+    finally:
+        if not pela_tarefa or not _rodar_a_tarefa():
+            _start_windows_agent(target, launcher)
+
+
+def _rodar_a_tarefa() -> bool:
+    try:
+        rodou = subprocess.run(["schtasks", "/run", "/tn", WINDOWS_TASK_NAME], capture_output=True, check=False)
+    except OSError:  # silêncio-deliberado: quem chama sobe o agente direto
+        return False
+    return rodou.returncode == 0
 
 
 #: O início automático conferido no boot deste processo; vazio fora do Windows (#5735).
 INICIO_AUTOMATICO: dict = {}
 
 
-def _gravar_inicio_automatico(modo: str, motivo: str) -> dict:
+def _gravar_inicio_automatico(modo: str, motivos: list, recusas: dict) -> dict:
+    """Grava o conferido, com cada recusa guardada à parte até a causa dela sumir; devolve o que se conta."""
+    motivo = "; ".join(filter(None, motivos))[:240]
     estado = {"mode": modo, "reason": motivo, "checked_at": _agora_iso_utc()}
     try:
-        _write_private_json(INSTALL_DIR / AUTOSTART_STATE_NAME, estado)
+        _write_private_json(INSTALL_DIR / AUTOSTART_STATE_NAME, {**estado, "refused": recusas})
     except OSError as exc:  # o /health e o servidor ainda sabem pelo processo; o log diz que não gravou
         logger.error("início automático: não consegui gravar %s (%s)", INSTALL_DIR / AUTOSTART_STATE_NAME, exc)
     return estado
 
 
-def _conferir_inicio_automatico() -> dict:
-    """O que está de pé AGORA, conferido no sistema; o gravado só empresta o motivo."""
+def _inicializar_desligado() -> bool:
+    """Alguém desativou o agente na lista de aplicativos de inicialização? O arquivo continua na pasta."""
+    try:
+        import winreg
+
+        chave = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, chave) as aprovados:
+            valor, _tipo = winreg.QueryValueEx(aprovados, WINDOWS_LAUNCHER_NAME)
+    except (ImportError, OSError):  # silêncio-deliberado: sem registro, ninguém desativou
+        return False
+    return bool(valor) and valor[0] % 2 == 1  # par é ligado; ímpar, desativado
+
+
+def _a_tarefa_me_serve() -> tuple[bool, str]:
+    """A tarefa sobe o agente no próximo logon DESTE usuário? Se existe e não serve, por quê."""
+    try:
+        lida = subprocess.run(["schtasks", "/query", "/tn", WINDOWS_TASK_NAME, "/xml"], capture_output=True, check=False)
+    except OSError:  # silêncio-deliberado: sem schtasks não há tarefa
+        return False, ""
+    if lida.returncode != 0:
+        return False, ""
+    texto = lida.stdout.decode("utf-16", "replace") if b"\0" in lida.stdout else _texto_do_windows(lida.stdout)
+    try:
+        # A declaração diz UTF-16 até quando o console entrega na página da máquina.
+        tarefa = ET.fromstring(texto[max(texto.find("<Task"), 0):])
+    except ET.ParseError:
+        return False, "não consegui ler a tarefa agendada"
+
+    def ligado(no) -> bool:
+        return (no.findtext("{*}Enabled") or "true").strip().lower() != "false"
+
+    def meu(no) -> bool:  # sem dono, é de todos
+        dono = (no.findtext("{*}UserId") or "").strip().casefold()
+        return not dono or dono in eu
+
+    eu = {nome.casefold() for nome in _usuario_do_windows()}
+    gatilhos = [no for no in tarefa.iterfind("{*}Triggers/{*}LogonTrigger") if ligado(no)]
+    if not gatilhos or not all(map(ligado, tarefa.iterfind("{*}Settings"))):
+        return False, "a tarefa agendada está desativada no Agendador"
+    if not any(map(meu, gatilhos)) or not all(map(meu, tarefa.iterfind("{*}Principals/{*}Principal"))):
+        return False, "a tarefa agendada é de outro usuário do Windows"
+    programa = (tarefa.findtext(".//{*}Command") or "").strip().strip('"')
+    if programa and not Path(programa).exists():
+        return False, "a tarefa agendada procura um arquivo que não existe"
+    return True, ""
+
+
+def _conferir_inicio_automatico(recusas: dict | None = None) -> dict:
+    """ESTE usuário vai ter o agente no próximo logon? Conferido no sistema.
+
+    `recusas` é o que o instalador acabou de ouvir; no boot vale o gravado. Cada recusa fica até a
+    causa dela sumir: a do agendador, com uma tarefa que serve; a da pasta, com o atalho lá.
+    """
+    serve, da_tarefa = _a_tarefa_me_serve()
+    if serve:
+        return _gravar_inicio_automatico("task", [], {})
+    tem_atalho = (_windows_startup_dir() / WINDOWS_LAUNCHER_NAME).is_file()
+    if recusas is None:
+        recusas = _recusas_gravadas(sem_tarefa=not da_tarefa, sem_atalho=not tem_atalho)
+    if tem_atalho:
+        recusas.pop("startup", None)
+    motivos = [da_tarefa, recusas.get("task")]
+    if tem_atalho and not _inicializar_desligado():
+        return _gravar_inicio_automatico("startup", motivos, recusas)
+    motivos.append("o agente está desativado nos aplicativos de inicialização" if tem_atalho else recusas.get("startup"))
+    return _gravar_inicio_automatico(
+        "none", motivos if any(motivos) else ["nem a tarefa agendada nem a pasta Inicializar"], recusas
+    )
+
+
+def _recusas_gravadas(*, sem_tarefa: bool, sem_atalho: bool) -> dict:
+    """As recusas da última conferência, mais o que estava de pé nela e sumiu."""
     try:
         gravado = json.loads((INSTALL_DIR / AUTOSTART_STATE_NAME).read_text(encoding="utf-8"))
     except (OSError, ValueError):  # silêncio-deliberado: sem registro (instalado antes do #5735), vale o conferido
         gravado = {}
     gravado = gravado if isinstance(gravado, dict) else {}
-    try:
-        tarefa = subprocess.run(["schtasks", "/query", "/tn", WINDOWS_TASK_NAME], capture_output=True, check=False)
-        tem_tarefa = tarefa.returncode == 0
-    except OSError:  # silêncio-deliberado: sem schtasks não há tarefa; a pasta Inicializar decide abaixo
-        tem_tarefa = False
-    if tem_tarefa:
-        return _gravar_inicio_automatico("task", "")
-    if (_windows_startup_dir() / WINDOWS_LAUNCHER_NAME).is_file():
-        return _gravar_inicio_automatico("startup", str(gravado.get("reason") or "")[:240] if gravado.get("mode") == "startup" else "")
-    motivo = str(gravado.get("reason") or "") if gravado.get("mode") == "none" else ""
-    sumiu = {"task": "a tarefa agendada sumiu", "startup": "o atalho da pasta Inicializar sumiu"}.get(str(gravado.get("mode")))
-    return _gravar_inicio_automatico("none", (motivo or sumiu or "nem a tarefa agendada nem a pasta Inicializar")[:240])
+    recusas = gravado.get("refused")
+    if not isinstance(recusas, dict):  # gravado pelo agente do #5735, que guardava um motivo só
+        recusas = {"task": str(gravado["reason"])[:120]} if gravado.get("reason") else {}
+    if sem_tarefa and gravado.get("mode") == "task":
+        recusas["task"] = "a tarefa agendada sumiu"
+    if sem_atalho and gravado.get("mode") == "startup":
+        recusas["startup"] = "o atalho da pasta Inicializar sumiu"
+    return recusas
 
 
 def _start_windows_agent(target: Path, launcher: Path) -> None:
@@ -4364,7 +4498,12 @@ def install(argv: list[str]) -> int:
     target = INSTALL_DIR / "counter_agent.py"
     source = Path(__file__).resolve()
     if source != target.resolve():
-        shutil.copyfile(source, target)
+        try:
+            shutil.copyfile(source, target)
+        except OSError as exc:
+            print(f"erro: não consegui gravar {target} ({exc}).", file=sys.stderr)
+            print("Nada mudou. Feche o que estiver usando esse arquivo e rode o instalador de novo.", file=sys.stderr)
+            return 1
     if not IS_WINDOWS:
         target.chmod(0o755)
 
@@ -4390,13 +4529,11 @@ def install(argv: list[str]) -> int:
     # subir com a porta ocupada, falha calado, e o instalador só descobre lá
     # embaixo, na conferência do `build` — com o operador achando que o agente
     # instalou.
-    stop_legacy_service()
     if IS_WINDOWS:
-        _autostart_windows(target, int(config.get("port", 47811)))
-    elif IS_MACOS:
-        _autostart_macos(target)
+        _autostart_windows(target, int(config.get("port", 47811)))  # derruba os dois só depois de preparar
     else:
-        _autostart_linux(target)
+        stop_legacy_service()
+        _autostart_macos(target) if IS_MACOS else _autostart_linux(target)
 
     print(f"\nAgente instalado em {target}")
     print(f"Versão {VERSION} (build {build_id()}). Confira na tela do Admin se é a atual.")
