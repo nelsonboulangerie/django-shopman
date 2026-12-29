@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1857",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sobra no fim do dia do B.I. lê o que ninguém contou, e não a sobra (auditoria dos números, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_bi_sobra_do_fechamento.py"
+}
