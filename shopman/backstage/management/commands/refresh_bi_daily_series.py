@@ -42,4 +42,4 @@ class Command(BaseCommand):
         if options["days"] < 1:
             raise CommandError("--days precisa ser pelo menos 1.")
         written = refresh_recent(options["days"])
-        self.stdout.write(f"✅ série diária recomputada nos últimos {written} dias.")
+        self.stdout.write(f"✅ série diária recomputada: {written} dias.")

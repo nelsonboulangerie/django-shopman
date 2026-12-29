@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2012",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Série já gravada da Previsão: ao mudar a definição, o histórico tem de ser refeito pelo caminho que já existe (versão da definição ou recomputação única pelo worker)",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_bi_serie_versionada.py"
+}
