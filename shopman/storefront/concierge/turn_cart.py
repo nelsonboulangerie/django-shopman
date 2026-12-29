@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import re
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date, timedelta
 
 from django.db import transaction
@@ -303,22 +304,27 @@ class CartActions(Screen):
             with self._ours():
                 cart_service.set_line_notes(session_key=session.session_key, channel_ref=self.ctx.channel_ref, line_id=line["line_id"], notes=text)
         else:
-            self._save(session, {"order_notes": self._with_allergy(text, dict(session.data or {}))})
+            self._save(session, {"order_notes": self._with_allergy(dict(session.data or {}), text)})
         return Outcome(True, says="Observação anotada." if text else "Observação tirada. O que ele contou de alergia ou restrição fica: é a equipe que lê.")
 
-    def _with_allergy(self, text: str, data: dict) -> str:
-        """A observação com todas as restrições que o cliente contou na conversa: elas só se somam, em cada pedido dela."""
-        kept = re.search(rf'{ALLERGY}"([^.]*)"\.', str(data.get("order_notes") or ""))
-        concerns = "; ".join(dict.fromkeys([*(kept[1].split("; ") if kept else []), *(each for ref, v in self.veil.known.items() if ref.startswith(RESTRICTION) for each in v.split("; "))]))
-        told = f'{ALLERGY}"{concerns}".' if concerns else ""
-        return " ".join(part for part in (told, re.sub(rf"{ALLERGY}[^.]*\.\s*", "", text)) if part)
+    def _with_allergy(self, data: dict, text: str | None = None) -> str:
+        """A observação com todas as restrições que o cliente contou na conversa, em cada pedido dela; ``text`` troca o que ele pediu.
+
+        A frase é montada do que a conversa guarda, que só cresce. A que já está na sacola nunca se relê: sai quando é, letra por letra, uma destas;
+        se a conversa não a sabe mais, fica como está."""
+        facts = list(dict.fromkeys(each for ref, v in self.veil.known.items() if ref.startswith(RESTRICTION) for each in re.sub(r'[."]', "", v).split("; ")))
+        told = [f'{ALLERGY}"{"; ".join(facts[:n])}".' for n in range(len(facts), 0, -1)]
+        noted = str(data.get("order_notes") or "")
+        noted = noted.removeprefix(next(filter(noted.startswith, told), "")).strip()
+        rest = noted if text is None else f"{noted if noted.startswith(ALLERGY) else ''} {text}".strip()
+        return " ".join(filter(None, (*told[:1], rest)))
 
     def _do_review(self) -> Outcome:
         session = self._session()
         if session is None or not session.items:
             return Outcome(False, says="A sacola está vazia.")
         data = dict(session.data or {})
-        notes = self._with_allergy(str(data.get("order_notes") or ""), data)  # a restrição dita antes vale para este pedido também
+        notes = self._with_allergy(data)  # a restrição dita antes vale para este pedido também
         if notes != str(data.get("order_notes") or ""):
             self._save(session, {"order_notes": notes})
         missing = self._missing(session, data, tools._cart_payload(self.ctx, session))
@@ -340,16 +346,29 @@ class CartActions(Screen):
         if result["order_notes"]:
             rows.append(f"Observação: {result['order_notes']}")
         rows, told = ["Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
-        return Outcome(True, says="Resumo mostrado.", offer={"do": "place_order"},
+        # Linhas, total e prova são de uma leitura só: a revisão da sacola sobe a cada mudança, e no fim ainda tem de ser a de ``review_order``.
+        last = self._session()
+        if last is None or tools._quote_token(last) != result["quote_token"]:
+            return Outcome(False, says="A sacola mudou enquanto o resumo era montado, e nada foi registrado. Falta conferir o resumo de novo.")
+        return Outcome(True, says="Resumo mostrado.", offer={"do": "place_order", "proof": result["quote_token"]},
                        blocks=(Block("review", "\n".join(rows), asks=True, read=self._rows_read(rows, told)),))
 
-    def _do_place_order(self) -> Outcome:
-        """O registro do resumo no ar. Quem guarda a revisão é o servidor: a IA nunca viu o código dela."""
-        quote = self.ctx.conversation.quote or {}
-        token, method = str(quote.get("token") or ""), str(quote.get("payment_method") or "")
-        proof = tools.EngineConfirmation(pk=getattr(self.ctx.conversation, "_inbound_max_id", None), grant_id=token, quote_token=token)
-        with tools.engine_confirmed(proof):
-            result = tools.place_order(self.ctx, token, method)
+    def _review_again(self) -> Outcome:
+        """O que ele viu não é mais o que há: em vez de registrar, o resumo de agora, com a prova dele."""
+        now = self._do_review()
+        return replace(now, ok=False, says="A sacola mudou, e nada foi registrado ainda. Falta conferir o resumo de novo.") if now.offer else now
+
+    def _do_place_order(self, proof: str = "") -> Outcome:
+        """O registro do resumo mostrado, e só dele. ``proof`` é a prova que esse resumo levou na proposta (a IA não a lê); a última da conversa não serve,
+        porque pode ser de um resumo que não saiu, ou de um pedido já registrado de outra sacola."""
+        quote, session = self.ctx.conversation.quote or {}, self._session()
+        if not proof or proof != quote.get("token") or session is not None and session.session_key != quote.get("session_key"):
+            return self._review_again()
+        method, pk = str(quote.get("payment_method") or ""), getattr(self.ctx.conversation, "_inbound_max_id", None)
+        with tools.engine_confirmed(tools.EngineConfirmation(pk=pk, grant_id=proof, quote_token=proof)):
+            result = tools.place_order(self.ctx, proof, method)
+        if result.get("error") in {"quote_stale", "revision_conflict"}:
+            return self._review_again()
         if not result.get("ok"):
             return Outcome(False, says=str(result.get("message") or "Não consegui registrar."))
         self._was, copy = {}, tuple(Block("payment_code", code, alone=True, read=CODE) for code in self.ctx.extra_replies[:1])
