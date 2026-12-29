@@ -101,7 +101,7 @@ def test_second_flow_to_the_same_subscriber_inside_the_window_never_reaches_the_
     calls_after_first = len(provider)
     second = mc.send("+5543999990001", "stock_arrived", {"product_name": "Croissant"})
 
-    assert first is True
+    assert first["success"] is True
     assert _flow_sends(provider) == 1
     assert len(provider) == calls_after_first, "o segundo envio escreveu campo no contato"
     assert second == {
@@ -229,13 +229,13 @@ def test_a_message_without_price_clears_the_price_of_the_previous_one(provider, 
         "+5543999990001",
         "announcement_published",
         {"body": "Baguete por R$ 12,00", "product_name": "Baguete", "price": "R$ 12,00"},
-    ) is True
+    )["success"] is True
     time.sleep(1.2)
     assert mc.send(
         "+5543999990001",
         "announcement_published",
         {"body": "Croissant disponível a partir das 10h", "product_name": "Croissant"},
-    ) is True
+    )["success"] is True
 
     first, second = _fields_between_flows(provider)
     assert first["price"] == "R$ 12,00"
@@ -253,7 +253,7 @@ def test_every_marketing_event_writes_its_whole_declared_set_and_nothing_else(
         "+5543999990001",
         event,
         {"product_name": "Baguete", "undeclared_secret": "x", "sku": "BE", "customer_ref": "CLI-1"},
-    ) is True
+    )["success"] is True
 
     fields = _last_fields(provider)
     assert set(fields) == set(safety.MARKETING_FLOW_FIELDS[event])
@@ -272,7 +272,7 @@ def test_a_personal_link_without_public_twin_is_cleared_not_kept_from_before(pro
         "+5543999990001",
         "stock_arrived",
         {"action_url": "https://loja.example/a?t=token-pessoal"},
-    ) is True
+    )["success"] is True
 
     assert _last_fields(provider)["action_url"] == ""
 
@@ -292,7 +292,7 @@ def test_order_flows_clear_optional_values_from_the_previous_order(provider, flo
         "+5543999990001",
         "order_accepted",
         {"order_ref": "PED-20260926-B52"},
-    ) is True
+    )["success"] is True
 
     fields = _last_fields(provider)
     assert set(fields) == set(safety.flow_fields_for_event("order_accepted") or ())
@@ -327,7 +327,7 @@ def test_every_exposed_flow_writes_its_complete_production_contract(
             "product_name": "Produto teste",
             "sku": "TESTE-SKU",
         },
-    ) is True
+    )["success"] is True
 
     assert set(_last_fields(provider)) == set(safety.flow_fields_for_event(event) or ())
 
