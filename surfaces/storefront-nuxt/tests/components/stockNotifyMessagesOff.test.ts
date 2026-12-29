@@ -32,6 +32,15 @@ async function mountLoggedIn () {
   await flush()
 }
 
+async function askForAlert () {
+  await mountLoggedIn()
+  await wrapper!.get('button').trigger('click')
+  await nextTick()
+  await new DOMWrapper(document.body.querySelector<HTMLElement>('[aria-label="Confirmar maioridade"]')!).trigger('click')
+  await new DOMWrapper(document.body.querySelector<HTMLFormElement>('form')!).trigger('submit')
+  await flush()
+}
+
 function sheet () {
   return document.body.textContent || ''
 }
@@ -52,16 +61,22 @@ describe('Me avise com as mensagens desligadas', () => {
   })
 
   it('diz que o aviso não chegaria e leva a Preferências, sem dizer Anotado', async () => {
-    await mountLoggedIn()
-    await wrapper!.get('button').trigger('click')
-    await nextTick()
-    await new DOMWrapper(document.body.querySelector<HTMLElement>('[aria-label="Confirmar maioridade"]')!).trigger('click')
-    await new DOMWrapper(document.body.querySelector<HTMLFormElement>('form')!).trigger('submit')
-    await flush()
+    await askForAlert()
 
     expect(sheet()).toContain(MESSAGES_OFF)
     expect(document.body.querySelector('a[href="/conta/preferencias"]')).not.toBeNull()
     expect(sheet()).not.toContain('Anotado')
+    expect(mocks.toast.success).not.toHaveBeenCalled()
+  })
+
+  it('com a consulta fora do ar, mantém o formulário e pede para tentar de novo', async () => {
+    const tryAgain = 'Não foi possível anotar este aviso agora. Tente de novo em instantes.'
+    mocks.fetch.mockRejectedValue(Object.assign(new Error('503'), { data: { detail: tryAgain } }))
+    await askForAlert()
+
+    expect(mocks.toast.error).toHaveBeenCalledWith(tryAgain)
+    expect(document.body.querySelector('form')).not.toBeNull()
+    expect(document.body.querySelector('a[href="/conta/preferencias"]')).toBeNull()
     expect(mocks.toast.success).not.toHaveBeenCalled()
   })
 

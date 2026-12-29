@@ -107,7 +107,7 @@ function resumo (): string {
  * 2026-12-28: a lista "Com quem divide" ganhou o ViaCEP, que recebe só o CEP. Como em
  * 2026-11-12, a lista sai do inventário e o resumo do texto fica o mesmo.
  *
- * 2026-12-29: dois trechos que não batiam com o que a loja faz (DEV-2026-1992, dono em 28/12).
+ * 2026-12-30: dois trechos que não batiam com o que a loja faz (DEV-2026-1992, dono em 28/12).
  * O "Me avise" não sai para quem desligou as mensagens, e a loja diz isso na hora do pedido;
  * entre o que não vai à IA, "pagamento" virou "número de cartão" (este, no inventário).
  *

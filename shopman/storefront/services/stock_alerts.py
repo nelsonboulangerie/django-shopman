@@ -43,11 +43,21 @@ MESSAGES_OFF_DETAIL = (
 )
 
 
-def messages_off(*, customer_ref: str = "", phone: str = "") -> bool:
-    """O aviso não sairia para esta pessoa? É a mesma régua que segura o envio (``stock_alert_delivery``)."""
+#: Dita quando a consulta falha: não se sabe se as mensagens estão ligadas, então nada se promete nem se acusa.
+MESSAGES_UNKNOWN_DETAIL = "Não foi possível anotar este aviso agora. Tente de novo em instantes."
+
+
+def messages_off(*, customer_ref: str = "", phone: str = "") -> bool | None:
+    """A pessoa desligou as mensagens? ``True`` desligou, ``False`` estão ligadas, ``None`` não sei.
+
+    É a mesma régua que segura o envio (``stock_alert_delivery``). Só o ``True`` manda ligar a chave.
+    """
     from shopman.shop.services.notification import subscription_notification_allowed
 
-    return not subscription_notification_allowed(customer_ref=customer_ref, phone=phone)
+    routing: dict[str, str] = {}
+    if subscription_notification_allowed(customer_ref=customer_ref, phone=phone, routing=routing):
+        return False
+    return None if routing.get("consent_lookup_failed") else True
 
 
 @dataclass(frozen=True)

@@ -164,6 +164,14 @@ def test_quem_desliga_o_whatsapp_depois_nao_ve_anotado_nem_recebe(client, ana, m
     assert _volta_o_produto() == 0
 
 
+def test_consulta_fora_do_ar_nao_diz_que_a_pessoa_desligou(client, muda, me_avise, monkeypatch):
+    link = {"X-Stock-Alert-Capability": me_avise().json()["management_url"].partition("#")[2]}
+    monkeypatch.setattr(ConsentService, "get_consents", lambda *_: 1 / 0)
+    assert client.get("/api/v1/stock-alert/manage/", headers=link).json().get("messages_off") is False
+    assert me_avise().status_code == 503
+    assert _volta_o_produto() == 0, "sem saber, não envia"
+
+
 @pytest.mark.parametrize("corpo", [{"channel": "whatsapp", "topic": "order"}, {"channel": "fax", "topic": "order", "enabled": True}])
 def test_pedido_torto_nao_muda_nada(client, ana, muda, corpo):
     assert client.post(URL, corpo, "application/json").status_code == 400
