@@ -79,16 +79,15 @@ def test_history_is_today_and_this_station_only(station):
 
 
 def test_history_line_tells_who_did_what_and_how_long(station, people):
-    order = _order("PDV-0131", kds_started={})
+    order = _order("PDV-0131")
     ticket = _ticket(station, order)
     received = timezone.now() - timedelta(minutes=11)
     started = received + timedelta(minutes=2)
     done = started + timedelta(minutes=9)
     KDSTicket.objects.filter(pk=ticket.pk).update(
-        created_at=received, completed_at=done, completed_by="rafa", completed_via="station",
+        created_at=received, started_at=started, started_by="rafa",
+        completed_at=done, completed_by="rafa", completed_via="station",
     )
-    order.data["kds_started"] = {str(ticket.pk): {"at": started.isoformat(), "by": "rafa"}}
-    order.save(update_fields=["data"])
 
     [entry] = build_kds_history(station.ref).entries
 

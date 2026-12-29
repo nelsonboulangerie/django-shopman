@@ -227,6 +227,26 @@ class KDSChangesAreLoudTests(TestCase):
         self.assertEqual(by_ref["2009"], [("moved", "Era a comanda 2001")])
         self.assertEqual(by_ref["2001"], [])
 
+    def test_a_comanda_diz_quem_iniciou_e_o_prato_transferido_tambem(self) -> None:
+        """Só o pedido pago dizia; a comanda ficava sem nome nem hora (DEV-2026-1974)."""
+        key = self._fired_tab()
+        POSTab.objects.create(ref="00002009", label="2009")
+        kds_core.start_ticket(KDSTicket.objects.get(session_key=key), actor=self.cook.username)
+        ticket = KDSTicket.objects.get(session_key=key)
+
+        [card] = self._board().tickets
+        self.assertNotEqual((card.started_by, card.started_at_display), ("", ""))
+
+        pos_service.move_pos_tab_lines(
+            channel_ref="pdv", from_session_key=key, line_ids=["L-A"], to_tab_ref="2009",
+            actor="pos:alice", operator_username="alice",
+        )
+        twin = KDSTicket.objects.exclude(pk=ticket.pk).get()
+        self.assertEqual(
+            (twin.started_at, twin.started_by, twin.open_tickets_at_start),
+            (ticket.started_at, ticket.started_by, ticket.open_tickets_at_start),
+        )
+
     def test_seen_only_clears_what_the_screen_showed(self) -> None:
         key = self._fired_tab()
         self._unfire(key, ["L-B"])
