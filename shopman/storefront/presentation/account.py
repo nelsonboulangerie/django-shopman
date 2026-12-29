@@ -54,6 +54,8 @@ NOTIFICATION_CHANNELS: tuple[tuple[str, str, str], ...] = (
     ("sms", "SMS", "Novidades e promoções por SMS"),
     ("push", "Push", "Novidades e promoções no navegador"),
 )
+#: A loja ainda não envia por aqui: a linha fica escondida nas duas chaves. Tirou daqui, ela volta (#6428).
+NOTIFICATION_CHANNELS_NOT_SENT_YET = frozenset({"push"})
 
 FOOD_PREFERENCE_OPTIONS: tuple[tuple[str, str], ...] = (
     ("sem_gluten", "Sem Glúten"),
@@ -79,6 +81,7 @@ def present_notification_prefs(enabled_channels, *, blocked_order_channels=None)
             order_notifications_enabled=key not in blocked if blocked is not None else None,
         )
         for key, label, description in NOTIFICATION_CHANNELS
+        if key not in NOTIFICATION_CHANNELS_NOT_SENT_YET
     )
 
 

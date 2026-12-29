@@ -59,6 +59,7 @@ def test_desligar_novidades_nao_cala_o_aviso_do_pedido(ana, muda):
     chaves = muda("news", False)
     assert _sai(ana) == ["manychat", "sms"], "o aviso do pedido parou junto com as novidades"
     assert (chaves["whatsapp"]["enabled"], chaves["whatsapp"]["order_notifications_enabled"]) == (False, True)
+    assert "push" not in chaves, "a loja não envia pelo navegador"
 
 
 def test_desligar_o_aviso_do_pedido_nao_mexe_em_novidades(ana, muda):

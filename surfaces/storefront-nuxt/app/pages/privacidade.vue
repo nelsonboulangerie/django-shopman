@@ -122,8 +122,8 @@ useSeoMeta({
         </li>
         <li>
           <strong>Para avisar que um produto voltou</strong>, quando você pede. Esse aviso vai mesmo
-          sem o consentimento de novidades, porque o pedido foi seu. Se as mensagens estiverem
-          desligadas em Preferências, ele não sai, e a loja diz isso na hora do pedido.
+          com Novidades desligada, porque o pedido foi seu. Se você desligar todas as mensagens, ele
+          não vai.
         </li>
         <li>
           <strong>Para melhorar o atendimento pelo WhatsApp.</strong> As mensagens que você manda à
