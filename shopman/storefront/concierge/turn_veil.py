@@ -58,6 +58,7 @@ _SEEN = re.compile("|".join([r"\b(?:(?:depois de )?amanha|hoje|(?:segunda|terca|
 _LINKS = frozenset("a o as os e ou de do da no na em ate pra para pro dia la manha tarde noite pode ser".split())
 _WAY = re.compile(r"(?:^|\W)(?:rua|r|avenida|av|alameda|travessa|rodovia|estrada|praca)\W+(?:d[aeo]s?\W+)?$")  # "Rua Sexta": o dia é o nome da rua
 _PAID = re.compile(r"(?i)\b(?:pix|cart[ãa]o)\b(\s*(?:(?:é|:|=)(?:\s*(?:a\s+)?chave\b)?|chave\b)\s*[:=]?\s*)?")  # com o valor, se ele o diz
+_ORDER_WORD = re.compile(r"(?i)(?:pedido|order)\s*(?:n[ºo°.]*)?\s*[:#-]?\s*")
 _QUESTION = re.compile(r"(?:e |mas )?(?:qual|quais|quant[oa]s?|que|como|quando|onde|por que)\b")
 _UNIT = re.compile(r"(?:ap(?:to|artamento)?|sala|bl(?:oco)?|torre|casa|conjunto|cj|lote|quadra|andar|edificio|condominio|fundos|terreo)\b")
 _LABEL = re.compile(r"(?:o |meu )?(?:cep|numero|n[ºo°.])\s*(?:e |:)?\s*(?=\d)")
@@ -131,7 +132,7 @@ class Veil:
         """O que a função de hoje escondeu, como referência, com as exceções do contrato."""
         if kind == "pagamento" and (word := _PAID.match(span)):
             return word[0] + self._around(kind, span[word.end():])
-        if kind == "pedido" and (word := re.match(r"(?i)(?:pedido|order)\s*(?:n[ºo°.]*)?\s*[:#-]?\s*", span)):
+        if kind == "pedido" and (word := _ORDER_WORD.match(span)):
             seen = not re.search(r"\d", span) or span[word.end():].upper() in self.orders
             return span if seen else word[0] + self.ref(kind, span[word.end():])
         if kind == "nome" and "\n" in span:  # "sou a Ana", e na linha de baixo a rua
