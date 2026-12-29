@@ -7630,13 +7630,24 @@ class POSCashFloatCorrectionView(APIView):
     required_permission = "cashman.operate_pos"
 
     def post(self, request):
+        from shopman.shop.services.remote_mutations import lookup_local_mutation
+
+        shown = (request.data.get("shift"), request.data.get("previous_q"))
+        try:
+            cash_float.require_shown(pos_service.current_shift(_terminal_do_pedido(request), strict=True), shown)
+        except PosIntentError as exc:
+            # Repetir o pedido que já gravou não é caixa trocado: quem mudou o fundo foi ele, e o recibo responde.
+            key = str(request.data.get("client_request_id") or "").strip()
+            if lookup_local_mutation(scope=f"{CASH_IDEMPOTENCY_SCOPE}.correct_cash_float", key=key) is None:
+                return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
+
         def _executar():
             try:
                 entry = cash_float.correct(
                     operator=request.user,
                     amount_q=request.data.get("amount_q"),
                     reason=request.data.get("reason"),
-                    shown=(request.data.get("shift"), request.data.get("previous_q")),
+                    shown=shown,
                     manager_approval=request.data.get("manager_approval"),
                     terminal_ref=_terminal_do_pedido(request),
                 )
