@@ -51,8 +51,8 @@ def _casa(composicao: dict[str, tuple[str, str]], *, na_vitrine: bool = True, un
             stock.receive(quantity=Decimal(tem), sku=parte.sku, position=vitrine, reason="teste")
 
 
-def _poe(client, qty: int):
-    return client.put(f"/api/v1/cart/skus/{KIT}/", data={"qty": qty}, content_type="application/json")
+def _poe(client, qty: int, sku: str = KIT):
+    return client.put(f"/api/v1/cart/skus/{sku}/", data={"qty": qty}, content_type="application/json")
 
 
 @pytest.mark.parametrize(("composicao", "kits"), [
@@ -125,27 +125,28 @@ def test_cada_recusa_do_kit_diz_numero_motivo_e_aviso(client, situacao, na_vitri
     assert (body["available_qty"], body["error_code"], body["is_paused"], avisa) == esperado
 
 
-@pytest.mark.parametrize("pausa", ["kit pausado na casa", "kit pausado no canal"])
+FORA_DE_VENDA = {
+    "pausado na casa": lambda sku: Product.objects.filter(sku=sku).update(is_sellable=False),
+    "fora do ar na casa": lambda sku: Product.objects.filter(sku=sku).update(is_published=False),
+    "pausado no canal": lambda sku: ListingItem.objects.filter(product__sku=sku).update(is_sellable=False),
+}
+
+
 @pytest.mark.parametrize("tem", ["9", "0"], ids=["com estoque contado", "sem estoque contado"])
-def test_o_kit_pausado_diminui_sai_da_sacola_e_nao_cresce(client, pausa, tem):
-    """Quem já tinha 3 kits pode ficar com 2 e pode tirar; 3 de novo, não. Vale para o kit sem estoque contado."""
+@pytest.mark.parametrize("saiu", FORA_DE_VENDA)
+@pytest.mark.parametrize(("na_sacola", "quem_saiu"), [(KIT, KIT), ("PAO", "PAO"), (KIT, "PAO")])
+def test_o_que_saiu_de_venda_diminui_e_sai_da_sacola_mas_nao_entra_nem_cresce(client, na_sacola, quem_saiu, saiu, tem):
+    """Pela porta da loja, igual para o pacote, o item avulso e o pacote com um item dentro que saiu."""
     _casa({"PAO": ("1", tem)})
-    assert _poe(client, 3).status_code == 200
-    PAUSAS[pausa]()
-    respostas = [_poe(client, qty) for qty in (2, 3)]
-    assert [r.status_code for r in respostas] == [200, 409]
-    assert respostas[1].json()["error_code"] == "paused"
-    assert _poe(client, 0).status_code == 200
+    assert _poe(client, 3, na_sacola).status_code == 200
+    FORA_DE_VENDA[saiu](quem_saiu)
+
+    # Tinha 3: aumenta (não), diminui (sim), volta aos 3 (não), tira (sim), põe de novo (não).
+    respostas = [_poe(client, qty, na_sacola) for qty in (4, 2, 3, 0, 1)]
+
+    assert [r.status_code for r in respostas] == [409, 200, 409, 200, 409]
+    assert {r.json()["error_code"] for r in respostas if r.status_code == 409} == {"paused"}
     assert not Hold.objects.filter(status="pending").exists()
-
-
-def test_o_kit_fora_do_ar_no_cadastro_e_recusado_como_pausado():
-    from shopman.shop.services import availability
-
-    _casa({"PAO": ("1", "9")})
-    Product.objects.filter(sku=KIT).update(is_published=False)
-    got = availability.check(KIT, Decimal("1"), channel_ref="web")
-    assert (got["ok"], got["error_code"], got["is_paused"], got["available_qty"]) == (False, "paused", True, 0)
 
 
 @pytest.mark.parametrize("na_vitrine", [True, False])
