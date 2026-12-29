@@ -65,6 +65,15 @@ def test_o_complemento_vai_como_ele_escreveu_e_ele_confere_antes_do_sim(chat, sa
     assert _complement() == said
 
 
+@pytest.mark.parametrize(("passed", "then"), [("endereço proposto", "Rua Santos, 350"), ("[endereço omitido]", "qual é o da entrega?")])  # a proposta no ar; ou a marca, que já são duas ruas
+def test_outra_rua_no_lugar_do_complemento_so_troca_com_o_sim(chat, passed, then):  # noqa: F811
+    chat(START, do(*STREET, enough=False), say("Tem complemento?"))
+    [told] = chat("vou estar na Santos, 350", do(("receive", {"complement": "[endereço omitido]"})), REVIEW)
+    assert told.endswith("Gostaria de trocar a entrega para Rua Santos, 350?"), told
+    [told] = chat("sim", do(("receive", {"mode": "delivery", "address": passed})), REVIEW)
+    assert then in told and "Belo Horizonte" not in told and '"address": "endereço proposto"' in _read(chat) and "Santos" not in _read(chat), told
+
+
 def test_o_pacote_se_conta_em_unidades_antes_do_sim(chat):  # noqa: F811
     Product.objects.filter(sku=CI).update(name="Ciabatta pc. 4un.")
     assert "(4 pacotes com 4: 16 unidades)" in _summary(chat)
