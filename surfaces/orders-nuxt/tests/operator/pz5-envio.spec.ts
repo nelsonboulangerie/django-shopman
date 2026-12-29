@@ -21,7 +21,7 @@ for (const [size, width, height] of [["375", 375, 812], ["1366", 1366, 768]] as 
   await page.route("**/tabs/fire/**", async (route) => { const response = await route.fetch(); await page.waitForTimeout(6000); await route.fulfill({ response }); answered = true; });
   await seen(page.getByRole("button", { name: /^Enviar à cozinha/ })).click();
   if (width < 768) await page.locator("[data-operator-action-bar-secondary]").click();
-  await seen(page.locator("[data-pos-primary]")).click();
+  await (width < 768 ? seen(page.getByRole("button", { name: /^Outras formas/ })) : seen(page.locator("[data-pos-primary]"))).click();
   await seen(page.locator('[data-payment-method="cash"]')).click();
   const line = page.locator('button[aria-label^="Editar "]').filter({ hasText: "Dinheiro" });
   await expect(line).toHaveCount(1);
@@ -45,9 +45,9 @@ test("B o botão da barra não muda de papel ao abrir a comanda", async ({ brows
   page.on("request", (r) => { if (r.url().includes("/tabs/fire/")) sent.push(r.url()); });
   await page.evaluate(() => {
     const log: string[] = []; (window as never as { barLog: string[] }).barLog = log;
-    const look = () => { const el = document.querySelector<HTMLButtonElement>("[data-operator-action-bar-action]");
-      if (el) { const box = el.getBoundingClientRect(); const now = `${el.innerText.trim() || el.title} | ${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.width)}x${Math.round(box.height)} | ${el.disabled ? "parado" : "age"}`; if (log.at(-1) !== now) log.push(now); if (el.disabled) el.click(); }
-      requestAnimationFrame(look); };
+    const look = () => { const el = document.querySelector<HTMLButtonElement>("[data-operator-action-bar-action]"); if (!el) return;
+      const box = el.getBoundingClientRect(); const now = `${el.getAttribute("aria-label") || el.title || el.textContent!.trim()} | ${Math.round(box.left)},${Math.round(box.width)}x${Math.round(box.height)} | ${el.disabled ? "parado" : "age"} | ${el.querySelector(".animate-spin") ? "carregando" : ""}`; if (log.at(-1) !== now) log.push(now); };
+    new MutationObserver(look).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
     look();
   });
   await seen(page.locator("[data-pos-tab-card]").filter({ has: page.locator("span[title]", { hasText: new RegExp(`^\\D*0*${ref}$`) }) })).click();
@@ -55,6 +55,7 @@ test("B o botão da barra não muda de papel ao abrir a comanda", async ({ brows
   const log = await page.evaluate(() => (window as never as { barLog: string[] }).barLog);
   console.log(`BARRA:\n${log.join("\n")}\nENVIOS ${sent.length}`);
   await capture(page, testInfo, "barra-375");
+  expect(log.length, "a amostra não pode ser vazia").toBeGreaterThan(0);
   expect(sent).toEqual([]);
   expect(log.filter((entry) => entry.startsWith("Pagamento"))).toEqual([]);
   expect(new Set(log.map((entry) => entry.split(" | ")[1])).size).toBe(1);
