@@ -21,6 +21,7 @@ O que se prova aqui:
 
 from __future__ import annotations
 
+from contextlib import suppress
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -252,10 +253,12 @@ def test_o_pix_que_esperava_so_da_lugar_a_forma_da_porta_quando_quem_edita_a_diz
     order = _encomenda("ED-PORTA", status=Order.Status.NEW, payment_data={"method": "pix"})
     receiving = {"type": "delivery", "delivery_address_structured": ENDERECO, "delivery_fee_override_q": 0}
 
-    plan = order_edit.edit(order, fulfillment=receiving | {"delivery_payment_method": door}, actor="x").plan
+    settled = "recusado"
+    with suppress(order_edit.EditRefused):
+        settled = order_edit.edit(order, fulfillment=receiving | {"delivery_payment_method": door}, actor="x").plan.settlement.kind
 
     order.refresh_from_db()
-    assert (order.data["payment"]["method"], plan.settlement.kind) == (method, kind)
+    assert (order.data["payment"]["method"], settled) == (method, kind)
 
 
 def test_o_que_falta_no_singular_e_na_entrega():
