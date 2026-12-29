@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1832",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Consertar os erros dos runbooks da virada: volta de código com as tags -prod, canário do balcão, série da NFC-e e alcance do 2FA (pedido do Chefe, lote TVIRADA, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1832: runbooks da virada corrigidos contra o código do main; aceite docs/tests/test_runbooks_da_virada.py vermelho-verde na CI"
+}

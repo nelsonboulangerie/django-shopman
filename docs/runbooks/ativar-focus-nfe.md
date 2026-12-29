@@ -15,14 +15,36 @@ Pré-requisitos que vivem **no painel da Focus / na SEFAZ**, não no nosso env:
    (casa com os CSOSN 102/500 definidos pelo contador).
 4. **CSC + ID do CSC** (SEFAZ-PR) — contador solicita online; cadastrar token+ID no painel Focus.
    É o que gera o **QR Code** da NFC-e (sem ele a nota sai, mas o consumidor não valida o QR).
-5. **Tokens da API** no painel Focus: um de **homologação** (staging) e um de **produção** (alpha).
+5. **Tokens da API** no painel Focus: um de **homologação** (até a virada) e um de **produção** (do dia D em diante).
+
+### Série e numeração, antes da primeira nota de produção
+
+O Shopman não numera a nota: manda sem número, e manda a série só se `FOCUS_NFE_NFCE_SERIE` existir
+no ambiente (`fiscal_focusnfe.py`). Sem a variável, valem a série e o próximo número cadastrados na
+Focus para o CNPJ, no ambiente de produção.
+
+O sistema de caixa antigo já emitiu NFC-e por este CNPJ. A SEFAZ recusa número repetido na mesma
+série. Antes da virada, quem tem login na Focus confere:
+
+- [ ] a série da NFC-e de produção na Focus é uma que o sistema antigo **não** usou (o contador diz quais usou);
+- [ ] ou, se for a mesma, o próximo número é maior que o último autorizado, e o sistema antigo parou de emitir;
+- [ ] a comparação foi feita com o **último** cupom com nota de cada caixa do sistema antigo, depois da última venda nele;
+- [ ] CSC e ID do CSC cadastrados no ambiente de **produção**, que são outros que não os de homologação.
+
+A limpeza dos dados de teste não mexe na numeração: ela mora na Focus.
+
+**Colidiu com a loja vendendo:** a venda está feita e a nota fica pendente. Corrigir a série ou o próximo número no painel
+da Focus e tocar em "Reprocessar NFC-e" em cada pedido.
+
+O comando `fiscal_probe_numbering` descobre o número livre emitindo e cancelando uma nota. Em produção é documento fiscal
+real: só com a palavra do dono naquela hora.
 
 ## Bucket 2 — Ligar no ambiente (engenharia)
 
 O **CNPJ emitente** vem automaticamente da config da loja (`Shop.document`, Admin → config da loja).
 Só sobrescrever via `FOCUS_NFE_CNPJ_EMITENTE` se o emitente for diferente do CNPJ da loja.
 
-### Staging (homologação)
+### Até a virada (homologação)
 No DigitalOcean → Apps → `shopman-nelson` → Settings → App-Level Environment Variables (Encrypt nos segredos):
 ```
 SHOPMAN_FISCAL_ADAPTER=shopman.shop.adapters.fiscal_focusnfe.FocusNFeBackend
@@ -32,8 +54,9 @@ FOCUS_NFE_ENVIRONMENT=homologacao
 ```
 Redeploy → emitir uma **NFC-e de teste** (sem validade fiscal) para validar ponta-a-ponta.
 
-### Produção (alpha)
-Mesmas chaves, trocando:
+### No dia D (produção)
+Na mesma gravação do [delta do spec](go-live-delta-do-spec.md), nunca sozinhas: com `SHOPMAN_ENVIRONMENT=staging`
+o `SHOPMAN_E027` recusa a publicação.
 ```
 FOCUS_NFE_TOKEN=<token de produção>         (Encrypt)
 FOCUS_NFE_ENVIRONMENT=producao

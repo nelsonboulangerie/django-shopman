@@ -62,8 +62,12 @@ imprime os comandos de leitura do vivo.
    sonda: `/health/database/` reprova `db_ahead` (motivo `db_ahead_of_code` no
    log; o `/health/ready/` reprova `migrations` pelo mesmo motivo) até a mesma
    confirmação existir no ambiente. A instância que já estava no ar não cai.
-3. Usar o mecanismo de rollback/redeploy aprovado para o ambiente; não mover
-   tags ou aplicar spec incompleto.
+3. Com o app nas tags `-prod` (depois da véspera da virada), a volta é um **Promote Release** do
+   Release ID anterior: `dry-run`, depois `promote`, que Pablo aprova. O `plan` aceita qualquer
+   release do `main` cujo manifesto ainda exista (guardado por 90 dias) e recoloca as tags nos
+   digests dele. Com a loja aberta, pede o motivo em `urgency_reason`. **Este caminho não foi
+   ensaiado**: na véspera, rode ao menos o `dry-run` do release anterior. Não mova tag à mão nem
+   aplique spec incompleto.
 4. Esperar o deployment correto ficar pronto.
 5. Validar `/health/`, `/ready/`, loja, login e um fluxo **não mutante** antes
    de considerar qualquer canário real.
@@ -78,8 +82,8 @@ Para contract/destrutiva, divergência financeira/fiscal ou corrupção:
    registrada antes do incidente, e reapontar o app pelo
    [cutover §0b](go-live-cutover.md#0b-ensaio-de-reapontar-o-app-para-o-banco-restaurado):
    esvaziar o Valkey depois de reapontar (o cache guarda o estado do banco de
-   antes) e trocar o `cluster_name` também no spec versionado
-   `.do/app.alpha-subdomains.yaml`, no PR do incidente;
+   antes) e fazer as mesmas três trocas do passo 4 no spec versionado
+   `.do/app.alpha-subdomains.yaml`, no PR do incidente (só o `cluster_name` não reaponta);
 4. validar integridade e reconciliação em dry-run;
 5. promover o resultado apenas após decisão humana.
 

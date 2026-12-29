@@ -97,7 +97,7 @@ vai para o repositório); **apagar** = remover a linha (ausente vale o mesmo que
 | `STRIPE_WEBHOOK_SECRET` | segredo do endpoint de teste | **colar** o `whsec_` do endpoint **live** | No modo live o Stripe exige criar o endpoint de novo: `https://api.boulangerie.com.br/api/webhooks/stripe/`, com os mesmos eventos do de teste. | script com `--baseline`; o canário de cartão confirma por webhook | colar o do endpoint de teste |
 | `FOCUS_NFE_ENVIRONMENT` | `homologacao` | `producao` | Nota com valor fiscal. E022 recusa homologação em produção; E026 recusa a omissão. A URL (`api.focusnfe.com.br`) sai daqui. | script; prontidão "Focus NFe: producao"; NFC-e do canário consultável na SEFAZ | `homologacao` |
 | `FOCUS_NFE_TOKEN` | segredo (homologação) | **colar** o token de produção | A Focus tem um token por ambiente. | script com `--baseline`; NFC-e do canário autorizada | colar o de homologação |
-| `SHOPMAN_ADMIN_REQUIRE_2FA` | ausente | `true` | Admin com segundo fator. **Pré-condição**: `check_admin_2fa_ready` verde no banco do app (todo staff ativo com autenticador e recuperação). Sem ela, tranca o staff fora. | script; login no Admin pede o código | apagar |
+| `SHOPMAN_ADMIN_REQUIRE_2FA` | ausente | `true` | Admin com segundo fator. Fecha **só** `/admin/` (`shopman/backstage/middleware_2fa.py`): PDV, Gestor, Cozinha e Produção entram por PIN e não pedem código. **Pré-condição**: quem comanda a virada já com autenticador e códigos de recuperação. Quem não tem fica sem o Admin até cadastrar; `check_admin_2fa_ready` lista essas contas. Não tire o `is_staff` de ninguém para passar aqui: sem ele, o PIN da pessoa deixa de entrar. | script; login no Admin pede o código | apagar |
 | `SHOPMAN_GO_LIVE` | ausente | `true` | Arma a política de migração da ADR-015 dentro do contêiner (a imagem não tem `.git`, então a tag `go-live-v1` não é legível lá). | script; log do release: `migration_safety` diz "política ADR-015: ARMADA" | apagar |
 | `SHOPMAN_FISCAL_EMISSION_RESOLVER` | os quatro resolvers da casa (`on_request_or_tax_id`, `eletronic_payment`, `deferred_settlement`, `on_requested_receipt`) | os mesmos quatro **e** `shopman.shop.fiscal_resolvers.intermediated_sale` no fim (acrescentar, sem tirar nada) | A venda pelo iFood sem CPF tem de sair com NFC-e presencial (decisão de 24/09, ADR-035). O pagamento dela é `external`, e nenhum dos quatro o enxerga: sem o quinto, o iFood pago online sem CPF sai sem nota. **Não pesa no PDV:** só responde por pedido de canal com intermediador (hoje, só o iFood), e o Ajuste SINIEF 22/20 só pede o intermediador na nota quando há um. Com o iFood fechado, colar é inerte. Os outros quatro seguem (E013: a política de quando emitir é decisão fiscal). | script `[OK]` (o valor contém o resolver); o primeiro iFood sem CPF concluído gera a nota presencial | tirar o `,shopman.shop.fiscal_resolvers.intermediated_sale` do fim |
 | `IFOOD_MERCHANT_SYNC` | `0` (desligado em 17/12, DEV-2026-1380) | `1`, **só no dia em que o iFood abrir**; na abertura só do PDV fica `0` | O Shopman volta a ser a fonte de "loja aberta" no iFood (horário, calendário e pausa). Desligado antes porque o merchant do alpha é a loja real, e o `check_store` gravaria nela o horário do seed. **Pré-condição**: módulo Merchant liberado para a loja (#2328, aberta em 26/12) e horário do banco conferido. Com o iFood fechado, o script e o gate reprovam se ela estiver **ligada**. | script; a loja no iFood mostra o horário da casa | `0` |
@@ -181,8 +181,10 @@ entram pelo plano de dados do dia D, não pelo painel:
 - `Shop.document` (CNPJ): sem `FOCUS_NFE_CNPJ_EMITENTE` no spec, é dele que a
   Focus tira o emitente;
 - NCM em todo produto vendável publicado (a prontidão da Focus conta os que faltam);
-- inscrição do 2FA de todo staff ativo (`check_admin_2fa_ready`), antes de
-  `SHOPMAN_ADMIN_REQUIRE_2FA=true`.
+- autenticador de quem usa o Admin (`check_admin_2fa_ready` diz quem falta), antes de
+  `SHOPMAN_ADMIN_REQUIRE_2FA=true`;
+- na Focus, ambiente de produção: série e próximo número da NFC-e
+  ([ativar-focus-nfe](ativar-focus-nfe.md#série-e-numeração-antes-da-primeira-nota-de-produção)). Nada no app confere isto.
 
 ## Avisos que o release passa a mostrar, e são esperados
 

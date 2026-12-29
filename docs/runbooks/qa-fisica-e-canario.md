@@ -394,12 +394,15 @@ entender.
 **Cada passo com dinheiro ou nota tem autorização própria** (cutover §4): antes de cada
 um, o dono diz "pode" em voz alta e o observador anota a hora.
 
+**No dia D só o balcão abre** (ordem do dono, 17/12): faça "Antes do canário" e o Canário 3, inteiro.
+Os Canários 1, 2 e 4 passam pela loja online e ficam para o dia em que ela abrir.
+
 ### Antes do canário
 
 - [ ] **N0.1** Deploy da virada `ACTIVE`; `/ready/` ok; Admin **Diagnóstico** sem aviso de ambiente de teste (Folha 4, G6.3).
-- [ ] **N0.2** Na loja, **nenhum** selo "Ambiente de teste" no login e no pagamento (Folha 1, C3.5 e C6.9).
+- [ ] **N0.2** (no dia da loja) Na loja, **nenhum** selo "Ambiente de teste" no login e no pagamento (Folha 1, C3.5 e C6.9).
 - [ ] **N0.3** Gerente com o Gestor aberto e o som ativo; cozinha com uma estação ligada.
-- [ ] **N0.4** Painéis abertos em outra aba, com login: **Efí** (Pix › cobranças), **Stripe** (modo **live**, Pagamentos) e **Focus NFe** (produção, NFC-e).
+- [ ] **N0.4** Painéis abertos em outra aba, com login: **Efí** (Pix › cobranças), **Stripe** (modo **live**, Pagamentos; só se o cartão online estiver ligado) e **Focus NFe** (produção, NFC-e).
 
 ### Canário 1 · Pix real (retirada)
 
@@ -422,6 +425,11 @@ um, o dono diz "pode" em voz alta e o observador anota a hora.
 
 - [ ] **N3.1** No PDV, venda de um item em **dinheiro** com **CPF na nota** (tecla F). **Confira:** a gaveta abre, sai a Via Recibo, "NFC-e autorizada" na tela; a nota na Focus.
 - [ ] **N3.2** Venda de R$ 1,00 na **maquininha** (débito). **Confira:** a maquininha aprova; "Venda concluída"; a venda aparece em **Leitura X** como débito.
+- [ ] **N3.3** O mesmo no **crédito**. **Confira:** aparece em **Leitura X** como crédito.
+- [ ] **N3.4** Venda em **Pix**: **Validar**, o dono paga no app do banco. **Confira:** "Pix do pedido X confirmado." sem ninguém tocar em nada; na Efí, uma cobrança só, valor certo. Se o banco debitou e o PDV não confirma, é ✗ que trava: o aviso da Efí não chegou.
+- [ ] **N3.5** **Confira na Focus:** as notas das vendas acima autorizadas no ambiente de **produção**, com série e número seguidos. Rejeição por número repetido: pare e veja [série e numeração](ativar-focus-nfe.md#série-e-numeração-antes-da-primeira-nota-de-produção).
+- [ ] **N3.6** Em até **5 min** da venda do Pix, no PDV: **Cancelar venda** na tela da venda concluída ou nas últimas vendas, com PIN. Passou disso, o PDV recusa: não insista, faça outra venda de Pix e cancele na hora. **Confira:** a devolução na Efí, uma só, valor inteiro; a nota como cancelada na Focus.
+- [ ] **N3.7** Fechar o caixa e o dia. **Confira:** a venda de teste não fica num caixa aberto para o dia seguinte.
 
 ### Canário 4 · Estorno
 
@@ -444,6 +452,7 @@ estorno, que é outro caminho).
 | 2 Cartão | | | | | |
 | 3 Balcão dinheiro | | | dinheiro | | |
 | 3 Maquininha | | | NSU: | | |
+| 3 Pix do balcão | | | txid e devolução: | cancelada: | |
 | 4 Estorno cartão | | | | cancelada: | |
 | 4 Estorno Pix | | | | | |
 
