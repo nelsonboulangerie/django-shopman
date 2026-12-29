@@ -45,16 +45,24 @@ def converse(store, desk, *answers):
 
 def test_a_written_yes_costs_two_calls():
     store = Library(book="Dom")
-    _, mind = converse(store, Desk(text("pode sim"), **ARMED), {"authorized": True}, {"authorized": True})
+    _, mind = converse(store, Desk(text("pode sim"), **ARMED), {"meant": "aceita", "verdict": "yes"}, {"meant": "aceita", "verdict": "yes"})
     assert store.loan and mind.roles == ["yes", "yes"]
     assert mind.seen[0][1] == {"shown": "resumo de Dom", "said": ["pode sim"]}
 
 
-@pytest.mark.parametrize("answer", [{"authorized": False}, {"authorized": "true"}, {}, None, TimeoutError()])
-def test_anything_but_a_plain_true_is_not_a_yes(answer):
+@pytest.mark.parametrize("answer", [{"verdict": "no"}, {"verdict": True}, {"verdict": "sim"}, {}, None, TimeoutError()])
+def test_anything_but_a_known_yes_is_not_a_yes(answer):
     store = Library(book="Dom")
     converse(store, Desk(text("pode ser"), **ARMED), answer, {"lines": []})
     assert not store.loan
+
+
+def test_a_yes_and_a_question_cost_four_calls():
+    more = {"meant": "aceita e pergunta", "verdict": "yes_and_more"}
+    store = Library(book="Dom")
+    out, mind = converse(store, Desk(text("pode; que horas abre?"), **ARMED), more, more, {"lines": ["Das {hours}."]},
+                         {"approved": [0]})
+    assert store.loan and mind.roles == ["yes", "yes", "step", "review"] and out.parts[0] == "Das 9h às 18h."
 
 
 def test_a_change_costs_two_calls_and_three_if_the_model_speaks():

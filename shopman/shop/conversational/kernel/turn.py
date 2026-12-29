@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import takewhile
 from typing import Any
 
 from .contracts import (
@@ -141,7 +142,7 @@ def turn(
 
     lines: tuple[str, ...] = ()
     _bound_answers(desk, live, profile)                                          # T3
-    if not _yes_in_words(desk, live, accepts, profile) and _kinds(talk) & {"text", "event"}:    # T4
+    if _yes_in_words(desk, live, accepts, profile) and _kinds(talk) & {"text", "event"}:    # T4
         lines = _steps(desk, model, profile, clock, began)                       # T5
     out = _compose(desk, lines, checks, profile)                                 # T6 e T7
 
@@ -181,19 +182,23 @@ def _bound_answers(desk: _Desk, live: Ask | None, profile: Profile) -> None:
 
 
 def _yes_in_words(desk: _Desk, live: Ask | None, accepts: tuple[Accept, ...], profile: Profile) -> bool:
-    """T4. O sim escrito: só à pergunta de pé, lida com calma, e com todos os leitores de acordo."""
+    """T4. O sim escrito: só à pergunta de pé, lida com calma, e com todos os leitores (dois ou mais) de acordo.
+
+    Devolve se a IA ainda tem o que ler: tudo, se não foi um sim; o resto, se foi um sim e mais alguma coisa.
+    """
     talk = desk.talk
     if not (
         live
         and live.kind == "consent"
         and _kinds(talk) == {"text"}
         and all(_settled(entry, talk, profile) for entry in talk.pending)
-        and len(accepts) >= 2
-        and all(desk.attempt(False, accept, talk.shown, desk.said) for accept in accepts)
     ):
-        return False
+        return True
+    yeses = list(takewhile(bool, (desk.attempt("", accept, talk.shown, desk.said) for accept in accepts)))
+    if len(yeses) < max(2, len(accepts)):
+        return True
     desk.act(Answer(live.id, None, tuple(entry.id for entry in talk.pending)), live.id)
-    return True
+    return "more" in yeses
 
 
 def _settled(entry: Inbound, talk: Conversation, profile: Profile) -> bool:
