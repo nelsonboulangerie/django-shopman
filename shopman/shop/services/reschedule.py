@@ -320,6 +320,8 @@ def stock_refusal(order, exc, day: date_type) -> str:
     from shopman.stockman.protocols.sku import PromiseReasonCode
 
     context = getattr(exc, "context", None) or {}
+    if context.get("lot_closed"):
+        return f"{exc.message} Nada foi alterado."
     if exc.code == PromiseReasonCode.INSUFFICIENT_SUPPLY.value:
         sku = context.get("sku") or context.get("component_sku") or ""
         name = next(

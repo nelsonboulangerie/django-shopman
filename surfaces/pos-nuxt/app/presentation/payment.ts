@@ -429,8 +429,6 @@ export interface PlanLineFact {
   /** A data ainda não tem lote planejado do item: vira pedido à Produção, e
    *  nada pede o gerente (WP-E3, D2). */
   unplanned?: boolean;
-  /** O lote da data já foi produzido: acima dele o Validar recusa, nem o gerente libera. */
-  closed?: boolean;
 }
 
 /** O que do lote ainda está sem encomenda, nunca maior que o planejado. */
@@ -451,15 +449,11 @@ function unclaimedOf(planned: number, unclaimed: number): number {
  */
 export function planLineFact(
   qty: number,
-  backing: { planned_qty: number; unclaimed_qty: number; closed?: boolean } | null | undefined,
+  backing: { planned_qty: number; unclaimed_qty: number } | null | undefined,
   dateIso: string,
 ): PlanLineFact | null {
   if (!backing) return null;
   const day = dayMonth(dateIso);
-  if (day && backing.closed) {
-    const free = Math.max(0, Number(backing.unclaimed_qty) || 0);
-    return { text: `lote de ${day} já produzido, ${qtyText(free)} para vender`, over: (Number(qty) || 0) > free, closed: true };
-  }
   if (day && backing.planned_qty === 0) return { text: unplannedOrderNote(dateIso), over: false, unplanned: true };
   const planned = Number(backing.planned_qty) || 0;
   if (!day || planned <= 0) return null;

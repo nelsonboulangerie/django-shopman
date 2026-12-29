@@ -429,7 +429,7 @@ def close_sale(
     # O motivo da liberação acima do plano é o que o gerente escreveu NO DIÁLOGO e
     # assinou com o carimbo (#3688), lido dele depois do resgate: nunca do corpo.
     approval_note = sale_approval_note(payload) if approver is not None else ""
-    _refuse_over_closed_lot(payload, channel_ref=channel.ref)
+    _refuse_closed_lot(payload, channel_ref=channel.ref)
     _refuse_over_proposed_ceiling(payload)
     _validate_schedule(payload)
     _require_customer_if_scheduled(payload)
@@ -1194,8 +1194,7 @@ def review_sale(
     # Sem lote, a encomenda vai até o teto proposto (#3687): o fechamento recusa
     # acima dele, e a review já diz o número.
     over_proposed = {line["sku"]: line for line in _payload_over_proposed(payload)}
-    # Lote já produzido: o que ele tem é o fim da conta, e o fechamento recusa acima.
-    closed_lots = {line["sku"]: line for line in _payload_closed_lots(payload, channel_ref=channel.ref)}
+    any_closed = _closed_lot_message(payload)
     for (item, sku, qty), decision in zip(checked, decisions, strict=True):
         name = str(item.get("name") or sku)
         if decision.get("approved"):
@@ -1206,11 +1205,11 @@ def review_sale(
             continue
         # O `sku` deixa a tela marcar o item na conta (a ressalva é terciária: um
         # sinal no item, não uma caixa a mais no Pagamento; dono, 03/11/2026).
-        if sku in closed_lots:
-            if closed_lots[sku]["requested_qty"] <= closed_lots[sku]["free_qty"]:
-                continue
-            shortfall = _closed_lot_numbers(closed_lots[sku])
-        elif sku in over_proposed:
+        closed = any_closed and stock_service.closed_lot_message([(sku, name, qty)], target_date)
+        if closed:
+            warnings.append({"code": "item_low_stock", "field": "items", "sku": sku, "message": closed})
+            continue
+        if sku in over_proposed:
             shortfall = (
                 f"ainda sem lote planejado para {target_date.strftime('%d/%m')}, e a Produção propõe "
                 f"até {_qty_display(over_proposed[sku]['ceiling_qty'])}. Acima disso, só planejando o lote."
@@ -3810,15 +3809,11 @@ def _payload_over_plan(payload: dict, *, channel_ref: str | None) -> list[dict]:
 
 
 def _payload_product_lines(payload: dict) -> list[tuple[str, str, Decimal]]:
-    """``[(sku, nome, quantidade)]`` do que o pedido leva, com o combo aberto nos itens dele.
-
-    É a lista das três réguas da data (plano, teto proposto e lote produzido): sem abrir o
-    combo, sessenta croissants dentro dele passavam pelas três.
-    """
+    """``[(sku, nome, quantidade)]`` com o combo aberto: plano, teto proposto e lote fechado contam o item da caixa."""
     from shopman.shop.services import stock as stock_service
 
     return stock_service.open_bundles(
-        (str(item.get("sku") or ""), item.get("name"), _line_qty(item))
+        (str(item.get("sku") or ""), item.get("name"), max(_line_qty(item), Decimal("0")))
         for item in payload.get("items") or []
         if isinstance(item, dict) and not _is_delivery_fee_item(item)
     )
@@ -3853,47 +3848,17 @@ def _payload_over_proposed(payload: dict) -> list[dict]:
     ]
 
 
-def _payload_closed_lots(payload: dict, *, channel_ref: str | None) -> list[dict]:
-    """As linhas do pedido combinado cujo lote da data já foi produzido (``stock.closed_lot_lines``).
-
-    Só pergunta quando há data ou horário combinado: sem isso é venda de balcão, e o pão
-    que está na mão do cliente se vende sempre.
-    """
+def _closed_lot_message(payload: dict) -> str:
     from shopman.shop.services import stock as stock_service
 
-    if not any(str(payload.get(key) or "").strip() for key in ("delivery_date", "delivery_time_slot")):
-        return []
-    return stock_service.closed_lot_lines(
-        _payload_product_lines(payload), _payload_commitment_date(payload), channel_ref=channel_ref,
-    )
+    return stock_service.closed_lot_message(_payload_product_lines(payload), _payload_commitment_date(payload))
 
 
-def _closed_lot_numbers(line: dict) -> str:
-    free = _qty_display(line["free_qty"])
-    return (
-        f"{_qty_display(line['requested_qty'])} pedidas, o lote de {line['date'].strftime('%d/%m')} já foi produzido e "
-        f"{'não tem mais nenhuma livre' if line['free_qty'] <= 0 else f'ainda tem {free} para vender'}."
-    )
-
-
-def _refuse_over_closed_lot(payload: dict, *, channel_ref: str) -> None:
-    """Produzido, fechado: acima do que o lote tem não há venda, nem com o PIN do gerente.
-
-    Dono, 29/12/2026: "Depois do "produzido", já era, nem por remanejamento".
-    """
-    over = [
-        line for line in _payload_closed_lots(payload, channel_ref=channel_ref)
-        if line["requested_qty"] > line["free_qty"]
-    ]
-    # O reenvio de venda já fechada devolve o pedido: o lote que falta agora é o dele.
-    if not over or _existing_sale_by_client_request_id(channel_ref=channel_ref, payload=payload) is not None:
-        return
-    raise PosIntentError(
-        code="preorder_over_closed_lot",
-        message=" ".join(f"{line['name']}: {_closed_lot_numbers(line)}" for line in over),
-        field="items",
-        recovery="Diminua a quantidade ou combine outra data.",
-    )
+def _refuse_closed_lot(payload: dict, *, channel_ref: str) -> None:
+    """Produzido, fechado: nem com o PIN. O reenvio da venda já fechada devolve o pedido dela."""
+    message = _closed_lot_message(payload)
+    if message and _existing_sale_by_client_request_id(channel_ref=channel_ref, payload=payload) is None:
+        raise PosIntentError(code="preorder_lot_closed", message=message, field="items")
 
 
 def _refuse_over_proposed_ceiling(payload: dict) -> None:
