@@ -52,6 +52,7 @@ OPEN_TO_ALL = {"look_day", "item_details", "allergy", "ask_team", "call_person"}
 WHILE_OFF = OPEN_TO_ALL | {"pay_order", "send_link"}
 OFF = "Não estamos recebendo pedidos por aqui agora."
 WHOLE_ADDRESS = "Para eu não errar o endereço: qual é o da entrega? Pode escrever inteiro, com rua, número, bairro e complemento."
+ASKED = "endereço perguntado"  # em ``Veil.known``: a casa já perguntou, e a resposta ainda não veio
 WITH_A_PERSON = "Chamei uma pessoa da equipe, que continua com você por aqui."
 
 
@@ -95,6 +96,7 @@ def minutes(said: str) -> int | None:
 
 
 class CartActions(Screen):
+    asked = False  # a casa pergunta o endereço nesta mensagem
     def run(self, name: str, args: dict) -> Outcome:
         """Uma ação. Perder a vez no meio (mensagem nova, equipe assumiu) atravessa como ``TurnRevoked``, mesmo que um serviço a tenha
         engolido: nunca vira recusa ao cliente. O que já foi feito volta como feito."""
@@ -229,9 +231,13 @@ class CartActions(Screen):
         return Outcome(False, facts=facts, says=why if name in why else f"{name}: {why}")
 
     def _which_address(self, session, kept: dict, **data) -> Outcome:
-        """Não entendeu por inteiro o que ele escreveu do endereço: nada disso se grava, e quem pergunta é a casa. O complemento sai, e o resumo espera."""
+        """Não entendeu por inteiro o que ele escreveu do endereço: nada disso se grava, e quem pergunta é a casa. O complemento sai, e o resumo espera. Na segunda vez, uma pessoa."""
         at = {part: said for part, said in kept.items() if part != "complement"}
         self._save(session, data | ({"delivery_address_structured": at} if at else {}))
+        if self.veil.known.pop(ASKED, "") and not self.asked:
+            return Outcome(False, says="A casa não entendeu o endereço duas vezes.", internal=True, verbatim=WITH_A_PERSON,
+                           handoff="O cliente respondeu duas vezes o endereço da entrega, e a Concierge não entendeu. Combine o endereço com ele.")
+        self.asked, self.veil.known[ASKED] = True, "sim"
         there = " ".join(str(at[part]) for part in ("route", "street_number") if at.get(part))
         text = WHOLE_ADDRESS if not at else places.question(at, from_pin=False) if places.missing_words(at) else (
             f"A entrega é em {there}? Se for, me diga só o complemento, como \"apto 12, bloco b\"; se for em outro lugar, me mande o endereço completo.")
@@ -312,6 +318,7 @@ class CartActions(Screen):
             if (extra := whole_complement(parts.pop("complement", ""))) is None:
                 return self._which_address(session, kept, fulfillment_type=mode, delivery_time_slot=slot)
             parts |= {"complement": extra if said else with_part(str(kept.get("complement") or ""), extra)} if extra else {}  # o mesmo endereço: a parte nova se soma
+            self.veil.known.pop(ASKED if said or parts else "", None)  # ele respondeu, e a casa entendeu
             said |= {{"number": "street_number"}.get(name, name): value for name, value in parts.items()}
         tools._assert_authority(self.ctx, for_mutation=tools.CART_LEVEL)  # a consulta do CEP pode ter demorado
         result = tools.set_fulfillment(self.ctx, fulfillment_type=mode, delivery_date=when, slot_ref=slot, **said)
