@@ -38,7 +38,7 @@ def given(name: str, args: dict, outcome) -> frozenset[str]:
 #: O que se diz que foi feito, pela palavra que vem com o verbo.
 _THINGS = (
     (TAX, r"cpf|cnpj|documento|nota"), (NOTED, r"observac\w+|recado|restric\w+|alergi\w+"), (WHEN, r"horario|dia|data|entrega|retirada|\d{1,2}h(?:\d\d)?|amanha"),
-    (WHERE, r"endereco|rua"), (UNIT, r"complemento"), (PAID, r"pagamento|pix|cartao"), (TEAM, r"pergunta|duvida|reclamac\w+|queixa"), (CUT, r"desconto|cupom"), (ORDER, r"pedido|encomenda|compra"),
+    (WHERE, r"endereco|rua|bairro|cep"), (UNIT, r"complemento"), (PAID, r"pagamento|pix|cartao"), (TEAM, r"pergunta|duvida|reclamac\w+|queixa"), (CUT, r"desconto|cupom"), (ORDER, r"pedido|encomenda|compra"),
     (PUT, r"\d+|dois|duas|tres|quatro|itens?|sacola|carrinho"))
 _THING = re.compile("|".join(rf"(?P<t{n}>\b(?:{words})\b)" for n, (_, words) in enumerate(_THINGS)))
 _SMALL = r"\W*(?:(?:o|a|os|as|seus?|suas?|ess[ea]|est[ea]|uma?|n[oa]|para|pra|como|ja|aqui|tambem)\W+)*"

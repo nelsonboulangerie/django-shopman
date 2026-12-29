@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2078",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A loja guarda a frase inteira do cliente como complemento do endereco, diz que corrigiu sem nada mudar, e o pedido nunca fecha",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

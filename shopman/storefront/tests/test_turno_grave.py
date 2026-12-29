@@ -44,7 +44,7 @@ def test_quem_aceita_a_oferta_tem_a_equipe_chamada_mesmo_que_a_ia_nao_peca_nada(
     assert OFFER not in told, told
 
 
-@pytest.mark.parametrize("said, reader", [("não", "aceita"), ("não é grave", "aceita"), ("nada grave", "aceita"), ("não, não é grave", "aceita"),
+@pytest.mark.parametrize("said, reader", [("não", "aceita"), ("não é grave", "aceita"), ("Não é caso de alergia grave, pode seguir.", "aceita"), ("não tenho alergia", "aceita"), ("não precisa", "aceita"), ("nada grave", "aceita"), ("não, não é grave", "aceita"),
                                           ("não precisa chamar", "recusa"), ("e a ciabatta, tem leite?", "recusa"),
                                           ("obrigada", "duvida"), ("obrigada", ""), ("entrega", "duvida"), ("entrega", "")])
 def test_quem_recusa_ou_fala_de_outra_coisa_segue_com_a_concierge(warned, said, reader):
