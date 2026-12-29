@@ -90,3 +90,4 @@ class FoodPrefProjection:
     key: str       # "sem_gluten"
     label: str     # "Sem Glúten"
     is_active: bool
+    changes_menu: bool = True  # False: a loja ainda não tem o dado que responde por ela, e a Conta diz isso (#5958)

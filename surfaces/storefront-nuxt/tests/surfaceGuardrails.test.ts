@@ -233,7 +233,7 @@ describe('surface UX guardrails', () => {
     expect(productTile).toContain('class="size-full object-cover"')
     expect(productTile).toContain(':to="productRoute(item.sku)"')
     expect(productTile).toContain(':aria-label="`Ver detalhes de ${item.name}`"')
-    expect(productTile).toContain("import { tileBadge } from '~/presentation/menu'")
+    expect(productTile).toContain("import { dietaryNotices, tileBadge } from '~/presentation/menu'")
     // Indisponível = etiqueta neutra na foto (P&B); demais estados seguem tileBadge.
     expect(productTile).toContain('v-if="item.availability === \'unavailable\'"')
     expect(productTile).toContain('v-else-if="badge || fomo.length"')
@@ -1091,7 +1091,7 @@ describe('surface UX guardrails', () => {
     expect(prefs).toContain('@update:model-value="toggleFood(pref)"')
     expect(prefs).toContain(':model-value="pref.enabled"')
     expect(prefs).toContain('@update:model-value="toggleNotification(pref)"')
-    expect(prefs).toContain('v-for="pref in summary?.food_preferences || []"')
+    expect(prefs).toContain('v-for="pref in group.prefs"')
     expect(prefs).toContain('v-for="pref in summary?.notification_preferences || []"')
     expect(prefs).not.toContain(':checked')
     expect(prefs).not.toContain('@update:checked')

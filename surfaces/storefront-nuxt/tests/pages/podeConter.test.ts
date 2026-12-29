@@ -21,8 +21,8 @@ const traces = (names: string[], extra: Extra = {}) => ({
 const AGUA = item('AGUA-CONFERIDA')
 const LEITE = item('BOLO-COM-LEITE', { dietary_warnings: ['Contém lactose', 'Pode conter glúten'] })
 const PAO = item('PAO-DA-FORMA', traces(['leite']))
-const BRIOCHE = item('BRIOCHE-SEM-LISTA', traces(['leite', 'glúten'], { allergens_status: 'unknown' }))
-const SUCO = item('SUCO-NUNCA-INFORMADO', { allergens_status: 'unknown' })
+const BRIOCHE = item('BRIOCHE-SEM-LISTA', traces(['leite', 'glúten'], { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] }))
+const SUCO = item('SUCO-NUNCA-INFORMADO', { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] })
 
 let items: Extra[] = []
 registerEndpoint('/api/v1/storefront/catalog/', () => ({

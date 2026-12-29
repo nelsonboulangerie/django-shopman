@@ -91,6 +91,7 @@ function pendingItem (item: CatalogStructureState['items'][string]): CatalogItem
     dietary_may_contain: [],
     dietary_unread: false,
     dietary_unknown: false,
+    dietary_missing: [],
     allergens_status: 'unknown'
   }
 }

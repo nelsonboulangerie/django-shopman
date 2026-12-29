@@ -131,6 +131,18 @@ let mounted: Awaited<ReturnType<typeof openCart>> | null = null
 beforeEach(() => { document.cookie = 'csrftoken=local-test'; serverNow = () => Date.now() })
 afterEach(() => { mounted?.unmount(); mounted = null; resetLiveStoreForTests() })
 
+it('a linha da sacola diz o que o item tem, pode conter ou não informa, e o conferido sem o alérgeno não diz nada (#6157)', async () => {
+  const lines = [
+    { name: 'Item um', dietary_warnings: ['Contém ovos'] },
+    { name: 'Item dois', dietary_warnings: ['Pode conter soja'] },
+    { name: 'Item três', dietary_missing: ['Alérgenos não informados'] },
+    { name: 'Item quatro', dietary_warnings: [], dietary_missing: [] }
+  ].map((extra, index) => line({ line_id: `line-${index}`, sku: `SKU-${index}`, ...extra }))
+  mounted = await openCart(() => cart({ items: lines }))
+
+  expect(mounted.findAll('[data-cart-line-dietary]').map(badge => badge.text())).toEqual(['Contém ovos', 'Pode conter soja', 'Alérgenos não informados'])
+})
+
 describe('sacola: reserva com prazo à vista', () => {
   it('diz até quando guarda os itens, no alto da sacola, sem cronômetro', async () => {
     const page = await openCart(() => cart({ reserved_until_iso: inMinutes(18), reserved_until_display: '19h18' }))

@@ -733,7 +733,7 @@ class AccountSummaryView(ServerTimingMixin, APIView):
             } if last_order else None,
             "loyalty": loyalty,
             "food_preferences": [
-                {"key": pref.key, "label": pref.label, "is_active": pref.is_active}
+                {"key": pref.key, "label": pref.label, "is_active": pref.is_active, "changes_menu": pref.changes_menu}
                 for pref in account.food_pref_options
             ],
             "notification_preferences": [
@@ -1048,7 +1048,7 @@ class FoodPreferenceToggleView(APIView):
         prefs = present_food_prefs(account_service.set_food_preference(customer.ref, key, enabled=enabled))
         return Response({
             "food_preferences": [
-                {"key": pref.key, "label": pref.label, "is_active": pref.is_active}
+                {"key": pref.key, "label": pref.label, "is_active": pref.is_active, "changes_menu": pref.changes_menu}
                 for pref in prefs
             ]
         })

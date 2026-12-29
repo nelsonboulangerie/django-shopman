@@ -24,6 +24,7 @@ from shopman.shop.projections import customer as customer_projection
 from shopman.shop.projections import customer_context
 from shopman.shop.projections.types import SavedAddressProjection
 from shopman.storefront.presentation.address_privacy import address_projection
+from shopman.storefront.presentation.dietary import has_restriction
 from shopman.storefront.presentation.order_history import present_summary
 from shopman.storefront.presentation.status import status_tone
 from shopman.storefront.presentation.types import (
@@ -58,8 +59,10 @@ FOOD_PREFERENCE_OPTIONS: tuple[tuple[str, str], ...] = (
     ("sem_lactose", "Sem Lactose"),
     ("vegano", "Vegano"),
     ("vegetariano", "Vegetariano"),
-    ("sem_acucar", "Sem Açúcar"),
     ("sem_nozes", "Sem Nozes"),
+    ("sem_ovo", "Sem Ovo"),
+    ("sem_soja", "Sem Soja"),
+    ("sem_acucar", "Sem Açúcar"),
     ("organico", "Orgânico"),
     ("integral", "Integral"),
 )
@@ -82,7 +85,7 @@ def present_food_prefs(active_keys) -> tuple[FoodPrefProjection, ...]:
     """Map the active-preference set onto the display catalog."""
     active = set(active_keys)
     return tuple(
-        FoodPrefProjection(key=key, label=label, is_active=key in active)
+        FoodPrefProjection(key=key, label=label, is_active=key in active, changes_menu=has_restriction((key,)))
         for key, label in FOOD_PREFERENCE_OPTIONS
     )
 
