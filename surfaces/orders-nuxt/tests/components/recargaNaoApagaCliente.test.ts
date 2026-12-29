@@ -10,66 +10,66 @@ import CustomerGroupFormPanel from "../../app/components/CustomerGroupFormPanel.
 import CustomersPage from "../../app/pages/customers/index.vue";
 
 const tiers = [{ value: "varejo", label: "Varejo" }, { value: "equipe", label: "Equipe" }];
-const options = (padrao = ["varejo"]) => ({ customer_types: [], price_tiers: tiers, default_price_tier_refs: padrao, channels: [], listings: [], collections: [], discount_types: [] });
+const options = (defaults = ["varejo"]) => ({ customer_types: [], price_tiers: tiers, default_price_tier_refs: defaults, channels: [], listings: [], collections: [], discount_types: [] });
 const ana = (over = {}) => ({ ref: "ANA", revision: "r1", name: "Ana Silva", first_name: "Ana", last_name: "Silva", phone: "", price_tiers: [], tags: [], ...over });
-const grupo = (over = {}) => ({ ref: "equipe", revision: "r1", name: "Equipe", advantages: [], ...over });
+const group = (over = {}) => ({ ref: "equipe", revision: "r1", name: "Equipe", advantages: [], ...over });
 
-const casos = [
-  { nome: "editar cliente", painel: CustomerFormPanel, campo: "customer-first-name", props: () => ({ customer: ana(), options: options() }), outro: { customer: ana({ ref: "RUI", first_name: "Rui" }) }, nasce: "Rui" },
-  { nome: "duplicar cliente", painel: CustomerDuplicatePanel, campo: "customer-duplicate-first-name", props: () => ({ source: ana() }), outro: { source: ana({ ref: "RUI", first_name: "Rui" }) }, nasce: "Rui" },
-  { nome: "editar grupo", painel: CustomerGroupFormPanel, campo: "customer-group-name", props: () => ({ group: grupo(), options: options() }), outro: { group: grupo({ ref: "vip", name: "Vip" }) }, nasce: "Vip" },
+const cases = [
+  { label: "editar cliente", panel: CustomerFormPanel, field: "customer-first-name", props: () => ({ customer: ana(), options: options() }), other: { customer: ana({ ref: "RUI", first_name: "Rui" }) }, startsAs: "Rui" },
+  { label: "duplicar cliente", panel: CustomerDuplicatePanel, field: "customer-duplicate-first-name", props: () => ({ source: ana() }), other: { source: ana({ ref: "RUI", first_name: "Rui" }) }, startsAs: "Rui" },
+  { label: "editar grupo", panel: CustomerGroupFormPanel, field: "customer-group-name", props: () => ({ group: group(), options: options() }), other: { group: group({ ref: "vip", name: "Vip" }) }, startsAs: "Vip" },
 ];
 
 describe("formulários de cliente", () => {
-  it.each(casos)("$nome: reler o mesmo cadastro mantém o digitado; outro recomeça", async ({ painel, campo, props, outro, nasce }) => {
-    const tela = mount(painel as typeof CustomerFormPanel, { props: { open: true, ...props() } as never });
-    const input = () => tela.get(`[data-testid="${campo}"]`);
+  it.each(cases)("$label: reler o mesmo cadastro mantém o digitado; outro recomeça", async ({ panel, field, props, other, startsAs }) => {
+    const wrapper = mount(panel as typeof CustomerFormPanel, { props: { open: true, ...props() } as never });
+    const input = () => wrapper.get(`[data-testid="${field}"]`);
     await input().setValue("Digitado");
-    await tela.setProps(props() as never);
+    await wrapper.setProps(props() as never);
     expect((input().element as HTMLInputElement).value).toBe("Digitado");
-    await tela.setProps(outro as never);
-    expect((input().element as HTMLInputElement).value).toBe(nasce);
+    await wrapper.setProps(other as never);
+    expect((input().element as HTMLInputElement).value).toBe(startsAs);
   });
 
   it("cadastro novo: o grupo padrão que chega depois entra sem apagar o nome, e não desfaz a escolha", async () => {
-    const tela = mount(CustomerFormPanel, { props: { open: true, options: options([]) } as never });
+    const wrapper = mount(CustomerFormPanel, { props: { open: true, options: options([]) } as never });
     await nextTick();
-    const salvo = async () => {
-      await tela.get('[data-testid="customer-submit"]').trigger("click");
-      return tela.emitted("save")?.at(-1)?.[0];
+    const saved = async () => {
+      await wrapper.get('[data-testid="customer-submit"]').trigger("click");
+      return wrapper.emitted("save")?.at(-1)?.[0];
     };
-    await tela.get('[data-testid="customer-first-name"]').setValue("Rui");
-    await tela.setProps({ options: options() } as never);
-    expect(await salvo()).toMatchObject({ firstName: "Rui", priceTierRefs: ["varejo"] });
+    await wrapper.get('[data-testid="customer-first-name"]').setValue("Rui");
+    await wrapper.setProps({ options: options() } as never);
+    expect(await saved()).toMatchObject({ firstName: "Rui", priceTierRefs: ["varejo"] });
 
-    await tela.get('[data-testid="customer-group-equipe"] button').trigger("click");
-    await tela.setProps({ options: options(["equipe"]) } as never);
-    expect(await salvo()).toMatchObject({ firstName: "Rui", priceTierRefs: ["varejo", "equipe"] });
+    await wrapper.get('[data-testid="customer-group-equipe"] button').trigger("click");
+    await wrapper.setProps({ options: options(["equipe"]) } as never);
+    expect(await saved()).toMatchObject({ firstName: "Rui", priceTierRefs: ["varejo", "equipe"] });
   });
 });
 
 describe("seleção na lista de clientes", () => {
   afterEach(() => vi.unstubAllGlobals());
-  const Tabela = defineComponent({ name: "OperatorTable", props: { rowSelection: Object }, emits: ["update:rowSelection"], setup: () => () => h("div") });
+  const TableStub = defineComponent({ name: "OperatorTable", props: { rowSelection: Object }, emits: ["update:rowSelection"], setup: () => () => h("div") });
 
   it("atravessa páginas, e outro recorte a limpa", async () => {
     const route = reactive<{ query: Record<string, string> }>({ query: {} });
-    const nada = () => vi.fn();
+    const noop = () => vi.fn();
     const globals = {
-      computed, nextTick, reactive, ref, watch, useHead: vi.fn(), useRoute: () => route, useRouter: nada, watchDebounced: vi.fn(), useConfirm: nada,
+      computed, nextTick, reactive, ref, watch, useHead: vi.fn(), useRoute: () => route, useRouter: noop, watchDebounced: vi.fn(), useConfirm: noop,
       useCustomerList: () => ({ list: ref({ items: [], filters: [], form: options(), page: 1, total_label: "" }), pending: ref(false), error: ref(null), refresh: vi.fn(), readMetadata: ref(null) }),
     };
     for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
-    const tela = mount(CustomersPage, { shallow: true, global: { stubs: { OperatorTable: Tabela } } });
-    const tabela = tela.findComponent(Tabela);
-    tabela.vm.$emit("update:rowSelection", { ANA: true });
+    const wrapper = mount(CustomersPage, { shallow: true, global: { stubs: { OperatorTable: TableStub } } });
+    const table = wrapper.findComponent(TableStub);
+    table.vm.$emit("update:rowSelection", { ANA: true });
 
     route.query = { page: "2" };
     await nextTick();
-    expect(tabela.props("rowSelection")).toEqual({ ANA: true });
+    expect(table.props("rowSelection")).toEqual({ ANA: true });
 
     route.query = { filter: "ifood" };
     await nextTick();
-    expect(tabela.props("rowSelection")).toEqual({});
+    expect(table.props("rowSelection")).toEqual({});
   });
 });

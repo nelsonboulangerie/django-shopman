@@ -3,8 +3,6 @@
 // conduz (seções, estado sujo, descarte e próximo foco); aqui mora o formulário
 // e o que a tela é dona do payload. Conversões e custos são gestos inline, com
 // Aplicar e Cancelar (D9): eles voltam pela projeção, não por estado paralelo.
-import { nextTick } from "vue";
-
 import type { ConversionKind, CostOriginDraft, Material, MaterialConversion, MaterialUnit, PurchaseFormMode, Supplier, SupplierMaterialCost } from "~/types/purchase";
 import OperatorFormSection from "../../../operator-kit/app/components/OperatorFormSection.vue";
 import OperatorFormShell from "../../../operator-kit/app/components/OperatorFormShell.vue";
@@ -133,8 +131,19 @@ function resetCost() {
   cost.origin = { kind: "", date: "" };
 }
 
+// O cadastro como estava ao abrir. Se outra pessoa o mudou com o formulário aberto, vai a
+// revisão da abertura, e o servidor recusa em vez de gravar por cima.
+const RECORD_FIELDS = ["name", "unit", "shelfLifeDays", "isActive", "category"] as const;
+let opened: Material | null = null;
+function expectedRevision() {
+  const unchanged = RECORD_FIELDS.every((key) => opened?.[key] === props.source?.[key]);
+  const revision = (unchanged ? props.source : opened)?.revision;
+  return revision ? { expectedRevision: revision } : {};
+}
+
 function reset() {
   const source = props.source;
+  opened = source;
   if (props.mode === "create" || !source) {
     form.sku = "";
     form.name = "";
@@ -211,7 +220,7 @@ function submit() {
     emit("save", {
       sku: form.sku.trim(),
       name: form.name.trim(),
-      ...(props.source?.revision ? { expectedRevision: props.source.revision } : {}),
+      ...expectedRevision(),
     });
     return;
   }
@@ -222,7 +231,7 @@ function submit() {
       shelfLifeDays: shelfLife,
       isActive: form.isActive,
       category: form.category.trim(),
-      ...(props.source?.revision ? { expectedRevision: props.source.revision } : {}),
+      ...expectedRevision(),
     });
     return;
   }
@@ -261,8 +270,11 @@ const conversionDisabledReason = computed(() => {
   if (!(conversionFactor.value > 0)) return "O fator precisa ser maior que zero.";
   return "";
 });
+// O salvo fecha só o gesto enviado: o outro, ainda em digitação, continua aberto.
+let sent: "conversion" | "cost" | "" = "";
 function submitConversion() {
   if (!conversionValid.value) return;
+  sent = "conversion";
   emit("save-conversion", {
     conversionId: conversion.id || null,
     label: conversion.label.trim(),
@@ -273,6 +285,7 @@ function submitConversion() {
   });
 }
 function toggleConversion(row: MaterialConversion) {
+  sent = "";
   emit("save-conversion", {
     conversionId: row.id,
     label: row.label,
@@ -322,6 +335,7 @@ function editCost(row: SupplierMaterialCost) {
 }
 function submitCost() {
   if (!costValid.value) return;
+  sent = "cost";
   emit("save-cost", {
     supplierRef: cost.supplierRef,
     conversionId: cost.conversionId || null,
@@ -331,6 +345,7 @@ function submitCost() {
   });
 }
 function makePreferred(row: SupplierMaterialCost) {
+  sent = "";
   emit("save-cost", {
     supplierRef: row.supplierRef,
     conversionId: row.conversionId,
@@ -361,12 +376,10 @@ watch(
 
 watch(
   () => props.savedVersion,
-  async (_next, previous) => {
-    if (previous === undefined || !props.open) return;
-    resetConversion();
-    resetCost();
-    await nextTick();
-    capture();
+  () => {
+    if (sent === "conversion") resetConversion();
+    if (sent === "cost") resetCost();
+    sent = "";
   },
 );
 </script>

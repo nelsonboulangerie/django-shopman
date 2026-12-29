@@ -10,53 +10,74 @@ import PurchaseMaterialFormPanel from "../../app/components/PurchaseMaterialForm
 const Shell = defineComponent({
   name: "OperatorFormShell",
   props: { dirty: Boolean, activeSection: String },
+  emits: ["save"],
   setup: (_props, { slots }) => () => h("div", slots.default?.()),
 });
-const ovos = { sku: "OVO-BR", name: "Ovos brancos", unit: "un", shelfLifeDays: 28, isActive: true, category: "Frescos" };
-const suppliers = [
-  { ref: "granja", displayName: "Granja" },
-  { ref: "ceasa", displayName: "Ceasa" },
-];
-
-function globals() {
-  for (const [name, value] of Object.entries({ computed, ref, reactive, watch })) vi.stubGlobal(name, value);
-}
+const eggs = { revision: "r1", sku: "OVO-BR", name: "Ovos brancos", unit: "un", shelfLifeDays: 28, isActive: true, category: "Frescos" };
+const suppliers = [{ ref: "granja", displayName: "Granja" }, { ref: "ceasa", displayName: "Ceasa" }];
 afterEach(() => vi.unstubAllGlobals());
 
 describe("formulário do insumo", () => {
-  function abre(mode: string) {
-    globals();
+  function openForm(mode: string) {
+    for (const [name, value] of Object.entries({ computed, ref, reactive, watch })) vi.stubGlobal(name, value);
     return mount(PurchaseMaterialFormPanel, {
-      props: { open: true, mode, source: { ...ovos }, suppliers, conversions: [], costs: [] } as never,
+      props: { open: true, mode, source: { ...eggs }, suppliers, conversions: [], costs: [] } as never,
       global: { stubs: { OperatorFormShell: Shell } },
     });
   }
-  const valor = (tela: ReturnType<typeof abre>, id: string) => (tela.find(`[data-testid="${id}"]`).element as HTMLInputElement | undefined)?.value;
+  const fieldValue = (wrapper: ReturnType<typeof openForm>, id: string) => (wrapper.find(`[data-testid="${id}"]`).element as HTMLInputElement | undefined)?.value;
 
   it("recarregar com o mesmo SKU guarda o custo e o cadastro digitados", async () => {
-    const tela = abre("edit");
-    await tela.find('[data-testid="material-name"]').setValue("Ovos vermelhos");
-    await tela.find('[data-testid="cost-add"]').trigger("click");
-    await tela.find('[data-testid="cost-supplier"]').setValue("ceasa");
-    await tela.find('[data-testid="cost-input"]').setValue("18,90");
+    const wrapper = openForm("edit");
+    await wrapper.find('[data-testid="material-name"]').setValue("Ovos vermelhos");
+    await wrapper.find('[data-testid="cost-add"]').trigger("click");
+    await wrapper.find('[data-testid="cost-supplier"]').setValue("ceasa");
+    await wrapper.find('[data-testid="cost-input"]').setValue("18,90");
 
-    await tela.setProps({ source: { ...ovos }, suppliers: suppliers.map((row) => ({ ...row })) } as never);
+    await wrapper.setProps({ source: { ...eggs }, suppliers: suppliers.map((row) => ({ ...row })) } as never);
 
-    expect(valor(tela, "cost-input")).toBe("18,90");
-    expect(valor(tela, "cost-supplier")).toBe("ceasa");
-    expect(valor(tela, "material-name")).toBe("Ovos vermelhos");
-    expect(tela.findComponent(Shell).props()).toMatchObject({ dirty: true, activeSection: "costs" });
+    expect(fieldValue(wrapper, "cost-input")).toBe("18,90");
+    expect(fieldValue(wrapper, "cost-supplier")).toBe("ceasa");
+    expect(fieldValue(wrapper, "material-name")).toBe("Ovos vermelhos");
+    expect(wrapper.findComponent(Shell).props()).toMatchObject({ dirty: true, activeSection: "costs" });
+  });
+
+  it("salvar a embalagem não fecha o custo em digitação nem esconde o cadastro por salvar", async () => {
+    const wrapper = openForm("edit");
+    await wrapper.find('[data-testid="material-name"]').setValue("Ovos vermelhos");
+    await wrapper.find('[data-testid="cost-add"]').trigger("click");
+    await wrapper.find('[data-testid="cost-input"]').setValue("18,90");
+    await wrapper.find('[data-testid="conversion-add"]').trigger("click");
+    await wrapper.find('[data-testid="conversion-label"]').setValue("cartela 30");
+    await wrapper.find('[data-testid="conversion-factor"]').setValue("30");
+    await wrapper.find('[data-testid="conversion-form"]').trigger("submit");
+    await wrapper.setProps({ savedVersion: 1 });
+
+    expect(fieldValue(wrapper, "cost-input")).toBe("18,90");
+    expect(wrapper.find('[data-testid="conversion-form"]').exists()).toBe(false);
+    expect(wrapper.findComponent(Shell).props("dirty")).toBe(true);
+  });
+
+  it.each([
+    ["só o custo ou o estoque mudou: vai a revisão nova", { revision: "r2" }, "r2"],
+    ["outra pessoa mudou o cadastro: vai a da abertura, e o servidor recusa", { revision: "r2", name: "Ovos caipiras" }, "r1"],
+  ])("%s", async (_label, changes, revision) => {
+    const wrapper = openForm("edit");
+    await wrapper.find('[data-testid="material-category"]').setValue("Ovos");
+    await wrapper.setProps({ source: { ...eggs, ...changes } } as never);
+    wrapper.findComponent(Shell).vm.$emit("save");
+    expect(wrapper.emitted("save")?.at(-1)?.[0]).toMatchObject({ category: "Ovos", expectedRevision: revision });
   });
 
   it("outro insumo, ou fechar e abrir, começa do cadastro", async () => {
-    const tela = abre("edit");
-    await tela.find('[data-testid="material-name"]').setValue("Rascunho");
-    await tela.setProps({ source: { ...ovos, sku: "FAR", name: "Farinha" } } as never);
-    expect(valor(tela, "material-name")).toBe("Farinha");
+    const wrapper = openForm("edit");
+    await wrapper.find('[data-testid="material-name"]').setValue("Rascunho");
+    await wrapper.setProps({ source: { ...eggs, sku: "FAR", name: "Farinha" } } as never);
+    expect(fieldValue(wrapper, "material-name")).toBe("Farinha");
 
-    await tela.find('[data-testid="material-name"]').setValue("Rascunho");
-    await tela.setProps({ open: false });
-    await tela.setProps({ open: true });
-    expect(valor(tela, "material-name")).toBe("Farinha");
+    await wrapper.find('[data-testid="material-name"]').setValue("Rascunho");
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+    expect(fieldValue(wrapper, "material-name")).toBe("Farinha");
   });
 });

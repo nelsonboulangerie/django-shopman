@@ -13,14 +13,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it("reler a mesma receita mantém o nome digitado; outra receita recomeça", async () => {
-  const receita = (over = {}) => ({ ref: "pao-b", name: "Pão B", revision: "r1", current_version_number: 3, ...over }) as never;
-  const tela = mount(RecipeDuplicatePanel, { props: { open: true, source: receita(), fromVersion: 3 }, global: { stubs: nuxtUiStubs } });
-  const nome = () => (tela.findAll("input")[0]!.element as HTMLInputElement).value;
-  await tela.findAll("input")[0]!.setValue("Pão B integral");
+  const recipe = (over = {}) => ({ ref: "pao-b", name: "Pão B", revision: "r1", current_version_number: 3, ...over }) as never;
+  const wrapper = mount(RecipeDuplicatePanel, { props: { open: true, source: recipe(), fromVersion: 3 }, global: { stubs: nuxtUiStubs } });
+  const label = () => (wrapper.findAll("input")[0]!.element as HTMLInputElement).value;
+  await wrapper.findAll("input")[0]!.setValue("Pão B integral");
 
-  await tela.setProps({ source: receita() });
-  expect(nome()).toBe("Pão B integral");
+  await wrapper.setProps({ source: recipe() });
+  expect(label()).toBe("Pão B integral");
 
-  await tela.setProps({ source: receita({ ref: "pao-c", name: "Pão C" }) });
-  expect(nome()).toBe("Pão C (cópia)");
+  await wrapper.setProps({ source: recipe({ ref: "pao-c", name: "Pão C" }) });
+  expect(label()).toBe("Pão C (cópia)");
 });
