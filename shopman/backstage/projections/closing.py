@@ -21,6 +21,7 @@ from shopman.stockman import Quant
 from shopman.utils.formatting import format_clock
 
 from shopman.backstage.models import DayClosing
+from shopman.backstage.services.cash_float import is_correction, is_movement
 
 logger = logging.getLogger(__name__)
 
@@ -534,7 +535,16 @@ def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProj
                         "pelo caixa. Se foram devolvidos na mão, faltam na gaveta."
                     ),
                 ))
-        elif entry.kind == Entry.Kind.CASH_OUT:
+        elif is_correction(entry):
+            causes.append(CashCauseProjection(
+                kind="float_corrected",
+                label="Fundo de troco corrigido",
+                detail=(
+                    f"de {_money(payload['previous_q'])} para {_money(payload['corrected_q'])}. {payload.get('reason') or entry.reason} "
+                    f"(às {clock}, por {entry.operator.get_username()}, com a assinatura de {entry.approved_by.get_username()})."
+                ),
+            ))
+        elif is_movement(entry) and entry.kind == Entry.Kind.CASH_OUT:
             if audita and ledger_q < 0:
                 who = entry.operator.get_username() if entry.operator_id else ""
                 by = f" por {who}" if who else ""
