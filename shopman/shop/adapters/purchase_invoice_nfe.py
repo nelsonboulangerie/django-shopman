@@ -871,12 +871,14 @@ def _conversion_for_item(
         return None
 
     mapped = _mapped_conversion(mapping, material=material, supplier=supplier)
-    if mapped:
-        return mapped
     if _to_base(item.quantity, item.unit, material) is not None:
         # A nota já fala uma unidade que a física leva à base (a própria base, ou
-        # kg↔g / l↔ml). Não há embalagem para converter, então não se procura uma.
-        return None
+        # kg↔g / l↔ml). Não há embalagem para converter, nem a aprendida quando o
+        # fornecedor faturava em "CX": "12 UN" seriam 144. A exceção é o "UN" que
+        # a pessoa já disse, neste código, que é uma embalagem.
+        return mapped if isinstance(mapping, dict) and mapping.get("unitIsPackage") is True else None
+    if mapped:
+        return mapped
     text_match = _conversion_by_text(item, material=material, supplier=supplier)
     if text_match:
         return text_match
@@ -1405,6 +1407,11 @@ def _normalize_text(value: Any) -> str:
 
 def _canonical_unit(value: str) -> str | None:
     return BASE_UNIT_ALIASES.get(_normalize_key(value).upper())
+
+
+def canonical_invoice_unit(value: str) -> str:
+    """A unidade da nota na grafia da casa ("UND" vira "un"); a que não conhece volta como veio."""
+    return _canonical_unit(value) or str(value or "").strip()
 
 
 def _purchase_unit_word(value: str) -> str:

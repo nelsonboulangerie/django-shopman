@@ -3239,7 +3239,7 @@ O de-para aprendido entre o item da NF-e do fornecedor e o insumo da casa.
 
 | Chave | Tipo | Escrito por | Lido por |
 |-------|------|-------------|----------|
-| `invoice_product_map.<cProd>` | `{materialSku: str, conversionLabel: str}` | `backstage/services/purchase.py::confirm_receipt` (toda linha de entrada com NF confirmada com insumo definido e `invoiceProductCode` presente); `shop/services/sku_records.py::carry_purchase_links` troca o `materialSku` quando o SKU é renomeado | `shop/adapters/purchase_invoice_nfe.py` (scan da NF: resolve `materialSku` e a conversão pelo `label`) |
+| `invoice_product_map.<cProd>` | `{materialSku: str, conversionLabel: str, unitIsPackage?: true}` | `backstage/services/purchase.py::confirm_receipt` (toda linha de entrada com NF confirmada com insumo definido e `invoiceProductCode` presente); `shop/services/sku_records.py::carry_purchase_links` troca o `materialSku` quando o SKU é renomeado | `shop/adapters/purchase_invoice_nfe.py` (scan da NF: resolve `materialSku` e a conversão pelo `label`) |
 
 - Toda linha aponta para um **cadastro de compra** (`buyman.Material`) —
   inclusive a mercadoria de revenda: a coisa comprada que também se vende tem
@@ -3249,6 +3249,10 @@ O de-para aprendido entre o item da NF-e do fornecedor e o insumo da casa.
 - A chave do mapa é o `cProd` do item na NF (o adapter também tenta EAN e
   nome, mas o confirm grava só por `cProd`). `conversionLabel` vazio = linha
   confirmada sem conversão.
+- `unitIsPackage` só existe quando a nota conta em "UN" um item em `un` e quem
+  recebeu escolheu uma embalagem ("1 UN" é uma caixa com 12). Sem ela, a nota que já
+  fala a unidade do item entra pela quantidade dela, e a embalagem aprendida em
+  "CX" não multiplica.
 - O adapter aceita aliases legados (`nfe_product_map`, `invoiceProducts`,
   `nfeProducts`, no escopo `purchase` ou na raiz — `INVOICE_PRODUCT_MAP_KEYS`)
   e valores string (`"<cProd>": "<sku>"`); o aprendizado semeia o mapa novo a
