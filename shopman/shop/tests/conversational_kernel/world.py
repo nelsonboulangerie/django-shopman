@@ -459,16 +459,16 @@ class FakeStore:
         if self.unsure:
             self.unsure -= 1
             return Receipt("unknown", self.block(self.UNSURE.text, self.UNSURE.read))
-        if who.rev != self.world.shell.rev:        # recusa não ocupa a vaga
-            return Receipt("refused", self.block(self.REV_MOVED.text, self.REV_MOVED.read))
         if slot in self.slots:                     # a mesma vaga devolve o primeiro recibo aplicado nela
             first = next(e.change for e in self.effects if e.slot == slot)
             if isinstance(change, tuple) and freeze(change) != freeze(first):
                 self.world.violate("vaga", f"a vaga {slot!r} devolveu o recibo de outro pedido: o novo pedido foi engolido")
             return self.slots[slot]
+        if who.rev != self.world.shell.rev:        # recusa não ocupa a vaga
+            return Receipt("refused", self.block(self.REV_MOVED.text, self.REV_MOVED.read))
         before = copy.deepcopy(self.state)
         try:
-            if isinstance(change, Answer):
+            if not isinstance(change, tuple):
                 kind = self.peek().ask.kind if self.peek().ask is not None else ""
                 block = self.answer(change)
                 self.world.judge_answer(change, kind)
@@ -594,7 +594,7 @@ class World:
     def judge_act(self, change, slot: str) -> None:
         lot = self.shell.pending
         ids = {i.id for i in lot}
-        if isinstance(change, Answer):
+        if not isinstance(change, tuple):
             if slot != change.ask:
                 self.violate("forma", f"a resposta à pergunta {change.ask!r} foi na vaga {slot!r}")
             if not set(change.evidence) <= ids:

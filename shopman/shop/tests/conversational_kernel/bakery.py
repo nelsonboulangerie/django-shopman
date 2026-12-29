@@ -42,7 +42,8 @@ class Bakery(FakeStore):
     PLACES = ("", "casa", "trabalho")
     RESTRICTIONS = ("ovo", "leite")
     PINS = {"-23.3103,-51.1628": "Av. Higienópolis, 210"}
-    WORDS = ("padaria", "sacola", "queijo", "croque", "torta", "francês", "frances", "integral", "jambon", "baguete",
+    # "torta" fica de fora da lista de prosa: também é adjetivo ("resposta torta"); no código ela segue barrada como ref
+    WORDS = ("padaria", "sacola", "queijo", "croque", "francês", "frances", "integral", "jambon", "baguete",
              "rústico", "rustico", "pix", "alergia", "fornada")
 
     def __init__(self, world, *, saved: Mapping[str, str] | None = None, typed_address: bool = False):
