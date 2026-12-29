@@ -94,7 +94,7 @@ class ShopmanShop(CartActions):
         """O que é verdade agora, na língua da tabela de hoje (``house_rules``): o que está na tela e o que se fez nesta fala."""
         bag = self._bag()
         receipts = {house_rules.CART} if bag or done else set()
-        if done & MOVES_STOCK or self.veil.orders and not bag:  # com sacola aberta, "está registrado" seria dela
+        if done & MOVES_STOCK or not bag and self.orders():  # com sacola aberta, "está registrado" seria dela
             receipts |= {house_rules.CART, house_rules.ORDER}
         if turn_receipts.TEAM in self.did or "call_person" in done:
             receipts |= {house_rules.VERIFY, house_rules.TEAM_NOTIFIED, house_rules.HANDOFF}

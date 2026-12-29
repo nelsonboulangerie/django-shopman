@@ -10,6 +10,7 @@ from datetime import timedelta
 from django.utils.dateparse import parse_datetime
 
 from shopman.shop.conversational.turn import Line, Reply, turn
+from shopman.shop.conversational.turn.turn import system_text
 from shopman.shop.models import ConversationMessage as Message
 from shopman.shop.models import Shop
 
@@ -104,7 +105,7 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     shop = conversation._turn_shop = _Shop(ctx, veil.said([*(m.text for m in before if m.kind == Message.Kind.INBOUND), said]), veil)
     if shop.said[-1] == SECRET:  # nada dela foi lido, nem pela IA: a casa pede o pedido sem o dado
         return TurnOutcome(SECRET_SAID, layer=metrics.LAYER_FRAMEWORK, own_words="", as_read=[SECRET_SAID], kept={"turn": {}, "private": veil.known})
-    veil.orders = {order["order_ref"].upper() for order in shop.orders()}  # só os de quem provou o número
+    orders, veil.fixed = shop.orders(), system_text(shop)  # os pedidos, só de quem provou o número; e o texto fixo da casa, que não esconde nada dele
     spoken = iter(veil.hide_talk(shop.said, awaiting_address=awaited(conversation)))
     read = ((m, next(spoken) if m.kind == Message.Kind.INBOUND else (m.envelope or {}).get("as_read", veil.cover(m.text))) for m in before
             if m.kind == Message.Kind.INBOUND or m.transport_state == REACHED)
@@ -118,7 +119,7 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     if reply.unfinished and not reply.handoff:  # o cliente leu o que foi feito, e a resposta parou ali
         _alert(conversation, UNFINISHED, f"A Concierge fez isto e não terminou de responder: {for_team(reply.unfinished)} Veja se falta algo ao cliente.")
     receipts = shop.receipts(done | ({"call_person"} if reply.handoff else set()))
-    if veil.orders or shop.told:  # a casa também mostra o pedido feito com uma sacola aberta
+    if orders or shop.told:  # a casa também mostra o pedido feito com uma sacola aberta
         receipts |= {house_rules.CART, house_rules.ORDER}
     texts = messages(reply)
     return TurnOutcome(  # ``own_words`` vazio: a loja já passou cada frase da IA pela tabela da casa (``edited``)

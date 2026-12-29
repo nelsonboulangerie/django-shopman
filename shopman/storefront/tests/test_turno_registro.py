@@ -250,7 +250,7 @@ def test_o_resumo_mostra_o_endereco_inteiro_e_outro_endereco_derruba_o_sim(shop,
     assert house.run("receive", {"mode": "delivery", "street": text, "complement": text, "time": hour}).ok
     seen = house.run("review", {})
     assert seen.ok and "Rua Santos, 350 - apto 12, bloco b" in seen.blocks[-1].text, seen
-    assert house.run("receive", {"address": "vou tá na madre leônia, 620, casa 2"}).ok
+    assert house.run("receive", {"address": "avenida madre leônia, 620", "complement": "casa 2"}).ok
     stale = house.run("place_order", yes(seen))
     assert not stale.ok and not Order.objects.exists() and "Rua Madre Leônia, 620 - casa 2" in stale.blocks[-1].text, stale
 
