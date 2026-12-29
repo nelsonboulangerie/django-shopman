@@ -1321,6 +1321,7 @@ def kitchen_ticket(ticket, *, reprint: bool = False) -> bytes:
       conclui o ticket (``kitchen_ticket_print.ticket_code``, assinado).
     """
     from shopman.backstage.projections.kds import build_kitchen_paper
+    from shopman.backstage.services.kitchen_ticket_print import former_tab
 
     paper = build_kitchen_paper(ticket)
     card = paper.card
@@ -1356,6 +1357,8 @@ def kitchen_ticket(ticket, *, reprint: bool = False) -> bytes:
     out += _line("")
     if card.previous_tab_ref:
         out += _centered(f"comanda {card.previous_tab_ref}")
+    if former := former_tab(ticket):
+        out += _centered(f"Era a comanda {former}")
     canal = " · ".join(part for part in (paper.channel_label, paper.fulfillment_label) if part)
     out += _pair(canal[: COLUMNS - 14], f"disparo {paper.fired_at_display}")
     out += _rule()

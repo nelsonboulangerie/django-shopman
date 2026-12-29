@@ -2815,6 +2815,7 @@ via 1.
 | `moment` | `fired\|cancelled\|note` | `fired` = o papel do pedido; `cancelled` = o papel CANCELADO dos itens retirados; `note` = o papel curto da nota nova ou retirada, uma cópia da série (venda e impressora) por nota. |
 | `items` | `list[dict]` | Os itens do ticket no instante do papel (`{sku, name, qty, notes, line_id}`); vazio em `note`. |
 | `reprint` | `bool` | `true` na cópia pedida em "Reimprimir". |
+| `display_ref` | `str` | Só em `fired`: o nome da comanda ou do pedido no papel. Quando ele sai, vira o `known_ref` do ticket. |
 | `notes_before` | `dict` | Só em `note`: as notas que cada ticket conhecia antes do papel (`{pk: known_notes}`), para voltarem se ele for cancelado na fila. |
 
 ---
