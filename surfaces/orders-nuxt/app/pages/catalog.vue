@@ -5,6 +5,7 @@
 // a floating bulk bar act on the active recorte. Desktop-first, horizontal scroll on
 // narrow screens. The backend owns availability rules; this renders intent + reconciles.
 import {
+  bulkPriceError,
   catalogCsv,
   cellPrice,
   rowValidities,
@@ -13,6 +14,8 @@ import {
   channelPriceError,
   importTotalLabels,
   letterTile,
+  parseBulkPrice,
+  parseChannelPrice,
   phoneChannelChips,
   rowStatus,
   surfaceDisplayIcon,
@@ -761,20 +764,9 @@ const surfaceLabel = (ref_: string) =>
   ref_ === "*"
     ? "Todos os canais"
     : (surfaces.value.find((s) => s.ref === ref_)?.name ?? ref_);
-// número digitado (aceita vírgula/percentual/negativo); em centavos p/ set/delta.
-function parsedPriceValue(): number | null {
-  const raw = priceInputBulk.value
-    .replace(/[^0-9,.-]/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  const n = Number.parseFloat(raw);
-  if (!Number.isFinite(n)) return null;
-  return priceOp.value === "pct" ? Math.round(n) : Math.round(n * 100);
-}
-const priceValid = computed(() => {
-  const v = parsedPriceValue();
-  return v !== null && (priceOp.value !== "set" || v >= 0);
-});
+const parsedPriceValue = () => parseBulkPrice(priceOp.value, priceInputBulk.value);
+const priceValid = computed(() => parsedPriceValue() !== null);
+const priceBulkError = computed(() => bulkPriceError(priceOp.value, priceInputBulk.value));
 async function applyBulkPrice() {
   const value = parsedPriceValue();
   if (value === null || !bulkSurface.value || selected.value.size === 0) return;
@@ -1027,14 +1019,6 @@ const priceError = ref("");
 watch(priceInput, () => {
   priceError.value = "";
 });
-function parseBrl(text: string): number | null {
-  const cleaned = text
-    .replace(/[^0-9,.-]/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  const value = Number.parseFloat(cleaned);
-  return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : null;
-}
 async function commitPrice(
   row: CatalogRowProjection,
   cell: SurfaceCellProjection,
@@ -1042,7 +1026,7 @@ async function commitPrice(
   if (priceConflict(cell)) return;
   priceError.value = channelPriceError(priceInput.value);
   if (priceError.value) return;
-  const price_q = parseBrl(priceInput.value);
+  const price_q = parseChannelPrice(priceInput.value);
   if (price_q === null) return;
   if (price_q === cell.price_q) {
     editing.value = null;
@@ -1611,6 +1595,9 @@ useHead({ title: "Catálogo" });
             @keyup.enter="applyBulkPrice"
           />
         </div>
+        <p v-if="priceBulkError" class="mt-1.5 text-xs text-error" aria-live="polite" data-bulk-price-error>
+          {{ priceBulkError }}
+        </p>
         <p class="mt-1.5 text-xs leading-tight text-muted-foreground">
           {{
             priceOp === "set"
