@@ -652,8 +652,8 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         # existe para ALERTAR o gestor, não só para imprimir.
         call("conferir_parametros_legais", vencidos=True, alertar=True),
         call("check_fiscal_sources"),
-        call("purge_sign_in_audit"),
         call("purge_customer_sign_in_alerts"),
+        call("purge_sign_in_audit"),
     ]
 
 

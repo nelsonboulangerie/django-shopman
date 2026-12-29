@@ -2,7 +2,8 @@
 
 ``UserNotification`` já é o livro pessoal, exportável; cada login acrescenta
 uma linha com prazo próprio (180 dias, ``purge_expired``) e o identificador opaco da
-sessão. A chave da sessão nunca sai do cofre do Django nem é gravada no alerta.
+sessão. Quem exclui a conta não espera o prazo (``erase_for_customer``).
+A chave da sessão nunca sai do cofre do Django nem é gravada no alerta.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ REQUEST_METHOD_ATTR = "shopman_customer_sign_in_method"
 SOURCE_CONDITION = "customer_sign_in"
 RETENTION = timedelta(days=180)
 MAX_RECENT_ACCESSES = 20
+DELETE_BATCH = 500
 
 METHOD_LABELS = {
     "access_link": "link de acesso",
@@ -215,6 +217,31 @@ def list_accesses(*, user, current_session_key: str = "") -> list[dict]:
     return rows
 
 
+def _delete_in_batches(alerts) -> int:
+    """Apague em lotes pequenos, para nenhum deles segurar a tabela de avisos. Devolve quantos alertas saíram."""
+
+    from shopman.shop.models import UserNotification
+
+    count = 0
+    while batch := list(alerts.order_by("pk").values_list("pk", flat=True)[:DELETE_BATCH]):
+        _total, by_model = UserNotification.objects.filter(pk__in=batch).delete()
+        count += by_model.get(UserNotification._meta.label, 0)
+    return count
+
+
+def erase_for_customer(customer_uuid) -> int:
+    """Apague os alertas de acesso de uma conta que está sendo excluída, vencidos ou não. Nenhum outro aviso sai."""
+
+    from shopman.doorman.models import CustomerUser
+
+    from shopman.shop.models import UserNotification
+
+    users = CustomerUser.objects.filter(customer_id=customer_uuid).values("user_id")
+    return _delete_in_batches(
+        UserNotification.objects.filter(source_condition=SOURCE_CONDITION, user_id__in=users)
+    )
+
+
 def purge_expired(*, dry_run: bool = False, now=None) -> int:
     """Apague só o alerta de acesso do cliente com o prazo vencido. Devolve quantos (``dry_run`` só conta).
 
@@ -230,8 +257,7 @@ def purge_expired(*, dry_run: bool = False, now=None) -> int:
     )
     if dry_run:
         return expired.count()
-    _total, by_model = expired.delete()
-    count = by_model.get(UserNotification._meta.label, 0)
+    count = _delete_in_batches(expired)
     if count:
         operational_event("customer_sign_in.alerts_purged", count=count, retention_days=RETENTION.days)
     return count
@@ -260,6 +286,7 @@ def revoke_other_sessions(*, user, current_session_key: str = "") -> int:
 
 __all__ = [
     "SOURCE_CONDITION",
+    "erase_for_customer",
     "list_accesses",
     "mark_method",
     "on_user_logged_in",

@@ -10899,10 +10899,13 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "DELETE_BATCH",
             "_active_sessions",
             "_approximate_city",
+            "_delete_in_batches",
             "_device_label",
             "_session_ref",
+            "erase_for_customer",
             "logger",
             "purge_expired"
           ]

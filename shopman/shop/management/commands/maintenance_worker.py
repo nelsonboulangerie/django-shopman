@@ -364,9 +364,9 @@ MAINTENANCE_COMMANDS = (
     ("conferir_parametros_legais", {"vencidos": True, "alertar": True}),
     # A NCM nova passa a valer sem deploy; carrega a própria cadência, semanal (DEV-2026-1605).
     "check_fiscal_sources",
-    "purge_sign_in_audit",
     # O prazo que a política de privacidade conta ao cliente: só o alerta de novo acesso, com a cidade.
     "purge_customer_sign_in_alerts",
+    "purge_sign_in_audit",
 )
 
 MAINTENANCE_WORKER = "maintenance_worker"
