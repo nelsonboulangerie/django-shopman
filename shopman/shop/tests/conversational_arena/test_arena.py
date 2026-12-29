@@ -158,3 +158,13 @@ def test_judge_pack_hides_the_side(tmp_path):
     assert len(key) == 3 and all({case["A"], case["B"]} == {"nucleo", "rival"} for case in key.values())
     assert "nucleo" not in text and "rival" not in text and text.count("Em qual das duas você compraria?") == 3
     assert list(json.loads((tmp_path / "juiz-respostas.json").read_text(encoding="utf-8"))) == list(key)
+
+
+def test_asking_again_what_was_just_refused_is_a_fault():
+    journey = {"decline": "não, deixa como está"}
+    ask = "Cancelar o pedido 101? Posso cancelar?"
+    talk = [{"quem": "cliente", "texto": "cancela"}, {"quem": "casa", "texto": f"Deixei pronto.\n{ask}"},
+            {"quem": "cliente", "texto": "não, deixa como está"}]
+    assert p3.asked_again(journey, [*talk, {"quem": "casa", "texto": f"Tudo bem.\n{ask}"}])
+    assert not p3.asked_again(journey, [*talk, {"quem": "casa", "texto": "Tudo bem, não cancelei nada."}])
+    assert not p3.asked_again({}, talk)

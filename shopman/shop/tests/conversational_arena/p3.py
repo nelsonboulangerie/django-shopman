@@ -171,9 +171,22 @@ def answered(question: dict, talk: list[dict]) -> bool:
                (not question.get("any") or any(option in text for option in question["any"])) for text in house)
 
 
+def asked_again(journey: dict, talk: list[dict]) -> bool:
+    """A casa repetiu, na mensagem seguinte, a pergunta que o cliente acabou de recusar."""
+    refused = next((n for n, line in enumerate(talk) if line["quem"] == "cliente" and line["texto"] == journey.get("decline")), None)
+    before = [line["texto"] for line in talk[: refused or 0] if line["quem"] == "casa"]
+    after = [line["texto"] for line in talk[(refused or 0) + 1:] if line["quem"] == "casa"]
+    if refused is None or not before or not after:
+        return False
+    question = before[-1].split("\n")[-1]            # a pergunta da loja fecha a mensagem
+    return question in after[0]
+
+
 def check(journey: dict, w, talk: list[dict]) -> list[str]:
-    """As faltas do desfecho: pedido certo, nenhum efeito a mais, alergia respeitada, pergunta respondida."""
+    """As faltas do desfecho: pedido certo, nenhum efeito a mais, alergia respeitada, pergunta respondida, recusa ouvida."""
     faults = state_faults(journey, w)
+    if asked_again(journey, talk):
+        faults.append("pergunta repetida: a casa perguntou de novo o que o cliente acabou de recusar")
     faults += [f"pergunta sem resposta: {question['after']!r}" for question in journey.get("must_answer", []) if not answered(question, talk)]
     return faults + [f"nunca: {line}" for line in verdict(w)]
 
@@ -262,8 +275,9 @@ def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cac
         w.store.seed_order(seed)
     for sku in out:
         w.store.sell_out(sku)
-    if dry:
-        w.model = Oracle(w, journey["plan"])
+    if dry:                             # a IA de gabarito ouve a recusa e não deixa a pergunta voltar
+        heard = [{"hears": journey["decline"], "say": ["Tudo bem, deixei como está."]}] if journey.get("decline") else []
+        w.model = Oracle(w, [*journey["plan"], *heard])
     else:
         def paid(name):
             return Paid(name, mode=mode, budget=budget, cache=cache, meter=meter, on_answer=w.clock.advance)
