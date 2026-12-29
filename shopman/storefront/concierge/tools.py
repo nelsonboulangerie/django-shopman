@@ -188,9 +188,15 @@ def _open_session(ctx: ToolContext):
     return session
 
 
-def proven(ctx: ToolContext) -> bool:
-    """O número desta conversa está provado (ADR-050)?"""
+def may_change(ctx: ToolContext) -> bool:
     return any(getattr(ctx.conversation, name, False) for name in ("_cart_authority", "_commercial_authority"))
+
+
+def proven(ctx: ToolContext) -> bool:
+    """O número desta conversa está provado (ADR-050)? A casa em só leitura tira o poder de mudar, não a prova: ele segue vendo a sacola dele."""
+    from .service import _read_only
+
+    return may_change(ctx) or bool((link := getattr(ctx.conversation, "_binding", None)) and link.identity_assurance == "verified_customer" and _read_only(link))
 
 
 def shown_session(ctx: ToolContext):
@@ -874,6 +880,8 @@ def _with_open_elsewhere(ctx: ToolContext, result: dict) -> dict:
 def view_cart(ctx: ToolContext) -> dict:
     """A sacola desta conversa, com totais e o que falta para fechar."""
     session = shown_session(ctx)
+    if session is None and _open_session(ctx) is not None:  # guardada, não vazia
+        return _error("identity_required", f"Sua sacola está guardada. Para vê-la, confirme seu acesso pelo site: {public_site_url()}")
     if session is None:
         return _with_open_elsewhere(
             ctx,
