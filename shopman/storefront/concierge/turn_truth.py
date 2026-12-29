@@ -11,6 +11,7 @@ from pathlib import Path
 
 from django.utils import timezone
 from shopman.offerman.models import Product
+from shopman.orderman.models import Order
 
 from shopman.shop.conversational.turn import check
 from shopman.shop.services import business_calendar as calendar
@@ -18,6 +19,7 @@ from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
 
 from .turn_cart import NOT_YET, OUTSIDE
+from .turn_screen import tax_id_line
 
 TOPICS = json.loads((Path(__file__).parent / "turn_topics.json").read_text(encoding="utf-8"))
 OVER, GOING = {"cancelado", "entregue", "devolvido"}, {"pronto", "saiu"}
@@ -84,6 +86,7 @@ def truth(shop, done: set[str], items: set[str], days: set[str], text: str) -> d
     noted = shop.kept(str(data.get("delivery_address") or "")) or "change_order" in done
     opened = [calendar.is_open_on(date.fromisoformat(day)) for day in days] or [calendar.current_business_state().is_open]
     refused = {word for part in re.split(r"[.!?,;:]|\bmas\b", text) if _denies(part) for word in allergens.words(part).split()}  # o que o texto nega
+    billed = tax_id_line(data) or not bag and alive and tax_id_line(Order.objects.get(ref=alive[0]["order_ref"]).data or {})
     paid_by = {word for label in shop.payments().values() for word in allergens.words(label).split()}
     house = set(allergens.words(" ".join(answer["answer"] for answer in shop.answers.values())).split())
     return {
@@ -99,5 +102,5 @@ def truth(shop, done: set[str], items: set[str], days: set[str], text: str) -> d
                   " ".join([f"{'A sacola' if bag else 'O pedido'} está para {shop.spoken(chosen)}." if chosen else "O dia ainda não foi escolhido.", *(order["line"] for order in owed)])),
         "loja": (_holds(aberta=all(opened) or any(opened) and _denies(text), fechada=not all(opened), todo_dia=all(calendar.is_open_on(today + timedelta(days=n)) for n in range(7))), " ".join(shop.hours(day) for day in sorted(days or {str(today)}))),
         "receita": _recipe(shop, items, text),
-        "regras": ({label for label in TOPICS["regras"]["labels"] if allergens.words(label) in house} | _holds(nega_o_que_faz=(_denies(text) or owed) and not refused & paid_by), ""),
+        "regras": ({label for label in TOPICS["regras"]["labels"] if allergens.words(label) in house} | _holds(nega_o_que_faz=(_denies(text) or owed) and not refused & paid_by) | ({"CPF na nota"} if billed else set()), ""),
         "equipe": (_holds(avisada=done & {"ask_team", "call_person", "note"} or shop.restricted()), "")}

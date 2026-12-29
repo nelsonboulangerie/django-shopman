@@ -32,7 +32,7 @@ from .turn_screen import RESTRICTION, day_words
 from .turn_veil import for_team
 
 #: O que muda a sacola e o resumo dela.
-CART = ("set_item", "receive", "pay", "note", "allergy", "discount", "bring_site_cart", "repeat_order")
+CART = ("set_item", "receive", "pay", "note", "tax_id", "allergy", "discount", "bring_site_cart", "repeat_order")
 
 
 #: O que limita o que ele come, mesmo sem alimento que a casa reconheça ("sem kiwi"): fica no pedido.
@@ -71,6 +71,9 @@ class ShopmanShop(CartActions):
                    'da sacola. Escreva a observação inteira: ela substitui a que havia; sem `text`, tira',
                    {"text": Arg("text", "a observação", required=False), "item": Arg("item", "REF", required=False)}),
             Action("review", "confere a sacola e mostra o resumo ao cliente, com a pergunta se pode registrar", after=CART),
+            Action("tax_id", "o CPF ou CNPJ na nota, para entrega e para retirada. Sem `number`, a casa diz a ele como informar", {
+                "number": Arg("text", "o documento, com a marca como aparece", required=False),
+                "remove": Arg("choice", "só se ele desistiu do documento na nota", required=False, values=("yes",))}),
             Action("place_order", "registra o pedido do resumo que o cliente viu", confirm=True, preview="review", after=CART),
             Action("look_day", "o que há num dia: todos os itens, ou só os citados",
                    {"day": Arg("day", "AAAA-MM-DD"), "items": Arg("items", "[REF, ...]", required=False)}, reads=True),
@@ -169,6 +172,16 @@ class ShopmanShop(CartActions):
     def always(self) -> tuple[dict, ...]:
         """A alergia não depende da leitura da IA: a trava de hoje da casa (``house_rules``) a reconhece antes."""
         return ({"do": "allergy"},) if house_rules._entry_allergy(self.said[-1]) else ()
+
+    def _do_set_item(self, item: str, quantity: int, day: str = "") -> Outcome:
+        """Acima do que a linha da sacola aceita, quem responde é o estoque do dia; sem número dele, a equipe. O teto da linha não é resposta."""
+        there = self._stock_on(item, tools._parse_date(day) or tools.cart_day(self.ctx)) if quantity > tools.MAX_LINE_QTY else quantity
+        if there is None or quantity > tools.MAX_LINE_QTY and there >= quantity:
+            return self._do_ask_team(self.said[-1])
+        if there < quantity:
+            name = self.items.get(item, {}).get("name", item)
+            return Outcome(False, says=f"{name}: só há {there} nesse dia.", facts={"name": name, "asked": str(quantity), f"quantity@{tools._parse_date(day) or tools.cart_day(self.ctx) or timezone.localdate()}": str(there)})
+        return super()._do_set_item(item, quantity, day)
 
     def _do_look_day(self, day: str, items: list | None = None) -> Outcome:
         chosen, wanted = self._open_day(day), [i for i in items if isinstance(i, str)] if isinstance(items, list) else []

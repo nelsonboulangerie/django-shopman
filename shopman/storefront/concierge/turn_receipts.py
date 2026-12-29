@@ -10,17 +10,17 @@ import re
 
 from .house_rules import fold
 
-PUT, TOOK, WHEN, PAID, NOTED, CUT, ORDER, CANCEL, LINK, TEAM = (
-    "pôs na sacola", "tirou", "entrega ou retirada", "pagamento", "observação", "desconto", "pedido registrado", "cancelamento", "link", "equipe")
+PUT, TOOK, WHEN, PAID, NOTED, CUT, ORDER, CANCEL, LINK, TEAM, TAX = (
+    "pôs na sacola", "tirou", "entrega ou retirada", "pagamento", "observação", "desconto", "pedido registrado", "cancelamento", "link", "equipe", "documento da nota")
 
 #: Cada ação e o que ela permite dizer. Ação fora daqui (ver, perguntar, mostrar) não dá recibo de nada.
 GIVES: dict[str, frozenset[str]] = {name: frozenset(receipts) for name, receipts in {
-    "set_item": {PUT, TOOK, WHEN}, "bring_site_cart": {PUT}, "repeat_order": {PUT}, "receive": {WHEN}, "pay": {PAID}, "note": {NOTED, TOOK},
+    "set_item": {PUT, TOOK, WHEN}, "bring_site_cart": {PUT}, "repeat_order": {PUT}, "receive": {WHEN}, "pay": {PAID}, "note": {NOTED, TOOK}, "tax_id": {TAX},
     "allergy": {NOTED}, "discount": {CUT}, "place_order": {ORDER, PUT, LINK}, "cancel_order": {CANCEL}, "confirm_change": {PUT, TOOK, WHEN},
     "pay_order": {PAID, LINK}, "send_link": {LINK}, "ask_team": {TEAM}, "call_person": {TEAM}}.items()}
 EVERY = frozenset().union(*GIVES.values())
 #: O que a sacola aberta, ou o pedido dela, já mostra.
-OF_THE_CART = frozenset({PUT, WHEN, PAID, NOTED})
+OF_THE_CART = frozenset({PUT, WHEN, PAID, NOTED, TAX})
 
 
 def given(name: str, args: dict, outcome) -> frozenset[str]:
@@ -33,7 +33,7 @@ def given(name: str, args: dict, outcome) -> frozenset[str]:
 
 #: O que se diz que foi feito, pela palavra que vem com o verbo.
 _THINGS = (
-    (NOTED, r"observac\w+|recado|restric\w+|alergi\w+"), (WHEN, r"horario|dia|data|entrega|retirada|endereco|\d{1,2}h(?:\d\d)?|amanha"),
+    (TAX, r"cpf|cnpj|documento|nota"), (NOTED, r"observac\w+|recado|restric\w+|alergi\w+"), (WHEN, r"horario|dia|data|entrega|retirada|endereco|\d{1,2}h(?:\d\d)?|amanha"),
     (PAID, r"pagamento|pix|cartao"), (TEAM, r"pergunta|duvida|reclamac\w+|queixa"), (CUT, r"desconto"), (ORDER, r"pedido|encomenda|compra"),
     (PUT, r"\d+|dois|duas|tres|quatro|itens?|sacola|carrinho"))
 _THING = re.compile("|".join(rf"(?P<t{n}>\b(?:{words})\b)" for n, (_, words) in enumerate(_THINGS)))

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2037",
+  "tipo": "solicitacao",
+  "origem": "Chefe de Engenharia, 29/12/2026, sobre a Concierge",
+  "compromisso": "CPF na nota: o cliente pode pedir na entrega e na retirada, como na loja online. Total que mudou: o resumo novo diz de quanto para quanto e por quê. 200 de um item: olhar primeiro o que há naquele dia e responder com esse número. E todo horário que a tela mostra tem de ser aceito de volta igual.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_turno_nota_e_total.py"
+}

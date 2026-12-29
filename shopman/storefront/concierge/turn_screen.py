@@ -95,6 +95,12 @@ def _is_there(said: str, line: str) -> bool:
     return bool(numbers) and numbers <= _place(line) and (not words or bool(words & _place(line)))
 
 
+def tax_id_line(data: dict) -> list[str]:
+    """O CPF ou CNPJ da nota, para ele conferir sem o número inteiro na conversa."""
+    number = str((data.get("fiscal") or {}).get("tax_id") or "")
+    return [f"{'CPF' if len(number) == 11 else 'CNPJ'} na nota: final {number[-2:]}"] if number else []
+
+
 def weekday(day: date) -> str:
     return formats.date_format(day, "l").lower().removesuffix("-feira")
 
@@ -412,13 +418,15 @@ class Screen:
         """Para onde vai, na sacola e no resumo: o cliente lê o endereço, inclusive o que veio do cadastro."""
         data = session.data or {}
         line, extra = data.get("delivery_address"), str((data.get("delivery_address_structured") or {}).get("complement") or "")
-        return [f"Endereço: {line}" + (f", {extra}" if extra and extra not in line else "")] if data.get("fulfillment_type") == "delivery" and line else []
+        rows = [f"Endereço: {line}" + (f", {extra}" if extra and extra not in line else "")] if data.get("fulfillment_type") == "delivery" and line else []
+        return rows + tax_id_line(data)
 
     def _rows_read(self, rows: list[str], notes: tuple[str, ...] = ()) -> str:
         """As linhas como a IA as lê: que há restrição ela sabe, e qual não; do endereço, de onde veio. ``notes``: as observações que elas trazem."""
         def read(row: str) -> str:
             for note in filter(None, notes):
                 row = row.replace(note, self._notes_read(note))
+            row = re.sub(r"^(CPF|CNPJ) na nota: final .*", r"\1 na nota: anotado", row)
             return f"Endereço: ({self._which(row)}, escrito aqui para o cliente conferir)" if row.startswith("Endereço: ") else row
 
         return "\n".join(map(read, rows))

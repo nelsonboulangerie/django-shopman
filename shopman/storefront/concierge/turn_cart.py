@@ -13,6 +13,7 @@ from django.utils.dateparse import parse_datetime
 from shopman.orderman.models import Order
 from shopman.utils.formatting import format_clock
 
+from shopman.shop import telemetry_redaction as telemetry
 from shopman.shop.adapters import alert
 from shopman.shop.config import ChannelConfig
 from shopman.shop.conversational.turn import Block, Outcome
@@ -25,6 +26,7 @@ from shopman.shop.services import cart as cart_service
 from shopman.shop.services import cep_lookup as cep
 from shopman.shop.services import payment as payment_service
 from shopman.shop.services import promotions
+from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE
 from shopman.shop.services.fulfillment_window import window_start_time
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.order_tracking import build_order_tracking
@@ -35,8 +37,8 @@ from . import order_closing, tools
 from .effect_authority import lock_turn_authority
 from .effect_site import address_clauses
 from .service import TurnRevoked, _alert, copy_message
-from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, day_words, packs
-from .turn_veil import _GONE, ADDRESS, MARK, for_team
+from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, day_words, packs, tax_id_line
+from .turn_veil import _GONE, ADDRESS, MARK, documents, for_team
 
 logger = logging.getLogger(__name__)
 CODE = "(código Pix para copiar)"
@@ -48,7 +50,7 @@ MOVES_STOCK = {"place_order", "cancel_order", "confirm_change"}
 #: O motivo de ``TurnRevoked`` quando falta prova de quem fala; os outros param o turno.
 UNPROVEN = "commercial_authority_missing"
 #: O que se grava como ele escreveu: aqui, trecho que a loja não reconhece vira pergunta a ele.
-EXACT = {"receive", "note", "change_order"}
+EXACT = {"receive", "note", "tax_id", "change_order"}
 #: O que um número ainda não provado pode pedir. O resto mexe em sacola, pedido ou cadastro (ADR-050).
 OPEN_TO_ALL = {"look_day", "item_details", "allergy", "ask_team", "call_person"}
 #: O que segue valendo com os pedidos desligados no Gestor: informar, e pagar o que já está registrado.
@@ -115,9 +117,32 @@ class Refused(Exception):
     """A loja recusou; a mensagem é a dela."""
 
 
+#: A casa diz como informar o documento da nota.
+ASK_TAX_ID = "Sim! É só informar seu CPF antes de fechar o pedido."
+
+
+def _without_document(text: str) -> str:
+    """A cozinha não lê documento: o trecho que fala de CPF ou CNPJ, ou que traz um, sai da observação."""
+    pieces = re.split(r"(?<=[,;!?\n])\s*|(?<=\.)\s+", text)
+    return " ".join(piece for piece in pieces if piece and not documents(piece) and not re.search(r"\bc(?:pf|npj)\b", piece, re.I)).strip(" ,;")
+
+
+def _what_moved(was: dict, now: dict) -> str:
+    """Por que o total mudou entre dois resumos da mesma sacola, pelo retrato de cada um; vazio, se foi ele quem a mudou ou se é o mesmo."""
+    lines, before = {line["sku"]: line for line in now.get("lines") or []}, {line["sku"]: line for line in was.get("lines") or []}
+    if was.get("total_q") in (None, now["total_q"]) or {sku: line["qty"] for sku, line in lines.items()} != {sku: line["qty"] for sku, line in before.items()}:
+        return ""
+    why = ["a promoção terminou"] if any(before[sku]["discount"] and not lines[sku]["discount"] for sku in lines) else []
+    why += ["entrou uma promoção"] if any(lines[sku]["discount"] and not before[sku]["discount"] for sku in lines) else []
+    why += [f"o preço de {line['name']} mudou" for sku, line in lines.items() if line["unit_price"] != before[sku]["unit_price"]] if not why else []
+    why += [f"a taxa de entrega agora é {now['delivery_fee'] or 'R$ 0,00'}"] if was.get("delivery_fee") != now["delivery_fee"] else []
+    why += ["o desconto do pedido mudou"] if not why and was.get("discount_total") != now["discount_total"] else []
+    return f"O total mudou de {was['total']} para {now['total']}" + (f": {', e '.join(why)}." if why else ".")
+
+
 def minutes(said: str) -> int | None:
     """A hora dita, em minutos: 15:30, 15h30 ou 15h; ou a referência de um horário da loja."""
-    found = re.match(r"\s*(\d{1,2})(?:\s*[:h]\s*(\d{2})?)?", str(window_start_time(said) or said or ""))
+    found = re.search(r"(?<!\d)(\d{1,2})(?!\d)(?:\s*[:h]\s*(\d{2})?)?", str(window_start_time(said) or said or ""))
     return int(found[1]) * 60 + int(found[2] or 0) if found else None
 
 
@@ -407,6 +432,8 @@ class CartActions(Screen):
         if nowhere or result.get("code") in {"saved_address_offer", "saved_addresses"}:
             self._save(session, {"fulfillment_type": mode, "delivery_time_slot": slot})
             return Outcome(not late, says=late or "Entrega anotada. " + ("Falta o endereço." if nowhere else "Falta dizer se é no endereço do cadastro ou em outro."))
+        if data.get("fiscal") and result.get("ok"):  # a retirada zera o documento que ele já pediu na nota
+            self._save(session, {"fiscal": data["fiscal"]})
         zone = promotions.match_delivery_zone(re.sub(r"\D", "", parts.get("postal_code", "")), parts.get("neighborhood", "")) if not result.get("ok") else None
         if not result.get("ok") and getattr(zone, "mode", "") != "exclude":
             return Outcome(False, says=str(result.get("message") or ""))
@@ -431,9 +458,29 @@ class CartActions(Screen):
         self._save(self._cart(), {"payment": {"method": method}})
         return Outcome(True, says=f"Pagamento: {name}.")
 
+    def _do_tax_id(self, number: str = "", remove: str = "") -> Outcome:
+        """O CPF ou CNPJ na nota, na entrega e na retirada, como na Loja. Quem lê o documento é a loja, na mensagem dele; o cadastro não muda."""
+        session, said = self._cart(), re.sub(r"\D", "", " ".join(self.said))
+        noted = tax_id_line(session.data or {})
+        if remove:
+            self._save(session, {"fiscal": {}})
+            return Outcome(True, says="A nota segue sem CPF ou CNPJ.")
+        tried = telemetry._DOCUMENT_RE.search(self.said[-1]) or re.search(r"\d", number)
+        found = documents(self.said[-1]) or [each for each in documents(number) if each in said]
+        if len(found) > 1:
+            return Outcome(False, says="A casa perguntou qual é: não refaça.", internal=True, blocks=(Block("which", "Qual destes documentos vai na nota? Pode escrever de novo só ele?", asks=True),))
+        if not found:
+            if tried:
+                raise Refused(TAX_ID_INVALID_MESSAGE)
+            return Outcome(True, says=f"{noted[0].partition(':')[0]}: já anotado.", blocks=self._cart_block()) if noted else Outcome(True, says="A casa disse como informar.", verbatim=ASK_TAX_ID)
+        self._save(session, {"fiscal": {"tax_id": found[0]}})
+        return Outcome(True, says=f"{'CPF' if len(found[0]) == 11 else 'CNPJ'} na nota: anotado.", blocks=self._cart_block())
+
     def _do_note(self, text: str = "", item: str = "") -> Outcome:
         session = self._cart()
-        text = " ".join(text.split())[:200]
+        asked, text = text, " ".join(_without_document(text).split())[:200]
+        if asked.strip() and not text:
+            return Outcome(False, says="Documento não vai em observação: o CPF ou CNPJ da nota é `tax_id`.", internal=True)
         line = tools._line_for_sku(session, item) if item else None
         if item and line is None:
             return Outcome(False, says="Esse item não está na sacola.")
@@ -481,8 +528,8 @@ class CartActions(Screen):
         rest = noted if text is None else f"{noted if noted.startswith(ALLERGY) else ''} {text}".strip()
         return " ".join(filter(None, (*told[:1], rest)))
 
-    def _do_review(self, again: bool = True) -> Outcome:
-        session = self._session()
+    def _do_review(self, before: dict | None = None) -> Outcome:
+        session, shown = self._session(), before if before is not None else dict(self.ctx.conversation.quote or {})
         if session is None or not session.items:
             line = next((o["line"] for o in self.orders()), "")  # o "sim" repetido: o que há é o pedido que já nasceu
             return Outcome(False, says=line or "A sacola está vazia.", blocks=(Block("state", line),) if line else ())
@@ -508,11 +555,12 @@ class CartActions(Screen):
         rows += [*self._where(session), f"Pagamento: {payment_method_label(result['payment_method'])}"]
         if result["order_notes"]:
             rows.append(f"Observação: {result['order_notes']}")
-        rows, told = ["Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
+        moved = _what_moved(shown.get("snapshot") or {}, self.ctx.conversation.quote["snapshot"]) if shown.get("session_key") == session.session_key else ""
+        rows, told = [*([moved, ""] if moved else []), "Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
         # Linhas, total e prova são de uma leitura só: a revisão da sacola sobe a cada mudança, e no fim ainda tem de ser a de ``review_order``.
         last = self._session()
-        if again and last is not None and tools._quote_token(last) != result["quote_token"]:
-            return self._do_review(again=False)  # a própria leitura mudou a sacola (a taxa de entrega de agora): lê-se outra vez, já com ela
+        if before is None and last is not None and tools._quote_token(last) != result["quote_token"]:
+            return self._do_review(shown)  # a própria leitura mudou a sacola (a taxa de entrega de agora): lê-se outra vez, já com ela
         if last is None or tools._quote_token(last) != result["quote_token"]:
             return Outcome(False, says="A sacola mudou enquanto o resumo era montado, e nada foi registrado. Falta conferir o resumo de novo.")
         return Outcome(True, says="Resumo mostrado.", offer={"do": "place_order", "proof": result["quote_token"]},
@@ -543,7 +591,8 @@ class CartActions(Screen):
         if result["payment"]["pending_setup"]:  # sem código nem link, não há prazo de pagamento a dizer
             (paying, offer), until = self._no_charge(result["order_ref"], method), ""
             pays = "e que a cobrança falhou; perguntei se ele paga por Pix" if offer else "e que o pagamento ainda não ficou pronto, e como acompanhar"
-        text = "\n".join(part for part in (f"Pedido {result['order_ref']} registrado. Total: {result['total']}.", paying, until,
+        billed = "".join(tax_id_line(Order.objects.get(ref=result["order_ref"]).data or {}))
+        text = "\n".join(part for part in (f"Pedido {result['order_ref']} registrado. Total: {result['total']}.", paying, until, billed and f"{billed}.",
                                            f"Acompanhe por aqui: {result['tracking_url']}", "\nGostaria de pagar por Pix?" if offer else "") if part)
         return Outcome(True, says="Pedido registrado.", facts={"order": result["order_ref"], "total": result["total"]}, offer=offer,
                        blocks=(Block("order", text, asks=bool(offer), read=f"Pedido {result['order_ref']} registrado. Total: {result['total']}. ({pays})"), *copy))

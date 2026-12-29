@@ -10,6 +10,8 @@ import re
 import unicodedata
 from collections.abc import Iterable
 
+from shopman.utils.documents import is_valid_tax_id
+
 from shopman.shop import telemetry_redaction as telemetry
 from shopman.storefront.concierge import address
 from shopman.storefront.concierge import observation_privacy as privacy
@@ -46,8 +48,14 @@ def _fold(text: str) -> str:
 
 
 def secret(text: str) -> bool:
-    """A mensagem fala de senha, de cartão pelo número ou de código longo: sai inteira."""
+    """A mensagem fala de senha, de cartão pelo número ou de código longo: sai inteira. O CNPJ que confere não é nenhum deles: é documento, e vira marca."""
+    text = re.sub(r"(?<!\d)\d{14}(?!\d)", lambda m: "" if is_valid_tax_id(m[0]) else m[0], text)
     return any(form.search(text) for form in _SECRETS)
+
+
+def documents(text: str) -> list[str]:
+    """Os CPF e CNPJ que conferem no texto, só os algarismos."""
+    return list(dict.fromkeys(digits for m in telemetry._DOCUMENT_RE.finditer(text) if is_valid_tax_id(digits := re.sub(r"\D", "", m[0]))))
 
 
 def _found(text: str, mark: str, names: Iterable[str]) -> list[str]:
