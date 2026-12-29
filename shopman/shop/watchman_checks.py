@@ -351,6 +351,33 @@ class CourierWebhooksCheck:
         )
 
 
+class CepLookupCheck:
+    """O servidor alcança o ViaCEP (DEV-2026-1835). Só sob demanda, no perfil ``cep``: depois do deploy.
+
+    Fora do ``alerting`` de propósito: a consulta de verdade que falha já vira aviso de integração, e a
+    que volta a responder o fecha. Perguntar de tempo em tempo não acrescentaria nada.
+    """
+
+    id = "cep_lookup"
+    description = "This server reaches ViaCEP and resolves a public postal code."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 6.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from shopman.shop.services import cep_lookup
+
+        remediation = "Check outbound HTTPS to viacep.com.br from this component; customers can still type the address."
+        try:
+            resolved = cep_lookup.probe()
+        except cep_lookup.CepLookupUnavailable:
+            return CheckResult(id=self.id, status=Status.FAIL, summary="ViaCEP did not answer this server",
+                               evidence={"timeout_seconds": cep_lookup.REQUEST_TIMEOUT_SECONDS}, remediation=remediation)
+        if not resolved:
+            return CheckResult(id=self.id, status=Status.FAIL, summary="ViaCEP answered but denied a known postal code",
+                               remediation=remediation)
+        return CheckResult(id=self.id, status=Status.PASS, summary="ViaCEP answered this server with the address")
+
+
 class MerchantListingsCheck:
     """Os aprovados em Free listings não caíram (DEV-2026-990): Merchant API, só leitura, conta do catálogo.
 

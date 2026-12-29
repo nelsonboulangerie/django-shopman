@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 PROVIDER = "viacep"
 CEP_LOOKUP_URL = "https://viacep.com.br/ws"
 REQUEST_TIMEOUT_SECONDS = 4
+PROBE_CEP = "01001000"  # Praça da Sé, São Paulo: endereço público, de ninguém.
 CACHE_TTL_SECONDS = 60 * 60 * 24  # 24h, como o geocoding; vale também para "não existe".
 
 
@@ -75,6 +76,15 @@ def lookup_cep(cep: str) -> CepAddress:
     if not cached:  # {} = o ViaCEP disse que não existe
         raise CepNotFound("Não achamos esse CEP.")
     return CepAddress(**cached)
+
+
+def probe() -> bool:
+    """O servidor alcança o ViaCEP agora? Pergunta um CEP público, sem passar pelo cache.
+
+    A sonda ``cep_lookup`` do Watchman a chama sob demanda. ``False``: respondeu, mas disse que a
+    Praça da Sé não existe. Sem resposta, levanta ``CepLookupUnavailable``, com o mesmo aviso do uso real.
+    """
+    return bool(_fetch(PROBE_CEP))
 
 
 def _fetch(digits: str) -> dict:

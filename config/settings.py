@@ -411,6 +411,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.IfoodPollingCheck",
         "shopman.shop.watchman_checks.RecipeUnitsCheck",
         "shopman.shop.watchman_checks.CourierWebhooksCheck",
+        "shopman.shop.watchman_checks.CepLookupCheck",
         "shopman.shop.watchman_checks.WebOperatorCheck",
         "shopman.shop.watchman_checks.MerchantListingsCheck",
         "shopman.shop.watchman_checks.SearchSoft404Check",
@@ -448,6 +449,8 @@ WATCHMAN = {
         "ifood": ["ifood_polling"],
         # Pergunta à TaOn (rede, até 40 s): fora do diagnóstico curto e da prontidão.
         "courier": ["courier_webhooks"],
+        # O servidor alcança o ViaCEP? Sob demanda, depois do deploy; o uso real já avisa quando falha.
+        "cep": ["cep_lookup"],
         # O commit do `main` contra o que cada componente serve (WP-RELEASE-01 R1).
         # Perfil próprio, de CLI: pergunta a endereços públicos e ao git.
         "release": ["release_identity"],

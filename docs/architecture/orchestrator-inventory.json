@@ -10229,13 +10229,15 @@
             "CepLookupError",
             "CepLookupUnavailable",
             "CepNotFound",
+            "PROBE_CEP",
             "PROVIDER",
             "REQUEST_TIMEOUT_SECONDS",
             "_fetch",
             "_unavailable",
             "cep_digits",
             "logger",
-            "lookup_cep"
+            "lookup_cep",
+            "probe"
           ]
         }
       ]
@@ -16685,6 +16687,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CacheCheck",
+            "CepLookupCheck",
             "CestCheckedCheck",
             "CourierWebhooksCheck",
             "DatabaseAheadCheck",
