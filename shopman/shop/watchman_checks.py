@@ -7,6 +7,7 @@ small public protocol without creating a dependency in the opposite direction.
 
 from __future__ import annotations
 
+import json
 import logging
 import socket
 import time
@@ -34,6 +35,32 @@ def _result(check_id: str, outcome: tuple[str, str | None], *, healthy: str, rem
         evidence={"reason": reason} if reason else {},
         remediation=remediation if status in {Status.FAIL, Status.UNKNOWN} else None,
     )
+
+
+def alert_marker(check_id: str) -> str:
+    return f"watchman:{check_id}:fim"  # o fecho: a busca é por substring, e o id "a" não casa "ab"
+
+
+def open_alert_evidence(check_id: str) -> dict | None:
+    """A evidência guardada no aviso aberto desta sonda; ``None`` sem aviso aberto (#5921).
+
+    O aviso mora no banco e vive enquanto a causa viver: é a memória da falha que sobra quando o cache se limpa.
+    """
+    from shopman.shop.adapters import alert as alert_adapter
+
+    marker = f"Dedupe: {alert_marker(check_id)}"
+    pk = next((pk for pk, _ref, body in alert_adapter.open_rows("watchman_check_failed") if marker in body), None)
+    if pk is None:
+        return None
+    for line in alert_adapter.get(pk).technical_detail.splitlines():
+        if line.startswith("evidence: "):
+            try:
+                found = json.loads(line.removeprefix("evidence: "))
+            except ValueError:
+                logger.warning("watchman.open_alert_evidence_unreadable check=%s alert=%s", check_id, pk)
+                return {}
+            return found if isinstance(found, dict) else {}
+    return {}
 
 
 class PoolCheck:
@@ -409,6 +436,8 @@ class MerchantListingsCheck:
             ]
             reasons.update({str(i.get("description") or i.get("code") or "sem motivo") for i in issues})
         last = cache.get(self.REFERENCE_KEY)
+        if last is None:  # cache limpo: com o aviso aberto, a referência é a que ele guardou, e não o total caído
+            last = (open_alert_evidence(self.id) or {}).get("reference")
         reference = min(last, len(products)) if isinstance(last, int) else None
         pct = _config().get("merchant_drop_pct")
         pct = pct if _valid(pct, 100) and pct else 20
@@ -451,6 +480,8 @@ class MerchantListingsCheck:
 class SearchSoft404Check:
     """Página da loja em soft 404 no Google (#5302). A API só dá a inspeção por URL (2.000 por dia): cada rodada
     inspeciona ``BATCH`` URLs do sitemap, em rodízio, e reprova enquanto alguma tiver a última leitura em soft 404.
+    Com o aviso aberto e o cache limpo, ninguém sabe mais qual página reprovava: só aprova depois de reler o sitemap
+    inteiro (``reread``), que inclui a que reprovava (#5921).
     """
 
     id = "search_soft404"
@@ -475,7 +506,7 @@ class SearchSoft404Check:
         if not (google._service_account(cfg) and base):
             return CheckResult(id=self.id, status=Status.SKIPPED, summary="no Google service account or storefront URL")
         site = "sc-domain:" + (urlsplit(base).hostname or "").removeprefix("www.")
-        state = cache.get(self.STATE_KEY) or {"next": 0, "soft404": []}
+        state = cache.get(self.STATE_KEY)
         try:
             sitemap = requests.get(f"{base}/sitemap.xml", timeout=google._timeout(cfg))
             sitemap.raise_for_status()
@@ -486,7 +517,9 @@ class SearchSoft404Check:
         except Exception as exc:
             logger.warning("watchman.search_soft404 sitemap_or_token_failed error=%s", type(exc).__name__)
             return self._unknown(exc, site)
-        start = state["next"] % len(urls)
+        if not state:
+            state = {"next": 0, "soft404": [], "reread": [] if open_alert_evidence(self.id) is None else urls}
+        start, reread = state["next"] % len(urls), set(state.get("reread") or []) & set(urls)
         batch, soft = (urls[start:] + urls[:start])[: self.BATCH], set(state["soft404"]) & set(urls)
         done, unread, error, slowest = 0, 0, None, 0.0
         for url in batch:
@@ -511,7 +544,8 @@ class SearchSoft404Check:
                 unread += 1
                 continue
             (soft.add if fetch == "SOFT_404" or "soft 404" in coverage else soft.discard)(url)
-        cache.set(self.STATE_KEY, {"next": start + done, "soft404": sorted(soft)}, None)
+            reread.discard(url)
+        cache.set(self.STATE_KEY, {"next": start + done, "soft404": sorted(soft), "reread": sorted(reread)}, None)
         evidence = {"soft404": sorted(soft), "count": len(soft), "inspected": done, "sitemap": len(urls)}
         if soft:
             return CheckResult(
@@ -522,6 +556,12 @@ class SearchSoft404Check:
         if error is not None or unread or not done:
             return self._unknown(
                 error or RuntimeError(f"{unread} of {done} inspection(s) came back without a reading"), site
+            )
+        if reread:
+            return CheckResult(
+                id=self.id, status=Status.UNKNOWN, evidence={**evidence, "to_reread": len(reread)},
+                summary=f"the cache was cleared with the alert open: {len(reread)} page(s) still to read again",
+                remediation="Nothing to do: the check reads the whole sitemap again before it closes the alert.",
             )
         return CheckResult(id=self.id, status=Status.PASS, summary="no sitemap page is soft 404", evidence=evidence)
 

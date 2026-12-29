@@ -27,6 +27,7 @@ from shopman.watchman.runner import run_profile
 from shopman.shop.adapters import alert as alert_adapter
 from shopman.shop.services.critical_alerts import deliver_now, enqueue
 from shopman.shop.services.observability import create_operator_alert
+from shopman.shop.watchman_checks import alert_marker as marker
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +36,6 @@ FAILS_TO_PAGE, PASSES_TO_CLOSE, UNKNOWN_HOURS = 2, 3, 6
 _TTL, _RANK = 7 * 24 * 3600, {"warning": 0, "error": 1, "critical": 2}
 _HEADS = {"fail": "{label}: com falha desde {when}.", "warn": "{label}: em atenção desde {when}.",
           "unknown": "{label}: não deu para conferir desde {when}."}
-
-
-def marker(check_id: str) -> str:
-    return f"watchman:{check_id}:fim"  # o fecho: a busca é por substring, e o id "a" não casa "ab"
 
 
 def alert_type(check_id: str) -> str:
@@ -141,14 +138,15 @@ class Command(BaseCommand):
 
     def _raise(self, result, text: str, *, severity: str, kind: str, page_now: bool) -> None:
         tag = marker(result.id)
+        # A linha ``evidence:`` é a memória da falha para a sonda que perde o cache (``open_alert_evidence``).
+        evidence = json.dumps(dict(result.evidence), ensure_ascii=False, sort_keys=True)
+        detail = (f"{result.status.value}: {result.summary}\nevidence: {evidence}\n"
+                  f"remediation: {result.remediation or '-'}")
         rows = alert_adapter.open_rows(kind)
         open_pk = next((pk for pk, _ref, body in rows if f"Dedupe: {tag}" in body), None)
         if open_pk is None:
-            evidence = json.dumps(dict(result.evidence), ensure_ascii=False, sort_keys=True)
             alert = create_operator_alert(
-                type=kind, severity=severity, message=text, dedupe_key=tag, paging_key=tag,
-                technical_detail=f"{result.status.value}: {result.summary}\nevidence: {evidence}\n"
-                f"remediation: {result.remediation or '-'}",
+                type=kind, severity=severity, message=text, dedupe_key=tag, paging_key=tag, technical_detail=detail,
                 check_id=result.id,
             )
             if page_now and severity == "critical":
@@ -162,7 +160,7 @@ class Command(BaseCommand):
                 alert_adapter.revise(open_pk, message=body, reopen=True)
             return
         # Sobe de grau com o texto de agora; o Visto fica (é o mesmo aviso).
-        alert_adapter.revise(open_pk, message=f"{text}\n\nDedupe: {tag}", severity=severity)
+        alert_adapter.revise(open_pk, message=f"{text}\n\nDedupe: {tag}", severity=severity, technical_detail=detail)
         if severity == "critical":
             enqueue(alert_adapter.get(open_pk), paging_key=tag)
             if page_now:
