@@ -119,6 +119,7 @@ describe("usePosSale: a resposta atrasada não entra onde não foi pedida", () =
     sale.showTabs.value = false;
     sale.repeatCustomerLastOrder();
     const old = open(sale);
+    await settled();
     await LEAVING[event]!(sale, other);
     await settled();
     const late = async () => {
@@ -135,8 +136,7 @@ describe("usePosSale: a resposta atrasada não entra onde não foi pedida", () =
     if (when === "depois") await late();
     // A pergunta certa continua aberta e lança uma vez só; a fila da venda que ficou não volta.
     expect(open(sale)).toBe(current);
-    confirm(sale, current);
-    confirm(sale, current);
+    for (let tap = 0; tap < 2; tap += 1) confirm(sale, current);
     await settled();
     expect([lines(), open(sale)]).toEqual([[[current.sku, current.sold_by_weight ? 0.3 : 1]], null]);
   }
@@ -154,6 +154,7 @@ describe("usePosSale: a resposta atrasada não entra onde não foi pedida", () =
     sale.showTabs.value = false;
     typed(sale, "Ana");
     const savingAna = sale.resolveCustomer();
+    await settled();
     const late = async () => {
       answer(0, "A", "Ana");
       expect([await savingAna, sale.cart.customerRef]).toEqual([false, ""]);
@@ -176,7 +177,6 @@ describe("usePosSale: a resposta atrasada não entra onde não foi pedida", () =
     const saving = sale.resolveCustomer();
     typed(sale, "Bia", "B").tabSessionKey = "sess-2";
     answer(0, "A", "Ana");
-    await saving;
-    expect(sale.cart.customerRef).toBe("B");
+    expect([await saving, sale.cart.customerRef]).toEqual([false, "B"]);
   });
 });
