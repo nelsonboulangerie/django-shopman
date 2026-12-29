@@ -668,7 +668,9 @@ function nuxtIcon(icon: string): string {
     @pointercancel="pressEnd"
   >
     <div class="flex flex-col gap-1">
-    <div class="flex items-baseline gap-2" :class="handoff ? 'opacity-55' : ''">
+    <!-- Aberto, o que não cabe na linha desce inteiro (o selo aqui, "Entrega" na de baixo),
+         sem partir a palavra nem espremer o nome. -->
+    <div class="flex items-baseline gap-2" :class="[handoff ? 'opacity-55' : '', expanded ? 'flex-wrap' : '']">
       <NuxtButton
         v-if="selecting"
         :icon="selected ? 'i-lucide-check-square-2' : 'i-lucide-square'"
@@ -703,20 +705,23 @@ function nuxtIcon(icon: string): string {
         data-card-clock
       />
       <span class="ms-auto shrink-0 tnum text-muted">{{ card.total_display }}</span>
-      <OrderCardExpand v-model:open="expanded" class="-my-1.5" />
     </div>
     <!-- Quem e como recebe. O corte cai no nome e no canal, nunca em "Retirada" ou
          "Entrega": é o que decide para onde o pedido vai (P2-04). -->
-    <p
-      class="flex min-w-0 gap-1"
-      :title="`${who} · ${card.fulfillment_label}`"
-      data-card-who
-    >
-      <span class="min-w-0 truncate">{{ who }}</span
-      ><span class="shrink-0" data-card-fulfillment
-        >· {{ card.fulfillment_label }}</span
+    <div class="flex gap-2">
+      <p
+        class="flex min-w-0 flex-1 gap-1"
+        :class="expanded ? 'flex-wrap' : ''"
+        :title="`${who} · ${card.fulfillment_label}`"
+        data-card-who
       >
-    </p>
+        <span class="min-w-0 truncate">{{ who }}</span
+        ><span class="shrink-0" data-card-fulfillment
+          >· {{ card.fulfillment_label }}</span
+        >
+      </p>
+      <OrderCardExpand v-model:open="expanded" />
+    </div>
     <NuxtBadge
       v-if="promise && !handoff"
       class="max-w-full self-start"
@@ -847,7 +852,7 @@ function nuxtIcon(icon: string): string {
       <!-- Duas linhas (dono, 07/10/2026: cartão mais compacto): o código e os selos na
            primeira; quem e o canal na segunda, numa linha só. -->
       <div class="flex flex-col gap-1" :class="handoff ? 'opacity-55' : ''">
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2" :class="expanded ? 'flex-wrap' : ''">
           <NuxtButton
             v-if="selecting"
             :icon="selected ? 'i-lucide-check-square-2' : 'i-lucide-square'"
@@ -959,7 +964,7 @@ function nuxtIcon(icon: string): string {
               ></template
             >
           </p>
-          <OrderCardExpand v-model:open="expanded" class="-my-1" />
+          <OrderCardExpand v-model:open="expanded" />
         </div>
       </div>
     </template>

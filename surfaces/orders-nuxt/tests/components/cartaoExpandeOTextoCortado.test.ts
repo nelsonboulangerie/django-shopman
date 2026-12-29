@@ -60,13 +60,14 @@ beforeEach(() => {
     disconnect() {}
   });
   const natural = (el: Element) => (el.textContent ?? "").trim().length * LETTER;
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
-    return natural(this);
+  const wide = (value: number) => ({ width: value }) as DOMRect;
+  vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range) {
+    return wide(natural(this.startContainer as Element));
   });
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const expand = this.closest("article")?.querySelector<HTMLElement>("[data-card-expand]");
     const taken = expand && expand.style.position !== "absolute" ? BUTTON : 0;
-    return Math.min(natural(this), room - taken);
+    return wide(Math.min(natural(this), room - taken));
   });
 });
 afterEach(() => {
@@ -137,5 +138,21 @@ describe.each([{ where: "no celular", compact: false }, { where: "na mesa", comp
     room = LONG.length * LETTER;
     await remeasure();
     expect(button(w).exists()).toBe(false);
+    // Uma fração de pixel a menos já leva reticências (407,016 em 405,672).
+    room = LONG.length * LETTER - 0.4;
+    await remeasure();
+    expect(button(w).exists(), "faltou menos de 1 px").toBe(true);
+  });
+
+  it("o botão mora na linha de quem é o pedido, nunca na do código, do relógio ou do valor", async () => {
+    for (const selecting of [false, true]) {
+      const w = await draw({ card: card({ change_label: LONG }), compact, selecting });
+      expect(button(w).exists()).toBe(true);
+      const line = button(w).element.closest("div")!;
+      expect(line.querySelector("[data-card-who]")).toBeTruthy();
+      expect(line.textContent).not.toContain("0007");
+      expect(line.textContent).not.toContain("R$ 15,00");
+      expect(line.querySelector("[data-card-clock]")).toBeNull();
+    }
   });
 });

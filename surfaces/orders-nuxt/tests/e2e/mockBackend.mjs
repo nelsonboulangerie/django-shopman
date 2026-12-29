@@ -940,6 +940,7 @@ function cutQueue() {
   const delivery = [
     row("0A47", long), row("0C03", {}), row("0D01", { customer_name: long.customer_name }), row("0D02", { items_summary: long.items_summary }),
     row("0D03", { delivery_address: long.delivery_address }), row("0D04", { equipment_label: long.equipment_label }), row("0D05", { change_label: long.change_label }),
+    row("0D06", { ...long, total_display: "R$ 1.258,00" }), row("0D07", { total_display: "R$ 1.258,00" }),
   ];
   return { ...QUEUE, queue: { ...QUEUE.queue, prep: [], expedition_pickup: [], expedition_delivery: delivery, expedition_delivery_count: delivery.length, expedition_count: delivery.length, total_count: delivery.length } };
 }
