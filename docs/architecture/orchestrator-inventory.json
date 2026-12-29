@@ -3422,6 +3422,27 @@
       ]
     },
     {
+      "path": "shopman/shop/daily_sweep.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "DAY_SECONDS",
+            "DailySweep",
+            "TURN_SECONDS"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/directives.py",
       "touchpoints": [
         "outro"
@@ -5198,7 +5219,6 @@
             "ACTOR",
             "ALERT_TYPE",
             "Command",
-            "DAY_SECONDS",
             "_message"
           ]
         }
@@ -5307,8 +5327,7 @@
           "symbols": [
             "ACTOR",
             "ALERT_TYPE",
-            "Command",
-            "DAY_SECONDS"
+            "Command"
           ]
         }
       ]

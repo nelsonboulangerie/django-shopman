@@ -1209,8 +1209,8 @@ python manage.py check_allergen_gaps --all   # confere todos os produtos agora
 ```
 
 **Alerta:** `allergen_missing` (severidade `error`), um por produto, com o alérgeno, o insumo
-que o traz e onde corrigir. A varredura inteira roda uma vez por dia; quem tem aviso aberto é
-reconferido a cada ciclo, e o aviso se fecha sozinho quando a lista passa a dizer.
+que o traz e onde corrigir. A varredura inteira roda uma vez por dia, e a interrompida no meio
+volta no mesmo dia (`shop/daily_sweep.py`); quem tem aviso aberto é reconferido a cada ciclo, e o aviso se fecha sozinho quando a lista passa a dizer.
 
 ---
 

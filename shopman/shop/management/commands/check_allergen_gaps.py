@@ -7,7 +7,7 @@ mesma derivação que preenche a lista (``services.dietary_from_recipe``).
 
 Um aviso por produto, com o alérgeno, o insumo que o traz e onde corrigir:
 
-* a varredura inteira roda uma vez por dia (``--all`` roda na hora);
+* a varredura inteira roda uma vez por dia (``--all`` roda na hora); interrompida no meio, volta no mesmo dia;
 * enquanto há aviso aberto, o produto dele é reconferido a cada ciclo, e o aviso se fecha
   sozinho quando a lista passa a dizer o que faltava;
 * se o que falta muda, o mesmo aviso muda de texto.
@@ -19,13 +19,10 @@ Uso:
 
 from __future__ import annotations
 
-from django.core.cache import cache
 from django.core.management.base import BaseCommand
-from django.utils import timezone
 
 ALERT_TYPE = "allergen_missing"
 ACTOR = "sistema: alérgenos conferidos com a ficha"
-DAY_SECONDS = 24 * 60 * 60
 
 
 class Command(BaseCommand):
@@ -36,6 +33,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         from shopman.shop.adapters import alert as alert_adapter
+        from shopman.shop.daily_sweep import DailySweep
         from shopman.shop.services.dietary_from_recipe import allergen_gaps
         from shopman.shop.services.observability import create_operator_alert
 
@@ -43,8 +41,9 @@ class Command(BaseCommand):
         messages = {pk: message for pk, _order, message in alert_adapter.open_rows(ALERT_TYPE)}
         open_by_sku = {sku: pk for pk, _born, _done, sku in alert_adapter.rows_with_detail(ALERT_TYPE)}
 
-        today = f"check_allergen_gaps:{timezone.localdate():%Y-%m-%d}"
-        whole = options["all"] or cache.add(today, True, DAY_SECONDS)
+        sweep = DailySweep("check_allergen_gaps")
+        daily = not options["all"] and sweep.take_turn()
+        whole = options["all"] or daily
         if not whole and not open_by_sku:
             return
         gaps = {gap.sku: gap for gap in allergen_gaps(None if whole else list(open_by_sku))}
@@ -52,15 +51,20 @@ class Command(BaseCommand):
         for sku, pk in open_by_sku.items():
             if sku not in gaps:
                 alert_adapter.resolve_pk(pk, actor=ACTOR)
+        untold = False
         for sku, gap in gaps.items():
             text = _message(gap)
             pk = open_by_sku.get(sku)
             if pk is None:
-                create_operator_alert(
+                untold |= create_operator_alert(
                     type=ALERT_TYPE, severity="error", message=text, technical_detail=sku, stamp_dedupe=False,
-                )
+                ) is None
             elif messages.get(pk) != text:
                 alert_adapter.revise(pk, message=text, reopen=True)
+        if untold:
+            sweep.redo()
+        elif daily:
+            sweep.finish()
         self.stdout.write(f"check_allergen_gaps: {len(gaps)} produto(s) com alérgeno faltando na lista")
 
 
