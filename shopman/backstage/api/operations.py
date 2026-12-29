@@ -7636,17 +7636,19 @@ class POSCashFloatCorrectionView(APIView):
                     operator=request.user,
                     amount_raw=request.data.get("amount"),
                     reason=request.data.get("reason") or "",
+                    shown=(request.data.get("shift_id"), request.data.get("previous_q")),
                     manager_approval=request.data.get("manager_approval"),
                     terminal_ref=_terminal_do_pedido(request),
                 )
-            # O desafio de PIN chega à tela COM o código, para o PDV abrir "Quem autoriza?".
+            # O desafio de PIN chega à tela COM o código, para o PDV abrir "Quem autoriza?"; o caixa que mudou, 409.
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except Exception as exc:
                 # silêncio-deliberado: a resposta leva o motivo ao operador; a falha do sistema vai ao log com traceback no helper (_falha_do_caixa ou public_error_detail)
                 logger.debug("pos_cash_float_correction_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu corrigir o fundo de troco.")
-            return Response({"ok": True, "previous_q": entry.payload["previous_q"], "float_q": entry.payload["corrected_q"]})
+            done = entry.payload
+            return Response({"ok": True, "previous_q": done["previous_q"], "float_q": done["corrected_q"], "reason": done["reason"]})
 
         return _cash_idempotent(request, acao="correct_cash_float", executar=lambda: _executar())
 
