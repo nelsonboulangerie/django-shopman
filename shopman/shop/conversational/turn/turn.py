@@ -80,7 +80,8 @@ def user_text(shop: Shop, scene: Scene, lines: list[Line], memory: dict, offered
         rows = "; ".join(f'{n}. {shop.as_read(o["label"])} [{o["ref"]}]' for n, o in enumerate(memory["shown"], 1))
         text += f"\nOpções que a casa mostrou na última mensagem: {rows}\n"
     if offered:
-        text += f'\nProposta no ar (um "sim" do cliente aceita isto): {json.dumps(offered, ensure_ascii=False)}\n'
+        shown = {key: value for key, value in offered.items() if key != "proof"}  # a prova do resumo é da loja: a IA não a lê
+        text += f'\nProposta no ar (um "sim" do cliente aceita isto): {json.dumps(shown, ensure_ascii=False)}\n'
     for name, seen in standing.items():
         if not offered or offered["do"] != name:
             text += (f"\nMostrado antes e ainda de pé (`{name}`, se é isso que ele confirma agora, e não a última pergunta): "
@@ -162,8 +163,10 @@ def _confirm(action: Action, call: dict, shop: Shop, scene: Scene, standing: dic
     if answer != "aceita":
         return done, now
     del standing[action.name]
-    made = shop.run(action.name, {key: value for key, value in seen["offer"].items() if key != "do"})
-    return seen["by"] if made.offer else seen["offer"], made  # mudou enquanto se lia o sim: a loja mostrou de novo, e isso é a prévia
+    given = {key: value for key, value in seen["offer"].items() if key != "proof"}
+    proof = {"proof": now.offer["proof"]} if "proof" in now.offer else {}  # o texto é o mesmo que ele viu; a prova é a desta leitura
+    made = shop.run(action.name, {key: value for key, value in {**given, **proof}.items() if key != "do"})
+    return seen["by"] if made.offer else given, made  # mudou enquanto se lia o sim: a loja mostrou de novo, e isso é a prévia
 
 
 def _given(action: Action, call: dict, shop: Shop) -> dict:
@@ -216,6 +219,7 @@ def turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None = None) 
     results: list[Result] = []
     made: list[Outcome] = []
     fell: list[Exception] = []
+    trace: dict = {"calls": [], "problems": [], "actions": []}  # o caminho até a resposta, escrito enquanto ela se faz
 
     def asked(request: Request) -> str:
         try:
@@ -225,21 +229,21 @@ def turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None = None) 
             raise
 
     try:
-        return _turn(lines, shop, asked, memory, results, made)
+        return _turn(lines, shop, asked, memory, results, made, trace)
     except Exception as failure:
         if failure in fell and not made:
             raise  # a IA caiu e nada aconteceu: quem hospeda tenta de novo ou passa à equipe
         person = shop.run("call_person", {"reason": "o atendimento parou no meio desta mensagem"})
         verbatim, blocks = _house_text([*results, ("", {"do": "call_person"}, person)])
         return Reply(parts=[o.says for o in made if o.says and not (o.verbatim or o.blocks or o.internal)], house=verbatim, blocks=blocks, handoff=person.handoff,
-                     unfinished=_told(made), trace={"calls": [], "problems": [], "actions": [], "fallback": "person", "failure": repr(failure)[:300]})
+                     unfinished=_told(made), trace=trace | {"fallback": "person", "failure": repr(failure)[:300]})
 
 
 def _told(made: list[Outcome]) -> str:
     return " ".join(o.says or "Feito." for o in made)
 
 
-def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, results: list[Result], made: list[Outcome]) -> Reply:
+def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, results: list[Result], made: list[Outcome], trace: dict) -> Reply:
     memory = dict(memory or {})
     said = " ".join(line.text for line in lines[-RECENT:] if line.who == "customer")
     offered, standing = memory.get("offer"), {name: seen for name, seen in (memory.get("standing") or {}).items() if seen.get("read")}
@@ -247,10 +251,7 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
     catalog = {action.name: action for action in shop.actions()}
     previews = {action.preview for action in catalog.values() if action.preview}
     problems: list[str] = []
-    trace: dict = {"calls": [], "problems": [], "actions": []}
-    closed = False  # a IA terminou a resposta
-    parts: list[str] = []
-    show, offer, reread = None, None, ""
+    parts, show, offer, closed, reread = [], None, None, False, ""  # ``closed``: a IA terminou a resposta
     scene = shop.scene()
     if shop.answer(lines[-1].text) == "no":
         awaited.clear()  # acabou de dizer que não: a pergunta não se repete
@@ -315,9 +316,8 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             system = system_text(shop)  # o mesmo texto, a não ser que uma ação tenha mudado o cardápio
             raw = mind(Request(system, user)) or ""
             trace["calls"].append({"system": len(system), "user": len(user), "answer": len(raw)})
-            problems = []
             try:
-                answer = _parse(raw)
+                answer, problems = _parse(raw), []
             except (ValueError, TypeError, RecursionError):
                 problems = ["a resposta não é um JSON no formato pedido"]
                 trace["problems"].append(problems)
@@ -386,10 +386,8 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             many = offer.get("quantity") if offer and not catalog[offer["do"]].preview else None  # a prévia já mostra a dela
             if many not in (None, 1) and str(many) not in check._numbers(" ".join(parts)) and not problems:
                 reason = f"a pergunta não diz ao cliente que são {many}"  # o sim aceita o que ele leu
-            if reason:
-                problems.append(reason)
-                parts = []
-            wrong, instead = unbacked(" ".join(parts), done) if parts and (last or not problems) else ({}, None)  # na última, o que sobrou sai
+            problems += [reason] if reason else []
+            wrong, instead = unbacked(" ".join(parts), done) if parts and not problems else ({}, None)
             if instead is not None:
                 parts, show, offer = instead, None, None
             elif wrong:
@@ -401,6 +399,7 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             if not problems:
                 closed = True
                 break
+            parts = []  # reprovada é reprovada inteira: nenhuma frase dela sobra
             trace["problems"].append(problems)
     except Exception as failure:  # a IA caiu, ou o que ela mandou derrubou o turno
         house_duty()
