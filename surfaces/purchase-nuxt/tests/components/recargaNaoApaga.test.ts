@@ -25,7 +25,7 @@ describe("formulário do insumo", () => {
       global: { stubs: { OperatorFormShell: Shell } },
     });
   }
-  const fieldValue = (wrapper: ReturnType<typeof openForm>, id: string) => (wrapper.find(`[data-testid="${id}"]`).element as HTMLInputElement | undefined)?.value;
+  const fieldValue = (wrapper: ReturnType<typeof openForm>, id: string) => (wrapper.findAll(`[data-testid="${id}"]`)[0]?.element as HTMLInputElement | undefined)?.value;
 
   it("recarregar com o mesmo SKU guarda o custo e o cadastro digitados", async () => {
     const wrapper = openForm("edit");
