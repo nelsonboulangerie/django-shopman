@@ -12,9 +12,9 @@ def messages(reply: Reply, as_read: Callable[[str], str] | None = None) -> list[
     block = (lambda b: b.read or clean(b.text)) if as_read else (lambda b: b.text)
     shown = [b for b in reply.blocks if not b.alone]
     body = [block(b) for b in shown if not b.asks]  # a sacola antes, para a pergunta ficar por último
-    body += [*reply.house, clean(" ".join(reply.parts)), *(block(b) for b in shown if b.asks)]
+    body += [*map(clean, reply.house), clean(" ".join(reply.parts)), *(block(b) for b in shown if b.asks)]
     if reply.choices:
         rows = "\n".join(f"{n}. {clean(o.label)}" for n, o in enumerate(reply.choices.options, 1))
-        body.append("\n".join(x for x in ("" if reply.parts else reply.choices.title, rows) if x))
+        body.append("\n".join(x for x in ("" if reply.parts else clean(reply.choices.title), rows) if x))
     found = ["\n\n".join(x for x in body if x)] if any(body) else []
     return [*found, *[block(b) for b in reply.blocks if b.alone]]
