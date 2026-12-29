@@ -3212,9 +3212,9 @@ class Command(BaseCommand):
                 {
                     "ref": "adicionais", "label": "Adicionais", "min": 0, "max": 2,
                     "options": [
-                        # Um ovo frito: 50 g de OVOS, como na ficha do Croque Madame.
+                        # Um ovo frito: 50 g do ovo caipira, como na ficha do Croque Madame.
                         {"ref": "ovo-frito", "label": "Ovo frito", "price_q": 400, "available": True,
-                         "consumes": [{"sku": "OVOS", "qty": "50", "unit": "g"}]},
+                         "consumes": [{"sku": "OVO-CAIPIRA", "qty": "50", "unit": "g"}]},
                         # 50 g de salada na proporção da Salada da casa (2:2:1).
                         {"ref": "salada", "label": "Salada", "price_q": 300, "available": True,
                          "consumes": [
@@ -5103,7 +5103,7 @@ class Command(BaseCommand):
                     ("QUEIJO-GOUDA", Decimal("50"), Decimal("0.95")),
                     ("PRESUNTO-CASA", Decimal("50")),
                     ("QUEIJO-PARMESAO", Decimal("2")),
-                    ("OVOS", Decimal("50"))
+                    ("OVO-CAIPIRA", Decimal("50"))    # o ovo do croque (dono, 29/12/2026)
                 ],
             },
             {
@@ -5120,7 +5120,7 @@ class Command(BaseCommand):
                     ("QUEIJO-GOUDA", Decimal("50"), Decimal("0.95")),
                     ("PRESUNTO-CASA", Decimal("50")),
                     ("QUEIJO-PARMESAO", Decimal("2")),
-                    ("OVOS", Decimal("50")),
+                    ("OVO-CAIPIRA", Decimal("50")),
                     ("SALADA-DA-CASA", Decimal("80")),   # já com o vinagrete
                 ],
             },
@@ -5397,6 +5397,8 @@ class Command(BaseCommand):
             "MANTEIGA-PRESIDENT-SEM-SAL":  {"label": "Manteiga francesa",      "allergens": ["leite"], "diet": "vegetarian", "nutrition": {"energy_kcal": 717, "carbohydrates_g": 0.1, "sugars_g": 0.1, "proteins_g": 0.9, "total_fat_g": 81, "saturated_fat_g": 51,  "trans_fat_g": 3.3, "fiber_g": 0,  "sodium_mg": 11}},
             "LEITE-INTEGRAL-A":        {"label": "Leite integral",         "allergens": ["leite"], "diet": "vegetarian", "density_g_per_ml": 1.03, "nutrition": {"energy_kcal": 61,  "carbohydrates_g": 4.8, "sugars_g": 4.8, "proteins_g": 3.2, "total_fat_g": 3.3, "saturated_fat_g": 1.9, "trans_fat_g": 0.1, "fiber_g": 0,  "sodium_mg": 40}},
             "OVOS":         {"label": "Ovos",                   "allergens": ["ovos"], "diet": "vegetarian", "nutrition": {"energy_kcal": 155, "carbohydrates_g": 1.1, "sugars_g": 1.1, "proteins_g": 13,  "total_fat_g": 11,  "saturated_fat_g": 3.3, "trans_fat_g": 0,   "fiber_g": 0,  "sodium_mg": 124}},
+            # O do croque. O cliente lê só "Ovos": o dono disse "normalmente" (29/12/2026).
+            "OVO-CAIPIRA":  {"name": "Ovo caipira vermelho", "label": "Ovos",                   "allergens": ["ovos"], "diet": "vegetarian", "nutrition": {"energy_kcal": 155, "carbohydrates_g": 1.1, "sugars_g": 1.1, "proteins_g": 13,  "total_fat_g": 11,  "saturated_fat_g": 3.3, "trans_fat_g": 0,   "fiber_g": 0,  "sodium_mg": 124}},
             "AZEITE-EXTRAVIRGEM":       {"label": "Azeite extra virgem",    "allergens": [], "diet": "vegan", "density_g_per_ml": 0.91, "nutrition": {"energy_kcal": 884, "carbohydrates_g": 0,   "sugars_g": 0,   "proteins_g": 0,  "total_fat_g": 100, "saturated_fat_g": 14,  "trans_fat_g": 0,   "fiber_g": 0,  "sodium_mg": 2}},
             "MALTE-EXTRATO":        {"label": "Malte",                  "allergens": ["glúten"], "diet": "vegan", "nutrition": {"energy_kcal": 360, "carbohydrates_g": 78, "sugars_g": 60,  "proteins_g": 10, "total_fat_g": 1.8, "saturated_fat_g": 0.3, "trans_fat_g": 0,   "fiber_g": 7,  "sodium_mg": 23}},
             "CHOCOLATE-GOTAS-MEIOAMARGO": {"label": "Gotas de chocolate meio amargo",   "allergens": ["soja"], "allergens_note": "Soja por precaução: rótulo não lido, a confirmar.", "diet": "vegan", "nutrition": {"energy_kcal": 598, "carbohydrates_g": 46, "sugars_g": 24,  "proteins_g": 7.8, "total_fat_g": 43, "saturated_fat_g": 24,  "trans_fat_g": 0,   "fiber_g": 11, "sodium_mg": 20}},
@@ -5583,7 +5585,7 @@ class Command(BaseCommand):
             "ACUCAR-CRISTAL": ("g", None), "SAL-REFINADO": ("g", None), "GERGELIM": ("g", 180),
             "AGUA-FILTRADA": ("g", None), "LEITE-INTEGRAL-A": ("g", 7), "AZEITE-EXTRAVIRGEM": ("g", 540),
             "LEVAIN-LIQUIDO": ("g", 7), "FERMENTO-BIOLOGICO-FRESCO": ("g", 14),
-            "MANTEIGA-PRESIDENT-SEM-SAL": ("g", 60), "OVOS": ("g", 28),
+            "MANTEIGA-PRESIDENT-SEM-SAL": ("g", 60), "OVOS": ("g", 28), "OVO-CAIPIRA": ("g", 28),
             "CHOCOLATE-GOTAS-MEIOAMARGO": ("g", 365), "AZEITONA-AZAPA": ("g", 180),
             "CEBOLA-ROXA": ("g", 30), "MACA-FUJI": ("g", 30), "LIMAO-SICILIANO": ("g", 21),
             "CANELA-PO": ("g", 365), "ALECRIM-FRESCO": ("g", 14),
@@ -5666,6 +5668,7 @@ class Command(BaseCommand):
             # O fator está em GRAMAS por unidade contada (base g, 24/09/2026).
             # 50 g é o ovo médio do mercado, não uma pesagem da casa.
             "OVOS": ("ovos", Decimal("50"), Source.ESTIMATE),
+            "OVO-CAIPIRA": ("Ovo", Decimal("50"), Source.ESTIMATE),
             "LIMAO-SICILIANO": ("limões", Decimal("100"), Source.ESTIMATE),
             # 50 g/un (dono, 26/08). A mini do hot dog é a MESMA salsicha
             # cortada ao meio — meio insumo, nunca um SKU próprio.
