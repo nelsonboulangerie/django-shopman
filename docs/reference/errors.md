@@ -70,7 +70,7 @@ livro-caixa."); o texto da exceção vai só para o log.
 | `cash_system_error` | 500 | Falha do sistema num gesto de caixa | O que a saída da tela diz; repetir não grava duas vezes |
 | `card_machine_refund_changed` | 409 | "Estornei na maquininha" (`POST pos/card-machine-refund/<ref>/`): a encomenda mudou depois que a tela mostrou o valor (`amount_q`, o que o operador estornou). Nada foi gravado; `detail` diz o valor de agora | A tela relê a lista; o operador confere na maquininha e toca de novo |
 | `card_machine_refund_amount_required` | 422 | O mesmo gesto sem `amount_q` (centavos, inteiro maior que zero) | Atualizar a tela e tocar de novo |
-| `cash_refund_changed` | 409 | "Devolvi em dinheiro" (`POST pos/cash/refund/<ref>/`): o valor a devolver mudou depois que a tela o mostrou (`amount_q`), ou outro dispositivo já devolveu. Nada foi gravado; `detail` diz o valor de agora | A tela relê a lista; o operador confere o que entregou e toca de novo |
+| `cash_refund_changed` | 409 | "Devolvi em dinheiro" (`POST pos/cash/refund/<ref>/`): o valor a devolver mudou depois que a tela o mostrou (`amount_q`), ou outro dispositivo já devolveu. Nada foi gravado; `detail` diz o valor de agora e `error.context.due_q` traz quanto falta (zero incluso) | A tela relê a lista; o operador confere o que entregou e toca de novo |
 | `cash_refund_amount_required` | 422 | O mesmo gesto sem `amount_q` (centavos, inteiro maior que zero) | Atualizar a tela e tocar de novo |
 
 ### Recusa nomeada de operador (O1)

@@ -24,7 +24,6 @@ from shopman.payman.models import PaymentIntent
 
 from shopman.backstage.projections.pos import build_pos
 from shopman.backstage.services import pos as pos_service
-from shopman.backstage.services.exceptions import POSError
 from shopman.shop.models import Channel, Shop
 from shopman.shop.services import operator_orders
 from shopman.shop.services import pos as shop_pos
@@ -145,8 +144,9 @@ def test_devolver_exige_pin_de_gerente_e_venda_cancelada(counter):
     with pytest.raises(PosIntentError) as exc:
         pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200)
     assert exc.value.code == "manager_approval_required"
-    with pytest.raises(POSError, match="cancelada"):
+    with pytest.raises(PosIntentError, match="não tem mais dinheiro pendente") as exc:
         pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200, manager_approval=_approval())
+    assert (exc.value.status, exc.value.context) == (409, {"due_q": 0})
 
 
 def test_devolver_duas_vezes_diz_que_nao_ha_pendencia(counter, django_capture_on_commit_callbacks):
@@ -154,7 +154,7 @@ def test_devolver_duas_vezes_diz_que_nao_ha_pendencia(counter, django_capture_on
     with django_capture_on_commit_callbacks(execute=True):
         operator_orders.cancel_order(order, reason="customer_requested", actor="gestor:pablo", reason_key="customer_request")
     pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200, manager_approval=_approval())
-    with pytest.raises(PosIntentError, match="pendente"):
+    with pytest.raises(PosIntentError, match="já devolveu"):
         pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200, manager_approval=_approval())
     assert Entry.objects.filter(kind=Entry.Kind.REFUND).count() == 1
 

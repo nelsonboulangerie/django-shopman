@@ -56,7 +56,7 @@ watch(
     color="error"
     variant="subtle"
     icon="i-lucide-circle-alert"
-    :title="props.failure?.message"
+    :title="props.failure?.orderRef ? `Pedido ${props.failure.orderRef}: ${props.failure.message}` : props.failure?.message"
     :actions="alertActions('error', [props.actionLabel ? {
       label: props.actionLabel,
       icon: props.actionIcon || 'i-lucide-rotate-ccw',

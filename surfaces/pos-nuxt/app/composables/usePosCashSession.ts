@@ -90,6 +90,7 @@ export type CashGesture =
 export interface CashFailure {
   gesture: CashGesture;
   message: string;
+  orderRef?: string; // o pedido da devolução ou do estorno: a recusa é dele, não do diálogo
   /**
    * Quando a saída não é repetir o gesto: enviar a fila de vendas sem conexão
    * ou abrir a lista dela (uma venda recusada pelo servidor). `review_amount`:
@@ -166,8 +167,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
   function dismissCashFailure() {
     cashFailure.value = null;
   }
-  function clearFailure(gesture: CashGesture) {
-    if (cashFailure.value?.gesture === gesture) cashFailure.value = null;
+  function clearFailure(gesture: CashGesture, orderRef?: string) {
+    // Devolver outro pedido não apaga a recusa deste.
+    if (cashFailure.value?.gesture === gesture && cashFailure.value.orderRef === orderRef) cashFailure.value = null;
   }
 
   async function run(
@@ -176,6 +178,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     causa: string,
     saida: string,
     gesture?: CashGesture,
+    orderRef?: string,
   ): Promise<boolean> {
     if (busy.value) return false;
     busy.value = true;
@@ -187,7 +190,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       chaves.settled(); // gesto concluído: o próximo é outro lançamento
       if (failureToast != null) toast.dismiss(failureToast);
       failureToast = null;
-      if (gesture) clearFailure(gesture);
+      if (gesture) clearFailure(gesture, orderRef);
       await refresh();
       return true;
     } catch (error) {
@@ -217,7 +220,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       const message = `${httpErrorMessage(error, causa)} ${saida}`.trim();
       if (gesture) {
         // Um aviso só: o do diálogo. O toast não aparece por trás do véu.
-        cashFailure.value = changed ? { gesture, message, resolution: "review_amount" } : { gesture, message };
+        cashFailure.value = { gesture, message, ...(orderRef && { orderRef }), ...(changed && { resolution: "review_amount" }) };
         // Relê o valor de agora DEPOIS do aviso: a lista que zera fecha o
         // diálogo, a não ser que a falha dele já esteja na tela.
         if (changed) await refresh();
@@ -639,6 +642,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       "A devolução não foi registrada.",
       "O dinheiro não saiu da gaveta e a devolução segue pendente. Tente de novo: a devolução não sai duas vezes.",
       "refund_cash",
+      payload.orderRef,
     ).then((ok) => {
       // A gaveta abre para entregar as notas, e só depois do `ok`: devolução
       // recusada (PIN errado, já devolvida) não pode abrir a gaveta.
@@ -672,6 +676,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       "O estorno não foi registrado.",
       "O estorno segue pendente. Confira na maquininha se ele saiu antes de registrar de novo.",
       "card_machine_refund",
+      payload.orderRef,
     );
   }
 

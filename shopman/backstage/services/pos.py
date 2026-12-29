@@ -593,8 +593,7 @@ def refund_cash(
     deixa o dinheiro pendente; este é o gesto físico, com turno aberto e PIN de
     gerente (dinheiro sai da gaveta com segunda assinatura, como a sangria). O
     shop grava o Payman e a linha ``refund`` na mesma transação. ``amount_q`` é o
-    valor que a tela mostrou, o que o operador entregou: sem ele, ou com o devido
-    já diferente, recusa sem gravar (409 ``cash_refund_changed``).
+    valor que a tela mostrou: se o devido já é outro, 409 ``cash_refund_changed``.
     """
     from shopman.orderman.models import Order
 
@@ -617,11 +616,9 @@ def refund_cash(
     order = Order.objects.filter(ref=str(order_ref or "").strip()).first()
     if order is None:
         raise POSError("Pedido não encontrado.")
-    cancelled = order.status in {Order.Status.CANCELLED, Order.Status.RETURNED}
-    if not cancelled and payment_service.overpaid_q(order) <= 0:
-        raise POSError("Só se devolve dinheiro de venda cancelada, devolvida ou de encomenda que ficou mais barata.")
     try:
-        refunded_q = payment_service.refund_cash(
+        # Se ainda há dinheiro a devolver, e quanto, só o ``payment`` responde: dentro da trava.
+        return payment_service.refund_cash(
             order,
             shift=shift,
             actor=operator,
@@ -632,10 +629,8 @@ def refund_cash(
     except payment_service.CashRefundChanged as exc:
         raise PosIntentError(
             code=exc.code, message=exc.message, field="amount_q", status=409, recovery=exc.recovery,
+            context={"due_q": exc.due_q},
         ) from exc
-    if refunded_q <= 0:
-        raise POSError("Esta venda não tem dinheiro pendente de devolução.")
-    return refunded_q
 
 
 def record_card_machine_refund(

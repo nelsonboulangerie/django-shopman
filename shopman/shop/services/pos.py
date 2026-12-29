@@ -3144,6 +3144,10 @@ def cancel_recent_order(
     # dinheiro fica pendente até alguém com turno aberto entregá-lo
     # (`payment.refund_cash`), e é isso que o livro e o Payman registram.
     with transaction.atomic():
+        if refund_shift is not None:
+            # A gaveta antes do pedido (que o ``cancel`` trava), como em todo gesto de
+            # dinheiro: na ordem inversa, este e o "Devolvi em dinheiro" se esperavam.
+            type(refund_shift).objects.select_for_update().get(pk=refund_shift.pk)
         cancel(order, reason="pos_operator", actor=actor)
         if refund_shift is not None:
             payment_service.refund_cash(

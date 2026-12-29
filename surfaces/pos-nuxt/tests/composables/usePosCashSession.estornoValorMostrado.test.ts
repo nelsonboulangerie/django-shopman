@@ -68,12 +68,23 @@ describe("usePosCashSession: o estorno na maquininha leva o valor da tela", () =
     expect(avisoNaReleitura[0], "relida antes do aviso: a lista vazia fecha o diálogo").toMatchObject({ resolution: "review_amount" });
     expect(session.cashFailure.value).toEqual({
       gesture: "card_machine_refund",
+      orderRef: "ENC-1",
       message: MUDOU,
       resolution: "review_amount",
     });
     // "O estorno segue pendente" contradiria a frase do servidor.
     expect(session.cashFailure.value?.message).not.toContain("segue pendente");
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("devolver outro pedido não apaga a recusa deste", async () => {
+    const actionCall = vi.fn()
+      .mockRejectedValueOnce({ status: 409, data: { detail: MUDOU, error: { code: "cash_refund_changed" } } })
+      .mockResolvedValueOnce({ ok: true, refunded_q: 800 });
+    const { session } = makeCashSession(actionCall);
+    await session.refundCash({ orderRef: "ENC-1", amountQ: 3000 });
+    expect(await session.refundCash({ orderRef: "ENC-2", amountQ: 800 })).toBe(true);
+    expect(session.cashFailure.value).toMatchObject({ gesture: "refund_cash", orderRef: "ENC-1" });
   });
 
   it("o toque seguinte, com o valor novo, é outro gesto: chave nova", async () => {

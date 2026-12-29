@@ -236,13 +236,20 @@ function selectTile(tile: SessionTile) {
   else if (key === "cash_report") void goToCashReport();
 }
 
+// A guarda da devolução e do estorno, uma só para os dois: a recusa abre o diálogo
+// dela (a lista relida pode tê-lo fechado enquanto o gerente digitava o PIN), segura
+// o diálogo com a lista vazia e só sai quando a pessoa fecha o aviso ou o diálogo.
+function keepRefusalInDialog(gesture: CashGesture, open: Ref<boolean>, pending: Ref<readonly unknown[]>) {
+  const refused = computed(() => cashFailure.value?.gesture === gesture);
+  watch(refused, (isRefused) => { if (isRefused) open.value = true; });
+  watch(() => !pending.value.length && !refused.value, (done) => { if (done) open.value = false; });
+  watch(open, (isOpen) => { if (!isOpen && refused.value) dismissCashFailure(); });
+}
+
 // A lista de pendência que zerou fecha o próprio diálogo: resolvida a última
 // devolução, ficar olhando uma lista vazia é pedir um toque a mais para nada.
-watch(() => pendingCashRefunds.value.length, (n) => { if (!n) refundsDialogOpen.value = false; });
-// O estorno recusado porque nada mais falta fica aberto: o aviso diz o que fazer.
-watch(() => pendingCardMachineRefunds.value.length, (n) => {
-  if (!n && cashFailure.value?.gesture !== "card_machine_refund") cardMachineDialogOpen.value = false;
-});
+keepRefusalInDialog("refund_cash", refundsDialogOpen, pendingCashRefunds);
+keepRefusalInDialog("card_machine_refund", cardMachineDialogOpen, pendingCardMachineRefunds);
 watch(() => pendingChangeRequests.value.length, (n) => { if (!n) changeRequestsDialogOpen.value = false; });
 watch(() => accountBalances.value.length, (n) => { if (!n) accountsDialogOpen.value = false; });
 
