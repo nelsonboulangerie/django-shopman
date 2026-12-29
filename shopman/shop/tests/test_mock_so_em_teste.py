@@ -21,8 +21,6 @@ pytestmark = pytest.mark.varredura
 
 #: Dívida declarada, por arquivo: quantos sítios (import e chamada) ainda restam. Só encolhe.
 DIVIDA: dict[str, int] = {
-    # Datas de auto_now_add/imutáveis (PaymentTransaction) entram pelo relógio trocado no insert (#5667).
-    "config/management/commands/seed.py": 9,
     # A sonda roda num processo filho próprio (#5651), mas ainda troca as portas por patch (#5668).
     "shopman/backstage/services/fantasma_alpha.py": 2,
     # O replay da Concierge corta o envio e a troca de atendimento por patch (#5670).
