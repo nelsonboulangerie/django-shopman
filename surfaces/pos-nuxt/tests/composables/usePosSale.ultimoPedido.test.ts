@@ -1,11 +1,10 @@
-// "Último pedido" do cliente (DEV-2026-1945): o que entra, o que pergunta e o que ficou de fora. Com dois
-// itens de peso ou de escolhas só o último diálogo aparecia, e o resto se perdia calado.
+// "Último pedido" do cliente (DEV-2026-1945): o que entra, o que pergunta, o que ficou de fora, e a resposta atrasada.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { toast } from "vue-sonner";
 
 import type { POSProductProjection } from "~/types/pos";
-import { makeProjection, makeSale } from "./_posSaleHarness";
+import { makeProjection, makeSale, makeTabPayload } from "./_posSaleHarness";
 
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
@@ -17,14 +16,16 @@ const PAO = product("PAO", "Pão");
 const CROQUE = product("CROQUE", "Croque Monsieur", { option_groups: CHOICES });
 const OMELETE = product("OMELETE", "Omelete", { option_groups: CHOICES });
 const QUEIJO = product("QUEIJO", "Queijo", { sold_by_weight: true });
+const PRESUNTO = product("PRESUNTO", "Presunto", { sold_by_weight: true });
 
 let h: ReturnType<typeof makeSale>;
 
 /** A comanda aberta de um cliente que levou `lines` da última vez. */
-function customerWhoTook(lines: Array<[sku: string, name: string, qty: number]>) {
+function customerWhoTook(lines: Array<[sku: string, name: string, qty: number]>, actionCall?: ReturnType<typeof vi.fn>) {
   h = makeSale({
+    actionCall,
     projection: makeProjection({
-      products: [PAO, CROQUE, OMELETE, QUEIJO],
+      products: [PAO, CROQUE, OMELETE, QUEIJO, PRESUNTO],
       checkout: {
         intent_version: 1,
         capabilities: { tab_lifecycle: { requires_open_tab_for_cart: false, requires_tab_before_save: false } },
@@ -38,8 +39,12 @@ function customerWhoTook(lines: Array<[sku: string, name: string, qty: number]>)
   return h.sale;
 }
 type Sale = ReturnType<typeof makeSale>["sale"];
+type Asked = POSProductProjection;
 const WEIGHED = { entry: "weight", weight_g: 300 } as Parameters<Sale["addWeighedProduct"]>[1];
 const settled = async () => { await nextTick(); await nextTick(); await nextTick(); };
+/** Responde com o que o diálogo tem na mão: a pergunta que ele recebeu. */
+const confirm = (sale: Sale, asked: Asked) => (asked.sold_by_weight ? sale.addWeighedProduct(asked, WEIGHED) : sale.addOptionsProduct(asked, []));
+const open = (sale: Sale) => (sale.optionsPrompt.value ?? sale.weighedPrompt.value)!;
 const lines = () => h.sale.cart.items.map((item) => [item.sku, item.qty]);
 
 beforeEach(() => { vi.mocked(toast.info).mockClear(); });
@@ -50,75 +55,30 @@ describe("usePosSale: repetir o último pedido", () => {
     const sale = customerWhoTook([["PAO", "Pão", 2], ["CROQUE", "Croque Monsieur", 1], ["QUEIJO", "Queijo", 1], ["OMELETE", "Omelete", 1]]);
     sale.repeatCustomerLastOrder();
     expect(lines()).toEqual([["PAO", 2]]);
-    expect(sale.optionsPrompt.value?.sku).toBe("CROQUE");
-    expect(sale.weighedPrompt.value).toBeNull();
-
-    sale.addOptionsProduct(CROQUE, []);
-    await settled();
-    expect(sale.optionsPrompt.value).toBeNull();
-    expect(sale.weighedPrompt.value?.sku).toBe("QUEIJO");
-
-    sale.addWeighedProduct(QUEIJO, WEIGHED);
-    await settled();
-    expect(sale.optionsPrompt.value?.sku).toBe("OMELETE");
-
-    sale.addOptionsProduct(OMELETE, []);
-    await settled();
+    for (const [options, weighed] of [["CROQUE", undefined], [undefined, "QUEIJO"], ["OMELETE", undefined]]) {
+      expect([sale.optionsPrompt.value?.sku, sale.weighedPrompt.value?.sku]).toEqual([options, weighed]);
+      confirm(sale, open(sale));
+      await settled();
+    }
     expect(lines()).toEqual([["PAO", 2], ["CROQUE", 1], ["QUEIJO", 0.3], ["OMELETE", 1]]);
-    expect(sale.optionsPrompt.value).toBeNull();
+    expect(open(sale)).toBeNull();
   });
 
   it("cancelar um não cancela os seguintes, e o mesmo produto duas vezes pergunta duas vezes", async () => {
     const sale = customerWhoTook([["CROQUE", "Croque com ovo", 1], ["CROQUE", "Croque Monsieur", 1]]);
     sale.repeatCustomerLastOrder();
-    sale.cancelOptionsPrompt();
+    sale.cancelProductQuestion(open(sale));
     await settled();
-    expect(sale.optionsPrompt.value?.sku).toBe("CROQUE");
-    sale.addOptionsProduct(CROQUE, []);
+    confirm(sale, open(sale));
     await settled();
-    expect(sale.optionsPrompt.value).toBeNull();
-    expect(lines()).toEqual([["CROQUE", 1]]);
+    expect([lines(), open(sale)]).toEqual([[["CROQUE", 1]], null]);
   });
 
-  it("o que não está mais à venda é dito pelo nome", () => {
-    const sale = customerWhoTook([["PAO", "Pão", 1], ["BRIOCHE", "Brioche de Natal", 1], ["TARTE", "Tarte de figo", 2]]);
+  it("o que não está mais à venda é dito pelo nome, e três do mesmo com escolhas dizem quantos eram", () => {
+    const sale = customerWhoTook([["PAO", "Pão", 1], ["BRIOCHE", "Brioche de Natal", 1], ["TARTE", "Tarte de figo", 2], ["CROQUE", "Croque Monsieur", 3]]);
     sale.repeatCustomerLastOrder();
     expect(lines()).toEqual([["PAO", 1]]);
-    const said = String(vi.mocked(toast.info).mock.calls.at(-1)?.[0]);
-    expect(said).toContain("Brioche de Natal");
-    expect(said).toContain("Tarte de figo");
-    expect(said).not.toContain("Pão");
-  });
-
-  it("três do mesmo produto com escolhas: a tela diz quantos eram", () => {
-    const sale = customerWhoTook([["CROQUE", "Croque Monsieur", 3]]);
-    sale.repeatCustomerLastOrder();
-    expect(String(vi.mocked(toast.info).mock.calls.at(-1)?.[0])).toContain("Croque Monsieur (eram 3)");
-  });
-
-  // A pergunta aberta e a fila são da venda do toque: de onde se sai, para onde se vai e o que
-  // ainda se tenta com o diálogo que ficou na mão.
-  const LEAVING = {
-    "outra comanda": (sale: Sale) => { sale.cart.tabSessionKey = "sess-2"; },
-    "outra venda": (sale: Sale) => sale.clearCurrentTab(),
-    "outro cliente": (sale: Sale) => sale.clearCustomer(),
-  };
-  const ANSWERS = {
-    confirmar: (sale: Sale) => { sale.addOptionsProduct(CROQUE, []); sale.addWeighedProduct(QUEIJO, WEIGHED); },
-    cancelar: (sale: Sale) => { sale.cancelOptionsPrompt(); sale.cancelWeighedPrompt(); },
-  };
-  it.each(["sess-1", ""].flatMap((from) => [["CROQUE", "QUEIJO"], ["QUEIJO", "CROQUE"]].flatMap((skus) =>
-    Object.entries(LEAVING).flatMap(([to, leave]) => Object.entries(ANSWERS).map(([answer, act]) => ({ from: from || "sem comanda", key: from, skus, to, leave, answer, act }))),
-  )))("$from, perguntando $skus: aberta $to, a pergunta e a fila acabam ($answer)", async ({ key, skus, leave, act }) => {
-    const sale = customerWhoTook(skus.map((sku) => [sku, sku, 1]));
-    sale.cart.tabSessionKey = key;
-    sale.repeatCustomerLastOrder();
-    expect((sale.optionsPrompt.value ?? sale.weighedPrompt.value)?.sku).toBe(skus[0]);
-    await leave(sale);
-    expect([sale.optionsPrompt.value, sale.weighedPrompt.value]).toEqual([null, null]);
-    act(sale);
-    await settled();
-    expect([sale.optionsPrompt.value, sale.weighedPrompt.value, lines()]).toEqual([null, null, []]);
+    expect(vi.mocked(toast.info).mock.calls.map(([title]) => title)).toEqual(["Não entrou na comanda: Brioche de Natal, Tarte de figo", "Confira a quantidade: Croque Monsieur (eram 3)"]);
   });
 
   it("no assistente da encomenda nada entra ainda, e a tela diz", () => {
@@ -127,5 +87,96 @@ describe("usePosSale: repetir o último pedido", () => {
     sale.repeatCustomerLastOrder();
     expect(lines()).toEqual([]);
     expect(String(vi.mocked(toast.info).mock.calls.at(-1)?.[0])).toContain("Monte a encomenda");
+  });
+});
+
+/** O servidor do teste: abre a M2, e o cadastro só responde quando o teste manda. */
+function server() {
+  const answers: Array<(value: unknown) => void> = [];
+  const actionCall = vi.fn((path: string) => (path.includes("/customer/resolve/")
+    ? new Promise((yes) => { answers.push(yes); })
+    : Promise.resolve(makeTabPayload({ session_key: "sess-2", tab_session_key: "sess-2", tab_ref: "M2", tab_display: "M2" }))));
+  return { actionCall: actionCall as never, answer: (index: number, ref: string, name: string) => answers[index]!({ customer: { ref, name, memory: { last_order_items: [] } } }) };
+}
+
+// Toda pergunta tem dono: a resposta só vale se a pergunta aberta agora for exatamente aquela.
+describe("usePosSale: a resposta atrasada não entra onde não foi pedida", () => {
+  const SAME_SALE = "abriu outro item do mesmo tipo";
+  const LEAVING: Record<string, (sale: Sale, other: Asked) => unknown> = {
+    "trocou de comanda": async (sale) => { for (let tap = 0; tap < 2 && sale.cart.tabRef !== "M2"; tap += 1) await sale.openTab("M2", { drawerChecked: true }); }, // o 1º toque avisa do que falta salvar
+    "removeu o cliente": (sale) => sale.clearCustomer(),
+    [SAME_SALE]: (sale, other) => sale.addProduct(other),
+    "a comanda fechou": (sale) => sale.clearCurrentTab(),
+    "voltou ao quadro": (sale) => sale.goToTabs(),
+  };
+  const ITEMS = { escolhas: [CROQUE, OMELETE, QUEIJO], peso: [QUEIJO, PRESUNTO, CROQUE] } as const;
+
+  async function lateAnswer({ kind, event, session, when, answer, next }: { kind: keyof typeof ITEMS; event: string; session: string; when: string; answer: string; next: "outro" | "o mesmo" }) {
+    const [first, other, queued] = ITEMS[kind];
+    const sameSale = event === SAME_SALE;
+    const sale = customerWhoTook((sameSale ? [first] : [first, queued]).map((item) => [item.sku, item.name, 1]), server().actionCall);
+    sale.cart.tabSessionKey = session;
+    sale.showTabs.value = false;
+    sale.repeatCustomerLastOrder();
+    const old = open(sale);
+    await LEAVING[event]!(sale, other);
+    await settled();
+    const late = async () => {
+      const before = open(sale);
+      if (answer === "confirmar") confirm(sale, old);
+      else sale.cancelProductQuestion(old);
+      await settled();
+      expect([lines(), open(sale)]).toEqual([[], before]);
+    };
+    expect(open(sale)?.sku).toBe(sameSale ? other.sku : undefined);
+    if (when === "antes") await late();
+    sale.addProduct(next === "outro" ? other : first);
+    const current = open(sale);
+    if (when === "depois") await late();
+    // A pergunta certa continua aberta e lança uma vez só; a fila da venda que ficou não volta.
+    expect(open(sale)).toBe(current);
+    confirm(sale, current);
+    confirm(sale, current);
+    await settled();
+    expect([lines(), open(sale)]).toEqual([[[current.sku, current.sold_by_weight ? 0.3 : 1]], null]);
+  }
+  const CASES = (["escolhas", "peso"] as const).flatMap((kind) => Object.keys(LEAVING).flatMap((event) => ["sess-1", ""].flatMap((session) => ["antes", "depois"].flatMap((when) =>
+    ["confirmar", "cancelar"].flatMap((answer) => (["outro", "o mesmo"] as const).map((next) => ({ kind, event, session, when, answer, next })))))));
+  it.each(CASES)("$kind, comanda $session, $event: $answer a antiga, $when de abrir $next", lateAnswer);
+  // Os cenários do revisor, com os nomes dele.
+  it("resposta velha", () => lateAnswer({ kind: "escolhas", event: "trocou de comanda", session: "sess-1", when: "depois", answer: "confirmar", next: "outro" }));
+  it("peso antigo com outro produto aberto", () => lateAnswer({ kind: "peso", event: "removeu o cliente", session: "sess-1", when: "depois", answer: "confirmar", next: "outro" }));
+
+  const typed = (sale: Sale, name: string, customerRef = "") => Object.assign(sale.cart, { customerRef, customerName: name, customerPhone: "", customerTaxId: "", customerEmail: "" });
+  it.each(Object.keys(LEAVING).flatMap((event) => ["antes", "depois"].map((when) => ({ event, when }))))("cadastro, $event: a resposta da Ana chega $when de salvar a Bia", async ({ event, when }) => {
+    const { actionCall, answer } = server();
+    const sale = customerWhoTook([], actionCall);
+    sale.showTabs.value = false;
+    typed(sale, "Ana");
+    const savingAna = sale.resolveCustomer();
+    const late = async () => {
+      answer(0, "A", "Ana");
+      expect([await savingAna, sale.cart.customerRef]).toEqual([false, ""]);
+    };
+    // No cadastro, "outro do mesmo tipo" é digitar a Bia por cima da Ana.
+    await (event === SAME_SALE ? typed(sale, "Bia") : LEAVING[event]!(sale, PAO));
+    await settled();
+    if (when === "antes") await late();
+    typed(sale, "Bia");
+    const savingBia = sale.resolveCustomer();
+    if (when === "depois") await late();
+    answer(1, "B", "Bia");
+    expect([await savingBia, sale.cart.customerRef]).toEqual([true, "B"]);
+  });
+
+  it("resposta do cadastro de A depois de abrir B", async () => {
+    const { actionCall, answer } = server();
+    const sale = customerWhoTook([], actionCall);
+    typed(sale, "Ana", "A");
+    const saving = sale.resolveCustomer();
+    typed(sale, "Bia", "B").tabSessionKey = "sess-2";
+    answer(0, "A", "Ana");
+    await saving;
+    expect(sale.cart.customerRef).toBe("B");
   });
 });

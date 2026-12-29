@@ -222,10 +222,9 @@ const {
   addProduct,
   weighedPrompt,
   addWeighedProduct,
-  cancelWeighedPrompt,
   optionsPrompt,
   addOptionsProduct,
-  cancelOptionsPrompt,
+  cancelProductQuestion,
   setQty,
   addLineLike,
   cancelLinesInKitchen,
@@ -2313,14 +2312,14 @@ onBeforeUnmount(() => {
       :product="weighedPrompt"
       :weight-entry-enabled="Boolean(pos?.weighed_weight_entry)"
       @confirm="addWeighedProduct"
-      @cancel="cancelWeighedPrompt"
+      @cancel="cancelProductQuestion"
     />
 
     <!-- Escolhas no produto: sabor obrigatório, adicionais com preço. -->
     <PosProductOptionsDialog
       :product="optionsPrompt"
       @confirm="addOptionsProduct"
-      @cancel="cancelOptionsPrompt"
+      @cancel="cancelProductQuestion"
     />
 
     <PosMoveLinesDialog

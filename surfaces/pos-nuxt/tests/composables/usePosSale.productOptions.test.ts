@@ -54,7 +54,7 @@ function saleWithCroque(actionCall?: ReturnType<typeof vi.fn>) {
 /** O toque abre a escolha, e a confirmação só vale com ela aberta. */
 function choose(h: ReturnType<typeof saleWithCroque>, options: Parameters<typeof h.sale.addOptionsProduct>[1]) {
   h.sale.addProduct(croque);
-  h.sale.addOptionsProduct(croque, options);
+  h.sale.addOptionsProduct(h.sale.optionsPrompt.value!, options);
 }
 
 describe("usePosSale · escolhas no produto", () => {
@@ -63,7 +63,7 @@ describe("usePosSale · escolhas no produto", () => {
     h.sale.addProduct(croque);
     expect(h.sale.optionsPrompt.value?.sku).toBe("CQMO");
     expect(h.sale.cart.items).toHaveLength(0);
-    h.sale.cancelOptionsPrompt();
+    h.sale.cancelProductQuestion(h.sale.optionsPrompt.value);
     expect(h.sale.optionsPrompt.value).toBeNull();
     expect(h.sale.cart.items).toHaveLength(0);
     h.handles.dispose();
@@ -80,8 +80,7 @@ describe("usePosSale · escolhas no produto", () => {
 
   it("confirmar lança a linha com nome resumido, preço somado e options", () => {
     const h = saleWithCroque();
-    h.sale.addProduct(croque);
-    h.sale.addOptionsProduct(croque, [ovo]);
+    choose(h, [ovo]);
     expect(h.sale.optionsPrompt.value).toBeNull();
     const [line] = h.sale.cart.items;
     expect(line!.name).toBe("Croque Monsieur (+ Ovo frito)");

@@ -93,6 +93,8 @@ describe("PosProductOptionsDialog", () => {
     await settle();
     dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(wrapper.emitted("confirm")).toHaveLength(1);
+    document.querySelector<HTMLButtonElement>('[data-role="back"]')!.click(); // Voltar diz qual pergunta fechou
+    expect(wrapper.emitted("cancel")![0]![0]).toBe(wrapper.props("product"));
     wrapper.unmount();
   });
 

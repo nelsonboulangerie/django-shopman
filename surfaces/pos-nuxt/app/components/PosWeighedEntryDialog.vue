@@ -34,7 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   confirm: [POSProductProjection, POSWeighedEntry];
-  cancel: [];
+  cancel: [POSProductProjection | null];
 }>();
 
 type Step = "entry" | "confirm";
@@ -92,7 +92,7 @@ function back() {
     step.value = "entry";
     return;
   }
-  emit("cancel");
+  emit("cancel", props.product);
 }
 
 function onEntryKeydown(event: KeyboardEvent) {
@@ -139,7 +139,7 @@ const segmentClass = (active: boolean) => (active ? "border-primary bg-primary/5
 </script>
 
 <template>
-  <UiDialog :open="open" @update:open="(value) => { if (!value) emit('cancel') }">
+  <UiDialog :open="open" @update:open="(value) => { if (!value) emit('cancel', product) }">
     <UiDialogContent
       class="grid-cols-[minmax(0,1fr)] sm:max-w-md"
       data-testid="weighed-entry-dialog"

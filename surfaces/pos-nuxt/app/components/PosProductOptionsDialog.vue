@@ -27,7 +27,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   confirm: [POSProductProjection, POSCartItemOption[]];
-  cancel: [];
+  cancel: [POSProductProjection | null];
 }>();
 
 const selection = ref<OptionSelection>({});
@@ -90,7 +90,7 @@ const optionClass = (active: boolean, available: boolean) => {
 </script>
 
 <template>
-  <UiDialog :open="open" @update:open="(value) => { if (!value) emit('cancel') }">
+  <UiDialog :open="open" @update:open="(value) => { if (!value) emit('cancel', product) }">
     <UiDialogContent
       class="grid-cols-[minmax(0,1fr)] sm:max-w-md"
       data-testid="product-options-dialog"
@@ -170,7 +170,7 @@ const optionClass = (active: boolean, available: boolean) => {
       </div>
 
       <div class="grid min-w-0 grid-cols-2 gap-2">
-        <NuxtButton color="neutral" variant="outline" size="xl" class="h-14 min-w-0" data-role="back" @click="emit('cancel')">Voltar</NuxtButton>
+        <NuxtButton color="neutral" variant="outline" size="xl" class="h-14 min-w-0" data-role="back" @click="emit('cancel', product)">Voltar</NuxtButton>
         <NuxtButton size="xl" class="h-14 min-w-0" :disabled="!valid" data-role="confirm" @click="confirm">Lançar</NuxtButton>
       </div>
     </UiDialogContent>
