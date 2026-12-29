@@ -45,7 +45,8 @@ class View:
     blocks: tuple[Block, ...]
     offers: tuple[Offer, ...]
     ask: Ask | None              # só a raiz a traz
-    missing: str                 # a pergunta da loja para o que falta; só sai se a IA não falou
+    missing: str                 # onde a conversa está, na frase da loja: o que falta, ou que nada foi registrado.
+                                 # Sai se a IA não falou ou se o resumo espera; nunca ao lado de Ask
     complete: bool               # o que não está aqui não existe nesta vista
 
 @dataclass(frozen=True, slots=True)
@@ -67,12 +68,13 @@ class Store(Protocol):
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View: ...
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt: ...
         # tudo ou nada; confere who.rev sob a trava da conversa, na transação;
-        # a mesma vaga (slot) devolve sempre o primeiro recibo aplicado nela, peça o que pedir
+        # a mesma vaga (slot) devolve sempre o primeiro recibo aplicado nela, peça o que pedir;
+        # pedido em oferta com `asks` não executa: a loja abre a pergunta. Só Answer autoriza
 
 # ── IA: 1 operação ───────────────────────────────────────────────────────────
 @dataclass(frozen=True, slots=True)
 class Say:
-    lines: tuple[str, ...]       # uma frase por item; número só por {id} de fato
+    lines: tuple[str, ...]       # uma frase por item; número só por {id} de fato. (): calar de propósito
 
 Step = tuple[Call, ...] | Say    # pedidos OU fala
 
@@ -105,15 +107,27 @@ class Conversation:
     armed_at: datetime | None    # quando a última parte foi aceita pelo canal
     shown: str                   # essa mensagem inteira, como entregue e como a IA pode ler
     tail: tuple[str, ...]        # o fim da conversa, só como a IA pode ler
+    assurance: str               # Party.assurance: quem sabe da identidade é a casca
+    done: tuple[Receipt, ...]    # os recibos já aplicados por conta deste lote, em ordem. Só não é vazio
+                                 # quando um turno caiu depois do efeito; some quando o lote é consumido
 
 @dataclass(frozen=True, slots=True)
 class Out:
     parts: tuple[str, ...]; read: str       # o que o cliente lê; e a mesma mensagem como a IA a lê
     ask: Ask | None              # a pergunta que fecha a mensagem
 
+@dataclass(frozen=True, slots=True)
+class TurnRecord:                # o que fica para quem audita; nunca leva conteúdo lacrado nem texto de bloco
+    at: datetime
+    steps: tuple[Step, ...] = ()               # o que a IA pediu e disse, como veio
+    acts: tuple[tuple[str, str], ...] = ()     # (vaga, estado do recibo), em ordem
+    cut: tuple[str, ...] = ()                  # as frases que a conferência tirou
+    reasons: tuple[str, ...] = ()              # por que a frase da casa entrou
+    failures: tuple[str, ...] = ()             # quem falhou fora da loja, só o tipo do erro
+
 class Shelf(Protocol):
     def load(self, key: str) -> Conversation: ...
-    def save(self, expected_rev: int, consumed: tuple[str, ...], out: Out | None, record: "TurnRecord") -> bool: ...
+    def save(self, expected_rev: int, consumed: tuple[str, ...], out: Out | None, record: TurnRecord) -> bool: ...
         # grava junto: lote consumido, saída e registro. A casca entrega a saída por partes,
         # com repetição; só arma quando a última parte foi aceita e rev não mudou; qualquer outra
         # mensagem entregue desarma. É a casca que grava `took` e `returned`, muda `owner` e desarma
