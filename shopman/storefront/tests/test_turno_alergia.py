@@ -74,6 +74,12 @@ def test_o_alimento_que_a_ia_aponta_so_conta_se_ele_o_escreveu(talk):
     assert "manga" not in talk("sou alérgica a leite", foods="leite, manga").verbatim
 
 
+def test_o_nome_do_item_nao_vira_alergia_e_a_queixa_dele_vira(shop):  # noqa: F811
+    Product.objects.create(sku="BGG", name="Baguete Gergelim", base_price_q=1800, is_published=True, is_sellable=True)
+    assert shop("2 baguetes de gergelim pra hoje, pago no cartão").unheard(set()) == ""
+    assert "gergelim" in shop("minha filha incha com baguete de gergelim").unheard(set())
+
+
 def test_quem_ja_contou_uma_restricao_e_cita_outro_alimento_nao_ouve_so_a_ia(talk, shop):  # noqa: F811
     assert shop("ele tem kiwi?").unheard(set()) == ""  # sem restrição, é pergunta de produto
     talk("minha filha é alérgica a leite")
