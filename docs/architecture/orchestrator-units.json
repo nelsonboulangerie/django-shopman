@@ -15325,6 +15325,7 @@
             "edit_info",
             "open_edit_session",
             "cart_payload",
+            "sold_discount",
             "pin_kept_lines",
             "pin_session_lines",
             "HANDLE_TYPE",
