@@ -247,6 +247,17 @@ def test_com_o_total_igual_o_pagamento_gravado_nao_muda_e_a_frase_diz_o_mesmo(vi
     assert order_edit.money_for_customer(plan) == money
 
 
+@pytest.mark.parametrize(("door", "method", "kind"), [("", "pix", "charge_later"), ("cash", "cash", "collect")])
+def test_o_pix_que_esperava_so_da_lugar_a_forma_da_porta_quando_quem_edita_a_diz(vitrine, door, method, kind):
+    order = _encomenda("ED-PORTA", status=Order.Status.NEW, payment_data={"method": "pix"})
+    receiving = {"type": "delivery", "delivery_address_structured": ENDERECO, "delivery_fee_override_q": 0}
+
+    plan = order_edit.edit(order, fulfillment=receiving | {"delivery_payment_method": door}, actor="x").plan
+
+    order.refresh_from_db()
+    assert (order.data["payment"]["method"], plan.settlement.kind) == (method, kind)
+
+
 def test_o_que_falta_no_singular_e_na_entrega():
     facts = {"total": "3000", "previous": "3600", "kind": "collect", "amount": "150", "fulfillment": "delivery",
              "balance_before": "750", "items_changed": "1"}
