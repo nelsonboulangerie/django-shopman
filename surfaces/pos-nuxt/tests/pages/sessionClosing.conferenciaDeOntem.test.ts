@@ -88,6 +88,6 @@ it("com um dia pendente, o botão está na escolha do dia, e \"Voltar\" devolve 
 });
 
 it("na virada do ano, a conferência de ontem diz o ano; o mesmo dia de outro ano não é ontem", () => {
-  expect(closingReviewLabel("2026-12-31", "2027-01-01")).toBe("Ver a conferência de ontem, 31/12/2026");
+  expect(closingReviewLabel?.("2026-12-31", "2027-01-01")).toBe("Ver a conferência de ontem, 31/12/2026");
   expect(closingReviewLabel("2025-12-28", "2026-12-29")).toBe("Ver a conferência de domingo, 28/12/2025");
 });
