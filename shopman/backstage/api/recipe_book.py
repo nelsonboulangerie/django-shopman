@@ -440,13 +440,7 @@ class RecipeReviewQueueView(_RecipeBookBase):
         })
 
 
-@extend_schema_view(
-    get=extend_schema(
-        tags=["backstage"],
-        summary="List each sellable item's daily limit with the number the sales history suggests",
-        responses={200: OpenApiResponse(description="Items waiting for a decision first.")},
-    ),
-)
+@extend_schema_view(get=extend_schema(tags=["backstage"], summary="List each sellable item's daily limit and suggestion"))
 class DailyLimitsView(_RecipeBookBase):
     """Os limites por dia. Ver e decidir é da gestão da produção (Gerente e Dono)."""
 
@@ -457,46 +451,29 @@ class DailyLimitsView(_RecipeBookBase):
 
 
 @extend_schema_view(
-    post=extend_schema(
-        tags=["backstage"],
-        summary="Decide an item's daily limit (a number, or null for no limit)",
-        responses={200: OpenApiResponse(description="The item with the decision.")},
-    ),
-    delete=extend_schema(
-        tags=["backstage"],
-        summary="Undo the last decision on an item's daily limit",
-        responses={200: OpenApiResponse(description="The item as it was before the decision.")},
-    ),
+    post=extend_schema(tags=["backstage"], summary="Decide an item's daily limit (a number, or null for no limit)"),
+    delete=extend_schema(tags=["backstage"], summary="Undo your own last decision on an item's daily limit"),
 )
 class DailyLimitDecisionView(_RecipeBookBase):
     """Aprovar a sugestão, manter o que vale ou escolher outro número; e desfazer."""
 
     requires_edit = True
 
-    def _respond(self, act) -> Response:
+    def _respond(self, change, ref: str, **values) -> Response:
+        data = self.request.data if isinstance(self.request.data, dict) else {}
         try:
-            recipe = act()
-        except RecipeSheetNotFound as exc:
-            raise NotFound(str(exc)) from exc
+            recipe = change(self._sheet(ref), seen=data.get("seen"), actor=_actor(self.request), **values)
         except RecipeBookServiceError as exc:
             return _service_error_response(exc)
-        limits = build_daily_limits()
-        item = next((item for item in limits.items if item.ref == recipe.ref), None)
-        return Response({"item": projection_data(item) if item else None})
+        return Response({"item": projection_data(build_daily_limits([recipe]).items[0])})
 
     def post(self, request, ref: str):
-        data = request.data if isinstance(request.data, dict) else {}
-        if "limit" not in data:
+        if not isinstance(request.data, dict) or "limit" not in request.data:
             return _service_error_response(RecipeBookServiceError("Diga o limite por dia.", field="limit"))
-        name = (request.user.get_full_name() if hasattr(request.user, "get_full_name") else "") or _actor(request)
-        return self._respond(
-            lambda: daily_limits.decide(
-                ref, limit=data["limit"], seen=data.get("seen"), actor=_actor(request), actor_name=name,
-            )
-        )
+        return self._respond(daily_limits.decide, ref, limit=request.data["limit"])
 
     def delete(self, request, ref: str):
-        return self._respond(lambda: daily_limits.undo(ref))
+        return self._respond(daily_limits.undo, ref)
 
 
 @extend_schema_view(

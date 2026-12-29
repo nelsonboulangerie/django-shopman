@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
-from decimal import Decimal
+import json
+import random
+from datetime import timedelta
 
 import pytest
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Permission, User
 from django.core.cache import cache
+from django.test import Client
 from django.utils import timezone
 from shopman.craftsman.models import Recipe
 from shopman.offerman.models import Product
@@ -18,51 +21,45 @@ from shopman.backstage.tests.support import historical_batch
 
 pytestmark = pytest.mark.django_db
 
-URL = "/api/v1/backstage/recipes/limits/"
+URL, SHEETS = "/api/v1/backstage/recipes/limits/", "/api/v1/backstage/recipes/sheets/"
+#: O 5º melhor dia é 80; o dia de 300 é fora da curva e não manda no número.
+VENDAS = [300, 95, 90, 85, 80] + [40] * 24
 
 
-@pytest.fixture(autouse=True)
-def _limpa_a_conta_guardada():
-    cache.clear()
-    yield
-    cache.clear()
-
-
-@pytest.fixture
-def gerente(client):
-    user = grant_production_operator(User.objects.create_user("maysa", password="x", first_name="Maysa", is_staff=True))
-    user.user_permissions.add(
-        *Permission.objects.filter(codename__in=("change_recipe", "view_recipe"), content_type__app_label="craftsman")
-    )
+def _entra(username, *perms):
+    user = User.objects.create_user(username, password="x", first_name=username.capitalize(), is_staff=True)
+    grant_production_operator(user).user_permissions.add(*Permission.objects.filter(codename__in=perms))
+    client = Client()
     client.force_login(user)
     return client
 
 
-def _item(sku, name, *, mode="batch", capacity=None):
-    product = Product.objects.create(sku=sku, name=name, base_price_q=1300, is_published=True, is_sellable=True)
+maysa, bruno = (pytest.fixture(lambda db, nome=nome: _entra(nome, "change_recipe"), name=nome) for nome in ("maysa", "bruno"))
+
+
+def _item(*, mode="batch", capacity=144):
+    cache.clear()  # a conta das vendas fica guardada por uma hora
+    croissant = Product.objects.create(sku="CRO", name="Croissant", base_price_q=1300, is_published=True, is_sellable=True)
     ProductAlias.objects.create(
-        source="yooga", external_sku=sku, external_name=name, product=product, status=AliasStatus.CONFIRMED,
+        source="yooga", external_sku="CRO", external_name="CRO", product=croissant, status=AliasStatus.CONFIRMED,
     )
-    return Recipe.objects.create(
-        ref=sku.lower(), name=f"Ficha {name}", output_sku=sku, batch_size=Decimal("12"), production_mode=mode,
-        meta={"capacity_per_day": capacity} if capacity else {},
+    Recipe.objects.create(
+        ref="cro", name="Ficha", output_sku="CRO", batch_size=12, production_mode=mode, meta={"capacity_per_day": capacity},
     )
 
 
-def _vende(sku, quantities, *, month_ago=1, price_q=1300):
-    """Uma venda por dia, em dias seguidos, a partir do dia 1 do mês pedido."""
-    first = timezone.localdate().replace(day=1)
-    for _ in range(month_ago):
-        first = (first - timedelta(days=1)).replace(day=1)
-    batch = historical_batch("yooga")
-    for offset, qty in enumerate(quantities):
+def _vende(quantities, *, month_ago=3, price_q=1300, start=0):
+    """Uma venda por dia, a partir do dia ``start`` do mês pedido; do 21º em diante, no mês seguinte."""
+    for day, qty in enumerate(quantities, start):
+        moment = timezone.localtime().replace(day=1, hour=10)
+        for _ in range(month_ago - day // 20):
+            moment = (moment - timedelta(days=1)).replace(day=1)
         sale = HistoricalSale.objects.create(
-            batch=batch, source="yooga", external_id=HistoricalSale.objects.count() + 1, total_q=price_q * qty,
-            payment="PIX", occurred_at=timezone.make_aware(datetime.combine(first + timedelta(days=offset), time(10))),
+            batch=historical_batch("yooga"), source="yooga", external_id=HistoricalSale.objects.count() + 1, payment="PIX",
+            total_q=price_q * qty, occurred_at=moment + timedelta(days=day % 20),
         )
         HistoricalSaleItem.objects.create(
-            sale=sale, seq=1, product_name=sku, sku=sku, qty=Decimal(qty), unit_price_q=price_q,
-            line_total_q=price_q * qty,
+            sale=sale, seq=1, product_name="CRO", sku="CRO", qty=qty, unit_price_q=price_q, line_total_q=price_q * qty,
         )
 
 
@@ -72,78 +69,140 @@ def _tela(client):
     return {item["ref"]: item for item in response.json()["limits"]["items"]}
 
 
-#: O 5º melhor dia é 80; o dia de 300 é fora da curva e não manda no número.
-VENDAS = [300, 95, 90, 85, 80] + [40] * 30
+def _decide(client, limit, seen, *, status=200):
+    response = client.post(f"{URL}cro/", {"limit": limit, "seen": seen}, content_type="application/json")
+    assert response.status_code == status, response.content
+    return response.json().get("item")
 
 
-def test_a_sugestao_e_o_quinto_melhor_dia_e_vale_com_um_toque(gerente):
-    _item("CRO", "Croissant", capacity=144)
-    _vende("CRO", VENDAS, month_ago=3)
+def _desfaz(client, seen):
+    return client.delete(f"{URL}cro/", {"seen": seen}, content_type="application/json")
 
-    item = _tela(gerente)["cro"]
+
+def _ficha(client, verbo, caminho="cro/", **campos):
+    revision = client.get(f"{SHEETS}cro/").json()["sheet"]["revision"]
+    response = getattr(client, verbo)(
+        f"{SHEETS}{caminho}", {"expectedRevision": revision, **campos}, content_type="application/json",
+        HTTP_IDEMPOTENCY_KEY=campos.get("name", "-"),
+    )
+    assert response.status_code in (200, 201), response.content
+    return response.json().get("sheet")
+
+
+def _linhas(ref="cro"):
+    """O histórico do limite: ``(linha, quem, de, para, sugestão)``, da mais antiga à mais nova."""
+    rows = LogEntry.objects.filter(object_id=str(Recipe.objects.get(ref=ref).pk), content_type__model="recipe").order_by("pk")
+    facts = [((row.pk, row.user.username), json.loads(row.change_message)) for row in rows]
+    return [(*quem, fact["from"], fact["to"], fact["basis"]["suggested"]) for quem, fact in facts]
+
+
+def test_a_sugestao_e_o_quinto_melhor_dia_vale_com_um_toque_e_se_desfaz(maysa):
+    _item()
+    _vende(VENDAS)
+    _vende([200], start=29, price_q=600)  # o 30º dia só teve pão da véspera: o dia conta, a quantidade não
+    _vende([500], month_ago=1)  # mês com uma venda só: ensaio, não movimento
+    _vende([500], month_ago=0)  # o mês corrente fica fora
+    item = _tela(maysa)["cro"]
     assert (item["status"], item["suggested"], item["current_label"]) == ("pending", "80", "Vale hoje: 144 por dia")
+    assert item["basis"][0] == "Em 5 dias dos últimos 12 meses de movimento vendemos 80 ou mais."
+    assert item["basis"][1].endswith("Contado de 30 dias com venda.")
 
-    response = gerente.post(f"{URL}cro/", {"limit": "80", "seen": "144"}, content_type="application/json")
-    assert response.status_code == 200, response.content
-    decided = response.json()["item"]
+    decided = _decide(maysa, "80", item["seen"])
     assert (decided["status"], decided["current_label"]) == ("decided", "Vale hoje: 80 por dia")
     assert decided["decided_display"].startswith("Decidido por Maysa, ")
-    meta = Recipe.objects.get(ref="cro").meta
-    assert meta["capacity_per_day"] == "80"
-    assert (meta["daily_limit"]["by"], meta["daily_limit"]["suggested"]) == ("maysa", "80")
 
-    undone = gerente.delete(f"{URL}cro/")
-    assert undone.status_code == 200, undone.content
+    undone = _desfaz(maysa, "80").json()["item"]
+    assert undone["status"] == "pending" and undone["decided_display"].startswith("Desfeito por Maysa, ")
     assert Recipe.objects.get(ref="cro").meta == {"capacity_per_day": 144}
+    assert [linha[1:] for linha in _linhas()] == [("maysa", 144, "80", "80"), ("maysa", "80", 144, "80")]
 
 
-def test_pao_da_vespera_mes_corrente_e_mes_parado_ficam_fora_da_conta(gerente):
-    _item("CRO", "Croissant", capacity=144)
-    _vende("CRO", VENDAS, month_ago=4)
-    _vende("CRO", [200] * 6, month_ago=4, price_q=600)  # menos da metade do preço usual
-    _vende("CRO", [500], month_ago=1)  # mês com uma venda só: ensaio, não movimento
-    _vende("CRO", [500], month_ago=0)
-    assert _tela(gerente)["cro"]["suggested"] == "80"
+@pytest.mark.parametrize("vendas, titulo, estado, depois", [
+    ([301] + [1] * 29, "Sem sugestão: vendas irregulares", "pending", "decided"),
+    ([20] * 12, "Ainda sem sugestão", "learning", "learning"),
+])
+def test_venda_irregular_ou_pouca_nao_sugere(maysa, vendas, titulo, estado, depois):
+    _item()
+    _vende(vendas)
+    item = _tela(maysa)["cro"]
+    assert (item["status"], item["suggested"], item["headline"]) == (estado, None, titulo)
+    assert not any("ou mais" in line for line in item["basis"])
+    Product.objects.filter(sku="CRO").update(is_active=False)
+    assert "cro" not in _tela(maysa)  # saiu de venda: some da lista, mas quem decide recebe como ficou
+    item = _decide(maysa, "80", "144")
+    assert (item["status"], item["current"], item["on_sale"]) == (depois, "80", False)
 
 
-def test_pouca_venda_nao_sugere_e_o_numero_da_ficha_fica_provisorio(gerente):
-    _item("PIT", "Pita", capacity=72)
-    _vende("PIT", [20] * 12)
-    item = _tela(gerente)["pit"]
-    assert (item["status"], item["suggested"], item["current"]) == ("learning", None, "72")
-    assert item["basis"] == ["A sugestão precisa de 30 dias de venda; ainda há 12."]
-
-
-def test_item_na_hora_segue_sem_limite_ate_alguem_decidir(gerente):
-    """O 3 das fichas "Na hora" veio do cadastro inicial: a tela não o apresenta como limite da casa."""
-    _item("CQMO", "Croque Monsieur", mode="made_to_order", capacity=3)
-    _vende("CQMO", [9, 8, 8, 7, 7] + [2] * 30, month_ago=3)
-    item = _tela(gerente)["cqmo"]
-    assert (item["current"], item["suggested"]) == (None, "7")
-
-    kept = gerente.post(f"{URL}cqmo/", {"limit": None, "seen": None}, content_type="application/json").json()["item"]
+def test_na_hora_segue_sem_limite_ate_alguem_decidir_mas_confere_o_numero_cru(maysa):
+    _item(mode="made_to_order", capacity=3)
+    _vende([9, 8, 8, 7, 7] + [2] * 25)
+    item = _tela(maysa)["cro"]
+    assert (item["current"], item["seen"], item["suggested"]) == (None, "3", "7")
+    _decide(maysa, "5", None, status=409)
+    kept = _decide(maysa, None, "3")
     assert (kept["status"], kept["current_label"]) == ("decided", "Vale hoje: sem limite")
+    assert _desfaz(maysa, "").json()["item"]["current"] is None
+    assert Recipe.objects.get(ref="cro").meta == {"capacity_per_day": 3}
 
 
-def test_decisao_sobre_numero_que_ja_mudou_e_recusada(gerente):
-    recipe = _item("CRO", "Croissant", capacity=144)
-    recipe.meta = {"capacity_per_day": 120}
-    recipe.save()
-    response = gerente.post(f"{URL}cro/", {"limit": "80", "seen": "144"}, content_type="application/json")
-    assert response.status_code == 409, response.content
-    assert Recipe.objects.get(ref="cro").meta == {"capacity_per_day": 120}
+def test_so_se_muda_e_so_se_desfaz_o_numero_que_a_pessoa_viu(maysa, bruno):
+    _item()
+    _decide(maysa, "80", "144")
+    _decide(bruno, "90", "80")
+    _decide(maysa, "85", "80", status=409)
+    assert [_desfaz(maysa, seen).status_code for seen in ("80", "90")] == [409, 409]  # a última decisão é do Bruno
+    assert _desfaz(bruno, "90").status_code == 200
+    assert [linha[1:4] for linha in _linhas()] == [("maysa", 144, "80"), ("bruno", "80", "90"), ("bruno", "90", "80")]
 
 
-@pytest.mark.parametrize("body", [{"limit": "0", "seen": "144"}, {"limit": "oi", "seen": "144"}, {"seen": "144"}])
-def test_numero_invalido_e_recusado_e_nada_muda(gerente, body):
-    _item("CRO", "Croissant", capacity=144)
-    response = gerente.post(f"{URL}cro/", body, content_type="application/json")
-    assert response.status_code == 400, response.content
+def test_a_ficha_muda_pela_mesma_porta_e_a_copia_nasce_sem_historico(maysa, bruno):
+    _item(mode="made_to_order")
+    _ficha(maysa, "patch", name="Outro nome", capacityPerDay="144")
+    assert _linhas() == []  # salvou a ficha sem mexer no número
+    _ficha(maysa, "patch", capacityPerDay="90")
+    assert [linha[1:4] for linha in _linhas()] == [("maysa", 144, "90")]
+    assert _tela(maysa)["cro"]["decided_display"].startswith("Mudado na ficha por Maysa, ")
+
+    _decide(maysa, "80", "90")
+    Product.objects.create(sku="PIT", name="Pita", base_price_q=1300, is_published=True, is_sellable=True)
+    copia = _ficha(bruno, "post", "cro/duplicate/", name="Outra", output_sku="PIT")["ref"]
+    Recipe.objects.filter(ref=copia).update(is_active=True)
+    item = _tela(maysa)[copia]
+    assert (item["decided_display"], item["current"], _linhas(copia)) == ("", None, [])
+
+
+@pytest.mark.parametrize("semente", range(4))
+def test_em_qualquer_sequencia_o_historico_so_cresce_e_a_ultima_linha_e_o_que_vale(maysa, bruno, semente):
+    sorte = random.Random(semente)
+    _item()
+    linhas, valor, visto = [], 144, "144"
+    for passo in range(25):
+        quem, numero = sorte.choice((maysa, bruno)), sorte.choice(("60", "80", "2.5", None))
+        # Uma em cada quatro vezes a tela está velha: a pessoa manda um número que não é o de agora.
+        velha, gesto, mudou = sorte.random() < 0.25, sorte.choice(("decide", "ficha", "desfaz", "copia")), False
+        mandado = "999" if velha else visto
+        if gesto == "decide":
+            mudou = _decide(quem, numero, mandado, status=409 if velha else 200) is not None
+        elif gesto == "ficha":
+            mudou = _ficha(quem, "patch", capacityPerDay=numero) and (numero or "") != visto
+        elif gesto == "desfaz" and _desfaz(quem, mandado).status_code == 200:
+            mudou, numero = True, linhas[-1][2]
+        elif gesto == "copia":
+            copia = _ficha(quem, "post", "cro/duplicate/", name=f"Copia {passo}")["ref"]
+            assert (_linhas(copia), Recipe.objects.get(ref=copia).meta.get("capacity_per_day")) == ([], valor)
+        antes, linhas = linhas, _linhas()
+        assert linhas[:len(antes)] == antes and len(linhas) == len(antes) + mudou
+        if mudou:
+            assert linhas[-1][2:4] == (valor, numero)
+            valor, visto = numero, "" if numero is None else str(numero)
+        assert Recipe.objects.get(ref="cro").meta.get("capacity_per_day") == valor
+
+
+def test_numero_que_nao_se_le_e_recusado_e_quem_so_produz_nao_decide(maysa):
+    _item()
+    for limite in ("0", "oi", "1.000", "2,555", "-3", True):
+        _decide(maysa, limite, "144", status=400)
+    padeiro = _entra("padeiro")
+    assert padeiro.get(URL).status_code == 403
+    _decide(padeiro, "80", "144", status=403)
     assert Recipe.objects.get(ref="cro").meta == {"capacity_per_day": 144}
-
-
-def test_quem_so_produz_nao_decide_limite(client):
-    _item("CRO", "Croissant", capacity=144)
-    client.force_login(grant_production_operator(User.objects.create_user("padeiro", password="x", is_staff=True)))
-    assert client.get(URL).status_code == 403
-    assert client.post(f"{URL}cro/", {"limit": "80", "seen": "144"}, content_type="application/json").status_code == 403

@@ -31,6 +31,7 @@ from shopman.craftsman.recipe_steps import normalize_steps
 from shopman.craftsman.services import recipe_book as craftsman
 from shopman.utils import units
 
+from shopman.backstage.services import daily_limits
 from shopman.backstage.services import recipe_external_references as external_references
 from shopman.backstage.services.exceptions import (
     RecipeBookServiceError,
@@ -429,20 +430,6 @@ def _integer_setting(value: Any, *, field: str, minimum: int, maximum: int) -> i
     return int(parsed)
 
 
-def _decimal_setting(value: Any, *, field: str) -> str | None:
-    if value in (None, ""):
-        return None
-    if isinstance(value, bool):
-        raise _fail("Digite um número maior que zero.", field=field)
-    try:
-        parsed = Decimal(str(value).replace(",", "."))
-    except (InvalidOperation, ValueError):
-        raise _fail("Digite um número maior que zero.", field=field) from None
-    if not parsed.is_finite() or parsed <= 0 or parsed > Decimal("999999999"):
-        raise _fail("Digite um número maior que zero.", field=field)
-    return format(parsed.normalize(), "f")
-
-
 def _boolean_setting(data: dict, field: str, *, default: bool) -> bool:
     value = data.get(field, default)
     if not isinstance(value, bool):
@@ -464,7 +451,7 @@ def update_execution(entry: RecipeEntry, data: dict, *, actor: str) -> Recipe:
     with translating_errors():
         recipe.full_clean()
         recipe.save()
-    return recipe
+    return daily_limits.change_in_sheet(recipe, data, actor=actor)
 
 
 def apply_production_mode(recipe: Recipe, data: dict) -> None:
@@ -487,8 +474,9 @@ def apply_execution_settings(meta: dict, data: dict, *, actor: str) -> dict:
 
     A mesma conta serve à ficha publicada pelo inventário (``update_execution``)
     e ao cadastro direto da ficha: um só lugar decide o que ``max_started_minutes``,
-    ``capacity_per_day``, rastreio de lote, validade revisada e ciclo de produção
-    escrevem — e o que apagam quando o corpo pede vazio.
+    rastreio de lote, validade revisada e ciclo de produção escrevem — e o que
+    apagam quando o corpo pede vazio. ``capacityPerDay`` é o limite por dia, e só
+    ``daily_limits`` o muda.
     """
     if "maxStartedMinutes" in data:
         value = _integer_setting(data.get("maxStartedMinutes"), field="maxStartedMinutes", minimum=1, maximum=10080)
@@ -496,12 +484,6 @@ def apply_execution_settings(meta: dict, data: dict, *, actor: str) -> dict:
             meta.pop("max_started_minutes", None)
         else:
             meta["max_started_minutes"] = value
-    if "capacityPerDay" in data:
-        value = _decimal_setting(data.get("capacityPerDay"), field="capacityPerDay")
-        if value is None:
-            meta.pop("capacity_per_day", None)
-        else:
-            meta["capacity_per_day"] = value
     if "requiresBatchTracking" in data:
         enabled = _boolean_setting(data, "requiresBatchTracking", default=False)
         if enabled:
@@ -1339,7 +1321,7 @@ def create_sheet_from_payload(data: dict, *, actor: str = "") -> Recipe:
             recipe.full_clean()
     except IntegrityError as exc:
         raise _fail("Já existe uma ficha com essa referência. Tente novamente.", field="ref") from exc
-    return recipe
+    return daily_limits.change_in_sheet(recipe, data, actor=actor)
 
 
 @transaction.atomic
@@ -1378,7 +1360,7 @@ def update_sheet_from_payload(sheet: Recipe, data: dict, *, actor: str = "") -> 
             recipe.full_clean()
     except IntegrityError as exc:
         raise _fail("Já existe uma ficha ativa para este SKU. Inative a ficha anterior.", field="output_sku") from exc
-    return recipe
+    return daily_limits.change_in_sheet(recipe, data, actor=actor)
 
 
 @transaction.atomic
@@ -1399,7 +1381,7 @@ def duplicate_sheet(sheet: Recipe, data: dict, *, actor: str = "") -> Recipe:
         raise _fail("Informe o nome da cópia.", field="name")
     output_sku = _text(data, "output_sku").upper() or source.output_sku
     meta = dict(source.meta or {})
-    for key in ("shelf_life_reviewed_by", "shelf_life_reviewed_at"):
+    for key in ("shelf_life_reviewed_by", "shelf_life_reviewed_at", daily_limits.APPROVED_KEY):
         meta.pop(key, None)
     meta = apply_execution_settings(meta, data, actor=actor)
     copy = Recipe(
@@ -1434,4 +1416,4 @@ def duplicate_sheet(sheet: Recipe, data: dict, *, actor: str = "") -> Recipe:
             copy.full_clean()
     except IntegrityError as exc:
         raise _fail("Já existe uma ficha com essa referência. Tente novamente.", field="ref") from exc
-    return copy
+    return daily_limits.change_in_sheet(copy, data, actor=actor)
