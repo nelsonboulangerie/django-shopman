@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2046",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Fim do dia: o turno de caixa entra no dia em que abriu, e não no dia em que a gaveta foi contada",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_o_turno_e_do_dia_em_que_abriu.py"
+}

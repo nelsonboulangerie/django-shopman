@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from shopman.stockman import Quant
 from shopman.stockman.models import Move
@@ -75,6 +76,42 @@ def unclosed_days(today: date) -> list[date]:
 
     opened = Shift.objects.filter(opened_at__date__lt=today).values_list("opened_at__date", flat=True)
     return sorted(set(opened.order_by().distinct()).difference(DayClosing.objects.values_list("date", flat=True)))
+
+
+def _recorded_shifts() -> dict[date, set[int] | None]:
+    """Os turnos que cada registro guardou: todo ``id`` é de um turno contado que existe, ou ``None``, não deu para ler."""
+    from shopman.cashman.models import Shift
+
+    listed = Q(data__has_key="cash_shift_summary")  # sem a lista, não guardou ninguém
+    summaries = {day: {} if isinstance(data, dict) else None for day, data in DayClosing.objects.exclude(listed).values_list("date", "data")}
+    summaries |= dict(DayClosing.objects.filter(listed).values_list("date", "data__cash_shift_summary"))
+    counted, records = set(Shift.objects.filter(status=Shift.Status.CLOSED).values_list("pk", flat=True)), {}
+    for day, summary in summaries.items():
+        rows = summary.get("closed_shifts", []) if isinstance(summary, dict) else None
+        ids = [row.get("id") if isinstance(row, dict) else None for row in rows] if isinstance(rows, list) else [None]
+        records[day] = set(ids) if all(type(pk) is int and pk in counted for pk in ids) else None
+        if records[day] is None:
+            logger.error("closing.unreadable_record day=%s", day)
+    return records
+
+
+def shifts_of_day(day: date, *, lock: bool = False) -> list:
+    """Os turnos contados de ``day``. Dia gravado: os que o registro guardou, e ponto. Dia por gravar: os que nenhum
+    registro guardou, abertos nele ou em dia já gravado; se algum registro não deu para ler, a resposta é a recusa.
+    """
+    from shopman.cashman.models import Shift
+
+    counted = Shift.objects.filter(status=Shift.Status.CLOSED)
+    opened = counted.filter(opened_at__date__lte=day)
+    if lock:  # primeiro a trava, depois ler os registros: quem esperou vê o que o outro dia gravou
+        opened = counted.filter(pk__in=list(opened.order_by("pk").select_for_update().values_list("pk", flat=True)))
+    records = _recorded_shifts()
+    if unread := [recorded for recorded in ([day] if day in records else sorted(records)) if records[recorded] is None]:
+        raise ClosingDayRefused(f"Não consegui ler o Fim do dia de {unread[0]:%d/%m/%Y}, e nenhum dia fecha antes de ele ser corrigido. Chame o suporte.",
+                                code="closing_day_refused")
+    shifts = counted.filter(pk__in=records[day]) if day in records else opened.filter(
+        Q(opened_at__date=day) | Q(opened_at__date__in=list(records))).exclude(pk__in=set().union(*records.values()))
+    return list(shifts.select_related("terminal", "opened_by").order_by("closed_at", "pk"))
 
 
 def _already_closed(day: date) -> ClosingDayRefused:
@@ -634,9 +671,8 @@ def _alert_open_cash_shifts(closing_date: date, open_shifts: list[dict]) -> None
     fechar a gaveta de outro por conta de um alerta seria contar dinheiro que
     ninguém contou.
 
-    ⚠️ Isto NÃO muda a contabilidade do turno que atravessa a meia-noite: ele
-    continua entrando inteiro no dia em que FECHOU (``closed_at__date`` em
-    ``_cash_shift_summary``). O alerta só torna visível o que já acontecia.
+    ⚠️ Isto NÃO muda a contabilidade do turno: contado depois deste registro, ele
+    entra inteiro no próximo Fim do dia gravado (:func:`shifts_of_day`).
     """
     if not open_shifts:
         return
@@ -1141,11 +1177,6 @@ def _cash_shift_summary(closing_date: date) -> dict:
 
     from shopman.shop.services import pos_offline_sale
 
-    closed = (
-        Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__date=closing_date)
-        .select_related("terminal", "opened_by")
-        .order_by("closed_at")
-    )
     # O caixa aberto depois deste dia não é dele: fechar ontem de manhã não acusa o de hoje.
     open_shifts = Shift.objects.filter(
         status=Shift.Status.OPEN, opened_at__date__lte=closing_date,
@@ -1158,7 +1189,7 @@ def _cash_shift_summary(closing_date: date) -> dict:
         "expected_amount_q": 0,
         "difference_q": 0,
     }
-    for shift in closed:
+    for shift in shifts_of_day(closing_date, lock=True):
         float_q = cash_float.float_q(cash.timeline(shift))
         row = {
             "id": shift.pk,

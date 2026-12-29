@@ -9,18 +9,19 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
-from threading import Barrier
+from datetime import datetime, timedelta
+from threading import Barrier, Thread
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import connection, connections
+from django.db import connection, connections, transaction
 from django.utils import timezone
 from shopman.cashman import services as cash
-from shopman.cashman.models import Entry, Terminal
+from shopman.cashman.models import Entry, Shift, Terminal
 
 from shopman.backstage.models import OperatorAlert
 from shopman.backstage.services import cash_paper
+from shopman.backstage.tests.test_o_turno_e_do_dia_em_que_abriu import _grava
 
 requires_postgres = pytest.mark.skipif(
     connection.vendor != "postgresql", reason="a trava de linha entre duas conexões só existe no PostgreSQL"
@@ -60,3 +61,23 @@ def test_duas_varreduras_ao_mesmo_tempo_dao_um_alerta_so(monkeypatch):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(varre, range(2))) == [0, 1]
     assert OperatorAlert.objects.filter(technical_detail=f"cash_entry={saida.pk};").count() == 1
+
+
+def test_o_turno_atrasado_entra_em_um_dos_dois_dias_que_fecham_juntos():
+    user, ids = get_user_model().objects.create_user("duas-gerentes"), {}
+    with transaction.atomic():
+        _grava(user, 27)
+    abriu, contou = (timezone.make_aware(datetime(2026, 12, dia, 8)) for dia in (27, 29))
+    turno = Shift.objects.create(terminal=Terminal.default(), opened_by=user, opened_at=abriu, closed_at=contou, status="closed")
+
+    def fecha(dia: int) -> None:
+        with transaction.atomic():
+            ids[dia] = _grava(user, dia)
+            if dia == 28:
+                outra.start()
+                outra.join(timeout=2)  # sem a trava, o 29 lê e grava aqui, antes de o 28 aparecer
+
+    outra = Thread(target=lambda: (fecha(29), connection.close()))
+    fecha(28)
+    outra.join(timeout=30)
+    assert ids == {28: [turno.pk], 29: []}

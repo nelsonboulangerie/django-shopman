@@ -9,6 +9,7 @@ from shopman.cashman import services as cash
 
 from shopman.backstage.models import DayClosing
 from shopman.backstage.services import pos as pos_service
+from shopman.backstage.services.closing import _cash_shift_summary
 from shopman.backstage.tests.test_pos_cash_close_pendencies import User, _Base
 from shopman.shop.models import Shop
 
@@ -50,7 +51,7 @@ class ConferenciaSoDoDonoTests(_Base):
                 for pessoa in ("dono", "joyce"):  # como já era: a gaveta sem o esperado
                     self.assertEqual(self._le(pessoa)[:2], (200, [("", *conta[1:]), conta]), f"turno encerrado: {pessoa}")
                 self.assertEqual(self._le("fran"), (403, [], []))
-                DayClosing.objects.create(date=timezone.localdate(), closed_by=self.joyce, data={"items": []})
+                DayClosing.objects.create(date=timezone.localdate(), closed_by=self.joyce, data={"cash_shift_summary": _cash_shift_summary(timezone.localdate())})
                 lidos = {pessoa: self._le(pessoa) for pessoa in ("dono", "joyce", "fran")}
                 self.assertEqual(lidos, {
                     "dono": (200, [conta, conta], list(DO_CAIXA)), "joyce": (200, [], []), "fran": (403, [], [])})

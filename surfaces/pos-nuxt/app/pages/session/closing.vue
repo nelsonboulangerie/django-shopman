@@ -1464,6 +1464,7 @@ const discrepancyColumns = [
                     :data-closing-cash-review-shift="shiftReview.shift_id"
                   >
                     <p class="op-body font-medium">{{ shiftReviewHeading(shiftReview) }}</p>
+                    <p v-if="shiftReview.late_display" class="op-micro text-muted-foreground" data-closing-cash-late>{{ shiftReview.late_display }}</p>
                     <p v-if="shiftReview.difference_display" class="op-body tnum" data-closing-cash-difference>
                       Diferença: {{ shiftReview.difference_display }}<template v-if="shiftReview.verdict_display">.
                         <span
