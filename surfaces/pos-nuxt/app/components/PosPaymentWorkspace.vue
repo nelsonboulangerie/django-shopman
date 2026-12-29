@@ -2002,9 +2002,10 @@ defineExpose({
              Com troco na mesa, os dois trocam de lugar; o total não some, só
              recolhe para uma linha de conferência.
              A altura do número é o piso da seção: quem cede são os avisos e as formas
-             de pagamento, que rolam. -->
+             de pagamento, que rolam. Com pouca altura no tablet, o valor recolhe para uma
+             linha, e o espaço vai para o aviso que trava a venda. -->
         <section
-          class="flex flex-1 flex-col items-center justify-center text-center md:flex-[1_0_auto]"
+          class="flex flex-1 flex-col items-center justify-center text-center md:flex-[1_0_auto] md:max-lg:[@media(max-height:719px)]:flex-row md:max-lg:[@media(max-height:719px)]:flex-wrap md:max-lg:[@media(max-height:719px)]:items-baseline md:max-lg:[@media(max-height:719px)]:gap-x-3"
           :aria-label="payState === 'change' ? 'Troco' : totalLabel"
           :aria-busy="payState === 'pending' && !reviewFailed ? 'true' : undefined"
           aria-live="polite"
