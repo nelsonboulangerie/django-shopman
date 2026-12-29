@@ -13,6 +13,15 @@ from shopman.backstage.models import DayClosing
 from shopman.backstage.permissions import can_audit_cash
 
 
+def _rows(data, key: str) -> list[dict] | None:
+    """As linhas do registro, cada uma com o ``sku`` que o esquema pede; ``None`` se não dá para ler."""
+    if isinstance(data, list):  # o registro antigo era só a lista de itens
+        data = {"items": data}
+    rows = data.get(key, []) if isinstance(data, dict) else None
+    skus = [row.get("sku") if isinstance(row, dict) else None for row in rows] if isinstance(rows, list) else [None]
+    return rows if all(isinstance(sku, str) and sku.strip() for sku in skus) else None
+
+
 @admin.register(DayClosing)
 class DayClosingAdmin(ModelAdmin):
     list_display = ("date", "closed_by", "closed_at", "items_count_display", "errors_count_display", "operation_link_display")
@@ -26,8 +35,7 @@ class DayClosingAdmin(ModelAdmin):
     list_fullwidth = True
 
     def get_list_display(self, request):
-        # A contagem também sai de ``data``: a coluna é de quem audita caixa.
-        hidden = () if can_audit_cash(request.user) else ("items_count_display", "errors_count_display")
+        hidden = () if can_audit_cash(request.user) else ("items_count_display", "errors_count_display")  # contam ``data``
         return [column for column in self.list_display if column not in hidden]
 
     def get_fields(self, request, obj=None):
@@ -49,14 +57,13 @@ class DayClosingAdmin(ModelAdmin):
 
     @display(description="itens")
     def items_count_display(self, obj):
-        data = obj.data if isinstance(obj.data, dict) else {"items": obj.data or []}
-        return unfold_badge_numeric(str(len(data.get("items") or [])), "base")
+        rows = _rows(obj.data, "items")
+        return "-" if rows is None else unfold_badge_numeric(str(len(rows)), "base")
 
     @display(description="discrepâncias")
     def errors_count_display(self, obj):
-        data = obj.data if isinstance(obj.data, dict) else {}
-        count = len(data.get("reconciliation_errors") or [])
-        return unfold_badge_numeric(str(count), "red" if count else "green")
+        rows = _rows(obj.data, "reconciliation_errors")
+        return "-" if rows is None else unfold_badge_numeric(str(len(rows)), "red" if rows else "green")
 
     @display(description="operação")
     def operation_link_display(self, obj):

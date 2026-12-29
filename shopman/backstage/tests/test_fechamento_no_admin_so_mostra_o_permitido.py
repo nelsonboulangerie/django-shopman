@@ -13,7 +13,6 @@ from shopman.backstage.models import DayClosing
 from shopman.shop.models import Shop
 
 pytestmark = pytest.mark.django_db
-
 MARCA = "424242"
 LINHA = {"sku": MARCA, f"k{MARCA}": int(MARCA), "nivel": {f"k{MARCA}": [int(MARCA), {"fundo": MARCA}]}}
 CHEIO = dict.fromkeys(("items", "expired_materials", "reconciliation_errors", "financial_reconciliation_errors", MARCA), [LINHA]) | dict.fromkeys(
@@ -44,8 +43,7 @@ def abre(client):
 
 @pytest.mark.parametrize("dados", [CHEIO, [LINHA], MARCA, int(MARCA), {"items": LINHA, "reconciliation_errors": int(MARCA)}])
 def test_a_gerencia_le_a_frase_e_o_dono_le_tudo(abre, settings, dados):
-    html = abre(dados, "Gerente")
-    assert FRASE in html and "A produção do dia está em" not in html  # sem o endereço, não promete o Relatório
+    assert re.search(FRASE + r"(?! A produção)", abre(dados, "Gerente"))  # sem o endereço, não promete o Relatório
     settings.SHOPMAN_PRODUCTION_BASE_URL = "https://producao.exemplo"
     html = abre(dados, "Gerente")
     assert f"{FRASE} A produção do dia está em" in html and "https://producao.exemplo/reports?date_from=2026-12-28" in html
@@ -56,8 +54,7 @@ def test_a_gerencia_le_a_frase_e_o_dono_le_tudo(abre, settings, dados):
 PORTAS = [
     ("changelist", 200, {}), ("change", 200, {}), ("history", 200, {}), ("delete", 403, {}),
     *((nome, 200, {chave: termo}) for nome, chave in (("busca", "s"), ("changelist", "q")) for termo in (MARCA, "joyce")),
-    *(("changelist", 200, query) for query in ({"o": "4"}, {"o": "-4"}, {"o": "5"}, {"o": "-5"}, {"_facets": "True"},
-      {"post": True, "action": "delete_selected"}, {"post": True, "action": "export"})),
+    *(("changelist", 200, query) for query in (*({"o": o} for o in ("4", "-4", "5", "-5")), {"_facets": "True"}, *({"post": True, "action": a} for a in ("delete_selected", "export")))),
     *(("changelist", 400, {filtro: MARCA}) for filtro in ("data", "data__items__0__sku", "data__cash_shift_summary__totals__difference_q__lt")),
     ("changelist", 400, {"_popup": "1", "_to_field": "data"}), ("change", 400, {"_to_field": "data"}),
 ]
@@ -69,9 +66,14 @@ def test_dois_fechamentos_que_so_diferem_nos_dados_dao_a_mesma_pagina_a_gerencia
     assert len({abre(dados, "Gerente", nome=nome, status=status, **query) for dados in ({}, *registros)}) == 1
 
 
-def test_as_colunas_que_contam_os_dados_sao_so_do_dono(abre):
-    def contagens(*papeis):
-        html = abre({"items": [LINHA] * 7, "reconciliation_errors": []}, *papeis, nome="changelist")
-        return [re.sub(r"<[^>]+>|\s", "", celula) for celula in re.findall(r'<td[^>]*field-(?:items|errors)_count_display.*?</td>', html, re.S)]
+def test_as_duas_contagens_sao_do_dono_e_o_ilegivel_nao_vira_numero(abre):
+    def contagens(dados, *papeis):
+        celulas = re.findall(r'<td[^>]*field-(?:items|errors)_count_display.*?</td>', abre(dados, *papeis, nome="changelist"), re.S)
+        return [re.sub(r"<[^>]+>|\s", "", celula) for celula in celulas]
 
-    assert (contagens("Dono", "Gerente"), contagens("Gerente")) == (["7", "0"], [])
+    ilegiveis = (int(MARCA), None, "", MARCA, LINHA, [{}], [{"sku": ""}], [{"sku": " "}], [{"sku": 3}], [None], [LINHA, {}])
+    casos = [*(({"items": linhas}, ["-", "0"]) for linhas in ilegiveis), *(({"reconciliation_errors": linhas}, ["0", "-"]) for linhas in ilegiveis),
+             ({"items": [LINHA] * 7}, ["7", "0"]), ({"items": [], "reconciliation_errors": [LINHA] * 3}, ["0", "3"]), ({}, ["0", "0"]),
+             ([LINHA] * 2, ["2", "0"]), ([{}], ["-", "0"]), (MARCA, ["-", "-"]), (int(MARCA), ["-", "-"])]
+    assert [(dados, lido) for dados, lido in casos if contagens(dados, "Dono", "Gerente") != lido] == []
+    assert contagens({"items": [LINHA]}, "Gerente") == []
