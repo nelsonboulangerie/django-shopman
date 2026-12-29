@@ -68,7 +68,7 @@ def test_nenhum_pedaco_do_endereco_chega_a_ia_e_nada_do_resto_se_perde(menu):
     ("1, a partir das 9h. e o numero é 455", 0, f"{ADDRESS}, a partir das 9h. e {ADDRESS}{HELD}", "o numero é 455"),
     ("1, já falei, a partir das 9h", 3, "1, já falei, a partir das 9h", ""), ("1, já falei, a partir das 9h", 0, f"{ADDRESS}, já falei, a partir das 9h{HELD}", ""),
     ("Itália, às 9h", 0, f"{ADDRESS}, às 9h{HELD}", ""), ("Itália", 0, ADDRESS, "Itália"), ("455", 3, ADDRESS, "455"), ("2", 3, "2", "2"),
-    ("não é 12, é apto 5", 0, f"não é {ADDRESS}{HELD}", "é apto 5"), ("rua santos 350 sexta às 15h no pix", 0, f"{ADDRESS} sexta às 15h no pix", "rua santos 350"),
+    ("não é 12, é apto 5", 0, f"não é {ADDRESS}{HELD}", "apto 5"), ("o complemento é apto 12, bloco b", 0, f"o complemento {ADDRESS}", "apto 12, bloco b"), ("fica na esquina", 0, ADDRESS, "na esquina"), ("rua santos 350 sexta às 15h no pix", 0, f"{ADDRESS} sexta às 15h no pix", "rua santos 350"),
     ("manda na pernambuco às 15h", 0, f"manda {ADDRESS} às 15h{HELD}", ""), ("rua sexta 45", 0, ADDRESS, "rua sexta 45")])
 def test_o_que_a_ia_le_e_o_que_a_sacola_grava(menu, said, listed, read, written):
     assert _read(said, listed) == (read, written)

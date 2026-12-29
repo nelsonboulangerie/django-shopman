@@ -50,6 +50,10 @@ acabou pouco semana passada forma garantir logo vi receita promocao pedi ficam t
 """.split())
 
 
+#: O verbo que liga o endereço ao resto da fala.
+_IS = re.compile(r"^\s*(?:é|eh|fica|seria|será)\s+(?:[oa]\s+)?", re.I)
+
+
 def fold(text: str) -> str:
     from .turn_veil import _fold
 
@@ -161,6 +165,7 @@ def told(text: str, doubt: bool | None = None) -> str:
     out, last = "", None
     for n, (piece, what) in enumerate(found):
         if what in kept and re.search(r"\w", piece) or what and out and last == n - 1:
-            out += (", " if out and last != n - 1 else "") + piece
+            opens = not out or last != n - 1  # "o complemento é apto 12": o verbo que apresenta o endereço não é dele
+            out += (", " if out and opens else "") + (_IS.sub("", piece) if opens else piece)
             last = n
     return " ".join(re.sub(r"(?<=\w)\s*\n\s*", ", ", out.strip()).split()).strip(" ,;")

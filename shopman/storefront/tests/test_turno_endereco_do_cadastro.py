@@ -146,3 +146,28 @@ def test_o_nao_a_pergunta_da_casa_nao_entra_como_sim(home):
 def test_ele_leu_o_do_cadastro_e_disse_outro_lugar(home):
     home.pick("o de sempre", address=home.saved)
     assert WHOLE in home.pick("não, na chácara do meu tio", address=home.saved) and _place()[0] == NOWHERE
+
+
+@pytest.mark.parametrize("said", ["não, é outro endereço. é na pernambuco", "não é o do cadastro não, é na pernambuco", "é outro lugar, na pernambuco", "não, na pernambuco", "não, é em outro. é na pernambuco, 455"])
+@pytest.mark.parametrize("before", ["a casa mostrou o do cadastro", "o do cadastro na sacola", "outra rua na sacola", "nada"])
+@pytest.mark.parametrize("call", [{"address": MARKED}, {"street": MARKED}, {"street": MARKED, "address": "outro"}], ids=["address", "street", "os dois"])
+def test_a_fala_que_nega_o_cadastro_e_traz_a_rua_vale_a_rua(home, said, before, call):
+    """Um "não" que nega o do cadastro não é um segundo endereço: a rua dita vale, sem número nem complemento do de antes."""
+    if before == "a casa mostrou o do cadastro":
+        assert OURS in home.pick("o de sempre", address=home.saved)
+    elif before != "nada":
+        home.pick("em casa" if before == "o do cadastro na sacola" else "rua santos 350, apto 3", address=home.saved if before == "o do cadastro na sacola" else MARKED)
+        assert _place()[0][0] == "Rua Santos"
+    told = home.pick(said, **call)
+    assert _place() == (("Rua Pernambuco", "455" if "455" in said else None, None), None) and "do cadastro" not in told, (told, _place())
+
+
+def test_anotei_o_endereco_so_sai_com_o_endereco_na_sacola(home):
+    """A sacola em modo entrega não é endereço anotado; e quem pede o que falta não diz que anotou."""
+    def says(text, said="pra amanhã mesmo", **call):
+        return "\n".join(home(said, do(("receive", {"mode": "delivery", **call}), enough=False), say(text), say("Falta o endereço.")))
+    assert "Anotei o endereço" not in says("Anotei o endereço da entrega.")
+    assert "falta o endereço" in says("Entrega anotada, falta o endereço.")
+    assert "Anotei o endereço" in says("Anotei o endereço da entrega.", "rua pernambuco 455", street=MARKED)
+    assert "Anotei o complemento" not in says("Anotei o complemento.")
+    assert "Anotei o complemento" in says("Anotei o complemento.", "apto 12", complement=MARKED) and _place()[0] == ("Rua Pernambuco", "455", "apto 12")
