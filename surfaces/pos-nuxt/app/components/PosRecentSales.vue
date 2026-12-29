@@ -448,11 +448,15 @@ async function submitCancel(aprovacao: Record<string, string>) {
 // estado canônico; sem ele, o rótulo pronto do servidor. A venda cancelada sem
 // nota (`not_issued`) também usa o rótulo do servidor: só ele sabe se o Pix
 // chegou a confirmar ("... antes do pagamento"), a mesma frase do Gestor.
+// As outras vendas canceladas dizem que foram canceladas, com nota ou sem.
+const saysCancelled = (sale: RecentSale) => sale.status === "cancelled" && sale.fiscal_state !== "not_issued";
 function fiscalChipLabel(sale: RecentSale): string {
+  if (saysCancelled(sale)) return "Venda cancelada";
   if (!sale.fiscal_state || sale.fiscal_state === "not_issued") return sale.fiscal_label;
   return fiscalStateLabel(sale.fiscal_state);
 }
 function fiscalChipStatus(sale: RecentSale): string {
+  if (saysCancelled(sale)) return "cancelled";
   if (!sale.fiscal_state) return sale.fiscal_status;
   return sale.fiscal_state === "not_expected" ? "not_requested" : sale.fiscal_state;
 }

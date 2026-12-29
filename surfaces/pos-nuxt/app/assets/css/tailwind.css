@@ -12,6 +12,9 @@
   strategy: "class";
 }
 
+/* Tela com altura para a arrumação do Pagamento: 600 px ou mais. O celular deitado fica fora. */
+@custom-variant tall (@media (min-height: 600px));
+
 /* Tablet e celular (v4, SPEC4 §7): sem teclas impressas. Quem não tem teclado físico
    não aprende atalho; a tecla ao lado do botão vira ruído. O atalho continua valendo. */
 @media (pointer: coarse) and (hover: none) {

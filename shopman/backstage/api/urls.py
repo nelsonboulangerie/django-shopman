@@ -281,6 +281,7 @@ from .operations import (
     POSCashDrawerPulseView,
     POSCashDrawerUnlockAttemptView,
     POSCashDrawerUnlockView,
+    POSCashFloatCorrectionView,
     POSCashOpenView,
     POSCashReceiptView,
     POSCashRefundView,
@@ -1440,6 +1441,11 @@ urlpatterns = [
     ),
     # POS — cash session actions
     path("pos/cash/open/", POSCashOpenView.as_view(), name="api-backstage-pos-cash-open"),
+    path(
+        "pos/cash/float-correction/",
+        POSCashFloatCorrectionView.as_view(),
+        name="api-backstage-pos-cash-float-correction",
+    ),
     path("pos/cash/close/", POSCashCloseView.as_view(), name="api-backstage-pos-cash-close"),
     path("pos/cash/movement/", POSMovementView.as_view(), name="api-backstage-pos-cash-movement"),
     path("pos/cash/report/", POSCashReportView.as_view(), name="api-backstage-pos-cash-report"),
