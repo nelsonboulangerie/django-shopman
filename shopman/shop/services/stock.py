@@ -226,7 +226,7 @@ def _qty_text(value: Decimal) -> str:
     return format(value.normalize(), "f").replace(".", ",")
 
 
-def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, dict[str, Decimal]]:
+def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, dict]:
     """O lastro de cada SKU numa data de ENCOMENDA: o lote planejado e o que dele está sem encomenda.
 
     ``planned_qty`` é o lote planejado para a data; ``unclaimed_qty``, o que desse
@@ -235,6 +235,11 @@ def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, d
     encomenda (dono, 18/11/2026: "não oferecemos pães de um dia para o outro!").
     SKU sem lote planejado na data fica de fora (data sem plano, WP-E3).
 
+    O lote da data que JÁ FOI PRODUZIDO continua sendo o lote dela: soma nos dois
+    números. Se nada mais está em aberto, ``closed`` é verdadeiro e o que ele tem é o
+    fim da conta (dono, 29/12/2026: "Depois do "produzido", já era, nem por
+    remanejamento"), sem voltar a ser "data sem plano" (``unplanned_on``).
+
     É o que o PDV mostra na linha da encomenda e o que decide se a encomenda
     passa do plano (WP-E2, D-041). Hoje não é encomenda: devolve vazio.
     ``channel_ref`` não recorta: o plano da data é da casa, não do canal.
@@ -242,14 +247,72 @@ def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, d
     wanted = [sku for sku in dict.fromkeys(skus or ()) if sku]
     if day is None or day <= timezone.localdate() or not wanted:
         return {}
-    backing: dict[str, dict[str, Decimal]] = {}
-    for sku, info in get_adapter("stock").planned_on_date(wanted, day).items():
+    backing: dict[str, dict] = {}
+    adapter = get_adapter("stock")
+    for sku, info in adapter.planned_on_date(wanted, day).items():
         planned = info["planned_qty"]
         if planned <= 0:
             continue
         unclaimed = min(planned, max(Decimal("0"), planned - info["held_qty"]))
-        backing[sku] = {"planned_qty": planned, "unclaimed_qty": unclaimed}
+        backing[sku] = {"planned_qty": planned, "unclaimed_qty": unclaimed, "closed": False}
+    finished = _finished_lot_skus(wanted, day)
+    if not finished:
+        return backing
+    lots = adapter.finished_on_date(sorted(finished), day)
+    still_open = _open_lot_skus(sorted(finished), day)
+    for sku in finished:
+        lot = lots.get(sku, {"produced_qty": Decimal("0"), "held_qty": Decimal("0")})
+        planned = backing.get(sku, {"planned_qty": Decimal("0"), "unclaimed_qty": Decimal("0")})
+        backing[sku] = {
+            "planned_qty": planned["planned_qty"] + lot["produced_qty"],
+            "unclaimed_qty": planned["unclaimed_qty"] + max(Decimal("0"), lot["produced_qty"] - lot["held_qty"]),
+            "closed": planned["planned_qty"] <= 0 and sku not in still_open,
+        }
     return backing
+
+
+def _finished_lot_skus(skus, day) -> set[str]:
+    production = get_adapter("production")
+    return {sku for sku, _at in production.get_finished_work_orders_for_day(list(skus), day)} if production else set()
+
+
+def _open_lot_skus(skus, day) -> set[str]:
+    production = get_adapter("production")
+    return {sku for sku, _at in production.get_open_work_orders_for_day(list(skus), day)} if production else set()
+
+
+def closed_lot_lines(lines, day, *, channel_ref: str | None = None) -> list[dict]:
+    """As linhas do pedido COMBINADO cujo lote da data já foi produzido, com o que ele ainda tem.
+
+    Produzido, fechado: a quantidade está consolidada, e acima de ``free_qty`` não há
+    liberação, nem com o gerente (dono, 29/12/2026). ``lines`` é ``[(sku, nome,
+    quantidade)]``, e o mesmo SKU em duas linhas soma. Para hoje, ``free_qty`` é o que a
+    loja tem para vender (``adapters.stock.shelf_for_sale``). Lote ainda em aberto na data
+    deixa o SKU de fora: ali vale o plano (``over_plan_lines``).
+
+    É do pedido combinado, não da venda de balcão: o pão que está na mão do cliente se
+    vende sempre, e quem chama só pergunta pelo que tem data ou horário.
+    """
+    requested: dict[str, Decimal] = {}
+    names: dict[str, str] = {}
+    for sku, name, qty in lines:
+        if not sku or qty is None:
+            continue
+        requested[sku] = requested.get(sku, Decimal("0")) + Decimal(str(qty))
+        names.setdefault(sku, str(name or sku))
+    if not requested or day is None:
+        return []
+    if day == timezone.localdate():
+        finished = _finished_lot_skus(requested, day)
+        closed = finished - _open_lot_skus(sorted(finished), day) if finished else set()
+        free = {sku: get_adapter("stock").shelf_for_sale(sku, channel_ref=channel_ref) for sku in closed}
+    else:
+        backing = plan_backing_on(list(requested), day, channel_ref=channel_ref)
+        free = {sku: info["unclaimed_qty"] for sku, info in backing.items() if info["closed"]}
+    return [
+        {"sku": sku, "name": names[sku], "requested_qty": qty, "free_qty": free[sku], "date": day}
+        for sku, qty in requested.items() if sku in free
+    ]
 
 
 def unplanned_on(skus, day) -> set[str]:
@@ -273,6 +336,7 @@ def unplanned_on(skus, day) -> set[str]:
     batch = production.get_batch_produced_skus(wanted)
     if not batch:
         return set()
+    # O lote já produzido também é plano da data: ``plan_backing_on`` o conta.
     planned = plan_backing_on(sorted(batch), day)
     return {sku for sku in batch if sku not in planned}
 
@@ -419,7 +483,8 @@ def over_plan_lines(lines, day, *, channel_ref: str | None = None) -> list[dict]
     over = []
     for sku, qty in requested.items():
         info = backing.get(sku)
-        if info is None or qty <= info["unclaimed_qty"]:
+        if info is None or info["closed"] or qty <= info["unclaimed_qty"]:
+            # Lote já produzido não se libera (``closed_lot_lines``): nada a assinar.
             continue
         over.append({
             "sku": sku,

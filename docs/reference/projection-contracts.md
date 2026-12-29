@@ -123,7 +123,7 @@ ativas presas a eles); o PDV só as diz:
 
 | Onde | Chave | Forma |
 |---|---|---|
-| `GET /pos/schedule/` (`build_pos_schedule`) | `plan_by_sku` | `{sku: {planned_qty, unclaimed_qty}}` para os SKUs do carrinho com lote planejado na data, e `{planned_qty: 0, unclaimed_qty: 0}` para o SKU do carrinho em `unplanned_skus`; `{}` hoje |
+| `GET /pos/schedule/` (`build_pos_schedule`) | `plan_by_sku` | `{sku: {planned_qty, unclaimed_qty}}` para os SKUs do carrinho com lote planejado na data, e `{planned_qty: 0, unclaimed_qty: 0}` para o SKU do carrinho em `unplanned_skus`; com o lote da data já produzido, `closed: true` (acima dele ninguém libera); `{}` hoje |
 | `GET /pos/schedule/` (`build_pos_schedule`) | `sold_out_skus` · `unplanned_skus` | os SKUs da grade sem saldo na data (plano esgotado e falta de verdade: bloqueados) e os que viram pedido à Produção (WP-E3); `[]` hoje |
 | `POST /pos/sale/review/` | `preorder_over_plan` | `[{sku, name, date, requested_qty, planned_qty, unclaimed_qty}]`, com o motivo `preorder_over_plan` em `approval_reasons` |
 

@@ -3828,7 +3828,11 @@ def _pos_plan_by_sku(skus: list[str] | None, day, *, unplanned: set[str] | froze
 
     backing = stock_service.plan_backing_on(list(skus or ()), day, channel_ref=POS_CHANNEL_REF)
     plan = {
-        sku: {"planned_qty": _plan_qty(info["planned_qty"]), "unclaimed_qty": _plan_qty(info["unclaimed_qty"])}
+        sku: {
+            "planned_qty": _plan_qty(info["planned_qty"]), "unclaimed_qty": _plan_qty(info["unclaimed_qty"]),
+            # O lote da data já foi produzido: a linha diz isso, e acima dele ninguém libera.
+            **({"closed": True} if info["closed"] else {}),
+        }
         for sku, info in backing.items()
     }
     for sku in dict.fromkeys(skus or ()):

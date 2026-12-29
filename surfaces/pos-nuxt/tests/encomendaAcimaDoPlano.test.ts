@@ -50,6 +50,15 @@ describe("a linha da encomenda mostra o plano da data", () => {
     });
     expect(planLineFact(30, { planned_qty: 0, unclaimed_qty: 0 }, "")).toBeNull();
   });
+  it("lote da data já produzido: diz isso, e acima do que ele tem marca a linha", () => {
+    const lote = { planned_qty: 42, unclaimed_qty: 12, closed: true };
+    expect(planLineFact(12, lote, "2026-12-30")).toEqual({
+      text: "lote de 30/12 já produzido, 12 para vender",
+      over: false,
+      closed: true,
+    });
+    expect(planLineFact(13, lote, "2026-12-30")?.over).toBe(true);
+  });
   it("plano esgotado não é data sem plano: passa do plano e pede o gerente", () => {
     expect(planLineFact(5, { planned_qty: 22, unclaimed_qty: 0 }, "2026-11-30")).toEqual({
       text: "22 planejadas para 30/11, 0 ainda sem encomenda",
