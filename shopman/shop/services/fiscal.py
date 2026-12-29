@@ -146,6 +146,32 @@ def _alert_emission_resolver_broken(order, broken: list[str]) -> None:
         )
 
 
+def _alert_unknown_payment_method(order) -> None:
+    """A nota não saiu e a forma de pagamento não existe no vocabulário do Payman: avise.
+
+    Sem isto, a regra dizia "não" para uma forma que ninguém classificou, com a
+    mesma cara do dinheiro sem CPF. Um aviso por forma, como na regra quebrada: o
+    defeito é do sistema e vale para toda venda paga assim. ``mixed`` é rótulo da
+    venda com várias formas, não uma forma.
+    """
+    from shopman.payman.models import PaymentIntent
+
+    from shopman.shop.fiscal_resolvers import _payment_methods_present
+    from shopman.shop.services.observability import create_operator_alert
+
+    for method in sorted(_payment_methods_present(order) - {*PaymentIntent.Method.values, "mixed"}):
+        create_operator_alert(
+            type="integration_config_drift",
+            severity="critical",
+            message=(
+                f"O pedido {order.ref} ficou sem NFC-e porque a regra de emissão não conhece a "
+                f"forma de pagamento '{method}'. Toda venda paga assim fica sem nota até a forma "
+                "entrar na regra. Confira as vendas do dia com essa forma e avise o suporte."
+            ),
+            dedupe_key=f"fiscal_unknown_payment_method:{method}",
+        )
+
+
 # ── Emissão avulsa (a regra da casa disse não; o gerente disse sim) ──────
 #
 # A regra padrão emite só quando pedem (nota, CPF ou comprovante). O cliente que
@@ -460,6 +486,7 @@ def emit(order) -> None:
         _alert_zero_value_receipt_promised(order, data)
         return
     if not emits:
+        _alert_unknown_payment_method(order)
         _alert_receipt_promised_without_emission(order, data)
         return
 

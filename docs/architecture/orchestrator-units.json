@@ -10164,6 +10164,7 @@
             "is_zero_value_sale",
             "_alert_zero_value_receipt_promised",
             "_alert_emission_resolver_broken",
+            "_alert_unknown_payment_method",
             "_alert_intermediary_base_unknown",
             "_alert_intermediary_benefit_unattributed",
             "_alert_payment_mismatch",
@@ -10193,7 +10194,8 @@
       ],
       "domains": [
         "fiscalman",
-        "offerman"
+        "offerman",
+        "payman"
       ],
       "ports": [],
       "events": [],
