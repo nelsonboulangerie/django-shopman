@@ -211,6 +211,7 @@ watch(
       search-label="Buscar receita por nome, ref ou SKU"
       :pending="pending"
       :primary="canEdit ? { label: 'Nova receita', icon: 'i-lucide-plus', to: '/recipes/new' } : undefined"
+      :more="canEdit ? [{ label: 'Limites por dia', icon: 'i-lucide-gauge', to: '/recipes/limits' }] : undefined"
       :active-filters="activeFilters"
       :clear-filters="clearFilters"
       @refresh="refresh()"

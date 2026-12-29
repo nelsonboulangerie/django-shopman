@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2030",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "seria uma config fixa ou gerado dinamicamente e aprovado pelo dono/gerente?",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2030: aceite surfaces/production-nuxt/tests/components/DailyLimitsPage.test.ts vermelho-verde na CI"
+}
