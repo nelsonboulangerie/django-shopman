@@ -1,7 +1,4 @@
-"""A loja como o turno a vê: as projections que a Loja mostra, em texto com marcadores.
-
-Não decide nada de conversa. A IA lê esta tela; o que é pessoal ela lê como referência (``turn_veil``).
-"""
+"""A loja como o turno a vê: as projections da Loja, em texto com marcadores. O que é pessoal a IA lê como referência (``turn_veil``)."""
 from __future__ import annotations
 
 import re
@@ -34,8 +31,7 @@ DAYS_AHEAD = 4
 MISSING = {
     "items": "itens", "payment_method": "forma de pagamento", "fulfillment_type": "entrega ou retirada",
     "delivery_time_slot": "horário", "delivery_address": "endereço da entrega", "delivery_date": "dia",
-    "delivery_address_details": "parte do endereço", "delivery_out_of_zone": "endereço dentro da área de entrega",
-    "customer_phone": "telefone", "complement": "complemento do endereço, se tiver",
+    "delivery_address_details": "parte do endereço", "delivery_out_of_zone": "endereço dentro da área de entrega", "customer_phone": "telefone", "complement": "complemento do endereço, se tiver",
 }
 #: A situação do pedido numa palavra; antes destas, ele só está registrado.
 STAGES = {"preparing": "em preparo", "ready": "pronto", "dispatched": "saiu", "delivered": "entregue", "completed": "entregue", "cancelled": "cancelado", "returned": "devolvido"}
@@ -85,9 +81,7 @@ ONE_TEXT = re.compile(r"\s*Responda APENAS com o texto pedido[^.]*\.")
 
 
 def catalog_for(channel_ref: str, day: date, session=None) -> tuple:
-    """O cardápio de um dia, como a sacola ``session`` (ou nenhuma) o pode pedir; cada item uma vez.
-
-    O dia vai sempre dito, hoje inclusive: sem dia, a loja responde o maior número de qualquer dia próximo."""
+    """O cardápio de um dia, como a sacola ``session`` (ou nenhuma) o pode pedir. O dia vai sempre dito: sem ele, a loja responde o maior número de qualquer dia próximo."""
     return tuple({item.sku: item for item in build_catalog(channel_ref=channel_ref, target_date=day, session=session).items}.values())
 
 
@@ -99,8 +93,8 @@ class Screen:
         self.as_read, self.as_written = self.veil.cover, self.veil.restore  # o texto da casa; as palavras dele passam por ``hide``
         #: O número provado (ADR-050): sem ele, nem pedido, nem endereço, nem nome desta pessoa aparecem.
         self.proven = tools.proven(ctx)
-        #: Desligado no Gestor: aqui se informa, e nada se vende nem se muda. A trava de verdade é a do registro.
-        self.off = not is_channel_active(ctx.channel_ref)
+        #: Desligado no Gestor, ou a casa em só leitura: aqui se informa, e nada se vende nem se muda. A trava de verdade é a do registro.
+        self.off = not is_channel_active(ctx.channel_ref) or self.proven and not tools.may_change(ctx)
         self._shelf = None
         self._was, self._cited = self._bag(), set()  # a sacola no começo desta fala, e os itens de que ela tratou
 
@@ -193,8 +187,7 @@ class Screen:
         self._load()
         now, today = timezone.localtime(), timezone.localdate()
         facts = {**{sku: dict(item) for sku, item in self.items.items()}, **self.answers}
-        choices: dict[str, Choices] = {}
-        about: dict[str, set[str]] = {}
+        choices, about = {}, {}
         lines = [f"Agora: {day_words(today, today)}, {clock(now.strftime('%H:%M'))}. A loja está "
                  f"{'aberta' if calendar.current_business_state().is_open else 'fechada'}."]
         if self.off:
@@ -237,7 +230,7 @@ class Screen:
             lines.append(f"Horários de {' e '.join(MODES[o].lower() for o in options)} para {', '.join(day_words(d, today) for d in days)}: "
                          f"{'; '.join(label[:1].lower() + label[1:] for _, label in slots)} (para mostrar, lista `{name}`, como `{name.replace('DIA', str(days[0]))}`)")
         if cart is None:
-            lines.append("Sacola: vazia." + (f" Dia escolhido: {day_words(chosen, today)}." if chosen else "")
+            lines.append(("Sacola: vazia." if self.proven else "Sacola: não abre por aqui.") + (f" Dia escolhido: {day_words(chosen, today)}." if chosen else "")
                          + (f" Observação: {self._notes_read(data['order_notes'])}" if data.get("order_notes") else ""))
         else:
             missing = self._missing(session, data, cart)
