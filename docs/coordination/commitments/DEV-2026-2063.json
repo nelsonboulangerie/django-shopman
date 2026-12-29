@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2063",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "arquivar ou desarquivar um produto com rascunho aberto pode apagar o que foi digitado",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/orders-nuxt/tests/components/arquivarMantemRascunho.test.ts"
+}
