@@ -27,7 +27,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
     receipts = [receipt for _slot, receipt in conv.done]        # retomar é igual a não ter caído
     answered = {slot for slot, _receipt in conv.done}           # a resposta que já fez efeito não se manda de novo
     changes = sum(slot.startswith(f"{ids[0]}:") for slot in answered)       # mudanças que já fizeram efeito pelo lote
-    wanted, looked, reasons, said, steps, acts = {}, {}, [], [], [], []
+    wanted, looked, reasons, said, steps, acts, cut, refused = {}, {}, [], [], [], [], [], []
     lines, spoke, stray = (), True, False
 
     def settled(inbound) -> bool:
@@ -68,12 +68,24 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
         for view in looked.values():
             views += [view.read, *(b.read for b in view.blocks)]
             offers += view.offers
-        return Table(tuple(said), conv.tail, tuple(views), tuple(r.block.read for r in receipts), tuple(offers),
+        return Table(tuple(said), conv.tail, tuple(views), (*(r.block.read for r in receipts), *refused), tuple(offers),
                      root.ask.block.read if root.ask is not None else "")
 
     def applied() -> bool:
         return any(r.state == "applied" for r in receipts)
 
+    def conferred(spoken):
+        """As frases que podem sair, e por que as outras não: fato que não existe, ou conferência que tirou."""
+        facts = dict(root.facts)
+        for view in looked.values():
+            facts.update(view.facts)
+        filled = [_fill(line, facts) for line in spoken]
+        sole = any(b.sole for b in (*root.blocks, *(r.block for r in receipts)))
+        drop = frozenset() if sole else frozenset().union(*(check(tuple(spoken), table()) for check in checks))
+        kept = tuple(line for n, line in enumerate(filled) if line and n not in drop)
+        return kept, [spoken[n] for n, line in enumerate(filled) if not line or n in drop]
+
+    partial: tuple = ()
     if (live is not None and live.kind == "consent" and len(texts) == len(lot) and all(settled(i) for i in lot)   # T4
             and len(accepts) >= 2 and all(accept(conv.shown, texts) for accept in accepts)):
         answer(live.id, None, ids)
@@ -86,8 +98,15 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
                 break
             steps.append(step)
             if isinstance(step, Say):
-                lines, spoke = step.lines, True
-                break
+                root = store.look(who, "", {})          # a raiz é relida antes de conferir a fala
+                partial, bad = conferred(step.lines) if step.lines else ((), [])
+                if not bad:
+                    lines, spoke = partial, True
+                    break
+                cut += bad
+                refused.append(f"recusado, a fala não saiu: {bad}")       # a fala volta à IA com o motivo
+                continue
+            partial = ()                        # pediu de novo: o que tinha dito antes não vale mais
             offers = {o.ref: o for o in table().offers}
             valid = True
             for item in step:
@@ -109,24 +128,22 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
                 root = store.look(who, "", {})
                 for name, item in wanted.items():
                     looked[name] = store.look(who, item.offer, item.args)
+        if not spoke:
+            lines = partial                     # o turno acabou sem uma fala inteira: saem as frases que passaram na última
 
     root = store.look(who, "", {})                                                      # T6
-    facts = dict(root.facts)
-    for view in looked.values():
-        facts.update(view.facts)
-    filled = tuple(_fill(line, facts) for line in lines)
-    lines = tuple(line for line in filled if line)
-    drop = frozenset().union(*(check(lines, table()) for check in checks)) if lines else frozenset()   # T7
-    kept = tuple(line for n, line in enumerate(lines) if n not in drop)
+    kept = tuple(lines)
     blocks = [r.block for r in receipts] + [b for view in looked.values() for b in view.blocks]
-    vanished = bool(conv.armed) and (root.ask is None or root.ask.id != conv.armed)
-    whole = applied() or vanished or any(i.kind == "event" for i in lot)
+    asked_now = {slot for slot in (*answered, *(slot for slot, _state in acts)) if not slot.startswith(f"{ids[0]}:")}
+    gone = {conv.armed, *asked_now} - {"", root.ask.id if root.ask is not None else ""}
+    whole = bool(gone) or any(i.kind == "event" for i in lot)       # uma pergunta da loja deixou de estar de pé, ou a loja abriu o turno
     blocks += [b for b in root.blocks if whole or b.sole]
+    blocks = list(dict.fromkeys(blocks))        # cada recibo sai uma vez
     if any(b.sole for b in blocks):
         kept = ()
     ask = root.ask
-    if ask is not None and ask.kind == "consent" and kept:
-        ask = None                          # se a IA falou, o resumo espera
+    if ask is not None and ask.kind == "consent" and ("?" in "".join(kept) or (kept and ask.id == conv.armed)):
+        ask = None                          # uma mensagem, uma pergunta: o resumo espera
     missing = root.missing if ask is None and (not kept or root.ask is not None) else ""
     body = [(" ".join(kept), " ".join(kept))] if kept else []
     body += [(reason, reason) for reason in reasons]
@@ -135,14 +152,12 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
         body.append((missing, missing))
     if ask is not None:
         body.append((ask.block.text, ask.block.read))
-    why = [name for name, bad in (("conferência", drop), ("fato", len(lines) < len(filled)), ("sem fala", not spoke),
-                                  ("sem destino", stray), ("incerto", any(r.state == "unknown" for r in receipts)),
-                                  ("vazia", not body)) if bad]
+    why = [name for name, bad in (("sem fala", not spoke), ("sem destino", stray),
+                                  ("incerto", any(r.state == "unknown" for r in receipts)), ("vazia", not body)) if bad]
     if why:
         body.insert(0, (profile.fallback, profile.fallback))
     out = Out(tuple(text for text, _ in body), "\n".join(read for _, read in body), ask)
-    record = TurnRecord(at=start, steps=tuple(steps), acts=tuple(acts), cut=tuple(lines[n] for n in sorted(drop)),
-                        reasons=tuple(why))
+    record = TurnRecord(at=start, steps=tuple(steps), acts=tuple(acts), cut=tuple(cut), reasons=tuple(why))
     shelf.save(conv.rev, ids, out, record)                                              # T8
 
 

@@ -14,7 +14,7 @@ CASES = cases()
 NAMED_BY_THE_BRIEF = {"yes_without_arming", "swallows_refusal", "goes_silent", "model_registers", "leaks_text",
                       # os que passaram no cruzamento 1
                       "slot_by_position", "ignores_done", "guesses_the_button_by_the_screen", "silence_is_a_failure",
-                      "arms_with_model_phrase", "shows_dead_question"}
+                      "arms_when_the_model_asks", "shows_dead_question"}
 STORY_MARKS = {"sim", "dobro", "vaga", "privado", "calou", "pergunta", "metade"}
 
 

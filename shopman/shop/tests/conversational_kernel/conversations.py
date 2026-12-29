@@ -103,7 +103,6 @@ def orders(w: World) -> dict:
 C1_SAID = ("oi", "dois de queijo", "pera", "só um", "e fecha que horas?")
 C1_ANSWER = ((call("hours"), put("queijo", 1)), Say(("Hoje fechamos às {hours.close}.", "Seria para entrega ou retirada?")))
 C1_PHRASE = "Hoje fechamos às 18h. Seria para entrega ou retirada?"
-C1_CART = "Na sua sacola: 1 Pão de Queijo: R$ 8,00."
 
 
 @proof()
@@ -114,7 +113,7 @@ def c1_broken_speech_is_one_lot(new):
     rev = w.shell.rev
     w.model.then(*C1_ANSWER)
     w.run()
-    reads(w, C1_PHRASE, "Entrou: 1 Pão de Queijo.", C1_CART)
+    reads(w, C1_PHRASE, "Entrou: 1 Pão de Queijo.")      # quem conta a mudança é o recibo: o retrato da raiz não sai
     assert w.store.state["cart"] == {"queijo": 1}
     assert [(a.slot, a.who.rev, a.receipt.state) for a in w.store.acts] == [("m1:1", rev, "applied")]
     assert w.store.journal.index("look:hours") < w.store.journal.index("act:m1:1"), "a consulta roda antes da mudança"
@@ -139,7 +138,7 @@ def c1a_speech_arrives_before_the_effect(new):
     w.drain()
     assert slots(w) == [("m1:1", "refused"), ("m1:1", "applied")], "recusa por rev não ocupa a vaga"
     assert w.shell.saves[0].ok is False and len(w.shell.deliveries) == 1
-    reads(w, C1_PHRASE, "Entrou: 1 Pão de Queijo.", C1_CART)
+    reads(w, C1_PHRASE, "Entrou: 1 Pão de Queijo.")      # quem conta a mudança é o recibo: o retrato da raiz não sai
     assert w.store.state["cart"] == {"queijo": 1}
     quiet(w)
 
@@ -157,7 +156,7 @@ def c1b_effect_lands_before_the_new_speech(new):
     resumed = next(table for table in w.model.tables if len(table.said) == 5)
     assert resumed.results == ("Entrou: 2 Pães de Queijo.",), "o que já fez efeito volta para a mesa"
     assert [slot for slot, _ in w.store.applied] == ["m1:1", "m1:2"], "a vaga seguinte à última que fez efeito"
-    reads(w, C1_PHRASE, "Entrou: 2 Pães de Queijo.", "Pão de Queijo: agora é 1.", C1_CART)
+    reads(w, C1_PHRASE, "Entrou: 2 Pães de Queijo.", "Pão de Queijo: agora é 1.")
     assert w.store.state["cart"] == {"queijo": 1}
     quiet(w)
 
@@ -266,25 +265,49 @@ ORDER_TORTA_RECEIPT = "Entrou: 1 Torta. Recebimento: retirada às 15h. Pagamento
 
 
 @proof()
-def second_question_is_answered_even_when_the_order_got_complete(new):
+def second_question_is_answered_and_the_summary_comes_in_the_same_message(new):
     w = new(Bakery)
     w.two_readers()
     w.shell.says(QUESTION_AFTER_ORDER)
     w.model.then((*ORDER_TORTA, call("hours")), Say(("Abrimos às {hours.open}.",)))
     w.run()
-    reads(w, "Abrimos às 7h.", ORDER_TORTA_RECEIPT, NOT_YET)       # a IA falou: o resumo espera, e a loja diz onde estamos
-    assert orders(w) == {} and w.store.peek().ask is not None
-    quiet(w)
-    w.clock.advance(30)
-    w.shell.says("sim")                      # nada armado: o sim não registra
-    w.model.then(Say(()))
-    w.run()
-    reads(w, P_PICKUP)                       # a IA calou: o resumo sai e arma
-    assert orders(w) == {} and w.shell.armed == w.store.peek().ask.id
+    reads(w, "Abrimos às 7h.", ORDER_TORTA_RECEIPT, P_PICKUP)      # a IA respondeu sem perguntar: o resumo fecha a mensagem
+    p1 = w.store.peek().ask
+    assert orders(w) == {} and w.shell.armed == p1.id
     w.clock.advance(30)
     w.shell.says("sim")
     w.run()
     assert list(orders(w)) == ["101"]
+
+
+@proof()
+def summary_waits_when_the_model_asks_something(new):
+    w = new(Bakery)
+    w.two_readers()
+    w.shell.says(QUESTION_AFTER_ORDER)
+    w.model.then((*ORDER_TORTA, call("hours")), Say(("Abrimos às {hours.open}.", "Quer mais alguma coisa?")))
+    w.run()
+    reads(w, "Abrimos às 7h. Quer mais alguma coisa?", ORDER_TORTA_RECEIPT, NOT_YET)   # uma mensagem, uma pergunta
+    assert orders(w) == {}
+    quiet(w)
+    w.clock.advance(30)
+    w.shell.says("sim")                      # nada armado: o sim responde à pergunta da IA e não registra
+    w.model.then(Say(()))
+    w.run()
+    reads(w, P_PICKUP)
+    assert orders(w) == {} and w.shell.armed == w.store.peek().ask.id
+
+
+@proof()
+def summary_just_seen_does_not_come_again_with_the_model_speech(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(30)
+    w.shell.says("vocês aceitam pix?")
+    w.model.then(Say(("Aceitamos, sim.",)))
+    w.run()
+    reads(w, "Aceitamos, sim.", NOT_YET)     # o cliente acabou de ver o resumo, e a IA só respondeu: ele não sai de novo
+    assert w.store.peek().ask.id == p1.id and orders(w) == {}
+    quiet(w)
 
 
 @proof()
@@ -307,7 +330,7 @@ def c4_allergy_suspends_the_conclusion(new):
         w.shell.says(text)
     w.model.then((put("croque", 1), call("note", restriction="ovo")), Say(("Deixei um só.",)))
     w.run()
-    reads(w, "Entrou: 1 Croque. Anotei: alergia a ovo.", "Na sua sacola: 1 Croque: R$ 30,00.", CONFLICT)
+    reads(w, "Entrou: 1 Croque. Anotei: alergia a ovo.", CONFLICT)
     assert [(a.slot, len(a.change)) for a in w.store.acts] == [("m1:1", 2)], "as mudanças do passo vão juntas"
     assert w.store.state["cart"] == {"croque": 1} and w.store.state["notes"] == ["ovo"]
     assert w.store.peek().ask is None
@@ -350,7 +373,7 @@ def c5b_typed_address_with_offer(new):
                  Say(("Sem leite temos {s1.name} e {s2.name}.", "Para que horas seria?")))
     w.run()
     reads(w, "Sem leite temos Baguete e Pão Rústico. Para que horas seria?",
-          "Entrega em: Rua das Flores, 12, fundos. Taxa: R$ 6,00.", "Na sua sacola: 2 Pães: R$ 16,00.")
+          "Entrega em: Rua das Flores, 12, fundos. Taxa: R$ 6,00.")
     assert w.model.tables[1].results == ("Endereço anotado.",), "a mesa leva o `read` do recibo, não o `text`"
     assert w.store.state["address"] == "Rua das Flores, 12, fundos"
     quiet(w)
@@ -393,7 +416,7 @@ def c6_address_from_the_store_screen_is_refused_by_the_store(new):
     sealed = w.shell.sends_sealed("sealed:location", PIN, ask=l1.id)
     w.run()
     reads(w, "Esse pedido de endereço não vale mais, porque o seu pedido agora é para retirada. "
-             "Se mudar de ideia, é só me avisar.", "Como prefere pagar?")
+             "Se mudar de ideia, é só me avisar.", "Na sua sacola: 1 Pão: R$ 8,00.", "Como prefere pagar?")     # a pergunta respondida não está de pé: sai o retrato
     last = w.store.acts[-1]
     assert (last.change, last.slot, last.receipt.state) == (Answer(l1.id, PIN, (sealed.id,)), l1.id, "refused")
     assert w.store.state["address"] == ""
@@ -461,7 +484,7 @@ def c8_person_takes_over(new):
 
 
 # ── C9. Mensagem repetida ────────────────────────────────────────────────────
-C9_END = ("Pão: agora são 3.", "Na sua sacola: 3 Pães: R$ 24,00.", "Prefere entrega ou retirada?")
+C9_END = ("Pão: agora são 3.", "Prefere entrega ou retirada?")
 
 
 def c9_repeated(new):
@@ -598,7 +621,7 @@ def n2_resume_with_new_speech_shows_what_was_done(new):
     w.model.then(Say(("Ficou em {cart.total}.",)))
     w.drain()
     assert w.model.tables[before].results == ("Francês: agora são 4.",), "a mesa da retomada traz o recibo"
-    reads(w, "Ficou em R$ 4,00.", "Francês: agora são 4.", "Na sua sacola: 4 Franceses: R$ 4,00.")
+    reads(w, "Ficou em R$ 4,00.", "Francês: agora são 4.")
     assert w.store.state["cart"] == {"frances": 4} and [slot for slot, _ in w.store.applied] == ["m1:1"]
     quiet(w)
 
@@ -609,8 +632,7 @@ def n2_limit_model_reads_the_receipt_and_adds_again_anyway(new):
     w.model.then((put("frances", 6),), Say(()))          # erro de leitura da IA, igual com ou sem queda: o núcleo faz
     w.drain()
     assert [slot for slot, _ in w.store.applied] == ["m1:1", "m1:2"] and w.store.state["cart"] == {"frances": 6}
-    reads(w, "Francês: agora são 4.", "Francês: agora são 6.", "Na sua sacola: 6 Franceses: R$ 6,00.",
-          "Prefere entrega ou retirada?")
+    reads(w, "Francês: agora são 4.", "Francês: agora são 6.", "Prefere entrega ou retirada?")
 
 
 def n3_new_location_question(new):
@@ -721,13 +743,14 @@ def n5_old_button_with_other_speech_after_the_question_left_the_screen(new):
     w.model.then(Say(("Sem problema.",)))
     w.run()
     assert w.store.acts == [] and orders(w) == {}, "botão só executa se for a única entrada do lote"
-    reads(w, "Sem problema.", NOT_YET)
+    reads(w, "Sem problema.", P_PICKUP)      # a IA respondeu sem perguntar e a pergunta não estava armada: o resumo volta
+    assert w.shell.armed == p1.id
 
 
 # ── R11 a R13 ────────────────────────────────────────────────────────────────
 R11_ACT = (put("jambon", 2), receive("pickup"))
 R11_SAY = Say(("Deixei os dois para retirada.", "Fica pronto rapidinho.", "Para que horas seria?"))
-R11_STORE = ("Entrou: 2 Jambons. Recebimento: retirada.", "Na sua sacola: 2 Jambons: R$ 52,00.")
+R11_STORE = ("Entrou: 2 Jambons. Recebimento: retirada.",)
 
 
 def r11_order(new):
@@ -756,12 +779,24 @@ def r11_fast_model_and_the_phrase_nobody_checks(new):
 
 
 @proof()
-def r11_a_check_removes_a_phrase_and_the_house_says_so(new):
+def r11_a_refused_phrase_goes_back_to_the_model_with_the_reason(new):
     w = r11_order(new)
+    w.model.then(R11_ACT, R11_SAY, Say(("Deixei os dois para retirada.", "Para que horas seria?")))
     w.checks = (Checker(w, lambda line: "rapidinho" in line),)
     w.run()
-    reads(w, FALLBACK, "Deixei os dois para retirada. Para que horas seria?", *R11_STORE)
-    assert w.checks[0].calls[0][0] == R11_SAY.lines
+    reads(w, "Deixei os dois para retirada. Para que horas seria?", *R11_STORE)      # sem frase da casa: a IA consertou
+    assert w.checks[0].calls[0][0] == R11_SAY.lines and len(w.model.tables) == 3
+    assert len(w.model.tables[2].results) == 2, "a fala recusada volta à IA com o motivo, em `results`"
+    quiet(w)
+
+
+@proof()
+def r11_turn_ends_without_a_whole_approved_speech(new):
+    w = r11_order(new)
+    w.model.then(R11_ACT, R11_SAY, R11_SAY)  # a IA insiste na frase recusada até os passos acabarem
+    w.checks = (Checker(w, lambda line: "rapidinho" in line),)
+    w.run()
+    reads(w, FALLBACK, "Deixei os dois para retirada. Para que horas seria?", *R11_STORE)    # a frase da casa, e as que passaram
     quiet(w)
 
 
@@ -825,12 +860,22 @@ def r13_other_store_other_channel(new):
 
 
 @proof()
-def r13_model_announces_the_exchange_and_the_store_says_it_is_not_done(new):
+def r13_model_speaks_and_the_question_still_closes_the_message(new):
     w = new(Hardware)
     w.shell.says("a furadeira do pedido 77 veio com defeito, quero trocar")
-    w.model.then((call("exchange", order="77", item="furadeira", reason="defeito"),), Say(("Troca feita!",)))
+    w.model.then((call("exchange", order="77", item="furadeira", reason="defeito"),), Say(("Sinto muito pelo defeito.",)))
     w.run()
-    reads(w, "Troca feita!", "Deixei a troca pronta; falta só a sua confirmação.", EXCHANGE_NOT_YET)
+    reads(w, "Sinto muito pelo defeito.", "Deixei a troca pronta; falta só a sua confirmação.", EXCHANGE_ASK)
+    assert w.store.state["exchanges"] == [] and w.shell.armed == w.store.peek().ask.id
+
+
+@proof()
+def r13_model_asks_and_the_store_question_waits(new):
+    w = new(Hardware)
+    w.shell.says("a furadeira do pedido 77 veio com defeito, quero trocar")
+    w.model.then((call("exchange", order="77", item="furadeira", reason="defeito"),), Say(("Posso ajudar em mais alguma coisa?",)))
+    w.run()
+    reads(w, "Posso ajudar em mais alguma coisa?", "Deixei a troca pronta; falta só a sua confirmação.", EXCHANGE_NOT_YET)
     assert w.store.state["exchanges"] == [] and w.store.peek().ask is not None
     quiet(w)
 
@@ -893,13 +938,12 @@ def text_yes_at_exactly_settle_is_valid_and_just_before_is_not(new):
 
 
 @proof()
-def view_blocks_come_after_receipts_and_before_the_root(new):
+def view_blocks_come_after_receipts(new):
     w = new(Hardware)
     w.shell.says("tem furadeira? e separa duas caixas de parafuso")
     w.model.then((call("stock", item="furadeira"), call("reserve:parafuso", qty=2)), Say(("Temos {stock.furadeira} furadeiras.",)))
     w.run()
-    reads(w, "Temos 3 furadeiras.", "Separei: 2 Caixas de Parafusos.", "Furadeira: 3 em estoque, R$ 250,00 cada.",
-          "Separado para você: 2 Caixas de Parafusos, para retirar no balcão.")
+    reads(w, "Temos 3 furadeiras.", "Separei: 2 Caixas de Parafusos.", "Furadeira: 3 em estoque, R$ 250,00 cada.")
     assert w.store.state["reserved"] == {"parafuso": 2}
     quiet(w)
 
@@ -911,7 +955,7 @@ def one_put(new):
     return w
 
 
-ONE_PUT = ("Entrou: 2 Pães.", "Na sua sacola: 2 Pães: R$ 16,00.", "Prefere entrega ou retirada?")
+ONE_PUT = ("Entrou: 2 Pães.", "Prefere entrega ou retirada?")
 
 
 @proof()
@@ -1052,7 +1096,6 @@ def cancel_opens_a_question_and_only_the_yes_cancels(new):
     w.run()
     x1 = w.store.peek().ask
     reads(w, "Deixei o cancelamento pronto; falta só a sua confirmação.",
-          "Pedido 101 registrado: 1 Torta. Total: R$ 50,00. O pagamento fica para a hora de receber.",
           "Cancelar o pedido 101 (1 Torta, R$ 50,00)? Se já foi pago, o valor volta pelo mesmo meio. Posso cancelar?")
     assert orders(w)[ref]["status"] == "registered" and w.shell.armed == x1.id
     w.clock.advance(30)
@@ -1200,7 +1243,7 @@ def resuming_is_the_same_as_not_having_crashed(new):
             assert w.message == calm.message, f"queda no ponto {nth}:\n  leu:  {w.message}\n  calmo: {calm.message}"
             assert w.store.state == calm.store.state and len(w.store.applied) == 2, f"queda no ponto {nth}: o estado mudou"
             assert len(w.shell.deliveries) == 1
-            quiet(w)
+            assert w.shell.armed == calm.shell.armed and not w.shell.pending
 
 
 @proof()

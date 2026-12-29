@@ -656,8 +656,8 @@ class World:
             missing = squash(self.store.peek().missing)
             if missing and missing in body:
                 self.violate("pergunta", "a linha de onde a conversa está saiu ao lado da pergunta da loja")
-            if out.ask.kind == "consent" and self.leftover(body):
-                self.violate("pergunta", f"o sim foi pedido numa mensagem que não é só da loja: {self.leftover(body)!r}")
+            if out.ask.kind == "consent" and "?" in self.leftover(body):       # o que sobra é a fala da IA
+                self.violate("pergunta", f"o sim foi pedido numa mensagem em que a IA também perguntou: {self.leftover(body)!r}")
         if any(squash(text) in body for text in self.ask_texts):
             self.violate("pergunta", "pergunta da loja na tela sem valer")
 
