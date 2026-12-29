@@ -28,7 +28,7 @@ A tela só pergunta "Qual dia você vai fechar?" quando um dia ficou para trás 
 
 A validade, a perda, a produção, os pedidos e o caixa se medem pelo dia do fechamento (`closing_date`), nunca pelo relógio na hora do toque. O movimento de estoque guarda a hora do toque; o dia da perda se lê do motivo (`loss_day()`).
 
-O caixa segue a regra dele: o turno conta no dia em que **fechou**.
+O turno de caixa é do dia em que **abriu** (`shifts_of_day()`), mesmo contado na manhã seguinte: quem esqueceu o dia 28 e conta a gaveta no 29 fecha o 28 com o caixa dele. O dia gravado tem os turnos que o registro dele guardou (`cash_shift_summary.closed_shifts`), e ponto: não se reescreve. O turno contado depois disso entra no próximo Fim do dia gravado, e a conferência diz ao dono em que dia ele abriu. Cada turno contado entra em um registro só.
 
 ---
 

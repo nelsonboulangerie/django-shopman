@@ -244,6 +244,8 @@ class ShiftCashReviewProjection:
     noncash: tuple[NoncashReviewProjection, ...] = ()
     #: A última correção do cartão e do Pix, se houve: "Corrigida às 19:45 por ana: ...".
     noncash_correction_display: str = ""
+    #: "Aberto em 28/12, contado depois que aquele dia foi fechado."; só para quem audita, "" no turno do próprio dia.
+    late_display: str = ""
 
 
 @dataclass(frozen=True)
@@ -376,7 +378,7 @@ def _audits(operator) -> bool:
 
 
 def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[ShiftCashReviewProjection, ...] | None:
-    """Os turnos fechados no dia da tela e o que o livro de cada um mostra (WP-E11).
+    """Os turnos do dia da tela já fechados e o que o livro de cada um mostra (WP-E11).
 
     Com o dia fechado, o quadro inteiro é só de quem audita o caixa (dono, 29/12/2026).
     Falha de leitura vira ``None``, nunca "nenhum turno": o fechamento do dia não depende disto.
@@ -386,21 +388,17 @@ def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[S
     if closed and not _audits(operator):
         return None
     try:
-        from shopman.cashman.models import Shift
+        from shopman.backstage.services.closing import shifts_of_day
 
         audita = bool(operator is not None and can_see_cash_difference(operator))
-        shifts = (
-            Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__date=today)
-            .select_related("terminal")
-            .order_by("closed_at", "pk")
-        )
-        return tuple(_shift_review(shift, audita=audita, closed=closed) for shift in shifts)
+        day = today if _audits(operator) else None  # a data de quem abriu noutro dia é só de quem confere
+        return tuple(_shift_review(shift, audita=audita, closed=closed, day=day) for shift in shifts_of_day(today))
     except Exception:
         logger.warning("day_closing_cash_review_failed", exc_info=True)
         return None
 
 
-def _shift_review(shift, *, audita: bool, closed: bool) -> ShiftCashReviewProjection:
+def _shift_review(shift, *, audita: bool, closed: bool, day: date | None) -> ShiftCashReviewProjection:
     from shopman.cashman import services as cash
     from shopman.cashman.models import Entry
 
@@ -422,6 +420,9 @@ def _shift_review(shift, *, audita: bool, closed: bool) -> ShiftCashReviewProjec
     counted_q = cash.counted(shift)
     correction = next((e for e in reversed(entries) if e.kind == Entry.Kind.COUNT_CORRECTION), None)
     noncash_note = _last_noncash_note(entries)
+    opened = timezone.localdate(shift.opened_at)
+    late = day is not None and opened != day
+    opened_display = opened.strftime("%d/%m" if day is None or opened.year == day.year else "%d/%m/%Y")
 
     return ShiftCashReviewProjection(
         shift_id=shift.pk,
@@ -438,6 +439,7 @@ def _shift_review(shift, *, audita: bool, closed: bool) -> ShiftCashReviewProjec
         noncash=_noncash_review(noncash_note, audita=audita),
         # A nota que corrige aponta para a que valia; a do fechamento não aponta para nada.
         noncash_correction_display=_correction_display(noncash_note if noncash_note and noncash_note.parent_id else None),
+        late_display=f"Aberto em {opened_display}, contado depois que aquele dia foi fechado." if late else "",
     )
 
 
