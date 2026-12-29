@@ -438,7 +438,7 @@ def add_item(
     # preço); sem ele, uma consulta.
     if product is None or getattr(product, "sku", None) != sku:
         product = _catalog_product(sku)
-    off_sale = availability.sale_refusal(sku, qty, channel_ref=channel_ref)
+    off_sale = availability.off_sale_error(sku, qty, channel_ref=channel_ref)
     if off_sale is not None:
         raise _unavailable(sku, qty, off_sale)
     resolved = product_options.resolve_selection(product, options) if product is not None else []
@@ -574,7 +574,7 @@ def update_qty(
     if line_sku is None:
         line = get_line(session_key=session_key, channel_ref=channel_ref, line_id=line_id)
         line_sku = line["sku"] if line is not None else None
-    if chosen_date is not None and availability.sale_refusal(str(line_sku or ""), qty, channel_ref=channel_ref) is None:
+    if chosen_date is not None and availability.off_sale_error(str(line_sku or ""), qty, channel_ref=channel_ref) is None:
         # Fora de venda, o dia não se discute: quem recusa é o ajuste da reserva, logo abaixo.
         _apply_chosen_date(session, chosen_date, sku=str(sku or ""), qty=qty)
     if line_sku is not None:

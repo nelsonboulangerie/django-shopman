@@ -503,7 +503,7 @@ def decide(
     components = _expand_if_bundle(sku, qty_d)
     if components is not None:
         # Kit só ausente da vitrine segue como era aqui: quem o recusa é a reserva. Pausado, na casa ou no canal, não passa.
-        gate = _sale_gate_decision(sku, qty_d, channel_ref=channel_ref, target_date=target_date)
+        gate = _sale_gate(sku, qty_d, channel_ref=channel_ref, target_date=target_date)
         if gate is not None and gate["is_paused"]:
             return {**gate, "source": "availability.bundle_decision"}
         bundle_result = _check_bundle(
@@ -687,19 +687,19 @@ def _listing_gate_decision(
     return None
 
 
-def _sale_gate_decision(sku: str, qty_d: Decimal, *, channel_ref: str | None, target_date: date | None) -> dict | None:
+def _sale_gate(sku: str, qty_d: Decimal, *, channel_ref: str | None, target_date: date | None) -> dict | None:
     """O produto está à venda? O cadastro primeiro, a vitrine do canal depois. ``None`` = está."""
     on_sale = get_adapter("catalog").is_sellable(sku)
     listing_item = _sku_in_channel_listing(sku, channel_ref) if on_sale else {"is_sellable": False}
     return _listing_gate_decision(sku, qty_d, listing_item, target_date=target_date)
 
 
-def _off_sale_gate(sku: str, qty_d: Decimal, *, channel_ref: str | None) -> dict | None:
-    """``_sale_gate_decision`` do produto e, no kit, de cada item dentro dele: um que saiu de venda fecha o kit."""
-    gate = _sale_gate_decision(sku, qty_d, channel_ref=channel_ref, target_date=None)
+def _sale_gate_with_parts(sku: str, qty_d: Decimal, *, channel_ref: str | None) -> dict | None:
+    """``_sale_gate`` do produto e, no kit, de cada item dentro dele: um que saiu de venda fecha o kit."""
+    gate = _sale_gate(sku, qty_d, channel_ref=channel_ref, target_date=None)
     if gate is None:
         with _dentro_do_kit():
-            parts = (_off_sale_gate(p["sku"], p["qty"], channel_ref=channel_ref) for p in _expand_if_bundle(sku, qty_d) or ())
+            parts = (_sale_gate_with_parts(p["sku"], p["qty"], channel_ref=channel_ref) for p in _expand_if_bundle(sku, qty_d) or ())
             gate = next((part for part in parts if part is not None), None)
     return gate
 
@@ -1106,10 +1106,11 @@ def _reserve_listing_gate_error(
         _sku_in_channel_listing(sku, channel_ref),
         target_date=None,
     )
-    return _gate_refusal(sku, qty_d, gate, channel_ref=channel_ref)
+    return _gate_error(sku, qty_d, gate, channel_ref=channel_ref)
 
 
-def _gate_refusal(sku: str, qty_d: Decimal, gate: dict | None, *, channel_ref: str | None) -> dict | None:
+def _gate_error(sku: str, qty_d: Decimal, gate: dict | None, *, channel_ref: str | None) -> dict | None:
+    """A recusa do portão na forma da reserva, com o que sugerir no lugar."""
     if gate is None:
         return None
     return {
@@ -1123,13 +1124,13 @@ def _gate_refusal(sku: str, qty_d: Decimal, gate: dict | None, *, channel_ref: s
     }
 
 
-def sale_refusal(sku: str, qty: Decimal, *, channel_ref: str | None) -> dict | None:
+def off_sale_error(sku: str, qty: Decimal, *, channel_ref: str | None) -> dict | None:
     """O produto saiu de venda? A recusa pronta, ou ``None``. Vem antes de perguntar sabor, dia ou estoque.
 
     Só para o que entra ou cresce: diminuir e tirar valem.
     """
     qty_d = Decimal(str(qty))
-    return _gate_refusal(sku, qty_d, _off_sale_gate(sku, qty_d, channel_ref=channel_ref), channel_ref=channel_ref)
+    return _gate_error(sku, qty_d, _sale_gate_with_parts(sku, qty_d, channel_ref=channel_ref), channel_ref=channel_ref)
 
 
 def _reserve_checked_status(
@@ -1390,7 +1391,7 @@ def reconcile(
             grows = line_qty is None or new_qty_d > line_qty
             if grows:
                 # O kit que cresce passa pelas pausas DELE, como o primeiro kit. Diminuir não passa por aqui.
-                refused = sale_refusal(sku, new_qty_d, channel_ref=channel_ref)
+                refused = off_sale_error(sku, new_qty_d, channel_ref=channel_ref)
                 if refused is not None:
                     return {**refused, "released_ids": []}
             return _reconcile_bundle_components(
