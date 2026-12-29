@@ -282,6 +282,22 @@ def _open_lot_skus(skus, day) -> set[str]:
     return {sku for sku, _at in production.get_open_work_orders_for_day(list(skus), day)} if production else set()
 
 
+def open_bundles(lines) -> list[tuple[str, str, Decimal]]:
+    """``[(sku, nome, quantidade)]`` com o combo aberto nos itens dele: quem tem lote é o item, não o combo."""
+    catalog = get_adapter("catalog")
+    wanted = [(sku, str(name or sku), Decimal(str(qty))) for sku, name, qty in lines if sku and qty and qty > 0]
+    bundles = catalog.bulk_bundle_skus([sku for sku, _name, _qty in wanted])
+    if not bundles:
+        return wanted
+    opened = [
+        (part["sku"], "" if sku in bundles else name, Decimal(str(part["qty"])))
+        for sku, name, qty in wanted
+        for part in (_expand_if_bundle(sku, qty) if sku in bundles else [{"sku": sku, "qty": qty}])
+    ]
+    names = catalog.bulk_names([sku for sku, name, _qty in opened if not name])
+    return [(sku, name or names.get(sku) or sku, qty) for sku, name, qty in opened]
+
+
 def closed_lot_lines(lines, day, *, channel_ref: str | None = None) -> list[dict]:
     """As linhas do pedido COMBINADO cujo lote da data já foi produzido, com o que ele ainda tem.
 
@@ -368,12 +384,14 @@ def plan_locked_skus(order, skus, day) -> set[str]:
     que considera o planejado, deve travar"): com lote planejado para a data, o
     que passa dele não vira demanda sem lote, em canal nenhum. A única saída é a
     liberação do gerente no PDV (``over_plan_approved_skus``). Data SEM lote tem
-    outra régua, o teto proposto (``proposed_ceiling_on``).
+    outra régua, o teto proposto (``proposed_ceiling_on``). Lote já produzido não tem
+    saída nenhuma: a liberação valia para o plano, e o plano acabou.
     """
     planned = plan_backing_on(list(skus or ()), day)
     if not planned:
         return set()
-    return set(planned) - over_plan_approved_skus(order, day)
+    approved = over_plan_approved_skus(order, day)
+    return {sku for sku, info in planned.items() if info["closed"] or sku not in approved}
 
 
 def _positive_decimal(value) -> Decimal | None:
@@ -391,13 +409,14 @@ def _positive_decimal(value) -> Decimal | None:
 def approved_limits(skus) -> dict[str, tuple[str, Decimal | None]]:
     """``{sku: (modo da ficha, limite por dia)}`` dos itens cujo limite alguém decidiu em "Limites por dia".
 
-    A decisão é ``Recipe.meta.daily_limit``, e ``None`` nela é "sem limite". Item sem decisão
-    fica de fora: o ``capacity_per_day`` do cadastro é provisório e não manda sozinho.
+    A decisão é ``Recipe.meta.daily_limit``, e capacidade em branco nela é "sem limite". Zero,
+    ou número que não se lê, é zero: nunca vira "sem limite". Item sem decisão fica de fora:
+    o ``capacity_per_day`` do cadastro é provisório e não manda sozinho.
     """
     from shopman.craftsman.models import Recipe
 
     return {
-        sku: (mode, _positive_decimal(meta.get("capacity_per_day")))
+        sku: (mode, None if meta.get("capacity_per_day") in (None, "") else _positive_decimal(meta["capacity_per_day"]) or Decimal("0"))
         for sku, mode, meta in Recipe.objects.filter(is_active=True, output_sku__in=list(skus)).values_list(
             "output_sku", "production_mode", "meta",
         )
@@ -1523,6 +1542,9 @@ def _reconcile_increase(
     adapter, order, sku, qty, entries, summary, *, hold_kwargs, fulfill_now, require_all=False,
 ) -> None:
     """Reserva o que o pedido passou a pedir a mais (e baixa, se o resto já baixou)."""
+    if require_all and over_on_demand_limit(sku, qty, hold_kwargs["target_date"]):
+        # A mesma recusa do pedido novo: o Stockman aceita o "Na hora" sem teto.
+        raise _insufficient_supply_error({"sku": sku}, sku, qty, "")
     parts = list(adapter.create_holds_up_to(sku=sku, qty=qty, **hold_kwargs))
     rest = qty - sum((part_qty for _hold_id, part_qty in parts), Decimal("0"))
     if rest > 0 and not fulfill_now:

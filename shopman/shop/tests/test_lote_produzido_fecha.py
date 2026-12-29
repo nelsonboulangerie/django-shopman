@@ -20,7 +20,7 @@ import pytest
 from django.utils import timezone
 from shopman.craftsman import craft
 from shopman.craftsman.models import Recipe
-from shopman.offerman.models import Listing, ListingItem, Product
+from shopman.offerman.models import Listing, ListingItem, Product, ProductComponent
 from shopman.orderman.exceptions import ValidationError
 from shopman.orderman.models import Order, Session
 from shopman.stockman import stock
@@ -28,6 +28,7 @@ from shopman.stockman.models import Batch, Hold
 
 from shopman.backstage.projections.pos import build_pos_schedule
 from shopman.shop.models import Channel
+from shopman.shop.services import reschedule
 from shopman.shop.services import stock as stock_service
 from shopman.shop.services.pos_intent import PosIntentError
 from shopman.shop.tests._payment import with_payment
@@ -191,6 +192,50 @@ def test_loja_o_que_cabe_sai_do_lote_e_o_que_passa_e_recusado(casa, dia, cabe):
 
     assert _reservado(order) == (Decimal(cabe), Decimal("0"))
     assert not Hold.objects.filter(sku="CR", quant__isnull=True).exists()
+
+
+@pytest.mark.parametrize(("dia", "cabe"), FECHADOS)
+def test_pdv_o_combo_nao_fura_o_lote_fechado(casa, dia, cabe):
+    """O combo não tem lote: quem tem é o croissant dentro dele, somado ao croissant solto."""
+    kit = Product.objects.create(sku="KIT", name="Caixa", base_price_q=8000, is_published=True, is_sellable=True)
+    ProductComponent.objects.create(parent=kit, component=Product.objects.get(sku="CR"), qty=Decimal("10"))
+    ListingItem.objects.create(listing=Listing.objects.get(ref="pdv"), product=kit, price_q=8000)
+    casa(42, dia())
+
+    def pedido(soltos: int, chave: str) -> dict:
+        payload = {**_pedido(casa, dia(), soltos), "client_request_id": chave}
+        payload["items"] = [*payload["items"], {"sku": "KIT", "name": "Caixa", "qty": 4, "unit_price_q": 8000}]
+        return payload
+
+    assert _resposta(lambda: casa.pdv(pedido(cabe - 39, "passa"))) == "preorder_over_closed_lot"
+    assert _reservado(_vendido(lambda: casa.pdv(pedido(cabe - 40, "cabe")))) == (Decimal(cabe), Decimal("0"))
+
+
+def test_lote_produzido_e_todo_prometido_fica_em_zero_e_nao_volta_a_ser_dia_sem_plano(casa):
+    casa(42, _amanha())
+    _vendido(lambda: casa.pdv({**_pedido(casa, _amanha(), 42), "client_request_id": "leva-tudo"}))
+
+    assert _resposta(lambda: casa.pdv(_pedido(casa, _amanha(), 1))) == "preorder_over_closed_lot"
+    assert _resposta(lambda: _loja(_amanha(), 1)) == "insufficient_supply"
+
+
+def test_a_liberacao_do_plano_nao_volta_a_valer_depois_de_produzido(casa, joyce):  # noqa: F811
+    """60 liberadas pelo gerente para amanhã, remarcadas para depois; o lote sai com 42; de volta, não cabe."""
+    wo = casa(42, _amanha(), produzido=False)
+    payload = _pedido(casa, _amanha(), 60)
+    payload["manager_approval"] = _carimbo(joyce, casa.operator, _review(casa.operator, dict(payload)))
+    order = _vendido(lambda: casa.pdv(payload))
+    depois = _amanha() + timedelta(days=1)
+    reschedule.reschedule(order, date=depois.isoformat(), slot="", actor="t", notify=False)
+    casa.finaliza(wo, 42)
+    order.refresh_from_db()
+
+    try:
+        reschedule.reschedule(order, date=_amanha().isoformat(), slot="", actor="t", notify=False)
+    except reschedule.RescheduleRefused:
+        pass
+    order.refresh_from_db()
+    assert order.data["delivery_date"] == depois.isoformat(), "voltou para o lote fechado, 60 sobre 42"
 
 
 # ── Parte produzida, parte planejada: o lote em aberto ainda se remaneja ─────
