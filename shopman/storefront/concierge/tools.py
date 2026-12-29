@@ -1889,6 +1889,7 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
 
     from shopman.shop.services.conversation import build_order_conversation
     from shopman.shop.services.customer_orders import customer_identity_filter
+    from shopman.shop.services.order_composition import effective_total_q
 
     conversation = ctx.conversation
     identity = customer_identity_filter(
@@ -1932,7 +1933,7 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
                 "day": str(order.data.get("delivery_date") or ""),
                 "delivery": order.data.get("fulfillment_type") == "delivery",
                 "items": list(projection.items_summary),
-                "total": projection.total_display,
+                "total": projection.total_display or _money(effective_total_q(order)),  # a projeção do pagamento não o traz
                 "deadline_at": projection.deadline_at,
                 "tracking_url": f"{_storefront_base_url()}{projection.tracking_url}",
                 "needs_payment": projection.source_projection == "payment",

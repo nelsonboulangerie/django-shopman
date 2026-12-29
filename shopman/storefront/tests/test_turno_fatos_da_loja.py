@@ -25,6 +25,7 @@ def _read(chat, call=-1):  # noqa: F811
 def test_a_tela_diz_ate_quando_vale_o_pix_e_confirmado_so_depois_de_pago(chat, monkeypatch):  # noqa: F811
     order = _order(chat)
     assert order.ref in _denied(chat, "Seu pedido está confirmado!", pedido="confirmado")
+    assert "Total R$ 60,00." in _read(chat)  # o pedido por pagar também tem total
     assert "Pagamento: aguardando até hoje às" in _read(chat) and "solta a reserva" in _read(chat)
     Order.objects.filter(pk=order.pk).update(status="confirmed")
     monkeypatch.setattr("shopman.shop.services.payment_status.has_sufficient_captured_payment", lambda made: True)
