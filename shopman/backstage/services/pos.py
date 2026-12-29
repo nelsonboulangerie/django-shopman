@@ -80,6 +80,8 @@ def open_cash_shift(*, operator, opening_amount_raw="0", terminal_ref: str = "")
     from shopman.cashman import services as cash
     from shopman.cashman.exceptions import CashError
 
+    from shopman.backstage.services import cash_float
+
     # Idempotência agora é por GAVETA: reenviar "abrir" na mesma gaveta devolve
     # o turno que já está lá, seja quem for que apertou.
     terminal = resolve_terminal(terminal_ref)
@@ -99,6 +101,7 @@ def open_cash_shift(*, operator, opening_amount_raw="0", terminal_ref: str = "")
     # vira `POSError` no `except` abaixo, e a view devolve 400 com o campo nomeado.
     # Vazio continua valendo zero.
     float_q = parse_money_to_q(opening_amount_raw)
+    cash_float.require_amount(float_q)
     try:
         return cash.open_shift(operator=operator, terminal=terminal, float_q=float_q)
     except CashError as exc:

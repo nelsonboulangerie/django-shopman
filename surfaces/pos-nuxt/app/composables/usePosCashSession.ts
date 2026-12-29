@@ -76,6 +76,7 @@ export interface ManagerApproval {
  * venda ficaram fora do WP-E6 e seguiam com o toast atrás do véu (#2726).
  */
 export type CashGesture =
+  | "open_shift"
   | "movement"
   | "correct_float"
   | "close_shift"
@@ -251,6 +252,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       { opening_amount: amount || "0", terminal_ref: pos.value?.terminal_ref || "" },
       "O caixa não abriu.",
       "O turno continua fechado. Tente de novo: repetir não abre dois turnos.",
+      "open_shift",
     );
   }
 
