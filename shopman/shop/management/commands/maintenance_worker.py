@@ -37,7 +37,6 @@ manutenção num loop (default: a cada 5 minutos):
   check_stopped_flows       — webhook calado vira alerta; arma o vigia do maintenance_worker
   dispatch_github_workflows — dispara os workflows do GitHub na cadência que prometem (o cron deles falha)
   check_watchman_alerts     — check do Watchman (perfil alerting) que reprova vira alerta; as rápidas no passo rápido
-  fantasma_alpha            — só no alpha: a volta diária do fantasma (operador e Watchman, desfeita)
   act_on_incidents          — repescagem do acionador de incidentes (directive perdida, conferência vencida)
   check_card_machines_out   — maquininha na rua além do limite vira alerta
   sweep_danfe_print_jobs    — DANFE da entrega que a impressora não buscou vira alerta
@@ -52,6 +51,7 @@ manutenção num loop (default: a cada 5 minutos):
   check_fiscal_sources      — baixa a NCM e o CEST oficiais e os põe em uso (semanal)
   concierge_engine_tick     — prazos vencidos do motor da Concierge (atrás das chaves da Shop)
   run_intent_pilot          — piloto de intenções: sorteia, pré-marca e mede (tetos próprios)
+  fantasma_alpha            — só no alpha: a volta diária do fantasma (operador e Watchman, desfeita), por último
 
 Passos rápidos (``FAST_COMMANDS``): o alerta de impressão que não saiu não pode
 esperar o ciclo inteiro. Entre um ciclo e o seguinte, o worker acorda a cada
@@ -64,7 +64,8 @@ Cada tarefa tem prazo (``COMMAND_TIMEOUT_SECONDS``, com exceções em
 ciclo segue. Em loop, um watchdog encerra o processo (código diferente de 0) se
 nem o prazo conseguir interromper a tarefa, para a DO reiniciar o componente.
 Cada ciclo e cada passo rápido gravam o heartbeat "maintenance_worker" (worker_heartbeat); a partida e o
-ciclo concluído vão ao `flow_watch`, que os confere de fora (#5737).
+ciclo concluído vão ao `flow_watch`, que os confere de fora (#5737). A partida também vira `ServerStart`
+(`record_server_start`): a que não veio de deploy é o processo que morreu, e o Watchman avisa.
 
 Uso:
     python manage.py maintenance_worker             # loop infinito (worker)
@@ -75,6 +76,7 @@ Uso:
 from __future__ import annotations
 
 import logging
+import os
 import resource
 import signal
 import sys
@@ -91,8 +93,8 @@ from shopman.orderman.management.commands.process_directives import Watchdog
 
 logger = logging.getLogger(__name__)
 
-#: O passo que sobe o pico de memória (RSS) do processo, ou dos filhos (a volta do fantasma roda num), em pelo
-#: menos isto, vira o fato `maintenance_worker.rss_peak`. Menos que isso é página do alocador, não passo pesado.
+#: O passo que sobe o pico de memória (RSS) do processo, ou dos filhos que ele abriu, em pelo menos isto, vira o
+#: fato `maintenance_worker.rss_peak`. Menos que isso é página do alocador, não passo pesado.
 RSS_PEAK_STEP_MB = 1.0
 
 
@@ -306,11 +308,6 @@ MAINTENANCE_COMMANDS = (
     # Inclui o sinal de vida do ``ifood_poll --watch`` (`ifood_polling`, todo ciclo, #5301).
     # Só as de rede: as que só leem o banco rodam nos passos rápidos (``FAST_COMMANDS``), sem esperar o ciclo.
     ("check_watchman_alerts", {"group": "network"}),
-    # A volta do fantasma no alpha (DEV-2026-280): o operador vende e o Watchman é posto à
-    # prova numa transação desfeita. Só em staging, uma vez por dia; a cadência é do comando.
-    # Num processo próprio (#5647): a volta troca as portas de saída por gravadores, e um
-    # adaptador importado no meio dela guardaria o gravador neste processo até o reinício.
-    ("fantasma_alpha", {"processo_proprio": True}),
     # Incidentes (DEV-2026-066): a repescagem do acionador. O normal é a directive
     # nascer com o alerta; aqui entra o alerta cuja directive se perdeu, e a
     # conferência vencida vira "não resolveu". Não aciona nada sozinha.
@@ -364,9 +361,28 @@ MAINTENANCE_COMMANDS = (
     # A NCM nova passa a valer sem deploy; carrega a própria cadência, semanal (DEV-2026-1605).
     "check_fiscal_sources",
     "purge_sign_in_audit",
+    # A volta do fantasma no alpha (DEV-2026-280): o operador vende e o Watchman é posto à
+    # prova numa transação desfeita. Só em staging, uma vez por dia; a cadência é do comando.
+    # Por ÚLTIMO, de propósito: ela troca as portas de saída por gravadores e pede um processo
+    # novo (`renew_after_cycle`). Aqui o worker se renova com o ciclo inteiro já feito, e, se a
+    # volta matar o processo, nenhuma outra rotina perde a vez (#5705).
+    "fantasma_alpha",
 )
 
 MAINTENANCE_WORKER = "maintenance_worker"
+
+_renewals: list[str] = []
+
+
+def renew_after_cycle(reason: str) -> None:
+    """Pede que o worker troque a si mesmo por um processo novo quando o ciclo acabar.
+
+    Para o passo que suja o processo (a volta do fantasma). Trocar o programa no mesmo processo
+    (``os.execv``) não duplica a memória do worker; o fork que fazia este papel duplicava, e o
+    contêiner caía 2 s depois dele, com código 128 (#5705). Fora do laço do worker, não faz nada.
+    """
+    _renewals.append(reason)
+
 
 #: Passos que não esperam o ciclo inteiro: rodam no ciclo, como os demais, e
 #: também entre um ciclo e o seguinte, a cada :data:`FAST_INTERVAL_SECONDS`. Só
@@ -459,13 +475,14 @@ class Command(BaseCommand):
     help = "Roda o ciclo de manutenção periódica (crons do deployment) em loop."
     # O boot não roda os system checks: eles carregam o URLconf inteiro (views, DRF, esquema da API), que
     # nenhum passo do ciclo usa: 68 MB do pico do boot medido em 23/12 (macOS), num contêiner de 512 MB
-    # com a volta do fantasma num fork (#5705). Quem confere o projeto antes de cada deploy é o job
-    # `release` (`check --deploy`).
+    # (#5705). Quem confere o projeto antes de cada deploy é o job `release` (`check --deploy`).
     requires_system_checks = []
 
     def add_arguments(self, parser):
         parser.add_argument("--interval", type=int, default=300, help="Segundos entre ciclos (default 300).")
         parser.add_argument("--once", action="store_true", help="Roda um único ciclo e sai.")
+        # A plataforma sobe o comando sem ela; quem a põe é o próprio worker, em `_renew`.
+        parser.add_argument("--renewed", action="store_true", help="Uso do próprio worker: esta partida não é queda.")
 
     _watchdog: Watchdog | None = None
 
@@ -476,8 +493,11 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         interval = max(30, int(options["interval"]))
         once = bool(options["once"])
+        _renewals.clear()
         if not once:
             self._mark("record_worker_start")
+            if not options.get("renewed"):
+                self._run_commands(("record_server_start",))
             self._watchdog = Watchdog(MAINTENANCE_WORKER).start()
         try:
             self._loop(interval, once)
@@ -500,6 +520,8 @@ class Command(BaseCommand):
                 logger.exception("maintenance_worker: ciclo falhou (worker continua)")
             if once:
                 return
+            if _renewals:
+                self._renew()
 
             # Dormir o que RESTA do intervalo, não o intervalo inteiro. Antes, "a cada
             # 5 minutos" era falso para todos os crons daqui: o período real era
@@ -516,6 +538,26 @@ class Command(BaseCommand):
                     "maintenance_worker: ciclo levou %.1fs, mais que o intervalo de %ds",
                     elapsed, interval,
                 )
+
+    def _renew(self) -> None:
+        """Troca este processo por um novo do mesmo comando; se não der, sai com erro e a DO sobe outro.
+
+        Seguir no processo sujo não é opção: um adaptador importado no meio da volta calaria envio de verdade.
+        """
+        from shopman.shop.services.observability import operational_event
+
+        operational_event("maintenance_worker.renewed", reasons=sorted(set(_renewals)), peak_mb=round(_rss_peaks_mb()[0], 1))
+        connections.close_all()
+        try:
+            import sentry_sdk
+
+            sentry_sdk.flush(timeout=2)
+        except Exception:  # noqa: BLE001  # o Sentry que não entrega não segura a renovação; fica a linha no log
+            logger.warning("maintenance_worker: renovou sem entregar o Sentry", exc_info=True)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        comando = [arg for arg in sys.orig_argv if arg != "--renewed"]
+        os.execv(sys.executable, [*comando, "--renewed"])
 
     def _nap_until(self, deadline: float) -> None:
         """Dorme até ``deadline`` (o próximo ciclo), acordando para os passos rápidos.

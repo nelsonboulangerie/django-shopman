@@ -1473,8 +1473,11 @@
             "_open",
             "_record_cancel_drift",
             "_refund_error_is_transient",
+            "_refund_id",
+            "_refund_not_made",
             "_request",
             "_request_access_token",
+            "_request_refund",
             "_require_credentials",
             "_token_cache_key",
             "_webhook_path",
@@ -4182,7 +4185,9 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "_is_delivery_fee_line",
+            "_NOT_NOTE_ITEM_SKUS",
+            "_NOT_NOTE_ITEM_TYPES",
+            "_is_note_item",
             "_is_transient",
             "_items_with_rejected_gtin",
             "logger"
@@ -5955,9 +5960,11 @@
             "MARKETING_DELIVERY_WORKER_ID",
             "RSS_PEAK_STEP_MB",
             "WATCHDOG_GRACE_SECONDS",
+            "_renewals",
             "_rss_peaks_mb",
             "_time_limit",
-            "logger"
+            "logger",
+            "renew_after_cycle"
           ]
         }
       ]
@@ -14695,6 +14702,7 @@
             "_book_pix_outside_charge",
             "_cancel_stale_intents",
             "_capture_charge",
+            "_capture_late_charge",
             "_captured_at_for_payment",
             "_captured_balance_q",
             "_charge_status_label",
@@ -14705,6 +14713,7 @@
             "_confirmation_source",
             "_intent_for_pix_txid",
             "_money",
+            "_order_awaits_charge",
             "_order_for_charge",
             "_record_pix_receipt",
             "_reported_amount_q",
