@@ -757,6 +757,40 @@ def _fiscal_warnings(product) -> list[str]:
     return from_metadata(product.metadata).warnings()
 
 
+#: O Anexo do Conv. ICMS 142/2018 que só serve à venda porta a porta.
+_DOOR_TO_DOOR_ANNEX = "XXVI"
+
+
+def ncm_lookup(ncm: str) -> dict:
+    """O texto oficial do NCM e os CEST em vigor que o Anexo lista para ele.
+
+    Só leitura, das tabelas do fiscalman. NCM fora da nomenclatura volta com a descrição
+    vazia e o aviso: aviso não impede salvar, quem classifica é a nota de compra e o
+    contador. ``door_to_door`` separa o CEST de venda porta a porta, que a casa não usa.
+    """
+    from shopman.fiscalman.cest_table import cest_options, ncm_description, ncm_warnings
+    from shopman.fiscalman.classification import NCM_RE
+
+    ncm = str(ncm or "").strip()
+    if not NCM_RE.match(ncm):
+        raise CatalogError("NCM deve ter 8 dígitos.")
+    options = [
+        {
+            "cest": entry.cest,
+            "description": entry.description,
+            "annex": entry.annex,
+            "door_to_door": entry.annex == _DOOR_TO_DOOR_ANNEX,
+        }
+        for entry in cest_options(ncm)
+    ]
+    return {
+        "ncm": ncm,
+        "description": ncm_description(ncm),
+        "warnings": ncm_warnings(ncm),
+        "cest_options": sorted(options, key=lambda option: (option["door_to_door"], option["cest"])),
+    }
+
+
 def _fiscal_payload(product) -> dict:
     from dataclasses import asdict
 

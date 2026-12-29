@@ -53,6 +53,7 @@ import {
   formatMoney,
   invoiceProbe,
   isApproximateCost,
+  lacksPreferredCost,
   parseMoneyInput,
   purchaseSuggestionLabel,
   quotePreview as buildQuotePreview,
@@ -412,7 +413,7 @@ export function usePurchaseDesk() {
   });
 
   const metrics = computed(() => {
-    const missingPreferred = enrichedMaterials.value.filter((material) => !material.preferredCost).length;
+    const missingPreferred = enrichedMaterials.value.filter(lacksPreferredCost).length;
     const urgentMaterials = enrichedMaterials.value.filter((material) => material.tone === "urgent").length;
     const approximatePreferred = enrichedMaterials.value.filter(
       (material) => material.preferredCost && isApproximateCost(material.preferredCost, conversions.value),
@@ -461,7 +462,7 @@ export function usePurchaseDesk() {
     const term = batchQuery.value.trim().toLowerCase();
     return enrichedMaterials.value.filter((material) => {
       if (!material.isActive) return false;
-      if (batchOnlyMissing.value && material.preferredCost) return false;
+      if (batchOnlyMissing.value && !lacksPreferredCost(material)) return false;
       if (!term) return true;
       return (
         material.name.toLowerCase().includes(term) ||
