@@ -2839,7 +2839,6 @@ SECURE_REDIRECT_EXEMPT = [
 #   Fonts/Icons → fonts.googleapis.com, fonts.gstatic.com
 #   Maps        → maps.googleapis.com
 #   Stripe      → js.stripe.com, api.stripe.com
-#   ViaCEP      → viacep.com.br
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
         "default-src": ["'self'"],
@@ -2862,7 +2861,6 @@ CONTENT_SECURITY_POLICY = {
             "'self'",
             "https://maps.googleapis.com",
             "https://api.stripe.com",
-            "https://viacep.com.br",
         ],
         "frame-src": ["https://js.stripe.com"],
     },

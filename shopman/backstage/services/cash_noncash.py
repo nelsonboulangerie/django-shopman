@@ -30,7 +30,7 @@ ALERT_TYPE = "noncash_out_of_tolerance"
 
 #: Os meios conferidos, na ordem em que a tela e o dono os leem.
 METHODS = ("card", "pix")
-METHOD_LABELS = {"card": "Cartão", "pix": "Pix da venda mista"}
+METHOD_LABELS = {"card": "Cartão", "pix": "Pix conferido no balcão"}
 
 #: Os métodos do Payman que passam pela maquininha do balcão.
 CARD_METHODS = frozenset({"card", "credit", "debit"})
@@ -65,24 +65,33 @@ def parse_count(raw) -> dict | None:
 
 
 def expected_by_method(shift) -> dict[str, int]:
-    """Quanto o turno vendeu em cartão e em Pix da venda mista, líquido de estornos.
+    """Quanto o turno recebeu em cartão e em Pix conferido no balcão, líquido de estornos.
 
     Mesma leitura das vendas por método do relatório do caixa
     (``projections/cash_session._shift_sales``): QUAIS vendas vêm do livro do
     turno, QUANTO e COMO vêm do Payman. Do Pix entra só o atestado no balcão
     (``gateway_data.asserted_at_terminal``).
+
+    O acerto da conta da casa entra pela nota dele, e só aqui: aquela venda já
+    contou no relatório do turno que a fez. O intent segue ``account``; com que o
+    cliente acertou está em ``settled_with``.
     """
     from django.db.models import Sum
     from shopman.cashman.models import Entry
     from shopman.payman.models import PaymentIntent, PaymentTransaction
 
-    from shopman.backstage.projections.cash_session import _intent_refs
+    from shopman.backstage.projections.cash_session import _intent_refs, is_account_settlement, is_receipt
     from shopman.shop.services.payment_provenance import exclude_provider_simulated
 
     expected = dict.fromkeys(METHODS, 0)
     refs: set[str] = set()
-    for entry in Entry.objects.filter(shift=shift, kind__in=(Entry.Kind.SALE, Entry.Kind.COD_SETTLED)):
-        refs.update(_intent_refs(entry))
+    account_refs: set[str] = set()
+    for entry in Entry.objects.filter(shift=shift):
+        if is_account_settlement(entry):
+            account_refs.update(_intent_refs(entry))
+        elif is_receipt(entry):
+            refs.update(_intent_refs(entry))
+    refs |= account_refs
     if not refs:
         return expected
     settled = (PaymentIntent.Status.CAPTURED, PaymentIntent.Status.REFUNDED)
@@ -94,10 +103,12 @@ def expected_by_method(shift) -> dict[str, int]:
         .values_list("intent__ref", "total")
     )
     for ref, method, amount_q, gateway_data in intents.values_list("ref", "method", "amount_q", "gateway_data"):
-        method = str(method or "").strip().lower()
+        gateway_data = gateway_data or {}
+        settled_account = ref in account_refs
+        method = str((gateway_data.get("settled_with") if settled_account else method) or "").strip().lower()
         if method in CARD_METHODS:
             bucket = "card"
-        elif method == "pix" and (gateway_data or {}).get("asserted_at_terminal"):
+        elif method == "pix" and (settled_account or gateway_data.get("asserted_at_terminal")):
             bucket = "pix"
         else:
             continue

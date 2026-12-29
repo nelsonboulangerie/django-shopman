@@ -1,11 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { viaCepFromFakeMaps } from '../../journeys/support/maps'
 import { auditStep } from './support/audit'
 import { hydrated } from './support/experience'
 import { addsFromMenu, goesToCheckout, opens } from './support/steps'
 
 // §5.1 · Entrega. Critério: endereço fora da zona é dito ANTES do pagamento, com
-// alternativa. O endereço vai pelo CEP; o ViaCEP e o geocoding são os mapas falsos da
+// alternativa. O endereço vai pelo CEP; a consulta dele e o geocoding são os mapas falsos da
 // pilha (shopman/shop/tests/e2e/fake_maps.py), com o mesmo endereço da J15 (14,8 km).
 const PRODUCT = 'Croissant'
 const OUTSIDE = { cep: '86118-000', route: 'Estrada do Limoeiro', number: '10', neighborhood: 'Irerê' }
@@ -34,7 +33,6 @@ async function typesNewAddress (page: Page): Promise<void> {
 }
 
 test('entrega: o endereço fora da área é dito antes do pagamento, com a retirada como saída', async ({ page }, testInfo) => {
-  await viaCepFromFakeMaps(page)
   await opens(page)
   await test.step('dois Croissants na sacola (o mínimo da entrega)', async () => {
     await addsFromMenu(page, testInfo, PRODUCT)

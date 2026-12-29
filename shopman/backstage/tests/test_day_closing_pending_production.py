@@ -166,7 +166,7 @@ class TestPendingProductionBlocks:
         craft.plan(recipe, 10, date=date.today())
 
         with pytest.raises(PendingProductionBlocksClosing) as exc:
-            perform_day_closing(user=user, items=[], quantities_by_sku={})
+            perform_day_closing(user=user, items=[], quantities_by_sku={}, closing_date=date.today())
 
         assert "Uma ordem de produção segue aberta" in str(exc.value)
         assert not DayClosing.objects.exists()
@@ -177,7 +177,7 @@ class TestPendingProductionBlocks:
         craft.plan(recipe, 10, date=date.today())
 
         with pytest.raises(PendingProductionBlocksClosing) as exc:
-            perform_day_closing(user=user, items=[], quantities_by_sku={}, production_release=_release(manager, reason=" "))
+            perform_day_closing(user=user, items=[], quantities_by_sku={}, closing_date=date.today(), production_release=_release(manager, reason=" "))
 
         assert exc.value.field == "production_release.reason"
         assert not DayClosing.objects.exists()
@@ -188,7 +188,7 @@ class TestPendingProductionBlocks:
         craft.plan(recipe, 10, date=date.today())
 
         with pytest.raises(PosIntentError) as exc:
-            perform_day_closing(user=user, items=[], quantities_by_sku={}, production_release=_release(manager, pin="0000"))
+            perform_day_closing(user=user, items=[], quantities_by_sku={}, closing_date=date.today(), production_release=_release(manager, pin="0000"))
 
         assert exc.value.code == "manager_approval_invalid"
         assert not DayClosing.objects.exists()
@@ -196,7 +196,7 @@ class TestPendingProductionBlocks:
     def test_release_records_who_when_and_why(self, recipe, user, manager):
         wo = craft.plan(recipe, 10, date=date.today())
 
-        perform_day_closing(user=user, items=[], quantities_by_sku={}, production_release=_release(manager))
+        perform_day_closing(user=user, items=[], quantities_by_sku={}, closing_date=date.today(), production_release=_release(manager))
 
         closing = DayClosing.objects.get()
         release = closing.data["pending_production_release"]
@@ -220,7 +220,7 @@ class TestPendingProductionBlocks:
         client.force_login(closer)
         craft.plan(recipe, 10, date=date.today())
 
-        resp = client.post("/api/v1/backstage/closing/", {"quantities": {}}, content_type="application/json")
+        resp = client.post("/api/v1/backstage/closing/", {"closing_date": date.today().isoformat(), "quantities": {}}, content_type="application/json")
 
         assert resp.status_code == 409
         body = resp.json()
@@ -232,7 +232,7 @@ class TestPendingProductionBlocks:
 class TestPendingProductionSnapshot:
     def test_closing_snapshot_records_pending(self, recipe, user, manager):
         wo = craft.plan(recipe, 10, date=date.today())
-        perform_day_closing(user=user, items=[], quantities_by_sku={}, production_release=_release(manager))
+        perform_day_closing(user=user, items=[], quantities_by_sku={}, closing_date=date.today(), production_release=_release(manager))
 
         closing = DayClosing.objects.get()
         pending = closing.data["pending_production"]
@@ -242,7 +242,7 @@ class TestPendingProductionSnapshot:
         assert pending[0]["output_sku"] == "CROISSANT"
 
     def test_snapshot_empty_when_no_pending(self, user):
-        perform_day_closing(user=user, items=[], quantities_by_sku={})
+        perform_day_closing(user=user, items=[], quantities_by_sku={}, closing_date=date.today())
         closing = DayClosing.objects.get()
         assert closing.data["pending_production"] == []
         assert closing.data["pending_production_release"] is None

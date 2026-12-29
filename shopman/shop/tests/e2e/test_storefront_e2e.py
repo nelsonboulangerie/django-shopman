@@ -786,7 +786,14 @@ class TestLiveOrderCrossing:
 #: Telefone próprio do Dia 1: o cliente nasce neste teste (ou já existe, em
 #: rerun contra o mesmo banco), sem herdar nada do pedido de retirada acima.
 DAY_ONE_PHONE = "43991840002"
-DAY_ONE_QTY = 4
+#: Produto próprio, e não o primeiro do cardápio. Aquele (TRADI) também abastece os
+#: outros testes deste arquivo e os pedidos em andamento que o seed sorteia entre os
+#: produtos com 15 ou mais na vitrine; quando o sorteio pesava nele, a sacola recusava a
+#: quarta unidade com 409 (fila de 28/12/2026). O Kuro Pan tem 8, fica fora do sorteio, e
+#: tem fornada em todo dia aberto, que a janela futura de entrega exige.
+DAY_ONE_SKU = "KUP"
+#: Duas de R$ 22 passam do pedido mínimo da entrega (R$ 30).
+DAY_ONE_QTY = 2
 
 #: Endereço digitado à mão (o CI não fala com Google Maps nem ViaCEP). O bairro
 #: casa com a zona de exceção que o seed já cria ("Bela Suíça", taxa fixa), então
@@ -807,7 +814,7 @@ def _wait_cart_mutation(page, click) -> None:
         timeout=15_000,
     ) as info:
         click()
-    assert info.value.ok, f"Sacola recusou a inclusão: {info.value.status}"
+    assert info.value.ok, f"Sacola recusou a inclusão: {info.value.status} {info.value.text()}"
 
 
 def _fill_manual_delivery_address(page) -> None:
@@ -908,14 +915,11 @@ class TestDayOneDeliveryCard:
         page.set_viewport_size({"width": 1280, "height": 900})
 
         # ── Cliente: PDP → sacola ────────────────────────────────────
-        sku = _seeded_sku(page, store_base_url)
-        assert sku, "Seeded menu should expose at least one product SKU"
-        _open_store(page, f"{store_base_url}{storefront_links.path_product(sku)}")
+        _open_store(page, f"{store_base_url}{storefront_links.path_product(DAY_ONE_SKU)}")
         add = page.get_by_role("button", name=ADD_TO_CART).first
         _wait_cart_mutation(page, add.click)
-        # A entrega tem pedido mínimo (o retirar não). Quatro unidades do primeiro
-        # item do cardápio semeado passam dele com folga; cada toque espera a
-        # sacola gravar antes do próximo.
+        # A entrega tem pedido mínimo (o retirar não); cada toque espera a sacola
+        # gravar antes do próximo.
         increase = page.locator("[data-quantity-increase]").first
         for _ in range(DAY_ONE_QTY - 1):
             expect(increase).to_be_enabled(timeout=15_000)

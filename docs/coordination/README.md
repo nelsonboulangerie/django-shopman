@@ -28,6 +28,11 @@ o comando vence.
    `DESCARTADO` com motivo. Item que ninguém toca continua vencido, e o job
    semanal o traz de volta.
 
+### Proposta para a revisão do Chefe
+
+[Triagem e arquivo reversível](TRIAGEM-E-ARQUIVO.md) · [#6147](https://github.com/nelsonboulangerie/django-shopman/issues/6147) · DEV-2026-1818.
+Avaliar pedidos sem destino e retorno por prazo ou fato novo. Enquanto a proposta estiver em avaliação, valem os estados atuais do ledger.
+
 ## O detalhe pode ser uma issue
 
 O ledger é o índice; o detalhe pode viver numa issue do GitHub. Uma linha cita a

@@ -19,6 +19,8 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from shopman.shop.policies.ifood_concluded import DELIVERED_STEP
+
 #: Pedidos mais velhos que isto já não são da operação do dia.
 LOOKBACK = timedelta(days=30)
 #: Fato mais velho que isto não é aplicado sozinho: o pedido andaria agora e o
@@ -37,7 +39,7 @@ class Command(BaseCommand):
 
         from shopman.shop.services import ifood_events, ifood_ingest
 
-        facts = Q(**{f"data__ifood__logistics__{ifood_events.DELIVERED_STEP}__isnull": False})
+        facts = Q(**{f"data__ifood__logistics__{DELIVERED_STEP}__isnull": False})
         for marker in ("remote_confirmed", "remote_dispatched", "remote_concluded"):
             facts |= Q(**{f"data__ifood__{marker}__isnull": False})
         pending = (
@@ -96,8 +98,6 @@ def _stale_test_conclusion(order) -> bool:
 
 def _latest_fact_at(order, *, default):
     from django.utils.dateparse import parse_datetime
-
-    from shopman.shop.services.ifood_events import DELIVERED_STEP
 
     facts = (order.data or {}).get("ifood") or {}
     records = [facts.get(marker) for marker in ("remote_confirmed", "remote_dispatched", "remote_concluded")]

@@ -193,6 +193,7 @@
             "open_pk",
             "open_rows",
             "open_rows_with_ref",
+            "open_types",
             "recent_exists",
             "resolve",
             "resolve_matching",
@@ -1472,8 +1473,11 @@
             "_open",
             "_record_cancel_drift",
             "_refund_error_is_transient",
+            "_refund_id",
+            "_refund_not_made",
             "_request",
             "_request_access_token",
+            "_request_refund",
             "_require_credentials",
             "_token_cache_key",
             "_webhook_path",
@@ -3440,7 +3444,12 @@
             "STOCK_CONSUME_MADE_TO_ORDER",
             "STOCK_SETTLE_MADE_TO_ORDER_CANCELLATION",
             "STOCK_SHELF_RECHECK",
-            "logger"
+            "WORKER_ONLY",
+            "_INLINE_ACTOR",
+            "_WORKER_ONLY_DELAY",
+            "_for_the_worker",
+            "logger",
+            "return_to_worker"
           ]
         }
       ]
@@ -5795,6 +5804,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command",
+            "UNANSWERED_INTERVAL",
+            "UNANSWERED_REPEATS",
             "logger"
           ]
         }
@@ -10146,6 +10157,37 @@
       "support_claims": []
     },
     {
+      "path": "shopman/shop/services/cep_lookup.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CACHE_TTL_SECONDS",
+            "CEP_LOOKUP_URL",
+            "CepAddress",
+            "CepLookupError",
+            "CepLookupUnavailable",
+            "CepNotFound",
+            "PROVIDER",
+            "REQUEST_TIMEOUT_SECONDS",
+            "_fetch",
+            "_unavailable",
+            "cep_digits",
+            "logger",
+            "lookup_cep"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/services/channel_addons.py",
       "touchpoints": [
         "service"
@@ -11974,7 +12016,6 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
             "_EVENT_FAILED_MARKER",
@@ -12013,7 +12054,6 @@
             "_resolve_event_failed",
             "_resolve_not_ingested",
             "_walk_locked",
-            "conclusion_fact",
             "failed_event_end",
             "is_known_code",
             "logger",
@@ -14648,6 +14688,7 @@
             "_book_pix_outside_charge",
             "_cancel_stale_intents",
             "_capture_charge",
+            "_capture_late_charge",
             "_captured_at_for_payment",
             "_captured_balance_q",
             "_charge_status_label",
@@ -14658,6 +14699,7 @@
             "_confirmation_source",
             "_intent_for_pix_txid",
             "_money",
+            "_order_awaits_charge",
             "_order_for_charge",
             "_record_pix_receipt",
             "_reported_amount_q",
