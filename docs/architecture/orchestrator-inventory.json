@@ -3352,6 +3352,53 @@
       ]
     },
     {
+      "path": "shopman/shop/conversational/turn/__init__.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": []
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/turn/types.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Action",
+            "Arg",
+            "Block",
+            "Choices",
+            "Line",
+            "Mind",
+            "Option",
+            "Outcome",
+            "Reply",
+            "Request",
+            "Scene",
+            "Shop"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/courier_link_urls.py",
       "touchpoints": [
         "outro"
