@@ -654,11 +654,11 @@ const splitBadge = computed(() => (
   splitInProgress.value ? `${props.splitPaidCount}/${props.splitCount}` : String(props.splitCount)
 ));
 /** Quanto ficaria cada parte se a conta fosse dividida em `n`: uma por pessoa, quando alguém já lançou. */
-function splitShareLabel(n: number): string {
-  if (!totalConfirmed.value) return "calculando";
+function splitShareLines(n: number): string[] { // uma linha por valor: o botão tem 67 px
+  if (!totalConfirmed.value) return ["calculando"];
   const owed = divideInto(n, props.paymentTenders, props.paymentTotalQ)?.owed;
-  if (!owed) return "já pagaram";
-  return Math.max(...owed) - Math.min(...owed) <= 1 /* só os centavos diferem */ ? `${formatBRL(owed[0]!)} cada` : owed.map((owedQ) => formatBRL(owedQ)).join(" · ");
+  if (!owed) return ["já pagaram"];
+  return Math.max(...owed) - Math.min(...owed) <= 1 /* só os centavos diferem */ ? [formatBRL(owed[0]!), "cada"] : owed.map((owedQ) => formatBRL(owedQ));
 }
 
 // O RESUMO DO PEDIDO — o que está sendo cobrado. No checkout o operador via só
@@ -2718,11 +2718,11 @@ defineExpose({
             :class="splitCount === n ? 'border-primary bg-primary/5' : ''"
             :disabled="hasLinkTender"
             :aria-pressed="splitCount === n"
-            :aria-label="review ? `Dividir em ${n} pessoas, ${splitShareLabel(n)}` : `Dividir em ${n} pessoas`"
+            :aria-label="review ? `Dividir em ${n} pessoas, ${splitShareLines(n).join(' ')}` : `Dividir em ${n} pessoas`"
             @click="$emit('setSplitCount', n); splitSheetOpen = false"
           >
             <span class="text-lg font-semibold leading-none">{{ n }}</span>
-            <span class="text-center text-xs font-normal leading-tight whitespace-normal text-muted-foreground">{{ splitShareLabel(n) }}</span>
+            <span v-for="(line, i) in splitShareLines(n)" :key="i" class="text-xs font-normal leading-none text-muted-foreground">{{ line }}</span>
           </NuxtButton>
         </div>
       </div>
