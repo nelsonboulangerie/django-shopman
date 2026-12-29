@@ -1281,6 +1281,9 @@ A `dedupe_key` é `notification.send:<ref>:<template>`, e ganha `:<ocorrência>`
 `skipped` com `reason: "rescheduled"` é o lembrete de véspera (`preorder_reminder`)
 que um reagendamento substituiu: a directive fecha `done` sem envio e outra nasce com a
 data nova (`services.reschedule`).
+`skipped` com `reason: "order_moved_on"` é o aviso de etapa que ficou na fila até o pedido
+sair daquela etapa (`handlers.notification.STALE_NOTICE_STATUSES`); `"waitlist_call_over"` é
+o chamado da fila de espera cuja janela já fechou.
 
 Templates de notificação: `"order_confirmed"`, `"order_cancelled"`, `"order_cancelled_by_customer"`,
 `"order_rejected"`, `"order_processing"`, `"order_ready"`, `"order_dispatched"`, `"order_delivered"`,
