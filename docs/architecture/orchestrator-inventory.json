@@ -2975,7 +2975,8 @@
             "_options_key",
             "_pools",
             "_pools_lock",
-            "is_redis_cache_backend"
+            "is_redis_cache_backend",
+            "logger"
           ]
         }
       ]
