@@ -21,7 +21,6 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from shopman.utils.phone import normalize_user_phone
 
-from shopman.shop.policies.order_notices import product_notice_blocked
 from shopman.shop.services.marketing_age import customer_is_known_minor, is_known_minor
 from shopman.storefront.constants import STOREFRONT_CHANNEL_REF
 
@@ -38,12 +37,23 @@ _MANAGEMENT_CAPABILITY_VERSION = b"stock-alert-management:v1"
 _MANAGEMENT_CAPABILITY_BYTES = 48
 
 
+#: Dita na hora do pedido a quem desligou as mensagens (dono, 28/12/2026). A política de privacidade promete isto.
+MESSAGES_OFF_DETAIL = (
+    "Suas mensagens estão desligadas, e este aviso não chegaria. Ligue o WhatsApp em Preferências para receber."
+)
+
+
+def messages_off(*, customer_ref: str = "", phone: str = "") -> bool:
+    """O aviso não sairia para esta pessoa? É a mesma régua que segura o envio (``stock_alert_delivery``)."""
+    from shopman.shop.services.notification import subscription_notification_allowed
+
+    return not subscription_notification_allowed(customer_ref=customer_ref, phone=phone)
+
+
 @dataclass(frozen=True)
 class SubscribeOutcome:
     subscription: object | None
     created: bool
-    #: WhatsApp desligado nas duas chaves: nada foi anotado, e a tela tem de dizer.
-    whatsapp_off: bool = False
 
 
 def has_pending(sku: str, *, alert_types: tuple[str, ...] = ()) -> bool:
@@ -118,10 +128,8 @@ def subscribed_skus(*, customer=None, phone: str = "") -> set[str]:
     if contact:
         cond |= Q(contact_phone=contact)
     skus = set(StockAlertSubscription.objects.active().filter(cond).values_list("sku", flat=True))
-    # "Anotado" é promessa: com o WhatsApp desligado nas duas chaves o aviso não chega.
-    if skus and product_notice_blocked(customer_ref=customer_ref, phone=contact):
-        return set()
-    return skus
+    # "Anotado" é promessa: com as mensagens desligadas o aviso não chega.
+    return set() if skus and messages_off(customer_ref=customer_ref, phone=contact) else skus
 
 
 def has_pending_for(*, sku: str, customer=None, phone: str = "", alert_type: str = "") -> bool:
@@ -227,8 +235,6 @@ def subscribe_with_outcome(
         return SubscribeOutcome(None, False)
     if customer is not None and is_known_minor(getattr(customer, "birthday", None)):
         return SubscribeOutcome(None, False)
-    if product_notice_blocked(customer_ref=customer_ref, phone=contact):
-        return SubscribeOutcome(None, False, whatsapp_off=True)
 
     channel_ref = channel_ref or "web"
     _lock_channel_if_configured(channel_ref)

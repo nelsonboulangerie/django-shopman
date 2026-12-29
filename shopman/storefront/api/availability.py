@@ -37,10 +37,6 @@ from shopman.storefront.api.serializers import (
 )
 from shopman.storefront.services import catalog as catalog_service
 
-STOCK_ALERT_WHATSAPP_OFF = (
-    "Este aviso chega pelo WhatsApp, que está desligado nas suas Preferências. "
-    "Gostaria de ligar de novo? Depois é só tocar em Me avise."
-)
 _STOCK_ALERT_INTENTS_SESSION_KEY = "stock_alert_intents"
 _STOCK_ALERT_INTENT_TTL_SECONDS = 15 * 60
 _STOCK_ALERT_INTENT_LIMIT = 5
@@ -431,20 +427,19 @@ class StockAlertSubscribeView(APIView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Nenhuma inscrição nasce para não chegar: a pessoa sabe agora, e não descobre quando o produto volta.
+        if stock_alerts.messages_off(customer_ref=str(customer.ref)):
+            return Response(
+                {"detail": stock_alerts.MESSAGES_OFF_DETAIL, "field": "whatsapp"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         channel_ref = request.GET.get("channel") or STOREFRONT_CHANNEL_REF
         # A sessão autenticada usa sempre o contato da identidade canônica;
         # um telefone no corpo não pode redirecionar o aviso.
 
         class StockAlertActivationError(Exception):
-            def __init__(self, *, whatsapp_off=False):
-                self.whatsapp_off = whatsapp_off
-
-            def response(self):
-                body = {"detail": "Não foi possível registrar o aviso."}
-                if self.whatsapp_off:
-                    body = {"detail": STOCK_ALERT_WHATSAPP_OFF, "field": "whatsapp"}
-                return _no_store_response(body, status_code=status.HTTP_400_BAD_REQUEST)
+            pass
 
         def activate_subscription():
             outcome = stock_alerts.subscribe_with_outcome(
@@ -459,7 +454,7 @@ class StockAlertSubscribeView(APIView):
             activated = outcome.subscription
             if activated is None:
                 # Raising keeps both the opt-in and its durable receipt uncommitted.
-                raise StockAlertActivationError(whatsapp_off=outcome.whatsapp_off)
+                raise StockAlertActivationError
             # A fresh explicit gesture may resume an existing paused row.
             if activated.paused_at is not None:
                 stock_alerts.set_paused(
@@ -511,8 +506,11 @@ class StockAlertSubscribeView(APIView):
                     },
                     status_code=status.HTTP_409_CONFLICT,
                 )
-            except StockAlertActivationError as refused:
-                return refused.response()
+            except StockAlertActivationError:
+                return Response(
+                    {"detail": "Não foi possível registrar o aviso."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
             completed_subscription_ref = str(result.response_body.get("subscription_ref") or "")
             try:
@@ -536,8 +534,11 @@ class StockAlertSubscribeView(APIView):
         else:
             try:
                 sub = activate_subscription()
-            except StockAlertActivationError as refused:
-                return refused.response()
+            except StockAlertActivationError:
+                return Response(
+                    {"detail": "Não foi possível registrar o aviso."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         # Mantém o marcador de sessão compatível com capacidades já emitidas; a
         # identidade autenticada continua sendo a autoridade para esta criação.
@@ -745,7 +746,7 @@ def _management_capability(request) -> str:
 
 def _management_payload(sub, *, suppressed: int = 0) -> dict:
     from shopman.storefront.models import StockAlertDelivery, StockAlertSubscription
-    from shopman.storefront.services.stock_alerts import product_name
+    from shopman.storefront.services.stock_alerts import messages_off, product_name
 
     accepted = sub.deliveries.filter(status=StockAlertDelivery.Status.ACCEPTED).count()
     unresolved = sub.deliveries.filter(status=StockAlertDelivery.Status.INDETERMINATE).count()
@@ -756,6 +757,7 @@ def _management_payload(sub, *, suppressed: int = 0) -> dict:
         "product_name": product_name(sub.sku),
         "event_label": dict(StockAlertSubscription.AlertType.choices).get(sub.alert_type, sub.alert_type),
         "state": state,
+        "messages_off": state == "active" and messages_off(customer_ref=sub.customer_ref, phone=sub.contact_phone),
         "can_pause": state == "active",
         "can_resume": state == "paused",
         "can_cancel": state in {"active", "paused"},

@@ -153,10 +153,12 @@ def test_whatsapp_desligado_nas_duas_chaves_diz_na_hora_e_nao_anota(ana, muda, m
     assert _volta_o_produto() == 1
 
 
-def test_quem_desliga_o_whatsapp_depois_nao_ve_anotado_nem_recebe(ana, muda, me_avise):
-    assert me_avise().status_code == 200
+def test_quem_desliga_o_whatsapp_depois_nao_ve_anotado_nem_recebe(client, ana, muda, me_avise):
+    link = {"X-Stock-Alert-Capability": me_avise().json()["management_url"].partition("#")[2]}
+    assert client.get("/api/v1/stock-alert/manage/", headers=link).json()["messages_off"] is False
     for topic, enabled in WHATSAPP_OFF:
         muda(topic, enabled)
+    assert client.get("/api/v1/stock-alert/manage/", headers=link).json()["messages_off"] is True
     assert stock_alerts.subscribed_skus(customer=ana) == set()
     assert _volta_o_produto() == 0
 

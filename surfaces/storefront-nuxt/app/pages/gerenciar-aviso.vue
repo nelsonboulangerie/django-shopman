@@ -5,6 +5,7 @@ interface StockAlertManagementState {
   product_name: string
   event_label: string
   state: 'active' | 'paused' | 'cancelled'
+  messages_off?: boolean
   can_pause: boolean
   can_resume: boolean
   can_cancel: boolean
@@ -24,13 +25,13 @@ const error = ref('')
 const { setStockNotifyState, clearStockNotifyState } = useStockNotifyTransientState()
 const stateLabel = computed(() => alertState.value?.state === 'paused'
   ? 'Pausado'
-  : alertState.value?.state === 'cancelled' ? 'Cancelado' : 'Anotado'
+  : alertState.value?.state === 'cancelled' ? 'Cancelado' : alertState.value?.messages_off ? 'Não está chegando' : 'Anotado'
 )
 const stateDescription = computed(() => alertState.value?.state === 'paused'
   ? 'Aviso pausado. Você pode retomá-lo para ocorrências futuras.'
   : alertState.value?.state === 'cancelled'
     ? 'Aviso cancelado e o seu número apagado. No cardápio, Me avise ficará disponível novamente.'
-    : 'Aviso anotado e ativo para as próximas ocorrências.'
+    : alertState.value?.messages_off ? 'Este aviso não está chegando: o WhatsApp está desligado.' : 'Aviso anotado e ativo para as próximas ocorrências.'
 )
 const stateIcon = computed(() => alertState.value?.state === 'paused'
   ? 'lucide:pause'
@@ -144,6 +145,11 @@ onMounted(() => {
             >
               {{ stateLabel }}
             </UiButton>
+          </div>
+
+          <div v-if="alertState.messages_off" class="shop-stack-block" data-stock-alert-messages-off>
+            <p class="shop-body">Suas mensagens estão desligadas, e este aviso não está chegando. Ligue o WhatsApp em Preferências para receber.</p>
+            <UiButton to="/conta/preferencias" class="w-full sm:w-auto" icon="lucide:sliders-horizontal">Abrir Preferências</UiButton>
           </div>
 
           <p class="shop-meta text-muted-foreground">{{ alertState.delivery_note }}</p>

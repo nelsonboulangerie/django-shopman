@@ -222,7 +222,7 @@ reprovam por isso.
 Leitura de partes (`intents`), Jev (`decision`, por `triage.jev_scores`) e pré-rótulo
 (`labeling`, por `MessageIntentSample.redacted_text`) recebem o texto da mensagem
 **redigido** por `observation_privacy.redact_observation_text`: sem nome, documento,
-e-mail, telefone, endereço, pagamento, alergia, doença e referência a menor. É o que
+e-mail, telefone, endereço, número de cartão, alergia, doença e referência a menor. É o que
 a frase pública de `/privacidade` promete. O nome sai por duas redes: o padrão de
 quem se apresenta ("aqui é a Maria", "meu nome é", "sou a", assinatura no fim) e os
 nomes que a conversa já conhece (`customer_name`), que o `service.run_turn` liga no

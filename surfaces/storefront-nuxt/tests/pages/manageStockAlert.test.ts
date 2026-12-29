@@ -62,6 +62,13 @@ describe('stock alert management capability page', () => {
     expect(wrapper.get('[role="status"] button').attributes('title')).toContain('ativo para as próximas ocorrências')
   })
 
+  it('com as mensagens desligadas não diz Anotado e leva a Preferências', async () => {
+    fetchMock.mockResolvedValue({ ...activeState, messages_off: true })
+    const wrapper = await mountPage()
+    await vi.waitFor(() => expect(wrapper.find('[data-stock-alert-messages-off] a[href="/conta/preferencias"]').exists()).toBe(true))
+    expect(wrapper.get('[role="status"]').text()).toBe('Não está chegando')
+  })
+
   it('pauses only after the explicit PATCH action', async () => {
     fetchMock
       .mockResolvedValueOnce(activeState)
