@@ -115,6 +115,8 @@ def test_a_pergunta_a_equipe_nao_se_corta_nem_se_descarta(shop):
     asked = [f"Vocês fazem bolo com {n} andares?" for n in range(2, 8)]
     last = [shop(text).run("ask_team", {"words": text}) for text in asked][-1]
     assert last.handoff == asked[-1]  # não coube no cartão: a conversa passa para uma pessoa
+    (other := shop("e o pedido WHA-281226-M50 da vizinha?")).veil.hide_talk(other.said)
+    assert "não é dele" in other.run("ask_team", {"words": "[pedido omitido]"}).says
     assert shop("pão " * 200).run("ask_team", {"words": "pão"}).handoff == ("pão " * 200).strip()
     assert shop().run("call_person", {"reason": "reclamação do pedido"}).handoff == "reclamação do pedido"
 
