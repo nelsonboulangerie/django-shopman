@@ -3939,17 +3939,50 @@ class OrderEquipmentBackView(_OrderActionBase):
     ),
 )
 class OrderCourierBackView(_OrderActionBase):
+    """"Entregador voltou". ``not_received`` (com ``reason``) são os pedidos da saída que voltaram
+    com a sacola: a venda deles se desfaz, com a mesma assinatura do Gerente da devolução."""
+
     intention_operation = "courier-back"
 
     def post(self, request, ref: str):
         order, err = self._get_order(ref)
         if err:
             return err
+        not_received = request.data.get("not_received")
+        if not_received is not None and not (
+            isinstance(not_received, list) and all(isinstance(item, str) and item for item in not_received)
+        ):
+            problem = "Diga quais pedidos voltaram com a sacola."
+            return Response({"detail": problem, "field": "not_received", "errors": {"not_received": [problem]}}, status=400)
+        refs = sorted(set(not_received or []))
+        reason = str(request.data.get("reason") or "").strip() if refs else ""
+        if refs and not reason:
+            problem = "Diga por que o cliente não recebeu."
+            return Response({"detail": problem, "field": "reason", "errors": {"reason": [problem]}}, status=400)
+        prepared = {"approved_by": ""}
+
+        def prepare():
+            if not refs:
+                return None
+            try:
+                prepared["approved_by"] = pos_tabs_service.validate_manager_override(
+                    request.data.get("manager_approval"),
+                    operator_username=_username(request),
+                    action="order_return",
+                    message="Devolução pede a autorização de um gerente.",
+                ).get_username()
+            except PosIntentError as exc:
+                return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
 
         def execute(base):
-            return {"closed": orders_service.courier_returned(order, actor=_actor(request), expected_revision=base)}
+            return {"closed": orders_service.courier_returned(
+                order, actor=_actor(request), expected_revision=base,
+                not_received=refs, reason=reason, approved_by=prepared["approved_by"],
+            )}
 
-        return self._context_response(request, order, "courier-back", {}, execute)
+        # A assinatura é conferida e descartada: nunca entra na impressão digital da intenção.
+        inputs = {"not_received": refs, "reason": reason} if refs else {}
+        return self._context_response(request, order, "courier-back", inputs, execute, prepare=prepare)
 
 
 @extend_schema_view(

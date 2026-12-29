@@ -13,6 +13,7 @@ from shopman.backstage.services.exceptions import (
     RescheduleError,
 )
 from shopman.shop.services import operator_orders, order_composition
+from shopman.shop.services import payment as payment_service
 from shopman.shop.services.operator_orders import OrderStateConflict
 
 #: A recusa do Core que não é de estado (``InvalidTransition`` com outro ``code``).
@@ -257,8 +258,9 @@ def settle_delivery_cash(
         raise OrderError(_refusal(exc)) from exc
 
 
-def courier_returned(order, *, actor: str, expected_revision=None):
-    """"Entregador voltou": fecha a saída inteira. O acerto entra no turno ABERTO de quem recebe."""
+def courier_returned(order, *, actor: str, expected_revision=None, not_received=(), reason: str = "", approved_by: str = ""):
+    """"Entregador voltou": fecha a saída inteira. O acerto entra no turno ABERTO de quem recebe.
+    ``not_received``: os que voltaram com a sacola; a venda deles não entra no caixa."""
     from shopman.cashman.exceptions import CashError
 
     from shopman.backstage.services import pos as pos_service
@@ -266,7 +268,8 @@ def courier_returned(order, *, actor: str, expected_revision=None):
 
     needs_shift = any(
         operator_orders.courier_change(member).pending
-        or (member.status != member.Status.CANCELLED and operator_orders._cod_pending(member))
+        or (member.ref not in not_received and member.status != member.Status.CANCELLED
+            and payment_service.owed_q(member) != 0)
         for member in operator_orders.courier_return_members(order)
     )
     try:
@@ -277,6 +280,7 @@ def courier_returned(order, *, actor: str, expected_revision=None):
         raise OrderError(str(exc) or "Abra um turno de caixa para receber a entrega.") from exc
     try:
         return operator_orders.courier_returned(order, actor=actor, cash_shift=shift,
+            not_received=not_received, reason=reason, approved_by=approved_by,
             **({"expected_revision": expected_revision} if expected_revision is not None else {}))
     except OrderStateConflict as exc:
         raise OrderConflict(str(exc)) from exc

@@ -8,6 +8,7 @@ the HTTP layer.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -968,14 +969,15 @@ def trip_machine(tid: str) -> dict | None:
     return None
 
 
-def _cod_pending(order: Order) -> bool:
-    """Pagamento na porta que a casa registra e ainda não acertou no balcão."""
-    return bool(payment_service.registers_at_door(order).lines)
+def owes_at_door(order: Order) -> bool:
+    """O cliente combinou pagar na porta e ainda falta receber (``payment.owed_q``)."""
+    collection = ((order.data or {}).get("payment") or {}).get("collection")
+    return collection == "on_delivery" and payment_service.owed_q(order) != 0
 
 
 def must_come_back(order: Order) -> bool:
     """O entregador tem algo a devolver por este pedido: maquininha, dinheiro ou troco."""
-    return equipment_custody(order).pending or _cod_pending(order) or courier_change(order).pending
+    return equipment_custody(order).pending or owes_at_door(order) or courier_change(order).pending
 
 
 def _trip_open(order: Order) -> bool:
@@ -1072,8 +1074,36 @@ def courier_return(order: Order) -> CourierReturn:
     )
 
 
+def not_received_block(order: Order) -> str:
+    """Por que "o cliente não recebeu" não fecha este pedido na volta ("" quando fecha).
+
+    Vale enquanto falta receber (``payment.owed_q``). Sem nada a receber, o caminho é a
+    devolução, que diz antes quanto volta ao cliente.
+    """
+    if order.channel_ref == "ifood":
+        return "Pedido do iFood: a devolução é feita no portal do iFood."
+    if order.status not in (Order.Status.DISPATCHED, Order.Status.DELIVERED):
+        return f"O pedido {short_ref(order.ref)} não está mais na rua."
+    owed = payment_service.owed_q(order)
+    if owed is None:
+        return f"Não deu para ler o que já foi pago no pedido {short_ref(order.ref)}. Tente de novo."
+    if payment_service.account_debt_settled(order):
+        return f"A conta do pedido {short_ref(order.ref)} já foi acertada: a devolução dele é com o Dono."
+    if not owed:
+        first = (
+            'Toque em "Entregador voltou" e depois registre' if must_come_back(order)
+            else "Marque como entregue e depois registre" if order.status == Order.Status.DISPATCHED
+            else "Registre"
+        )
+        return f"O pedido {short_ref(order.ref)} não tem nada a receber. {first} a devolução dele."
+    return ""
+
+
 @transaction.atomic
-def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revision: str | None = None) -> list[str]:
+def courier_returned(
+    order: Order, *, actor: str, cash_shift=None, expected_revision: str | None = None,
+    not_received: Collection[str] = (), reason: str = "", approved_by: str = "",
+) -> list[str]:
     """"Entregador voltou": fecha a saída inteira num gesto só.
 
     Para cada pedido da saída: entregue (se ainda estava na rua), pagamento da
@@ -1081,6 +1111,9 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
     maquininha devolvida (``mark_equipment_returned``) e pedido concluído
     quando nada mais o segura. Diferença de valor não passa por aqui: é o
     acerto à mão, no pedido.
+
+    ``not_received``: os pedidos que voltaram com a sacola. A venda não é registrada e o
+    pedido vai a devolvido pela devolução total, com o ``reason`` e quem assinou.
     """
     if cash_shift is not None:
         type(cash_shift).objects.select_for_update().get(pk=cash_shift.pk)
@@ -1088,23 +1121,34 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
     order.refresh_from_db()
     if expected_revision is not None and trip_revision(order) != expected_revision:
         raise OrderStateConflict("A saída mudou. Confira o que voltou antes de fechar.")
-    members = courier_return_members(order)
-    if not members:
+    came_back, trip = set(not_received), {}
+    if came_back:
+        # Antes de olhar o que falta voltar: o já pago lê o caminho dele, não "já foi fechada".
+        trip = {m.ref: m for m in _locked_trip_members(order)}
+        if came_back - trip.keys():
+            raise OrderStateConflict("A saída mudou. Confira o que voltou antes de fechar.")
+        if not reason.strip():
+            raise OperatorRefusal("Diga por que o cliente não recebeu.")
+        for ref in sorted(came_back):
+            if blocked := not_received_block(trip[ref]):
+                raise OperatorRefusal(blocked)
+    members = courier_return_members(order) or [m for m in trip.values() if _trip_open(m)]
+    if not members or came_back - {m.ref for m in members}:
         raise OperatorRefusal("Esta saída já foi fechada.")
     _locked_trip_members(order)
     closed = []
     for member in members:
         member.refresh_from_db()
-        if member.status == Order.Status.DISPATCHED:
+        if member.ref not in came_back and member.status == Order.Status.DISPATCHED:
             advance_order(member, actor=actor)
             member.refresh_from_db()
         change = courier_change(member)
-        if member.status != Order.Status.CANCELLED and _cod_pending(member):
+        if member.ref not in came_back and member.status != Order.Status.CANCELLED and payment_service.owed_q(member) != 0:
             settle_delivery_cash(member, cash_shift=cash_shift, actor=actor,
                                  change_back_q=change.out_q if change.pending else None)
         else:
-            # Venda cancelada não entra no caixa e a já paga (na casa ou no iFood)
-            # não tem o que receber. O troco que saiu volta em todas,
+            # Venda cancelada ou não recebida não entra no caixa e a já paga (na casa
+            # ou no iFood) não tem o que receber. O troco que saiu volta em todas,
             # como ``courier_in`` ligado à saída original.
             if change.pending:
                 if cash_shift is None or not getattr(cash_shift, "is_open", False):
@@ -1141,7 +1185,14 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
         data["dispatch"] = {**dict(data.get("dispatch") or {}), "courier_back_at": timezone_now_iso(), "courier_back_by": actor}
         member.data = data
         member.save(update_fields=["data", "updated_at"])
-        _conclude_if_closed(member, actor=actor)
+        if member.ref in came_back:
+            from shopman.shop.handlers.returns import ReturnService
+
+            result = ReturnService.return_everything(member, reason=reason.strip(), actor=actor, approved_by=approved_by)
+            if not result.success:
+                raise OperatorRefusal(result.error or "Não foi possível registrar a devolução.")
+        else:
+            _conclude_if_closed(member, actor=actor)
         closed.append(member.ref)
     return closed
 
@@ -1598,7 +1649,7 @@ def collects_at_handoff(order: Order) -> bool:
 
     - A marca canônica ``collection == "on_delivery"`` (PDV, loja online com
       entrega em dinheiro, iFood com entrega da loja). Na entrega, quem responde
-      é ``payment.registers_at_door``.
+      é ``payment.owed_q``.
     - A RETIRADA sem marca, em dinheiro/cartão ou sem forma dita e sem intent no
       Payman: é a encomenda da loja online "pago na retirada" (o checkout só
       carimba ``on_delivery`` na entrega) e o pedido que nunca disse a forma. Não
@@ -1619,7 +1670,7 @@ def collects_at_handoff(order: Order) -> bool:
     collection = str(payment.get("collection") or "").strip().lower()
     if collection == "on_delivery":
         if get_fulfillment_type(order) == "delivery":
-            return _cod_pending(order)
+            return owes_at_door(order)
         return method in {"cash", "credit", "debit", "mixed"}
     if order.channel_ref == "ifood":
         # Na retirada o saldo pendente do payload é recebido no balcão. Na
@@ -1972,6 +2023,8 @@ def settle_delivery_cash(
             if fulfillment_type == "pickup"
             else payment_service.registers_at_door(order).reason or "Pedido não está marcado para recebimento na entrega."
         )
+    if tenders is None and fulfillment_type == "delivery" and (reason := payment_service.registers_at_door(order).reason):
+        raise OperatorRefusal(reason)  # a forma combinada não fecha a conta: quem recebeu diz qual foi
     amount = int(amount_q if amount_q is not None else due)
     if amount <= 0:
         raise OperatorRefusal("Valor de acerto inválido.")

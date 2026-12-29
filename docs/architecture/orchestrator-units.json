@@ -13496,6 +13496,7 @@
             "CourierReturn",
             "courier_return",
             "courier_returned",
+            "not_received_block",
             "courier_change_by_order",
             "courier_change"
           ]
@@ -13577,7 +13578,7 @@
             "_locked_trip_members",
             "_open_trip",
             "trip_machine",
-            "_cod_pending",
+            "owes_at_door",
             "must_come_back",
             "waits_for_courier",
             "_conclude_if_closed",
@@ -15003,6 +15004,7 @@
             "leaves_with_courier",
             "DoorRegister",
             "registers_at_door",
+            "owed_q",
             "house_receivable_q",
             "_ifood_receivable_q",
             "has_sufficient_captured_payment",
