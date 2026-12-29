@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2076",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Um PR só no lugar dos três (#6468, #6481, #6482), com UMA regra: o servidor diz a revisão; a tela e o rascunho guardam sobre qual revisão estão; nada decide por comparar itens nem por última gravação. O rascunho só é apagado quando o servidor confirma uma gravação feita COM ele inteiro (todos os campos, inclusive a observação). (Chefe de Engenharia, 29/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.umaRevisaoSo.test.ts (ficha DEV-2026-2076)"
+}

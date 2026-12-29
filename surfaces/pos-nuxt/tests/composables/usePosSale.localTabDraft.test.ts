@@ -72,7 +72,7 @@ describe("usePosSale: a comanda local sem conexão no dispositivo", () => {
     first.sale.addProduct(first.handles.posValue.value!.products[0]!);
     await settle(50);
 
-    const draft = readTabDraft();
+    const draft = readTabDraft("7");
     expect(draft).not.toBeNull();
     expect(draft?.localTab).toBe(true);
     expect(draft?.tabRef).toBe("15");

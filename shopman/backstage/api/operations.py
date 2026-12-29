@@ -8580,7 +8580,9 @@ class POSTabOpenView(ServerTimingMixin, APIView):
             return Response({"detail": public_error_detail(exc, "Falha ao abrir comanda.")}, status=400)
         # ``created``: foi esta abertura que pôs a comanda em uso. É a deixa do PDV
         # para devolvê-la ao quadro se ele sair dela vazia (#2443).
-        return Response({**build_open_tab(opening.session), "created": opening.created})
+        return Response({
+            **build_open_tab(opening.session), "created": opening.created, "revision_before": opening.revision_before,
+        })
 
 
 @extend_schema_view(

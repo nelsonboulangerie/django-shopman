@@ -897,6 +897,8 @@ export interface POSTabPayload {
   /** Esta abertura pôs a comanda em uso (ela estava livre). Só na resposta do abrir. */
   created?: boolean;
   revision?: string;
+  /** A revisão antes desta abertura, que também grava; "" na que nasce agora. Só na resposta do abrir. */
+  revision_before?: string;
   sales_mode?: "counter" | "order";
   session_key: string;
   tab_session_key: string;

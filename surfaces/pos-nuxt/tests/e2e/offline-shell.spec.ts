@@ -53,7 +53,9 @@ async function queuedSales(page: Page): Promise<Array<{ id: string; totalQ: numb
 /** O rascunho da comanda local no dispositivo (`utils/tabDraft`): SKU e quantidade por linha. */
 async function draftLines(page: Page): Promise<Array<[string, number]> | null> {
   return page.evaluate(() => {
-    const raw = localStorage.getItem("shopman:pos:unsaved-tab");
+    // Um rascunho por pessoa: a chave termina no operador.
+    const slot = Object.keys(localStorage).find((name) => name.startsWith("shopman:pos:unsaved-tab:"));
+    const raw = slot && localStorage.getItem(slot);
     if (!raw) return null;
     const draft = JSON.parse(raw) as { fields: { items: Array<{ sku: string; qty: number }> } };
     return draft.fields.items.map((item) => [item.sku, Number(item.qty)] as [string, number]);

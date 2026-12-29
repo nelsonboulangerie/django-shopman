@@ -8,7 +8,7 @@ import { nextTick, ref } from "vue";
 import { toast } from "vue-sonner";
 
 import type { POSCartItem } from "~/types/pos";
-import { TAB_DRAFT_STORAGE_KEY, readTabDraft, tabItemsKey, writeTabDraft, type TabDraft } from "~/utils/tabDraft";
+import { readTabDraft, writeTabDraft, type TabDraft } from "~/utils/tabDraft";
 import { makeSale, makeTabPayload } from "./_posSaleHarness";
 
 const { operatorId } = vi.hoisted(() => ({ operatorId: { value: 7 as number | string } }));
@@ -26,7 +26,7 @@ function draftFor(items: POSCartItem[], overrides: Partial<TabDraft> = {}): TabD
   return {
     tabRef: "1009",
     tabSessionKey: "sess-1",
-    baseItemsKey: tabItemsKey([GERGELIM]),
+    baseRevision: "rev-0", touched: ["L2"],
     operatorId: "7",
     savedAt: new Date().toISOString(),
     fields: {
@@ -41,10 +41,10 @@ function draftFor(items: POSCartItem[], overrides: Partial<TabDraft> = {}): TabD
 }
 
 /** O servidor da comanda: abrir devolve o que ele tem; salvar aceita. */
-function serverWith(items: POSCartItem[], revision = "rev-1") {
+function serverWith(items: POSCartItem[], revision = "rev-1", revision_before = "rev-0") {
   return vi.fn(async (path: string) => {
     if (String(path).includes("/open/")) {
-      return makeTabPayload({ tab_ref: "1009", tab_display: "1009", session_key: "sess-1", tab_session_key: "sess-1", items, revision });
+      return makeTabPayload({ tab_ref: "1009", tab_display: "1009", session_key: "sess-1", tab_session_key: "sess-1", items, revision, revision_before });
     }
     if (String(path).includes("/tabs/save/")) return { revision: "rev-2" };
     return {};
@@ -83,18 +83,18 @@ describe("usePosSale: o rascunho da comanda no dispositivo", () => {
     const { sale: s } = sale(actionCall);
     await s.openTab("1009", { drawerChecked: true });
     await settle(50);
-    expect(window.localStorage.getItem(TAB_DRAFT_STORAGE_KEY)).toBeNull();
+    expect(readTabDraft("7")).toBeNull();
 
     s.cart.items = [...s.cart.items, { ...LANCHE }];
     await settle();
-    const draft = readTabDraft();
+    const draft = readTabDraft("7");
     expect(draft?.tabSessionKey).toBe("sess-1");
-    expect(draft?.baseItemsKey).toBe(tabItemsKey([GERGELIM]));
+    expect(draft).toMatchObject({ baseRevision: "rev-1", touched: ["L2"] });
     expect(draft?.fields.items.map((item) => item.sku)).toEqual(["PAO", "CAFE"]);
 
     await settle(1300); // o salvamento automático
     expect(actionCall.mock.calls.some((call) => String(call[0]).includes("/tabs/save/"))).toBe(true);
-    expect(window.localStorage.getItem(TAB_DRAFT_STORAGE_KEY)).toBeNull();
+    expect(readTabDraft("7")).toBeNull();
   });
 
   // #5548: o servidor responde ao salvar com o preço de cada linha, e a etiqueta
@@ -124,12 +124,12 @@ describe("usePosSale: o rascunho da comanda no dispositivo", () => {
     await settle(1300); // o salvamento automático, e o eco do preço na linha
     expect(s.cart.items.find((item) => item.line_id === "L2")?.list_price_q).toBe(300);
     expect(s.unsaved.value).toBe(false);
-    expect(readTabDraft(), "o servidor tem a comanda: nada fica no dispositivo").toBeNull();
+    expect(readTabDraft("7"), "o servidor tem a comanda: nada fica no dispositivo").toBeNull();
 
     await settle(5000);
     const saves = actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/save/"));
     expect(saves.length, "o eco não pede outra gravação").toBe(1);
-    expect(readTabDraft()).toBeNull();
+    expect(readTabDraft("7")).toBeNull();
   });
 
   // #5548, a segunda metade, medida na sonda da J10: enviada à cozinha, a comanda volta do
@@ -168,7 +168,7 @@ describe("usePosSale: o rascunho da comanda no dispositivo", () => {
 
     const saves = actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/save/"));
     expect(saves.length, "a comanda que voltou do servidor não pede outra gravação").toBe(1);
-    expect(readTabDraft(), "nada fica no dispositivo").toBeNull();
+    expect(readTabDraft("7"), "nada fica no dispositivo").toBeNull();
   });
 
   it("a comanda reabre com o rascunho e o salva, quando o servidor não mudou", async () => {
@@ -213,26 +213,29 @@ describe("usePosSale: o rascunho da comanda no dispositivo", () => {
 
   it("outra estação mexeu na comanda: não reaplica por cima, e diz", async () => {
     writeTabDraft(draftFor([GERGELIM, LANCHE]));
-    const { sale: s } = sale(serverWith([GERGELIM, { ...GERGELIM, line_id: "L9" }], "rev-9"));
+    const { sale: s } = sale(serverWith([GERGELIM, { ...GERGELIM, line_id: "L9" }], "rev-9", "rev-8"));
 
     await s.openTab("1009", { drawerChecked: true });
     await settle();
 
     expect(s.cart.items.map((item) => item.line_id)).toEqual(["L1", "L9"]);
-    expect(toast.warning).toHaveBeenCalled();
-    expect(readTabDraft()).toBeNull();
+    const [said, options] = vi.mocked(toast.warning).mock.calls[0]!;
+    expect(said).toContain("Não foi gravado: 2 Café.");
+    expect(readTabDraft("7"), "fica guardado até a pessoa dizer que viu").not.toBeNull();
+    (options as { action: { onClick: () => void } }).action.onClick();
+    expect(readTabDraft("7")).toBeNull();
   });
 
   it("a gravação chegou e só a resposta se perdeu: nada a reaplicar", async () => {
     writeTabDraft(draftFor([GERGELIM, LANCHE]));
-    const { sale: s } = sale(serverWith([GERGELIM, LANCHE], "rev-2"));
+    const { sale: s } = sale(serverWith([GERGELIM, LANCHE], "rev-2", "rev-1"));
 
     await s.openTab("1009", { drawerChecked: true });
     await settle();
 
     expect(s.unsaved.value).toBe(false);
     expect(toast.warning).not.toHaveBeenCalled();
-    expect(readTabDraft()).toBeNull();
+    expect(readTabDraft("7")).toBeNull();
   });
 
   it("quem entrou é outra pessoa: o rascunho espera por quem lançou", async () => {
@@ -245,6 +248,11 @@ describe("usePosSale: o rascunho da comanda no dispositivo", () => {
     await s.openTab("1009", { drawerChecked: true });
     await settle();
     expect(s.cart.items.map((item) => item.sku)).toEqual(["PAO"]);
-    expect(readTabDraft()?.operatorId).toBe("3");
+    expect(readTabDraft("3")?.fields.items).toHaveLength(2);
+
+    s.cart.items = [...s.cart.items, { ...LANCHE, line_id: "L3" }];
+    await settle(1300);
+    expect(s.unsaved.value).toBe(false);
+    expect(readTabDraft("3")?.fields.items, "a gravação de uma não apaga o que a outra deixou").toHaveLength(2);
   });
 });
