@@ -13,10 +13,56 @@ logger = logging.getLogger(__name__)
 
 
 def expand_bundle(sku: str, qty) -> list[dict]:
-    """Expande bundle em componentes. Retorna [{"sku": str, "qty": Decimal}]."""
+    """O que ``qty`` do pacote consome: [{"sku", "name", "qty"}] até o item do fundo, somado entre os ramos.
+
+    O Core diz se é pacote e abre o primeiro nível; daí para baixo é :func:`open_bundles`. Um círculo na
+    composição levanta ``CIRCULAR_COMPONENT``: não há o que reservar.
+    """
+    from shopman.offerman.exceptions import CatalogError
     from shopman.offerman.service import CatalogService
 
-    return CatalogService.expand(sku, qty)
+    parts = CatalogService.expand(sku, 1)
+    contents = _content(sku, {sku: parts, **_parts_below([part["sku"] for part in parts])}, {})
+    if contents is None:
+        raise CatalogError("CIRCULAR_COMPONENT", sku=sku)
+    return [{**item, "qty": round(item["qty"] * qty, 3)} for item in contents]
+
+
+def open_bundles(skus) -> dict[str, list[dict]]:
+    """O que UMA unidade de cada pacote consome, como em ``expand_bundle``; produto simples e círculo vêm vazios."""
+    parts, opened = _parts_below(skus), {}
+    return {sku: _content(sku, parts, opened) or [] for sku in skus}
+
+
+def _parts_below(skus) -> dict[str, list[dict]]:
+    """O primeiro nível de cada item e de cada pacote dentro dele: uma consulta por nível."""
+    from django.db.models import Exists, OuterRef
+    from shopman.offerman.models import ProductComponent
+
+    links, parts, level = ProductComponent.objects, {}, set(skus)
+    while level := level - parts.keys():
+        parts |= {sku: [] for sku in level}
+        deep = Exists(links.filter(parent=OuterRef("component")))
+        found = links.filter(parent__sku__in=level).annotate(deep=deep).order_by("pk")
+        level = set()
+        for parent, sku, name, qty, is_bundle in found.values_list("parent__sku", "component__sku", "component__name", "qty", "deep"):
+            parts[parent].append({"sku": sku, "name": name, "qty": qty})
+            level |= {sku} if is_bundle else set()
+    return parts
+
+
+def _content(sku: str, parts: dict, opened: dict) -> list[dict] | None:
+    """Os itens do fundo de um ``sku``, multiplicados por nível e somados; ``None`` quando ele chega a um círculo."""
+    if sku not in opened:
+        opened[sku] = None  # ainda abrindo: quem volta a ele daqui fechou um círculo
+        total: dict[str, dict] = {}
+        for part in parts.get(sku, ()):
+            if (inside := _content(part["sku"], parts, opened)) is None:
+                return None
+            for item in inside or [{**part, "qty": 1}]:
+                total.setdefault(item["sku"], {**item, "qty": 0})["qty"] += item["qty"] * part["qty"]
+        opened[sku] = list(total.values())
+    return opened[sku]
 
 
 def get_listing_item(sku: str, listing_ref: str) -> dict | None:
@@ -96,12 +142,13 @@ def bulk_bundle_skus(skus: list[str]) -> set[str]:
     )
 
 
-def off_sale_skus(skus, channel_ref: str | None) -> set[str]:
-    """Quais destes itens a casa não vende agora neste canal: a leitura única da troca de dia, da sacola e do cardápio.
+def off_sale_skus(skus, channel_ref: str | None) -> dict[str, str]:
+    """O que destes a casa não vende agora neste canal, e por quê (``paused`` ou ``not_in_listing``): a leitura única.
 
     O item pausado ou fora do ar no cadastro, pausado na vitrine ou ausente dela, e o pacote com um item pausado
     dentro, em qualquer nível (o que vai dentro pode não estar na vitrine). É uma consulta; pacote dentro de pacote
-    pede mais uma por nível, até não aparecer pacote novo, e por isso um círculo também termina.
+    pede mais uma por nível, até não aparecer pacote novo, e por isso um círculo também termina. Pacote em círculo
+    conta como pausado, e a equipe é avisada: não há o que montar nem o que reservar.
     """
     from django.db.models import Exists, OuterRef, Q, Subquery
     from shopman.offerman.models import Listing, ListingItem, Product, ProductComponent
@@ -118,11 +165,11 @@ def off_sale_skus(skus, channel_ref: str | None) -> set[str]:
         paused = ~Q(component__is_active=True, component__is_published=True, component__is_sellable=True) | Q(here=False)
         return {"shut": Exists(parts.filter(paused)), "deep": Exists(parts.filter(with_bundle))}
 
-    off = ~Q(is_active=True, is_published=True, is_sellable=True)
-    off |= Q(window=True) & (Q(here=False) | Q(here__isnull=True))
+    off = ~Q(is_active=True, is_published=True, is_sellable=True) | Q(window=True, here=False)
+    absent = Q(window=True, here__isnull=True)
     items = Product.objects.filter(sku__in=skus).annotate(window=Exists(window), here=on_sale_here("pk"), **inside("pk"))
-    items = list(items.annotate(off=off).values_list("pk", "sku", "off", "shut", "deep"))
-    shut = {pk for pk, _, _, is_shut, _ in items if is_shut}
+    items = list(items.annotate(off=off, absent=absent).values_list("pk", "sku", "off", "absent", "shut", "deep"))
+    shut = {pk for pk, *_, is_shut, _ in items if is_shut}
     level, seen, below = {pk for pk, *_, deep in items if deep}, set(), []
     while level := level - seen:
         seen |= level
@@ -130,9 +177,31 @@ def off_sale_skus(skus, channel_ref: str | None) -> set[str]:
         below += (found := list(found.values_list("parent", "component", "shut", "deep")))
         shut |= {bundle for _, bundle, is_shut, _ in found if is_shut}
         level = {bundle for _, bundle, _, deep in found if deep}
+    looped = {parent for parent, *_ in below}  # sai quem não leva pacote que leva pacote; sobra quem chega ao círculo
+    while ended := looped - {parent for parent, bundle, *_ in below if bundle in looped}:
+        looped -= ended
+    if looped:
+        _warn_circle(looped)
+    shut |= looped
     while higher := {parent for parent, bundle, *_ in below if bundle in shut} - shut:
         shut |= higher
-    return {sku for pk, sku, is_off, *_ in items if is_off or pk in shut}
+    return {
+        sku: "paused" if is_off or pk in shut else "not_in_listing"
+        for pk, sku, is_off, is_absent, *_ in items if is_off or is_absent or pk in shut
+    }
+
+
+def _warn_circle(bundle_pks) -> None:
+    """Um aviso por dia à equipe, com os pacotes: o cadastro recusa o círculo, então ele entrou por fora."""
+    from shopman.offerman.models import Product
+
+    from shopman.shop.services.observability import create_operator_alert
+
+    names = ", ".join(Product.objects.filter(pk__in=bundle_pks).order_by("name").values_list("name", flat=True))
+    create_operator_alert(
+        type="catalog_bundle_circle", severity="error", dedupe_key="catalog-bundle-circle", debounce_minutes=24 * 60,
+        message=f"Pacote que leva a si mesmo na composição: {names}. Ele está fora de venda. Corrija a composição no Catálogo.",
+    )
 
 
 def bulk_listing_items(skus: list[str], listing_ref: str) -> dict[str, dict]:

@@ -311,6 +311,8 @@ def _stock_error_payload(exc, *, product=None, request=None, name: str = "") -> 
         "title": "Revise este item",
         "error_code": exc.error_code,
         "sku": exc.sku,
+        # No pacote, o item de dentro que faltou.
+        "failed_sku": getattr(exc, "failed_sku", None),
         "name": item_name,
         "requested_qty": exc.requested_qty,
         "available_qty": exc.available_qty,

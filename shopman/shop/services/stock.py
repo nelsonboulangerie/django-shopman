@@ -627,17 +627,21 @@ def hold(order, *, require_all: bool = False) -> None:
                 availability_info=sellability["availability"].get(sku),
             )
 
+            for comp in components:
+                if comp["sku"] != sku:
+                    require_current_sellability(
+                        adapter, item, comp["sku"], comp["qty"], channel_ref=channel_ref,
+                        listing_item=sellability["listing"].get(comp["sku"]),
+                        known=sellability["known"].get(comp["sku"]),
+                        availability_info=sellability["availability"].get(comp["sku"]),
+                    )
+            if sellability["off_sale"].get(sku) == "paused":
+                # O pacote pausado que vai dentro deste, e o círculo, não aparecem entre os itens do fundo.
+                raise _insufficient_supply_error(item, sku, qty, "SKU_PAUSED")
+
         for comp in components:
             comp_sku = comp["sku"]
             comp_qty = Decimal(str(comp["qty"]))
-            if require_all and comp_sku != sku:
-                require_current_sellability(
-                    adapter, item, comp_sku, comp_qty, channel_ref=channel_ref,
-                    listing_item=sellability["listing"].get(comp_sku),
-                    known=sellability["known"].get(comp_sku),
-                    availability_info=sellability["availability"].get(comp_sku),
-                )
-
             # SKUs not tracked by Stockman need no hold — skip silently.
             # Exceção (canal gated): SKU fora do CATÁLOGO não pode virar
             # pedido sem reserva quando stock.allow_untracked=False.
@@ -1485,7 +1489,7 @@ def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need
 
     Devolve ``(components_by_item, leituras)``. ``components_by_item`` tem a
     mesma posição de ``items`` (``None`` no item que o laço pula);
-    ``leituras`` tem ``listing``, ``known`` e ``availability`` por SKU. Um mapa
+    ``leituras`` tem ``listing``, ``known`` e ``availability`` por SKU, e o ``off_sale`` dos pacotes. Um mapa
     vazio de ``known``/``availability`` é "não deu para ler em lote": o laço cai
     na leitura por SKU de sempre.
     """
@@ -1531,7 +1535,7 @@ def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need
         [*roots, *(str(comp["sku"]) for comps in components_by_item if comps for comp in comps if comp.get("sku"))]
     ))
     if not all_skus:
-        return components_by_item, {"listing": {}, "known": {}, "availability": {}}
+        return components_by_item, {"listing": {}, "known": {}, "availability": {}, "off_sale": {}}
 
     listing: dict[str, dict | bool] = {}
     known: dict[str, bool] = {}
@@ -1569,7 +1573,9 @@ def _sellability_reads_for_hold(items, adapter, channel_ref: str | None, *, need
             # Leitura em lote que não respondeu: a mesma chamada por SKU de antes.
             availability[sku] = adapter.get_availability(sku)
 
-    return components_by_item, {"listing": listing, "known": known, "availability": availability}
+    packs = [sku for sku in roots if bundles is None or sku in bundles]
+    off_sale = get_adapter("catalog").off_sale_skus(packs, channel_ref) if need_sellability and packs else {}
+    return components_by_item, {"listing": listing, "known": known, "availability": availability, "off_sale": off_sale}
 
 
 def require_current_sellability(

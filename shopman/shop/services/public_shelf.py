@@ -86,16 +86,15 @@ def bundles_using(sku: str) -> list[str]:
     """Os pacotes que levam ``sku``: o estado público deles anda com o do item.
 
     "Restam 2 pacotes" pode virar "Resta 1" sem o estado público do pão mudar; por
-    isso o aviso de um item reavalia também os pacotes que o usam, cada um com o
-    próprio SKU.
+    isso o aviso de um item reavalia também os pacotes que o usam, direto ou dentro
+    de outro pacote, cada um com o próprio SKU.
     """
     from shopman.offerman.models import ProductComponent
 
-    return list(
-        ProductComponent.objects.filter(component__sku=sku)
-        .values_list("parent__sku", flat=True)
-        .distinct()
-    )
+    using, level = set(), {sku}
+    while level := set(ProductComponent.objects.filter(component__sku__in=level).values_list("parent__sku", flat=True)) - using:
+        using |= level
+    return sorted(using)
 
 
 def changed_channels(sku: str, channel_refs: list[str]) -> list[str]:

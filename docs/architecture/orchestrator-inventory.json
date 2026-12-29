@@ -271,6 +271,9 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "_content",
+            "_parts_below",
+            "_warn_circle",
             "bulk_bundle_skus",
             "bulk_listing_items",
             "bulk_sku_to_collection_id",
@@ -279,7 +282,8 @@
             "get_listing_item",
             "listing_exists",
             "logger",
-            "off_sale_skus"
+            "off_sale_skus",
+            "open_bundles"
           ]
         }
       ]

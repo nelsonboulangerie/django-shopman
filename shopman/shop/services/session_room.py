@@ -114,7 +114,7 @@ class SessionRoom:
         missing = {*self._lines, *also} - self._asked
         if missing:
             self._asked |= missing
-            self._off_sale |= get_adapter("catalog").off_sale_skus(sorted(missing), self._channel_ref)
+            self._off_sale |= set(get_adapter("catalog").off_sale_skus(sorted(missing), self._channel_ref))
         return self._off_sale
 
     @cached_property

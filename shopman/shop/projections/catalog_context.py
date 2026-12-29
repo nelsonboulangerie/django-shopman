@@ -1027,18 +1027,14 @@ def bundle_availability_from_components(
 
 
 def bundle_components_for_skus(bundle_skus: list[str]) -> dict[str, list[dict]]:
-    """Componentes de cada pacote, numa consulta; produto simples e falha de leitura viram lista vazia."""
-    from shopman.offerman.models import ProductComponent
+    """O que cada pacote consome, como a sacola reserva; produto simples e falha de leitura viram lista vazia."""
+    from shopman.shop.adapters import get_adapter
 
-    expanded: dict[str, list[dict]] = {sku: [] for sku in bundle_skus}
     try:
-        for row in ProductComponent.objects.filter(parent__sku__in=expanded).select_related("parent", "component"):
-            expanded[row.parent.sku].append(
-                {"sku": row.component.sku, "name": row.component.name, "qty": row.qty}
-            )
+        return get_adapter("catalog").open_bundles(bundle_skus)
     except Exception:
         logger.warning("bundle_expand_failed skus=%s", bundle_skus, exc_info=True)
-    return expanded
+        return {sku: [] for sku in bundle_skus}
 
 
 def bundle_component_skus(expanded: dict[str, list[dict]]) -> list[str]:

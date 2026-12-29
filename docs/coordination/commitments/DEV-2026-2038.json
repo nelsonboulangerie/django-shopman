@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2038",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Uma leitura só do pacote em todo lugar: a sacola reserva o que o pacote realmente consome, em qualquer nível (#6405 e #6422)",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2038: a sacola reserva os itens do fundo do pacote (shop/adapters/catalog.py); aceite shopman/shop/tests/test_pacote_reserva_o_que_consome.py vermelho-verde na CI"
+}

@@ -5955,7 +5955,10 @@
             "_reserve_across_quants",
             "_reserve_bundle_components",
             "_reserve_checked_status",
+            "_gate_error",
             "_reserve_listing_gate_error",
+            "_sale_gate",
+            "off_sale_error",
             "channel_hold_ttl_minutes",
             "check",
             "reserve",
@@ -5971,6 +5974,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "adapter:stock",
         "shopman.stockman.protocols.sku"
       ],
@@ -7607,7 +7611,8 @@
           "path": "shopman/shop/services/cart.py",
           "symbols": [
             "clear_session",
-            "_reserve_or_raise"
+            "_reserve_or_raise",
+            "_unavailable"
           ]
         }
       ],
