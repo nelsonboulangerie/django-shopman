@@ -7,8 +7,16 @@ processos, ou `/health/ready/` do app vivo aponta `cache` em `fail`.
 
 ## Impacto
 
-Operador pode trabalhar com tela stale; webhooks e pedidos podem estar corretos
-no banco, mas invisiveis ate refresh manual.
+A leitura da loja, das regras de preco e das telas cai para o banco: vender
+continua, mais devagar. Nada do que ja foi gravado se perde.
+
+| Segue | Nao segue ate o Redis voltar |
+|---|---|
+| Ler loja, canal, regras e disponibilidade; publicar evento desiste em ate 2 s e nao segura a venda | Tela que muda sozinha: a tela rele a cada poucos segundos |
+| Rotinas do `maintenance_worker` | Tarefas com hora marcada do `directive-worker` (repeticao de nota e de estorno, prazo do Pix, encomenda do dia, avisos): ficam na fila e saem quando ele voltar |
+| Sessao ja aberta | O que conta tentativas: entrar com PIN ou senha, cupom, finalizar pedido na loja |
+| | Gravar configuracao da loja e regra de preco: recusa, para nao deixar valor velho valendo |
+| | Aprovacao do gerente em venda |
 
 ## Onde cada comando age
 
@@ -31,7 +39,8 @@ e falha do eventstream. Em producao, `LocMemCache` nao e aceitavel.
 
 ## Acao imediata segura
 
-1. Pedir refresh manual da tela operacional enquanto o cache volta.
+1. Avisar a equipe: siga vendendo, atualize a tela, **nao saia da conta** (entrar
+   de novo falha) e confira no Gestor as encomendas de agora.
 2. Nao reiniciar banco para resolver problema de cache.
 3. Se o Valkey esta `online` e o app segue sem cache, reiniciar os componentes
    web **muda o ambiente**: quem age e o incident commander (Pablo), ou um agente

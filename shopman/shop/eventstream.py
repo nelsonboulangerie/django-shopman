@@ -29,6 +29,7 @@ import hashlib
 import json
 import logging
 import threading
+import time
 from collections import Counter
 
 from asgiref.sync import sync_to_async
@@ -155,9 +156,19 @@ _ALERT_AFTER_SECONDS = 30.0
 _ALERT_PROVIDER = "redis"
 _ALERT_OPERATION = "avisos ao vivo das telas"
 _ALERT_DETAIL = (
-    "o Redis não responde. KDS, PDV e Gestor seguem pelo recarregamento automático, e o tempo "
-    "real volta sozinho quando o Redis responder. Confira o Redis (Valkey) da nuvem."
+    "o Redis não responde. PDV, Gestor, KDS e loja seguem vendendo, mais devagar, e as telas se atualizam a "
+    "cada poucos segundos em vez de na hora. Mensagens e tarefas com hora marcada (encomenda para a Cozinha, "
+    "prazo de aceite) esperam ele voltar: confira as encomendas de agora no Gestor. "
+    "Confira o Redis (Valkey) da nuvem."
 )
+
+#: Espera por resposta ao publicar um evento. O padrão do redis-py (5 s, dez repetições) segurava o
+#: request que publica: medido em 28/12/2026, 3,8 s por evento com o Redis recusando e 58 s com ele
+#: pendurado, e uma venda publica vários.
+_PUBLISH_TIMEOUT_SECONDS = 1.0
+#: Pendurado uma vez, os eventos seguintes nem tentam por este tempo. O evento perdido não deixa a
+#: tela velha para sempre: sem Redis os streams fecham, e a reabertura refaz o fetch canônico.
+_PUBLISH_PAUSE_SECONDS = 3.0
 
 
 class _RedisFanout:
@@ -347,6 +358,45 @@ def _redis_answers() -> bool:
 
 
 _fanout = _RedisFanout()
+
+
+class _Publisher:
+    """O lado de publicar do ``send_event``: espera pouco, para o gesto de quem vende não esperar.
+
+    Repete uma vez, porque o Redis gerenciado fecha a conexão parada e a primeira publicação depois
+    disso cairia. A falha sobe como sempre: quem emite já a trata e segue.
+    """
+
+    def __init__(self, options: dict) -> None:
+        from redis import Redis
+        from redis.backoff import NoBackoff
+        from redis.retry import Retry
+
+        self._client = Redis(
+            **options, retry=Retry(NoBackoff(), 1),
+            socket_connect_timeout=_PUBLISH_TIMEOUT_SECONDS, socket_timeout=_PUBLISH_TIMEOUT_SECONDS,
+        )
+        self._paused_until = 0.0
+
+    def publish(self, channel: str, message: str) -> int:
+        from redis.exceptions import TimeoutError as RedisTimeoutError
+
+        if time.monotonic() < self._paused_until:
+            return 0
+        try:
+            return self._client.publish(channel, message)
+        except RedisTimeoutError:
+            self._paused_until = time.monotonic() + _PUBLISH_PAUSE_SECONDS
+            logger.warning("sse_publish_paused seconds=%d: o Redis não respondeu a tempo", _PUBLISH_PAUSE_SECONDS)
+            raise
+
+
+def connect_publisher() -> None:
+    """Troca o cliente com que a biblioteca publica (``eventstream.py:26-35``) pelo :class:`_Publisher`."""
+    from django_eventstream import eventstream as library
+
+    if library.redis_client is not None:
+        library.redis_client = _Publisher(settings.EVENTSTREAM_REDIS)
 
 
 def _fanout_down_response() -> JsonResponse:

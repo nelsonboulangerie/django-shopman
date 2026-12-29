@@ -2964,15 +2964,22 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "CONNECT_TIMEOUT_SECONDS",
+            "READ_PAUSE_SECONDS",
             "REDIS_CACHE_BACKENDS",
+            "RESPONSE_TIMEOUT_SECONDS",
             "SHARED_POOL_REDIS_BACKEND",
             "SharedPoolRedisCache",
             "SharedPoolRedisCacheClient",
+            "_UNREACHABLE",
             "_options_key",
+            "_pause_reads",
             "_pools",
             "_pools_lock",
+            "_reads_paused_until",
             "is_redis_cache_backend",
-            "logger"
+            "logger",
+            "read_through"
           ]
         }
       ]
@@ -3535,6 +3542,9 @@
             "_ALERT_PROVIDER",
             "_PING_AFTER_SECONDS",
             "_PONG_WITHIN_SECONDS",
+            "_PUBLISH_PAUSE_SECONDS",
+            "_PUBLISH_TIMEOUT_SECONDS",
+            "_Publisher",
             "_REDIS_CHANNEL",
             "_RETRY_BASE_SECONDS",
             "_RETRY_CAP_SECONDS",
@@ -3552,6 +3562,7 @@
             "_stream_closed",
             "_stream_opened",
             "_too_many_streams_response",
+            "connect_publisher",
             "events",
             "logger",
             "open_streams",

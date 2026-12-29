@@ -59,6 +59,12 @@ class ShopmanConfig(AppConfig):
 
         fact_context.connect()
 
+        # 0a'''. Publicar evento de tela não prende o gesto de quem vende quando o Redis
+        #        não responde (ver shop/eventstream.py, ``_Publisher``).
+        from shopman.shop import eventstream
+
+        eventstream.connect_publisher()
+
         # 0b. Dashboard do Admin: template próprio, registrado explicitamente.
         #     "admin/index.html" de app é sombreado pelo do Unfold (que vem
         #     antes em INSTALLED_APPS), então o nome precisa ser exclusivo.

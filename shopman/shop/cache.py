@@ -16,6 +16,10 @@ próprio pool em vez de usar sockets herdados do pai.
 Comportamento de cache, serialização, timeouts e opções é o do Django. Mudam
 duas coisas: o dono do pool e a repetição única da leitura ou do ``set`` cuja
 conexão o servidor fechou (:meth:`SharedPoolRedisCacheClient._again_if_dropped`).
+
+:func:`read_through` é a leitura do que o banco também sabe (a loja, as regras, os
+atributos): com o cache fora, responde pelo banco. Trava, contagem e batimento não
+passam por ela, porque ali "não achei" e "não consegui perguntar" são respostas diferentes.
 """
 
 from __future__ import annotations
@@ -23,6 +27,9 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
+from collections.abc import Callable
+from typing import Any
 
 from django.core.cache.backends.redis import RedisCache, RedisCacheClient
 
@@ -39,6 +46,51 @@ REDIS_CACHE_BACKENDS = frozenset({
 _pools: dict[tuple, object] = {}
 _pools_lock = threading.Lock()
 
+#: Espera por uma resposta do Redis. O padrão do redis-py é 5 s, e um request faz várias
+#: leituras: com o Redis pendurado, a tela parava por meio minuto. Ele mora na mesma rede
+#: do app e responde em milissegundos; ``OPTIONS`` do ``CACHES`` vence estes valores.
+CONNECT_TIMEOUT_SECONDS = 1.0
+RESPONSE_TIMEOUT_SECONDS = 2.0
+
+#: Depois de uma falha, :func:`read_through` vai direto ao banco por este tempo: com o Redis
+#: pendurado, só uma leitura a cada 5 s paga a espera da conexão, e não todas de todo request.
+READ_PAUSE_SECONDS = 5.0
+_reads_paused_until = 0.0
+_UNREACHABLE = "cache.unreachable key=%s: leitura pelo banco por %ds"
+
+
+def read_through(key: str, load: Callable[[], Any], timeout: int) -> Any:
+    """O valor de ``key`` no cache; na falta dele, ou do próprio cache, o de ``load`` (o banco).
+
+    Só para valor que ``load`` reconstrói inteiro. ``None`` não se guarda. A falha do cache
+    sai no log uma vez por pausa e nunca sobe; a falha de ``load`` sobe como sempre.
+    """
+    from django.core.cache import cache
+
+    if time.monotonic() < _reads_paused_until:
+        return load()
+    try:
+        value = cache.get(key)
+    except Exception:
+        logger.warning(_UNREACHABLE, key, READ_PAUSE_SECONDS, exc_info=True)
+        _pause_reads()
+        return load()
+    if value is not None:
+        return value
+    value = load()
+    if value is not None:
+        try:
+            cache.set(key, value, timeout)
+        except Exception:
+            logger.warning(_UNREACHABLE, key, READ_PAUSE_SECONDS, exc_info=True)
+            _pause_reads()
+    return value
+
+
+def _pause_reads() -> None:
+    global _reads_paused_until
+    _reads_paused_until = time.monotonic() + READ_PAUSE_SECONDS
+
 
 def is_redis_cache_backend(backend: str) -> bool:
     """O caminho de backend é o Redis nativo do Django (ou o nosso, com pool por processo)?"""
@@ -51,6 +103,11 @@ def _options_key(options: dict) -> tuple:
 
 class SharedPoolRedisCacheClient(RedisCacheClient):
     def __init__(self, servers, serializer=None, pool_class=None, parser_class=None, **options):
+        options = {
+            "socket_connect_timeout": CONNECT_TIMEOUT_SECONDS,
+            "socket_timeout": RESPONSE_TIMEOUT_SECONDS,
+            **options,
+        }
         super().__init__(
             servers,
             serializer=serializer,

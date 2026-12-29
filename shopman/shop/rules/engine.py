@@ -39,20 +39,17 @@ _bootstrapped = False
 def get_active_rules(channel=None, stage=None):
     """Return active RuleConfigs, optionally filtered by channel and stage.
 
-    Uses Django cache, invalidated by post_save signal on RuleConfig.
+    Uses Django cache, invalidated by post_save signal on RuleConfig. Cache
+    fora: as regras vêm do banco (``shop.cache.read_through``).
     """
+    from shopman.shop.cache import read_through
     from shopman.shop.models import RuleConfig
 
-    cached = cache.get(CACHE_KEY)
-    if cached is None:
-        cached = list(
-            RuleConfig.objects.filter(enabled=True)
-            .prefetch_related("channels")
-            .order_by("priority")
-        )
-        cache.set(CACHE_KEY, cached, CACHE_TIMEOUT)
-
-    rules = cached
+    rules = read_through(
+        CACHE_KEY,
+        lambda: list(RuleConfig.objects.filter(enabled=True).prefetch_related("channels").order_by("priority")),
+        CACHE_TIMEOUT,
+    )
 
     if channel is not None:
         rules = [
