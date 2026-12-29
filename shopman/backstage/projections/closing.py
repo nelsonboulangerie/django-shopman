@@ -540,8 +540,8 @@ def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProj
                 kind="float_corrected",
                 label="Fundo de troco corrigido",
                 detail=(
-                    f"De {_money(payload['previous_q'])} para {_money(payload['corrected_q'])} às {clock} por "
-                    f"{entry.operator.get_username()}, com a assinatura de {entry.approved_by.get_username()}: {entry.reason}."
+                    f"{entry.reason}. Às {clock}, por {entry.operator.get_username()}, "
+                    f"com a assinatura de {entry.approved_by.get_username()}."
                 ),
             ))
         elif is_movement(entry) and entry.kind == Entry.Kind.CASH_OUT:
