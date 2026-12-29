@@ -1,6 +1,5 @@
-// O código que o leitor passa fora da busca não é quantidade. Este filtro segura dígito e sinal até o
-// silêncio dizer se foi gente (seguem, na ordem) ou o leitor (morrem, e a tela diz a saída).
-// `screen` é o que o painel da comanda lê: antes de mudar, o que está seguro chega a ele.
+// O leitor passado fora da busca não é quantidade: segura dígito e sinal até o silêncio dizer se foi gente
+// (seguem, na ordem) ou código (morrem, com aviso). `screen` é o que o painel lê: antes de mudar, solta.
 import { toast } from "vue-sonner";
 import { replayed } from "~/composables/useKitchenTicketScanner";
 import { SCAN_KEY_GAP_MAX_MS, TICKET_CODE_PREFIX } from "~/presentation/ticketScan";
