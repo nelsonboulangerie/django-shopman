@@ -155,18 +155,13 @@ def _format_tax_id(value: str) -> str:
 def _consumer_name(data: dict) -> str:
     """O nome do consumidor — ou nada, nunca um nome fabricado.
 
-    O PDV batiza um cliente que só deu CPF como "Cliente Doc 6789" (os quatro
-    últimos dígitos), para o CRM ter o que listar. Esse apelido interno estava
-    vazando para a linha do consumidor no documento: quem pediu CPF na nota lia
-    um pedaço do próprio número onde deveria estar o nome — e não tinha como
-    saber se o CPF entrou. Nome de fachada não vai para documento: aqui, ou há
-    nome de gente, ou o documento fala pelo CPF.
+    Quem pediu CPF na nota lia um pedaço do próprio número onde deveria estar o
+    nome, e não tinha como saber se o CPF entrou. O apelido do cadastro não vai
+    para documento (``customer.person_name``): sem nome, ele fala pelo CPF.
     """
-    name = str((data.get("customer") or {}).get("name") or "").strip()
-    lowered = name.lower()
-    if not name or lowered == "cliente" or lowered.startswith("cliente doc "):
-        return ""
-    return name
+    from shopman.shop.services.customer import person_name
+
+    return person_name((data.get("customer") or {}).get("name"))
 
 
 def _shop_address(shop) -> str:

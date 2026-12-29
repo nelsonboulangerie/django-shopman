@@ -28,6 +28,18 @@ from shopman.shop.services import phone_confirmation
 
 logger = logging.getLogger(__name__)
 
+
+def person_name(name: str) -> str:
+    """O nome, se é de gente; ``""`` se é o apelido que o cadastro inventa.
+
+    Quem dá só o telefone, o CPF ou o e-mail ganha um apelido para o cadastro ter o
+    que listar ("Cliente 4477", "Cliente Doc 6789"). Ele não vai para documento.
+    """
+    clean = str(name or "").strip()
+    lowered = clean.lower()
+    return "" if lowered == "cliente" or lowered.startswith("cliente ") else clean
+
+
 # ── Strategy registry ──
 
 _STRATEGIES: dict[str, Callable] = {}
