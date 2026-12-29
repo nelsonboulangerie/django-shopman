@@ -579,4 +579,11 @@ describe("Preparação — dado velho e atalho do vazio", () => {
     expect(wrapper.text()).toContain("Nada para separar nesta data.");
     expect(wrapper.get("a[data-to]").attributes("data-to")).toBe(expected);
   });
+
+  it("o aviso de etiqueta que não saiu abre o diálogo no trabalho dele", () => {
+    vi.stubGlobal("useRoute", () => ({ query: { print_job: "print-7" } }));
+    const wrapper = mount(MiseEnPlacePage, { global: { stubs } });
+
+    expect(wrapper.get('[data-testid="print-preview"]').attributes("job-ref")).toBe("print-7");
+  });
 });
