@@ -39,7 +39,14 @@ from shopman.shop.projections.types import (
     CategoryProjection,
 )
 from shopman.storefront.identity import customer_pricing_hints
-from shopman.storefront.presentation.dietary import asks_diet, diet_unknown, has_restriction, may_contain_conflicts
+from shopman.storefront.presentation.dietary import (
+    asks_diet,
+    diet_unknown,
+    has_restriction,
+    may_contain_conflicts,
+    missing_information,
+    product_notices,
+)
 from shopman.storefront.presentation.dietary import dietary_warnings as _dietary_warnings
 from shopman.storefront.presentation.fomo import FomoBadge, showcase_badges
 from shopman.storefront.presentation.icons import collection_icon
@@ -156,6 +163,9 @@ class CatalogItemProjection:
     dietary_unread: bool = False
     # O cliente marcou Vegetariano ou Vegano, e nem a ficha nem a etiqueta de dieta respondem: não é compatível (#5861).
     dietary_unknown: bool = False
+    # O que ninguém informou sobre o item, para quem marcou restrição ("Alérgenos não informados"): vai no card, com os
+    # avisos, porque o silêncio quer dizer "conferido e sem conflito" (#5868).
+    dietary_missing: tuple[str, ...] = field(default_factory=tuple)
 
     # Apresentação da coleção PRIMÁRIA (Collection.metadata): cor hex da paleta
     # NB e nome de ícone Lucide. Vestem o card-fallback de produto sem foto
@@ -896,6 +906,10 @@ def _build_items(
                 dietary_may_contain=() if conflicts else may_contain,
                 dietary_unread=active_food_prefs is None,
                 dietary_unknown=diet_unknown(active_food_prefs, dietary_info=dietary, recipe_diet=recipe_diet),
+                dietary_missing=missing_information(
+                    active_food_prefs, allergens_status=rotulo.get("allergens_status") or "unknown",
+                    dietary_info=dietary, recipe_diet=recipe_diet,
+                ),
                 allergens=allergens,
                 allergens_status=rotulo.get("allergens_status") or "unknown",
                 category_color=str(primary_meta.get("color") or "") or None,
@@ -1333,6 +1347,17 @@ def _active_food_prefs(request: HttpRequest | None) -> frozenset[str] | None:
         # O cardápio e a página do produto dizem que não leram as restrições (``dietary.PREFERENCES_UNREAD``).
         logger.warning("catalog.active_food_prefs_failed", exc_info=True)
         return None
+
+
+def restriction_notices(request: HttpRequest | None, skus) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
+    """``{sku: (warnings, missing)}`` for the customer looking (``dietary.product_notices``); empty when nothing is marked."""
+    prefs, skus = _active_food_prefs(request), list(skus)
+    if not skus or not (prefs is None or has_restriction(prefs)):
+        return {}
+    products = catalog_context.products_by_sku(skus, only_published=False)
+    labels = catalog_context.label_attributes_by_sku(list(products.values()))
+    diets = catalog_context.recipe_diets(skus) if asks_diet(prefs) else {}
+    return {sku: product_notices(prefs, label, diets.get(sku)) for sku, label in labels.items()}
 
 
 def _food_safety_notice() -> str:

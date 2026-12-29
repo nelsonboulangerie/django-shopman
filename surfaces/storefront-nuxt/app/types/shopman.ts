@@ -121,6 +121,8 @@ export interface CatalogItemProjection {
   dietary_unread: boolean
   // O cliente marcou Vegetariano ou Vegano, e nada no cadastro responde por este item (#5861).
   dietary_unknown: boolean
+  // O que ninguém informou sobre o item, para quem marcou restrição ("Alérgenos não informados"): vai no card (#5868).
+  dietary_missing: string[]
   // Flag técnico, nunca rótulo: a decisão da casa de suspender o item não aparece
   // para o cliente (ele lê só "Indisponível"). Serve para separar o esgotado
   // honesto — é `is_notifiable` que habilita o CTA "Me avise" (WP-3).
@@ -291,6 +293,8 @@ export interface ProductDetailProjection {
   allergen: ProductAllergenProjection | null
   // O que falta na lista de alérgenos, já em frase; vazio quando ela foi conferida.
   allergens_notice: string
+  // O que ninguém informou, para quem marcou restrição: vai com os avisos (#5868).
+  dietary_missing: string[]
   // "Pode conter: soja.": o contato na produção, que não é ingrediente; vazio sem a informação.
   may_contain_notice: string
   conservation: ProductConservationProjection | null
@@ -339,7 +343,14 @@ export interface FreeDeliveryProgressProjection {
   remaining_display: string
 }
 
-export interface CartItemProjection {
+// O que a loja diz do item a quem marcou restrição alimentar. A linha que acabou de entrar na sacola ainda não tem a
+// resposta do servidor: sem os campos, nada se afirma até ela chegar.
+export interface DietaryNotices {
+  dietary_warnings?: string[]
+  dietary_missing?: string[]
+}
+
+export interface CartItemProjection extends DietaryNotices {
   line_id: string
   sku: string
   name: string
@@ -489,7 +500,7 @@ export interface CartProjection {
   minimum_order_progress: MinimumOrderProgressProjection | null
   delivery_minimum_progress: MinimumOrderProgressProjection | null
   free_delivery_progress: FreeDeliveryProgressProjection | null
-  upsell: { sku: string, name: string, unit_price_q: number, price_display: string, image_url: string | null } | null
+  upsell: ({ sku: string, name: string, unit_price_q: number, price_display: string, image_url: string | null } & DietaryNotices) | null
   actions: Action[]
 }
 
@@ -1551,6 +1562,8 @@ export interface AccountFoodPreference {
   key: string
   label: string
   is_active: boolean
+  // false: a loja ainda não tem o dado que responde por ela, e a Conta diz isso (#5958).
+  changes_menu: boolean
 }
 
 export interface AccountNotificationPreference {

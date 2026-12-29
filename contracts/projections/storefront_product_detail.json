@@ -17,6 +17,7 @@
   "category_icon": "wheat",
   "components": [],
   "conservation": null,
+  "dietary_missing": [],
   "dietary_warnings": [],
   "fomo_badges": [
     {

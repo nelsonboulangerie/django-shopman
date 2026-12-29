@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1800",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O PR e o check-fast reprovam, pelo que o pytest pulou, o teste que pula no SQLite e não roda no gate PostgreSQL nem tem motivo escrito em declared-skips.json (pedido do Chefe, frente NKDS, 28/12; o caso foi o #6083)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1800: `reconcile_skips.py --run` no PR e no check-fast confere o que o pytest pulou contra a lista do gate; aceite scripts/tests/test_reconcile_skips.py vermelho-verde na CI"
+}

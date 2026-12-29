@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1970",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor travado pela tela de PIN: pedido novo não toca. Faça tocar o mesmo som, sem mostrar dado nenhum do pedido na tela travada.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pedido_novo_com_o_gestor_travado.py"
+}

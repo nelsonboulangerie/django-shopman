@@ -693,14 +693,14 @@ def display_status_key(order) -> str:
     is_pickup = fulfillment_type == "pickup"
     payment = order_data.get("payment") or {}
     method = str(payment.get("method") or "").lower()
-    has_intent = bool(payment.get("intent_ref") or payment.get("status"))
+    charge_tried = bool(payment.get("status")) or payment_status.charge_was_tried(order)
     live_payment_status = (payment_status.get_payment_status(order) or "").lower()
     payment_captured = payment_status.has_sufficient_captured_payment(order)
 
     if _is_payment_timeout_cancelled(order):
         return "payment_expired"
     if order.status == "new" and method in _DIGITAL_PAYMENT_METHODS:
-        if payment_captured or live_payment_status == "authorized" or not has_intent:
+        if payment_captured or live_payment_status == "authorized" or not charge_tried:
             return "waiting_store_confirmation"
         return "payment_pending"
     if (
@@ -761,7 +761,7 @@ def _payment_info(order) -> tuple[bool, bool, str | None, str | None]:
         if payment_service.capture_failure(order):
             return False, False, "card_capture_failed", payment.get("expires_at") or None
         return False, False, "card_authorized", payment.get("expires_at") or None
-    if not (payment.get("intent_ref") or payment.get("status")) and order.status == "new":
+    if order.status == "new" and not (payment.get("status") or payment_status.charge_was_tried(order)):
         return False, False, None, None
     if order.status not in {"new", "accepted"}:
         return False, False, None, None

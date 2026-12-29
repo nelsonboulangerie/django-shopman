@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dietaryNotices } from '~/presentation/menu'
 import type { CartProjection, ProductMutationMeta } from '~/types/shopman'
 
 const props = withDefaults(defineProps<{
@@ -54,6 +55,7 @@ function productRoute (sku: string) {
                      Ile d…"), a cliente não sabia o que estava sendo oferecido. -->
                 <UiItemTitle class="line-clamp-2 w-full" data-upsell-name>{{ upsell.name }}</UiItemTitle>
                 <UiItemDescription class="line-clamp-1">{{ upsell.price_display }}</UiItemDescription>
+                <DietaryWarningBadges :warnings="dietaryNotices(upsell)" class="mt-1" />
               </UiItemContent>
               <UiItemFooter class="w-full">
                 <div class="w-full [&>button]:w-full">
