@@ -2484,13 +2484,17 @@ export function usePosSale(deps: PosSaleDeps) {
   const saleDiscountKey = () => (saleIsDiscounted()
     ? JSON.stringify([cart.discountType, cart.discountValue, cart.discountReason, cart.couponCode])
     : "");
-  /** De volta à comanda, o desconto da venda não volta ao campo: a tela diz, em vez de cobrar cheio calada. */
-  function sayDiscountLeftBehind(tab: POSTabPayload) {
+  /** O desconto da venda e o cupom que a comanda guarda, como o Pagamento os escreve. */
+  function restoreSaleDiscount(tab: POSTabPayload) {
     const value = Number(tab.discount_value) || 0;
-    const amount = tab.discount_type === "fixed" ? formatBRL(Math.round(value * 100)) : `${String(value).replace(".", ",")}%`;
-    const had = [value ? `${amount} de desconto na venda` : "", tab.coupon_code ? `o cupom ${tab.coupon_code}` : ""].filter(Boolean);
-    if (!had.length) return;
-    toast.info(`A comanda ${tab.tab_display || tab.tab_ref} tinha ${had.join(" e ")}. Se ainda vale, lance de novo no Pagamento.`);
+    cart.discountType = value && tab.discount_type === "fixed" ? "fixed" : "percent";
+    cart.discountValue = value
+      ? (cart.discountType === "fixed" ? value.toFixed(2) : String(value)).replace(".", ",")
+      : "";
+    cart.discountReason = value ? tab.discount_reason || "" : "";
+    cart.couponCode = normalizeCouponCode(tab.coupon_code);
+    couponRefusal.value = "";
+    savedDiscount = saleDiscountKey();
   }
 
   /** `keepPending`: a comanda na tela relida (Cozinha, Transferir, renomear) mantém o que falta gravar. */
@@ -2505,13 +2509,8 @@ export function usePosSale(deps: PosSaleDeps) {
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
     const onBoard = Boolean(options.keepPending) && showTabs.value;
     assignTabIdentityFromPayload(payload);
-    // O desconto da venda que segue na tela já vem embutido no preço gravado: a linha fica com
-    // o preço de antes dele. Senão o próximo salvar tiraria os 10% do que já caiu 10%.
-    const beforeDiscount = new Map(
-      sameTab && saleIsDiscounted() ? cart.items.map((item) => [item.line_id, item.price_q]) : [],
-    );
     if (onBoard) showTabs.value = true;
-    const read = (payload.items || []).map((item) => ({ ...item, price_q: beforeDiscount.get(item.line_id) ?? item.price_q }));
+    const read = (payload.items || []).map((item) => ({ ...item }));
     const kept = options.keepPending && sameTab ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
     cart.items = kept ? kept.items : read;
     savedLines = savedLinesOf(read);
@@ -2572,14 +2571,8 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.confirmReceiptTaxId = false;
       // Recarregar a comanda que JÁ está na tela (abrir o Transferir, enviar à cozinha)
       // não tira o desconto que a pessoa lançou: ele sumia calado.
-      if (!sameTab) {
-        cart.discountType = "percent";
-        cart.discountValue = "";
-        cart.discountReason = "";
-        cart.couponCode = "";
-        couponRefusal.value = "";
-        savedDiscount = "";
-      }
+      // De outra comanda, vale o que a comanda guarda (`price_q` já é o preço de antes dele).
+      if (!sameTab) restoreSaleDiscount(payload);
       forgetManagerApproval();
     }
     if (!sameTab || !receiptIdentityChoices.value.length) cart.clientRequestId = "";
@@ -2787,9 +2780,7 @@ export function usePosSale(deps: PosSaleDeps) {
         checkoutMode.value = false;
         invalidateReview();
       } else {
-        const returning = cart.tabSessionKey !== (payload.tab_session_key || payload.session_key);
         await setFromTabPayload(payload);
-        if (returning) sayDiscountLeftBehind(payload);
         // A comanda que ESTA abertura pôs em uso é desta estação: sair dela vazia
         // a devolve ao quadro (`releaseAbandonedTab`). A que já estava em uso não.
         createdHereSessionKey = payload.created ? cart.tabSessionKey : "";
