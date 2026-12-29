@@ -247,8 +247,8 @@ def test_o_fechamento_no_admin_chega_ao_gerente_sem_o_resumo_do_caixa():
 
     assert "data" not in fields
     assert "operation_data_display" in fields
-    assert "PAO" in shown
-    for money in ("cash_shift_summary", "expected_amount_q", "difference_q", "payment_method_totals", "51230"):
+    assert "ficam com quem confere o caixa" in shown
+    for money in ("PAO", "cash_shift_summary", "expected_amount_q", "difference_q", "payment_method_totals", "51230"):
         assert money not in shown
 
 
