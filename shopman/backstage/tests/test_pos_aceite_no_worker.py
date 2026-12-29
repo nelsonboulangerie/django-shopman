@@ -186,7 +186,7 @@ def _retrato(order) -> dict:
     order.refresh_from_db()
     return {
         "pedido": order.status,
-        "estoque": {s: sum(Quant.objects.filter(sku=s).values_list("quantity", flat=True)) for s in ("CRO", "CAFE-GRAO")},
+        "estoque": {s: sum(quant.quantity for quant in Quant.objects.filter(sku=s)) for s in ("CRO", "CAFE-GRAO")},
         "livre": stock.available("CRO"), "vias": list(KDSTicket.objects.order_by("pk").values_list("status", flat=True)),
         "caixa": sorted(Entry.objects.values_list("kind", "amount_q")),
         "travadas": Directive.objects.filter(topic=PHASE, status="failed").count(),
