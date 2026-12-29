@@ -71,6 +71,8 @@ ANSWER_READY_EVENT = "concierge_answer_ready"
 #: Perguntas num cartão só; a partir daí a equipe já tem o bastante para assumir.
 MAX_QUESTIONS = 5
 QUESTION_CHARS = 160
+#: A fala inteira, de quem já a limpou (``open_for`` com ``redact``): o que não cabe não se corta, vai para uma pessoa.
+WHOLE_CHARS = 600
 MAX_ANSWER_CHARS = 300
 
 ASKED_COPY_KEY = "CONCIERGE_VERIFY_ASKED"
@@ -306,28 +308,28 @@ def open_for(conversation, question: str, *, product: str = "", actor: str = "",
     agora (``promise_for``) e o fence é o da conversa travada, então um turno em andamento
     não sobrescreve o registro (ele espera a trava e relê). Depois da transação, o cartão
     (``notify_team``). ``actor`` fica em ``opened_by`` quando a verificação nasce aqui.
-    ``redact`` é de quem já sabe tirar da pergunta o que é segredo; sem ela, vale ``question_text``.
+    ``redact`` é de quem já sabe tirar da pergunta o que é segredo, e então ela vai inteira; sem ela, vale ``question_text``.
 
     ``None`` sem pergunta, com a conversa fora da Concierge (HANDOFF, encerrada) ou quando
-    a casa não pode prometer resposta dentro da janela (``no_promise``), ou sem o cartão da
-    equipe, que não nasceu: ninguém recebeu a pergunta. Quem chama decide
-    o que dizer ao cliente nesse caso.
+    a casa não pode prometer resposta dentro da janela (``no_promise``), quando a pergunta não
+    cabe no cartão (tamanho ou quantidade) ou o cartão não nasceu: ninguém a recebeu, e nada
+    disso se cala. Quem chama decide o que dizer ao cliente nesse caso.
     """
     from types import SimpleNamespace
 
     from shopman.shop.models import Conversation
 
-    text = redact(str(question or ""))[:QUESTION_CHARS] if redact else question_text(
+    text = redact(str(question or "")) if redact else question_text(
         SimpleNamespace(span=str(question or ""), product=str(product or "")))
-    if not text:
+    if not text or len(text) > WHOLE_CHARS:
         return None
     now = now or _now()
     with transaction.atomic():
         locked = Conversation.objects.select_for_update().filter(pk=conversation.pk).first()
         if locked is None or locked.state != Conversation.State.ACTIVE:
             return None
-        promise = promise_for(locked, now=now)
-        if promise.get("kind") == NO_PROMISE:
+        promise, asked = promise_for(locked, now=now), [q.get("text") for q in (current(locked) or {}).get("questions") or []]
+        if promise.get("kind") == NO_PROMISE or len(asked) >= MAX_QUESTIONS and text not in asked:
             return None
         locked._turn_fence = locked.turn_fence
         outcome = SimpleNamespace(verification={

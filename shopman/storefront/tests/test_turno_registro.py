@@ -1,4 +1,6 @@
 """O resumo e o registro do turno (DEV-2026-2001): o recibo diz quando a cobrança não nasceu, e o pedido não nasce duas vezes."""
+import random
+
 import pytest
 from shopman.orderman.models import Order, Session
 from shopman.stockman.models import Quant
@@ -22,26 +24,31 @@ def _reviewed(shop, method="pix", baked=True):  # noqa: F811
     return house, house.run("review", {})
 
 
+def yes(seen):
+    """O "sim" ao resumo mostrado: o turno devolve a proposta como ela veio, com a prova."""
+    return {key: value for key, value in seen.offer.items() if key != "do"}
+
+
 def test_o_resumo_mostra_o_pedido_inteiro_e_prende_o_registro_ao_que_se_viu(shop):  # noqa: F811
     house, seen = _reviewed(shop)
     [review] = seen.blocks
-    assert seen.offer == {"do": "place_order"} and review.asks
+    assert seen.offer == {"do": "place_order", "proof": house.ctx.conversation.quote["token"]} and review.asks
     for line in ("4 Pão Francês: R$ 3,60", "Total: R$ 3,60", "Retirada: hoje", "Pagamento: Pix", "Posso registrar?"):
         assert line in review.text, review.text
 
 
 @pytest.mark.django_db(transaction=True)
 def test_o_pedido_que_nasceu_quando_ele_escreveu_volta_como_feito_e_nao_nasce_de_novo(shop, conversation, monkeypatch):  # noqa: F811
-    house, _ = _reviewed(shop)
+    house, seen = _reviewed(shop)
     place = tools.place_order
     monkeypatch.setattr(tools, "place_order", lambda *args: (place(*args), type(conversation).objects.filter(pk=conversation.pk).update(turn_fence=99))[0])
-    done = house.run("place_order", {})
+    done = house.run("place_order", yes(seen))
     assert done.ok and f"Pedido {Order.objects.get().ref} registrado." in done.blocks[0].text
     with pytest.raises(service.TurnRevoked, match="new_input"):
-        house.run("place_order", {})
+        house.run("place_order", yes(seen))
     house.ctx.conversation._turn_fence = 99  # o turno da fala nova vê o pedido, e a sacola que ele levou não existe mais
     later = shop()
-    assert Order.objects.get().ref in later.scene().text and not later.run("place_order", {}).handoff and Order.objects.count() == 1
+    assert Order.objects.get().ref in later.scene().text and not later.run("place_order", yes(seen)).handoff and Order.objects.count() == 1
 
 
 def test_a_ia_rele_o_resumo_sem_o_que_a_observacao_tem_de_pessoal(shop):  # noqa: F811
@@ -65,8 +72,8 @@ def test_a_restricao_dita_antes_entra_em_cada_pedido_e_nenhuma_substitui_a_outra
 
 @pytest.mark.django_db(transaction=True)
 def test_o_registro_leva_o_codigo_pix_a_parte_e_o_prazo_da_pagina(shop):  # noqa: F811
-    house, _ = _reviewed(shop)
-    done = house.run("place_order", {})
+    house, seen = _reviewed(shop)
+    done = house.run("place_order", yes(seen))
     order = Order.objects.get()
     receipt, code = done.blocks
     assert f"Pedido {order.ref} registrado. Total: R$ 3,60." in receipt.text and "O código Pix vai na próxima mensagem." in receipt.text
@@ -85,8 +92,8 @@ def test_sem_cobranca_o_recibo_diz_e_a_equipe_recebe_o_aviso(shop, method, monke
 
     for adapter in (payment_mock, payment_stripe):
         monkeypatch.setattr(adapter, "create_intent", down)
-    house, _ = _reviewed(shop, method)
-    done = house.run("place_order", {})
+    house, seen = _reviewed(shop, method)
+    done = house.run("place_order", yes(seen))
     order = Order.objects.get()
     [receipt] = done.blocks  # nenhum código vazio vai depois
     assert done.ok and f"Pedido {order.ref} registrado." in receipt.text
@@ -102,19 +109,19 @@ def test_sem_cobranca_o_recibo_diz_e_a_equipe_recebe_o_aviso(shop, method, monke
 
 @pytest.mark.django_db(transaction=True)
 def test_a_cobranca_que_espera_a_fornada_nao_e_falha(shop):  # noqa: F811
-    house, _ = _reviewed(shop, baked=False)
-    [receipt] = house.run("place_order", {}).blocks
+    house, seen = _reviewed(shop, baked=False)
+    [receipt] = house.run("place_order", yes(seen)).blocks
     assert "fila de espera da fornada" in receipt.text and "nada foi cobrado" not in receipt.text
     assert not OperatorAlert.objects.filter(type="payment_failed").exists()
 
 
 @pytest.mark.parametrize("name", ["review", "place_order"])
 def test_a_fala_que_chega_no_resumo_ou_no_registro_nada_grava_e_nao_vira_recusa(shop, speaks, name):  # noqa: F811
-    house, _ = _reviewed(shop)
+    house, seen = _reviewed(shop)
     kept = Session.objects.values().get()
     speaks()
     with pytest.raises(service.TurnRevoked, match="new_input"):
-        house.run(name, {})
+        house.run(name, yes(seen) if name == "place_order" else {})
     assert Session.objects.values().get() == kept and not Order.objects.exists()
 
 
@@ -123,3 +130,74 @@ def test_a_forma_nova_do_canal_aparece_no_resumo_pelo_nome_da_loja(shop, monkeyp
     monkeypatch.setattr("shopman.storefront.concierge.turn_screen.conversation_payment_methods", lambda channel: ["pix", "link"])
     _, seen = _reviewed(shop, "link")
     assert seen.ok and "Pagamento: Link de pagamento" in seen.blocks[0].text
+
+
+def breaks(*_):
+    raise RuntimeError("a montagem caiu")
+
+
+def test_o_resumo_que_nao_saiu_nao_autoriza_pedido(shop, monkeypatch):  # noqa: F811
+    house, seen = _reviewed(shop)
+    assert house.run("set_item", {"item": SKU, "quantity": 5}).ok
+    with monkeypatch.context() as patch:
+        patch.setattr(house, "_where", breaks)
+        fell = house.run("review", {})
+    assert not fell.ok and fell.offer is None
+    for said in (yes(seen), {}):  # com a prova do resumo antigo, e sem prova nenhuma
+        now = house.run("place_order", said)
+        assert not now.ok and "5 Pão Francês" in now.blocks[0].text and now.offer["proof"] != seen.offer["proof"] and not Order.objects.exists()
+    assert house.run("place_order", yes(now)).facts["total"] == "R$ 4,50"
+
+
+def test_a_sacola_nova_nao_recebe_o_recibo_do_pedido_anterior(shop):  # noqa: F811
+    house, seen = _reviewed(shop)
+    assert house.run("place_order", yes(seen)).ok
+    later = _ready(shop)
+    assert later.run("set_item", {"item": SKU, "quantity": 5}).ok
+    now = later.run("place_order", yes(seen))
+    assert not now.ok and "5 Pão Francês" in now.blocks[0].text and now.offer and Order.objects.count() == 1
+
+
+def test_linhas_total_e_prova_sao_de_uma_leitura_so(shop, monkeypatch):  # noqa: F811
+    house, _ = _reviewed(shop)
+    review = tools.review_order
+    monkeypatch.setattr(tools, "review_order", lambda context: (review(context), house.run("set_item", {"item": SKU, "quantity": 5}))[0])
+    seen = house.run("review", {})
+    assert not seen.ok and seen.offer is None and "nada foi registrado" in seen.says
+
+
+def test_pedir_o_resumo_duas_vezes_da_o_mesmo_texto_e_a_restricao_fica(shop):  # noqa: F811
+    house, _ = _reviewed(shop)
+    house.veil.ref("restrição", "não posso leite. nem ovos")
+    assert house.run("note", {"text": "sem fatiar. avisar antes"}).ok
+    one, two = (house.run("review", {}).blocks[0] for _ in range(2))
+    assert one.text == two.text and 'citada pelo cliente: "não posso leite nem ovos". sem fatiar. avisar antes' in one.text and "leite" not in one.read
+    house.veil.ref("restrição", "nem castanha")
+    assert '"não posso leite nem ovos; nem castanha". sem fatiar. avisar antes' in house.run("review", {}).blocks[0].text
+    house.veil.known.clear()  # a conversa ficou longa e já não sabe: o que a sacola diz da restrição fica
+    assert house.run("note", {"text": "pode fatiar"}).ok
+    assert "nem castanha" in (text := house.run("review", {}).blocks[0].text) and "pode fatiar" in text
+
+
+def test_por_sorteio_o_total_registrado_e_sempre_o_do_ultimo_resumo_que_ele_viu(shop, monkeypatch):  # noqa: F811
+    house, seen = _reviewed(shop)
+    Quant.objects.update(_quantity=500, _allow_quantity_update=True)
+    draw, done = random.Random(2001), 0
+    for _ in range(40):
+        what = draw.choice(["muda", "falha", "ve", "registra", "registra"])
+        if house._session() is None:
+            house = _ready(shop)  # outra sacola; o último resumo que ele viu ainda é o do pedido anterior
+        if what == "muda":
+            house.run("set_item", {"item": SKU, "quantity": draw.randint(1, 3)})
+        elif what == "falha":
+            with monkeypatch.context() as patch:
+                patch.setattr(house, "_where", breaks)
+                assert house.run("review", {}).offer is None
+        else:
+            now = house.run("review", {}) if what == "ve" else house.run("place_order", yes(seen))
+            if now.offer:
+                seen = now
+            else:
+                done += 1
+                assert now.ok and f"Total: {now.facts['total']}" in seen.blocks[0].text and Order.objects.count() == done, now.says
+    assert done > 3
