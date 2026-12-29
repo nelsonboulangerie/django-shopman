@@ -4471,15 +4471,25 @@ class POSScheduleView(APIView):
     ),
 )
 class POSRecentSalesView(APIView):
-    """Últimas vendas do balcão — a casa da DANFE depois que a tela da venda passou."""
+    """Últimas vendas do balcão — a casa da DANFE depois que a tela da venda passou.
+
+    ``GET ?before=<position>`` traz a página seguinte à venda daquela posição.
+    """
 
     permission_classes = [HasBackstagePermission]
     required_permission = "cashman.operate_pos"
 
     def get(self, request):
-        from shopman.backstage.projections.pos import build_pos_recent_sales
+        from shopman.backstage.projections.pos import build_pos_recent_sales, parse_recent_sale_position
 
-        return Response({"ok": True, **build_pos_recent_sales(actor_id=request.user.pk)})
+        before = str(request.GET.get("before") or "").strip()
+        try:
+            if before:
+                parse_recent_sale_position(before)
+        except ValueError:
+            detail = "Não deu para achar esse ponto da lista. Atualize as últimas vendas."
+            return Response({"detail": detail, "field": "before", "errors": {"before": [detail]}}, status=400)
+        return Response({"ok": True, **build_pos_recent_sales(actor_id=request.user.pk, before=before)})
 
 
 @extend_schema_view(

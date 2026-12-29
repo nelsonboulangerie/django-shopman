@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from django.conf import settings
@@ -3875,7 +3875,21 @@ def _preorder_days() -> tuple[int, list]:
     return checkout_context.preorder_config()
 
 
-def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> dict:
+_RECENT_POSITION_FORMAT = "%Y%m%dT%H%M%S%f"
+
+
+def _recent_sale_position(order) -> str:
+    """O lugar da venda na lista: o último momento e o pk, que se comparam como texto."""
+    return f"{order.last_moment.astimezone(UTC):{_RECENT_POSITION_FORMAT}}-{order.pk:012d}"
+
+
+def parse_recent_sale_position(position: str) -> tuple[datetime, int]:
+    """O inverso de ``_recent_sale_position``; ``ValueError`` se não for uma posição da lista."""
+    moment, _, pk = position.partition("-")
+    return datetime.strptime(moment, _RECENT_POSITION_FORMAT).replace(tzinfo=UTC), int(pk)
+
+
+def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None, before: str = "") -> dict:
     """Últimas vendas do balcão, com o estado FISCAL de cada uma.
 
     A tela da venda não pode responder "a nota autorizou?" — a emissão é
@@ -3892,6 +3906,10 @@ def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> d
     concluída ou entrega despachada), e a lista se ordena pelo último desses
     momentos — senão a emissão avulsa da encomenda retirada hoje não teria onde
     ser pedida.
+
+    A janela vem em páginas: ``has_more`` diz que há venda mais antiga, e ``before``
+    (a ``position`` da última recebida) a traz. A posição não depende de quantas vendas
+    entraram depois, então a página seguinte não repete nem pula.
     """
     from django.db.models import Q
     from django.db.models.functions import Coalesce, Greatest
@@ -3920,9 +3938,15 @@ def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> d
             Coalesce("completed_at", "created_at"),
         ))
         .prefetch_related("items")
-        .order_by("-last_moment", "-created_at")[: max(1, min(int(limit), 50))]
+        .order_by("-last_moment", "-pk")
     )
-    orders = list(orders)
+    if before:
+        moment, pk = parse_recent_sale_position(before)
+        orders = orders.filter(Q(last_moment__lt=moment) | Q(last_moment=moment, pk__lt=pk))
+    size = max(1, min(int(limit), 50))
+    orders = list(orders[: size + 1])
+    has_more = len(orders) > size
+    orders = orders[:size]
     # A nota de cada venda, numa consulta: a pill, o número e as ações a leem.
     fiscal_service.prefetch_notes(orders)
 
@@ -3940,6 +3964,7 @@ def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> d
         receipt = data.get("receipt") or {}
         sales.append({
             "order_ref": order.ref,
+            "position": _recent_sale_position(order),
             "status": str(order.status),
             "created_at_display": _recent_moment_display(order.created_at),
             # A saída da mercadoria da encomenda, quando é ela que traz o pedido
@@ -3975,4 +4000,4 @@ def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> d
             "can_cancel": recent_sale_cancellable(order),
             "payment_delivery": build_pos_payment_delivery(order),
         })
-    return {"sales": sales}
+    return {"sales": sales, "has_more": has_more}
