@@ -42,19 +42,18 @@ class NumeroNaoFinitoTests(TestCase):
         self.tablet.post(fila.QUEUE_URL, {"revision": 1, "sales": [self.sale]}, format="json")
         guardada = Workstation.objects.get(ref=self.shift.terminal.ref).metadata
         self.assertEqual([s["id"] for e in guardada["offline_queue"].values() for s in e["sales"]], ["off-1"])
-        self._recusa(fila.QUEUE_URL, '{"revision":1e400,"sales":[]}', NUMERO)
-        self.tablet.cookies.clear()  # sem estação vinculada: a recusa é a mesma
-        self.assertEqual(self.tablet.post(fila.QUEUE_URL, {}, format="json").status_code, 409)
-        self._recusa(fila.QUEUE_URL, '{"revision":1e400,"sales":[]}', NUMERO)
+        for estacao, status in (("vinculada", 400), ("nenhuma", 409)):
+            self.assertEqual(self.tablet.post(fila.QUEUE_URL, {}, format="json").status_code, status, estacao)
+            for corpo, frase in (('{"revision":1e400,"sales":[]}', NUMERO), ('{"revision":', ILEGIVEL), ("não é json", ILEGIVEL)):
+                self._recusa(fila.QUEUE_URL, corpo, frase)
+            self.tablet.cookies.clear()
         self.assertEqual(Workstation.objects.get(ref=self.shift.terminal.ref).metadata, guardada)
 
-    def test_quem_trata_parse_error_deixa_essa_recusa_passar(self):
+    def test_nenhuma_view_troca_a_recusa_do_leitor_por_outra(self):
         for arquivo in Path(fila.__file__).parents[2].rglob("*.py"):
             for no in ast.walk(ast.parse(arquivo.read_text())) if "tests" not in arquivo.parts else ():
                 pegos = [ast.unparse(h.type or no) for h in no.handlers] if isinstance(no, ast.Try) else []
-                for i, pego in enumerate(pegos):
-                    if "ParseError" in pego and "ET." not in pego:
-                        self.assertIn("NonFiniteNumber", pegos[:i], arquivo)
+                self.assertFalse([pego for pego in pegos if "ParseError" in pego and "ET." not in pego], arquivo)
 
     def test_le_igual_ao_leitor_de_fabrica_e_nada_que_ele_recusa_passa_a_entrar(self):
         le = lambda leitor, corpo: repr(leitor().parse(io.BytesIO(corpo), "application/json", {}))  # noqa: E731

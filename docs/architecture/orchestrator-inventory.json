@@ -2709,8 +2709,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "FiniteJSONParser",
-            "NonFiniteNumber"
+            "FiniteJSONParser"
           ]
         }
       ]
