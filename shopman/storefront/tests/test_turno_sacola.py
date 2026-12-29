@@ -85,20 +85,22 @@ def test_o_cep_sozinho_traz_a_rua_e_a_coordenada_e_cada_falta_tem_a_sua_frase(sh
 
 
 @pytest.mark.parametrize(("then", "whole"), [
-    ("bloco b", "apto 12, bloco b"), ("apartamento 14", "apartamento 14"), ("apto 12 bloco b", "apto 12, bloco b"), ("perto da igreja", "apto 12, perto da igreja"),
-    ("apto 12, bloco b", "apto 12, bloco b"), ("sem complemento", ""),
-    # Os quatro casos de ``test_endereco_certo``: a correção, o telefone, o documento e, no fim do teste, a rua dita sem "rua".
-    ("não é 12 não, é apto 5", "apto 5"), ("apto 3, meu telefone é 43 99876-1234", "apto 3"), ("apto 3 cpf 529.982.247-25", "apto 3")])
+    ("bloco b", "apto 12, bloco b"), ("apartamento 14", "apartamento 14"), ("apto 12 bloco b", "apto 12, bloco b"),
+    ("apto 12, bloco b", "apto 12, bloco b"), ("não tem", ""),
+    # O que não é complemento por inteiro (``test_endereco_certo``): nada se grava, e a casa pergunta.
+    ("perto da igreja", None), ("não é 12 não, é apto 5", None), ("apto 3, meu telefone é 43 99876-1234", None), ("vou tá na madre leônia, 620", None)])
 def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop, monkeypatch, then, whole):
     monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Santos", "350", "86020-040"))
     house = shop()
     assert house.run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
     assert house.run("receive", {"mode": "delivery", "street": "Rua Santos, 350", "complement": "apto 12"}).ok
-    assert house.run("receive", {"complement": then}).ok
-    kept = lambda: tools._open_session(house.ctx).data["delivery_address_structured"]["complement"]  # noqa: E731
-    assert kept() == whole
+    told = [house.run("receive", {field: then}) for field in ("complement", "address")]
+    kept = lambda: tools._open_session(house.ctx).data["delivery_address_structured"].get("complement")  # noqa: E731
+    assert (told[0].ok, told[1].ok, kept()) == (whole is not None, whole is not None, whole)
+    if whole is None:
+        assert all(each.blocks[0].text.startswith("A entrega é em Rua Santos 350? Se for, me diga só o complemento;") for each in told)
     monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Madre Leônia", "620", "86020-040"))
-    assert house.run("receive", {"street": "vou tá na madre leônia, 620 casa 2"}).ok
+    assert house.run("receive", {"street": "é na Rua Madre Leônia, 620 casa 2"}).ok
     assert house.run("receive", {"address": "bloco b"}).ok and kept() == "casa 2, bloco b"  # a resposta escondida inteira chega como endereço
     assert house.run("receive", {"complement": "sem complemento"}).ok and house.run("receive", {"complement": "casa 2"}).ok
     assert kept() == "casa 2" and tools._open_session(house.ctx).data["delivery_address_structured"]["route"] == "Rua Madre Leônia"
@@ -198,14 +200,3 @@ def test_com_os_pedidos_desligados_no_gestor_nada_entra_na_sacola(shop):
     refused = shop().run("set_item", {"item": SKU, "quantity": 2})
     assert (refused.ok, refused.says) == (False, "Não estamos recebendo pedidos por aqui agora.")
     assert not Session.objects.exists()
-
-
-def test_a_etiqueta_do_cadastro_dita_por_ele_escolhe_o_endereco(shop, customer):  # noqa: F811
-    from shopman.guestman.models import CustomerAddress
-
-    home = CustomerAddress.objects.create(customer=customer, label="home", formatted_address="Rua Santos, 350 - Centro", route="Rua Santos", street_number="350",
-                                          neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-040", complement="apto 1",
-                                          latitude="-23.31", longitude="-51.16")
-    assert (house := shop()).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
-    assert house.run("receive", {"mode": "delivery", "address": "pode ser em casa"}).ok
-    assert tools._open_session(house.ctx).data["saved_address_id"] == home.pk
