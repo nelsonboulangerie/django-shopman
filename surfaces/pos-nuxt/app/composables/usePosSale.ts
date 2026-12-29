@@ -2504,6 +2504,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
     const onBoard = Boolean(options.keepPending) && showTabs.value;
+    const wasPaying = checkoutMode.value;
     assignTabIdentityFromPayload(payload);
     // O desconto da venda que segue na tela já vem embutido no preço gravado: a linha fica com
     // o preço de antes dele. Senão o próximo salvar tiraria os 10% do que já caiu 10%.
@@ -2589,8 +2590,9 @@ export function usePosSale(deps: PosSaleDeps) {
       await fetchCustomerLookup();
     }
     // preserveCheckout: o checkout otimista recarrega a comanda POR BAIXO do shell
-    // de pagamento já aberto — sair do modo aqui devolveria o operador à venda.
-    if (!options.preserveCheckout) {
+    // de pagamento já aberto — sair do modo aqui devolveria o operador à venda. O mesmo vale
+    // para o Pagamento aberto DURANTE esta leitura (o cadastro do cliente demora).
+    if (!options.preserveCheckout && (wasPaying || !checkoutMode.value)) {
       checkoutMode.value = false;
       invalidateReview();
     }
@@ -5239,7 +5241,12 @@ export function usePosSale(deps: PosSaleDeps) {
       current: () => cart.tabSessionKey === sessionKey,
       /** A comanda devolvida só se aplica se ainda é a que está na mão. */
       apply: async (payload: POSTabPayload | null | undefined) => {
-        if (payload && cart.tabSessionKey === sessionKey) await setFromTabPayload(payload, { keepPending: true });
+        if (!payload || cart.tabSessionKey !== sessionKey) return;
+        // Com o Pagamento aberto, ele fica, com as formas já lançadas: a resposta do envio só
+        // atualiza os itens. Se a conta mudou no caminho, o total se refaz antes de cobrar.
+        const items = tabItemsKey(cart.items);
+        await setFromTabPayload(payload, { keepPending: true, preserveCheckout: checkoutMode.value });
+        if (tabItemsKey(cart.items) !== items) scheduleAutoReview();
       },
     };
   }
