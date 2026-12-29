@@ -104,7 +104,7 @@ def test_o_bairro_fora_da_area_recebe_a_recusa_certa_antes_do_endereco_inteiro(c
     chat("4 ciabattas pra amanhã", do(put(4)), say("Anotado."))
     told = chat("entrega na Warta?", do(("receive", {"mode": "delivery", "neighborhood": "Warta"}), enough=False), say(""), say(""))
     assert "fora da área de entrega" in "\n".join(told), told
-    assert "fora da área de entrega" in _denied(chat, "Atendemos o seu endereço.", entrega="atende")
+    assert "Chamei uma pessoa da equipe" in _denied(chat, "Atendemos o seu endereço.", entrega="atende")  # a mesma recusa duas vezes seguidas não se repete
 
 
 def test_a_equipe_se_anuncia_uma_vez(chat):  # noqa: F811
