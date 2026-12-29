@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1935",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: três pagam a conta, a forma da primeira pessoa sai, e o teclado passa a mudar o valor da terceira",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.payment.test.ts"
+}

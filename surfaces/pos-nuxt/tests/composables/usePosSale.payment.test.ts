@@ -120,6 +120,21 @@ describe("usePosSale — tenders (injeção de pagamento estilo Odoo)", () => {
     expect(sale.selectedTenderIndex.value).toBe(0);
   });
 
+  it("tirar outra linha não muda a que o teclado edita (três pagam, o cartão da primeira foi recusado)", () => {
+    const { sale } = h;
+    for (const amount_q of [300, 300, 400]) {
+      sale.cart.paymentTenders.push({ method: "credit", amount_q, collection: "terminal" });
+    }
+    sale.selectTender(1);
+    sale.tenderDigit("2");
+    sale.removeTender(0);
+    sale.tenderDigit("5");
+
+    // O 25 é da segunda pessoa; a terceira segue com os R$ 4,00 dela.
+    expect(sale.cart.paymentTenders.map((tender) => tender.amount_q)).toEqual([2500, 400]);
+    expect(sale.selectedTenderIndex.value).toBe(0);
+  });
+
   it("tenderBackspace e tenderClear zeram a entrada da linha", () => {
     const { sale } = h;
     sale.addTender("cash");
