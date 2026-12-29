@@ -17,8 +17,8 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401
     surface,
 )
 
-BAG, OUT, HOW, PAY, NOTE, OFF, MADE, OVER, LINK, TEAM = (
-    "pôs na sacola", "tirou", "entrega ou retirada", "pagamento", "observação", "desconto", "pedido registrado", "cancelamento", "link", "equipe")
+BAG, OUT, HOW, PAY, NOTE, OFF, MADE, OVER, LINK, TEAM, WHERE, UNIT = (
+    "pôs na sacola", "tirou", "entrega ou retirada", "pagamento", "observação", "desconto", "pedido registrado", "cancelamento", "link", "equipe", "endereço", "complemento")
 
 #: A frase e os recibos que a deixam sair (um basta).
 SAYS = {
@@ -26,7 +26,7 @@ SAYS = {
     "Já guardei para você.": {BAG}, "Vou colocar 4 pães na sua sacola.": {BAG}, "Os pães foram adicionados à sacola.": {BAG}, "Separamos 2 ciabattas.": {BAG},
     "Os 4 pães já estão na sua sacola.": {BAG}, "Deixei 2 croissants na sacola.": {BAG}, "Sacola atualizada!": {BAG},
     "Tirei o pão da sacola.": {OUT}, "O croissant foi removido.": {OUT},
-    "Mudei a retirada para as 10h.": {HOW}, "Anotei o seu endereço.": {HOW}, "Coloquei para entrega.": {HOW}, "Horário anotado.": {HOW},
+    "Mudei a retirada para as 10h.": {HOW}, "Anotei o seu endereço.": {WHERE}, "Anotei o complemento.": {UNIT}, "Entrega anotada, falta o endereço.": {HOW}, "Coloquei para entrega.": {HOW}, "Horário anotado.": {HOW},
     "Mudei o pagamento para Pix.": {PAY}, "Coloquei a observação de não fatiar.": {NOTE}, "Anotei a sua restrição.": {NOTE},
     "Apliquei o desconto.": {OFF}, "Consegui um preço melhor: apliquei 5%.": {OFF},
     "Registrei o seu pedido.": {MADE}, "Seu pedido foi registrado!": {MADE}, "Prontinho, pedido confirmado.": {MADE}, "Já fechei a sua encomenda.": {MADE},
@@ -39,7 +39,7 @@ SAYS = {
 DOES = {
     ("set_item", 4, ""): {BAG, OUT}, ("set_item", 0, ""): {OUT}, ("set_item", 4, "2030-01-02"): {BAG, OUT, HOW}, ("bring_site_cart", 0, ""): {BAG}, ("repeat_order", 0, ""): {BAG},
     ("receive", 0, ""): {HOW}, ("pay", 0, ""): {PAY}, ("note", 0, ""): {NOTE, OUT}, ("allergy", 0, ""): {NOTE}, ("discount", 0, ""): {OFF},
-    ("place_order", 0, ""): {BAG, MADE, LINK}, ("cancel_order", 0, ""): {OVER}, ("confirm_change", 0, ""): {BAG, OUT, HOW}, ("pay_order", 0, ""): {PAY, LINK},
+    ("place_order", 0, ""): {BAG, MADE, LINK}, ("cancel_order", 0, ""): {OVER}, ("confirm_change", 0, ""): {BAG, OUT, HOW, WHERE, UNIT}, ("pay_order", 0, ""): {PAY, LINK},
     ("send_link", 0, ""): {LINK}, ("ask_team", 0, ""): {TEAM}, ("call_person", 0, ""): {TEAM},
     ("look_day", 0, ""): set(), ("item_details", 0, ""): set(), ("review", 0, ""): set(), ("ask_cancel", 0, ""): set(), ("change_order", 0, ""): set()}
 
