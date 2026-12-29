@@ -112,7 +112,7 @@ def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, home, m
     monkeypatch.setattr(tools, "order_status", lambda ctx: {"orders": [{
         "order_ref": "WHA-281226-M50", "title": "Falta só o pagamento", "message": "Pague para confirmar.", "total": "R$ 9,00", "items": ["10 Pão"],
         "when": "amanhã, a partir das 9h", "tracking_url": "/x", "created_at": "28/12 10h", "needs_payment": False, "status": "new", "paid": "aguardando",
-        "received": "", "due": "", "deadline_at": None, "delivery": False}]})
+        "received": "", "due": "", "deadline_at": None, "delivery": False, "actions": []}]})
     from shopman.storefront.tests.test_sacola_aberta_em_outro_canal import _web_cart
     known = screen().scene()
     assert _web_cart(home.customer) and tools.view_cart(ctx)["open_elsewhere"][0]["subtotal"] == "R$ 1,80"
