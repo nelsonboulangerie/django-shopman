@@ -1,9 +1,9 @@
 // Presentation — as seções do PDV no shell da suíte (`OperatorSuiteShell`, fase 2).
 // A barra lateral (mesa), a gaveta (☰) e a barra inferior (celular e tablet em pé)
-// mostram as MESMAS seções: Comandas, Encomendas, Caixa, Tela do cliente e Rotinas; Ajustes
+// mostram as MESMAS seções: Comandas, Encomendas, Entregas, Caixa, Tela do cliente e Rotinas; Ajustes
 // depois de um traço; no pé, Terminal (a saúde da estação, com o sinal quando algo
 // pede atenção). Avisos, Atalhos, Bloquear e o operador são o pé da suíte (kit).
-// A barra inferior leva Comandas, Encomendas, Caixa e Fim do dia, e o "Mais" abre a
+// A barra inferior leva Comandas, Encomendas, Entregas, Caixa e Fim do dia, e o "Mais" abre a
 // gaveta com o resto.
 //
 // Puro: quem decide a contagem e a permissão é a Projection (comandas em uso, caixa
@@ -24,6 +24,8 @@ export interface PosSectionsInput {
   tabs: readonly Pick<POSTabProjection, "state">[];
   hasOpenCashSession: boolean;
   preorders: { allowed: boolean; badge?: string };
+  /** As Entregas do Gestor: quem pode abrir e quantas esperam entregador. Ausente = não. */
+  deliveries?: { allowed: boolean; badge?: string };
   /** A saúde da estação; sem leitura ainda, sem sinal. */
   terminal?: PosTerminalStatus;
   /**
@@ -67,6 +69,17 @@ export function posSections(input: PosSectionsInput): OperatorSection[] {
       quick: true,
     });
   }
+  // Entregas: a tela mora no Gestor; aqui é só a porta. Sem `to`: sair é um gesto do
+  // PDV, que grava a comanda aberta antes de abrir a outra tela (`usePosShell`).
+  if (input.deliveries?.allowed) {
+    sections.push({
+      key: "deliveries",
+      label: "Entregas",
+      icon: "lucide:bike",
+      badge: input.deliveries.badge,
+      quick: true,
+    });
+  }
   sections.push(
     {
       key: "cash",
@@ -98,7 +111,7 @@ export function posSections(input: PosSectionsInput): OperatorSection[] {
         }]
       : []),
     // Rotinas (abertura, rotina e fechamento da loja): no rail e no "Mais" do
-    // celular; a barra de baixo segue com as quatro do balcão.
+    // celular; a barra de baixo segue com as do balcão.
     ...(input.canOperateChecklists
       ? [{
           key: "checklists",
@@ -141,13 +154,13 @@ function terminalSignal(status?: PosTerminalStatus): Pick<OperatorSection, "atte
 
 /**
  * O trocador (modelo de navegação, 31/10/2026): as mesmas seções, cada uma com a forma
- * dela. Chão é o balcão (Comandas, Encomendas, Caixa e Fim do dia): no celular e no
+ * dela. Chão é o balcão (Comandas, Encomendas, Entregas, Caixa e Fim do dia): no celular e no
  * tablet em pé são as da barra de baixo, ao alcance do polegar (dono, 03/11/2026: "seção
  * vai para baixo"; aba no topo é só subdivisão), e o selo abre o resto. Escritório é o que se ajusta fora do
  * atendimento (Ajustes, Terminal). A Tela do cliente é a parede: abre no outro monitor.
  * A forma decide só o desenho; nenhuma tela diz o nome dela ao operador.
  */
-const POS_FLOOR = new Set(["board", "preorders", "cash", "closing"]);
+const POS_FLOOR = new Set(["board", "preorders", "deliveries", "cash", "closing"]);
 export function posSwitcherSections(sections: readonly OperatorSection[]): OperatorSection[] {
   return sections.map((section) => ({
     ...section,

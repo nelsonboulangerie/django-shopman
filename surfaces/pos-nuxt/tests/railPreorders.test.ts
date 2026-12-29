@@ -39,7 +39,7 @@ describe("Encomendas na barra lateral do PDV", () => {
       preorders: { allowed: true, badge: "4" },
     }).find((s) => s.key === "preorders")!;
     expect(withBadge.badge).toBe("4");
-    expect(SHELL_SECTIONS).toContain("usePosPreordersRail()");
+    expect(SHELL_SECTIONS).toContain("usePosPreordersRail(");
   });
 
   it("destravar relê tudo: a recusa da tela travada não vira falta de permissão (beta 07/11)", () => {

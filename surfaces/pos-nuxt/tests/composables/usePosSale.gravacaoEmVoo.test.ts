@@ -1,5 +1,5 @@
 // Com gravação a caminho, a comanda não está salva (DEV-2026-2057). Sequências sorteadas de mudar, desfazer,
-// gravar devagar, falhar e trocar de comanda contra um servidor de mentira com revisão: na
+// gravar devagar, falhar e sair (outra comanda ou Entregas) contra um servidor de mentira com revisão: na
 // saída, o que está no servidor é o que estava na tela, ou a tela avisou.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
@@ -53,14 +53,17 @@ function fakeServer() {
 const opened: Array<{ handles: { dispose: () => void } }> = [];
 async function openTabOnScreen() {
   const { server, call } = fakeServer();
+  const finish = async <T>(gesture: Promise<T>): Promise<T> => {
+    let done = false;
+    void gesture.finally(() => { done = true; });
+    while (!done) await wait(200);
+    await nextTick();
+    return gesture;
+  };
   const h = {
     ...makeSale({ actionCall: call as never }), server,
-    async open(ref: string) {
-      let done = false;
-      void h.sale.openTab(ref, { drawerChecked: true }).finally(() => { done = true; });
-      while (!done) await wait(200);
-      await nextTick();
-    },
+    open: (ref: string): Promise<unknown> => finish(h.sale.openTab(ref, { drawerChecked: true })),
+    deliveries: () => finish(h.sale.leaveForDeliveries(() => undefined)),
     put(field: keyof Doc, value: string | number) {
       const { cart } = h.sale;
       if (field === "qty") cart.items[0]!.qty = value as number;
@@ -80,12 +83,13 @@ async function openTabOnScreen() {
   return h;
 }
 
-/** Troca para a M2: o servidor fica com a tela, ou a troca parou, avisou e a tela está inteira. */
-async function leave(h: Awaited<ReturnType<typeof openTabOnScreen>>, story: string) {
+const DOORS = ["trocar de comanda", "Entregas"] as const;
+/** Sai pela porta: o servidor fica com a tela, ou a saída parou, avisou e a tela está inteira. */
+async function leave(h: Awaited<ReturnType<typeof openTabOnScreen>>, story: string, door: typeof DOORS[number] = "trocar de comanda") {
   const before = h.screen();
   vi.mocked(toast.error).mockClear();
-  await h.open("M2");
-  const left = h.sale.cart.tabRef === "M2";
+  if (door !== "Entregas") await h.open("M2");
+  const left = door === "Entregas" ? (await h.deliveries()) !== null : h.sale.cart.tabRef === "M2";
   if (left) await wait(10_000); // o que ainda estava a caminho chega
   if (left) expect(h.server.doc, `saiu calado: ${story}`).toEqual(before);
   else {
@@ -123,7 +127,7 @@ describe("trocar de comanda com gravação a caminho", () => {
     expect(h.server.doc).toEqual(h.screen());
   });
 
-  it("150 sequências sorteadas", async () => {
+  it.each(DOORS)("150 sequências sorteadas, saída: %s", async (door) => {
     const seen = { left: 0, stayed: 0, inFlight: 0 };
     for (let seed = 1; seed <= 150; seed += 1) {
       let state = seed * 7919;
@@ -145,11 +149,11 @@ describe("trocar de comanda com gravação a caminho", () => {
           await (pause ? wait(pause) : nextTick());
         }
         const [sent, rev] = [h.server.calls, h.server.rev];
-        const left = await leave(h, story.join(" | "));
+        const left = await leave(h, story.join(" | "), door);
         seen[left ? "left" : "stayed"] += 1;
         if (left && h.server.rev > rev && h.server.calls === sent) seen.inFlight += 1;
         if (!left) break;
-        // Outra estação mexe na M1 enquanto a Caixa está na M2.
+        // Outra estação mexe na M1 enquanto a Caixa está fora dela.
         h.server.doc = { ...h.server.doc, qty: pick(VALUES.qty), notes: pick(VALUES.notes) };
         h.server.rev += 1;
         await h.open("M1");

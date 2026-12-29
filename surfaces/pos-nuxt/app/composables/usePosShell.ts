@@ -1,5 +1,5 @@
 // O que o shell do PDV (`OperatorSuiteShell`) sabe das telas: as seções, qual está
-// acesa e o que fazem as duas seções que não são rota (Comandas e Tela do cliente).
+// acesa e o que fazem as seções que não são rota (Comandas, Entregas e Tela do cliente).
 //
 // Uma leitura por app, montada UMA vez no shell (fase 2: "navegação montada uma vez no
 // layout", WP-FASE2 §7): as Encomendas (selo e permissão, com o tempo real delas), as
@@ -22,7 +22,9 @@ export function usePosBoardRequest() {
 export function usePosShell(pos: Ref<POSProjection | null>) {
   const route = useRoute();
   const tabs = usePosTabsState();
-  const preorders = usePosPreordersRail();
+  const { isOnline } = useConnectivity();
+  const deliveries = usePosDeliveriesRail(isOnline);
+  const preorders = usePosPreordersRail(deliveries.reread);
   const { probe } = useAgentHealth(computed(() => pos.value));
   // Rotinas: a permissão é perguntada ao servidor, como no resto da suíte.
   const { data: operatorSession } = useNuxtData<{ operator?: { id: number } }>("operator-session");
@@ -53,6 +55,7 @@ export function usePosShell(pos: Ref<POSProjection | null>) {
       tabs: tabs.value,
       hasOpenCashSession: Boolean(pos.value?.has_open_cash_session),
       preorders: { allowed: preorders.allowed.value, badge: preorders.badge.value },
+      deliveries: { allowed: deliveries.allowed.value, badge: deliveries.badge.value },
       terminal: terminal.value,
       canCloseDay: pos.value?.can_close_day === true,
       canOperateChecklists: checklistsAccess.value?.authorized === true,
@@ -62,12 +65,15 @@ export function usePosShell(pos: Ref<POSProjection | null>) {
   const current = computed(() => posCurrentSection(route.path));
 
   const boardRequest = usePosBoardRequest();
+  const openDeliveries = usePosDeliveriesGesture(isOnline);
   const customerDisplayWindow = useCustomerDisplayWindow();
 
   function select(key: string) {
     if (key === "board") {
       if (route.path === "/") boardRequest.value += 1;
       else void navigateTo("/");
+    } else if (key === "deliveries") {
+      openDeliveries();
     } else if (key === "display") {
       if (!customerDisplayWindow.open()) {
         toast.error("O navegador bloqueou a Tela do Cliente.", {

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2018",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A aba para lidar com as entregas, montar rotas, deve morar no Gestor mesmo? Ou apenas no Gestor? Porque os operadores montam encomendas pelo PDV, pensei que talvez fizesse sentido ser acessado diretamente pelo PDV também, quais suas considerações? [...] Sim, com prévia (resposta a: Quer um atalho para as Entregas dentro do PDV?) · 29/12, vista a prévia: sobre o artefato de Entregas no PDV, da minha parte, aprovado.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosDeliveries.test.ts e surfaces/orders-nuxt/tests/components/deliveriesBackToPos.test.ts (ficha DEV-2026-2018)"
+}
