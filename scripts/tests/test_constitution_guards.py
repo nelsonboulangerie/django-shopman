@@ -269,6 +269,32 @@ def test_ledger_name_from_another_module_is_not_the_ledger():
     assert _ledger("shopman/shop/services/x.py", source) == []
 
 
+TX = "from django.core.serializers.base import DeserializedObject\nfrom shopman.payman.models import PaymentTransaction\n"
+
+
+@pytest.mark.parametrize("body", [
+    "def novo():\n    _insert_dated(PaymentTransaction(amount_q=1), at)\n",
+    "def novo():\n    tx = PaymentTransaction(amount_q=1)\n    tx.save_base(raw=True)\n",
+    "def novo(tx):\n    DeserializedObject(tx).save()\n",
+])
+def test_new_raw_ledger_write_fails_against_the_real_baseline(body):
+    """A gravação crua nova reprova com a baseline de hoje, também dentro do seed, que já tem exceções."""
+    found = ledger.findings_for("config/management/commands/seed.py", _tree(TX + body))
+    grew, _ = base.compare(found, base.load_baseline(ledger.SECTION))
+    assert grew
+
+
+def test_raw_save_fails_inside_the_owner_too():
+    rel = "packages/payman/shopman/payman/service.py"
+    assert _ledger(rel, "def f(tx):\n    tx.save_base(raw=True)\n")
+    assert _ledger(rel, TX + "PaymentTransaction(amount_q=1).save()\n") == []
+
+
+def test_rows_inside_a_counted_bulk_create_count_once():
+    source = TX + "PaymentTransaction.objects.bulk_create([PaymentTransaction(amount_q=1)])\n"
+    assert len(_ledger("shopman/shop/services/x.py", source)) == 1
+
+
 def test_ledger_read_passes():
     assert _ledger("shopman/shop/services/x.py", MOVE + "list(Move.objects.filter(delta__gt=0))\n") == []
 
