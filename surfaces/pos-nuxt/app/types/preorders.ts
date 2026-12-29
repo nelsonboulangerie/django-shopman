@@ -371,7 +371,7 @@ export interface PreorderRedoResponse {
   redo: PreorderRedoContext;
 }
 
-export type OrderEditSettlementKind = "none" | "collect" | "refund_gateway" | "refund_cash" | "refund_card_machine";
+export type OrderEditSettlementKind = "none" | "collect" | "charge_later" | "refund_gateway" | "refund_cash" | "refund_card_machine";
 
 export interface OrderEditPreviewItem {
   line_id: string;
