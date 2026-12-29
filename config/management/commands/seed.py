@@ -22,7 +22,6 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
-from unittest import mock
 
 from django.conf import settings
 
@@ -38,6 +37,7 @@ REMOTE_SAFETY_MARGIN = 2
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
+from django.core.serializers.base import DeserializedObject
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -183,6 +183,17 @@ def _pre_go_live_preparation_shelf_life(recipe_ref: str) -> tuple[str, int] | No
     if recipe_ref in HOUSE_SHEET_SHELF_LIFE_DAYS:
         return kind, HOUSE_SHEET_SHELF_LIFE_DAYS[recipe_ref]
     return kind, PRE_GO_LIVE_PREPARATION_SHELF_LIFE_DAYS[kind]
+
+
+def _insert_dated(obj, at):
+    """Insere com a data exata, sem o ``auto_now_add`` reescrevê-la.
+
+    Gravação crua do Django: exceção declarada na guarda do ledger (C11).
+    """
+    obj.created_at = at
+    DeserializedObject(obj).save()
+    return obj
+
 
 # O catálogo nasce por data migration em qualquer deployment, mas ``seed
 # --flush`` também precisa reconstruí-lo: testes transacionais e bancos já
@@ -7667,11 +7678,10 @@ class Command(BaseCommand):
         expires_at=None,
         captured_at=None,
     ) -> None:
-        # A cobrança nasce junto com o pedido, não na hora do seed. Com o
-        # ``auto_now_add`` o Pix vencido nascia DEPOIS de vencer, e o Gestor
-        # escrevia "gerado às 05:51 · expirou às 05:48" (beta 05/11, GES-04).
-        with mock.patch("django.utils.timezone.now", return_value=order.created_at):
-            intent = PaymentIntent.objects.create(
+        # A cobrança nasce junto com o pedido, não na hora do seed. O
+        # ``created_at`` entra no próprio insert, com a data do pedido.
+        intent = _insert_dated(
+            PaymentIntent(
                 ref=f"PI-EDGE-{uuid.uuid4().hex[:10].upper()}",
                 order_ref=order.ref,
                 method=method,
@@ -7682,18 +7692,22 @@ class Command(BaseCommand):
                 gateway_id=f"{gateway_id}-{order.ref}",
                 expires_at=expires_at,
                 captured_at=captured_at,
-            )
+            ),
+            order.created_at,
+        )
         payment = dict((order.data or {}).get("payment") or {})
         payment["intent_ref"] = intent.ref
         if status == PaymentIntent.Status.CAPTURED:
             # A transação é imutável: a data entra no próprio insert.
-            with mock.patch("django.utils.timezone.now", return_value=captured_at or order.created_at):
-                PaymentTransaction.objects.create(
+            _insert_dated(
+                PaymentTransaction(
                     intent=intent,
                     type=PaymentTransaction.Type.CAPTURE,
                     amount_q=order.total_q,
                     gateway_id=intent.gateway_id,
-                )
+                ),
+                captured_at or order.created_at,
+            )
         order.data = {**(order.data or {}), "payment": payment}
         order.save(update_fields=["data", "updated_at"])
 
@@ -8031,9 +8045,9 @@ class Command(BaseCommand):
             },
             minutes_ago=180,
         )
-        # Cobrança, captura e estorno com o relógio do pedido, não o do seed.
-        with mock.patch("django.utils.timezone.now", return_value=returned.created_at):
-            returned_intent = PaymentIntent.objects.create(
+        # Cobrança, captura e estorno com a data do pedido, não a do seed.
+        returned_intent = _insert_dated(
+            PaymentIntent(
                 ref="PI-QA-RETURNED-01",
                 order_ref=returned.ref,
                 method=PaymentIntent.Method.PIX,
@@ -8043,21 +8057,27 @@ class Command(BaseCommand):
                 gateway_data=self._pix_gateway_data(self._pix_gateway()),
                 gateway_id=f"seed-qa-refunded-{returned.ref}",
                 captured_at=returned.created_at + timedelta(minutes=5),
-            )
-        with mock.patch("django.utils.timezone.now", return_value=returned_intent.captured_at):
-            PaymentTransaction.objects.create(
+            ),
+            returned.created_at,
+        )
+        _insert_dated(
+            PaymentTransaction(
                 intent=returned_intent,
                 type=PaymentTransaction.Type.CAPTURE,
                 amount_q=returned.total_q,
                 gateway_id=returned_intent.gateway_id,
-            )
-        with mock.patch("django.utils.timezone.now", return_value=returned.created_at + timedelta(minutes=90)):
-            PaymentTransaction.objects.create(
+            ),
+            returned_intent.captured_at,
+        )
+        _insert_dated(
+            PaymentTransaction(
                 intent=returned_intent,
                 type=PaymentTransaction.Type.REFUND,
                 amount_q=returned.total_q,
                 gateway_id=f"{returned_intent.gateway_id}-refund",
-            )
+            ),
+            returned.created_at + timedelta(minutes=90),
+        )
         returned.data = {
             **(returned.data or {}),
             "payment": {**(returned.data or {}).get("payment", {}), "intent_ref": returned_intent.ref},
@@ -8696,31 +8716,32 @@ class Command(BaseCommand):
             gateway = self._pix_gateway() if method == PaymentIntent.Method.PIX else "stripe"
             intent_ref = f"PI-{uuid.uuid4().hex[:12].upper()}"
 
-            # A cobrança é do dia do pedido: com o ``auto_now_add`` ela nascia na
-            # hora do seed, e o Admin mostrava "Criado em 5 nov" com "Capturado
-            # em 2 out" (beta 05/11, ENV-01). A captura nunca passa do agora.
+            # A cobrança é do dia do pedido: o ``created_at`` entra no insert com
+            # a data do pedido, e a captura nunca passa do agora.
             captured_at = min(order.created_at + timedelta(minutes=5), now)
-            intent = PaymentIntent(
-                ref=intent_ref,
-                order_ref=order.ref,
-                method=method,
-                status=PaymentIntent.Status.CAPTURED,
-                amount_q=order.total_q,
-                gateway=gateway,
-                gateway_data=self._pix_gateway_data(gateway),
-                gateway_id=f"gw-{uuid.uuid4().hex[:16]}",
-                captured_at=captured_at,
+            intent = _insert_dated(
+                PaymentIntent(
+                    ref=intent_ref,
+                    order_ref=order.ref,
+                    method=method,
+                    status=PaymentIntent.Status.CAPTURED,
+                    amount_q=order.total_q,
+                    gateway=gateway,
+                    gateway_data=self._pix_gateway_data(gateway),
+                    gateway_id=f"gw-{uuid.uuid4().hex[:16]}",
+                    captured_at=captured_at,
+                ),
+                order.created_at,
             )
-            with mock.patch("django.utils.timezone.now", return_value=order.created_at):
-                intent.save()
-
-            with mock.patch("django.utils.timezone.now", return_value=captured_at):
-                PaymentTransaction.objects.create(
+            _insert_dated(
+                PaymentTransaction(
                     intent=intent,
                     type=PaymentTransaction.Type.CAPTURE,
                     amount_q=order.total_q,
                     gateway_id=intent.gateway_id,
-                )
+                ),
+                captured_at,
+            )
             if self._attach_order_payment_link(order, intent):
                 linked += 1
             count += 1
@@ -10888,20 +10909,22 @@ class Command(BaseCommand):
                 ],
                 batch_size=500,
             )
+            # A cobrança aceita update: o bulk_create grava e um update por dia
+            # recoloca o ``created_at`` na data da venda.
+            PaymentIntent.objects.bulk_create(intents, batch_size=500)
+            PaymentIntent.objects.filter(order_ref__startswith=f"BIV-{day:%y%m%d}-").update(
+                created_at=sold_at,
+            )
             # A transação é imutável (nem ``update`` passa): a data da venda entra
-            # no próprio insert, com o relógio do ``auto_now_add`` na hora dela.
-            with mock.patch("django.utils.timezone.now", return_value=sold_at):
-                PaymentIntent.objects.bulk_create(intents, batch_size=500)
-                PaymentTransaction.objects.bulk_create(
-                    [
+            # no próprio insert, uma linha por vez, dentro de uma única transação.
+            with transaction.atomic():
+                for intent in PaymentIntent.objects.filter(order_ref__startswith=f"BIV-{day:%y%m%d}-"):
+                    _insert_dated(
                         PaymentTransaction(
                             intent=intent, type=PaymentTransaction.Type.CAPTURE, amount_q=intent.amount_q,
-                        )
-                        for intent in PaymentIntent.objects.filter(order_ref__startswith=f"BIV-{day:%y%m%d}-")
-                    ],
-                    batch_size=500,
-                )
-            # created_at é auto_now_add: só depois do insert dá para datar.
+                        ),
+                        sold_at,
+                    )
             # O pedido concluído leva a data da venda em todos os carimbos: só com o
             # created_at, o histórico do Gestor mostrava BIV-260924 "de 05/11", o
             # dia do seed (beta 05/11, GES-27).
