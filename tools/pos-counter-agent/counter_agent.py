@@ -1018,7 +1018,28 @@ class RelayError(RuntimeError):
 
 
 class RelayTransportError(RelayError):
-    pass
+    """Sem resposta útil do servidor. ``code`` é o do erro que ele mandou, vazio quando não mandou nenhum."""
+
+    def __init__(self, message: str, *, code: str = "") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+#: O servidor já decidiu este trabalho sem o recibo (a rede caiu, o papel foi conferido na tela, a credencial
+#: mudou). Repetir o mesmo recibo dá a mesma recusa.
+_RECIBO_JA_DECIDIDO = frozenset(
+    {"job_not_found", "invalid_lease", "payload_hash_mismatch", "ack_conflict", "lease_inactive"}
+)
+
+
+def _codigo_da_recusa(exc: urllib.error.HTTPError) -> str:
+    """O ``error.code`` do corpo da recusa, e só ele: o resto do corpo não vai a log."""
+    try:
+        error = json.loads(exc.read(64 * 1024).decode("utf-8")).get("error")
+        code = error.get("code")
+    except (OSError, ValueError, AttributeError):  # silêncio-deliberado: recusa sem código fica só com o HTTP
+        return ""
+    return code if isinstance(code, str) and code.replace("_", "").isalnum() else ""
 
 
 class _NoRelayRedirect(urllib.request.HTTPRedirectHandler):
@@ -1525,7 +1546,7 @@ def _relay_http_post(
                 return status, None
             raw = response.read(MAX_RELAY_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
-        raise RelayTransportError(f"servidor respondeu HTTP {exc.code}") from exc
+        raise RelayTransportError(f"servidor respondeu HTTP {exc.code}", code=_codigo_da_recusa(exc)) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise RelayTransportError("não foi possível alcançar o servidor do relay") from exc
     if len(raw) > MAX_RELAY_RESPONSE_BYTES:
@@ -1607,14 +1628,25 @@ class RelayWorker:
         return "spooled" if entry.state == "submitted_to_spooler" else entry.state
 
     def _ack_entry(self, entry: RelayJournalEntry) -> None:
-        self._ack(
-            job_ref=entry.job_ref,
-            lease_token=entry.lease_token,
-            payload_sha256=entry.payload_sha256,
-            status=self._ack_status(entry),
-            spooler_job_id=entry.spooler_job_id,
-            detail=entry.detail,
-        )
+        try:
+            self._ack(
+                job_ref=entry.job_ref,
+                lease_token=entry.lease_token,
+                payload_sha256=entry.payload_sha256,
+                status=self._ack_status(entry),
+                spooler_job_id=entry.spooler_job_id,
+                detail=entry.detail,
+            )
+        except RelayTransportError as exc:
+            if exc.code not in _RECIBO_JA_DECIDIDO:
+                raise
+            # Os recibos vão antes do trabalho novo: insistir neste pararia as próximas impressões da estação.
+            logger.error(
+                "relay: o servidor já decidiu o trabalho %s sem este recibo (%s; aqui: %s). Sigo com os próximos",
+                entry.job_ref,
+                exc.code,
+                entry.state,
+            )
         # Se cair depois de o servidor aceitar e antes desta escrita, o próximo
         # boot manda o mesmo ACK; o digest do backend torna isso idempotente.
         self.journal.mark_acknowledged(entry.job_ref)
