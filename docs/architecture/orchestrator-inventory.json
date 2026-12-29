@@ -9654,9 +9654,13 @@
           "symbols": [
             "CACHE_READ_FACTOR",
             "CACHE_WRITE_FACTOR",
+            "DATED_PRICES",
             "LLM_PRICES",
             "Price",
+            "_rates_at",
+            "factored",
             "model_prices",
+            "rates",
             "usage_cost"
           ]
         }

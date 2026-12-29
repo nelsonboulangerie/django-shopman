@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import time
 from contextlib import contextmanager, nullcontext
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.utils import timezone
 
@@ -102,6 +102,8 @@ class TurnMeter:
         """O que vai para ``ConversationMessage.usage`` (data-schemas, "Régua da Concierge")."""
         totals = dict.fromkeys(TOKEN_KEYS, 0)
         cost, unpriced, calls = 0.0, [], []
+        now = now or timezone.now()
+        began = now - timedelta(seconds=time.perf_counter() - self._started)
         for row in self.calls.values():
             row = dict(row)
             for key in TOKEN_KEYS:
@@ -109,7 +111,7 @@ class TurnMeter:
             if row["provider"] == "typesafe":
                 row_cost = row["input_tokens"] * JEV_PRICE_IN_PER_M / 1_000_000
             else:
-                row_cost = usage_cost(row["model"], row)
+                row_cost = usage_cost(row["model"], row, began, now)
             if row_cost is None:
                 unpriced.append(row["model"])
                 row["cost_usd"] = None
@@ -120,7 +122,6 @@ class TurnMeter:
         turn_ms = (time.perf_counter() - self._started) * 1000
         latency = {"turn": round(turn_ms)}
         if received_at is not None:
-            now = now or timezone.now()
             latency["total"] = max(0, round((now - received_at).total_seconds() * 1000))
         for name, ms in sorted(self.stages_ms.items()):
             latency[name] = round(ms)
