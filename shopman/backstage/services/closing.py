@@ -106,7 +106,6 @@ def shifts_of_day(day: date, *, lock: bool = False) -> list:
             if ids is None:
                 late &= ~Q(opened_at__date__lte=recorded, closed_at__lte=recorded_at)
         return counted.filter(Q(opened_at__date=day) | late).exclude(pk__in=kept)
-
     if record := records.filter(date=day).first():
         if (ids := _recorded_shift_ids(day, record[2])) is None:
             raise ValueError(f"Fim do dia {day}: a lista de turnos do registro não dá para ler.")
@@ -114,7 +113,8 @@ def shifts_of_day(day: date, *, lock: bool = False) -> list:
     else:
         shifts = free()
         if lock:  # primeiro a trava, depois ler os registros de novo: quem esperou vê o que o outro dia gravou
-            shifts = free().filter(pk__in=list(shifts.order_by("pk").select_for_update().values_list("pk", flat=True)))
+            locked = list(shifts.order_by("pk").select_for_update().values_list("pk", flat=True))
+            shifts = free().filter(pk__in=locked)
     return list(shifts.select_related("terminal", "opened_by").order_by("closed_at", "pk"))
 
 
