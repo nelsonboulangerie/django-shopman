@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1968",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Sair um papel curto sozinho (dono, 28/12, página de decisões: a nota que chega depois que o papel já saiu na cozinha)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR #6182 (ficha DEV-2026-1845): papel curto NOTA NOVA ou NOTA RETIRADA na impressora da estação; aceite shopman/backstage/tests/test_papel_com_nota_antiga.py"
+}
