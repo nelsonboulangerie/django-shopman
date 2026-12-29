@@ -48,7 +48,7 @@ class ShopmanShop(CartActions):
                        "number": Arg("text", 'o número, ou "s/n"', required=False),
                        "complement": Arg("text", 'apartamento, sala, bloco, ou "sem complemento"', required=False),
                        "neighborhood": Arg("text", "o bairro", required=False),
-                       "postal_code": Arg("text", "o CEP", required=False)}),
+                       "postal_code": Arg("text", "o CEP, com a marca que estiver no lugar dele", required=False)}),
             Action("pay", "forma de pagamento", {"method": Arg("choice", values=self.methods)}),
             Action("note", 'o que a loja precisa saber e não tem campo próprio ("sem fatiar", para quem é, o combinado); com `item`, é daquele item '
                    'da sacola. Escreva a observação inteira: ela substitui a que havia; sem `text`, tira',
