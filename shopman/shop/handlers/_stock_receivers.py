@@ -455,9 +455,9 @@ def _wait_for_morning(customer, hold_ids: list[str]):
     from shopman.stockman import Hold
 
     from shopman.shop.adapters import get_adapter
-    from shopman.shop.services import marketing_time
+    from shopman.shop.policies import quiet_hours
 
-    wait = marketing_time.quiet_wait()
+    wait = quiet_hours.quiet_wait()
     if wait is None or customer is None or _notification_backend(customer) is None:
         return None
     pks = [int(hold_id.rpartition(":")[2]) for hold_id in _live_hold_ids(hold_ids)]

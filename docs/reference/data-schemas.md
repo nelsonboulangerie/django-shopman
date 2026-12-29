@@ -2115,14 +2115,14 @@ Política de Marketing da loja. Source-of-truth tipado em `shopman/shop/marketin
 
 ### Horário de silêncio: `Shop.defaults["quiet_hours"]`
 
-A mesma régua (`shop/services/marketing_time.py`) vale para a campanha, o aviso da sacola
+A mesma régua (`shop/policies/quiet_hours.py`) vale para a campanha, o aviso da sacola
 (`stock.cart_arrival_notice`) e o "Me avise" (`stock_alert.deliver`). Editado no Admin
 (Cardápio, "Horário de silêncio"). Bloco ilegível ou fora de ordem vale o padrão inteiro.
 
 | Chave | Tipo | Lido por | Descrição |
 |-------|------|----------|-----------|
-| `quiet_hours.start` / `quiet_hours.end` | `str` `"HH:MM"`, `"20:00"` / `"08:00"` | `marketing_time.quiet_hours` | Começo e fim do silêncio, no fuso da loja; atravessa a noite (`end` antes de `start`). |
-| `quiet_hours.reservation_until` | `str` `"HH:MM"`, uma hora depois de `end` | `marketing_time.quiet_wait` | Até quando vale a reserva da sacola cuja fornada ficou pronta no silêncio (dono, 29/12/2026). Só estende a de quem pode ser avisado. |
+| `quiet_hours.start` / `quiet_hours.end` | `str` `"HH:MM"`, `"20:00"` / `"08:00"` | `quiet_hours.quiet_hours` | Começo e fim do silêncio, no fuso da loja; atravessa a noite (`end` antes de `start`). |
+| `quiet_hours.reservation_until` | `str` `"HH:MM"`, uma hora depois de `end` | `quiet_hours.quiet_wait` | Até quando vale a reserva da sacola cuja fornada ficou pronta no silêncio (dono, 29/12/2026). Só estende a de quem pode ser avisado. |
 
 ### Google Merchant — `Shop.defaults["google_merchant"]`
 

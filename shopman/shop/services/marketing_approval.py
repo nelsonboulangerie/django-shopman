@@ -28,6 +28,7 @@ from shopman.shop.models import (
     MarketingContentArtifact,
     MarketingOutbox,
 )
+from shopman.shop.policies.quiet_hours import quiet_hours
 from shopman.shop.services import audience as audience_service
 from shopman.shop.services import (
     audience_snapshot,
@@ -169,7 +170,7 @@ def approve_command(
             )
             if not base_window.allowed:
                 next_allowed = base_window.next_allowed_at
-                quiet = marketing_time.quiet_hours()
+                quiet = quiet_hours()
                 starts, ends = format_clock(quiet.start), format_clock(quiet.end)
                 raise RejectCommand(
                     code=("scheduled_in_quiet_hours" if normalized_publish_at is not None else "quiet_hours_active"),

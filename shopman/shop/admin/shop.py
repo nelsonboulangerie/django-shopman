@@ -2085,7 +2085,7 @@ class ShopForm(forms.ModelForm):
 
     def _clean_defaults(self, cleaned_data: dict) -> None:
         if self._has("defaults_quiet_hours_start"):
-            from shopman.shop.services.marketing_time import parse_quiet_hours
+            from shopman.shop.policies.quiet_hours import parse_quiet_hours
 
             try:
                 parse_quiet_hours(self._typed_quiet_hours())

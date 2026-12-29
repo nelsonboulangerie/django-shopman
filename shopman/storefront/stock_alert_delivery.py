@@ -11,7 +11,7 @@ from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 
 from shopman.shop.directives import STOCK_ALERT_DELIVER
-from shopman.shop.services import marketing_time
+from shopman.shop.policies import quiet_hours
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ class StockAlertDeliveryHandler:
             raise DirectiveTerminalError("missing delivery_id")
 
         # De madrugada ninguém é acordado: a conferência inteira e o envio esperam a manhã.
-        if wait := marketing_time.quiet_wait():
+        if wait := quiet_hours.quiet_wait():
             _defer_directive(message, seconds=ceil((wait.send_at - timezone.now()).total_seconds()))
             return
 

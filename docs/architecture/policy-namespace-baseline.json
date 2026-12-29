@@ -436,8 +436,6 @@
     ],
     "marketing.direct-message-window": [
       "shopman/shop/services/marketing_time.py:DeliveryWindow",
-      "shopman/shop/services/marketing_time.py:QUIET_HOURS_END",
-      "shopman/shop/services/marketing_time.py:QUIET_HOURS_START",
       "shopman/shop/services/marketing_time.py:delivery_window",
       "shopman/shop/services/marketing_time.py:quiet_hours_suspended_for_local_simulation"
     ],

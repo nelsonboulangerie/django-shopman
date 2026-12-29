@@ -7381,6 +7381,49 @@
       ]
     },
     {
+      "id": "notification.quiet-hours",
+      "question": "A que horas o aviso ao cliente pode sair e até quando a reserva dele espera?",
+      "owner": "notification.quiet-hours",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.quiet_hours:quiet_wait",
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/quiet_hours.py",
+          "symbols": [
+            "BLOCK",
+            "DEFAULT_END",
+            "DEFAULT_START",
+            "QuietHours",
+            "QuietWait",
+            "logger",
+            "parse_quiet_hours",
+            "quiet_hours",
+            "quiet_wait"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [
+        "TIME_ZONE"
+      ],
+      "tests": [
+        "shopman/shop/tests/test_fornada_de_madrugada_espera_a_manha.py::test_a_fornada_das_5h_avisa_as_8h_e_guarda_ate_as_9h"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false,
+      "authoritative_symbols": [
+        "shopman.shop.policies.quiet_hours:quiet_wait"
+      ]
+    },
+    {
       "id": "rating.contact-offer",
       "question": "Esta avaliação oferece o contato da ouvidoria?",
       "owner": "order.rating.contact-offer",
@@ -12552,16 +12595,8 @@
           "path": "shopman/shop/services/marketing_time.py",
           "symbols": [
             "DeliveryWindow",
-            "QUIET_HOURS_BLOCK",
-            "QUIET_HOURS_END",
-            "QUIET_HOURS_START",
-            "QuietHours",
-            "QuietWait",
             "delivery_window",
-            "parse_quiet_hours",
-            "quiet_hours",
-            "quiet_hours_suspended_for_local_simulation",
-            "quiet_wait"
+            "quiet_hours_suspended_for_local_simulation"
           ]
         }
       ],

@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 from django.core.management import call_command
+from django.http import QueryDict
 from shopman.guestman.contrib.consent import ConsentService
 from shopman.guestman.models import Customer
 from shopman.offerman.models import Product
@@ -22,9 +23,14 @@ from shopman.shop.notifications import NotificationResult
 from shopman.shop.services import marketing_time
 from shopman.storefront import stock_alert_delivery
 
+try:
+    from shopman.shop.policies import quiet_hours
+except ImportError:  # antes deste PR a régua não lia a loja, e o aceite reprova pelo que afirma
+    quiet_hours = None
+
 pytestmark = pytest.mark.django_db
 
-REGUA_REAL = getattr(marketing_time, "quiet_wait", None)
+REGUA_REAL = getattr(quiet_hours, "quiet_wait", None)
 
 
 def _hora(dia, hora, minuto=0):
@@ -38,7 +44,8 @@ CINCO, OITO, NOVE = _hora(4, 5), _hora(4, 8), _hora(4, 9)
 @pytest.fixture(autouse=True)
 def _regua_de_verdade(monkeypatch, settings):
     settings.TIME_ZONE = "America/Sao_Paulo"
-    monkeypatch.setattr(marketing_time, "quiet_wait", REGUA_REAL, raising=False)
+    if quiet_hours is not None:
+        monkeypatch.setattr(quiet_hours, "quiet_wait", REGUA_REAL)
 
 
 def _as(quando):
@@ -143,8 +150,10 @@ def test_o_dono_muda_no_admin(digitado, gravado):
 
     shop = Shop.objects.create(name="Casa", defaults={"quiet_hours": {"start": "19:00"}})
     campos = ("start", "end", "reservation_until")
-    data = {f"defaults_quiet_hours_{campo}": valor for campo, valor in zip(campos, digitado, strict=True)}
-    form = _section_form(_MENU_FIELDSETS)(data={**data, "history_change_reason": "silêncio"}, instance=shop)
+    data = QueryDict(mutable=True)
+    data.update({f"defaults_quiet_hours_{campo}": valor for campo, valor in zip(campos, digitado, strict=True)})
+    data["history_change_reason"] = "silêncio"
+    form = _section_form(_MENU_FIELDSETS)(data=data, instance=shop)
     if gravado == "erro":
         assert "defaults_quiet_hours_start" in form.errors
     else:
