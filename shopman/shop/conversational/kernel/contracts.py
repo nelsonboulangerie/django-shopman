@@ -25,7 +25,8 @@ class Block:                     # texto da loja; sai como está
 class Offer:                     # espelha shop.projections.types.Action
     ref: str; kind: str          # "look" | "act"
     what: str                    # para que serve, na frase da loja
-    args: Mapping[str, Json]     # {"enum": [...]} | {"int": [min, max]} | {"text": max}
+    args: Mapping[str, Json]     # {"enum": [...]} | {"int": [min, max]} | {"text": max}. Todos são obrigatórios:
+                                 # o que pode faltar é outra oferta, ou um valor de "enum" que diz isso
     enabled: bool; reason: str   # reason: por que não, na frase da loja; sai ao cliente se a IA a pedir
     asks: bool                   # True: pedir não executa, abre a pergunta de consentimento. Sem padrão
 
@@ -42,7 +43,8 @@ class View:
     ref: str
     read: str                    # a vista como a IA a lê
     facts: Mapping[str, str]     # id -> valor escrito como a casa escreve
-    blocks: tuple[Block, ...]
+    blocks: tuple[Block, ...]    # os da raiz são o retrato: saem quando algo aconteceu fora da conversa ou quando uma
+                                 # pergunta deixou de estar de pé. Os `sole` saem sempre; os de consulta, ao consultar
     offers: tuple[Offer, ...]
     ask: Ask | None              # só a raiz a traz
     missing: str                 # onde a conversa está, na frase da loja: o que falta, ou que nada foi registrado.
@@ -62,7 +64,9 @@ class Answer:
 @dataclass(frozen=True, slots=True)
 class Receipt:
     state: str                   # "applied" | "refused" | "unknown"
-    block: Block                 # o que a loja diz do que foi pedido: feito, ou por que não
+    block: Block                 # o que a loja diz do que foi pedido: feito, ou por que não. É a única notícia da
+                                 # mudança: leva o que o cliente precisa dela, e `text` vazio se a pergunta que
+                                 # ela abriu já diz tudo
 
 class Store(Protocol):
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View: ...
@@ -114,7 +118,7 @@ class Conversation:
 @dataclass(frozen=True, slots=True)
 class Out:
     parts: tuple[str, ...]; read: str       # o que o cliente lê; e a mesma mensagem como a IA a lê
-    ask: Ask | None              # a pergunta que fecha a mensagem
+    ask: Ask | None              # a pergunta que fecha a mensagem: é sempre a última parte, sozinha nela
 
 @dataclass(frozen=True, slots=True)
 class TurnRecord:                # o que fica para quem audita; nunca leva conteúdo lacrado nem texto de bloco
