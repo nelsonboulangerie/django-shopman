@@ -23,9 +23,10 @@ mockNuxtImport("usePosAction", () => () => ({ call }));
 mockNuxtImport("useConfirm", () => () => async () => true);
 
 const TODAY = "2026-12-28";
+let hoje = TODAY;
 let options: ClosingDayOption[] = [];
 registerEndpoint("/api/v1/backstage/closing/", (event) => {
-  const today = String(getQuery(event).closing_date || TODAY);
+  const today = String(getQuery(event).closing_date || hoje);
   return { closing: {
     today, today_display: today.split("-").reverse().join("/"),
     items: [{ sku: "BAG", name: "Baguete", classification: "keep" }], has_items: true,
@@ -50,7 +51,7 @@ const notice = (page: Page) => page.findAll("[data-closing-day-notice]").map((al
 
 describe("Fim do dia: qual dia fechar", () => {
   beforeEach(() => {
-    options = [];
+    [hoje, options] = [TODAY, []];
     terminal.value = makeProjection({ has_open_cash_session: false, can_close_day: true }) as POSProjection;
   });
 
@@ -98,20 +99,43 @@ describe("Fim do dia: qual dia fechar", () => {
 
   // [dia escolhido, dia do caixa aberto, abriu antes de hoje, a contagem da gaveta aparece]
   it.each([
-    ["2026-12-24", "27/12", true, false],
-    ["2026-12-24", "28/12", false, false],
-    ["2026-12-27", "27/12", true, true],
-    [TODAY, "27/12", true, false],
-    [TODAY, "28/12", false, true],
-  ])("fechar %s com o caixa de %s aberto: só o caixa do dia se conta", async (chosen, drawer, before, counts) => {
-    options = [day("2026-12-24"), day("2026-12-27"), day(TODAY)];
+    ["2026-12-24", "2026-12-27", true, false],
+    ["2026-12-24", TODAY, false, false],
+    ["2026-12-27", "2026-12-27", true, true],
+    [TODAY, "2026-12-27", true, false],
+    [TODAY, TODAY, false, true],
+    ["2025-12-28", TODAY, false, false], // o mesmo dia e mês, um ano antes
+    [TODAY, "2025-12-28", true, false],
+    ["2025-12-28", "2025-12-28", true, true],
+  ])("fechar %s com o caixa de %s aberto: só o caixa do dia se conta", async (chosen, opened, before, counts) => {
+    const drawer = `${opened.slice(8)}/${opened.slice(5, 7)}${opened.startsWith("2025") ? "/2025" : ""}`;
+    options = [day("2025-12-28"), day("2026-12-24"), day("2026-12-27"), day(TODAY)];
     terminal.value = makeProjection({
       has_open_cash_session: true, can_close_day: true,
-      cash_runtime: { has_open_shift: true, opened_before_today: before, opened_day_display: drawer } as POSProjection["cash_runtime"],
+      cash_runtime: { has_open_shift: true, opened_before_today: before, opened_at: `${opened}T22:30:00-03:00` } as POSProjection["cash_runtime"],
     }) as POSProjection;
     const page = await open(`/session/closing?day=${chosen}`);
     expect(page.find("[data-closing-cash-count]").exists()).toBe(counts);
     expect(notice(page).includes(`O caixa aberto é de ${drawer}: ele não é contado nem fechado aqui.`)).toBe(!counts);
     expect(notice(page).includes(`Fechar o caixa de ${drawer}`), "o caminho para o caixa de um dia que passou").toBe(!counts && before);
+  });
+
+  it("na virada do ano, o dia que ficou para trás diz o ano, e só o caixa dele se conta", async () => {
+    [hoje, options] = ["2027-01-01", [day("2026-12-31"), day("2027-01-01")]];
+    terminal.value = makeProjection({
+      has_open_cash_session: true, can_close_day: true,
+      cash_runtime: { has_open_shift: true, opened_before_today: true, opened_at: "2026-12-31T08:00:00-03:00" } as POSProjection["cash_runtime"],
+    }) as POSProjection;
+    expect(choices(await open())).toEqual(["Ontem: Quinta, 31/12/2026", "Hoje: Sexta, 01/01"]);
+
+    const past = await open("/session/closing?day=2026-12-31");
+    expect(notice(past)).toContain("Fechar o dia 31/12/2026");
+    expect(notice(past)).toContain("Conte o que sobrou de ontem.");
+    expect(past.find("[data-closing-cash-count]").exists()).toBe(true);
+
+    const today = await open("/session/closing?day=2027-01-01");
+    expect(notice(today)).toContain("Ontem, 31/12/2026, continua sem fechamento.");
+    expect(notice(today)).toContain("O caixa aberto é de 31/12/2026: ele não é contado nem fechado aqui.");
+    expect(today.find("[data-closing-cash-count]").exists()).toBe(false);
   });
 });

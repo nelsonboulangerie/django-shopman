@@ -293,8 +293,10 @@ class DayClosingProjection:
     pending_ready_orders: tuple[PendingReadyOrderProjection, ...] = ()
     pending_open_orders: tuple[PendingOpenOrderProjection, ...] = ()
     # Os turnos de caixa fechados hoje, cada um com as causas prováveis de
-    # diferença que o livro mostra (WP-E11). ``None``: dia fechado e quem lê não é o dono.
+    # diferença que o livro mostra (WP-E11). ``None``: a leitura falhou, ou o dia fechou e quem lê não é o dono.
     cash_review: tuple[ShiftCashReviewProjection, ...] | None = ()
+    # Ao dono, "ready", "empty" (nenhum turno a conferir) ou "unreadable" (a leitura falhou); aos outros, ``None``.
+    cash_review_state: str | None = None
 
 
 # ── Builder ────────────────────────────────────────────────────────────
@@ -321,7 +323,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         # (beta 05/11, PDV-05). O Admin converte; a projeção também.
         at = format_clock(existing.closed_at) if existing.closed_at else ""
         if existing.closed_at and (closed_on := timezone.localdate(existing.closed_at)) != today:
-            at += f" de {closed_on:%d/%m}"
+            at += f" de {closed_on:{'%d/%m' if closed_on.year == today.year else '%d/%m/%Y'}}"
         closing_display = f"Fechado por {by} às {at}"
         production_summary = _closing_data(existing).get("production_summary") or production_summary
         raw_errors = _closing_data(existing).get("reconciliation_errors") or ()
@@ -337,6 +339,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
 
     pending_episodes = _pending_episodes(today)
 
+    cash_review = _cash_review(today, operator=operator, closed=existing is not None)
     return DayClosingProjection(
         today=today.isoformat(),
         today_display=today.strftime("%d/%m/%Y"),
@@ -361,19 +364,26 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         hourly_shape=_hourly_shape(today),
         pending_ready_orders=pending_ready,
         pending_open_orders=pending_open,
-        cash_review=_cash_review(today, operator=operator, closed=existing is not None),
+        cash_review=cash_review,
+        cash_review_state=("unreadable" if cash_review is None else "ready" if cash_review else "empty") if _audits(operator) else None,
     )
+
+
+def _audits(operator) -> bool:
+    from shopman.backstage.permissions import can_audit_cash
+
+    return operator is not None and can_audit_cash(operator)
 
 
 def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[ShiftCashReviewProjection, ...] | None:
     """Os turnos fechados no dia da tela e o que o livro de cada um mostra (WP-E11).
 
     Com o dia fechado, o quadro inteiro é só de quem audita o caixa (dono, 29/12/2026).
-    Falha de leitura vira tupla vazia: o fechamento do dia não depende disto.
+    Falha de leitura vira ``None``, nunca "nenhum turno": o fechamento do dia não depende disto.
     """
-    from shopman.backstage.permissions import can_audit_cash, can_see_cash_difference
+    from shopman.backstage.permissions import can_see_cash_difference
 
-    if closed and not (operator is not None and can_audit_cash(operator)):
+    if closed and not _audits(operator):
         return None
     try:
         from shopman.cashman.models import Shift
@@ -387,7 +397,7 @@ def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[S
         return tuple(_shift_review(shift, audita=audita, closed=closed) for shift in shifts)
     except Exception:
         logger.warning("day_closing_cash_review_failed", exc_info=True)
-        return ()
+        return None
 
 
 def _shift_review(shift, *, audita: bool, closed: bool) -> ShiftCashReviewProjection:
@@ -433,9 +443,7 @@ def _shift_review(shift, *, audita: bool, closed: bool) -> ShiftCashReviewProjec
 
 def _last_closed_day(operator) -> str | None:
     """O dia que o dono abre em "Ver a conferência": o último com Fim do dia gravado, mesmo depois de folga."""
-    from shopman.backstage.permissions import can_audit_cash
-
-    if operator is None or not can_audit_cash(operator):
+    if not _audits(operator):
         return None
     last = DayClosing.objects.filter(date__lt=timezone.localdate()).order_by("-date").values_list("date", flat=True).first()
     return last.isoformat() if last else ""
