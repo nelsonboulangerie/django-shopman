@@ -61,10 +61,8 @@ def um_ciclo(monkeypatch):
         monkeypatch.setattr(os, "waitpid", lambda pid, opcoes: (pid, 0))
         monkeypatch.setattr(os, "execv", execv)
         monkeypatch.setattr(time, "sleep", dorme)
-        monkeypatch.delenv("SHOPMAN_MAINTENANCE_WORKER_RENEWED", raising=False)
         with pytest.raises((Trocou, Dormiu)):
             call_command("maintenance_worker")
-        os.environ.pop("SHOPMAN_MAINTENANCE_WORKER_RENEWED", None)
         return passos, forks, trocas
 
     return _um_ciclo
@@ -76,7 +74,7 @@ def test_a_volta_roda_sem_fork_por_ultimo_e_o_worker_se_troca_com_o_ciclo_feito(
     assert forks == [], "a volta abriu um fork do worker: o contêiner de 512 MB cai com ele"
     assert FantasmaAlphaRun.objects.get().ok is True
     assert passos[-1] == "fantasma_alpha", "a volta que derruba o processo leva as rotinas que vinham depois"
-    assert trocas == [(sys.executable, sys.orig_argv)], "o processo que rodou a volta seguiu trabalhando com os gravadores"
+    assert trocas == [(sys.executable, [*sys.orig_argv, "--renewed"])], "o processo que rodou a volta seguiu trabalhando com os gravadores"
 
 
 def test_a_volta_que_estoura_o_prazo_tambem_troca_o_processo_e_deixa_o_fato(um_ciclo, monkeypatch):
@@ -101,6 +99,7 @@ def test_ciclo_sem_volta_nao_troca_o_processo(um_ciclo):
 
 VIDAS = """
 import os
+import sys
 import django
 django.setup()
 from django.core.management import call_command
@@ -118,7 +117,7 @@ def ciclo(self):
 worker.Command._run_commands = passos
 worker.Command._run_cycle = ciclo
 worker.Command._nap_until = lambda self, prazo: os._exit(0)  # dormiu em vez de se trocar
-call_command("maintenance_worker")
+call_command("maintenance_worker", *sys.argv[1:])
 """
 
 

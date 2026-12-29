@@ -371,8 +371,6 @@ MAINTENANCE_COMMANDS = (
 
 MAINTENANCE_WORKER = "maintenance_worker"
 
-#: Marca, no ambiente, o processo que nasceu da própria renovação: a partida dele não é queda.
-RENEWED_ENV = "SHOPMAN_MAINTENANCE_WORKER_RENEWED"
 _renewals: list[str] = []
 
 
@@ -483,6 +481,8 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--interval", type=int, default=300, help="Segundos entre ciclos (default 300).")
         parser.add_argument("--once", action="store_true", help="Roda um único ciclo e sai.")
+        # A plataforma sobe o comando sem ela; quem a põe é o próprio worker, em `_renew`.
+        parser.add_argument("--renewed", action="store_true", help="Uso do próprio worker: esta partida não é queda.")
 
     _watchdog: Watchdog | None = None
 
@@ -496,7 +496,7 @@ class Command(BaseCommand):
         _renewals.clear()
         if not once:
             self._mark("record_worker_start")
-            if os.environ.pop(RENEWED_ENV, None) is None:
+            if not options["renewed"]:
                 self._run_commands(("record_server_start",))
             self._watchdog = Watchdog(MAINTENANCE_WORKER).start()
         try:
@@ -556,8 +556,8 @@ class Command(BaseCommand):
             logger.warning("maintenance_worker: renovou sem entregar o Sentry", exc_info=True)
         sys.stdout.flush()
         sys.stderr.flush()
-        os.environ[RENEWED_ENV] = "1"
-        os.execv(sys.executable, sys.orig_argv)
+        comando = [arg for arg in sys.orig_argv if arg != "--renewed"]
+        os.execv(sys.executable, [*comando, "--renewed"])
 
     def _nap_until(self, deadline: float) -> None:
         """Dorme até ``deadline`` (o próximo ciclo), acordando para os passos rápidos.

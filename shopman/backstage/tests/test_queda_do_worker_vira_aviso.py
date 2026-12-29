@@ -42,9 +42,7 @@ def sobe(monkeypatch, relogio):
     def _sobe(host, *, renovado=False):
         relogio(minutes=20)
         monkeypatch.setattr(socket, "gethostname", lambda: host)
-        if renovado:
-            monkeypatch.setenv("SHOPMAN_MAINTENANCE_WORKER_RENEWED", "1")
-        call_command("maintenance_worker")
+        call_command("maintenance_worker", *(["--renewed"] if renovado else []))
 
     return _sobe
 
@@ -84,11 +82,12 @@ def test_uma_queda_e_atencao_duas_e_critico_e_um_dia_sem_queda_fecha(avisos, sob
 def test_deploy_e_renovacao_nao_sao_queda(avisos, sobe):
     sobe(MAQUINA)
     sobe(DEPLOY_NOVO)
+    assert ServerStart.objects.count() == 2
     sobe(DEPLOY_NOVO, renovado=True)  # o worker se trocou depois da volta do fantasma
     assert ServerStart.objects.count() == 2
     assert avisos() == []
 
-    sobe(DEPLOY_NOVO)  # a marca da renovação vale uma partida só
+    sobe(DEPLOY_NOVO)  # a plataforma sobe o comando de sempre, sem a marca da renovação
     assert [aviso.severity for aviso in avisos()] == ["warning"]
 
 
