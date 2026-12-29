@@ -409,7 +409,7 @@ def _positive_decimal(value) -> Decimal | None:
 def approved_limits(skus) -> dict[str, tuple[str, Decimal | None]]:
     """``{sku: (modo da ficha, limite por dia)}`` dos itens cujo limite alguém decidiu em "Limites por dia".
 
-    A decisão é ``Recipe.meta.daily_limit``, e capacidade em branco nela é "sem limite". Zero,
+    A decisão é ``Recipe.meta.daily_limit_approved``, e capacidade em branco nela é "sem limite". Zero,
     ou número que não se lê, é zero: nunca vira "sem limite". Item sem decisão fica de fora:
     o ``capacity_per_day`` do cadastro é provisório e não manda sozinho.
     """
@@ -420,7 +420,7 @@ def approved_limits(skus) -> dict[str, tuple[str, Decimal | None]]:
         for sku, mode, meta in Recipe.objects.filter(is_active=True, output_sku__in=list(skus)).values_list(
             "output_sku", "production_mode", "meta",
         )
-        if isinstance((meta or {}).get("daily_limit"), dict)
+        if (meta or {}).get("daily_limit_approved") is True
     }
 
 
