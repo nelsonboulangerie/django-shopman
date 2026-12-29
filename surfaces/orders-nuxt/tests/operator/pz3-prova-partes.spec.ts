@@ -52,6 +52,7 @@ for (const [size, width, height] of [["375", 375, 812], ["820", 820, 1180], ["13
     await button(page, /Próxima livre/).click();
     const ask = page.getByRole("dialog");
     await expect(ask).toContainText(/Pessoa 1 pagou R\$\s12,00\. Pessoa 2 pagou R\$\s12,00/);
+    await page.waitForTimeout(1500); // a animação do diálogo termina
     await capture(page, testInfo, `estacao-${size}-pergunta`);
     await ask.getByRole("button", { name: "Continuar cobrando" }).click();
     console.log(`COMANDA ${size}: ${ref}`);
@@ -67,11 +68,14 @@ for (const [size, width, height] of [["375", 375, 812], ["820", 820, 1180], ["13
     // A última dá R$ 50: o troco da conta é a soma (8 + 26), e a venda fecha.
     await pays("cash");
     await note(50);
-    await change(page, "34,00");
+    await change(page, "26,00");
+    await change(page, "Pessoa 1 já levou");
     await capture(page, testInfo, `estacao-${size}-soma`);
     await button(page, /^Validar/).click();
     await button(page, /^OK, cobrei na maquininha/).click();
-    await page.waitForTimeout(6000);
+    await expect(page.locator("body")).toContainText("Venda concluída", { timeout: 60_000 });
+    await expect(page.locator("body")).toContainText(/26,00/);
+    await expect(page.locator("body")).not.toContainText("34,00");
     await capture(page, testInfo, `estacao-${size}-resultado`);
     console.log(`RESULTADO ${size}: ${(await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 700)}`);
     await context.close();
