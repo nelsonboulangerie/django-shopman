@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1948",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pix pago no fim do prazo com aviso atrasado da Efí vira alerta e o pedido segue como não pago",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_pix_pago_com_aviso_atrasado.py"
+}
