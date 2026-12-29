@@ -110,7 +110,9 @@ def test_o_que_nao_traz_o_numero_vira_pergunta_e_na_segunda_vez_uma_pessoa(bound
     _, say = bound(street="rua pernambuco")
     assert say("é na rua pernambuco", address="rua pernambuco")[0].blocks[0].text == "Para a entrega, me diga o número (ou S/N)."
     assert say("na esquina da padaria")[0].handoff  # e não a mesma pergunta outra vez
-    assert say("455, apto 12", address="455", complement="apto 12")[1][1:] == ("455", "apto 12")  # em campos separados, cada um vai para o seu
+    for number, kept in (("455", "455"), ("numero 455", "455"), ("nº 455A", "455A"), ("n. 455, apto 12", "455")):  # em campos separados, cada um vai para o seu
+        assert say("x", number=number, complement="apto 12")[1][1:] == (kept, "apto 12")
+    assert say("455, apto 12", address="455", complement="apto 12")[1][1:] == ("455", "apto 12")
 
 
 @pytest.mark.parametrize("field", ["address", "complement"])
