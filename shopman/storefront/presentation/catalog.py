@@ -686,8 +686,7 @@ def _read_ordering(*, channel_ref: str, request: HttpRequest | None) -> CatalogO
     unique = list(by_sku.values())
     skus = list(by_sku)
     session_key = _session_key(request)
-    own_holds = catalog_context.own_holds_by_sku(session_key, skus) if session_key else {}
-    states = _availability_states(unique, channel_ref=channel_ref, own_holds=own_holds)
+    states = _availability_states(unique, channel_ref=channel_ref, session_key=session_key)
     facts = read_promise_facts(skus, channel_ref=channel_ref, session_key=session_key)
     promises: dict[str, PromiseProjection | None] = {
         sku: promise_for(sku, facts, orderable=states[sku].availability in ORDERABLE_AVAILABILITY)
@@ -752,10 +751,6 @@ def _build_items(
     subscribed_skus = subscribed_skus or set()
     skus = [p.sku for p in products]
 
-    # Batch: hold da PRÓPRIA sessão, para não contar contra quem o fez (uma query).
-    # No dia escolhido, só o que a sessão reservou PARA esse dia volta a ela.
-    own_holds = _own_holds(session_key, skus, target_date=target_date)
-
     # Batch: collections per SKU (`category`, pricing context) and the primary one
     # (category_color/category_icon).
     collections_by_sku = catalog_context.collections_by_sku(skus)
@@ -774,7 +769,7 @@ def _build_items(
         states = _availability_states(
             products,
             channel_ref=channel_ref,
-            own_holds=own_holds,
+            session_key=session_key,
             target_date=target_date,
         )
 
@@ -910,18 +905,6 @@ def _build_items(
     return result
 
 
-def _own_holds(session_key: str, skus: list[str], *, target_date: date | None) -> dict[str, Any]:
-    """A reserva da própria sessão por SKU; com dia escolhido, só a daquele dia."""
-    if not session_key:
-        return {}
-    if target_date is None:
-        return catalog_context.own_holds_by_sku(session_key, skus)
-    from shopman.shop.projections import checkout_context
-
-    held = checkout_context.session_held_qty(session_key, target_date=target_date)
-    return {sku: held[sku] for sku in skus if sku in held}
-
-
 def _on_day(
     sku: str,
     availability: Availability,
@@ -992,7 +975,7 @@ def _availability_states(
     products: list[Any],
     *,
     channel_ref: str,
-    own_holds: dict[str, Any],
+    session_key: str = "",
     target_date: date | None = None,
 ) -> dict[str, _AvailabilityState]:
     """Disponibilidade resolvida por SKU, em lote — card do cardápio e favorito.
@@ -1007,7 +990,10 @@ def _availability_states(
 
     # Availability for the storefront scope (bundles já resolvidos).
     bundle_skus = [p.sku for p in products if getattr(p, "is_bundle", False)]
-    avail_map = _batch_availability(skus, channel_ref, bundle_skus=bundle_skus, target_date=target_date)
+    # Quem pôs as duas últimas na sacola segue vendo o stepper com "2", e não um "Indisponível" do que já é dele.
+    avail_map = _batch_availability(
+        skus, channel_ref, bundle_skus=bundle_skus, target_date=target_date, session_key=session_key,
+    )
     # "Últimas unidades": o limiar é do SKU (a % sobre o dia dele), o teto é do canal.
     # O selo é fato de AGORA (#4718): num dia escolhido, o teto é o daquele dia e o
     # limiar seria o de hoje, dois dias no mesmo selo. Sem régua própria do dia
@@ -1020,15 +1006,7 @@ def _availability_states(
 
     states: dict[str, _AvailabilityState] = {}
     for p in products:
-        # O hold da própria sessão não pode fazer o card mentir: quem colocou as
-        # duas últimas unidades na sacola tem de continuar vendo o stepper com "2",
-        # e não um selo "Indisponível" com sino para ser avisado do que já é dele.
-        # A PDP (`product_detail`) e a sacola (`cart._line_availability`) já
-        # corrigiam; o card do cardápio era a única superfície que não — e as três
-        # respondiam coisas diferentes sobre o mesmo SKU no mesmo segundo.
-        raw_avail = catalog_context.availability_with_own_hold(
-            avail_map.get(p.sku), int(own_holds.get(p.sku, 0))
-        )
+        raw_avail = avail_map.get(p.sku)
         effective_is_sellable = p.is_sellable and listing_sellable.get(p.sku, True)
         threshold = thresholds.get(p.sku, 0)
         availability = _resolve_availability(
@@ -1071,12 +1049,7 @@ def notifiable_skus(skus: list[str], *, channel_ref: str, session_key: str = "")
     ]
     if not products:
         return set()
-    own_holds = (
-        catalog_context.own_holds_by_sku(session_key, [p.sku for p in products])
-        if session_key
-        else {}
-    )
-    states = _availability_states(products, channel_ref=channel_ref, own_holds=own_holds)
+    states = _availability_states(products, channel_ref=channel_ref, session_key=session_key)
     return {sku for sku, state in states.items() if state.is_notifiable}
 
 
@@ -1106,54 +1079,12 @@ def _batch_availability(
     *,
     bundle_skus: list[str] | tuple[str, ...] = (),
     target_date: date | None = None,
+    session_key: str = "",
 ) -> dict[str, dict | None]:
-    """Wrapper around ``stockman.availability_for_skus`` that stays silent
-    when stockman isn't wired up (keeps projections callable in minimal envs).
-
-    Bundles nao tem quant proprio: sua disponibilidade e o min() dos
-    componentes (o mais escasso limita), senao o card mostraria "Disponivel"
-    com um componente esgotado. O raw do bundle sobrescreve o do mapa, e os
-    componentes entram na MESMA leitura de estoque do cardápio (o pronto de
-    hoje), em vez de uma segunda.
-
-    Com ``target_date`` (o dia escolhido no cardápio), a leitura é a DAQUELE dia
-    e só dele: sem a fila de espera de hoje, com a margem de validade do dia
-    (``stock_on_dates``). É a mesma pergunta que a reserva faz com a sacola
-    datada (``cart._cart_date``), então o botão e a reserva concordam.
-    """
-    bundle_components = (
-        catalog_context.bundle_components_for_skus(list(bundle_skus)) if bundle_skus else {}
+    """O que esta sacola pode pedir de cada card (``catalog_context.orderable_for_skus``)."""
+    return catalog_context.orderable_for_skus(
+        skus, channel_ref=channel_ref, session_key=session_key, target_date=target_date, bundle_skus=bundle_skus,
     )
-    if target_date is not None:
-        read = list(dict.fromkeys([*skus, *catalog_context.bundle_component_skus(bundle_components)]))
-        day_raw = catalog_context.availability_for_skus(read, channel_ref=channel_ref, target_date=target_date)
-        on_day: dict[str, dict | None] = {sku: day_raw.get(sku) for sku in skus}
-        if bundle_skus:
-            on_day.update(
-                catalog_context.bundle_availability_for_skus(
-                    list(bundle_skus),
-                    channel_ref=channel_ref,
-                    expanded=bundle_components,
-                    today_availability={sku: raw for sku, raw in day_raw.items() if raw is not None},
-                    target_date=target_date,
-                )
-            )
-        return on_day
-    avail_map, today_raw = catalog_context.availability_and_today_for_skus(
-        skus,
-        channel_ref=channel_ref,
-        also_today=catalog_context.bundle_component_skus(bundle_components),
-    )
-    if bundle_skus:
-        avail_map.update(
-            catalog_context.bundle_availability_for_skus(
-                list(bundle_skus),
-                channel_ref=channel_ref,
-                expanded=bundle_components,
-                today_availability=today_raw,
-            )
-        )
-    return avail_map
 
 
 def _build_sections(
