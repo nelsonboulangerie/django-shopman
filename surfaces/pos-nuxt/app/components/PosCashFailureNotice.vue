@@ -45,6 +45,8 @@ watch(
     if (action) action.focus();
     else el.focus();
   },
+  // O aviso do pedido nasce com a recusa dele: o foco vai já na primeira.
+  { immediate: Boolean(props.failure?.orderRef) },
 );
 </script>
 
@@ -56,7 +58,7 @@ watch(
     color="error"
     variant="subtle"
     icon="i-lucide-circle-alert"
-    :title="props.failure?.message"
+    :title="props.failure?.orderRef ? `Pedido ${props.failure.orderRef}: ${props.failure.message}` : props.failure?.message"
     :actions="alertActions('error', [props.actionLabel ? {
       label: props.actionLabel,
       icon: props.actionIcon || 'i-lucide-rotate-ccw',

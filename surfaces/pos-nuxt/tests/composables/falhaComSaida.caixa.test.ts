@@ -90,7 +90,7 @@ const MUTACOES: Array<{ nome: string; executar: (s: Sessao) => Promise<unknown> 
   },
   { nome: "atender pedido de troco", executar: (s) => s.serveChangeRequest({ ref: "TR-1" }) },
   { nome: "cancelar pedido de troco", executar: (s) => s.cancelChangeRequest("TR-1") },
-  { nome: "devolver dinheiro", executar: (s) => s.refundCash({ orderRef: "PED-1" }) },
+  { nome: "devolver dinheiro", executar: (s) => s.refundCash({ orderRef: "PED-1", amountQ: 1200 }) },
   {
     nome: "acertar conta na casa",
     executar: (s) => s.settleAccount({ customerRef: "CLI-1", amount: "30", method: "cash" }),

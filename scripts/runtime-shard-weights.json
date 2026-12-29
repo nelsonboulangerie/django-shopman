@@ -50,6 +50,7 @@
   "shopman/shop/tests/test_deploy_checks.py": 1.0,
   "shopman/shop/tests/test_directive_claims_postgres.py": 31.2,
   "shopman/shop/tests/test_directive_dedupe.py": 2.2,
+  "shopman/shop/tests/test_devolvi_em_dinheiro_concorrente.py": 3.2,
   "shopman/shop/tests/test_estorno_na_maquininha_concorrente.py": 3.2,
   "shopman/shop/tests/test_estorno_na_maquininha_edicao_concorrente.py": 2.7,
   "shopman/shop/tests/test_eventstream_permissions.py": 0.6,

@@ -31,6 +31,11 @@ logger = logging.getLogger(__name__)
 #: o dia fecha depois da meia-noite; anteontem por folga para pedido corrigido.
 DEFAULT_RECENT_DAYS = 3
 
+#: A versão da definição de venda (valor, dia e situação) que a série guarda. Mudou o
+#: que ``read_sales`` conta como venda, sobe um: a linha velha deixa de ser cobertura
+#: (a leitura cai para o cálculo ao vivo) e o próximo ciclo do worker refaz o passado.
+DEFINITION = 1
+
 
 def refresh(date_from: date, date_to: date) -> int:
     """Recomputa ``[date_from, date_to]`` e regrava. Devolve quantos dias gravou."""
@@ -64,6 +69,7 @@ def refresh(date_from: date, date_to: date) -> int:
             cash_orders=cash.get(day, 0),
             payments_known=known.get(day, 0),
             historical_dropped=window.historical_dropped.get(day, 0),
+            definition=DEFINITION,
         )
         for day in iter_days(date_from, date_to)
     ]
@@ -74,6 +80,15 @@ def refresh(date_from: date, date_to: date) -> int:
 
 
 def refresh_recent(days: int = DEFAULT_RECENT_DAYS) -> int:
+    """Os últimos dias; ou tudo, uma vez, quando sobrou linha de outra definição.
+
+    ``refresh_all`` é uma transação só: se falha no meio, as linhas velhas ficam, seguem
+    sem valer como cobertura, e o próximo ciclo tenta de novo.
+    """
+    from shopman.backstage.models import DailySalesFact
+
+    if DailySalesFact.objects.exclude(definition=DEFINITION).exists():
+        return refresh_all()
     today = timezone.localdate()
     return refresh(today - timedelta(days=days - 1), today)
 
@@ -106,7 +121,7 @@ def earliest_sale_day() -> date | None:
 
 
 def materialized(since: date, until: date):
-    """A série lida da tabela, ou ``None`` se algum dia do intervalo não foi coberto."""
+    """A série lida da tabela, ou ``None`` se algum dia não foi coberto pela definição atual."""
     from shopman.backstage.models import DailySalesFact
     from shopman.backstage.projections.sales_series import DailySales
 
@@ -114,7 +129,7 @@ def materialized(since: date, until: date):
         return {}
     expected = (until - since).days + 1
     rows = list(
-        DailySalesFact.objects.filter(date__range=(since, until)).values_list(
+        DailySalesFact.objects.filter(date__range=(since, until), definition=DEFINITION).values_list(
             "date", "source", "revenue_q", "orders", "cash_orders", "payments_known"
         )
     )
