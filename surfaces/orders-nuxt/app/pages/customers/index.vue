@@ -182,7 +182,7 @@ function clearSelection() {
   selected.value = new Set();
 }
 watch(
-  [() => listQuery.value.q, () => listQuery.value.filter, () => listQuery.value.group],
+  () => [listQuery.value.q, listQuery.value.filter, listQuery.value.group] as const,
   clearSelection,
 );
 

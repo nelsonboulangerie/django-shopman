@@ -86,8 +86,11 @@ function snapshot(): FormState {
 }
 
 const { dirty, changedKeys, capture } = useDirtyForm(snapshot);
+// Fato, e não dedução: desmarcar o grupo padrão deixa o campo vazio, igual a nunca ter mexido.
+let priceTiersTouched = false;
 
 function reset() {
+  priceTiersTouched = false;
   const customer = props.customer;
   Object.assign(form, {
     firstName: customer?.first_name ?? "",
@@ -121,7 +124,7 @@ watch([() => props.open, () => props.customer?.ref, () => props.customer?.revisi
 // O grupo padrão que chega com o cadastro novo já aberto entra só no campo dele, se
 // ninguém mexeu ali: recomeçar o formulário apagaria o nome e o telefone digitados.
 watch(() => (props.options.default_price_tier_refs ?? []).join(), () => {
-  if (!props.open || props.customer || changedKeys.value.includes("priceTierRefs")) return;
+  if (!props.open || props.customer || priceTiersTouched) return;
   const untouched = !dirty.value;
   form.priceTierRefs = [...(props.options.default_price_tier_refs ?? [])];
   if (untouched) nextTick(capture);
@@ -162,6 +165,7 @@ function ownerFor(key: "phone" | "email"): ContactOwner | null {
 const contactOwnerShown = computed(() => ownerFor("phone") ?? ownerFor("email"));
 
 function togglePriceTier(ref: string, checked: boolean) {
+  priceTiersTouched = true;
   form.priceTierRefs = checked
     ? [...new Set([...form.priceTierRefs, ref])]
     : form.priceTierRefs.filter((item) => item !== ref);

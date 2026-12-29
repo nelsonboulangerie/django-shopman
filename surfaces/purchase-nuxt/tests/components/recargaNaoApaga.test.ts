@@ -13,16 +13,18 @@ const Shell = defineComponent({
   emits: ["save"],
   setup: (_props, { slots }) => () => h("div", slots.default?.()),
 });
+const Origin = defineComponent({ name: "CostOriginFields", emits: ["update:modelValue"], setup: () => () => h("div") });
 const eggs = { revision: "r1", sku: "OVO-BR", name: "Ovos brancos", unit: "un", shelfLifeDays: 28, isActive: true, category: "Frescos" };
+const box = { id: "c1", materialSku: "OVO-BR", supplierRef: null, label: "caixa 360", toBaseFactor: 360, kind: "conventional", isActive: true };
 const suppliers = [{ ref: "granja", displayName: "Granja" }, { ref: "ceasa", displayName: "Ceasa" }];
 afterEach(() => vi.unstubAllGlobals());
 
 describe("formulário do insumo", () => {
-  function openForm(mode: string) {
+  function openForm(mode: string, extra = {}) {
     for (const [name, value] of Object.entries({ computed, ref, reactive, watch })) vi.stubGlobal(name, value);
     return mount(PurchaseMaterialFormPanel, {
-      props: { open: true, mode, source: { ...eggs }, suppliers, conversions: [], costs: [] } as never,
-      global: { stubs: { OperatorFormShell: Shell } },
+      props: { open: true, mode, source: { ...eggs }, suppliers, conversions: [], costs: [], ...extra } as never,
+      global: { stubs: { OperatorFormShell: Shell, CostOriginFields: Origin } },
     });
   }
   const fieldValue = (wrapper: ReturnType<typeof openForm>, id: string) => (wrapper.findAll(`[data-testid="${id}"]`)[0]?.element as HTMLInputElement | undefined)?.value;
@@ -56,6 +58,39 @@ describe("formulário do insumo", () => {
     expect(fieldValue(wrapper, "cost-input")).toBe("18,90");
     expect(wrapper.find('[data-testid="conversion-form"]').exists()).toBe(false);
     expect(wrapper.findComponent(Shell).props("dirty")).toBe(true);
+  });
+
+  it("caso 3: com a embalagem salvando, Editar e Desativar esperam, e o digitado depois fica", async () => {
+    const wrapper = openForm("edit", { conversions: [box] });
+    const button = (text: string) => wrapper.findAll("button").find((item) => item.text() === text)!;
+    await wrapper.find('[data-testid="conversion-add"]').trigger("click");
+    await wrapper.find('[data-testid="conversion-label"]').setValue("cartela 30");
+    await wrapper.find('[data-testid="conversion-factor"]').setValue("30");
+    await wrapper.find('[data-testid="conversion-form"]').trigger("submit");
+    await wrapper.setProps({ busy: true });
+    expect(["Editar", "Desativar"].map((text) => button(text).attributes("disabled") !== undefined)).toEqual([true, true]);
+    expect(wrapper.find('[data-testid="conversion-form"] fieldset').attributes("disabled")).toBeDefined();
+    await wrapper.setProps({ savedVersion: 1, busy: false });
+    await button("Editar").trigger("click");
+    await wrapper.find('[data-testid="conversion-factor"]').setValue("180");
+    await button("Desativar").trigger("click");
+    await wrapper.setProps({ savedVersion: 2, conversions: [{ ...box, isActive: false }] } as never);
+    await wrapper.find('[data-testid="conversion-form"]').trigger("submit");
+    expect(wrapper.emitted("save-conversion")!.at(-1)![0]).toMatchObject({ conversionId: "c1", factor: "180", isActive: false });
+  });
+
+  it("caso 4: a embalagem do custo desativada trava o Salvar custo até escolher de novo", async () => {
+    const wrapper = openForm("edit", { conversions: [box], costs: [{ id: 1, materialSku: "OVO-BR", supplierRef: "ceasa", conversionId: "c1", costQ: 36000 }] });
+    await wrapper.findAll("button").filter((item) => item.text() === "Editar")[1]!.trigger("click");
+    wrapper.findComponent(Origin).vm.$emit("update:modelValue", { kind: "typed", date: "2026-12-29" });
+    const blocked = () => wrapper.find('[data-testid="cost-submit"]').attributes("disabled") !== undefined;
+    await wrapper.vm.$nextTick();
+    expect(blocked()).toBe(false);
+    await wrapper.setProps({ conversions: [{ ...box, isActive: false }] } as never);
+    expect(blocked()).toBe(true);
+    expect(wrapper.text()).toContain("Escolha a embalagem de novo");
+    await wrapper.findAll("button").find((item) => item.text() === "Usar a unidade-base")!.trigger("click");
+    expect(blocked()).toBe(false);
   });
 
   it.each([

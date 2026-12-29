@@ -31,7 +31,7 @@ describe("formulários de cliente", () => {
     expect((input().element as HTMLInputElement).value).toBe(startsAs);
   });
 
-  it("cadastro novo: o grupo padrão que chega depois entra sem apagar o nome, e não desfaz a escolha", async () => {
+  it.each([["varejo", []], ["equipe", ["varejo", "equipe"]]])("caso 2: o grupo padrão que chega depois entra sem apagar o nome, e mexer em %s vale mais que o próximo padrão", async (tier, chosen) => {
     const wrapper = mount(CustomerFormPanel, { props: { open: true, options: options([]) } as never });
     await nextTick();
     const saved = async () => {
@@ -42,9 +42,9 @@ describe("formulários de cliente", () => {
     await wrapper.setProps({ options: options() } as never);
     expect(await saved()).toMatchObject({ firstName: "Rui", priceTierRefs: ["varejo"] });
 
-    await wrapper.get('[data-testid="customer-group-equipe"] button').trigger("click");
+    await wrapper.get(`[data-testid="customer-group-${tier}"] button`).trigger("click");
     await wrapper.setProps({ options: options(["equipe"]) } as never);
-    expect(await saved()).toMatchObject({ firstName: "Rui", priceTierRefs: ["varejo", "equipe"] });
+    expect(await saved()).toMatchObject({ firstName: "Rui", priceTierRefs: chosen });
   });
 });
 
@@ -52,7 +52,7 @@ describe("seleção na lista de clientes", () => {
   afterEach(() => vi.unstubAllGlobals());
   const TableStub = defineComponent({ name: "OperatorTable", props: { rowSelection: Object }, emits: ["update:rowSelection"], setup: () => () => h("div") });
 
-  it("atravessa páginas, e outro recorte a limpa", async () => {
+  it("caso 1: trocar de página zera a seleção, e exportar não leva quem saiu da vista", async () => {
     const route = reactive<{ query: Record<string, string> }>({ query: {} });
     const noop = () => vi.fn();
     const globals = {
@@ -64,11 +64,10 @@ describe("seleção na lista de clientes", () => {
     const table = wrapper.findComponent(TableStub);
     table.vm.$emit("update:rowSelection", { ANA: true });
 
-    route.query = { page: "2" };
     await nextTick();
     expect(table.props("rowSelection")).toEqual({ ANA: true });
 
-    route.query = { filter: "ifood" };
+    route.query = { page: "2" };
     await nextTick();
     expect(table.props("rowSelection")).toEqual({});
   });

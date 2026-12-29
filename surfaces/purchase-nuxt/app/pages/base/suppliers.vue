@@ -194,7 +194,7 @@ watch(
 );
 
 watch(
-  [() => route.query, () => displayed.value.map((row) => row.supplier.ref).join(",")],
+  () => [route.query, displayed.value.map((row) => row.supplier.ref).join(",")],
   () => {
     selection.value = {};
   },
