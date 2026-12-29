@@ -1278,7 +1278,9 @@ que um reagendamento substituiu: a directive fecha `done` sem envio e outra nasc
 data nova (`services.reschedule`).
 `skipped` com `reason: "order_moved_on"` é o aviso de etapa que ficou na fila até o pedido
 sair daquela etapa (`handlers.notification.STALE_NOTICE_STATUSES`); `"waitlist_call_over"` é
-o chamado da fila de espera cuja janela já fechou.
+o chamado da fila de espera cuja janela já fechou. No lembrete de véspera:
+`"preorder_just_arranged"` (combinado depois das 9h da véspera), `"preorder_not_tomorrow"`
+(a data não é o dia seguinte) e `"preorder_not_paid"` (cobrança antecipada sem captura).
 
 Templates de notificação: `"order_confirmed"`, `"order_cancelled"`, `"order_cancelled_by_customer"`,
 `"order_rejected"`, `"order_processing"`, `"order_ready"`, `"order_dispatched"`, `"order_delivered"`,

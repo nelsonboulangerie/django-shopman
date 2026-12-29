@@ -2380,11 +2380,13 @@
           "path": "shopman/shop/handlers/notification.py",
           "symbols": [
             "NotificationSendHandler",
+            "PREORDER_REMINDER_TIME",
             "STALE_NOTICE_STATUSES",
             "_ALREADY_OUT",
             "_CLOSED",
             "_UNDONE",
-            "_stale_notice_reason"
+            "_stale_notice_reason",
+            "_reminder_out_of_place"
           ]
         }
       ],
