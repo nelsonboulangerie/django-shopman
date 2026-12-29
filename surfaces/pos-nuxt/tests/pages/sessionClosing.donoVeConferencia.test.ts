@@ -7,7 +7,7 @@ import ClosingPage from "~/pages/session/closing.vue";
 const REVIEW = {
   shift_id: 4, terminal_label: "PDV principal", closed_display: "Fechado às 19:32", causes: [],
   expected_display: "-R$ 20,00", counted_display: "R$ 80,00", counted_q: 8000, difference_display: "+R$ 100,00",
-  late_display: "Aberto em 26/12, contado depois que aquele dia foi fechado.",
+  late_display: "Aberto em 26/12, contado em 27/12 às 7h.",
   noncash: [{ method: "card", label: "Cartão", counted_display: "R$ 1.230,00", expected_display: "R$ 1.250,00", difference_display: "-R$ 20,00" }],
 };
 const CLOSED = { today: "2026-12-28", items: [], already_closed: true, reconciliation_errors: [], pending_production: [] };

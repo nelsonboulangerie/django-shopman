@@ -170,8 +170,7 @@ export interface ClosingShiftCashReview {
   noncash?: ClosingNoncashReview[];
   /** A última correção do cartão e do Pix, se houve: "Corrigida às 19:45 por ana: ..." */
   noncash_correction_display?: string;
-  /** O turno aberto noutro dia, contado depois que aquele dia foi fechado; só para quem confere o caixa. */
-  late_display?: string;
+  late_display?: string; // do turno aberto noutro dia: "Aberto em 28/12, contado em 29/12 às 7h."; só para quem confere o caixa
 }
 
 /** Um meio conferido às cegas: quem fecha lê o contado; esperado, diferença e veredito só quem vê a diferença. */
