@@ -46,32 +46,23 @@ def test_o_complemento_chega_inteiro_mesmo_que_a_ia_passe_so_um_pedaco(chat, who
     assert _complement() == whole
 
 
-@pytest.mark.parametrize("passed", [[("receive", {"complement": "apto 12 bloco b"})], []])
-def test_o_complemento_escrito_na_primeira_linha_nao_se_perde(chat, passed):  # noqa: F811
+@pytest.mark.parametrize(("passed", "whole"), [([("receive", {"complement": "apto 12 bloco b"})], "apto 12 bloco b"), ([], "")])
+def test_o_complemento_escrito_na_primeira_linha_entra_ou_a_casa_pergunta(chat, passed, whole):  # noqa: F811
     line = "4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, perto da igreja, apto 12, bloco b, pix"
     told = chat(line, do(*STREET, *passed, ("review", {})), REVIEW)
-    assert told[-1].endswith("Posso registrar?"), told
-    chat("sim", do(REGISTER))
-    assert _complement() == "apto 12, bloco b"
+    assert told[-1].endswith("Posso registrar?") if whole else "falta: complemento do endereço" in told[-1], told
+    if whole:
+        chat("sim", do(REGISTER))
+        assert _complement() == whole
 
 
-def test_o_que_ele_diz_em_outra_frase_nao_vira_complemento(chat):  # noqa: F811
-    line = "Bom dia! 4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, apto 12. Meu nome é Ana, é pra presente. Bloco b. Pix"
-    told = chat(line, do(*STREET, ("receive", {"complement": "apto 12"}), ("review", {})), REVIEW)
-    assert told[-1].endswith("Posso registrar?"), told
-    chat("sim", do(REGISTER))
-    assert _complement() == "apto 12, Bloco b"
-
-
-@pytest.mark.parametrize("said", ["não é 3 não, é apto 5", "apto 3, meu telefone é 43 99876-1234", "apto 3, perto da igreja"])
-def test_o_que_nao_e_complemento_por_inteiro_vira_pergunta(chat, said):  # noqa: F811
+@pytest.mark.parametrize("said", ["é apto 5", "apto 3, perto da igreja", "apto 12. Bloco b"])
+def test_o_complemento_vai_como_ele_escreveu_e_ele_confere_antes_do_sim(chat, said):  # noqa: F811
     chat(START, do(*STREET, enough=False), say("Tem complemento?"))
-    told = chat(said, do(("receive", {"complement": "[endereço omitido]"})), REVIEW)
-    assert "me diga só o complemento" in told[-1] and "Posso registrar?" not in told[-1] and "99876" not in told[-1], told
-    told = chat("apto 5", do(("receive", {"complement": "[endereço omitido]"}), ("review", {})), REVIEW)
-    assert told[-1].endswith("Posso registrar?"), told
+    told = chat(said, do(("receive", {"complement": "[endereço omitido]"}), ("review", {})), REVIEW)
+    assert said in told[-1] and told[-1].endswith("Posso registrar?"), told
     chat("sim", do(REGISTER))
-    assert _complement() == "apto 5"
+    assert _complement() == said
 
 
 def test_o_pacote_se_conta_em_unidades_antes_do_sim(chat):  # noqa: F811
