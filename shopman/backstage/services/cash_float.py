@@ -3,7 +3,7 @@
 O livro não edita (``cashman.Entry``), e o pacote só grava ``float_in`` ao abrir o turno. A
 correção do fundo digitado errado entra então como ``cash_in`` ou ``cash_out`` da diferença,
 marcada em ``payload["event"]``: ela é FUNDO, não entrada nem saída de caixa. Quem lê o livro
-pergunta aqui, e não ao ``kind``; ``test_leitores_do_livro`` reprova o leitor que não pergunta.
+pergunta aqui, e não ao ``kind``; ``test_leitores_do_livro`` compara todos os leitores.
 """
 
 from __future__ import annotations
@@ -86,7 +86,8 @@ def correct(*, operator, amount_raw, reason: str, manager_approval: dict | None 
             approved_by=approved_by,
             amount_q=corrected_q - previous_q,
             parent=shift.entries.filter(kind=Entry.Kind.FLOAT_IN).first(),
-            reason=reason,
+            # O Admin do livro só mostra o motivo: ele diz sozinho o que foi esta "saída" ou "entrada".
+            reason=f"Correção do fundo: de R$ {format_money(previous_q)} para R$ {format_money(corrected_q)}. {reason}",
             payload={"event": CORRECTION_EVENT, "previous_q": previous_q, "corrected_q": corrected_q},
         )
 

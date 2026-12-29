@@ -14,6 +14,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from rest_framework.test import APIClient
 from shopman.cashman import services as cash
+from shopman.cashman.contrib.admin_unfold.admin import entry_detail
 from shopman.cashman.models import Shift
 from shopman.doorman.models import PinCredential
 
@@ -57,7 +58,9 @@ class CorrigirFundoTests(TestCase):
         abertura, linha = self.shift.entries.order_by("pk")
         self.assertEqual(abertura.amount_q, 150000)  # o livro não edita: o valor errado continua lá
         self.assertEqual((linha.parent, linha.operator, linha.approved_by), (abertura, self.fran, self.gerente))
-        self.assertEqual((linha.reason, linha.payload["previous_q"], linha.payload["corrected_q"]), ("Digitei errado", 150000, 15000))
+        self.assertEqual((linha.payload["previous_q"], linha.payload["corrected_q"]), (150000, 15000))
+        self.assertEqual(linha.reason, "Correção do fundo: de R$ 1.500,00 para R$ 150,00. Digitei errado")
+        self.assertIn(linha.reason, entry_detail(linha))  # a linha do tempo do Admin
         self.assertIsNotNone(linha.at)
 
     def test_sem_gerente_sem_motivo_ou_com_valor_ruim_nada_muda(self):
