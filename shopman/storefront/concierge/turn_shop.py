@@ -119,7 +119,7 @@ class ShopmanShop(CartActions):
     did: frozenset[str] = frozenset()  # os recibos desta fala (``turn_receipts``)
 
     def run(self, name: str, args: dict) -> Outcome:
-        outcome = super().run(name, args)
+        outcome = Outcome(False, says=DENIED, internal=True) if name == "call_person" and self._needless(str(args.get("reason") or "")) else super().run(name, args)
         self.did = self.did | turn_receipts.given(name, args, outcome) - (set() if self.proven else {turn_receipts.NOTED})  # sem o número provado nada se anota
         return outcome
 
@@ -203,9 +203,6 @@ class ShopmanShop(CartActions):
             there = self._stock_on(args["item"], day)
             if there is not None and args["quantity"] > there:
                 return f"só há {there} de {scene.facts[args['item']]['name']}"
-        about = str(args.get("reason") or "")
-        if name == "call_person" and (house_rules._entry_allergy(about) or _GRAVE.search(allergens.words(about))) and self._cleared() and not house_rules._entry_team(self.said[-1]):
-            return DENIED
         return ""
 
     def always(self) -> tuple[dict, ...]:
@@ -236,6 +233,11 @@ class ShopmanShop(CartActions):
         rest = allergens.undenied(said, self._warned)
         no = rest != said or self._warned and answer_reading.answer_kind(answer_reading.words(said)) == "no"
         return no and not _GRAVE.search(allergens.words(rest)) and not self._of_allergy(rest) and not self._unknown(rest) and not re.search(allergens.OTHER_RESTRICTION_RE, allergens.words(rest))
+
+    def _needless(self, reason: str) -> bool:
+        """A IA quer chamar a equipe pela alergia que ele acabou de negar. O que a casa chama (``always``) e a pessoa que ele pede não passam por aqui."""
+        return bool((house_rules._entry_allergy(reason) or _GRAVE.search(allergens.words(reason))) and self._cleared() and not house_rules._entry_team(self.said[-1])
+                    and reason not in [duty.get("reason") for duty in self.always()])
 
     def _do_set_item(self, item: str, quantity: int, day: str = "") -> Outcome:
         """Acima do que a linha da sacola aceita, quem responde é o estoque do dia; sem número dele, a equipe. O teto da linha não é resposta."""
