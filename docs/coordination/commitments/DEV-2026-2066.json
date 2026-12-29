@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2066",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Pagamento que abre e volta para a Venda: se confirmar no main, é seu também, PR próprio pequeno.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.fireLeave.test.ts"
+}
