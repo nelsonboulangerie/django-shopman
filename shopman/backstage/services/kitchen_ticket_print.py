@@ -57,6 +57,11 @@ Na estação com tela ela chega com som e Visto. Na que só tem impressora sai s
 curto (decisão do dono, 28/12/2026): só o pedido e a nota, um por nota e por impressora.
 ``KDSTicket.known_notes`` é a nota do último papel que saiu, e :func:`review_note` decide tudo.
 
+## O prato que muda de comanda
+
+O papel na bancada segue com a comanda de antes. ``KDSTicket.known_ref`` é o nome no último papel
+que saiu, e :func:`review_moved_tickets` mantém o aviso até sair um com o nome novo.
+
 ## Reimprimir
 
 O papel que não saiu, saiu manchado ou não se sabe se saiu volta pela mesma
@@ -280,6 +285,7 @@ def on_ticket_saved(sender, instance, created=False, update_fields=None, raw=Fal
             # O ticket saiu da estação: o alerta do papel dele perde a causa.
             transaction.on_commit(lambda: _resolve_alert(saved_pk), robust=True)
         transaction.on_commit(lambda: review_sale_notes(session_key), robust=True)
+        transaction.on_commit(lambda: review_moved_tickets([saved_pk]), robust=True)
     becoming_cancelled = (
         not created
         and instance.status == "cancelled"
@@ -408,6 +414,52 @@ def _sync_note_alert(session_key: str, terminal_pk: int, due, problem: str, *, u
     )
 
 
+def former_tab(ticket) -> str:
+    """A comanda que o papel da bancada ainda diz, quando o prato mudou para outra; vazio quando não mudou."""
+    from shopman.backstage.projections.kds import _display_order_refs, _resolve_ticket_source
+    from shopman.shop.services.pos import display_tab_ref
+
+    source = _resolve_ticket_source(ticket)
+    if source is None:
+        return ""
+    handle_ref = getattr(source, "handle_ref", "") or ""
+    names = _display_order_refs(source, getattr(source, "data", None) or {}, handle_ref, ticket.session_key)
+    # A comanda que virou pedido é a mesma: o nome de antes segue dela.
+    same = {*names, display_tab_ref(handle_ref or ticket.session_key)}
+    return "" if ticket.known_ref in same else ticket.known_ref
+
+
+def _is_on_former_paper(ticket) -> bool:
+    """O prato que se separou da comanda nunca teve papel seu: está no da comanda de antes."""
+    from shopman.backstage.models import PrintJob
+
+    own = PrintJob.objects.filter(series_ref=series_ref_for(ticket.pk, moment=MOMENT_FIRED))
+    return bool(former_tab(ticket)) and not own.exists()
+
+
+def review_moved_tickets(ticket_pks) -> None:
+    """Há aviso aberto se, e só se, o ticket está aberto e o papel dele ainda diz a comanda de antes."""
+    from shopman.backstage.models import KDSTicket
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services.observability import create_operator_alert
+
+    still = {row[3]: row[0] for row in alert_adapter.rows_with_detail(ALERT_TYPE)}
+    printed = KDSTicket.objects.filter(status__in=_OPEN, kds_instance__print_terminal__isnull=False)
+    for pk in ticket_pks:
+        detail = f"kds-moved:{pk}"
+        ticket = printed.select_related("kds_instance").filter(pk=pk).first()
+        former = former_tab(ticket) if ticket and not _is_test_order(ticket) else ""
+        if not former and detail in still:
+            alert_adapter.resolve_pk(still[detail], actor="Via Cozinha impressa")
+        elif former and detail not in still:
+            order_ref = _order_ref(ticket)
+            create_operator_alert(
+                type=ALERT_TYPE, severity="warning", order_ref=order_ref, stamp_dedupe=False, technical_detail=detail,
+                message=f"O papel {_paper_subject(ticket, order_ref)} na estação {ticket.kds_instance.name} "
+                f"ainda diz {former}: o prato mudou de comanda. {_ALERT_ACTION}",
+            )
+
+
 def _station_prints(kds_instance_id) -> bool:
     from shopman.backstage.models import KDSInstance
 
@@ -457,7 +509,7 @@ def enqueue(ticket_pk: int, *, created: bool = True):
                 # Nenhuma cópia do papel do pedido ainda na fila sai depois do
                 # cancelamento (a reimpressão incluída).
                 _cancel_waiting(ticket.pk)
-                if not _paper_may_exist_for(ticket):
+                if not (_paper_may_exist_for(ticket) or _is_on_former_paper(ticket)):
                     # O papel do pedido nunca saiu: não há o que desdizer na
                     # bancada, e o alerta do papel que não saiu perde a causa.
                     _resolve_alert(ticket.pk)
@@ -623,6 +675,8 @@ def _create_job(
         "notes": current_display_ref_and_notes(ticket.session_key)[1] if moment != MOMENT_CANCELLED else None,
         "reprint": is_reprint,
     }
+    if moment == MOMENT_FIRED:
+        document["display_ref"] = current_display_ref_and_notes(ticket.session_key)[0]
     document_bytes = json.dumps(document, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
     try:
         with transaction.atomic():
@@ -702,12 +756,15 @@ def on_job_changed(job) -> None:
         # Todo papel leva a nota do instante dele: a bancada desta impressora passa a conhecê-la.
         bench = KDSTicket.objects.filter(session_key=session_key, kds_instance__print_terminal=job.target_terminal_id)
         bench.update(known_notes=notes)
+    if job.status in _PRINTED_STATES and (display_ref := job.document.get("display_ref")):
+        KDSTicket.objects.filter(pk=ticket_pk).update(known_ref=display_ref[:150])
     if job.document.get("moment") != MOMENT_NOTE:
         if job.status in _PRINTED_STATES:
             _resolve_alert(ticket_pk)
         elif job.status in {PrintJob.Status.FAILED, PrintJob.Status.UNCERTAIN}:
             _alert_job(ticket_pk, job.status)
     review_sale_notes(session_key)
+    review_moved_tickets([ticket_pk])
 
 
 #: O porquê do papel que não saiu, na voz do alerta.
@@ -791,7 +848,8 @@ def sale_of_alert(alert) -> tuple[str, str]:
     if note := _NOTE_ALERT.fullmatch(alert.technical_detail):
         sale = [note["sale"]]
     else:
-        ticket = re.match(r"Via Cozinha #(\d+):", alert.message)
+        moved = re.fullmatch(r"kds-moved:(\d+)", alert.technical_detail)
+        ticket = moved or re.match(r"Via Cozinha #(\d+):", alert.message)
         sale = KDSTicket.objects.filter(pk=ticket[1] if ticket else None).values("session_key")
     order = Order.objects.filter(session_key__in=sale).order_by("-id").first()
     tab = Session.objects.filter(session_key__in=sale, state="open", handle_type="pos_tab").first()
