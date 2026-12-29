@@ -496,7 +496,7 @@ class Command(BaseCommand):
         _renewals.clear()
         if not once:
             self._mark("record_worker_start")
-            if not options["renewed"]:
+            if not options.get("renewed"):
                 self._run_commands(("record_server_start",))
             self._watchdog = Watchdog(MAINTENANCE_WORKER).start()
         try:
