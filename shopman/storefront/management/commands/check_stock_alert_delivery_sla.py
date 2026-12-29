@@ -30,8 +30,11 @@ class Command(BaseCommand):
             ],
             updated_at__lte=cutoff,
         ).exclude(
-            # Aviso com hora marcada (o silêncio da noite) não está atrasado antes dela.
-            directive_id__in=Directive.objects.filter(status="queued", available_at__gt=cutoff).values("pk"),
+            # Aviso com hora marcada (o silêncio da noite) só atrasa depois dela; o que já falhou conta.
+            status=StockAlertDelivery.Status.QUEUED,
+            directive_id__in=Directive.objects.filter(
+                status="queued", attempts=0, available_at__gt=cutoff,
+            ).values("pk"),
         )
         counts = {status: stuck.filter(status=status).count() for status, _ in StockAlertDelivery.Status.choices}
         total = sum(counts.values())

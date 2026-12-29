@@ -7381,6 +7381,40 @@
       ]
     },
     {
+      "id": "rating.contact-offer",
+      "question": "Esta avaliação oferece o contato da ouvidoria?",
+      "owner": "order.rating.contact-offer",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.rating_contact:can_request_contact",
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/rating_contact.py",
+          "symbols": [
+            "CONTACT_MAX_RATING",
+            "can_request_contact"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "scripts/tests/test_rating_contact_policy.py::test_rating_contact_truth_table"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false,
+      "authoritative_symbols": [
+        "shopman.shop.policies.rating_contact:can_request_contact"
+      ]
+    },
+    {
       "id": "notification.quiet-hours",
       "question": "A que horas o aviso ao cliente pode sair e até quando a reserva dele espera?",
       "owner": "notification.quiet-hours",
@@ -7421,40 +7455,6 @@
       "out_of_extraction": false,
       "authoritative_symbols": [
         "shopman.shop.policies.quiet_hours:quiet_wait"
-      ]
-    },
-    {
-      "id": "rating.contact-offer",
-      "question": "Esta avaliação oferece o contato da ouvidoria?",
-      "owner": "order.rating.contact-offer",
-      "responsibility": "decisão",
-      "public_entrypoint": "shopman.shop.policies.rating_contact:can_request_contact",
-      "entrypoint_kind": "symbol",
-      "sources": [
-        {
-          "path": "shopman/shop/policies/rating_contact.py",
-          "symbols": [
-            "CONTACT_MAX_RATING",
-            "can_request_contact"
-          ]
-        }
-      ],
-      "touchpoints": [
-        "outro"
-      ],
-      "domains": [],
-      "ports": [],
-      "events": [],
-      "directives": [],
-      "config_surface": [],
-      "tests": [
-        "scripts/tests/test_rating_contact_policy.py::test_rating_contact_truth_table"
-      ],
-      "test_gap_reason": null,
-      "policy": true,
-      "out_of_extraction": false,
-      "authoritative_symbols": [
-        "shopman.shop.policies.rating_contact:can_request_contact"
       ]
     },
     {
