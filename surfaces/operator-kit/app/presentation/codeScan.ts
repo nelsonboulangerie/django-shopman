@@ -18,8 +18,9 @@ import { MACHINE_MEDIAN_MAX_MS } from "./operatorLock";
 export const SCAN_KEY_GAP_MAX_MS = MACHINE_MEDIAN_MAX_MS * 2;
 
 export interface CodeFormat {
-  /** O começo de todo código deste tipo, em maiúsculas (ex.: "VP-"). */
-  prefix: string;
+  /** O começo de todo código deste tipo, em maiúsculas (ex.: "VP-"). O código de barras
+   *  não tem prefixo nosso: ele se reconhece por começar com `digits` dígitos seguidos. */
+  prefix: string | { digits: number };
   /** O código inteiro, em maiúsculas. */
   pattern: RegExp;
   /** Teto de uma rajada: mais que isso não é código nosso. */
@@ -40,8 +41,23 @@ export type ScanStep =
   | { kind: "code"; code: string }
   | { kind: "invalid"; text: string };
 
+/** Teclas que o leitor aperta junto (maiúscula) e que não encerram nada. */
+const MODIFIERS = new Set(["Shift", "CapsLock", "Control", "Alt", "AltGraph", "Meta"]);
+
+/** Quanto do começo do código `text` já trouxe. */
+function opening(format: CodeFormat, text: string): "none" | "partial" | "done" {
+  const { prefix } = format;
+  if (typeof prefix === "string") {
+    const typed = text.toUpperCase();
+    if (typed.startsWith(prefix)) return "done";
+    return prefix.startsWith(typed) ? "partial" : "none";
+  }
+  if (!/^[0-9]+$/.test(text.slice(0, prefix.digits))) return "none";
+  return text.length < prefix.digits ? "partial" : "done";
+}
+
 /** O que fazer com uma tecla. `gapMs` = tempo desde a tecla anterior RETIDA
- *  (Infinity quando não há nada retido). */
+ *  (Infinity quando não há nada retido). Nada se guarda entre uma rajada e outra. */
 export function scanKey(
   format: CodeFormat,
   state: ScanState,
@@ -49,16 +65,19 @@ export function scanKey(
   gapMs: number,
 ): { state: ScanState; step: ScanStep } {
   const buffer = state.buffer;
-  if (key.length !== 1 && key !== "Enter") return { state, step: { kind: "pass" } };
+  const prefixDone = opening(format, buffer) === "done";
+  if (key.length !== 1 && key !== "Enter") {
+    // Apagar, Esc, F4 logo depois do dedo: o retido volta antes, para a ordem não inverter.
+    if (prefixDone || MODIFIERS.has(key)) return { state, step: { kind: "pass" } };
+    return { state: EMPTY_SCAN, step: buffer ? { kind: "release", text: buffer } : { kind: "pass" } };
+  }
 
   if (!buffer) {
-    if (key.toUpperCase() === format.prefix[0]) return { state: { buffer: key }, step: { kind: "hold" } };
-    return { state, step: { kind: "pass" } };
+    if (key === "Enter" || opening(format, key) === "none") return { state, step: { kind: "pass" } };
+    return { state: { buffer: key }, step: { kind: "hold" } };
   }
 
   if (gapMs > SCAN_KEY_GAP_MAX_MS) return { state: EMPTY_SCAN, step: { kind: "release", text: buffer } };
-
-  const prefixDone = buffer.toUpperCase().startsWith(format.prefix);
 
   if (key === "Enter") {
     if (!prefixDone) return { state: EMPTY_SCAN, step: { kind: "release", text: buffer } };
@@ -68,8 +87,7 @@ export function scanKey(
   }
 
   if (!prefixDone) {
-    const next = (buffer + key).toUpperCase();
-    if (format.prefix.startsWith(next)) return { state: { buffer: buffer + key }, step: { kind: "hold" } };
+    if (opening(format, buffer + key) !== "none") return { state: { buffer: buffer + key }, step: { kind: "hold" } };
     return { state: EMPTY_SCAN, step: { kind: "release", text: buffer } };
   }
 
@@ -80,9 +98,12 @@ export function scanKey(
 }
 
 /** O silêncio fechou a janela sem Enter: o retido volta ao campo (dedo), ou é
- *  descartado quando já era leitura (prefixo completo). */
-export function scanTimeout(format: CodeFormat, state: ScanState): { state: ScanState; release: string } {
-  if (!state.buffer) return { state, release: "" };
-  const prefixDone = state.buffer.toUpperCase().startsWith(format.prefix);
-  return { state: EMPTY_SCAN, release: prefixDone ? "" : state.buffer };
+ *  descartado quando já era leitura (prefixo completo). O código de barras fecha aqui
+ *  também: há leitor configurado sem o Enter, e a leitura não pode sumir. */
+export function scanTimeout(format: CodeFormat, state: ScanState): { state: ScanState; release: string; code: string } {
+  if (!state.buffer) return { state, release: "", code: "" };
+  if (opening(format, state.buffer) !== "done") return { state: EMPTY_SCAN, release: state.buffer, code: "" };
+  const code = state.buffer.toUpperCase().trim();
+  const closes = typeof format.prefix !== "string" && format.pattern.test(code);
+  return { state: EMPTY_SCAN, release: "", code: closes ? code : "" };
 }

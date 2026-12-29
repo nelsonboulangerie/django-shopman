@@ -1,5 +1,5 @@
 // O leitor de código (modo teclado) numa tela de operador: o ouvinte na fase de
-// CAPTURA da janela, o timer de silêncio e a devolução das teclas retidas ao
+// CAPTURA, o timer de silêncio e a devolução das teclas retidas ao
 // campo onde elas iam cair. A regra (o que é rajada de leitor, o que é dedo) é
 // pura e mora em `presentation/codeScan`; o que fazer com o código é de quem usa.
 //
@@ -48,10 +48,12 @@ function giveBack(target: Target, text: string): void {
     document.execCommand("insertText", false, text);
     return;
   }
+  // O botão com o foco pode ter saído da tela na espera: a tecla segue para a janela.
+  const live = target.isConnected ? target : document.body;
   for (const char of text) {
     const replay = new KeyboardEvent("keydown", { key: char, bubbles: true, cancelable: true });
     replayed.add(replay);
-    target.dispatchEvent(replay);
+    live.dispatchEvent(replay);
   }
 }
 
@@ -81,20 +83,36 @@ export function useCodeScanner(options: {
     heldTarget = null;
   }
 
+  /** O silêncio encerrou a rajada: o retido se resolve agora, e nada passa para a
+   *  tecla seguinte. */
+  function endBurst() {
+    const target = heldTarget;
+    const { release, code } = scanTimeout(options.format, state);
+    reset();
+    giveBack(target, release);
+    if (code && options.enabled()) void options.onCode(code);
+  }
+
   function armSilence() {
     clearSilence();
-    silence = setTimeout(() => {
-      const target = heldTarget;
-      const { release } = scanTimeout(options.format, state);
-      reset();
-      giveBack(target, release);
-    }, SCAN_KEY_GAP_MAX_MS + 10);
+    silence = setTimeout(endBurst, SCAN_KEY_GAP_MAX_MS + 10);
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (replayed.has(event) || !options.enabled()) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (replayed.has(event)) return;
     const now = Date.now();
+    // Não se espera só pelo relógio: com a tela ocupada ele atrasa, e a tecla chega antes.
+    if (state.buffer && now - lastAt > SCAN_KEY_GAP_MAX_MS) endBurst();
+    if (!options.enabled()) {
+      // Desligado no meio da rajada (o foco entrou num campo): o começo do código vai para
+      // onde o resto dele está indo, e o código fica inteiro ali.
+      const held = state.buffer;
+      reset();
+      giveBack(event.target as Target, held);
+      return;
+    }
+    // Tecla presa repete na cadência de máquina, e não é leitor.
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
     const gap = state.buffer ? now - lastAt : Number.POSITIVE_INFINITY;
     const target = (event.target as HTMLElement | null) ?? null;
     const { state: next, step } = scanKey(options.format, state, event.key, gap);
@@ -130,9 +148,16 @@ export function useCodeScanner(options: {
     }
   }
 
-  onMounted(() => window.addEventListener("keydown", onKeydown, true));
+  // Quem tem prefixo ouve primeiro, na janela, e retém o código dele inteiro. O código sem
+  // prefixo ouve depois, no documento: o "1234" de um "KT-1234-…" nem chega aqui, monte
+  // quem montar antes.
+  onMounted(() => {
+    if (typeof options.format.prefix === "string") window.addEventListener("keydown", onKeydown, true);
+    else document.addEventListener("keydown", onKeydown, true);
+  });
   onBeforeUnmount(() => {
     window.removeEventListener("keydown", onKeydown, true);
+    document.removeEventListener("keydown", onKeydown, true);
     reset();
   });
 }

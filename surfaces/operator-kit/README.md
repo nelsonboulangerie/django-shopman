@@ -1888,9 +1888,13 @@ Duas vivem aqui no kit; a terceira, por enquanto, vive nos apps.
   campo com foco; o que era digitação humana volta para o campo, tecla por tecla. A regra
   pura (o que é rajada de leitor, o que é dedo) vive em `app/presentation/codeScan.ts`,
   testada em `tests/codeScan.test.ts`. O formato (prefixo, padrão e teto) é parâmetro de
-  quem chama. É a primitiva canônica do kit, e NÃO há duplicata dela em app nenhum.
-  Consumidor: a conferência de volumes do despacho, em
-  `orders-nuxt/app/composables/useVolumeCheck.ts`.
+  quem chama. Código sem prefixo nosso (código de barras, etiqueta da balança) declara
+  `prefix: { digits: 8 }`: a rajada se reconhece pelos dígitos seguidos, e fecha também no
+  silêncio, para o leitor configurado sem Enter. Quem tem prefixo ouve antes de quem não tem,
+  e nada se guarda entre uma rajada e outra. É a primitiva canônica do kit.
+  Consumidores: a conferência de volumes do despacho, em
+  `orders-nuxt/app/composables/useVolumeCheck.ts`, e a grade da venda no PDV, em
+  `pos-nuxt/app/components/PosProductGrid.vue`.
 - **`useBarcodeScanner`, leitor de CÂMERA nativo, no kit.** Usa a `BarcodeDetector` do
   navegador (Chrome/Android). Onde ela não existe, o composable diz que a câmera não lê e a
   tela segue pelo gesto manual. Consumidor: o cadastro de produto do Gestor, em
