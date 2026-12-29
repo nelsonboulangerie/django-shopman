@@ -349,6 +349,19 @@ interface PosSaleDeps {
   kitchenSignal?: Ref<{ sessionKey: string; seq: number }>;
 }
 
+/** O destino de uma venda nova: onde se entrega e a taxa combinada para lá. */
+const newDeliveryPlace = () => ({
+  deliveryAddress: "",
+  deliveryAddressStructured: {} as StructuredAddressProjection,
+  deliveryStreetNumber: "",
+  deliveryNeighborhood: "",
+  deliveryComplement: "",
+  deliveryInstructions: "",
+  // A EXCEÇÃO da taxa, quando o operador a assume. Vazio: a taxa que o servidor resolveu.
+  deliveryFeeOverrideInput: "",
+  deliveryFeeOverride: false,
+});
+
 /**
  * Write-side of the POS sale: the open comanda's draft (`cart`) and every
  * session command (add/qty/discount, open/save/clear/rename/move/fire,
@@ -1377,18 +1390,9 @@ export function usePosSale(deps: PosSaleDeps) {
     fulfillmentType: "pickup" as FulfillmentType,
     fulfillmentConfirmed: true,
     salesMode: "counter" as "counter" | "order",
-    deliveryAddress: "",
-    deliveryAddressStructured: {} as StructuredAddressProjection,
-    deliveryStreetNumber: "",
-    deliveryNeighborhood: "",
-    deliveryComplement: "",
-    deliveryInstructions: "",
+    ...newDeliveryPlace(),
     deliveryDate: "",
     deliveryTimeSlot: "",
-    // A EXCEÇÃO da taxa, quando o operador a assume. Vazio = sem exceção, e a
-    // taxa é a que o servidor resolveu pelo endereço.
-    deliveryFeeOverrideInput: "",
-    deliveryFeeOverride: false,
     orderNotes: "",
     // No balcão, comer aqui ou levar (#3193). "Consumir aqui" é o que o chip já dizia.
     counterService: "here" as "here" | "to_go",
@@ -1482,14 +1486,7 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.fulfillmentType = "pickup";
       cart.deliveryDate = "";
       cart.deliveryTimeSlot = "";
-      cart.deliveryAddress = "";
-      cart.deliveryAddressStructured = {};
-      cart.deliveryStreetNumber = "";
-      cart.deliveryNeighborhood = "";
-      cart.deliveryComplement = "";
-      cart.deliveryInstructions = "";
-      cart.deliveryFeeOverride = false;
-      cart.deliveryFeeOverrideInput = "";
+      Object.assign(cart, newDeliveryPlace());
       cart.paymentCollection = "terminal";
       cart.paymentTenders = [];
       cart.changeForInput = "";
@@ -2433,16 +2430,9 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.fulfillmentConfirmed = true;
     cart.salesMode = "counter";
     orderSetupComplete.value = false;
-    cart.deliveryAddress = "";
-    cart.deliveryAddressStructured = {};
-    cart.deliveryStreetNumber = "";
-    cart.deliveryNeighborhood = "";
-    cart.deliveryComplement = "";
-    cart.deliveryInstructions = "";
+    Object.assign(cart, newDeliveryPlace());
     cart.deliveryDate = "";
     cart.deliveryTimeSlot = "";
-    cart.deliveryFeeOverrideInput = "";
-    cart.deliveryFeeOverride = false;
     cart.orderNotes = "";
     cart.counterService = "here";
     cart.paymentCollection = "terminal";
@@ -3086,14 +3076,14 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   /**
-   * A venda passa a ser de outro cliente, ou de ninguém: o endereço de quem sai vai embora, e o
-   * Desfazer dele também. Identificar quem ainda não tinha cadastro não é troca, e o endereço fica.
+   * A venda passa a ser de outro cliente, ou de ninguém: o destino volta ao da venda nova, e o
+   * Desfazer dele acaba. Identificar quem ainda não tinha cadastro não é troca, e o endereço fica.
    */
   function setTabCustomer(ref: string) {
     const previous = cart.customerRef.trim();
     const next = ref.trim();
     if (previous ? previous === next : !next && !customerDraftPending.value) return;
-    if (previous || !next) clearDeliveryAddress();
+    if (previous || !next) Object.assign(cart, newDeliveryPlace());
     removedDeliveryAddress.value = null;
     // O cadastro carregado também era de quem saiu: o padrão dele não serve ao próximo.
     if (customerLookup.value?.ref !== next) customerLookup.value = null;
