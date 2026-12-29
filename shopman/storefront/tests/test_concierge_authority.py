@@ -105,7 +105,7 @@ def test_d05_order_receipt_recovers_crash_before_concierge_receipt(ctx):
     assert Order.objects.count() == 1
 
 
-@pytest.mark.parametrize("qty", [-1, True, False, 1.3, "NaN", float("inf"), 100, {}, None])
+@pytest.mark.parametrize("qty", [-1, True, False, 1.3, "NaN", float("inf"), 1000, {}, None])
 def test_d07_invalid_qty_never_changes_cart(ctx, qty):
     assert tools.set_item(ctx, SKU, 2)["ok"]
     session = Session.objects.get(session_key=ctx.conversation.session_key)

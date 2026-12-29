@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2067",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "sem planejamento, quantidades grandes são possiveis",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2067: aceite shopman/storefront/tests/test_concierge_limite_por_item.py vermelho-verde na CI"
+}

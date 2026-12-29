@@ -47,10 +47,11 @@ from shopman.utils.formatting import format_local
 from shopman.utils.monetary import format_money
 
 from shopman.shop.models import Conversation, ConversationBinding
+from shopman.storefront.constants import MAX_CART_LINE_QTY
 
 logger = logging.getLogger(__name__)
 
-MAX_LINE_QTY = 99
+MAX_LINE_QTY = MAX_CART_LINE_QTY  # a trava de digitação da Loja; quanto cabe em cada dia, quem diz é o estoque
 MAX_MENU_ITEMS = 12
 MAX_PUBLIC_SEARCH_ITEMS = 3
 MAX_PUBLIC_SEARCH_ANSWERS = 2
@@ -946,7 +947,7 @@ def set_item(ctx: ToolContext, sku: str, qty: int) -> dict:
                 raise ValueError
         qty = parsed
     except (ValueError, InvalidOperation, units.UnitError):
-        return _error("invalid_qty", "Informe uma quantidade válida na unidade do produto, entre 0 e 99; zero remove o item.")
+        return _error("invalid_qty", f"Informe uma quantidade válida na unidade do produto, entre 0 e {MAX_LINE_QTY}; zero remove o item.")
     item = _catalog_item(ctx, product.sku)
     if item is None:
         return _error("unknown_sku", "Esse produto não está disponível neste cardápio.")

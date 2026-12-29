@@ -43,7 +43,6 @@ PURPOSE = "intents"
 READ_TIMEOUT_S = 8.0
 READ_RETRIES = 1
 MAX_ACTS = 6
-MAX_QTY = 999
 READER = Producer(name="concierge-model-reader", version="1")
 GATE_READER = Producer(name="concierge-jev-gate", version="1")
 VERIFIER = Producer(name="concierge-model-verifier", version="1")
@@ -385,7 +384,7 @@ def parse(raw: str, text: str, allowed: tuple[str, ...]) -> list[Reading]:
             continue
         name = item.get("act") if item.get("act") in allowed else "unknown"
         qty = item.get("qty")
-        qty = qty if isinstance(qty, int) and not isinstance(qty, bool) and 0 <= qty <= MAX_QTY else 0
+        qty = qty if isinstance(qty, int) and not isinstance(qty, bool) and qty >= 0 else 0
         product = _said(_clean(item.get("product"), 80), folded)
         # A preocupação que não está na fala também não existe: a IA não acrescenta alérgeno.
         concern = _said(_clean(item.get("concern"), 40), folded) if name == ALLERGEN_ACT else ""

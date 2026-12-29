@@ -86,7 +86,7 @@ def test_a_quantidade_como_ele_a_escreveu_chega_certa_a_sacola(talk, monkeypatch
     from shopman.storefront.concierge import tools
 
     got, real = [], tools.execute
-    monkeypatch.setattr(tools, "MAX_LINE_QTY", 5000)  # o teto da casa por item é 99: aqui se prova o número, não o teto
+    monkeypatch.setattr(tools, "MAX_LINE_QTY", 5000)  # a trava de digitação da Loja é 999: aqui se prova o número, não o teto
     monkeypatch.setattr(tools, "execute", lambda name, args, ctx: got.append(args["qty"]) or real(name, args, ctx))
     talk(f"quero {written} pães amanhã", do(("set_item", {"item": SKU, "quantity": written, "day": _tomorrow()}), enough=False), say("Não há tudo isso. Seriam quantos?"))
     assert got == [quantity]

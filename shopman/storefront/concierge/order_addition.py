@@ -37,10 +37,11 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from django.utils import timezone
 
+from shopman.storefront.constants import MAX_CART_LINE_QTY
+
 logger = logging.getLogger(__name__)
 
 ACTOR = "concierge"
-MAX_QTY = 99
 
 CONFIRM_COPY_KEY = "CONCIERGE_ADD_CONFIRM"
 CONFIRM_TOTAL_COPY_KEY = "CONCIERGE_ADD_CONFIRM_TOTAL"
@@ -135,7 +136,7 @@ def _is_preorder(order) -> bool:
 
 
 def _normalize(additions) -> list[dict]:
-    """``[{sku, qty, name}]`` com SKU do catálogo, quantidade inteira de 1 a 99, um por SKU."""
+    """``[{sku, qty, name}]`` com SKU do catálogo, quantidade inteira até a trava de digitação da Loja, um por SKU."""
     from shopman.offerman.models import Product
 
     merged: dict[str, dict] = {}
@@ -153,7 +154,7 @@ def _normalize(additions) -> list[dict]:
         entry = merged.setdefault(product.sku, {"sku": product.sku, "qty": 0, "name": product.name or product.sku})
         entry["qty"] += int(qty)
     out = list(merged.values())
-    if not out or any(entry["qty"] > MAX_QTY for entry in out):
+    if not out or any(entry["qty"] > MAX_CART_LINE_QTY for entry in out):
         return []
     return out
 

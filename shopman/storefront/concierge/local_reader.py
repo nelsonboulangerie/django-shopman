@@ -95,9 +95,6 @@ MULTIPLE_PARTS_DESCRIPTION = (
 MAX_ACTS = 6
 
 
-MAX_QTY = 99
-
-
 def _fold(text: str) -> str:
     return "".join(
         char for char in unicodedata.normalize("NFKD", str(text or "").casefold())
@@ -185,7 +182,7 @@ _ORDER_VERB_RE = (
 #: segue. É pedido, mesmo sem o verbo. Fica fora o que conta outra coisa (hora, dia, gente, dinheiro) e o
 #: "uma dúvida" de quem vai perguntar.
 _QTY_LEAD_RE = (
-    r"^(?:(?:e\s+)?mais\s+|e\s+)?(?:\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|doze|meia duzia|uma duzia)\s+"
+    r"^(?:(?:e\s+)?mais\s+|e\s+)?(?:\d{1,4}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|doze|meia duzia|uma duzia)\s+"
     r"(?!(?:h|hs|hr|hrs|horas?|minutos?|min|dias?|semanas?|vez|vezes|pessoas?|reais|real|r\$|duvida\w*|"
     r"pergunta\w*|questao|questoes|coisa\w*|informac\w*|momento|segundo|minutinho)\b)[a-z]"
 )
@@ -211,10 +208,13 @@ _NUMBER_WORDS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4
 
 
 def _qty(piece: str) -> int:
-    folded = _fold(piece)
-    digits = re.search(r"\b(\d{1,2})\b(?!\s*(?:h|hs|horas|:|/))", folded)
+    """O número dito, inteiro: quem diz se cabe é a loja. "1.200" é mil e duzentos. De três dígitos em diante só conta
+    com o nome logo depois ("150 croissants") ou sozinho ("150"): o resto é número de casa, de pedido, peso ou preço."""
+    folded = re.sub(r"(?<=\d)\.(?=\d{3}\b)", "", _fold(piece)).strip()
+    digits = re.search(r"^\d{3}$|\b\d{1,2}\b(?!\s*(?:h|hs|horas|:|/))"
+                       r"|\b\d{3,4}\b(?=\s+(?!(?:g|gr|gramas?|ml|reais)\b)[a-z])", folded)
     if digits:
-        return min(MAX_QTY, int(digits.group(1)))
+        return int(digits.group())
     for word, value in sorted(_NUMBER_WORDS.items(), key=lambda kv: -len(kv[0])):
         if re.search(rf"\b{word}\b", folded):
             return value
