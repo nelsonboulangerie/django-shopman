@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// Limites por dia (/recipes/limits): o número sai do que a casa já vendeu, a conta fica
-// escrita no cartão, e nada vale sem o toque do gerente ou do dono (n29-mais-de-99).
+// Limites por dia (/recipes/limits): o número sai do que a casa já vendeu, a conta fica escrita no cartão, e nada vale sem o toque do gerente ou do dono (n29-mais-de-99).
 import type { DailyLimitProjection } from "~/types/recipeBook";
 
 useHead({ title: "Limites por dia" });
@@ -18,6 +17,7 @@ const saving = computed(() => Object.values(busy.value).some(Boolean));
 /** Preso só o item que grava. Atualizar prende todos: a leitura velha apagaria a decisão nova. */
 const locked = (item: DailyLimitProjection) => pending.value || !!busy.value[item.ref];
 
+const problem = (item: DailyLimitProjection) => limitProblem(drafts.value[item.ref] ?? "");
 const openOther = (item: DailyLimitProjection) => (drafts.value[item.ref] = item.suggested ?? item.current ?? "");
 
 async function approve(item: DailyLimitProjection, limit: string | null) {
@@ -87,12 +87,12 @@ async function approve(item: DailyLimitProjection, limit: string | null) {
               <form
                 v-if="item.ref in drafts"
                 class="flex flex-wrap items-center gap-2 pt-1"
-                @submit.prevent="limitProblem(drafts[item.ref]!) || approve(item, drafts[item.ref]!.trim())"
+                @submit.prevent="problem(item) || approve(item, drafts[item.ref]!.trim())"
               >
-                <NuxtFormField label="Limite por dia" :error="drafts[item.ref] ? limitProblem(drafts[item.ref]!) : ''" class="w-full">
+                <NuxtFormField label="Limite por dia" :error="drafts[item.ref] ? problem(item) : ''" class="w-full">
                   <NuxtInput v-model="drafts[item.ref]" inputmode="decimal" class="w-36" :disabled="locked(item)" />
                 </NuxtFormField>
-                <NuxtButton type="submit" label="Aprovar este número" :loading="busy[item.ref]" :disabled="locked(item) || !!limitProblem(drafts[item.ref]!)" />
+                <NuxtButton type="submit" label="Aprovar este número" :loading="busy[item.ref]" :disabled="locked(item) || !!problem(item)" />
                 <NuxtButton color="neutral" variant="outline" label="Voltar" :disabled="locked(item)" @click="delete drafts[item.ref]" />
               </form>
               <div v-else class="flex flex-wrap items-center gap-2 pt-1">

@@ -119,7 +119,7 @@ describe("Limites por dia", () => {
     expect(wrapper.text()).toContain("Vale hoje: 85 por dia");
     expect(button("Desfazer")).toBeDefined();
 
-    env.fetchData.value = { limits: { items: [{ ...decided, current: "60", decided_display: "Decidido por Bruno, 09:12" }] } };
+    env.useFetchMock.mock.results[0]!.value.data.value = { limits: { items: [{ ...decided, decided_display: "Decidido por Bruno, 09:12" }] } };
     await flushPromises();
     expect(button("Desfazer")).toBeUndefined();
   });
