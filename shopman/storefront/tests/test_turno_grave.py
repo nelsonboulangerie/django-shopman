@@ -63,8 +63,9 @@ def test_a_ia_que_tambem_chama_nao_chama_duas_vezes(warned):
     assert _called(warned) and told.count("equipe") <= 2, told
 
 
-@pytest.mark.parametrize("said, called, orders", [("sim", True, 1), ("sim, pode registrar", False, 1), ("sim, é grave", True, 0)])
+@pytest.mark.parametrize("said, called, orders", [("sim", True, 0), ("sim, pode registrar", False, 1), ("sim, é grave", True, 0)])
 def test_o_sim_ao_resumo_com_a_oferta_na_mesma_mensagem(chat, said, called, orders):  # noqa: F811
+    """O "sim" sozinho a duas perguntas é dúvida para o registro, como sempre foi, e basta para a saúde: quem fecha o pedido com ele é a pessoa."""
     store = Shop.load()
     store.food_safety_notice = "Nossa cozinha usa trigo, leite e ovos."
     store.save(update_fields=["food_safety_notice"])
