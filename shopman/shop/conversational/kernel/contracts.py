@@ -37,10 +37,12 @@ class Ask:                       # a pergunta da loja que está de pé: no máxi
     kind: str                    # "consent" | "sealed:<tipo>"
     block: Block                 # a pergunta como o cliente a lê
     options: tuple[tuple[str, str], ...]    # (valor, rótulo) para canal com botão; () se não há
+    topic: str = ""              # o assunto que ela conta por inteiro; recibo do mesmo assunto não sai ao lado dela
+                                 # "consent": as ofertas da vista trazem a que a tira de pé. Quem não quer não
+                                 # precisa confirmar, e a loja só pergunta de novo se a pessoa pedir ou algo mudar
 
 @dataclass(frozen=True, slots=True)
 class View:
-    ref: str
     read: str                    # a vista como a IA a lê
     facts: Mapping[str, str]     # id -> valor escrito como a casa escreve
     blocks: tuple[Block, ...]    # os da raiz são o retrato: saem quando algo aconteceu fora da conversa ou quando uma
@@ -49,7 +51,6 @@ class View:
     ask: Ask | None              # só a raiz a traz
     missing: str                 # onde a conversa está, na frase da loja: o que falta, ou que nada foi registrado.
                                  # Sai se a IA não falou ou se o resumo espera; nunca ao lado de Ask
-    complete: bool               # o que não está aqui não existe nesta vista
 
 @dataclass(frozen=True, slots=True)
 class Call:
@@ -65,12 +66,14 @@ class Answer:
 class Receipt:
     state: str                   # "applied" | "refused" | "unknown"
     block: Block                 # o que a loja diz do que foi pedido: feito, ou por que não. É a única notícia da
-                                 # mudança: leva o que o cliente precisa dela, e `text` vazio se a pergunta que
-                                 # ela abriu já diz tudo
+                                 # mudança: leva tudo o que o cliente precisa saber dela
+    topic: str = ""              # o assunto, se a pergunta com o mesmo `topic` já diz tudo o que está em `block`;
+                                 # "" se ele traz algo a mais (recusa, aviso, recado à equipe): aí sai sempre
 
 class Store(Protocol):
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View: ...
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt: ...
+        # a mudança declara o resultado ("ficam 2"), nunca o acréscimo ("mais 2"): pedida outra vez, dá no mesmo;
         # tudo ou nada; confere who.rev sob a trava da conversa, na transação;
         # a mesma vaga (slot) devolve sempre o primeiro recibo aplicado nela, peça o que pedir;
         # pedido em oferta com `asks` não executa: a loja abre a pergunta. Só Answer autoriza
@@ -104,7 +107,7 @@ class Inbound:
 
 @dataclass(frozen=True, slots=True)
 class Conversation:
-    key: str; rev: int
+    rev: int
     owner: str                   # "auto" | "person"
     pending: tuple[Inbound, ...] # o lote: o que chegou e ainda não foi respondido, em ordem
     armed: str                   # id da pergunta que fechou a última mensagem entregue; "" se nenhuma
