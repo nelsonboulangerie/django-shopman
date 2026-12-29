@@ -5795,6 +5795,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command",
+            "UNANSWERED_INTERVAL",
+            "UNANSWERED_REPEATS",
             "logger"
           ]
         }
@@ -8504,6 +8506,7 @@
             "nutrition_facts",
             "option_groups",
             "orderable_ceiling",
+            "orderable_for_skus",
             "own_holds_by_sku",
             "planned_supply_for_skus",
             "price_q_for_product",
@@ -12007,7 +12010,6 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
             "_EVENT_FAILED_MARKER",
@@ -12046,7 +12048,6 @@
             "_resolve_event_failed",
             "_resolve_not_ingested",
             "_walk_locked",
-            "conclusion_fact",
             "failed_event_end",
             "is_known_code",
             "logger",
@@ -15679,6 +15680,35 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CommitAuthority"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/session_room.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": true,
+      "unit_ids": [],
+      "responsibilities": [
+        "leitura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "SessionRoom",
+            "_ZERO",
+            "_by_stage",
+            "_has_lot_price",
+            "_line_of",
+            "_lot_facts",
+            "_number",
+            "_refilled",
+            "_shaped",
+            "_without",
+            "session_room"
           ]
         }
       ]

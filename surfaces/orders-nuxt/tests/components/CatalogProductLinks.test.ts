@@ -77,6 +77,16 @@ describe("Vínculos do produto", () => {
       is_sellable: false,
     });
   });
+  it("lê o preço com a conta do kit: milhar com ponto vale, número comprido não", async () => {
+    const { wrapper, click, saveListing } = setup();
+    await click("Editar canal");
+    await wrapper.findAll("input")[0]!.setValue("7891234567890");
+    await click("Aplicar");
+    expect(saveListing).not.toHaveBeenCalled();
+    await wrapper.findAll("input")[0]!.setValue("1.250,00");
+    await click("Aplicar");
+    expect(saveListing.mock.calls[0]?.[1]).toMatchObject({ price_q: 125000 });
+  });
   it("valida antes de salvar e mantém o editor na recusa", async () => {
     const { wrapper, click, saveListing } = setup();
     await click("Editar canal");
