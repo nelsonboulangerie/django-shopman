@@ -309,11 +309,9 @@ class CartActions(Screen):
         return self._asks(f"A entrega seria em {line}?", address=f"address:{saved.pk}", **({"number": self.veil.hide(place["street_number"]), "complement": self.veil.hide(place["complement"])} if new else {}))
 
     def _heard(self, kept: dict, street: str, parts: dict) -> dict | str:
-        """O que a fala dele muda no endereço, em campos; ou a pergunta da casa. Escreveu uma rua: é ela, seja qual for o campo em que a IA a pôs, e quem compara é o mapa.
-        Não escreveu: o texto vai inteiro para o campo que falta, e, sem falta, é o complemento novo."""
+        """O que a fala dele muda no endereço, ou a pergunta da casa. Escreveu uma rua: é ela, em qualquer campo da IA. Senão, vai inteira para o campo que falta, ou é o complemento novo."""
         text, fields = self.said[-1], {}
-        loose = ", ".join(dict.fromkeys(filter(None, map(parts.get, ("number", "complement", "postal_code")))))
-        given = ", ".join(dict.fromkeys(filter(None, (street, loose))))
+        loose, given = (", ".join(dict.fromkeys(filter(None, (*first, *map(parts.get, ("number", "complement", "postal_code")))))) for first in ((), (street,)))
         mine = any(places._fold(value) in places._fold(text) for value in (street, *parts.values()) if value)
         if (found := _places(text)) == [] and given and not mine:
             text, found = given, _places(given)
