@@ -856,7 +856,7 @@ def _open_elsewhere(ctx: ToolContext) -> list[dict]:
     """
     from shopman.shop.projections.cart import items_phrase, open_elsewhere
 
-    ref = ctx.conversation.customer_ref
+    ref = ctx.conversation.customer_ref if proven(ctx) else ""  # sem o número provado, nem se diz que ela existe
     if not ref:
         return []
     return [
