@@ -55,7 +55,7 @@ def _change(who: str, how: str) -> None:
 HOWS = ("pausado na vitrine", "ausente da vitrine", "pausado no cadastro", "fora do ar no cadastro")
 SWEEP = [(None, {}), *(((who, how), {}) for who in ("PACOTE", "GELEIA", "BRIOCHE") for how in HOWS)]
 JAM = [change for change, _ in SWEEP if change is None or change[0] == "GELEIA"]
-SWEEP += [(change, {"counted": False, "inside": way}) for change in JAM for way in ((), ("CESTA",), ("CESTA", "TABUA"))]
+SWEEP += [(change, {"counted": False, "inside": way}) for change in JAM for way in ((), ("CESTA",), ("CESTA", "TABUA", "BANDEJA", "SACO"))]
 
 
 def _swap_leaves_out(channel: str, key: str, day) -> set[str]:
