@@ -47,11 +47,12 @@ def _casa(composicao: dict[str, tuple[str, str]], *, na_vitrine: bool = True, un
         if na_vitrine:
             ListingItem.objects.create(listing=listing, product=parte, price_q=2000)
         ProductComponent.objects.create(parent=kit, component=parte, qty=Decimal(leva))
-        stock.receive(quantity=Decimal(tem), sku=parte.sku, position=vitrine, reason="teste")
+        if Decimal(tem):  # sem entrada nenhuma, o item não tem estoque contado
+            stock.receive(quantity=Decimal(tem), sku=parte.sku, position=vitrine, reason="teste")
 
 
-def _poe(client, qty: int):
-    return client.put(f"/api/v1/cart/skus/{KIT}/", data={"qty": qty}, content_type="application/json")
+def _poe(client, qty: int, sku: str = KIT, **corpo):
+    return client.put(f"/api/v1/cart/skus/{sku}/", data={"qty": qty, **corpo}, content_type="application/json")
 
 
 @pytest.mark.parametrize(("composicao", "kits"), [
@@ -93,6 +94,8 @@ def test_cada_pedido_de_kit_diz_quantos_kits_cabem(client, composicao, kits):
 PAUSAS = {
     "pausado na casa": lambda: Product.objects.filter(sku="PAO").update(is_sellable=False),
     "pausado no canal": lambda: ListingItem.objects.filter(product__sku="PAO").update(is_sellable=False),
+    "kit pausado na casa": lambda: Product.objects.filter(sku=KIT).update(is_sellable=False),
+    "kit pausado no canal": lambda: ListingItem.objects.filter(product__sku=KIT).update(is_sellable=False),
 }
 
 
@@ -105,6 +108,8 @@ def _fornada_amanha():
 @pytest.mark.parametrize(("situacao", "na_vitrine"), [
     ("falta", True), ("falta", False), ("falta, com fornada amanhã", True), ("falta, com fornada amanhã", False),
     ("pausado na casa", True), ("pausado na casa", False), ("pausado no canal", True),
+    ("kit pausado na casa", True), ("kit pausado na casa", False),
+    ("kit pausado no canal", True),
 ])
 def test_cada_recusa_do_kit_diz_numero_motivo_e_aviso(client, situacao, na_vitrine, tinha):
     """O primeiro kit e o aumento respondem igual, com o componente dentro ou fora da vitrine."""
@@ -118,6 +123,60 @@ def test_cada_recusa_do_kit_diz_numero_motivo_e_aviso(client, situacao, na_vitri
     # Pausado, a sacola fica com o que já segura; a falta soma o que ainda está livre.
     esperado = (tinha, "paused", True, False) if situacao in PAUSAS else (2, "insufficient_supply", False, True)
     assert (body["available_qty"], body["error_code"], body["is_paused"], avisa) == esperado
+
+
+FORA_DE_VENDA = {
+    "pausado na casa": lambda sku: Product.objects.filter(sku=sku).update(is_sellable=False),
+    "fora do ar na casa": lambda sku: Product.objects.filter(sku=sku).update(is_published=False),
+    "pausado no canal": lambda sku: ListingItem.objects.filter(product__sku=sku).update(is_sellable=False),
+}
+
+
+@pytest.mark.parametrize("tem", ["9", "0"], ids=["com estoque contado", "sem estoque contado"])
+@pytest.mark.parametrize("saiu", FORA_DE_VENDA)
+@pytest.mark.parametrize(("na_sacola", "quem_saiu"), [(KIT, KIT), ("PAO", "PAO"), (KIT, "PAO")])
+def test_o_que_saiu_de_venda_diminui_e_sai_da_sacola_mas_nao_entra_nem_cresce(client, na_sacola, quem_saiu, saiu, tem):
+    """Pela porta da loja, igual para o pacote, o item avulso e o pacote com um item dentro que saiu."""
+    _casa({"PAO": ("1", tem)})
+    client.raise_request_exception = False  # quebrar também é resposta errada, e aparece como 500
+    assert _poe(client, 3, na_sacola).status_code == 200
+    FORA_DE_VENDA[saiu](quem_saiu)
+
+    # Tinha 3: aumenta (não), diminui (sim), volta aos 3 (não), tira (sim), põe de novo (não).
+    respostas = [_poe(client, qty, na_sacola) for qty in (4, 2, 3, 0, 1)]
+
+    assert [r.status_code for r in respostas] == [409, 200, 409, 200, 409]
+    assert {r.json()["error_code"] for r in respostas if r.status_code == 409} == {"paused"}
+    assert not Hold.objects.filter(status="pending").exists()
+
+
+SABOR = [{"ref": "sabor", "label": "Sabor", "min": 1, "max": 1, "options": [{"ref": "cafe", "label": "Café", "price_q": 0}]}]
+
+
+@pytest.mark.parametrize(("saiu", "listado"), [
+    *((saiu, True) for saiu in FORA_DE_VENDA), ("pausado na casa", False), ("fora do ar na casa", False),
+])
+@pytest.mark.parametrize(("sku", "quem_saiu"), [(KIT, KIT), ("PAO", "PAO"), (KIT, "PAO")])
+def test_saber_se_esta_a_venda_vem_antes_de_qualquer_outra_pergunta(client, sku, quem_saiu, saiu, listado):
+    """Os cenários do revisor: a escolha obrigatória, a vitrine e o dia só se perguntam do que está à venda."""
+    from shopman.shop.services import availability
+
+    _casa({"PAO": ("1", "9"), "BOLO": ("1", "9")})
+    assert {_poe(client, 1, "BOLO").status_code, _poe(client, 1, sku).status_code} == {200}
+    FORA_DE_VENDA[saiu](quem_saiu)
+    Product.objects.filter(sku=sku).update(metadata={"option_groups": SABOR})
+    if not listado:
+        ListingItem.objects.filter(product__sku=quem_saiu).delete()
+    amanha = (timezone.localdate() + timedelta(days=1)).isoformat()
+
+    recusas = [_poe(client, 2, sku), _poe(client, 2, sku, date=amanha)]
+    assert _poe(client, 0, sku).status_code == 200
+    recusas += [_poe(client, 1, sku), _poe(client, 1, sku, date=amanha)]
+    linha = {"sku": sku, "qty": 1, "options": []}
+    recusas.append(client.post("/api/v1/cart/lines/", data=linha, content_type="application/json"))
+
+    assert [(r.status_code, r.json().get("error_code")) for r in recusas] == [(409, "paused")] * 5
+    assert availability.check(sku, Decimal("1"), channel_ref="web")["error_code"] == "paused"
 
 
 @pytest.mark.parametrize("na_vitrine", [True, False])

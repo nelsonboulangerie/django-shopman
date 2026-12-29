@@ -639,6 +639,7 @@ class TestCartReconcileIntegration:
         _channel, session = self._setup_cart()
         # Sacola sem data: a reserva segue a regra de sempre.
         mock_availability.session_hold_dates.return_value = set()
+        mock_availability.off_sale_error.return_value = None  # está à venda
         mock_availability.reserve.return_value = {
             "ok": True,
             "hold_ids": ["hold:new"],
