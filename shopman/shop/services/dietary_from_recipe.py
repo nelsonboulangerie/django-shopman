@@ -231,16 +231,39 @@ def recipe_diets(skus) -> dict[str, str]:
             else:
                 yield from leaves(item.input_sku, (*path, item.input_sku))
 
-    proven = {}
-    for sku in set(skus) & recipes.keys():
-        diets = {str(diet or "").strip().lower() for diet in leaves(sku, (sku,))}
-        if DIET_ANIMAL in diets:
-            proven[sku] = DIET_ANIMAL
-        elif diets and diets <= {DIET_VEGAN, DIET_VEGETARIAN}:
-            proven[sku] = DIET_VEGETARIAN if DIET_VEGETARIAN in diets else DIET_VEGAN
-        else:
-            proven[sku] = ""
-    return proven
+    return {sku: _proven_diet(leaves(sku, (sku,))) for sku in set(skus) & recipes.keys()}
+
+
+def _proven_diet(ingredient_diets) -> str:
+    diets = {str(diet or "").strip().lower() for diet in ingredient_diets}
+    if DIET_ANIMAL in diets:
+        return DIET_ANIMAL
+    if diets and diets <= {DIET_VEGAN, DIET_VEGETARIAN}:
+        return DIET_VEGETARIAN if DIET_VEGETARIAN in diets else DIET_VEGAN
+    return ""
+
+
+def labels_from_ingredients(ingredients_by_key: dict) -> dict:
+    """``{chave: (rótulo, dieta)}`` do que é feito só dos insumos dados (a opção de uma escolha: o que ela gasta).
+
+    O rótulo tem o formato de ``catalog_context.label_attributes``. Só é ``informed`` com ao menos um insumo e com os
+    alérgenos de todos no cadastro de Compras; o que um deles declara vale mesmo que falte o de outro.
+    """
+    from shopman.buyman.models import Material
+
+    skus = {sku for ingredients in ingredients_by_key.values() for sku in ingredients}
+    known = dict(Material.objects.filter(sku__in=skus).values_list("sku", "metadata")) if skus else {}
+    labels = {}
+    for key, ingredients in ingredients_by_key.items():
+        profiles = [known[sku] if isinstance(known.get(sku), dict) else {} for sku in ingredients]
+        declared = [profile["allergens"] for profile in profiles if isinstance(profile.get("allergens"), list)]
+        labels[key] = {
+            "allergens": tuple(dict.fromkeys(str(name) for names in declared for name in names if name)),
+            "allergens_status": "informed" if declared and len(declared) == len(profiles) else "unknown",
+            "allergens_may_contain": (),
+            "dietary_info": (),
+        }, _proven_diet(profile.get("diet") for profile in profiles)
+    return labels
 
 
 def dietary_profiles_for_items(items) -> tuple[list[IngredientDietary], list[str]]:

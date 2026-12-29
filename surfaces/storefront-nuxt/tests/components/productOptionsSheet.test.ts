@@ -64,6 +64,20 @@ describe('ProductOptionsSheet', () => {
     fetchMock.mockReset()
   })
 
+  it('antes de escolher, cada opção diz o que ela traz ou o que ninguém informou, e a conferida não diz nada (#6339)', async () => {
+    const options = [
+      { ref: 'con-panna', label: 'Con panna', price_q: 300, available: true, dietary_warnings: ['Contém lactose'], dietary_missing: [] },
+      { ref: 'calda', label: 'Calda', price_q: 300, available: true, dietary_warnings: [], dietary_missing: ['Alérgenos não informados'] },
+      { ref: 'duplo', label: 'Duplo', price_q: 300, available: true, dietary_warnings: [], dietary_missing: [] }
+    ]
+    await mountSuspended(ProductOptionsSheet, { props: { open: true, meta, optionGroups: [{ ref: 'preparo', label: 'Preparo', min: 0, max: 1, options }] } })
+    await nextTick()
+
+    expect(q('[data-product-option="con-panna"]').textContent).toContain('Contém lactose')
+    expect(q('[data-product-option="calda"]').textContent).toContain('Alérgenos não informados')
+    expect(q('[data-product-option="duplo"]').textContent).not.toMatch(/Contém|Pode conter|não informad/)
+  })
+
   it('mostra os grupos com a regra, a opção fora como Indisponível e o preço da opção', async () => {
     await mountSuspended(ProductOptionsSheet, { props: { open: true, meta, optionGroups: groups } })
     await nextTick()

@@ -20,6 +20,7 @@ import {
   type OptionSelectionState
 } from '~/presentation/productOptions'
 import { formatCentavos } from '~/presentation/cart'
+import { dietaryNotices } from '~/presentation/menu'
 import type { ProductMutationMeta, ProductOptionGroup } from '~/types/shopman'
 
 const props = defineProps<{
@@ -132,7 +133,10 @@ async function submit () {
               class="size-5 shrink-0"
               :class="isOptionSelected(selection, group.ref, option.ref) ? 'text-primary' : 'text-muted-foreground'"
             />
-            <span class="min-w-0 flex-1 shop-body">{{ option.label }}</span>
+            <span class="min-w-0 flex-1 shop-body">
+              {{ option.label }}
+              <DietaryWarningBadges :warnings="dietaryNotices(option)" class="mt-1" />
+            </span>
             <span v-if="!option.available" class="shrink-0 shop-meta" data-product-option-unavailable>Não disponível agora</span>
             <span v-else-if="option.price_q > 0" class="shrink-0 shop-meta tabular-nums text-foreground">{{ optionPriceLabel(option.price_q) }}</span>
           </UiButton>

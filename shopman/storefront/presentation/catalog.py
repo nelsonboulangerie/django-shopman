@@ -41,6 +41,7 @@ from shopman.shop.projections.types import (
 from shopman.storefront.identity import customer_pricing_hints
 from shopman.storefront.presentation.dietary import (
     asks_diet,
+    choice_notices,
     diet_unknown,
     has_restriction,
     may_contain_conflicts,
@@ -781,6 +782,7 @@ def _build_items(
     # não alcança `shop.services`). Uma leitura de definição para N produtos.
     label_by_sku = catalog_context.label_attributes_by_sku(products)
     recipe_diets = catalog_context.recipe_diets(skus) if asks_diet(active_food_prefs) else {}
+    option_groups_by_sku = option_groups_with_notices(products, active_food_prefs)
 
     # Batch: listing prices.
     price_map = catalog_context.listing_price_map(skus, channel_ref)
@@ -916,7 +918,7 @@ def _build_items(
                 category_icon=str(primary_meta.get("icon") or "") or None,
                 choice_group=catalog_context.choice_group(p) or None,
                 choice_group_label=catalog_context.choice_group_label(p) or None,
-                option_groups=tuple(catalog_context.option_groups(p)),
+                option_groups=option_groups_by_sku[p.sku],
                 promise=promise,
                 fomo_badges=showcase_badges(
                     p.sku,
@@ -1349,15 +1351,37 @@ def _active_food_prefs(request: HttpRequest | None) -> frozenset[str] | None:
         return None
 
 
-def restriction_notices(request: HttpRequest | None, skus) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
-    """``{sku: (warnings, missing)}`` for the customer looking (``dietary.product_notices``); empty when nothing is marked."""
-    prefs, skus = _active_food_prefs(request), list(skus)
-    if not skus or not (prefs is None or has_restriction(prefs)):
+def restriction_notices(request: HttpRequest | None, lines) -> dict[Any, tuple[tuple[str, ...], tuple[str, ...]]]:
+    """``{key: (warnings, missing)}`` of each ``(key, sku, options of the line)``, for the customer looking
+    (``dietary.choice_notices``); empty when nothing is marked."""
+    prefs, lines = _active_food_prefs(request), list(lines)
+    if not lines or not (prefs is None or has_restriction(prefs)):
         return {}
-    products = catalog_context.products_by_sku(skus, only_published=False)
-    labels = catalog_context.label_attributes_by_sku(list(products.values()))
+    skus = {sku for _key, sku, _options in lines}
+    products = list(catalog_context.products_by_sku(skus, only_published=False).values())
+    labels = catalog_context.label_attributes_by_sku(products)
     diets = catalog_context.recipe_diets(skus) if asks_diet(prefs) else {}
-    return {sku: product_notices(prefs, label, diets.get(sku)) for sku, label in labels.items()}
+    chosen = catalog_context.option_labels(products, [(sku, option) for _key, sku, options in lines for option in options])
+    return {
+        key: choice_notices(prefs, [
+            (labels[sku], diets.get(sku)), *(chosen[sku, str(option.get("group") or ""), str(option["ref"])] for option in options),
+        ])
+        for key, sku, options in lines if sku in labels
+    }
+
+
+def option_groups_with_notices(products, active_prefs) -> dict[str, tuple[dict, ...]]:
+    """``{sku: option_groups}``; for who marked a restriction, each option says what IT brings, before the choice (#6339)."""
+    groups_by_sku = {product.sku: tuple(catalog_context.option_groups(product)) for product in products}
+    if not any(groups_by_sku.values()) or not (active_prefs is None or has_restriction(active_prefs)):
+        return groups_by_sku
+    labels = catalog_context.option_labels(products)
+    for sku, groups in groups_by_sku.items():
+        for group in groups:
+            for option in group["options"]:
+                option["dietary_warnings"], option["dietary_missing"] = product_notices(
+                    active_prefs, *labels[sku, group["ref"], option["ref"]])
+    return groups_by_sku
 
 
 def _food_safety_notice() -> str:

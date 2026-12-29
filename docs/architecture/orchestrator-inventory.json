@@ -8564,6 +8564,7 @@
             "nutrient_label",
             "nutrition_facts",
             "option_groups",
+            "option_labels",
             "orderable_ceiling",
             "orderable_for_skus",
             "planned_supply_for_skus",

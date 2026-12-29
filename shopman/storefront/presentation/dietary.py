@@ -151,6 +151,23 @@ def product_notices(active_prefs, label: dict, recipe_diet: str | None = None) -
     return (*found, *(f"Pode conter {name}" for name in traces)), missing
 
 
+def choice_notices(active_prefs, parts) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """``product_notices`` of what is in the cart: the product plus each chosen option, as ``(label, recipe_diet)``.
+
+    Each part answers for itself, because the product's "100% vegetal" says nothing about the cream of the option.
+    What one part contains is not repeated as what another may contain.
+    """
+    contained = {name.lower() for label, _diet in parts for name in label["allergens"]}
+    found: dict[str, None] = {}
+    missing: dict[str, None] = {}
+    for label, diet in parts:
+        traces = tuple(name for name in label["allergens_may_contain"] if name.lower() not in contained)
+        warnings, unknown = product_notices(active_prefs, {**label, "allergens_may_contain": traces}, diet)
+        found |= dict.fromkeys(warnings)
+        missing |= dict.fromkeys(unknown)
+    return tuple(found), tuple(missing)
+
+
 def may_contain_conflicts(active_prefs, may_contain) -> tuple[str, ...]:
     """What the product may contain and the customer avoids, by name.
 
