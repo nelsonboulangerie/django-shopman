@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2007",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O agente do balcão é provado num Windows de verdade na CI a cada PR que mexe nele: porta de um agente só, religamento, troca de build, início automático e reinstalação por cima (#5621, #5735, #5618)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2007: aceite tools/pos-counter-agent/test_prova_no_windows.py vermelho-verde, e o workflow counter-agent-windows.yml no PR"
+}

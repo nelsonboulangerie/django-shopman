@@ -106,6 +106,13 @@ do PDV mede posição, não pixel.
   baselines deles em Linux, como os outros apps, devolve o retrato ao caminho
   obrigatório, mas isso pede regerar e revisar o antes/depois com o dono.
 
+## O agente do balcão num Windows de verdade
+
+O PC do caixa é Windows. [`counter-agent-windows.yml`](../../.github/workflows/counter-agent-windows.yml)
+roda `test_no_windows_de_verdade.py` no `windows-latest`, no PR que mexe no agente e à mão: porta de um agente
+só, religamento, troca de build e início automático. É consultivo; a fila segue com a suíte
+`test-counter-agent`, onde o Windows é dublado.
+
 ## Jornadas ao vivo fora da fila
 
 As jornadas de operador do PDV (`surfaces/pos-nuxt/tests/e2e-live`: a fumaça J0 e cada
