@@ -108,7 +108,7 @@ class Conversation:
     shown: str                   # essa mensagem inteira, como entregue e como a IA pode ler
     tail: tuple[str, ...]        # o fim da conversa, só como a IA pode ler
     assurance: str               # Party.assurance: quem sabe da identidade é a casca
-    done: tuple[Receipt, ...]    # os recibos já aplicados por conta deste lote, em ordem. Só não é vazio
+    done: tuple[tuple[str, Receipt], ...]   # (vaga, recibo) já aplicados por conta deste lote, em ordem. Só não é vazio
                                  # quando um turno caiu depois do efeito; some quando o lote é consumido
 
 @dataclass(frozen=True, slots=True)
