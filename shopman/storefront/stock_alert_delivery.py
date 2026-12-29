@@ -13,6 +13,12 @@ from shopman.shop.directives import STOCK_ALERT_DELIVER
 
 logger = logging.getLogger(__name__)
 
+#: A consulta às mensagens da pessoa falhou: o aviso espera na fila, sem sair e sem ser descartado.
+CONSENT_UNKNOWN = "consent_unknown"
+#: O produto acabou enquanto o aviso esperava essa resposta: a promessa venceu, e a equipe vê.
+CONSENT_UNKNOWN_EXPIRED = "consent_unknown_expired"
+CONSENT_RETRY_SECONDS = 60
+
 
 class StockAlertDeliveryHandler:
     topic = STOCK_ALERT_DELIVER
@@ -24,6 +30,9 @@ class StockAlertDeliveryHandler:
             raise DirectiveTerminalError("missing delivery_id")
 
         outcome = _claim(int(delivery_id))
+        if isinstance(outcome, _Deferred):
+            _defer_directive(message, seconds=outcome.seconds)
+            return
         if outcome == "indeterminate":
             _alert_indeterminate(int(delivery_id))
         if outcome != "claimed":
@@ -60,13 +69,24 @@ def _defer_directive(message, *, seconds: int) -> None:
     message.save(update_fields=["status", "attempts", "available_at", "updated_at"])
 
 
-def _claim(delivery_id: int) -> str:
-    from shopman.shop.services.notification import (
-        lock_subscription_channel,
-        subscription_notification_allowed,
-    )
+def _wait_for_consent(delivery) -> _Deferred:
+    """Devolve o aviso à fila até a consulta responder.
+
+    ``updated_at`` fica no começo da espera, e não anda a cada volta: é por ele que
+    ``check_stock_alert_delivery_sla`` mostra à equipe o aviso parado há mais de 10 minutos.
+    """
+    if (delivery.status, delivery.last_error_code) != (delivery.Status.QUEUED, CONSENT_UNKNOWN):
+        delivery.status = delivery.Status.QUEUED
+        delivery.claimed_at = None
+        delivery.last_error_code = CONSENT_UNKNOWN
+        delivery.save(update_fields=["status", "claimed_at", "last_error_code", "updated_at"])
+    return _Deferred(CONSENT_RETRY_SECONDS)
+
+
+def _claim(delivery_id: int) -> str | _Deferred:
+    from shopman.shop.services.notification import lock_subscription_channel
     from shopman.storefront.models import StockAlertDelivery
-    from shopman.storefront.services import sku_state
+    from shopman.storefront.services import sku_state, stock_alerts
 
     channel_ref = StockAlertDelivery.objects.filter(pk=delivery_id).values_list(
         "subscription__channel_ref", flat=True
@@ -105,31 +125,30 @@ def _claim(delivery_id: int) -> str:
         except Exception as exc:
             raise DirectiveTransientError("age_check_failed") from exc
         if occurrence.status != occurrence.Status.ELIGIBLE:
-            return _suppress(delivery, f"occurrence_{occurrence.status}")
-        if not subscription_notification_allowed(customer_ref=sub.customer_ref, phone=sub.contact_phone):
+            return _suppress_product_gone(delivery, f"occurrence_{occurrence.status}")
+        messages_off = stock_alerts.messages_off(customer_ref=sub.customer_ref, phone=sub.contact_phone)
+        if messages_off:
             return _suppress(delivery, "consent_not_allowed")
         try:
             state = sku_state.resolve(sku=sub.sku, channel_ref=sub.channel_ref)
         except Exception as exc:
             raise DirectiveTransientError("availability_check_failed") from exc
         if not state.can_add_to_cart:
-            return _suppress(delivery, "unavailable_before_send")
+            return _suppress_product_gone(delivery, "unavailable_before_send")
+        if messages_off is None:
+            return _wait_for_consent(delivery)
         suppressed = _suppress_outside_whatsapp_canary(delivery)
         if suppressed:
             return suppressed
 
         delivery.status = StockAlertDelivery.Status.CLAIMED
         delivery.claimed_at = timezone.now()
-        delivery.last_error_code = ""
-        delivery.save(update_fields=["status", "claimed_at", "last_error_code", "updated_at"])
+        delivery.save(update_fields=["status", "claimed_at", "updated_at"])
         return "claimed"
 
 
 def _send_claimed(delivery_id: int) -> str | _Deferred:
-    from shopman.shop.services.notification import (
-        lock_subscription_channel,
-        subscription_notification_allowed,
-    )
+    from shopman.shop.services.notification import lock_subscription_channel
     from shopman.shop.services.observability import operational_event
     from shopman.storefront.models import StockAlertDelivery
     from shopman.storefront.services import sku_state, stock_alerts
@@ -150,9 +169,8 @@ def _send_claimed(delivery_id: int) -> str | _Deferred:
             return delivery.status
         sub = delivery.subscription
         occurrence = delivery.occurrence
-        if not sub.is_active or not subscription_notification_allowed(
-            customer_ref=sub.customer_ref, phone=sub.contact_phone
-        ):
+        messages_off = stock_alerts.messages_off(customer_ref=sub.customer_ref, phone=sub.contact_phone)
+        if not sub.is_active or messages_off:
             return _suppress(delivery, "subscription_inactive_before_send")
         try:
             from shopman.shop.services.marketing_age import customer_is_known_minor
@@ -163,13 +181,15 @@ def _send_claimed(delivery_id: int) -> str | _Deferred:
             raise DirectiveTransientError("age_recheck_failed") from exc
         occurrence.refresh_from_db(fields=["status"])
         if occurrence.status != occurrence.Status.ELIGIBLE:
-            return _suppress(delivery, f"occurrence_{occurrence.status}_before_send")
+            return _suppress_product_gone(delivery, f"occurrence_{occurrence.status}_before_send")
         try:
             state = sku_state.resolve(sku=sub.sku, channel_ref=sub.channel_ref)
         except Exception as exc:
             raise DirectiveTransientError("availability_recheck_failed") from exc
         if not state.can_add_to_cart:
-            return _suppress(delivery, "unavailable_at_provider_boundary")
+            return _suppress_product_gone(delivery, "unavailable_at_provider_boundary")
+        if messages_off is None:
+            return _wait_for_consent(delivery)
 
         event = "stock_arrived" if delivery.occurrence.event_type == "stock_back" else "production_ready"
         result = stock_alerts._deliver(
@@ -251,6 +271,34 @@ def _suppress(delivery, reason: str) -> str:
     delivery.last_error_code = reason[:100]
     delivery.save(update_fields=["status", "last_error_code", "updated_at"])
     return delivery.Status.SUPPRESSED
+
+
+def _suppress_product_gone(delivery, reason: str) -> str:
+    """O produto acabou antes do envio. Se era a consulta que segurava o aviso, a falha é nossa, e a equipe vê."""
+    if delivery.last_error_code != CONSENT_UNKNOWN:
+        return _suppress(delivery, reason)
+    transaction.on_commit(lambda: _alert_expired(delivery))
+    return _suppress(delivery, CONSENT_UNKNOWN_EXPIRED)
+
+
+def _alert_expired(delivery) -> None:
+    from shopman.shop.services.observability import create_operator_alert, operational_event
+    from shopman.storefront.services import stock_alerts
+
+    sku = delivery.subscription.sku
+    operational_event("stock_alert.delivery_expired", delivery_ref=str(delivery.ref), sku=sku)
+    create_operator_alert(
+        type="stock_alert_delivery_stuck",
+        severity="warning",
+        message=(
+            f"Aviso de {stock_alerts.product_name(sku)} não enviado a quem pediu: a consulta às mensagens do cliente "
+            "falhou até o produto acabar. O pedido continua ativo e vale para a próxima vez; "
+            "runbook=docs/runbooks/stock-alert-delivery.md"
+        ),
+        # Um aviso à equipe por volta do produto, e não um por cliente.
+        dedupe_key=f"stock-alert-expired:{delivery.occurrence.ref}",
+        debounce_minutes=365 * 24 * 60,
+    )
 
 
 def _mark_indeterminate(delivery, reason: str) -> None:
