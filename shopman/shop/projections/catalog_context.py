@@ -1123,6 +1123,7 @@ def orderable_for_skus(
     """
     from django.utils import timezone
 
+    from shopman.shop.adapters import get_adapter
     from shopman.shop.services.session_room import session_room
 
     room = session_room(session_key, channel_ref=channel_ref) if session_key else None
@@ -1136,9 +1137,13 @@ def orderable_for_skus(
         found = {sku: room.reading(raw, sku=sku, on=day) if room else raw.get(sku) for sku in skus}
     else:
         found, raw = availability_and_today_for_skus(skus, channel_ref=channel_ref, also_today=parts, room=room)
+    off_sale = get_adapter("catalog").off_sale_skus(list(components), channel_ref) if components else set()
     for sku, parts_of in components.items():
         if (found.get(sku) or {}).get("is_paused"):
             continue  # o próprio pacote está pausado: nenhum componente o reabre
+        if sku in off_sale:
+            found[sku] = bundle_availability_from_components([(Decimal("1"), {"is_paused": True, "is_tracked": True})])
+            continue
         known = {
             part: room.reading(raw, sku=part, on=day, line=sku, keep=target_date is None) if room else raw.get(part)
             for part in bundle_component_skus({sku: parts_of})

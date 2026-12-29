@@ -1355,6 +1355,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "adapter:production",
         "shopman.offerman.protocols.projection",
         "shopman.stockman.adapters.sku_validation"
@@ -5914,7 +5915,6 @@
         "service"
       ],
       "domains": [
-        "offerman",
         "orderman",
         "stockman"
       ],
@@ -7672,6 +7672,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "shopman.stockman.protocols.sku"
       ],
       "events": [],
@@ -17726,7 +17727,6 @@
         "outro"
       ],
       "domains": [
-        "offerman",
         "orderman",
         "stockman"
       ],

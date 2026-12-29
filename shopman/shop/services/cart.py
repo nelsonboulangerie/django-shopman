@@ -17,6 +17,7 @@ from django.utils import timezone
 from shopman.orderman.exceptions import SessionError
 from shopman.orderman.models import Session
 
+from shopman.shop.adapters import get_adapter
 from shopman.shop.policies.promotion import PromotionContext, Shopper, promotion_matches
 from shopman.shop.protocols import ReserveRefusal
 from shopman.shop.services import availability, lot_pricing, waitlist
@@ -283,10 +284,11 @@ def change_cart_day(
                 }
                 for item in lot_lines
             ]
+            off_sale = get_adapter("catalog").off_sale_skus(list(wanted), channel_ref)
             for sku, qty in wanted.items():
                 if qty <= 0:
                     continue
-                result = availability.reserve(
+                result = {"ok": False} if sku in off_sale else availability.reserve(
                     sku, qty, session_key=session_key, channel_ref=channel_ref, target_date=chosen,
                 )
                 if not result["ok"]:
