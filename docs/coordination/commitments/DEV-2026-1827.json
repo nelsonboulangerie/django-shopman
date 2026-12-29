@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1827",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Agente do balcão: um recibo de impressão que o servidor recusa (o operador já confirmou o papel enquanto a rede estava fora) não pode travar as impressões seguintes",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1827: o agente encerra o recibo que o servidor já decidiu sem ele e busca o próximo trabalho; aceite shopman/backstage/tests/test_recibo_recusado_nao_para_a_estacao.py vermelho-verde na CI"
+}
