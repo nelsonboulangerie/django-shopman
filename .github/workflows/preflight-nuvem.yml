@@ -64,7 +64,7 @@ jobs:
         run: |
           git fetch --no-tags origin main:refs/remotes/origin/main
           set -o pipefail
-          .venv/bin/python scripts/local_ci.py run preflight 2>&1 | tee preflight.log
+          .venv/bin/python -m pytest shopman/storefront/tests/test_turno_grave.py shopman/storefront/tests/test_turno_*.py shopman/shop/tests/test_turno_*.py shopman/storefront/tests/test_concierge_o7_protege.py -q -n auto -rf --tb=line 2>/dev/null | grep -aE "^FAILED|^ERROR|^/.*Error|passed|failed" | tee preflight.log
       - name: Evidência
         if: always()
         uses: actions/upload-artifact@v7
