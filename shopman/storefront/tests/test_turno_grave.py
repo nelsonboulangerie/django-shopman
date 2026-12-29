@@ -33,10 +33,11 @@ def _called(chat):  # noqa: F811
 
 
 @pytest.mark.parametrize("said, reader", [
-    *((said, "recusa") for said in ("sim", "Sim!", "pode", "sim, é grave", "sim, é alergia grave", "é grave", "não sei se é grave", "sim. e põe 1 ciabatta")),
-    *((said, "aceita") for said in ("ok", "👍", "pode chamar", "quero", "por favor")), ("ela já foi parar no hospital", "duvida"), ("acho que sim", "")])
+    *((said, "recusa") for said in ("sim", "Sim!", "pode", "ok", "quero", "sim, é grave", "sim, é alergia grave", "é grave", "não sei se é grave",
+                                    "ela já foi parar no hospital", "sim. e põe 1 ciabatta")),
+    *((said, "aceita") for said in ("👍", "pode chamar", "por favor")), ("minha alergia é forte", "duvida"), ("minha alergia é forte", "")])
 def test_quem_aceita_a_oferta_tem_a_equipe_chamada_mesmo_que_a_ia_nao_peca_nada(warned, said, reader):
-    """O sim claro não depende de leitura nenhuma da IA; o resto é a mesma leitura do registro, e só o "não" desobriga."""
+    """O sim claro não depende de leitura nenhuma da IA; o resto é a mesma leitura do registro, e a dúvida só chama se a fala trata da alergia."""
     warned.reader = reader
     told = "\n".join(warned(said, say("Certo."), say("Certo.")))
     assert _called(warned), (warned.conversation.handoff_reason, told)
@@ -44,7 +45,8 @@ def test_quem_aceita_a_oferta_tem_a_equipe_chamada_mesmo_que_a_ia_nao_peca_nada(
 
 
 @pytest.mark.parametrize("said, reader", [("não", "aceita"), ("não é grave", "aceita"), ("nada grave", "aceita"), ("não, não é grave", "aceita"),
-                                          ("não precisa chamar", "recusa"), ("e a ciabatta, tem leite?", "recusa")])
+                                          ("não precisa chamar", "recusa"), ("e a ciabatta, tem leite?", "recusa"),
+                                          ("obrigada", "duvida"), ("obrigada", ""), ("entrega", "duvida"), ("entrega", "")])
 def test_quem_recusa_ou_fala_de_outra_coisa_segue_com_a_concierge(warned, said, reader):
     warned.reader = reader
     warned(said, say("Certo."), say("Certo."))
