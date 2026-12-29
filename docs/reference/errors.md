@@ -30,6 +30,8 @@ Implementação:
   (`shopman/shop/api_errors.py`, registrado em `config/settings.py`): o shape
   DRF cru `{"phone": ["..."]}` nunca chega ao front. Mensagens dos validators
   chegam em pt-br via i18n (`LANGUAGE_CODE = "pt-br"` + locale `pt_BR` do DRF).
+- **Número que não é finito** (`1e400`, `NaN`, `Infinity`) no corpo JSON sai com 400 e o campo, em toda rota,
+  pelo leitor da casa (`shopman/shop/api_parsers.py`).
 - **Não encontrado mapeia por TIPO de exceção**, nunca por string: `PosRecentSaleNotFound`,
   `KDSTicketNotFound`, `KDSOrderNotFound`, `KDSInstanceNotFound` → 404; conflito de estado
   (`OrderConflict`/`OrderStateConflict`) → 409.

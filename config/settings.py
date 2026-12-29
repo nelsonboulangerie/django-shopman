@@ -1743,6 +1743,12 @@ REST_FRAMEWORK = {
     # {detail, field, errors} em vez do shape DRF cru {campo: [msgs]} — os
     # fronts leem data.detail e roteiam por data.field (shopman/shop/api_errors.py).
     "EXCEPTION_HANDLER": "shopman.shop.api_errors.exception_handler",
+    # Os três leitores de fábrica do DRF, com o JSON trocado pelo da casa: 1e400 e NaN são 400.
+    "DEFAULT_PARSER_CLASSES": [
+        "shopman.shop.api_parsers.FiniteJSONParser",
+        "rest_framework.parsers.FormParser",
+        "rest_framework.parsers.MultiPartParser",
+    ],
     # Só sessão — NUNCA BasicAuth: o default do DRF habilitaria user:senha em
     # toda a API, abrindo brute-force de senha staff sem lockout e contornando
     # o 2FA do Admin e o CSRF nos endpoints de operador.
