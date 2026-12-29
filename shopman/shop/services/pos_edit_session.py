@@ -173,6 +173,19 @@ def cart_payload(order) -> dict:
     return payload
 
 
+def sold_discount(order) -> dict | None:
+    """O desconto e o cupom que baixaram o preço da encomenda, só para a tela DIZER.
+
+    Já estão no preço vendido de cada linha: em :func:`cart_payload`, o próximo salvar os tiraria de novo.
+    """
+    sealed = order.snapshot or {}
+    manual = (sealed.get("data") or {}).get("manual_discount") or {}
+    coupon = (sealed.get("pricing") or {}).get("coupon") or {}
+    sold = {f"discount_{key}": str(manual.get(key) or "") if manual.get("discount_q") else "" for key in ("type", "value", "reason")}
+    sold["coupon_code"] = str(coupon.get("code") or "") if coupon.get("discount_q") else ""
+    return sold if any(sold.values()) else None
+
+
 def _weighed_entry(item) -> dict | None:
     """O que o operador tinha em mãos quando a peça pesada foi vendida.
 

@@ -4939,6 +4939,7 @@ class POSPreorderEditSessionView(APIView):
                 "base_revision": info.get("base_revision", ""),
                 "actor_id": request.user.pk,
                 "original": pos_edit_session.cart_payload(order),
+                "sold_discount": pos_edit_session.sold_discount(order),
             },
         })
 
