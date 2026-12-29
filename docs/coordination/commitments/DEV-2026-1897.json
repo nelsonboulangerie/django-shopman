@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1897",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "AUDITORIA COZINHA 1 (28/12): uma leitura que falha apaga todos os tickets da Cozinha da tela",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1897: leitura que falha mantém os tickets na tela com o aviso de sem conexão; o toque segue valendo; estação que não existe não guarda quadro; aceite surfaces/kds-nuxt/tests/composables/useKdsBoard.test.ts vermelho-verde na CI"
+}
