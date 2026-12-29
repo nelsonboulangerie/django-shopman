@@ -12,9 +12,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import local_ci  # noqa: E402
+
 SCRIPT = ROOT / "scripts" / "reconcile_skips.py"
 DECLARED = ROOT / "scripts" / "declared-skips.json"
 
@@ -158,6 +162,10 @@ def test_the_queue_reconciles_every_sqlite_run_against_the_gate():
     )
     assert runs == expected, f"sem conferência: {sorted(expected - runs)}; mortos: {sorted(runs - expected)}"
     assert "runtime-security-reliability" in jobs["coverage-gate"]["needs"], "o Coverage Gate não espera o gate"
+    in_pr = [s for s in jobs["tests"]["steps"] if "scripts/reconcile_skips.py --ledgers" in str(s.get("run"))]
+    assert len(in_pr) == 1, "a suíte que roda inteira no PR não confere os pulados dela"
+    changed = [s for s in jobs["quality"]["steps"] if "scripts/reconcile_skips.py --run" in str(s.get("run"))]
+    assert [s.get("if") for s in changed] == ["github.event_name == 'pull_request'"], "o PR não roda os testes que muda"
 
 
 def test_every_declared_skip_points_at_a_test_file_that_exists():
@@ -167,3 +175,70 @@ def test_every_declared_skip_points_at_a_test_file_that_exists():
     dead = sorted(entry for entry in declared if not (ROOT / entry.split("::", 1)[0]).is_file())
     assert not dead, f"entradas de scripts/declared-skips.json sem o arquivo de teste: {dead}"
     assert all(reason.strip() for reason in declared.values()), "entrada sem motivo"
+
+
+CASE_6083 = ROOT / "docs" / "tests" / "fixtures" / "dev-2026-1800-pr-6083.json"
+
+
+@pytest.mark.parametrize(("moment", "code"), [("antes", 1), ("depois", 0)])
+def test_the_case_that_cost_25_minutes_of_queue(tmp_path, moment, code):
+    """O #6083 (28/12/2026) com o que pulou e a lista do gate de cada commit, medidos e guardados."""
+    assert CASE_6083.is_file(), "sem o caso guardado"
+    case = json.loads(CASE_6083.read_text(encoding="utf-8"))[moment]
+    _ledger(tmp_path / "ledgers", "pr", {e["nodeid"]: e["reason"] for e in case["skipped"]}, case["reports"])
+    proc = _reconcile(tmp_path, ["pr"], case["gate"])
+    assert proc.returncode == code, proc.stdout + proc.stderr
+    named = "test_saida_e_coleta_simultaneas.py::test_toque_e_aviso_da_coleta_ao_mesmo_tempo" in proc.stderr
+    assert named is bool(code), proc.stderr
+
+
+def _run(tmp: Path, files: dict[str, str]):
+    """`--run` em arquivos de mentira, sem Django: a conferência é do que o pytest pulou, não de como se escreveu."""
+    for name, body in files.items():
+        (tmp / name).write_text("import os\nimport pytest\n\n" + body, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("CI", "DATABASE_URL", "SHOPMAN_SKIP_LEDGER_ACTIVE")}
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    cmd = [sys.executable, str(SCRIPT), "--run", *(str(tmp / name) for name in files)]
+    return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
+
+
+def test_run_reproves_what_skipped_however_it_was_written(tmp_path):
+    test = "def test_a():\n    pass\n"
+    files = {
+        # as formas que o revisor achou na leitura do código (#6126)
+        "test_url.py": f"@pytest.mark.skipif(not os.environ.get('DATABASE_URL'), reason='x')\n{test}",
+        "test_anotada.py": f"SQLITE: bool = True\n\n\n@pytest.mark.skipif(SQLITE, reason='x')\n{test}",
+        "corrida_test.py": "V = True\n\n\ndef outra():\n    V = False\n    return V\n\n\n"
+        "def test_a():\n    if V:\n        pytest.skip('x')\n",
+    }
+    proc = _run(tmp_path, files)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    missing = [name for name in files if f"{name}::test_a" not in proc.stderr]
+    assert not missing, proc.stdout + proc.stderr
+
+
+def test_run_sees_the_module_that_skips_itself(tmp_path):
+    proc = _run(tmp_path, {"test_mod.py": "pytest.skip('x', allow_module_level=True)\n"})
+    # com a pasta temporária dentro do repositório, o plugin anota o caminho a partir da raiz
+    assert proc.returncode == 1 and "test_mod.py: Skipped: x" in proc.stderr, proc.stdout + proc.stderr
+
+
+def test_run_passes_what_ran_and_keeps_the_failure_of_the_test(tmp_path):
+    beta = "@pytest.mark.skipif(False, reason='features.beta: não é banco')\ndef test_a():\n    pass\n"
+    proc = _run(tmp_path, {"test_ok.py": beta})
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    proc = _run(tmp_path, {"test_ok.py": "def test_a():\n    assert False\n"})
+    assert proc.returncode == 1 and "REPROVADA" not in proc.stderr, proc.stdout + proc.stderr
+    proc = _run(tmp_path, {"test_ok.py": "TEXTO = 'nenhum teste'\n"})
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(("changed", "where", "target"), [
+    ("shopman/shop/tests/test_runtime_gate.py", ".", "shopman/shop/tests/test_runtime_gate.py"),
+    ("packages/utils/shopman/utils/tests/test_monetary.py", "packages/utils", "."),
+])
+def test_check_fast_runs_the_changed_tests_through_this_check(changed, where, target):
+    diff = local_ci.Diff("origin/main", "0" * 40, [changed], [], "t" * 40)
+    plan = local_ci.build_plan(ROOT, Path(sys.executable), "fast", diff, 1)
+    cmds = [s.cmd for s in plan.steps if s.name == f"testes do que mudou ({where})" and s.cwd == where]
+    assert any(cmd.endswith(f"scripts/reconcile_skips.py --run {target}") for cmd in cmds), cmds

@@ -774,9 +774,9 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
                     f"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 {pytest} -p no:django{xdist} -W ignore::pytest.PytestConfigWarning " + " ".join(map(q, light)),
                     slot="cpu", origin="local",
                 ))
-            if others:
-                xdist = " -n auto" if cwd == "." and len(others) > 3 else ""
-                steps.append(Step(f"testes do que mudou ({cwd})", f"{pytest}{xdist} " + " ".join(map(q, others)), cwd=cwd, slot="cpu", origin="local"))
+            if others:  # confere também o que eles pularam: o pulo por banco reprova aqui, não na fila
+                run = f"{q(str(py))} {q(str(SCRIPTS / 'reconcile_skips.py'))} --run"
+                steps.append(Step(f"testes do que mudou ({cwd})", f"{run} " + " ".join(map(q, others)), cwd=cwd, slot="cpu", origin="local"))
         steps += portoes_derivados(root, py, diff, rodando)
         if any(f.endswith(".md") for f in files):
             # Plano novo sem índice, link morto, ADR fora do padrão: reprovam no

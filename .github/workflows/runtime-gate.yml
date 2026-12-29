@@ -353,6 +353,15 @@ jobs:
           SHOPMAN_ALLOW_MOCK_PAYMENT_ADAPTERS: "true"
         run: .venv/bin/python manage.py check --deploy
 
+      # As suítes shop e backstage só rodam na fila. O #6083 perdeu 25 min nela por um teste que pulava no SQLite e
+      # não estava no gate PostgreSQL: aqui os testes que o PR muda rodam, e o que pularam se confere (DEV-2026-1800).
+      - name: "Testes que o PR muda: rodam, e o pulado no SQLite está no gate PostgreSQL"
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch -q --depth=2 origin "$GITHUB_SHA"
+          files=$(git diff --name-only --diff-filter=d HEAD^1 HEAD -- ':(glob)shopman/**/test_*.py' ':(glob)shopman/**/*_test.py')
+          [ -z "$files" ] || .venv/bin/python scripts/reconcile_skips.py --run $files
+
       # DEV-2026-308, trilho rápido pré-go-live: o PR que traz ficha `"trilho": "rapido"` traz junto o aceite e o
       # conserto. A prova é da máquina: o aceite PASSA no merge do PR e FALHA por assertion no main de antes (erro de
       # coleta ou de import não prova). PR sem essa ficha, ou com a tag go-live-v1 (buscada acima), sai verde na hora.
@@ -545,7 +554,7 @@ jobs:
           COVERAGE_FILE: .coverage.${{ matrix.suite }}
           # Anota o que pulou no SQLite; o Coverage Gate confere contra a coleta do gate PostgreSQL (#5714).
           PYTEST_ADDOPTS: -p config.skip_ledger
-          SHOPMAN_SKIP_LEDGER_DIR: ${{ runner.temp }}/skip-ledger
+          SHOPMAN_SKIP_LEDGER_DIR: ${{ runner.temp }}/skips-${{ matrix.suite }}
         run: |
           if [ "${{ matrix.suite }}" = "test-storefront" ]; then
             export PYTEST_ADDOPTS="$PYTEST_ADDOPTS --cov=shopman --cov-report= --cov-append --cov-fail-under=0"
@@ -571,8 +580,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: skips-${{ matrix.suite }}
-          path: ${{ runner.temp }}/skip-ledger/
+          path: ${{ runner.temp }}/skips-${{ matrix.suite }}/
           if-no-files-found: error
+
+      # Estas suítes rodam inteiras já no PR: o pulo por banco fora do gate reprova aqui, não na fila (DEV-2026-1800).
+      - name: Pulado no SQLite roda no gate PostgreSQL
+        if: env.RUN_SUITE == 'true' && env.DOCS_ONLY != 'true'
+        run: .venv/bin/python scripts/reconcile_skips.py --ledgers "$RUNNER_TEMP" --expect "${{ matrix.suite }}"
 
   # ── O backstage roda em TRÊS shards, sob um nome só ───────────────────
   # `Testes (test-backstage)` é check OBRIGATÓRIO em `main`. Trocar as entradas
