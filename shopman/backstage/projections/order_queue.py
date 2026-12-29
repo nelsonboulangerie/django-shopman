@@ -38,6 +38,7 @@ from shopman.backstage.projections.notification_receipts import (
     build_notification_receipts,
 )
 from shopman.backstage.projections.order_attention import (
+    PROMISE_ATTENTION,
     AcceptanceTimer,
     QueueAwarenessProjection,
     acceptance_timer_goal,
@@ -2306,41 +2307,93 @@ def new_orders_needing_someone() -> tuple[str, ...]:
     """Os pedidos novos que pedem alguém agora: o som do Gestor fora do quadro.
 
     A mesma régua do quadro (``card_attention``): o que só espera o Pix cair não toca.
-    Monta cartão só dos novos, com as leituras em lote: esta rota responde a cada
-    aviso do canal de pedidos, em todas as telas do Gestor.
     """
-    from shopman.shop.services import waitlist
     from shopman.shop.services.pos_sales_mode import is_pos_counter_order
 
     orders = [
         order for order in Order.objects.filter(status=Order.Status.NEW).order_by("created_at")
         if not is_pos_counter_order(order)
     ]
+    return tuple(card.ref for card in _off_board_cards(orders, now=timezone.now()) if card.attention)
+
+
+#: O que pede alguém e não é etapa do pedido: a negociação do iFood, o aceite que não
+#: chegou ao iFood e a promessa em risco. Pode nascer com o Gestor em qualquer tela.
+_OFF_BOARD_KINDS = frozenset({"negotiation", "ifood_accept", PROMISE_ATTENTION})
+
+
+def orders_needing_someone_beyond_the_new(*, user=None) -> tuple[dict, ...]:
+    """Os pedidos já aceitos em que algo pede alguém agora, para o som fora do quadro.
+
+    Só os três fatos de ``_OFF_BOARD_KINDS``, na régua do quadro (``card_attention``),
+    com o que a tela precisa para montar a mesma chave de aviso do quadro. ``user`` é quem
+    está operando: a negociação só pede quem pode responder a ela, como no quadro.
+    """
+    from shopman.shop.services import ifood_accept_sync
+    from shopman.shop.services.pos_sales_mode import is_pos_counter_order
+
+    now = timezone.now()
+    orders = [
+        order for order in Order.objects.filter(
+            Q(status__in=ACTIVE_STATUSES) | Q(channel_ref="ifood", data__ifood__handshake_pending=True)
+        ).exclude(status=Order.Status.NEW).order_by("created_at")
+        if not is_pos_counter_order(order)
+    ]
+    accept_batch = ifood_accept_sync.latest_directives([o.ref for o in orders if o.channel_ref == "ifood"])
+    promise_reads = order_promise.read_for(orders, now=now)
+
+    def may_ask(order) -> bool:
+        promise = promise_reads.get(order.ref)
+        return bool(
+            ((order.data or {}).get("ifood") or {}).get("handshake_pending")
+            or ifood_accept_sync.state_for(order, batch=accept_batch).failed
+            or (promise is not None and promise.state == order_promise.STATE_AT_RISK)
+        )
+
+    asking = [order for order in orders if may_ask(order)]
+    return tuple(
+        {"ref": card.ref, "attention": card.attention, "attention_since_iso": card.attention_since_iso}
+        for card in _off_board_cards(asking, now=now, accept_batch=accept_batch, promise_reads=promise_reads, user=user)
+        if card.attention in _OFF_BOARD_KINDS
+    )
+
+
+def _off_board_cards(
+    orders, *, now, accept_batch=None, promise_reads=None, user=None,
+) -> tuple[OrderCardProjection, ...]:
+    """O cartão destes pedidos fora do quadro, com as leituras em lote: a rota que o usa
+    responde a cada aviso do canal de pedidos, em todas as telas do Gestor."""
     if not orders:
         return ()
-    now = timezone.now()
+    from shopman.backstage.projections.kds import kitchen_station_chips
+    from shopman.shop.services import waitlist
+
     items = order_composition.effective_items_by_order_id([order.pk for order in orders])
     for order in orders:
         order._queue_items = items.get(order.pk, [])
-        order._delivery_devices = []  # a maquininha não decide se o pedido novo pede alguém
+        order._delivery_devices = []  # a maquininha não decide se o pedido pede alguém
     configs = _channel_configs_for(orders)
     reads = {
         "payment_reads": payment_svc.read_payments_for(orders),
         "waitlist_states": waitlist.states_for(orders),
         "danfe_reads": order_danfe.read_for(orders),
-        "promise_reads": order_promise.read_for(orders, now=now),
+        "promise_reads": order_promise.read_for(orders, now=now) if promise_reads is None else promise_reads,
         "channel_names": _channel_names_for(orders),
         "cash_context": _cash_settlement_context(orders),
         "fiscal_states": _fiscal_states_for(orders),
-        "accept_batch": {},
+        "accept_batch": accept_batch or {},
         "now": now,
+        "user": user,
     }
-    deadlines = _confirmation_deadlines([order.ref for order in orders])
+    in_kitchen = [order for order in orders if order.status in (Order.Status.ACCEPTED, Order.Status.PREPARING)]
+    if in_kitchen:
+        reads["kitchen_chips"] = kitchen_station_chips(in_kitchen)
+    deadlines = _confirmation_deadlines([order.ref for order in orders if order.status == Order.Status.NEW])
     return tuple(
-        order.ref for order in orders
-        if _build_card(
+        _build_card(
             order, channel_config=configs.get(order.channel_ref), deadline=deadlines.get(order.ref), **reads,
-        ).attention
+        )
+        for order in orders
     )
 
 

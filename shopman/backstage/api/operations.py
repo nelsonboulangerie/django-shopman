@@ -2836,17 +2836,23 @@ class DeliveryDriverPhotoView(APIView):
 class OrderRailCountsView(APIView):
     """Os selos do rail fora do quadro (G26): ``{intake, exit}``, a mesma régua do quadro.
     Leve de propósito: o Catálogo, os Clientes e os Canais leem isto em vez do quadro.
-    ``new_attention`` são os novos que pedem alguém, para o som tocar também ali, e
-    ``service_day`` é o dia da memória do que o dispositivo já avisou (a do quadro)."""
+    ``new_attention`` são os novos que pedem alguém, para o som tocar também ali;
+    ``other_attention``, os já aceitos com negociação do iFood, aceite que não chegou
+    ao iFood ou promessa em risco; e ``service_day`` é o dia da memória do que o dispositivo já avisou (a do quadro)."""
 
     permission_classes = [HasOrderBoardAccess]
 
     def get(self, request):
-        from shopman.backstage.projections.order_queue import board_rail_counts, new_orders_needing_someone
+        from shopman.backstage.projections.order_queue import (
+            board_rail_counts,
+            new_orders_needing_someone,
+            orders_needing_someone_beyond_the_new,
+        )
 
         return Response({
             **board_rail_counts(),
             "new_attention": new_orders_needing_someone(),
+            "other_attention": orders_needing_someone_beyond_the_new(user=request.user),
             "service_day": timezone.localdate().isoformat(),
         })
 

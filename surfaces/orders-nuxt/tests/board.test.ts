@@ -875,6 +875,17 @@ describe("aviso de pedido tratável — nasce da projection canônica", () => {
     expect([...treatableAttentionKeys({ ...queue([]), prep: [risky] }).keys()]).toEqual(keys);
   });
 
+  it("a negociação e o aceite que não chegou ao iFood tocam mesmo no pedido que já foi ouvido", () => {
+    const keysOf = (over: Partial<OrderCardProjection>) =>
+      [...treatableAttentionKeys(queue([card({ ref: "IFD-1", status: "preparing", ...over })])).keys()];
+    const first = keysOf({ attention: "negotiation", attention_since_iso: "2026-12-28T10:00:00-03:00" });
+    const second = keysOf({ attention: "negotiation", attention_since_iso: "2026-12-28T15:00:00-03:00" });
+    const accept = keysOf({ attention: "ifood_accept", attention_since_iso: "2026-12-28T10:00:00-03:00" });
+    // Quem aceitou o pedido já ouviu "IFD-1"; cada negociação aberta é outro fato.
+    expect(new Set(["IFD-1", ...first, ...second, ...accept]).size).toBe(4);
+    for (const key of [...first, ...second, ...accept]) expect(attentionKeyRef(key)).toBe("IFD-1");
+  });
+
   it("Ver acha o pedido na zona dele ou na lista de Encomendas, que não é zona", () => {
     const [today, future] = [card({ ref: "HOJE-1" }), card({ ref: "PRE-1", is_preorder: true })];
     const boardZones = [{ key: "prep" as const, cards: [today] }];

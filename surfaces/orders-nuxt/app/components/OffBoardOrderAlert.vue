@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // O pedido novo também toca com o Gestor noutra tela: no detalhe de um pedido, em
 // Entregas, no Histórico, no Catálogo. O som morava só no painel, e nessas telas o
-// pedido chegava mudo, com o prazo do aceite correndo. Sem tela própria: o selo de
+// pedido chegava mudo, com o prazo do aceite correndo. Também tocam a negociação do
+// iFood, o aceite que não chegou ao iFood e a promessa em risco (`laterFactKey`). Sem tela própria: o selo de
 // Pedidos, no menu, já diz quantos são. Montado só fora do painel, para nunca haver
 // dois sons, e com a mesma voz, a mesma memória e o mesmo mudo dele.
 import { readAnnounced, rememberAnnounced } from "../../../operator-kit/app/utils/announcedFacts";
 import { GESTOR_ALERT, GESTOR_ANNOUNCED_SCOPE } from "~/composables/useOrdersBoard";
 import { useLockedOrderCounts } from "~/composables/useLockedOrderCounts";
 import type { GestorOffBoardCounts } from "~/composables/useGestorSections";
+import { attentionKeyRef, laterFactKey } from "~/presentation/board";
 import { showTreatableOrderNotification } from "~/utils/treatableNotification";
 
 // Com a tela de PIN (`locked`) toca igual, sem dizer nada do pedido: a leitura traz só
@@ -23,11 +25,12 @@ let ringing: string[] = [];
 let heard = false;
 
 function evaluate() {
-  const { new_attention: refs = [], service_day: day = "" } = counts.value ?? {};
+  const { new_attention: fresh = [], other_attention: later = [], service_day: day = "" } = counts.value ?? {};
   if (!day) return;
   const seen = readAnnounced(GESTOR_ANNOUNCED_SCOPE, day);
-  const unseen = refs.filter((ref_) => !seen.has(ref_) && !acknowledged.has(ref_));
-  const arrived = unseen.find((ref_) => !ringing.includes(ref_));
+  const keys = [...fresh, ...later.map(laterFactKey).filter(Boolean)];
+  const unseen = keys.filter((key) => !seen.has(key) && !acknowledged.has(key));
+  const arrived = unseen.find((key) => !ringing.includes(key));
   ringing = unseen;
   if (!unseen.length) return stopAlert(); // aceito ou visto, aqui ou noutro dispositivo
   if (!arrived) return;
@@ -36,10 +39,11 @@ function evaluate() {
   if (props.locked) return;
   // Tela fora de vista, ou som que o navegador ainda não liberou: avisa pelo dispositivo.
   if (document.visibilityState === "visible" && !soundBlocked.value) return;
-  void showTreatableOrderNotification(arrived, {
+  const ref_ = attentionKeyRef(arrived);
+  void showTreatableOrderNotification(ref_, {
     permission: "Notification" in window ? Notification.permission : "denied",
     serviceWorker: "serviceWorker" in navigator ? navigator.serviceWorker : undefined,
-    actionUrl: `/${arrived}`,
+    actionUrl: `/${ref_}`,
   });
 }
 
@@ -49,7 +53,7 @@ watch(playbackCount, () => {
 // Como no painel: o toque ou a tecla depois de o aviso soar é de quem está ali e ouviu.
 function acknowledge() {
   if (!heard) return;
-  for (const ref_ of ringing) acknowledged.add(ref_);
+  for (const key of ringing) acknowledged.add(key);
   rememberAnnounced(GESTOR_ANNOUNCED_SCOPE, counts.value?.service_day ?? "", new Set(ringing));
   ringing = [];
   heard = false;

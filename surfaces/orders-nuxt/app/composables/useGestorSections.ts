@@ -31,6 +31,9 @@ export interface GestorOffBoardCounts {
   exit: number;
   /** Os novos que pedem alguém agora, na régua do painel: é por eles que o som toca. */
   new_attention?: string[];
+  /** Os já aceitos em que algo pede alguém: negociação do iFood, aceite que não chegou ao
+   *  iFood e promessa em risco. */
+  other_attention?: Array<{ ref: string; attention: string; attention_since_iso: string }>;
   service_day?: string;
 }
 
@@ -58,7 +61,7 @@ export function useGestorRailCounts(active: () => boolean) {
   watch(active, (now) => {
     if (now) void read();
     // No painel quem toca é ele: ao sair, o que foi tratado ali não toca de novo.
-    else counts.value = { ...counts.value, new_attention: [] };
+    else counts.value = { ...counts.value, new_attention: [], other_attention: [] };
   });
   return counts;
 }

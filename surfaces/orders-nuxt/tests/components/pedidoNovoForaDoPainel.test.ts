@@ -101,6 +101,33 @@ describe("pedido novo com o Gestor noutra tela", () => {
     view.unmount();
   });
 
+  it("toca de novo quando o pedido já ouvido entra em negociação, e a notificação abre o pedido", async () => {
+    const showNotification = vi.fn(async (..._args: unknown[]) => {});
+    vi.stubGlobal("Notification", { permission: "granted" });
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { getRegistration: async () => ({ showNotification }), ready: new Promise(() => {}) },
+    });
+    const { counts, startAlert, view } = openElsewhere(read("IFD-1"), true);
+    await nextTick();
+    window.dispatchEvent(new Event("pointerdown"));
+    startAlert.mockClear();
+    showNotification.mockClear();
+
+    counts.value = {
+      ...read(),
+      other_attention: [{ ref: "IFD-1", attention: "negotiation", attention_since_iso: "2026-12-28T15:00:00-03:00" }],
+    };
+    await nextTick();
+    expect(startAlert).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(showNotification).toHaveBeenCalledTimes(1));
+    expect(showNotification.mock.calls[0]).toEqual([
+      "Pedido para tratar IFD-1",
+      expect.objectContaining({ data: { action_url: "/IFD-1" } }),
+    ]);
+    view.unmount();
+  });
+
   it("sem a leitura do servidor não inventa aviso", () => {
     const { startAlert, view } = openElsewhere({ intake: 3, exit: 0 });
     expect(startAlert).not.toHaveBeenCalled();
