@@ -175,7 +175,7 @@ def test_conversa_paga_de_novo_em_pix(card_off, order_with_payment):
     entry = {"order_ref": order.ref, "needs_payment": True, "tracking_url": "https://loja.example/p",
              "actions": [{"ref": "pay_with_pix", "enabled": True}]}
     paid = {**entry, "actions": [{"ref": "copy_pix", "enabled": True, "value": "000201"}]}
-    with patch.object(tools, "_payment_entry", side_effect=[({}, entry), ({}, paid)]), patch(
+    with patch.object(tools, "_assert_authority"), patch.object(tools, "_payment_entry", side_effect=[({}, entry), ({}, paid)]), patch(
         "shopman.storefront.services.orders.switch_declined_card_to_pix", return_value=True
     ) as switch:
         result = tools.repay_order.__wrapped__(None, order.ref)
