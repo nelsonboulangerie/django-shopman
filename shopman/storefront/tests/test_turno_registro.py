@@ -164,6 +164,10 @@ def test_linhas_total_e_prova_sao_de_uma_leitura_so(shop, monkeypatch):  # noqa:
     monkeypatch.setattr(tools, "review_order", lambda context: (review(context), house.run("set_item", {"item": SKU, "quantity": 5}))[0])
     seen = house.run("review", {})
     assert not seen.ok and seen.offer is None and "nada foi registrado" in seen.says
+    once = iter([3])  # a própria leitura muda a sacola uma vez (a taxa de entrega de agora): lê-se de novo, já com ela
+    monkeypatch.setattr(tools, "review_order", lambda context: (review(context), [house.run("set_item", {"item": SKU, "quantity": n}) for n in once])[0])
+    seen = house.run("review", {})
+    assert seen.ok and "\n3 Pão" in seen.blocks[0].text and house.run("place_order", yes(seen)).facts["total"] in seen.blocks[0].text
 
 
 def test_pedir_o_resumo_duas_vezes_da_o_mesmo_texto_e_a_restricao_fica(shop):  # noqa: F811
