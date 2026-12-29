@@ -1669,6 +1669,8 @@ def _payment_retry_promise(order, *, method: str) -> TrackingPromiseData:
                 method="POST",
                 idempotency="none",
             ),
+            # Do cartão que não nasceu também se sai por Pix (None quando a troca não cabe agora).
+            *(action for action in (_pix_switch_action(order),) if action is not None),
         ),
         payment_method=method,
     )

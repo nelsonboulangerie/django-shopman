@@ -761,7 +761,7 @@ def _next_day_that_serves(session: Session, *, channel_ref: str, after: date) ->
 
     É o dia que o "Trocar" (:func:`change_cart_day`) aceitaria: a casa combina o
     dia (``cart_day_refusal``) e cada SKU cabe nele pela mesma régua que recusou
-    (``availability.check``). Linha de lote não muda de dia, então sacola com
+    (``availability.check``), com o que a sacola já reservou de volta. Linha de lote não muda de dia, então sacola com
     ela não tem outro dia. ``None`` = nenhum dia até o máximo da casa.
     """
     from types import SimpleNamespace
@@ -787,10 +787,12 @@ def _next_day_that_serves(session: Session, *, channel_ref: str, after: date) ->
     lines = [SimpleNamespace(sku=sku, qty=qty, name=sku) for sku, qty in wanted.items()]
     while day <= last:
         if cart_day_refusal(day, today=today) is None and not preorder_date_errors(
-            day.isoformat(), cart_lines=lines, channel_ref=channel_ref,
+            day.isoformat(), cart_lines=lines, channel_ref=channel_ref, session_key=session.session_key,
         ):
             readings = [
-                availability.check(sku, qty, channel_ref=channel_ref, target_date=day)
+                availability.check(
+                    sku, qty, channel_ref=channel_ref, target_date=day, session_key=session.session_key,
+                )
                 for sku, qty in wanted.items()
             ]
             # Combo divide componente com as outras linhas, e a leitura por SKU

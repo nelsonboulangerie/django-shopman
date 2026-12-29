@@ -45,6 +45,7 @@ from shopman.shop.models import Channel
 from shopman.shop.protocols import ReserveRefusal
 
 from . import substitutes, waitlist
+from .session_room import session_room
 from .weighed_sale import sellable_qty
 
 logger = logging.getLogger(__name__)
@@ -255,52 +256,6 @@ def _classify_planned_holds(holds: list) -> dict:
     }
 
 
-def own_holds_by_sku(session_key: str, skus: list[str]) -> dict[str, Decimal]:
-    """Sum this session's active hold quantity per SKU (single batch query).
-
-    Canonical helper consumed by the storefront read paths (cart, PDP) that
-    need to distinguish between "this SKU is unavailable to the public" and
-    "this session already holds all of it". Without it, a customer who
-    reserved the last N units sees "indisponível" on every surface — the
-    hold is double-counted against them.
-
-    Empty ``session_key`` or ``skus`` → ``{}`` (anonymous browsing, no cart).
-    Returns ``{sku: held_qty}`` only for SKUs with active holds.
-    """
-    if not session_key or not skus:
-        return {}
-    from django.db.models import Q, Sum
-    from django.utils import timezone
-    from shopman.stockman import Hold, HoldStatus
-
-    def read(missing: list[str]) -> dict[str, Decimal]:
-        rows = (
-            Hold.objects.filter(
-                metadata__reference=session_key,
-                sku__in=missing,
-                status__in=[HoldStatus.PENDING, HoldStatus.CONFIRMED],
-            )
-            .filter(Q(expires_at__isnull=True) | Q(expires_at__gte=timezone.now()))
-            .values("sku")
-            .annotate(total=Sum("quantity"))
-        )
-        return {row["sku"]: row["total"] or Decimal("0") for row in rows}
-
-    # No GET, o cardápio e a sacola perguntam pelos holds da MESMA sessão no
-    # mesmo request: cada SKU vai ao banco uma vez (``None`` = sem hold ativo).
-    from shopman.shop import request_memo
-
-    bucket = request_memo.stock_bucket(("own_holds", session_key))
-    if bucket is None:
-        return read(list(skus))
-    missing = [sku for sku in dict.fromkeys(skus) if sku not in bucket]
-    if missing:
-        fresh = read(missing)
-        for sku in missing:
-            bucket[sku] = fresh.get(sku)
-    return {sku: bucket[sku] for sku in dict.fromkeys(skus) if bucket.get(sku) is not None}
-
-
 def session_hold_dates_around(session_key: str, first_new_hold_id: str | None) -> tuple[set[date], set[date]]:
     """``(datas de antes, datas novas)`` das reservas vivas da sessão, numa consulta.
 
@@ -443,8 +398,8 @@ def stock_on_dates(
     ``stockman/tests/test_availability_on_dates.py``). A chave tem o recorte
     (tipo a tipo: ``0`` e ``0.0`` somam diferente), o dia de hoje e a data.
     Os holds da própria sessão NÃO entram aqui: a leitura do Stockman é a de
-    todo mundo, e quem desconta o hold da sessão é o chamador
-    (:func:`own_holds_by_sku`), depois.
+    todo mundo, e quem devolve à sacola o que é dela é
+    :mod:`shopman.shop.services.session_room`, depois.
 
     Devolve cópias: quem recebe pode mexer no ``dict`` sem tocar o memo.
     Fora do memo (comando, worker, request que muta) é a leitura direta.
@@ -522,8 +477,16 @@ def decide(
     *,
     channel_ref: str | None = None,
     target_date: date | None = None,
+    session_key: str = "",
+    line_sku: str = "",
 ) -> dict:
-    """Return a canonical promise decision for one SKU in context."""
+    """Return a canonical promise decision for one SKU in context.
+
+    ``session_key``: quem pergunta é a sacola, e ``qty`` é o TOTAL que a linha dela
+    quer ter no dia, não o acréscimo. O que ela já reservou conta a favor dela
+    (:mod:`shopman.shop.services.session_room`). ``line_sku`` é a linha em nome de
+    quem o componente do pacote é conferido.
+    """
     qty_d = Decimal(str(qty))
     if target_date is None:
         # A decisão sem data explícita segue a mesma escolha da reserva: usa a
@@ -548,6 +511,7 @@ def decide(
             components,
             channel_ref=channel_ref,
             target_date=target_date,
+            session_key=session_key,
         )
         return {
             "approved": bundle_result["ok"],
@@ -573,6 +537,10 @@ def decide(
     adapter = get_adapter("stock")
     scope = adapter.get_channel_scope(channel_ref)
     info = adapter.get_availability(sku, target_date=target_date, **availability_kwargs(scope, target_date))
+    if session_key:
+        info = session_room(session_key, channel_ref=channel_ref).reading(
+            {sku: info}, sku=sku, on=target_date, line=line_sku,
+        )
     from shopman.stockman.services.availability import decision_from_availability
 
     return _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
@@ -753,6 +721,8 @@ def check(
     *,
     channel_ref: str | None = None,
     target_date: date | None = None,
+    session_key: str = "",
+    line_sku: str = "",
 ) -> dict:
     """
     Read-only availability check for a single SKU/qty in a channel scope.
@@ -771,6 +741,9 @@ def check(
       2. Stockman availability — Offerman global pause (`is_paused`),
          per-channel safety_margin and allowed_positions, plus physical
          stock breakdown.
+
+    ``session_key`` faz a pergunta em nome de uma sacola, com ``qty`` sendo o total
+    da linha (ver :func:`decide`).
 
     Returns:
         {
@@ -791,6 +764,8 @@ def check(
         qty,
         channel_ref=channel_ref,
         target_date=target_date,
+        session_key=session_key,
+        line_sku=line_sku,
     )
     return {
         "ok": decision["approved"],
@@ -837,6 +812,7 @@ def _check_bundle(
     *,
     channel_ref: str | None,
     target_date: date | None,
+    session_key: str = "",
 ) -> dict:
     """Check availability of all bundle components recursively.
 
@@ -855,7 +831,10 @@ def _check_bundle(
         comp_sku = comp["sku"]
         comp_qty = Decimal(str(comp["qty"]))
 
-        result = check(comp_sku, comp_qty, channel_ref=channel_ref, target_date=target_date)
+        result = check(
+            comp_sku, comp_qty, channel_ref=channel_ref, target_date=target_date,
+            session_key=session_key, line_sku=bundle_sku,
+        )
 
         if not result["ok"] and refusal is None:
             motive = ("is_tracked", "is_paused", "is_planned", "breakdown", "error_code")
@@ -1827,7 +1806,7 @@ def _reserve_bundle_components(
     component_tracking: dict[str, bool],
     adapter,
 ) -> dict:
-    """Create one hold per bundle component.
+    """Reserve every bundle component, splitting one across lots when no single lot covers it.
 
     On any failure, releases all previously created holds (atomic rollback)
     and returns ok=False.
@@ -1853,6 +1832,16 @@ def _reserve_bundle_components(
             channel_ref=channel_ref,
             **hold_metadata,
         )
+
+        if result.get("error_code") == ReserveRefusal.INSUFFICIENT_SUPPLY:
+            # O componente pode estar em dois lotes: a reserva se reparte, como a do item avulso.
+            split = _reserve_across_quants(
+                sku=comp_sku, qty=comp_qty, ttl_minutes=ttl_minutes, session_key=session_key,
+                channel_ref=channel_ref, target_date=target_date, adapter=adapter, hold_metadata=hold_metadata,
+            )
+            if split["ok"]:
+                created_hold_ids.extend(split["hold_ids"])
+                continue
 
         if not result.get("success"):
             logger.info(

@@ -103,12 +103,12 @@ describe("cadastro de produto no casco do kit", () => {
     expect(w.emitted("update:open")).toEqual([[false]]);
   });
 
-  it("salva o que foi preenchido, com o preço em centavos", async () => {
+  it.each(["15,00", "15.00"])("salva o que foi preenchido, com o preço %s em centavos", async (price) => {
     const w = panel();
     await w.get('[data-intent="revenda"]').trigger("click");
     await w.get("[data-testid='create-sku']").setValue("PAO-01");
     await w.get("[data-testid='create-name']").setValue("Pão de campanha");
-    await w.get("[data-testid='create-price']").setValue("15,00");
+    await w.get("[data-testid='create-price']").setValue(price);
     await w.get("[data-testid='create-submit']").trigger("click");
     expect(w.emitted("save")).toEqual([
       [

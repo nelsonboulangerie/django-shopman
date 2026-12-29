@@ -8278,7 +8278,9 @@ class POSCashRefundView(APIView):
 
     Cancelar não é devolver. O cancel pelo gestor (de noite, de casa) deixa a
     devolução pendente; quem entrega as notas é quem está com a gaveta aberta,
-    e é nesse instante que o Payman e o livro registram, juntos.
+    e é nesse instante que o Payman e o livro registram, juntos. O corpo leva
+    ``amount_q``, o valor que a tela mostrou; se ele mudou, 409
+    ``cash_refund_changed`` e nada é gravado.
     """
 
     permission_classes = [HasBackstagePermission]
@@ -8293,6 +8295,7 @@ class POSCashRefundView(APIView):
                 refunded_q = pos_service.refund_cash(
                     operator=request.user,
                     order_ref=order_ref,
+                    amount_q=request.data.get("amount_q"),
                     manager_approval=request.data.get("manager_approval"),
                     terminal_ref=_terminal_do_pedido(request),
                 )
