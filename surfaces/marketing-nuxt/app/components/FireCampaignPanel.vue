@@ -181,7 +181,7 @@ const audienceLabels = computed(() => ({
 // Reabrir o painel para outra campanha não pode herdar a escolha da anterior: mandar
 // mensagem para o público errado não tem desfazer.
 watch(
-  () => [props.rule?.pk, props.rule?.version] as const,
+  [() => props.rule?.pk, () => props.rule?.version],
   () => {
     useSaved.value = hasSavedAudience(props.rule?.audience_rules);
     tiers.value = [];

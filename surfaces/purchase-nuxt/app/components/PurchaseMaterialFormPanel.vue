@@ -3,8 +3,6 @@
 // conduz (seções, estado sujo, descarte e próximo foco); aqui mora o formulário
 // e o que a tela é dona do payload. Conversões e custos são gestos inline, com
 // Aplicar e Cancelar (D9): eles voltam pela projeção, não por estado paralelo.
-import { nextTick } from "vue";
-
 import type { ConversionKind, CostOriginDraft, Material, MaterialConversion, MaterialUnit, PurchaseFormMode, Supplier, SupplierMaterialCost } from "~/types/purchase";
 import OperatorFormSection from "../../../operator-kit/app/components/OperatorFormSection.vue";
 import OperatorFormShell from "../../../operator-kit/app/components/OperatorFormShell.vue";
@@ -86,7 +84,6 @@ const conversion = reactive({
   factor: "",
   kind: "conventional" as ConversionKind,
   supplierRef: "",
-  isActive: true,
 });
 const cost = reactive({
   open: false,
@@ -122,7 +119,6 @@ function resetConversion() {
   conversion.factor = "";
   conversion.kind = "conventional";
   conversion.supplierRef = "";
-  conversion.isActive = true;
 }
 function resetCost() {
   cost.open = false;
@@ -133,8 +129,25 @@ function resetCost() {
   cost.origin = { kind: "", date: "" };
 }
 
+// O gesto enviado: enquanto ele salva, os campos dele travam e nenhum outro abre no painel.
+// O salvo fecha só o editor dele (a embalagem, pelo id); o outro, em digitação, continua.
+const sent = ref<{ kind: "conversion" | "cost"; id: string } | null>(null);
+const sending = computed(() => (props.busy ? sent.value?.kind : undefined));
+
+// O cadastro como estava ao abrir. Se outra pessoa o mudou com o formulário aberto, vai a
+// revisão da abertura, e o servidor recusa em vez de gravar por cima.
+const RECORD_FIELDS = ["name", "unit", "shelfLifeDays", "isActive", "category"] as const;
+let opened: Material | null = null;
+function expectedRevision() {
+  const unchanged = RECORD_FIELDS.every((key) => opened?.[key] === props.source?.[key]);
+  const revision = (unchanged ? props.source : opened)?.revision;
+  return revision ? { expectedRevision: revision } : {};
+}
+
 function reset() {
   const source = props.source;
+  opened = source;
+  sent.value = null;
   if (props.mode === "create" || !source) {
     form.sku = "";
     form.name = "";
@@ -168,8 +181,10 @@ const { dirty, changedKeys, capture } = useDirtyForm(() => ({
 }));
 const activeSection = ref<string | null>("identity");
 
+// Lista de fontes, e não um getter que devolve um array: o array é novo a cada recarga da
+// lista, e o formulário recomeçava com o mesmo insumo aberto, apagando o que se digitava.
 watch(
-  () => [props.open, props.mode, props.source?.sku],
+  [() => props.open, () => props.mode, () => props.source?.sku],
   () => {
     if (!props.open) return;
     reset();
@@ -209,7 +224,7 @@ function submit() {
     emit("save", {
       sku: form.sku.trim(),
       name: form.name.trim(),
-      ...(props.source?.revision ? { expectedRevision: props.source.revision } : {}),
+      ...expectedRevision(),
     });
     return;
   }
@@ -220,7 +235,7 @@ function submit() {
       shelfLifeDays: shelfLife,
       isActive: form.isActive,
       category: form.category.trim(),
-      ...(props.source?.revision ? { expectedRevision: props.source.revision } : {}),
+      ...expectedRevision(),
     });
     return;
   }
@@ -249,7 +264,6 @@ function editConversion(row: MaterialConversion) {
   conversion.factor = String(row.toBaseFactor).replace(".", ",");
   conversion.kind = row.kind;
   conversion.supplierRef = row.supplierRef ?? "";
-  conversion.isActive = row.isActive;
   activeSection.value = "conversions";
 }
 const conversionFactor = computed(() => Number(conversion.factor.replace(",", ".")));
@@ -260,17 +274,20 @@ const conversionDisabledReason = computed(() => {
   return "";
 });
 function submitConversion() {
-  if (!conversionValid.value) return;
+  if (!conversionValid.value || props.busy) return;
+  sent.value = { kind: "conversion", id: conversion.id };
   emit("save-conversion", {
     conversionId: conversion.id || null,
     label: conversion.label.trim(),
     factor: conversion.factor.trim(),
     kind: conversion.kind,
     supplierRef: conversion.supplierRef || null,
-    isActive: conversion.isActive,
+    // A situação é a de agora: Desativar na linha vale mesmo com o editor dela aberto.
+    isActive: materialConversions.value.find((row) => row.id === conversion.id)?.isActive ?? true,
   });
 }
 function toggleConversion(row: MaterialConversion) {
+  sent.value = null;
   emit("save-conversion", {
     conversionId: row.id,
     label: row.label,
@@ -285,12 +302,14 @@ function toggleConversion(row: MaterialConversion) {
 const materialCosts = computed(() => props.costs.filter((row) => row.materialSku === props.source?.sku));
 const supplierOptions = computed(() => props.suppliers.map((row) => ({ value: row.ref, label: row.displayName })));
 const costConversions = computed(() => materialConversions.value.filter((row) => row.isActive && (!row.supplierRef || row.supplierRef === cost.supplierRef)).map((row) => ({ value: row.id, label: row.label })));
-const costValid = computed(() => cost.supplierRef !== "" && parseMoneyInput(cost.costInput) > 0 && costOriginReady(cost.origin));
+// A embalagem escolhida pode sumir com o custo aberto (desativada, ou de outro fornecedor).
+const costConversionGone = computed(() => cost.conversionId !== "" && !costConversions.value.some((option) => option.value === cost.conversionId));
+const costValid = computed(() => !costConversionGone.value && cost.supplierRef !== "" && parseMoneyInput(cost.costInput) > 0 && costOriginReady(cost.origin));
 // Sem embalagem, o insumo em g se paga por kg (e o em ml, por litro): centavo
 // inteiro por grama arredondava R$ 0,0917 para R$ 0,09 (beta 05/11, CMP-07).
 const costPricedLabel = computed(
   () =>
-    costConversions.value.find((option) => option.value === cost.conversionId)?.label ?? readingUnit(props.source?.unit).label,
+    costConversionGone.value ? "embalagem" : costConversions.value.find((option) => option.value === cost.conversionId)?.label ?? readingUnit(props.source?.unit).label,
 );
 const costBaseHint = computed(() => {
   const reading = readingUnit(props.source?.unit);
@@ -298,6 +317,7 @@ const costBaseHint = computed(() => {
 });
 const costDisabledReason = computed(() => {
   if (!cost.supplierRef) return "Escolha o fornecedor do custo.";
+  if (costConversionGone.value) return "Escolha a embalagem de novo: a anterior não vale mais aqui.";
   if (!(parseMoneyInput(cost.costInput) > 0)) return "Informe o valor pago na unidade de compra.";
   if (!costOriginReady(cost.origin)) return "Diga de onde veio o preço e a data.";
   return "";
@@ -319,7 +339,8 @@ function editCost(row: SupplierMaterialCost) {
   activeSection.value = "costs";
 }
 function submitCost() {
-  if (!costValid.value) return;
+  if (!costValid.value || props.busy) return;
+  sent.value = { kind: "cost", id: "" };
   emit("save-cost", {
     supplierRef: cost.supplierRef,
     conversionId: cost.conversionId || null,
@@ -329,6 +350,7 @@ function submitCost() {
   });
 }
 function makePreferred(row: SupplierMaterialCost) {
+  sent.value = null;
   emit("save-cost", {
     supplierRef: row.supplierRef,
     conversionId: row.conversionId,
@@ -349,22 +371,11 @@ function supplierName(ref: string): string {
 }
 
 watch(
-  () => cost.supplierRef,
-  () => {
-    if (cost.conversionId && !costConversions.value.some((option) => option.value === cost.conversionId)) {
-      cost.conversionId = "";
-    }
-  },
-);
-
-watch(
   () => props.savedVersion,
-  async (_next, previous) => {
-    if (previous === undefined || !props.open) return;
-    resetConversion();
-    resetCost();
-    await nextTick();
-    capture();
+  () => {
+    if (sent.value?.kind === "conversion" && sent.value.id === conversion.id) resetConversion();
+    if (sent.value?.kind === "cost") resetCost();
+    sent.value = null;
   },
 );
 </script>
@@ -436,15 +447,15 @@ watch(
               </span>
             </span>
             <span class="flex shrink-0 gap-1">
-              <NuxtButton label="Editar" color="neutral" variant="ghost" @click="editConversion(row)" />
-              <NuxtButton :label="row.isActive ? 'Desativar' : 'Reativar'" color="neutral" variant="ghost" @click="toggleConversion(row)" />
+              <NuxtButton label="Editar" color="neutral" variant="ghost" :disabled="busy" @click="editConversion(row)" />
+              <NuxtButton :label="row.isActive ? 'Desativar' : 'Reativar'" color="neutral" variant="ghost" :disabled="busy" @click="toggleConversion(row)" />
             </span>
           </li>
         </ul>
         <p v-else class="text-xs text-muted">Nenhuma conversão declarada. Sem ela, a compra é contada na unidade-base.</p>
 
         <form v-if="conversion.open" class="mt-2 flex flex-col gap-3 border-t pt-3" data-testid="conversion-form" @submit.prevent="submitConversion()">
-          <div class="grid gap-3 sm:grid-cols-2">
+          <fieldset class="grid min-w-0 gap-3 sm:grid-cols-2" :disabled="sending === 'conversion'">
             <NuxtFormField label="Rótulo" required description="Como o operador chama: saco 25 kg, cartela.">
               <NuxtInput v-model="conversion.label" class="w-full" data-testid="conversion-label" />
             </NuxtFormField>
@@ -457,7 +468,7 @@ watch(
             <NuxtFormField label="Fornecedor" description="Vazio = vale para qualquer fornecedor.">
               <NuxtSelect v-model="conversion.supplierRef" :items="supplierOptions" class="w-full" placeholder="Qualquer fornecedor" />
             </NuxtFormField>
-          </div>
+          </fieldset>
           <div class="flex flex-wrap items-center gap-2">
             <NuxtButton type="submit" :label="conversion.id ? 'Salvar conversão' : 'Adicionar conversão'" :disabled="!conversionValid || busy" data-testid="conversion-submit" />
             <NuxtButton label="Cancelar" color="neutral" variant="outline" @click="resetConversion()" />
@@ -481,19 +492,20 @@ watch(
             <span class="flex shrink-0 items-center gap-1">
               <NuxtBadge v-if="row.isPreferred" color="success" label="Preferencial" />
               <NuxtButton v-else label="Tornar preferencial" color="neutral" variant="ghost" :disabled="busy" @click="makePreferred(row)" />
-              <NuxtButton label="Editar" color="neutral" variant="ghost" @click="editCost(row)" />
+              <NuxtButton label="Editar" color="neutral" variant="ghost" :disabled="busy" @click="editCost(row)" />
             </span>
           </li>
         </ul>
         <p v-else class="text-xs text-muted">{{ source.uncounted ? "A casa não compra nem conta este insumo: custo zero, sem reposição." : "Nenhum custo lançado. Sem custo preferencial o insumo fica fora do pedido de compra." }}</p>
 
         <form v-if="cost.open" class="mt-2 flex flex-col gap-3 border-t pt-3" data-testid="cost-form" @submit.prevent="submitCost()">
-          <div class="grid gap-3 sm:grid-cols-2">
+          <fieldset class="grid min-w-0 gap-3 sm:grid-cols-2" :disabled="sending === 'cost'">
             <NuxtFormField label="Fornecedor" required>
               <NuxtSelect v-model="cost.supplierRef" :items="supplierOptions" class="w-full" data-testid="cost-supplier" />
             </NuxtFormField>
             <NuxtFormField label="Unidade de compra" :description="costBaseHint">
-              <NuxtSelect v-model="cost.conversionId" :items="costConversions" class="w-full" placeholder="Unidade-base" />
+              <NuxtSelect v-model="cost.conversionId" :items="costConversions" class="w-full" :placeholder="costConversionGone ? 'Escolha de novo' : 'Unidade-base'" data-testid="cost-conversion" />
+              <NuxtButton v-if="costConversionGone" label="Usar a unidade-base" color="neutral" variant="outline" class="mt-1" @click="cost.conversionId = ''" />
             </NuxtFormField>
             <NuxtFormField :label="`Valor pago (R$ por ${costPricedLabel})`" required>
               <NuxtInput v-model="cost.costInput" class="w-full" inputmode="decimal" placeholder="ex.: 180,00" data-testid="cost-input" />
@@ -502,7 +514,7 @@ watch(
             <div class="flex items-end">
               <NuxtCheckbox v-model="cost.makePreferred" label="Custo preferencial" description="Alimenta o custeio e a sugestão de preço." />
             </div>
-          </div>
+          </fieldset>
           <div class="flex flex-wrap items-center gap-2">
             <NuxtButton type="submit" label="Salvar custo" :disabled="!costValid || busy" data-testid="cost-submit" />
             <NuxtButton label="Cancelar" color="neutral" variant="outline" @click="resetCost()" />

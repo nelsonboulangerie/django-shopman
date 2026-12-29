@@ -165,7 +165,7 @@ function reset() {
   baseline.value = JSON.stringify(snapshot());
 }
 
-watch(() => [props.open, props.group?.revision, props.duplicate, props.options] as const, ([open]) => {
+watch([() => props.open, () => props.group?.ref, () => props.group?.revision, () => props.duplicate], ([open]) => {
   if (open) reset();
 }, { immediate: true });
 

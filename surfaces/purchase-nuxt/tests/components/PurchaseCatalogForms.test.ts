@@ -199,6 +199,9 @@ describe("PurchaseMaterialFormPanel", () => {
       savedVersion: 0,
     });
     await wrapper.find('[data-testid="conversion-add"]').trigger("click");
+    await wrapper.find('[data-testid="conversion-label"]').setValue("pacote 5 kg");
+    await wrapper.find('[data-testid="conversion-factor"]').setValue("5");
+    await wrapper.find('[data-testid="conversion-form"]').trigger("submit");
     expect(wrapper.find('[data-testid="conversion-form"]').exists()).toBe(true);
 
     await wrapper.setProps({ savedVersion: 1 });
