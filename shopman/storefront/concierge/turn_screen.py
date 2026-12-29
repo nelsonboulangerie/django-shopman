@@ -8,6 +8,7 @@ from django.utils import formats, timezone
 from django.utils.dateparse import parse_datetime
 from shopman.offerman.service import CatalogService
 from shopman.orderman.models import Order
+from shopman.utils.formatting import format_clock
 from shopman.utils.monetary import format_money
 
 from shopman.shop.config import ChannelConfig
@@ -93,11 +94,6 @@ def weekday(day: date) -> str:
 def day_words(day: date, today: date) -> str:
     near, full = NEAR.get((day - today).days), f"{formats.date_format(day, 'l').lower()}, {formats.date_format(day, 'd/m')}"
     return f"{near} ({full})" if near else full
-
-
-def clock(value: str) -> str:
-    hour, _, minute = str(value or "").partition(":")
-    return f"{int(hour)}h{minute if minute and minute != '00' else ''}" if hour.isdigit() else ""
 
 
 #: A voz da casa termina com uma ordem para quem pede um texto só (``copy_assist``). Não é voz: aqui a resposta é o objeto do turno.
@@ -212,7 +208,7 @@ class Screen:
         now, today = timezone.localtime(), timezone.localdate()
         facts = {**{sku: dict(item) for sku, item in self.items.items()}, **self.answers}
         choices, about = {}, {}
-        lines = [f"Agora: {day_words(today, today)}, {clock(now.strftime('%H:%M'))}. A loja está "
+        lines = [f"Agora: {day_words(today, today)}, {format_clock(now)}. A loja está "
                  f"{'aberta' if calendar.current_business_state().is_open else 'fechada'}."]
         if self.off:
             lines.append("A loja desligou os pedidos por esta conversa agora: nada entra na sacola, e pedido não se registra nem se muda por aqui. "
@@ -221,7 +217,7 @@ class Screen:
         for offset in range(8):
             day = today + timedelta(days=offset)
             hours = calendar.selling_hours_for(day) if calendar.is_open_on(day) else None
-            span = f"{clock(hours[0].strftime('%H:%M'))} às {clock(hours[1].strftime('%H:%M'))}" if hours else "fechada"
+            span = f"{format_clock(hours[0])} às {format_clock(hours[1])}" if hours else "fechada"
             facts[day.isoformat()] = {"day": day_name(day, today), "on": self.spoken(day.isoformat()), "weekday": weekday(day), "date": f"{day:%d/%m}", "hours": span}
             rows.append(f"{day.isoformat()} {day_words(day, today)}: {span}")
         lines.append("Dias (referência, dia, funcionamento; campos `day`, `on` (o dia já com no ou na) e `hours`):\n  " + "\n  ".join(rows))
@@ -340,7 +336,7 @@ class Screen:
     def hours(self, day: str) -> str:
         found = date.fromisoformat(day)
         hours = calendar.selling_hours_for(found) if calendar.is_open_on(found) else None
-        return f"{self.spoken(day).capitalize()} a loja {f'abre das {clock(hours[0].isoformat()[:5])} às {clock(hours[1].isoformat()[:5])}' if hours else 'não abre'}."
+        return f"{self.spoken(day).capitalize()} a loja {f'abre das {format_clock(hours[0])} às {format_clock(hours[1])}' if hours else 'não abre'}."
 
     def _missing(self, session, data: dict, cart: dict) -> list[str]:
         """O que a revisão da loja diria que falta, sem gravar revisão nenhuma."""
