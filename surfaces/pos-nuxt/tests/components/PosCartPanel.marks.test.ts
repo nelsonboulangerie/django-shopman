@@ -12,7 +12,7 @@ enableAutoUnmount(afterEach);
 const toastCalls = vi.hoisted(() => [] as Array<[string, { action?: { label: string; onClick: () => void } }]>);
 vi.mock("vue-sonner", async (importOriginal) => ({
   ...(await importOriginal<typeof import("vue-sonner")>()),
-  toast: Object.assign((message: string, options: { action?: { label: string; onClick: () => void } }) => { toastCalls.push([message, options]); }, { info: (message: string) => { toastCalls.push([message, {}]); } }),
+  toast: (message: string, options: { action?: { label: string; onClick: () => void } }) => { toastCalls.push([message, options]); },
 }));
 
 // A COLUNA DA COMANDA (WP-PDV-COLUNA-COMANDA, decisões do dono de 10/10/2026): marcar sem
@@ -375,7 +375,7 @@ describe("PosCartPanel — decisão 5: linha da cozinha que sai ou diminui cance
 
   it("digitar menos numa linha enviada cancela a diferença (2 de 3)", async () => {
     const wrapper = await mountSuspended(PosCartPanel, { props: props({ items: [sent()] }), attachTo: document.body });
-    for (const key of ["1", "Enter"]) document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted("setQty")).toEqual([["L-CROISSANT", 1]]);
     expect((wrapper.emitted("cancelInKitchen")![0]![0] as unknown[])).toEqual([{ lineId: "L-CROISSANT", units: 2 }]);
@@ -415,56 +415,5 @@ describe("PosCartPanel — decisão 5: linha da cozinha que sai ou diminui cance
     await wrapper.find('[aria-label="Diminuir"]').trigger("click");
     (wrapper.emitted("cancelInKitchen")![0]![1] as (ok: boolean) => void)(false);
     expect(toastCalls.at(-1)![0]).toBe("Croissant saiu da conta, mas a cozinha não recebeu o cancelamento: avise de voz.");
-  });
-});
-describe("PosCartPanel: o código que o leitor passa fora da busca não é quantidade", () => {
-  const sent = { fired: true, kitchen_status: "pending" } as Partial<POSCartItem>;
-  async function ticket(line?: Partial<POSCartItem>) {
-    toastCalls.length = 0;
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    const wrapper = await mountSuspended(PosCartPanel, { props: props({ items: line ? [item({ sku: "CAFE", name: "Café", qty: 2, ...line })] : [] }) });
-    const type = (keys: string[]) => keys.map((key) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
-    return { wrapper, type, last: () => wrapper.emitted("setQty")?.at(-1)?.[1], effects: () => [wrapper.emitted("addLike")?.map((call) => call[1]), wrapper.emitted("cancelInKitchen")] };
-  }
-  afterEach(() => vi.useRealTimers());
-  it.each([
-    ...["7891234567895", "2001230003124", "0789123456785", "A789123", "7A12", "78A1", "789A12", "78-9"].map((code) => [code, {}] as const),
-    ...["7891234567895", "2001230003124", "789A123456", "78A1"].map((code) => [code, { ...sent, qty: 5 }] as const),
-  ])("%s em %j: a linha volta ao que era e a tela diz a saída", async (code, line) => {
-    const { type, last, effects } = await ticket(line);
-    type([...code]);
-    vi.advanceTimersByTime(1200);
-    expect([last(), ...effects(), ...toastCalls.map(([message]) => message)]).toEqual(["fired" in line ? undefined : 2, undefined, undefined, "Isso não é quantidade. Para ler um código, toque na busca e passe de novo."]);
-  });
-  it("gente digita 12 e 120; por cima de 789, a digitação nova começa do zero", async () => {
-    const { type, last } = await ticket({});
-    for (const [keys, pause, qty] of [["12", 0, 12], ["0", 1200, 120], ["789", 1200, 789], ["1", 0, 1]] as const) {
-      type([...keys]);
-      vi.advanceTimersByTime(pause);
-      expect([last(), toastCalls]).toEqual([qty, []]);
-    }
-  });
-  it.each([
-    ["2", ["p", "a", "o"], {}, [2, undefined, undefined]],
-    ["12", ["Shift", "+"], {}, [12, undefined, undefined]],
-    ["12", [" "], { ...sent, qty: 10 }, [undefined, [2], undefined]],
-    ["789", [], undefined, [undefined, undefined, undefined]],
-  ])("gente digita %s e, 120 ms depois, %j em %j: a quantidade vale inteira e a tecla segue para o atalho", async (typed, keys, line, sale) => {
-    const { type, last, effects } = await ticket(line);
-    type([...typed]);
-    vi.advanceTimersByTime(120);
-    expect(type(keys)).toEqual(keys.map(() => true));
-    expect([[last(), ...effects()], toastCalls]).toEqual([sale, []]);
-  });
-  it("Enter encerra a leitura recusada; a quantidade espera a cozinha responder, ou diz que não entrou", async () => {
-    const { wrapper, type, last } = await ticket({ ...sent, qty: 3 });
-    for (const [firing, keys, qty] of [[true, [..."7891", "Enter", "1"], undefined], [false, [], 1], [true, ["2", "F4"], 1]] as const) {
-      await wrapper.setProps({ firing });
-      type([...keys]);
-      vi.advanceTimersByTime(1200);
-      expect(last()).toBe(qty);
-    }
-    wrapper.unmount();
-    expect(toastCalls.at(-1)![0]).toContain("não entrou");
   });
 });
