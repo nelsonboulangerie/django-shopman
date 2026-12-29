@@ -395,8 +395,8 @@ def weekly_windows(*, shop=None) -> dict[str, tuple[time, time]]:
 def weekly_shifts(*, shop=None) -> dict[str, list[tuple[time, time]]]:
     """A grade semanal em turnos: ``{"sunday": [(09:00, 12:00), (13:00, 16:00)], ...}``.
 
-    É a leitura que o iFood espelha (um turno do iFood por turno da casa). Mesma
-    fonte de ``weekly_windows``: o turno é o expediente do dia menos os intervalos.
+    Mesma fonte de ``weekly_windows``: o turno é o expediente do dia menos os intervalos.
+    A semana com os horários especiais, que o iFood espelha, é :func:`coming_shifts`.
     """
     shop = _load_shop(shop)
     if not shop:
@@ -407,6 +407,22 @@ def weekly_shifts(*, shop=None) -> dict[str, list[tuple[time, time]]]:
         if window is not None:
             out[name] = split_by_breaks(window, (getattr(shop, "opening_hours", None) or {}).get(name))
     return out
+
+
+def coming_shifts(*, now: datetime | None = None, shop=None) -> dict[str, list[tuple[time, time]]]:
+    """Os turnos dos próximos sete dias, a partir de hoje, por dia da semana.
+
+    É ``weekly_shifts`` com o horário especial do calendário (``special_hours_for``) no dia
+    em que ele vale. Quem só aceita uma grade semanal (o iFood) recebe assim a semana que
+    vem de verdade; passado o dia, a mesma conta devolve o horário de sempre. O fechamento
+    não entra aqui: quem o pergunta é ``calendar_closure_on``.
+    """
+    shop = _load_shop(shop)
+    if not shop:
+        return {}
+    today = _localtime_for_shop(now or timezone.now(), shop).date()
+    by_day = {day.weekday(): _day_shifts(shop, day) for day in (today + timedelta(days=n) for n in range(7))}
+    return {name: by_day[index] for index, name in enumerate(DAY_ORDER) if by_day[index]}
 
 
 def calendar_closure_on(day: date, *, shop=None) -> tuple[bool, str]:

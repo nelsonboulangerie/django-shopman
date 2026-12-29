@@ -353,8 +353,12 @@ def _shifts_from_body(body) -> list[dict]:
 # ── Tradução casa → iFood ─────────────────────────────────────────────────────
 
 
-def desired_shifts(shop=None) -> list[dict]:
-    """A grade semanal da casa no formato do iFood: um turno do iFood por turno da casa.
+def desired_shifts(shop=None, *, now: datetime | None = None) -> list[dict]:
+    """A semana que vem da casa no formato do iFood: um turno do iFood por turno da casa.
+
+    O horário especial do calendário entra no dia dele (``business_calendar.coming_shifts``):
+    a API do iFood só tem a grade semanal, e a interrupção só sabe fechar, não abrir. Depois
+    do dia, a regravação periódica (``RESYNC_EVERY``) devolve o horário de sempre.
 
     Dia com intervalo (``breaks``) vira dois ou mais turnos no mesmo dia, que é
     como o iFood expressa "domingo das 9h às 12h e das 13h às 16h". Os turnos
@@ -362,7 +366,7 @@ def desired_shifts(shop=None) -> list[dict]:
     iFood recusaria com 400.
     """
     shifts = []
-    for day, day_shifts in business_calendar.weekly_shifts(shop=shop).items():
+    for day, day_shifts in business_calendar.coming_shifts(now=now, shop=shop).items():
         for opens_at, closes_at in day_shifts:
             closes_min = 24 * 60 if closes_at == time.max else closes_at.hour * 60 + closes_at.minute
             duration = closes_min - (opens_at.hour * 60 + opens_at.minute)
@@ -620,7 +624,7 @@ def sync_store(*, now: datetime | None = None) -> SyncResult:
 
     if governs(shop):
         try:
-            desired = desired_shifts(shop)
+            desired = desired_shifts(shop, now=now)
             if not shifts_match(desired, get_opening_hours()):
                 put_opening_hours(desired)
                 result.hours_written = True

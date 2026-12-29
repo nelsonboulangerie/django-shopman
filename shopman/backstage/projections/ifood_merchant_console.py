@@ -600,7 +600,7 @@ def _last_write(now: datetime, tz) -> tuple[str, bool]:
 def build_opening_hours(*, now: datetime | None = None) -> OpeningHoursProjection:
     now = now or timezone.now()
     tz = business_calendar.shop_timezone()
-    house = business_calendar.weekly_shifts()
+    house = business_calendar.coming_shifts(now=now)
     written_at_display, written_recently = _last_write(now, tz)
     try:
         remote = ifood_merchant.get_opening_hours()
@@ -629,7 +629,7 @@ def build_opening_hours(*, now: datetime | None = None) -> OpeningHoursProjectio
     )
     return OpeningHoursProjection(
         days=days,
-        matches=ifood_merchant.shifts_match(ifood_merchant.desired_shifts(), remote),
+        matches=ifood_merchant.shifts_match(ifood_merchant.desired_shifts(now=now), remote),
         governs=ifood_merchant.governs(),
         checked_at_display=_moment(now, tz, now),
         written_at_display=written_at_display,
