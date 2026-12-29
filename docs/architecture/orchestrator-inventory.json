@@ -193,6 +193,7 @@
             "open_pk",
             "open_rows",
             "open_rows_with_ref",
+            "open_types",
             "recent_exists",
             "resolve",
             "resolve_matching",
@@ -3487,7 +3488,12 @@
             "STOCK_CONSUME_MADE_TO_ORDER",
             "STOCK_SETTLE_MADE_TO_ORDER_CANCELLATION",
             "STOCK_SHELF_RECHECK",
-            "logger"
+            "WORKER_ONLY",
+            "_INLINE_ACTOR",
+            "_WORKER_ONLY_DELAY",
+            "_for_the_worker",
+            "logger",
+            "return_to_worker"
           ]
         }
       ]
@@ -12054,7 +12060,6 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
             "_EVENT_FAILED_MARKER",
@@ -12093,7 +12098,6 @@
             "_resolve_event_failed",
             "_resolve_not_ingested",
             "_walk_locked",
-            "conclusion_fact",
             "failed_event_end",
             "is_known_code",
             "logger",
@@ -15749,6 +15753,7 @@
             "_by_stage",
             "_has_lot_price",
             "_line_of",
+            "_lot_facts",
             "_number",
             "_refilled",
             "_shaped",

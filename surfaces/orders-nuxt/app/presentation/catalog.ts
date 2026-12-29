@@ -9,6 +9,7 @@ import type {
   SurfaceProjection,
   SurfaceSyncStatus,
 } from "~/types/catalog";
+import { parseMoneyCell } from "../../../operator-kit/app/presentation/gridEdit";
 import { readingCsvMoney, readingCsvText } from "../../../operator-kit/app/presentation/readingChart";
 
 export type CellState =
@@ -589,15 +590,11 @@ export function phoneChannelChips(
 // O PDV trata preço zero como "Sem preço" e não vende; o servidor recusa. A tela
 // diz o porquê no campo, antes de enviar (negativo deixava o botão inerte, calado).
 
-/** Centavos do texto digitado ("12,50" → 1250); `null` se não é número. */
+/** Centavos do texto digitado, com sinal ("12,50" e "12.50" → 1250); `null` se não é valor. */
 export function parseChannelPrice(text: string): number | null {
-  const cleaned = text
-    .replace(/[^0-9,.-]/g, "")
-    .replace(/\./g, "")
-    .replace(",", ".");
-  if (!cleaned) return null;
-  const value = Number.parseFloat(cleaned);
-  return Number.isFinite(value) ? Math.round(value * 100) : null;
+  const [, sign = "", amount = ""] = /^\s*([+−-]?)([\s\S]*)$/.exec(text) ?? [];
+  const cents = parseMoneyCell(amount);
+  return cents === null || !sign || sign === "+" ? cents : 0 - cents;
 }
 
 /** A recusa do campo, ou vazio quando o preço serve. */
@@ -606,4 +603,26 @@ export function channelPriceError(text: string): string {
   if (price === null) return "Informe o preço em reais, como 12,50.";
   if (price <= 0) return "O preço precisa ser maior que zero.";
   return "";
+}
+
+/** O teto do ajuste por porcentagem, em pontos: +1000% já é onze vezes o preço. */
+export const MAX_BULK_PCT = 1000;
+
+/** O número do preço em lote: centavos em "definir" e "somar", pontos inteiros em "%". */
+export function parseBulkPrice(op: "set" | "pct" | "delta", text: string): number | null {
+  if (op !== "pct") {
+    const cents = parseChannelPrice(text);
+    return op === "set" && cents !== null && cents < 0 ? null : cents;
+  }
+  const [, sign = "", points = ""] = /^([+−-]?)(\d+)(?:[.,]0+)?%?$/.exec(text.replace(/\s/g, "")) ?? [];
+  if (!points || Number(points) > MAX_BULK_PCT) return null;
+  return !sign || sign === "+" ? Number(points) : 0 - Number(points);
+}
+
+/** O que falta para o preço em lote servir; vazio com o campo em branco ou certo. */
+export function bulkPriceError(op: "set" | "pct" | "delta", text: string): string {
+  if (!text.trim() || parseBulkPrice(op, text) !== null) return "";
+  return op === "pct"
+    ? `Informe a porcentagem sem casas decimais, como 10 ou -20, até ${MAX_BULK_PCT}.`
+    : "Informe o valor em reais, como 12,50.";
 }
