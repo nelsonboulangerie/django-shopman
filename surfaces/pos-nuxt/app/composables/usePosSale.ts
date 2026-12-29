@@ -3138,6 +3138,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!customerRef && !phone) return;
     const requestId = ++customerLookupRequest;
     const tabSessionKey = cart.tabSessionKey;
+    const stillAsked = () => requestId === customerLookupRequest && cart.customerRef.trim() === customerRef && cart.customerPhone.trim() === phone && cart.tabSessionKey === tabSessionKey;
     lookupBusy.value = true;
     serverError.value = "";
     try {
@@ -3151,12 +3152,12 @@ export function usePosSale(deps: PosSaleDeps) {
         headers: requestHeaders,
         signal: timeoutSignal(POS_REQUEST_TIMEOUT_MS),
       });
-      if (requestId !== customerLookupRequest || cart.customerRef.trim() !== customerRef || cart.customerPhone.trim() !== phone || cart.tabSessionKey !== tabSessionKey) return null;
+      if (!stillAsked()) return null;
       customerLookup.value = response.customer;
       return response.customer;
 
     } catch (error) {
-      if (requestId === customerLookupRequest && cart.customerRef.trim() === customerRef && cart.tabSessionKey === tabSessionKey) {
+      if (stillAsked()) {
         serverError.value = `${httpErrorMessage(error, "Não deu para buscar o cadastro do cliente.")} A venda segue na tela. Tente de novo ou siga sem identificar o cliente.`;
       }
       return null;

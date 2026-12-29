@@ -333,8 +333,7 @@ describe("usePosSale — a lista de clientes é para reconhecer, não para ler",
   });
 });
 
-// O "Salvar cadastro" demora o que a rede demorar, e o painel pode ser fechado no meio:
-// a resposta colava o cliente (e o CPF dele) na comanda que estivesse na tela.
+// Painel fechado com o cadastro a caminho: a resposta colava o cliente (e o CPF dele) na comanda da tela.
 describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pediram", () => {
   const BIA = lookupProjection({ ref: "CUST-B", name: "Bia", phone: "+5543999990002" });
   const CARLA = { ref: "CUST-C", name: "Carla", phone: "", document: "", email: "" };
@@ -345,12 +344,10 @@ describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pe
   } });
   const disposers: Array<() => void> = [];
   afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
-
   /** A comanda M1 com a Bia digitada e o cadastro dela pedido, sem resposta ainda. */
   async function saving(reply?: (path: string) => unknown) {
     dollarFetch.mockReset().mockResolvedValue({ customer: lookupProjection({ ref: "CUST-C", name: "Carla", tax_id: "" }) });
-    let answer!: (value: unknown) => void;
-    let refuse!: (error: unknown) => void;
+    let [answer, refuse]: Array<(value: unknown) => void> = [];
     const actionCall = vi.fn((path: string) => {
       const own = reply?.(path);
       if (own) return own;
@@ -363,11 +360,9 @@ describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pe
     await sale.openTab("M1", { drawerChecked: true });
     Object.assign(sale.cart, { customerName: "Bia", customerPhone: "43999990002" });
     const pending = sale.resolveCustomer();
-    vi.mocked(toast.info).mockClear();
-    vi.mocked(toast.warning).mockClear();
-    return { sale, pending, answer: (value: unknown) => answer(value), refuse: (error: unknown) => refuse(error) };
+    vi.clearAllMocks();
+    return { sale, pending, answer: (value: unknown) => answer!(value), refuse: (error: unknown) => refuse!(error) };
   }
-
   /** Com o cadastro por salvar, o primeiro toque avisa e o segundo abre a outra. */
   async function openOther(sale: Awaited<ReturnType<typeof saving>>["sale"]) {
     for (let tap = 0; tap < 2 && sale.cart.tabRef !== "M2"; tap += 1) await sale.openTab("M2", { drawerChecked: true });
@@ -380,12 +375,9 @@ describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pe
     answer({ customer: BIA, created: true });
     expect(await pending).toBe(false);
     expect(sale.cart).toMatchObject({ customerRef: "", customerName: "", customerPhone: "", customerTaxId: "", invoiceTaxId: "" });
-    expect(sale.customerLookup.value).toBeNull();
-    expect(sale.customerResolvedNew.value).toBe(false);
+    expect([sale.customerLookup.value, sale.customerResolvedNew.value]).toEqual([null, false]);
     const [title, options] = vi.mocked(toast.info).mock.calls.at(-1)! as [string, { description: string; action: { label: string } }];
-    expect(title).toContain("Bia");
-    expect(options.description).toContain("M1");
-    expect(options.action.label).toContain("M1");
+    expect([title, options.description, options.action.label].join(" | ")).toMatch(/Bia.* \| .*M1.* \| .*M1/);
   });
 
   it("abriu outra comanda e o cadastro foi recusado: nenhuma pergunta nem erro cai nela", async () => {
@@ -397,8 +389,7 @@ describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pe
     expect(sale.serverError.value).toBe("");
     const [title, options] = vi.mocked(toast.warning).mock.calls.at(-1)! as [string, { description: string }];
     expect(title).toContain("não salvo");
-    expect(options.description).toContain("Este telefone já é de Ana.");
-    expect(options.description).toContain("M1");
+    expect(options.description).toMatch(/Este telefone já é de Ana\..*M1|M1.*Este telefone já é de Ana\./);
   });
 
   it("sair da comanda encerra a pergunta dela, com a liberação no meio, e solta a venda que esperava", async () => {
@@ -418,6 +409,15 @@ describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pe
     sale.goToTabs();
     await nextTick();
     expect(sale.customerDecision.value).toBeNull();
+  });
+
+  it("trocou o telefone com a busca no ar: a falha da busca antiga não aparece na venda", async () => {
+    const { sale } = await saving();
+    dollarFetch.mockRejectedValueOnce(new Error("offline"));
+    const looking = sale.lookupCustomer();
+    sale.cart.customerPhone = "43999990003";
+    await looking.then(() => nextTick());
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("voltar ao quadro com o cadastro a caminho: a pergunta não nasce, e a tela diz de qual comanda era", async () => {
