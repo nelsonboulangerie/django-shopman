@@ -102,7 +102,8 @@ def test_faltando_o_numero_o_numero_solto_e_o_da_casa_e_a_pergunta_repetida_vai_
     kept = lambda house: tools._open_session(house.ctx).data["delivery_address_structured"]  # noqa: E731
     assert (house := shop("rua pernambuco")).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
     assert house.run("receive", {"mode": "delivery", "street": "rua pernambuco"}).ok
-    house.said = ["é na rua pernambuco"]
+    assert not house.run("receive", {"address": "rua pernambuco"}).blocks[0].asks  # a IA repetiu na mesma mensagem: ele ainda não respondeu nada
+    house.said, house.placed = ["é na rua pernambuco"], False
     assert house.run("receive", {"address": "rua pernambuco"}).blocks[0].text == "Para a entrega, me diga o número (ou S/N)." and not kept(house).get("street_number")
     house.asked = False
     assert house.run("receive", {"address": "rua pernambuco"}).handoff  # nada mudou na sacola, e a pergunta seria a mesma
