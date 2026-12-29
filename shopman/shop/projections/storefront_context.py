@@ -64,11 +64,11 @@ def session_pricing_hints(request, session=None) -> tuple[str, int]:
     discounts the checkout will apply. Returns ``("", 0)`` when there is no
     active session or when anything in the lookup fails.
     """
-    if session is not None:
-        return _pricing_hints_of(session)
-    if request is None:
+    if session is None and request is None:
         return "", 0
     try:
+        if session is not None:
+            return _pricing_hints_of(session)
         from shopman.orderman.models import Session
 
         from shopman.shop.models import Channel

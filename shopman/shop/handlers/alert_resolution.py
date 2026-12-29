@@ -50,6 +50,11 @@ COURIER_TYPES = (
     "courier_ride_cancelled",
 )
 
+#: O iFood deu o fim: "siga com ele", "tente cancelar de novo" e "marque a etapa no Portal" perdem o objeto.
+IFOOD_ENDED_TYPES = (
+    "ifood_accept_not_delivered", "ifood_cancellation_refused", "ifood_cancellation_not_delivered", "ifood_status_not_delivered",
+)
+
 #: Chegou ao cliente: o que era "antes de a sacola sair" perde o sentido. O
 #: ``stock_hold_gap`` avisa que o item "pode faltar na separação": separado e
 #: entregue, o aviso acabou (a venda acima do estoque já está no ledger). Idem o
@@ -91,12 +96,24 @@ def _stage_notice_failed(alert_type: str, message: str) -> bool:
 
 
 def resolve(order_ref: str, types, *, actor: str) -> None:
-    """Resolve os alertas abertos destes tipos para o pedido. Nunca levanta."""
+    """Resolve os alertas abertos destes tipos para o pedido. Nunca levanta.
+
+    Pergunta uma vez quais estão abertos e só trava os que existem. O caso comum é
+    nenhum: uma transação por tipo a cada etapa eram 69 idas ao banco para fechar uma
+    venda do balcão sem aviso nenhum (medido em 28/12/2026).
+    """
     from shopman.shop.adapters import alert as alert_adapter
 
     if not order_ref:
         return
+    try:
+        still_open = alert_adapter.open_types(types, order_ref=order_ref)
+    except Exception:
+        logger.exception("alert_resolution.failed", extra={"order_ref": order_ref})
+        return
     for alert_type in types:
+        if alert_type not in still_open:
+            continue
         try:
             alert_adapter.resolve(alert_type, order_ref=order_ref, actor=actor)
         except Exception:
