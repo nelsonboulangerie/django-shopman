@@ -342,7 +342,7 @@ def test_a_partial_address_answer_never_reaches_the_ai(conversation, pending, te
                                   "apto 12, 2 croissants"])
 def test_a_mixed_answer_masks_the_address_for_the_ai_and_keeps_the_croissant(conversation, monkeypatch, text):
     """A fala mista com o complemento pendente: a IA lê o trecho de endereço mascarado e o resto inteiro;
-    o croissant entra pela sacola. O complemento com sobra não se grava: a casa pergunta de novo (DEV-2026-2016)."""
+    o croissant entra pela sacola, e o executor grava só o trecho de endereço."""
     from conversational_commerce.engine.acts import ACTS
     from shopman.offerman.models import Product
 
@@ -364,7 +364,7 @@ def test_a_mixed_answer_masks_the_address_for_the_ai_and_keeps_the_croissant(con
     assert [a.act for a in understanding.acts] == ["give_address", "change_quantity"]
     assert dict(understanding.acts[0].fields) == {}  # o endereço, sem campo: o executor lê pela referência
     assert dict(understanding.acts[1].fields)["mention"] == "croissant"  # o croissant: o motor resolve (O2)
-    assert address_parts(text, FULL) == {}
+    assert address_parts(address_of(text), FULL) == {"complement": "apto 12"}  # o executor grava só o endereço
 
 
 def test_a_pure_address_answer_and_a_pure_order_keep_their_paths(conversation, monkeypatch):
