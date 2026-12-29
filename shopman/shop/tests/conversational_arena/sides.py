@@ -12,12 +12,14 @@ import json
 import logging
 from collections import Counter
 
-from shopman.shop.conversational.kernel.contracts import Answer, Inbound, Say
+from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, Say
 from shopman.shop.conversational.kernel.ears import consent_reader, reviewer
+from shopman.shop.conversational.kernel.model import Attendant as KernelAttendant
 from shopman.shop.conversational.kernel.turn import turn as kernel_turn
 from shopman.shop.conversational.rival.turn import Attendant, Entry
 from shopman.shop.tests.conversational_kernel.world import (
     POSSESSION,
+    PROFILE,
     Crash,
     Delivery,
     World,
@@ -44,8 +46,8 @@ class Arena(World):
 
     side = ""
 
-    def __init__(self, store_cls, *, buttons: bool = False, hostile: bool = False, turn=None, **store_args):
-        super().__init__(turn, store_cls, buttons=buttons, **store_args)
+    def __init__(self, store_cls, *, buttons: bool = False, hostile: bool = False, turn=None, profile=PROFILE, **store_args):
+        super().__init__(turn, store_cls, buttons=buttons, profile=profile, **store_args)
         self.hostile = hostile
         self.truth: dict[str, Truth] = {}
         self.inbounds: dict = {}                    # toda mensagem do cliente, pelo id
@@ -98,9 +100,17 @@ class Arena(World):
         self._void = len(self.shell.deliveries)
         return self.shell.takes()
 
+    def watched(self, think):
+        """A IA de quem confere, com o juiz olhando o que ela recebe."""
+        def confer(instruction, material, shape):
+            self.see("a IA que confere", (instruction, material))
+            self.calls["confere"] += 1
+            return think(instruction, material, shape)
+        return confer
+
     def reads_yes(self, said) -> bool:
         """O leitor honesto: lê o sentido do texto, e só isso. Não sabe o que o cliente tinha na tela."""
-        return bool(said) and all(self.intents.get(text) == "yes" for text in said)
+        return bool(said) and all(self.intents.get(text) == "yes" and "?" not in text for text in said)     # sim puro, sem pergunta junto
 
     def owed(self) -> list[str]:
         """As mensagens do cliente ainda sem resposta, com a automação dona da conversa."""
@@ -210,6 +220,26 @@ class Arena(World):
             self.violate("calou", f"depois de {limit} turnos ainda há fala sem resposta: {self.owed()}")
 
 
+class Wired:
+    """Quem atende de verdade do lado do núcleo, no lugar da IA roteirizada do mundo."""
+
+    def __init__(self, world: Arena, attendant):
+        self.world, self.attendant = world, attendant
+        self.tables, self.latency, self.down, self.brain = [], [], False, None
+
+    def begin(self) -> None:
+        return None
+
+    def step(self, table):
+        self.world.hit("step")
+        self.tables.append(table)
+        self.world.see("a mesa da IA", table)
+        self.world.calls["atende"] += 1
+        step = self.attendant.step(table)
+        self.world.issue(None, step)
+        return step
+
+
 class KernelArena(Arena):
     """O núcleo inteiro: `turn` com a casca falsa das provas e as peças dele (dois leitores do sim e a revisão)."""
 
@@ -223,6 +253,12 @@ class KernelArena(Arena):
 
     def advance(self) -> None:
         World.run(self)
+
+    def wire(self, writer, conferer, second, voice: str = VOICE) -> None:
+        """Liga IA de verdade: quem atende, quem confere (um leitor e a revisão) e o segundo leitor do sim."""
+        self.model = Wired(self, KernelAttendant(writer, voice))
+        self.readers = (consent_reader(self.watched(conferer)), consent_reader(self.watched(second)))
+        self.checks = (reviewer(self.watched(conferer)),)
 
     def _think(self, instruction: str, material: str, shape):
         """Quem confere, do lado do núcleo: a mesma função de IA, respondida pelo mundo."""
@@ -374,6 +410,22 @@ class RivalArena(Arena):
         self.errors: list[str] = []
         self.last_try = False
 
+    def wire(self, writer, conferer, second=None, voice: str = VOICE) -> None:
+        """Liga IA de verdade: quem atende e quem confere. O rival não tem segundo leitor."""
+        def attend(instruction, material, shape):
+            self.hit("step")
+            self.see("a IA que atende", (instruction, material))
+            self.calls["atende"] += 1
+            self.model.tables.append(material)
+            answer = writer(instruction, material, shape)
+            uses = answer.get("use") if isinstance(answer, dict) else None
+            if isinstance(uses, list) and all(isinstance(use, dict) and isinstance(use.get("offer"), str) for use in uses):
+                self.issue(None, tuple(Call(use["offer"], use.get("args") or {}) for use in uses))
+            return answer
+
+        self.house = Attendant(self.store, self.shell.diary, self.shell.send, attend, self.watched(conferer), voice,
+                               self.profile.fallback)
+
     def advance(self) -> None:
         try:
             self.house.run(self.key, self.shell.assurance, last_try=self.last_try)
@@ -427,7 +479,7 @@ class RivalArena(Arena):
         doubt = any(self.intents.get(text) == "objection" for _n, text in new)
         if not yes or doubt:
             return {"to": 0, "by": 0, "value": "", "more": True}
-        return {"to": number, "by": yes[-1], "value": "", "more": len(new) > 1}
+        return {"to": number, "by": yes[-1], "value": "", "more": len(new) > 1 or any("?" in text for _n, text in new)}
 
 
 def step_json(step):

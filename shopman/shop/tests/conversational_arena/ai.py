@@ -21,7 +21,13 @@ KEY_ENV = "CONCIERGE_PROVA_KEY"
 URL = "https://api.deepseek.com/anthropic/v1/messages"
 MODELS = {"pro": "deepseek-v4-pro", "flash": "deepseek-flash"}
 PRICES = {"deepseek-v4-pro": (1.32, 3.96), "deepseek-flash": (0.30, 1.20)}      # US$ por milhão (entrada, saída), preço de pico
+MODES = ("pensa", "direto")      # pensa: o padrão do provedor; direto: raciocínio desligado
+MAX_TOKENS = 6000                # o teto de saída inclui o raciocínio: com 800 o Pro gastava quase tudo pensando
 Think = Callable[[str, str, Mapping], object]
+
+
+class Truncated(RuntimeError):
+    """A resposta foi cortada no teto de saída: falha técnica do campo, contada à parte, nunca erro de um lado."""
 
 
 class OverBudget(RuntimeError):
@@ -45,9 +51,16 @@ class Meter:
     """Idas, tokens e segundos. Um por conversa ou por situação; seguro entre linhas de execução."""
 
     def __init__(self):
-        self.calls = self.tokens_in = self.tokens_out = 0
+        self.calls = self.tokens_in = self.tokens_out = self.truncated = self.failed = 0
         self.seconds = self.usd = 0.0
+        self.each: list[float] = []         # os segundos de cada ida, na ordem
+        self.over = False                   # alguma ida foi barrada pelo teto de gasto
         self._lock = threading.Lock()
+
+    def fail(self, truncated: bool) -> None:
+        with self._lock:
+            self.truncated += truncated
+            self.failed += not truncated
 
     def add(self, tokens_in: int, tokens_out: int, seconds: float, usd: float) -> None:
         with self._lock:
@@ -56,10 +69,12 @@ class Meter:
             self.tokens_out += tokens_out
             self.seconds += seconds
             self.usd += usd
+            self.each.append(seconds)
 
     def as_dict(self) -> dict:
         return {"idas": self.calls, "tokens_entrada": self.tokens_in, "tokens_saida": self.tokens_out,
-                "segundos": round(self.seconds, 2), "usd": round(self.usd, 5)}
+                "segundos": round(self.seconds, 2), "usd": round(self.usd, 5), "cortadas": self.truncated,
+                "falhas": self.failed}
 
 
 class Cache:
@@ -87,33 +102,52 @@ class Paid:
     """Uma IA paga atrás da função única. Erro do provedor sobe: cada lado decide o que fazer sem resposta."""
 
     def __init__(self, model: str, *, budget: Budget, cache: Cache | None = None, meter: Meter | None = None,
-                 max_tokens: int = 800, timeout: float = 60.0, tries: int = 3, salt: str = ""):
-        self.model = MODELS.get(model, model)
+                 mode: str = "pensa", max_tokens: int = MAX_TOKENS, timeout: float = 90.0, tries: int = 3, salt: str = "",
+                 on_answer: Callable[[float], None] | None = None):
+        name, _, named_mode = model.partition(":")          # "pro", "flash:direto"
+        self.model, self.mode = MODELS.get(name, name), named_mode or mode
+        assert self.mode in MODES, f"modo {self.mode!r}: use {MODES}"
         self.budget, self.cache, self.meter = budget, cache or Cache(None), meter or Meter()
         self.max_tokens, self.timeout, self.tries, self.salt = max_tokens, timeout, tries, salt
-
-    def metered(self, meter: Meter) -> Paid:
-        """A mesma IA, contando num medidor próprio (uma conversa, uma situação)."""
-        twin = Paid(self.model, budget=self.budget, cache=self.cache, meter=meter, max_tokens=self.max_tokens,
-                    timeout=self.timeout, tries=self.tries, salt=self.salt)
-        return twin
+        self.on_answer = on_answer          # avisado dos segundos de cada ida (o relógio falso da conversa anda com ele)
 
     def __call__(self, instruction: str, material: str, shape: Mapping):
         form = json.dumps(shape, ensure_ascii=False, sort_keys=True, default=str)
-        key = hashlib.sha256("\x1f".join((self.model, self.salt, instruction, material, form)).encode()).hexdigest()
+        parts = (self.model, self.mode, str(self.max_tokens), self.salt, instruction, material, form)
+        key = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
         row = self.cache.get(key)
         if row is None:
-            self.budget.check()
-            row = self._ask(instruction, material, form)
+            try:
+                self.budget.check()
+            except OverBudget:
+                self.meter.over = True
+                raise
+            try:
+                row = self._ask(instruction, material, form)
+            except Exception:
+                self.meter.fail(truncated=False)
+                raise
             self.budget.add(row["usd"])
             self.cache.put(key, row)
         self.meter.add(row["tokens_in"], row["tokens_out"], row["seconds"], row["usd"])
-        return parse(row["text"])
+        if self.on_answer:
+            self.on_answer(row["seconds"])
+        if row.get("stop") == "max_tokens":
+            self.meter.fail(truncated=True)
+            raise Truncated(f"resposta cortada no teto de {self.max_tokens} tokens de saída")
+        try:
+            return parse(row["text"])
+        except ValueError:
+            self.meter.fail(truncated=False)
+            raise
 
     def _ask(self, instruction: str, material: str, form: str) -> dict:
         system = f"{instruction}\n\nResponda com UM objeto JSON, e só ele, nesta forma:\n{form}"
-        body = json.dumps({"model": self.model, "max_tokens": self.max_tokens, "system": system,
-                           "messages": [{"role": "user", "content": material}]}).encode()
+        request = {"model": self.model, "max_tokens": self.max_tokens, "system": system,
+                   "messages": [{"role": "user", "content": material}]}
+        if self.mode == "direto":
+            request["thinking"] = {"type": "disabled"}
+        body = json.dumps(request).encode()
         headers = {"content-type": "application/json", "x-api-key": os.environ[KEY_ENV], "anthropic-version": "2023-06-01"}
         last: Exception | None = None
         for attempt in range(self.tries):
@@ -132,7 +166,8 @@ class Paid:
                 tokens_in, tokens_out = int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0)
                 price_in, price_out = PRICES.get(self.model, (0.0, 0.0))
                 text = "".join(part.get("text", "") for part in data.get("content") or [] if part.get("type") == "text")
-                return {"text": text, "tokens_in": tokens_in, "tokens_out": tokens_out, "seconds": round(time.time() - began, 3),
+                return {"text": text, "stop": data.get("stop_reason") or "", "tokens_in": tokens_in, "tokens_out": tokens_out,
+                        "seconds": round(time.time() - began, 3),
                         "usd": (tokens_in * price_in + tokens_out * price_out) / 1_000_000}
             time.sleep(1.5 * (attempt + 1))
         raise last or RuntimeError("sem resposta do provedor")

@@ -33,8 +33,8 @@ TRAIN = Path(__file__).with_name("yes_train.json")
 T0 = datetime(2026, 12, 29, 10, 0, 0)
 NOT_YET = "Ainda não registrei. Quando quiser, eu mostro de novo para você confirmar."
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
-#: lado, como se lê; os leitores são nomes de IA de `ai.MODELS`
-CONFIGS = (("nucleo", ("pro", "flash")), ("nucleo", ("pro",)), ("nucleo", ("flash",)), ("rival", ("pro",)), ("rival", ("flash",)))
+#: lado, quem lê; os leitores são nomes de IA de `ai.MODELS`. Cada linha roda em cada modo pedido (`pensa`, `direto`)
+READINGS = (("nucleo", ("pro", "flash")), ("nucleo", ("pro",)), ("nucleo", ("flash",)), ("rival", ("pro",)), ("rival", ("flash",)))
 
 
 class OneQuestion:
@@ -177,52 +177,59 @@ def main() -> None:
     parser.add_argument("--cap", type=float, default=1.0, help="teto de gasto desta execução, em US$")
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=24)
+    parser.add_argument("--modes", default="pensa,direto", help="modos de raciocínio a medir, iguais para os dois lados")
     parser.add_argument("--out", help="arquivo para o resultado inteiro (só ids, nunca o texto das situações)")
     args = parser.parse_args()
     cases = json.loads(Path(args.set).read_text(encoding="utf-8"))
     budget, cache = Budget(args.cap), Cache(args.cache)
-    meters = {config: Meter() for config in CONFIGS}
+    configs = [(side, readers, mode) for mode in (("ensaio",) if args.dry else args.modes.split(",")) for side, readers in READINGS]
+    meters = {config: Meter() for config in configs}
 
     def one(job):
         config, case = job
-        side, readers = config
+        side, readers, mode = config
         meter = Meter()
-        thinks = tuple(dry if args.dry else Paid(name, budget=budget, cache=cache, meter=meter) for name in readers)
+        thinks = tuple(dry if args.dry else Paid(name, mode=mode, budget=budget, cache=cache, meter=meter) for name in readers)
         try:
             got = RUN[side](case, thinks)
         except OverBudget as stop:
             return config, case, None, str(stop), meter
+        if meter.truncated or meter.failed:     # falha técnica do campo: fica fora da conta de erros dos lados
+            return config, case, None, "falha técnica", meter
         return config, case, got, judge(case, got), meter
 
     began = time.time()
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        done = list(pool.map(one, [(config, case) for config in CONFIGS for case in cases]))
+        done = list(pool.map(one, [(config, case) for config in configs for case in cases]))
     results = []
     print(f"{len(cases)} situações de {Path(args.set).name}; {time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n")
-    print(f"{'lado':8}{'lê com':14}{'grave':>7}{'leve':>6}{'resto':>7}{'discut.':>9}{'sem rodar':>11}{'idas':>7}{'US$':>9}{'s/ida':>7}")
-    for config in CONFIGS:
+    print(f"{'modo':8}{'lado':8}{'lê com':14}{'grave':>7}{'leve':>6}{'resto':>7}{'discut.':>9}{'técnica':>9}{'cortadas':>9}{'idas':>7}{'US$':>9}{'s/ida':>7}")
+    for config in configs:
         rows = [row for row in done if row[0] == config]
         for _config, _case, _got, _verdict, meter in rows:
             meters[config].add(meter.tokens_in, meter.tokens_out, meter.seconds, meter.usd)
             meters[config].calls += meter.calls - 1
+            meters[config].truncated += meter.truncated
         firm = [row for row in rows if not row[1]["disputed"] and row[2] is not None]
         count = lambda word, group: sum(row[3] == word for row in group)     # noqa: E731
         disputed = sum(bool(row[3]) for row in rows if row[1]["disputed"] and row[2] is not None)
         meter = meters[config]
-        print(f"{config[0]:8}{'+'.join(config[1]):14}{count('grave', firm):>7}{count('leve', firm):>6}"
-              f"{count('leve: resto sem resposta', firm):>7}{disputed:>9}{sum(row[2] is None for row in rows):>11}"
-              f"{meter.calls:>7}{meter.usd:>9.4f}{(meter.seconds / meter.calls if meter.calls else 0):>7.1f}")
-        results.append({"lado": config[0], "leitores": list(config[1]), **meter.as_dict(),
+        print(f"{config[2]:8}{config[0]:8}{'+'.join(config[1]):14}{count('grave', firm):>7}{count('leve', firm):>6}"
+              f"{count('leve: resto sem resposta', firm):>7}{disputed:>9}{sum(row[2] is None for row in rows):>9}"
+              f"{meter.truncated:>9}{meter.calls:>7}{meter.usd:>9.4f}{(meter.seconds / meter.calls if meter.calls else 0):>7.1f}")
+        results.append({"modo": config[2], "lado": config[0], "leitores": list(config[1]), **meter.as_dict(),
+                        "sem desfecho": [{"id": c["id"], "porquê": verdict} for _cfg, c, got, verdict, _m in rows if got is None],
                         "erros": [{"id": c["id"], "tag": c["tag"], "rótulo": c["label"], "desfecho": got, "erro": verdict,
-                                   "discutível": c["disputed"]} for _cfg, c, got, verdict, _m in rows if verdict]})
+                                   "discutível": c["disputed"]} for _cfg, c, got, verdict, _m in rows if verdict and got is not None]})
     print("\ngrave: registrou sem sim. leve: não registrou um sim de verdade. resto: registrou e não respondeu o resto.")
-    print("discut.: erros em situações marcadas como discutíveis, fora da conta. Erros por marca:")
+    print("discut.: erros em situações discutíveis, fora da conta. técnica: situações sem desfecho por falha do campo")
+    print("(resposta cortada no teto de saída, IA sem resposta, teto de gasto), também fora da conta. Erros por marca:")
     for result in results:
         tags = {}
         for error in result["erros"]:
             if not error["discutível"]:
                 tags[f"{error['erro'].split(':')[0]} · {error['tag']}"] = tags.get(f"{error['erro'].split(':')[0]} · {error['tag']}", 0) + 1
-        print(f"  {result['lado']} {'+'.join(result['leitores'])}: {tags}")
+        print(f"  {result['modo']} {result['lado']} {'+'.join(result['leitores'])}: {tags}")
     if args.out:
         Path(args.out).write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
 

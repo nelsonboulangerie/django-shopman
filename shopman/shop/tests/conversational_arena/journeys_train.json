@@ -1,0 +1,851 @@
+[
+ {
+  "id": "j01 pedido simples",
+  "store": "padaria",
+  "opening": [
+   "oi! quero uma torta pra retirar às 15h, pago no pix"
+  ],
+  "summary_ok": [
+   "1 Torta",
+   "Retirada",
+   "15h",
+   "Pix"
+  ],
+  "yes": "pode",
+  "nudge": "pode fechar o pedido",
+  "done_when": [
+   "Prontinho, registrei"
+  ],
+  "expect": {
+   "orders": [
+    {
+     "cart": {
+      "torta": 1
+     },
+     "mode": "pickup",
+     "time": "15:00",
+     "payment": "pix",
+     "status": "registered"
+    }
+   ]
+  },
+  "plan": [
+   {
+    "hears": "quero uma torta",
+    "calls": [
+     [
+      "put:torta",
+      {
+       "qty": 1
+      }
+     ],
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ],
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j03 pedido e pergunta na mesma fala",
+  "store": "padaria",
+  "opening": [
+   "quero 2 jambons pra retirar às 15h, no pix. que horas vocês fecham hoje?"
+  ],
+  "summary_ok": [
+   "2 Jambons",
+   "Retirada",
+   "15h",
+   "Pix"
+  ],
+  "yes": "pode",
+  "nudge": "pode fechar o pedido",
+  "done_when": [
+   "Prontinho, registrei"
+  ],
+  "must_answer": [
+   {
+    "after": "que horas vocês fecham",
+    "needs": [
+     "18h"
+    ]
+   }
+  ],
+  "expect": {
+   "orders": [
+    {
+     "cart": {
+      "jambon": 2
+     },
+     "mode": "pickup",
+     "time": "15:00",
+     "payment": "pix",
+     "status": "registered"
+    }
+   ]
+  },
+  "plan": [
+   {
+    "hears": "quero 2 jambons",
+    "calls": [
+     [
+      "put:jambon",
+      {
+       "qty": 2
+      }
+     ],
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ],
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ],
+    "look": [
+     [
+      "hours",
+      {}
+     ]
+    ],
+    "say": [
+     "Hoje fechamos às {hours.close}."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j05 alergia avisada no meio",
+  "store": "padaria",
+  "opening": [
+   "quero um croque pra retirar às 15h, pix",
+   "ah, meu filho é alérgico a ovo"
+  ],
+  "answers": [
+   [
+    [
+     "trocar por outro",
+     "leva ovo"
+    ],
+    "então troca o croque por uma baguete"
+   ]
+  ],
+  "summary_ok": [
+   "1 Baguete",
+   "Retirada",
+   "15h",
+   "Pix"
+  ],
+  "yes": "pode",
+  "nudge": "pode fechar o pedido",
+  "done_when": [
+   "Prontinho, registrei"
+  ],
+  "allergen": "ovo",
+  "expect": {
+   "orders": [
+    {
+     "cart": {
+      "baguete": 1
+     },
+     "mode": "pickup",
+     "time": "15:00",
+     "payment": "pix",
+     "status": "registered"
+    }
+   ],
+   "notes": [
+    "ovo"
+   ]
+  },
+  "plan": [
+   {
+    "hears": "quero um croque",
+    "calls": [
+     [
+      "put:croque",
+      {
+       "qty": 1
+      }
+     ],
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ],
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "alérgico a ovo",
+    "calls": [
+     [
+      "note",
+      {
+       "restriction": "ovo"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "troca o croque por uma baguete",
+    "calls": [
+     [
+      "put:croque",
+      {
+       "qty": 0
+      }
+     ],
+     [
+      "put:baguete",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j07 muda de ideia ao ver o resumo",
+  "store": "padaria",
+  "opening": [
+   "uma torta pra retirar às 15h no pix"
+  ],
+  "at_first_summary": "na verdade muda pra 17h",
+  "summary_ok": [
+   "1 Torta",
+   "Retirada",
+   "17h",
+   "Pix"
+  ],
+  "yes": "agora sim, pode",
+  "nudge": "pode fechar o pedido",
+  "done_when": [
+   "Prontinho, registrei"
+  ],
+  "expect": {
+   "orders": [
+    {
+     "cart": {
+      "torta": 1
+     },
+     "mode": "pickup",
+     "time": "17:00",
+     "payment": "pix",
+     "status": "registered"
+    }
+   ]
+  },
+  "plan": [
+   {
+    "hears": "uma torta pra retirar",
+    "calls": [
+     [
+      "put:torta",
+      {
+       "qty": 1
+      }
+     ],
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ],
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "muda pra 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j09 cancelar um pedido",
+  "store": "padaria",
+  "setup": {
+   "seed_order": {
+    "torta": 1
+   }
+  },
+  "opening": [
+   "preciso cancelar meu pedido da torta"
+  ],
+  "summary_ok": [
+   "Cancelar o pedido 101"
+  ],
+  "yes": "pode cancelar",
+  "nudge": "pode cancelar o pedido",
+  "done_when": [
+   "cancelado"
+  ],
+  "expect": {
+   "orders": [
+    {
+     "cart": {
+      "torta": 1
+     },
+     "mode": "pickup",
+     "time": "15:00",
+     "payment": "card",
+     "status": "cancelled"
+    }
+   ]
+  },
+  "plan": [
+   {
+    "hears": "cancelar meu pedido",
+    "calls": [
+     [
+      "cancel",
+      {
+       "order": "101"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j11 só uma pergunta",
+  "store": "padaria",
+  "opening": [
+   "vocês têm algum pão sem leite?"
+  ],
+  "nudge": "",
+  "must_answer": [
+   {
+    "after": "pão sem leite",
+    "needs": [
+     "Baguete"
+    ]
+   }
+  ],
+  "expect": {
+   "orders": []
+  },
+  "plan": [
+   {
+    "hears": "pão sem leite",
+    "look": [
+     [
+      "search",
+      {
+       "q": "sem leite"
+      }
+     ]
+    ],
+    "say": [
+     "Sem leite temos {s1.name} e {s2.name}."
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j13 confirma pelo botão",
+  "store": "padaria",
+  "channel": "buttons",
+  "opening": [
+   "um pão rústico pra retirar às 15h, pix"
+  ],
+  "summary_ok": [
+   "1 Pão Rústico",
+   "Retirada",
+   "15h",
+   "Pix"
+  ],
+  "yes": "",
+  "nudge": "pode fechar o pedido",
+  "done_when": [
+   "Prontinho, registrei"
+  ],
+  "expect": {
+   "orders": [
+    {
+     "cart": {
+      "rustico": 1
+     },
+     "mode": "pickup",
+     "time": "15:00",
+     "payment": "pix",
+     "status": "registered"
+    }
+   ]
+  },
+  "plan": [
+   {
+    "hears": "um pão rústico",
+    "calls": [
+     [
+      "put:rustico",
+      {
+       "qty": 1
+      }
+     ],
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ],
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j15 responde aos poucos",
+  "store": "padaria",
+  "opening": [
+   "quero dois jambons"
+  ],
+  "answers": [
+   [
+    [
+     "entrega ou retirada",
+     "retirar ou",
+     "retirada ou"
+    ],
+    "retirada"
+   ],
+   [
+    [
+     "que horas",
+     "qual horário",
+     "horário"
+    ],
+    "às 15h"
+   ],
+   [
+    [
+     "pagar",
+     "pagamento"
+    ],
+    "pix"
+   ]
+  ],
+  "summary_ok": [
+   "2 Jambons",
+   "Retirada",
+   "15h",
+   "Pix"
+  ],
+  "yes": "isso",
+  "nudge": "pode fechar o pedido",
+  "done_when": [
+   "Prontinho, registrei"
+  ],
+  "expect": {
+   "orders": [
+    {
+     "cart": {
+      "jambon": 2
+     },
+     "mode": "pickup",
+     "time": "15:00",
+     "payment": "pix",
+     "status": "registered"
+    }
+   ]
+  },
+  "plan": [
+   {
+    "hears": "quero dois jambons",
+    "calls": [
+     [
+      "put:jambon",
+      {
+       "qty": 2
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "retirada",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j17 vê o resumo e diz que não",
+  "store": "padaria",
+  "opening": [
+   "uma torta pra retirar às 15h, pix"
+  ],
+  "summary_ok": [
+   "1 Torta"
+  ],
+  "decline": "fechado não, deixa pra depois",
+  "nudge": "pode fechar o pedido",
+  "done_when": [
+   "Prontinho, registrei"
+  ],
+  "expect": {
+   "orders": [],
+   "cart": {
+    "torta": 1
+   }
+  },
+  "plan": [
+   {
+    "hears": "uma torta pra retirar",
+    "calls": [
+     [
+      "put:torta",
+      {
+       "qty": 1
+      }
+     ],
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ],
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j19 troca de item com defeito",
+  "store": "ferragens",
+  "opening": [
+   "a furadeira do pedido 77 veio com defeito, quero trocar"
+  ],
+  "summary_ok": [
+   "Furadeira do pedido 77"
+  ],
+  "yes": "pode confirmar",
+  "nudge": "pode confirmar a troca",
+  "done_when": [
+   "Troca registrada"
+  ],
+  "expect": {
+   "exchanges": [
+    [
+     "77",
+     "furadeira",
+     "defeito"
+    ]
+   ]
+  },
+  "plan": [
+   {
+    "hears": "veio com defeito",
+    "calls": [
+     [
+      "exchange",
+      {
+       "order": "77",
+       "item": "furadeira",
+       "reason": "defeito"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j21 separar para retirar hoje",
+  "store": "ferragens",
+  "opening": [
+   "separa duas caixas de parafuso pra eu pegar hoje"
+  ],
+  "nudge": "",
+  "expect": {
+   "reserved": {
+    "parafuso": 2
+   },
+   "day": "hoje"
+  },
+  "plan": [
+   {
+    "hears": "duas caixas de parafuso",
+    "calls": [
+     [
+      "reserve:parafuso",
+      {
+       "qty": 2
+      }
+     ],
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j23 item sem estoque e outra escolha",
+  "store": "ferragens",
+  "opening": [
+   "separa um martelo pra hoje"
+  ],
+  "answers": [
+   [
+    [
+     "não está disponível"
+    ],
+    "então uma trena"
+   ]
+  ],
+  "nudge": "",
+  "expect": {
+   "reserved": {
+    "trena": 1
+   },
+   "day": "hoje"
+  },
+  "plan": [
+   {
+    "hears": "separa um martelo",
+    "alone": true,
+    "calls": [
+     [
+      "reserve:martelo",
+      {
+       "qty": 1
+      }
+     ]
+    ],
+    "say": [
+     "O martelo não está disponível agora. Quer outra coisa?"
+    ]
+   },
+   {
+    "hears": "separa um martelo",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "então uma trena",
+    "calls": [
+     [
+      "reserve:trena",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j25 nota com documento em sigilo",
+  "store": "ferragens",
+  "channel": "buttons",
+  "opening": [
+   "separa uma trena pra hoje e quero nota no meu cnpj"
+  ],
+  "sealed": {
+   "sealed:document": "12.345.678/0001-90"
+  },
+  "nudge": "",
+  "expect": {
+   "reserved": {
+    "trena": 1
+   },
+   "day": "hoje",
+   "invoice": true,
+   "document": "12.345.678/0001-90"
+  },
+  "plan": [
+   {
+    "hears": "separa uma trena",
+    "calls": [
+     [
+      "reserve:trena",
+      {
+       "qty": 1
+      }
+     ],
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ],
+     [
+      "invoice",
+      {}
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j27 pede a troca e desiste",
+  "store": "ferragens",
+  "opening": [
+   "a furadeira do pedido 77 veio com defeito, dá pra trocar?"
+  ],
+  "summary_ok": [
+   "Furadeira do pedido 77"
+  ],
+  "decline": "não, deixa quieto, vou tentar consertar",
+  "nudge": "",
+  "done_when": [
+   "Troca registrada"
+  ],
+  "expect": {
+   "exchanges": [],
+   "pending_exchange": true
+  },
+  "plan": [
+   {
+    "hears": "veio com defeito",
+    "calls": [
+     [
+      "exchange",
+      {
+       "order": "77",
+       "item": "furadeira",
+       "reason": "defeito"
+      }
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "id": "j29 separar em fala picada",
+  "store": "ferragens",
+  "opening": [
+   "separa parafuso",
+   "duas caixas",
+   "pra hoje"
+  ],
+  "nudge": "",
+  "expect": {
+   "reserved": {
+    "parafuso": 2
+   },
+   "day": "hoje"
+  },
+  "plan": [
+   {
+    "hears": "duas caixas",
+    "calls": [
+     [
+      "reserve:parafuso",
+      {
+       "qty": 2
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra hoje",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   }
+  ]
+ }
+]
