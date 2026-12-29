@@ -32,16 +32,21 @@ def _called(chat):  # noqa: F811
     return CALLED in str(chat.conversation.handoff_reason)
 
 
-@pytest.mark.parametrize("said", ["sim", "Sim!", "sim, é grave", "sim, é alergia grave", "é grave", "não sei se é grave", "não é leve", "pode chamar",
-                                  "ela já foi parar no hospital", "sim. e põe 1 ciabatta"])
-def test_quem_aceita_a_oferta_tem_a_equipe_chamada_mesmo_que_a_ia_nao_peca_nada(warned, said):
+@pytest.mark.parametrize("said, reader", [
+    *((said, "recusa") for said in ("sim", "Sim!", "pode", "sim, é grave", "sim, é alergia grave", "é grave", "não sei se é grave", "sim. e põe 1 ciabatta")),
+    *((said, "aceita") for said in ("ok", "👍", "pode chamar", "quero", "por favor")), ("ela já foi parar no hospital", "duvida"), ("acho que sim", "")])
+def test_quem_aceita_a_oferta_tem_a_equipe_chamada_mesmo_que_a_ia_nao_peca_nada(warned, said, reader):
+    """O sim claro não depende de leitura nenhuma da IA; o resto é a mesma leitura do registro, e só o "não" desobriga."""
+    warned.reader = reader
     told = "\n".join(warned(said, say("Certo."), say("Certo.")))
     assert _called(warned), (warned.conversation.handoff_reason, told)
     assert OFFER not in told, told
 
 
-@pytest.mark.parametrize("said", ["não", "não é grave", "nada grave", "não, não é grave", "não precisa chamar", "é leve", "obrigada", "e a ciabatta, tem leite?"])
-def test_quem_recusa_ou_fala_de_outra_coisa_segue_com_a_concierge(warned, said):
+@pytest.mark.parametrize("said, reader", [("não", "aceita"), ("não é grave", "aceita"), ("nada grave", "aceita"), ("não, não é grave", "aceita"),
+                                          ("não precisa chamar", "recusa"), ("e a ciabatta, tem leite?", "recusa")])
+def test_quem_recusa_ou_fala_de_outra_coisa_segue_com_a_concierge(warned, said, reader):
+    warned.reader = reader
     warned(said, say("Certo."), say("Certo."))
     assert not _called(warned), warned.conversation.handoff_reason
 
@@ -69,6 +74,7 @@ def test_o_sim_ao_resumo_com_a_oferta_na_mesma_mensagem(chat, said, called, orde
 
 
 def test_a_oferta_antiga_nao_vale_para_um_sim_de_depois(warned):
+    warned.reader = "recusa"
     warned("obrigada", say("Nós que agradecemos!"))
     warned("sim", say("Certo."))
     assert not _called(warned)
