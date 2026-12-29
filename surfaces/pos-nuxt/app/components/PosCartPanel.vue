@@ -471,7 +471,7 @@ const numpadFresh = ref(true);
 const numpadMode = ref<"qty" | "disc" | "disc_brl">("qty");
 /** A digitação acaba quando a linha para de piscar: sem tecla por este tempo. */
 const TYPING_END_MS = 1200;
-/** A digitação em curso: a quantidade de antes, e se o 4º dígito já provou que era um código. */
+/** A digitação em curso: a quantidade de antes, e se já se provou que era um código. */
 let qtyTyping: { before: number; refused: boolean } | null = null;
 let typingTimer: ReturnType<typeof setTimeout> | null = null;
 /** Só vale no fim da digitação: na linha enviada (cancelar na cozinha não se desfaz) e no zero. */
@@ -513,9 +513,14 @@ function qtyOf(lineId: string): number {
   return props.items.find((item) => item.line_id === lineId)?.qty || 0;
 }
 
-function syncBufferToMode() {
-  qtyTyping = null;
+/** Segurada à espera da cozinha, a quantidade não some calada quando a linha ou a tela muda. */
+function dropHeldQty() {
+  if (qtyHeld.value) toast.info("A quantidade digitada não entrou. Confira a linha e digite de novo.");
   qtyHeld.value = false;
+}
+function syncBufferToMode() {
+  dropHeldQty();
+  qtyTyping = null;
   numpadFresh.value = true;
   if (numpadMode.value === "qty") {
     numpadBuffer.value = String(qtyOf(activeLineId.value));
@@ -1256,7 +1261,7 @@ function typeQty(hold = false) {
   qtyHeld.value = hold || Boolean(activeItem.value?.fired);
   if (!qtyHeld.value) commitQty();
 }
-/** Quantidade tem no máximo 3 dígitos: a linha volta ao que era e a tela diz a saída. */
+/** A digitação que não era quantidade: a linha volta ao que era e a tela diz a saída. */
 function refuseQty(typing: NonNullable<typeof qtyTyping>) {
   typing.refused = true;
   if (!qtyHeld.value) emit("setQty", activeLineId.value, typing.before);
@@ -1266,18 +1271,26 @@ function refuseQty(typing: NonNullable<typeof qtyTyping>) {
 }
 function endTyping() {
   if (!qtyTyping) return;
-  if (qtyHeld.value && (props.loading || props.saving)) return keepTyping();
+  if (qtyHeld.value && (props.loading || props.saving || props.firing)) return keepTyping();
   // Três dígitos estão cheios: o próximo é digitação nova, e começa do zero.
   if (qtyTyping.refused || numpadBuffer.value.length >= 3) numpadFresh.value = true;
   qtyTyping = null;
-  if (qtyHeld.value) commitQty();
+  const held = qtyHeld.value;
   qtyHeld.value = false;
+  if (held) commitQty();
 }
-/** Outra tecla, ou toque fora do numérico, encerra a digitação antes de agir (F4, F9, outra linha). */
-function endTypingOnGesture(event: Event) {
-  const key = (event as KeyboardEvent).key;
-  const typed = key ? /^(\d|Backspace)$/.test(key) : (event.target as Element | null)?.closest?.("[data-pos-line-numpad]");
-  if (qtyTyping && !qtyTyping.refused && !typed) endTyping();
+/** O que não escreve (Enter, F4, seta, toque) encerra a digitação. O que escreve e não é dígito
+ *  prova que era um código: a tecla morre aqui, e as letras de atalho só valem fora dela. */
+function onTypingGesture(event: Event) {
+  const over = (selector: string) => (event.target as Element | null)?.closest?.(selector);
+  if (!qtyTyping || globalKeysBlocked() || over("input, textarea, select, [contenteditable]")) return;
+  if (!(event instanceof KeyboardEvent)) return qtyTyping.refused || !over("[data-pos-line-numpad]") ? endTyping() : undefined;
+  if (/^(\d|Shift|CapsLock)$/.test(event.key) || (event.key === "Backspace" && !qtyTyping.refused)) return;
+  if (event.key.length > 1 || event.ctrlKey || event.altKey || event.metaKey) return endTyping();
+  event.preventDefault();
+  event.stopPropagation();
+  keepTyping();
+  if (!qtyTyping.refused) refuseQty(qtyTyping);
 }
 
 function onDigit(digit: string) {
@@ -1333,10 +1346,7 @@ function onBackspace() {
     if (!discountDraft.value) commitDiscount();
     return;
   }
-  if (numpadMode.value === "qty") {
-    if (qtyTyping?.refused) endTyping();
-    keepTyping();
-  }
+  if (numpadMode.value === "qty") keepTyping();
   numpadBuffer.value = popDigit(numpadBuffer.value);
   numpadFresh.value = false;
   if (numpadMode.value === "qty") typeQty();
@@ -1446,7 +1456,8 @@ function revealForKeyboard() {
 }
 onMounted(() => window.addEventListener("keydown", onWindowKeydown));
 onBeforeUnmount(() => window.removeEventListener("keydown", onWindowKeydown));
-useEventListener(["keydown", "pointerdown"], endTypingOnGesture, { capture: true });
+useEventListener(["keydown", "pointerdown"], onTypingGesture, { capture: true });
+onBeforeUnmount(dropHeldQty);
 const mutationBusy = computed(() => props.loading || props.saving);
 /** O que o editor da linha escolhe: quantidade, desconto (% ou R$) ou observação. */
 type LineMode = "qty" | "disc" | "disc_brl" | "note";

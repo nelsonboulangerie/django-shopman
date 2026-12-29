@@ -420,34 +420,26 @@ describe("PosCartPanel — decisão 5: linha da cozinha que sai ou diminui cance
 });
 
 describe("PosCartPanel: o código que o leitor passa fora da busca não é quantidade", () => {
-  const SAY = "Isso não é quantidade. Para ler um código, toque na busca e passe de novo.";
   const sent = { fired: true, kitchen_status: "pending" } as Partial<POSCartItem>;
   async function ticket(line?: Partial<POSCartItem>) {
     toastCalls.length = 0;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const wrapper = await mountSuspended(PosCartPanel, { props: props({ items: line ? [item({ sku: "CAFE", name: "Café", qty: 2, ...line })] : [] }) });
     const type = (keys: string[]) => keys.forEach((key) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
-    return { wrapper, type, last: () => wrapper.emitted("setQty")?.at(-1)?.[1] };
+    return { wrapper, type, last: () => wrapper.emitted("setQty")?.at(-1)?.[1], effects: () => [wrapper.emitted("addLike")?.map((call) => call[1]), wrapper.emitted("cancelInKitchen")] };
   }
   afterEach(() => vi.useRealTimers());
-
   it.each([
-    ["EAN-13", "7891234567895", {}],
-    ["etiqueta da balança", "2001230003124", {}],
-    ["letra depois do 4º dígito", "7891A23456", {}],
-    ["começa com zero", "0789123456785", {}],
-    ["linha na cozinha, código maior", "7891234567895", sent],
-    ["linha na cozinha, código menor", "2001230003124", { ...sent, qty: 5 }],
-  ])("%s: a linha volta ao que era e a tela diz a saída", async (_name, code, line) => {
-    const { wrapper, type, last } = await ticket(line);
+    ...["7891234567895", "2001230003124", "0789123456785", "A789123", "7A12", "78A1", "789A12", "78-9"].map((code) => [code, {}] as const),
+    ...["7891234567895", "2001230003124", "789A123456", "78A1"].map((code) => [code, { ...sent, qty: 5 }] as const),
+  ])("%s em %j: a linha volta ao que era e a tela diz a saída", async (code, line) => {
+    const { type, last, effects } = await ticket(line);
     type([...code]);
     vi.advanceTimersByTime(1200);
-    expect(last()).toBe(line.fired ? undefined : 2);
-    expect([wrapper.emitted("addLike"), wrapper.emitted("cancelInKitchen")]).toEqual([undefined, undefined]);
-    expect(toastCalls.map(([message]) => message)).toEqual([SAY]);
+    expect([last(), ...effects()]).toEqual(["fired" in line ? undefined : 2, undefined, undefined]);
+    expect(toastCalls.map(([message]) => message)).toEqual(["Isso não é quantidade. Para ler um código, toque na busca e passe de novo."]);
   });
-
-  it("gente digita 12 e 120; por cima de 789, a digitação nova começa do zero", async () => {
+  it("gente digita 12 e 120; por cima de 789, a digitação nova começa do zero; comanda vazia não faz nada", async () => {
     const { type, last } = await ticket({});
     for (const [keys, pause, qty] of [["12", 0, 12], ["0", 1200, 120], ["789", 1200, 789], ["1", 0, 1]] as const) {
       type([...keys]);
@@ -455,16 +447,24 @@ describe("PosCartPanel: o código que o leitor passa fora da busca não é quant
       expect(last()).toBe(qty);
     }
     expect(toastCalls).toEqual([]);
-  });
-
-  it("na linha da cozinha 12 vale inteiro, sem cancelar o 1; comanda vazia não faz nada", async () => {
-    const { wrapper, type } = await ticket({ ...sent, qty: 10 });
-    type(["1", "2", "F4"]);
-    expect(wrapper.emitted("addLike")?.map((call) => call[1])).toEqual([2]);
-    expect(wrapper.emitted("cancelInKitchen")).toBeUndefined();
-    wrapper.unmount();
     const empty = await ticket();
-    empty.type([..."7891234567895"]);
-    expect([empty.last(), toastCalls]).toEqual([undefined, []]);
+    empty.type([..."789"]);
+    expect(empty.last()).toBeUndefined();
+  });
+  it("na linha da cozinha 12 vale inteiro, sem cancelar o 1", async () => {
+    const { type, effects } = await ticket({ ...sent, qty: 10 });
+    type(["1", "2", "F4"]);
+    expect(effects()).toEqual([[2], undefined]);
+  });
+  it("Enter encerra a leitura recusada; a quantidade espera a cozinha responder, ou diz que não entrou", async () => {
+    const { wrapper, type, last } = await ticket({ ...sent, qty: 3 });
+    for (const [firing, keys, qty] of [[true, [..."7891", "Enter", "1"], undefined], [false, [], 1], [true, ["2", "F4"], 1]] as const) {
+      await wrapper.setProps({ firing });
+      type([...keys]);
+      vi.advanceTimersByTime(1200);
+      expect(last()).toBe(qty);
+    }
+    wrapper.unmount();
+    expect(toastCalls.at(-1)![0]).toContain("não entrou");
   });
 });
