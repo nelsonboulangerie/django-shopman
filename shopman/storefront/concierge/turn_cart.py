@@ -280,12 +280,11 @@ class CartActions(Screen):
         return Outcome(False, says="A casa perguntou a ele do endereço: não refaça.", internal=True, blocks=(Block("asks", text, asks=True, read="(a casa faz uma pergunta sobre o endereço da entrega)"),))
 
     def _heard(self, kept: dict, street: str, parts: dict) -> dict | str:
-        """O que a fala dele muda no endereço, em campos; ou a pergunta da casa. Escreveu uma rua: é ela, seja qual for o campo em que a IA a pôs, e quem compara é o mapa.
-        Não escreveu: o texto vai inteiro para o campo que falta, e, sem falta, é o complemento novo."""
+        """O que a fala dele muda no endereço, ou a pergunta da casa. Escreveu uma rua: é ela, em qualquer campo da IA. Senão, vai inteira para o campo que falta, ou é o complemento novo."""
         text, fields = self.said[-1], {}
-        given = ", ".join(dict.fromkeys(filter(None, (street, parts.get("number"), parts.get("complement"), parts.get("postal_code")))))
+        loose, given = (", ".join(dict.fromkeys(filter(None, (*first, *map(parts.get, ("number", "complement", "postal_code")))))) for first in ((), (street,)))
         mine = any(places._fold(value) in places._fold(text) for value in (street, *parts.values()) if value)
-        if (found := _places(text)) == [] and not mine:
+        if (found := _places(text)) == [] and given and not mine:
             text, found = given, _places(given)
         if found is None or len(found) > 1:
             return WHOLE_ADDRESS
@@ -304,7 +303,8 @@ class CartActions(Screen):
             if not there.route:
                 return f"Esse CEP vale para {there.city} inteira. Pode escrever o endereço: rua, número e bairro?"
             kept, fields = (kept, {"postal_code": code}) if there.route == kept.get("route") else ({"route": there.route}, {"address": f"{there.formatted_address}, {there.postal_code}"})
-        if not (own := given and (_own(text) or ("" if mine else _CEP.sub("", given).strip(" ,")))):
+        rest = "" if mine else _CEP.sub("", loose if kept.get("route") else given).strip(" ,")  # texto que não é dele não vira complemento
+        if not (own := given and (_own(text if mine else rest) or rest)):
             return fields
         if not kept.get("route"):
             return {"address": own} if _on_map(own) else WHOLE_ADDRESS
@@ -353,7 +353,8 @@ class CartActions(Screen):
         if mode == "delivery":
             address = self._saved_by_name(address or street, kept) or address  # a IA leu uma marca: quem escolhe é a loja
             chosen = {"use_shared_location": True} if address == "location" else {"saved_address_pk": int(address.split(":")[1])} if address.startswith("address:") else {}
-            said = chosen if chosen and _places(self.said[-1]) == [] else self._heard(kept, "" if chosen else street or address, parts)  # a rua escrita agora vence
+            wrote = _places(self.said[-1]) != [] or _CEP.search(self.said[-1])  # a rua escrita agora vence
+            said = chosen if chosen and not wrote else self._heard(kept, "" if chosen else street or address, parts)
             if said == WHICH_NUMBER:  # sem a resposta, o complemento de antes não vale: o resumo espera
                 self._save(session, {"delivery_address_structured": {part: value for part, value in kept.items() if part != "complement"}})
                 return self._asks(said)
