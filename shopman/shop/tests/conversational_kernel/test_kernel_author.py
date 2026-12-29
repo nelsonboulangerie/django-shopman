@@ -269,12 +269,12 @@ def test_loose_answer_goes_once_to_the_armed_question_even_after_an_interruption
 
 
 def test_wire_reads_two_shapes_and_nothing_else():
-    assert read_step('{"lines": ["Oi."]}') == Say(("Oi.",)) and read_step('{"lines": []}') == Say(())
-    assert read_step('{"calls": [{"offer": "x", "args": {"n": 1}}]}') == (Call("x", {"n": 1}),)
-    for raw in ('{"lines": null}', '{"lines": [" "]}', '{"calls": []}', '[]', 'oi', '{"lines": ["a"], "calls": []}',
-                '{"calls": [{"offer": "x"}]}', '{"calls": [{"offer": "x", "args": {"n": 1.5}}]}'):
+    assert read_step({"lines": ["Oi."]}) == Say(("Oi.",)) and read_step({"lines": []}) == Say(())
+    assert read_step({"calls": [{"offer": "x", "args": {"n": 1}}]}) == (Call("x", {"n": 1}),)
+    for answer in ({"lines": None}, {"lines": [" "]}, {"calls": []}, [], "oi", {"lines": ["a"], "calls": []},
+                   {"calls": [{"offer": "x"}]}, {"calls": [{"offer": 1, "args": {}}]}):
         with pytest.raises(ValueError):
-            read_step(raw)
+            read_step(answer)
 
 
 def test_kernel_is_small_and_pure():
