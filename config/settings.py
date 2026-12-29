@@ -418,6 +418,7 @@ WATCHMAN = {
         "shopman.shop.watchman_checks.NcmIngestCheck",
         "shopman.shop.watchman_checks.FiscalCodesCheck",
         "shopman.storefront.watchman_checks.ConciergeReadingCheck",
+        "shopman.storefront.watchman_checks.LoginCodeDeliveryCheck",
         "shopman.backstage.watchman_checks.IncidentBridgeCheck",
         "shopman.backstage.watchman_checks.WorkflowDispatchCheck",
         "shopman.backstage.watchman_checks.FantasmaAlphaCheck",
@@ -453,6 +454,7 @@ WATCHMAN = {
         "release": ["release_identity"],
         # O que reprova aqui vira aviso `watchman_check_failed` (`check_watchman_alerts`, #3960).
         "alerting": [
+            "login_code_delivery",
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
             "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build", "recipe_units", "cest_checked",
             "ncm_ingest", "fiscal_codes", "maintenance_worker_restarts",
@@ -461,6 +463,15 @@ WATCHMAN = {
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, toda rodada.
     # `fast`: só lê o banco ou o cache (prazo de 2 s) e roda nos passos rápidos de 30 s; sem ele, no ciclo.
     "ALERTING": {
+        "login_code_delivery": {  # o envio interrompido segura o número até uma pessoa conferir (DEV-2026-1873)
+            "fast": True,
+            "every_minutes": 5,
+            "passes_to_close": 1,  # a conferência feita já é o fato
+            "fails_to_page": 10_000,  # nunca é urgência: o cliente entra pelo WhatsApp
+            "label": "Envio do código de acesso à loja",
+            "impact": "Quem esperava esse código não recebe outro no mesmo número. Entrar pelo WhatsApp segue valendo.",
+            "action": "se o cliente reclamar, orientar a entrar pelo WhatsApp, e avisar a TI para conferir o envio.",
+        },
         "courier_webhooks": {
             "every_minutes": 60,  # pergunta à TaOn (até 40 s): de hora em hora basta
             "label": "Cadastro dos avisos de entrega na TaOn",

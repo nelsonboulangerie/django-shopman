@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1873",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Código de acesso interrompido no envio vira aviso visível, com a porta que continua valendo",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1873: sonda login_code_delivery no perfil alerting do Watchman; aceite shopman/storefront/tests/test_codigo_interrompido_vira_aviso.py vermelho no main por asserção e verde aqui, pela CI do PR"
+}
