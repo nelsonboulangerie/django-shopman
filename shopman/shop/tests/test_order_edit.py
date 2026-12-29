@@ -210,16 +210,41 @@ def test_a_frase_do_dinheiro_nasce_do_que_falta(vitrine, paid_q, sku, qty, money
     assert plan.balance_after_q == payment.balance_due_q(order) or plan.requires_manager_approval
 
 
-@pytest.mark.parametrize("charge", ["Pix aberto", "Pix que a loja ainda gera", "conta da casa"])
-def test_com_o_total_igual_a_frase_nao_manda_pagar_na_retirada_o_que_se_paga_por_outro_caminho(vitrine, charge):
+def _tender(method: str, status: str = "received", **extra) -> dict:
+    return {"method": method, "amount_q": 1200, "status": status, **extra}
+
+
+NA_CONTA, EM_DINHEIRO = _tender("account"), _tender("cash")
+NA_RETIRADA = _tender("credit", "pending", collection="on_delivery")
+
+
+@pytest.mark.parametrize("keep", [False, True], ids=["pelo balcão", "pela Concierge"])
+@pytest.mark.parametrize(("paid_q", "open_q", "block", "money"), [
+    (0, 3600, {"method": "pix"}, "O total continua R$ 36,00."),
+    (0, 0, {"method": "pix"}, "O total continua R$ 36,00."),
+    (1200, 2400, {"method": "cash"}, "O total continua R$ 36,00. Já pago R$ 12,00. Faltam R$ 24,00."),
+    (0, 0, {"method": "account"}, "O total continua R$ 36,00."),
+    (1200, 0, {"tenders": [NA_CONTA, EM_DINHEIRO, NA_RETIRADA]},
+     "O total continua R$ 36,00. Já pago R$ 12,00. Na conta da casa R$ 12,00. Faltam R$ 12,00, a pagar na retirada."),
+], ids=["Pix aberto", "Pix que a loja ainda gera", "parte paga e o resto no Pix aberto", "conta da casa", "conta, dinheiro e saldo"])
+def test_com_o_total_igual_o_pagamento_gravado_nao_muda_e_a_frase_diz_o_mesmo(vitrine, paid_q, open_q, block, money, keep):
+    """Os cenários do revisor: o Pix virava dinheiro na retirada, e o saldo sumia da frase com parte na conta."""
     _plan(CROISSANT, 3, 10, vitrine)
-    order = _encomenda("ED-PIX", qty=3, payment_data={"method": "account" if "conta" in charge else "pix"})
-    if charge == "Pix aberto":
-        PaymentService.create_intent(order.ref, 3600, "pix", gateway="mock", gateway_id="gw-aberto")
+    order = _encomenda("ED-IGUAL", qty=3, status=Order.Status.NEW, payment_data=block)
+    if paid_q:
+        _captured(order, paid_q, "cash")
+        order.data["payment"] |= {"method": "mixed"} if "tenders" in block else {}
+        order.save(update_fields=["data"])
+    if open_q:
+        PaymentService.create_intent(order.ref, open_q, "pix", gateway="mock", gateway_id="gw-aberto")
+    before, due_q = dict(order.data["payment"]), payment.balance_due_q(order)
 
-    plan = order_edit.plan(order, lines=[{"sku": CROISSANT, "qty": 4}])
+    plan = order_edit.edit(order, lines=[{"sku": CROISSANT, "qty": 4}], actor="x", keep_payment_method=keep).plan
 
-    assert order_edit.money_for_customer(plan) == "O total continua R$ 36,00."
+    order.refresh_from_db()
+    assert (order.data["payment"], payment.balance_due_q(order)) == (before, due_q)
+    assert plan.balance_after_q == plan.settlement.amount_q == due_q
+    assert order_edit.money_for_customer(plan) == money
 
 
 def test_o_que_falta_no_singular_e_na_entrega():
