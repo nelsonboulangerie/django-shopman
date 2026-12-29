@@ -1110,6 +1110,17 @@ const discrepancyColumns = [
             </a>
           </section>
 
+          <NuxtAlert
+            v-if="closing.cash_review_state === 'unreadable' && (closing.already_closed || step === 'day')"
+            class="order-first"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            :description="`Não consegui ler a conferência de ${closingDayShort(closing.today, realToday)}. Tente de novo.`"
+            :actions="alertActions('warning', [{ label: 'Tentar de novo', onClick: () => void refresh() }])"
+            data-closing-cash-review-failed
+          />
+
           <!-- Produção do dia (pós-contagem: é a resposta da prova) -->
           <section v-if="closing.already_closed" class="grid gap-2" aria-labelledby="day-production-title">
             <h2 id="day-production-title" class="op-title">Produção do dia</h2>
