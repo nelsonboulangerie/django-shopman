@@ -340,10 +340,13 @@ class CartActions(Screen):
 
     def _just_read(self, line: str) -> bool:
         """A última resposta da casa trazia ``line``: ele a leu, e a fala de agora responde a ela."""
-        for message in Message.objects.filter(conversation=self.ctx.conversation).order_by("-pk")[:12]:
+        house: list[str] = []  # uma resposta pode ter saído em mais de uma mensagem
+        for message in Message.objects.filter(conversation=self.ctx.conversation, kind__in=[Message.Kind.INBOUND, Message.Kind.REPLY]).order_by("-pk")[:12]:
             if message.kind != Message.Kind.INBOUND:
-                return bool(re.search(rf"(?<!\w){re.escape(places._fold(line))}(?!\w)", places._fold(message.text)))
-        return False
+                house.append(places._fold(message.text))
+            elif house:
+                break
+        return any(re.search(rf"(?<!\w){re.escape(places._fold(line))}(?!\w)", text) for text in house)
 
     def answer(self, text: str) -> str:
         """As duas leituras que a casa já tem, quando concordam: a de frases exatas tem "cancela" como sim, e a de palavras lê "quero ver" como sim."""
