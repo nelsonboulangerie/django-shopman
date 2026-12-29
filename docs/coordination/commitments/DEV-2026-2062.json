@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2062",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Quem olha soma 30 e acha que a conta está errada. Se for uma linha de texto (R$ 20,00 · troco R$ 8,00), faça como PR pequeno de seguimento.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/components/PosPaymentWorkspace.lineChange.test.ts"
+}

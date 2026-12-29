@@ -53,7 +53,7 @@ import {
   SPLIT_PRESETS,
   tenderLineView,
 } from "~/presentation/payment";
-import { divideInto, sumQ, type SplitPart } from "~/presentation/splitBill";
+import { changeByLine, divideInto, sumQ, type SplitPart } from "~/presentation/splitBill";
 import { firedKitchenQty, kitchenHandoffNote, kitchenSurplusQty, unfiredCount } from "~/presentation/kitchen";
 import { lineQtyLabel, lineUnits } from "~/presentation/weighed";
 import { deliveryFeeWaiverShort } from "~/presentation/deliveryFeeWaiver";
@@ -738,6 +738,8 @@ const labelledMethods = computed(() =>
 // forma é o gesto de TODA venda; era o único do checkout que exigia o mouse.
 const methodKeys = computed(() => methodShortcuts(injectableMethods.value));
 const tenderLines = computed(() => props.paymentTenders.map((tender) => tenderLineView(tender, labelledMethods.value)));
+// Na conta dividida o troco de quem já pagou sai do valor grande quando chega a vez da próxima: fica escrito na linha.
+const lineChange = computed(() => changeByLine(props.splitParts ?? [], props.paymentTenders).map((changeQ) => (changeQ ? ` · troco ${formatBRL(changeQ)}` : "")));
 // Encomenda de outro dia não oferece "Na retirada" (D-041): é a mesma régua da
 // cozinha que espera a data (`kitchenDeferred`).
 const deliveryCollections = computed(() => collectionsForFulfillment(
@@ -2065,12 +2067,12 @@ defineExpose({
                 variant="ghost"
                 class="min-h-8 min-w-0 flex-1 flex-wrap justify-between gap-x-2 self-stretch rounded-r-none px-3 py-1 text-left hover:bg-transparent"
                 :aria-current="idx === selectedTenderIndex ? 'true' : undefined"
-                :aria-label="`Editar ${tender.label} de ${tender.amountDisplay}`"
+                :aria-label="`Editar ${tender.label} de ${tender.amountDisplay}${lineChange[idx]}`"
                 @click="$emit('selectTender', idx)"
               >
                 <span class="flex min-w-0 items-center gap-2 text-sm font-medium">
                   <Icon :name="tender.icon" class="size-4 shrink-0" />
-                  <span class="leading-tight">{{ tender.label }}</span>
+                  <span class="leading-tight">{{ tender.label }}<span class="font-normal text-muted-foreground" data-pos-line-change>{{ lineChange[idx] }}</span></span>
                 </span>
                 <strong class="shrink-0 text-lg tabular-nums">{{ tender.amountDisplay }}</strong>
               </NuxtButton>

@@ -50,3 +50,8 @@ export function splitHint(parts: SplitPart[]): string {
 }
 /** Quem já deu dinheiro nesta conta, e quanto ("" = ninguém): a pergunta antes de trocar de comanda. */
 export const splitPayers = (parts: SplitPart[]) => parts.flatMap((part, index) => (part.paidQ > 0 ? [`Pessoa ${index + 1} pagou ${formatBRL(part.paidQ - part.changeQ)}`] : [])).join(". ");
+/** O troco de cada linha: o da pessoa, escrito na última nota que ela deu (0 = nada a dizer). */
+export const changeByLine = (parts: SplitPart[], tenders: POSPaymentTenderDraft[]): number[] => {
+  const lastNote = parts.map((_, index) => tenders.map((tender) => tender.method === "cash" && tender._part === index).lastIndexOf(true));
+  return tenders.map((_, line) => parts[lastNote.indexOf(line)]?.changeQ ?? 0);
+};
