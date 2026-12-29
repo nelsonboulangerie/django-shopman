@@ -1350,7 +1350,9 @@ def build_pos_customer_search(query: str, limit: int = 8) -> tuple[POSCustomerSe
 
     from shopman.backstage.projections.customers import search_customers
 
-    customers = search_customers(Customer.objects.filter(is_active=True), query)[:limit]
+    found = search_customers(Customer.objects.filter(is_active=True), query)[:limit]
+    by_pk = Customer.objects.in_bulk(found)
+    customers = [by_pk[pk] for pk in found if pk in by_pk]
 
     results: list[POSCustomerSearchResult] = []
     for customer in customers:

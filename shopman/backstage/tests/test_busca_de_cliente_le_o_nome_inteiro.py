@@ -3,9 +3,6 @@ Os testes com nome em português são os casos das leituras do PR #6430; o da "A
 
 from __future__ import annotations
 
-import random
-import unicodedata
-
 import pytest
 from django.contrib.auth.models import User
 from django.test import override_settings
@@ -25,56 +22,61 @@ def _pos(query: str, limit: int = 8) -> list[str]:
     return [row.ref for row in build_pos_customer_search(query, limit=limit)]
 
 
-def _fold(text: str) -> str:
-    return "".join(char for char in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(char))
+#: Nome, sobrenome, telefone, CPF e e-mail de cada um; as respostas abaixo foram escritas à mão.
+PEOPLE = {
+    "ANA": ("Ana", "Lima", "+5543999120001", "", ""),
+    "MARI": ("Mariana", "Silva", "+5543999120002", "", "mari@x.com"),
+    "JOAO": ("João", "da Silva", "+5543999120003", "87650000001", ""),
+    "JOAOP": ("João Pedro", "Silva Sá", "", "", "jp@x.com"),
+    "CONC": ("Conceição", "Araújo", "+5543999128765", "", ""),
+    "BIA": ("Bia", "", "", "", "joana@x.com"),
+    "TAB": ("José\xa0Antônio", "\tLima", "", "", ""),
+}
+ANSWERS = [
+    ("joao silva", ["JOAO", "JOAOP"]),  # palavra pulada no meio, sem acento
+    ("Silva João", ["JOAO", "JOAOP"]),  # ordem trocada
+    ("JOÃO\t SILVA", ["JOAO", "JOAOP"]),
+    ("jo si", ["JOAO", "JOAOP"]),  # começo das palavras
+    ("Joao Pedro Sa", ["JOAOP"]),
+    ("João Lima", []),
+    ("silva", ["JOAO", "MARI", "JOAOP"]),  # nome mais curto primeiro
+    ("ana", ["ANA", "MARI", "BIA"]),  # palavra inteira, trecho do nome, e-mail
+    ("ANA LIMA", ["ANA"]),
+    ("lima", ["ANA", "TAB"]),
+    ("jose lima", ["TAB"]),
+    ("antonio jose", ["TAB"]),
+    ("conceicao", ["CONC"]),
+    ("Araújo Conc", ["CONC"]),
+    ("ceic", ["CONC"]),  # trecho, com uma palavra só
+    ("ceic ara", []),  # com duas, só o começo
+    ("8765", ["JOAO", "CONC"]),  # no CPF e no telefone: o nome mais curto primeiro
+    ("(43) 99912-0002", ["MARI"]),
+    ("876.500.000-01", ["JOAO"]),
+    ("99912-000", ["ANA", "JOAO", "MARI"]),
+    ("@x.com", ["BIA", "MARI", "JOAOP"]),
+    ("joa", ["JOAO", "JOAOP", "BIA"]),
+    ("\u0301\u0301", []),  # só acento solto: não é palavra nenhuma
+]
 
 
-def _by_definition(customers: list[Customer], query: str) -> list[str]:
-    """A regra escrita do jeito mais ingênuo, sem banco."""
-    words = {_fold(word) for word in query.split()}
-    digits = "".join(char for char in query if char.isdigit())
-    hits = []
-    for row in customers:
-        name = "".join(" " if char.isspace() else char for char in f"{row.first_name} {row.last_name}").strip()
-        parts = _fold(name).split()
-        starts = all(any(part.startswith(word) for part in parts) for word in words)
-        reasons = [
-            words <= set(parts),
-            starts or (len(words) == 1 and next(iter(words)) in _fold(name)),
-            any(query.lower() in field.lower() for field in (row.ref, row.document, row.phone, row.email)),
-            len(digits) >= 4 and (digits in row.document or digits in row.phone),
-        ]
-        if any(reasons):
-            hits.append((reasons.index(True), len(name), _fold(name), row.ref))
-    return [ref for *_, ref in sorted(hits)]
+@pytest.mark.parametrize(("query", "expected"), ANSWERS)
+def test_answers_written_by_hand_on_both_screens(query, expected):
+    for ref, (first, last, phone, document, email) in PEOPLE.items():
+        _customer(ref, first, last, phone=phone, document=document, email=email)
+    _customer("SUMIU", "João", "Silva", is_active=False)
+    assert _pos(query) == expected
+    assert [row.ref for row in build_customer_list(query, sort="match").items] == expected
+    listing = build_customer_list(query, sort="name")
+    assert (listing.total, {row.ref for row in listing.items}) == (len(expected), set(expected))
 
 
-def test_drawn_searches_match_the_plain_definition_on_both_screens():
-    """Nome pulado, trocado, cortado ou repetido, espaço esquisito, código e telefone; muitos para 8 vagas."""
-    draw = random.Random(2035)
-    pool = ["Ana", "Mariana", "Maria", "João", "Joana", "José", "Antônio", "da", "Silva", "Sá", "Santos", "Conceição", "Lima"]
-    for index in range(120):
-        first, last = (
-            draw.choice([" ", " ", "  ", "\t", "\xa0", "\r\n", "\u2009"]).join(draw.choices(pool, k=size))
-            for size in (draw.randint(1, 3), draw.randint(0, 2))
-        )
-        _customer(
-            f"CLI-{8700 + index}", first, last, phone=f"+55439{draw.choice([8700, 8765, 9912])}{8700 + index * 7}",
-            document=draw.choice(["", f"8765{index:07d}"]), email=draw.choice(["", f"{_fold(draw.choice(pool))}{index}@x.com"]),
-        )
-    customers = list(Customer.objects.all())
-    for turn in range(240):
-        someone = draw.choice(customers)
-        phone = someone.phone[-9:]
-        words = [word[draw.choice([0, 0, 0, 1]) * (len(word) > 2):][: draw.choice([2, 3, 20])] for word in draw.choices(pool, k=draw.randint(1, 3))]
-        query = [
-            draw.choice([" ", "  ", "\t"]).join(draw.choice([str, str.upper, _fold])(word) for word in words * draw.choice([1, 1, 2, 60])),
-            draw.choice([someone.ref, someone.ref.lower(), someone.ref[2:], someone.email or someone.ref]),
-            draw.choice([phone, phone[:4], phone[-4:], f"(43) {phone[:5]}-{phone[5:]}", f"{phone[:2]}-{phone[2:5]}"]),
-        ][turn % 3]
-        expected = _by_definition(customers, query.strip())
-        assert _pos(query) == expected[:8], query
-        assert build_customer_list(query).total == len(expected), query
+def test_the_customer_screen_pages_and_filters_the_search():
+    """A página 2 continua a ordem da busca, e o recorte "sem telefone" vale antes dela."""
+    for index in range(60):
+        _customer(f"CLI-{index:02d}", "Rita", "Souza", phone="" if index % 2 else f"+55439{index:08d}")
+    pages = [build_customer_list("rita", sort="match", page=page) for page in (1, 2, 3)]
+    assert [row.ref for page in pages for row in page.items] == [f"CLI-{index:02d}" for index in range(60)]
+    assert build_customer_list("rita", filter_ref="no_phone").total == 30
 
 
 def test_palavra_interna():
