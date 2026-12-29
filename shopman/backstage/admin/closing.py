@@ -40,7 +40,7 @@ class DayClosingAdmin(ModelAdmin):
     @display(description="contagem e produção")
     def operation_data_display(self, obj):
         def qty(value) -> str:
-            return f"{value:f}".replace(".", ",")
+            return str(value).replace(".", ",")
 
         day = build_closed_day(obj)
         blocks = {

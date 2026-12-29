@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2049",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Fim do dia: o resumo da produção sai da API com campos de nome e tipo, e não como o registro gravou",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_producao_do_fechamento_so_o_que_tem_nome.py"
+}

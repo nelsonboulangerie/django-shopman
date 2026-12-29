@@ -92,9 +92,9 @@ class ClosedCountProjection:
 class ClosedProductionProjection:
     recipe_ref: str
     output_sku: str
-    planned: Decimal
-    finished: Decimal
-    loss: Decimal
+    planned: int | float
+    finished: int | float
+    loss: int | float
 
 
 @dataclass(frozen=True)
@@ -286,7 +286,7 @@ class DayClosingProjection:
     already_closed: bool
     existing_closing_display: str  # "" if not closed, "Fechado por X às HH:MM"
     total_available: int
-    production_summary: dict
+    production_summary: dict[str, ClosedProductionProjection]
     reconciliation_errors: tuple[ReconciliationError, ...]
     pending_production: tuple[PendingProductionProjection, ...]
     has_pending_production: bool
@@ -327,7 +327,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
     total_available = sum(it.qty_available for it in items)
 
     closing_display = ""
-    production_summary = _today_production_summary(today)
+    production_summary = _production(_today_production_summary(today))
     reconciliation_errors: tuple[ReconciliationError, ...] = ()
     if existing:
         by = existing.closed_by.get_username() if existing.closed_by else "?"
@@ -335,12 +335,8 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         # (beta 05/11, PDV-05). O Admin converte; a projeção também.
         at = format_clock(existing.closed_at) if existing.closed_at else ""
         closing_display = f"Fechado por {by} às {at}"
-        production_summary = _closing_data(existing).get("production_summary") or production_summary
-        raw_errors = _closing_data(existing).get("reconciliation_errors") or ()
-        reconciliation_errors = tuple(
-            ReconciliationError.from_dict(raw) if isinstance(raw, dict) else raw
-            for raw in raw_errors
-        )
+        production_summary = _production(_closing_data(existing).get("production_summary")) or production_summary
+        reconciliation_errors = tuple(map(ReconciliationError.from_dict, _rows(_closing_data(existing), "reconciliation_errors")))
 
     pending_production = _pending_production(today)
     upcoming_preorders = _upcoming_preorders(today)
@@ -737,8 +733,6 @@ def _episode_options() -> tuple:
 
 def build_closed_day(closing: DayClosing) -> ClosedDayProjection:
     data = _closing_data(closing)
-    # A chave do resumo é a receita, e a linha diz a mesma: sem isso não é linha de produção.
-    made = data.get("production_summary") if isinstance(data.get("production_summary"), dict) else {}
     return ClosedDayProjection(
         counts=tuple(
             ClosedCountProjection(
@@ -748,13 +742,20 @@ def build_closed_day(closing: DayClosing) -> ClosedDayProjection:
             for row in _rows(data, "items")
         ),
         expired_materials=_expired_materials(closing, closing.date),
-        production=tuple(
-            ClosedProductionProjection(
-                _text(row, "recipe_ref"), _text(row, "output_sku"), _qty(row, "planned"), _qty(row, "finished"), _qty(row, "loss"))
-            for ref, row in made.items() if isinstance(row, dict) and row.get("recipe_ref") == ref
-        ),
+        production=tuple(_production(data.get("production_summary")).values()),
         reconciliation_errors=tuple(map(ReconciliationError.from_dict, _rows(data, "reconciliation_errors"))),
     )
+
+
+def _production(summary) -> dict[str, ClosedProductionProjection]:
+    """O resumo da produção por receita, só com os campos que têm nome, na tela e no Admin."""
+    from shopman.backstage.services.closing import _json_qty
+
+    # A chave do resumo é a receita, e a linha diz a mesma: sem isso não é linha de produção.
+    return {
+        ref: ClosedProductionProjection(ref, _text(row, "output_sku"), *(_json_qty(_qty(row, key)) for key in ("planned", "finished", "loss")))
+        for ref, row in (summary.items() if isinstance(summary, dict) else ()) if isinstance(row, dict) and row.get("recipe_ref") == ref
+    }
 
 
 def _rows(data: dict, key: str) -> list[dict]:
