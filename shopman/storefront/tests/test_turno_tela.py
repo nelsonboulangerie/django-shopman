@@ -112,16 +112,16 @@ def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, home, m
     monkeypatch.setattr(tools, "order_status", lambda ctx: {"orders": [{
         "order_ref": "WHA-281226-M50", "title": "Falta só o pagamento", "message": "Pague para confirmar.", "total": "R$ 9,00", "items": ["10 Pão"],
         "when": "amanhã, a partir das 9h", "tracking_url": "/x", "created_at": "28/12 10h", "needs_payment": True}]})
+    from shopman.storefront.tests.test_sacola_aberta_em_outro_canal import _web_cart
     known = screen().scene()
-    assert known.facts["customer"] == {"name": "Ana"} and "addresses" in known.choices
+    assert _web_cart(home.customer) and tools.view_cart(ctx)["open_elsewhere"][0]["subtotal"] == "R$ 1,80"
+    assert known.facts["customer"] == {"name": "Ana"} and "addresses" in known.choices and "Rua Santos" not in known.text  # a IA sabe que há endereço, não qual
     assert tuple(known.facts["WHA-281226-M50"][key] for key in ("state", "total", "when")) == ("Pedido WHA-281226-M50: Falta só o pagamento. Pague para confirmar.", "R$ 9,00", "amanhã, a partir das 9h")
-    assert "Rua Santos" not in known.text  # a IA sabe que há endereço, não qual
     ctx.conversation._cart_authority = ctx.conversation._commercial_authority = False
     stranger = screen().scene()
-    assert not {"customer", "WHA-281226-M50"} & set(stranger.facts) and "addresses" not in stranger.choices
-    assert "Ana" not in stranger.text and "WHA-281226-M50" not in stranger.text
-    assert "ainda não foi confirmado" in stranger.text and stranger.facts["site"]["link"]
-    assert SKU in stranger.facts  # o cardápio é público
+    assert "open_elsewhere" not in tools.view_cart(ctx)  # nem que há sacola no site, nem o valor dela
+    assert not {"customer", "WHA-281226-M50"} & set(stranger.facts) and "addresses" not in stranger.choices and "Ana" not in stranger.text and "WHA-281226-M50" not in stranger.text
+    assert "ainda não foi confirmado" in stranger.text and stranger.facts["site"]["link"] and SKU in stranger.facts  # o cardápio é público
 
 
 def test_o_pedido_com_dia_e_sem_horario_diz_o_dia(ctx):
