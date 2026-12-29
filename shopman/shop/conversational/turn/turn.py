@@ -12,7 +12,7 @@ from .types import Action, Block, Choices, Line, Mind, Option, Outcome, Reply, R
 
 INSTRUCTION = (Path(__file__).parent / "instruction.md").read_text(encoding="utf-8")
 MAX_CALLS = 3
-MAX_ACTIONS = 8
+MAX_ACTIONS = 8  # numa resposta; a que passa volta à IA, e no fim ele lê que faltou
 RECENT = 12  # falas cujos números a casa pode repetir
 HISTORY = 8000  # letras de conversa que a IA lê; acima disto, o começo sai
 SPEECH = 2000  # letras de uma fala só; acima disto, o meio sai
@@ -307,7 +307,7 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
                 problems = ["a resposta não é um JSON no formato pedido"]
                 trace["problems"].append(problems)
                 continue
-            calls = [{k: v for k, v in c.items() if v not in (None, "")} for c in answer.get("actions") or [] if isinstance(c, dict)][:MAX_ACTIONS]
+            calls = [{k: v for k, v in c.items() if v not in (None, "")} for c in answer.get("actions") or [] if isinstance(c, dict)]
             asked, before = {call.get("do") for call in calls}, len(results)
             # O sim e a prévia dele na mesma resposta são uma coisa só: com prévia de pé, o sim a refaz; sem, ela pergunta.
             calls = [c for c in calls if not any(standing[name]["by"] == c for name in asked & set(standing))
@@ -316,8 +316,9 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             for group in ([c for c in calls if c not in late], late):
                 for call in group:
                     action = catalog.get(call.get("do"))
-                    if action and _waits(action, results if action.confirm else results[before:]):
-                        note(call, Outcome(False, says="Outra coisa que ele pediu não deu certo: resolva com ele antes desta.", internal=True))
+                    if (over := len(results) - before >= MAX_ACTIONS) or action and _waits(action, results if action.confirm else results[before:]):
+                        note(call, Outcome(False, internal=not (over and last), says="Ficou faltando uma parte do que você pediu: é só pedir de novo." if over
+                                           else "Outra coisa que ele pediu não deu certo: resolva com ele antes desta."))
                     elif call.get("do") in previews and any(block.asks for _, _, o in results[before:] for block in o.blocks):
                         note(call, Outcome(False, says="A mensagem já termina em uma pergunta: esta fica para depois da resposta dele. Diga isso.", internal=True))
                     else:

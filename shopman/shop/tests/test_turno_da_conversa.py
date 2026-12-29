@@ -80,6 +80,12 @@ def test_a_resposta_reprovada_tres_vezes_nao_deixa_resto(talk):
     assert reply.parts == [] and reply.handoff and reply.house == ["Chamei uma pessoa."]
 
 
+def test_a_acao_que_passa_do_limite_volta_a_ia_e_no_fim_ele_sabe_que_faltou(talk):
+    many = [*({**PUT, "quantity": n % 5 + 1} for n in range(8)), {**PUT, "item": "ROSA"}]
+    talk.say("tudo isso", {"actions": many, "enough": True}, {"actions": many[8:], "enough": True})
+    assert talk.shop.bag["ROSA"] == 2 and "faltando uma parte" in talk.say("tudo isso", *[{"actions": many}] * 3).parts[0]
+
+
 def test_o_erro_nosso_depois_de_agir_guarda_o_caminho(talk):
     talk.shop.still_open = lambda awaiting: 1 / 0
     reply = talk.say("2 lírios", {"actions": [PUT], "enough": True, "say": "Pronto."})
