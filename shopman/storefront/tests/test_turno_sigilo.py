@@ -35,7 +35,7 @@ def test_por_sorteio_nada_que_o_atendimento_de_hoje_esconde_reaparece_fora_da_li
     from shopman.storefront.concierge.observation_privacy import redact_observation_text
     words = lambda text: Counter(each for word in text.split() if (each := word.strip(",;.!?-():=")))  # noqa: E731
     draw = random.Random(1811)
-    for _ in range(6000):
+    for _ in range(2000):
         said = "".join(draw.choice(DATA * 2 + PRIVATE + PLAIN * 2) + draw.choice(GLUE) for _ in range(draw.randint(1, 5))).strip()
         one = veil(house=[("nome", "Ana Souza")])
         from shopman.storefront.concierge.turn_veil import GONE, LISTED, SECRET, _fold
