@@ -829,6 +829,32 @@ def order_ref_for_txid(txid: str) -> str:
         return ""
 
 
+def report_refund_not_made(*, txid: str, refund_id: str, amount: str, reason: str) -> None:
+    """A Efí avisou que uma devolução de Pix não foi realizada: alguém precisa devolver.
+
+    A devolução já tinha sido aceita, então o estorno consta como feito no livro e o
+    cliente pode ter sido avisado. Sem este aviso, o dinheiro ficava na loja sem que
+    ninguém soubesse.
+    """
+    order_ref = order_ref_for_txid(txid) if txid else ""
+    amount_q = _reported_amount_q(amount, txid=txid)
+    logger.error("pix_confirmation.refund_not_made order=%s refund_id=%s reason=%s", order_ref, refund_id, reason)
+    from shopman.shop.services.observability import create_operator_alert
+
+    what = f"devolução de {_money(amount_q)}" if amount_q is not None else "devolução"
+    create_operator_alert(
+        type="payment_refund_failed",
+        severity="critical",
+        message=(
+            f"A Efí não realizou a {what} do Pix{f' do pedido {order_ref}' if order_ref else ''}: "
+            f"{(reason or 'sem motivo informado').rstrip('.')}. O cliente não recebeu, mesmo que aqui o estorno "
+            f"conste como feito. Devolva pelo aplicativo da Efí e avise o cliente. Devolução {refund_id}."
+        ),
+        order_ref=order_ref,
+        dedupe_key=f"pix_refund_not_made:{refund_id}",
+    )
+
+
 def _order_for_charge(db_intent):
     order = Order.objects.filter(data__payment__intent_ref=db_intent.ref).first()
     if order is not None:
