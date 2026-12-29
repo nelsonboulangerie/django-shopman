@@ -153,6 +153,19 @@ const dayNotice = computed(() => {
 // O dono lê a conferência do último dia fechado nesta mesma tela; só ele recebe o dia.
 const reviewDay = computed(() => closing.value?.last_closed_day ?? "");
 const reviewing = computed(() => chosenDay !== "" && chosenDay === reviewDay.value);
+// "Voltar" leva à tela de onde o dono veio: a escolha do dia, hoje ou outro dia a fechar.
+const cameFrom = String(useRoute().query.from ?? "");
+const reviewLink = computed(() => {
+  const path = "/session/closing";
+  if (reviewing.value) {
+    const back = dayOptions.value.some(({ date }) => date === cameFrom) ? cameFrom : "";
+    const toToday = back ? back === realToday.value : dayOptions.value.length < 2;
+    return { icon: "i-lucide-arrow-left", label: toToday ? "Voltar para hoje" : "Voltar", to: back ? { path, query: { day: back } } : path };
+  }
+  if (!reviewDay.value || reviewDay.value === closing.value?.today) return null;
+  const query = { day: reviewDay.value, ...(chosenDay && { from: chosenDay }) };
+  return { icon: "i-lucide-search-check", label: closingReviewLabel(reviewDay.value, realToday.value), to: { path, query } };
+});
 // O dia que passou não é "hoje": os textos da tela dizem de que dia falam.
 const pastDay = computed(() => chosenDay !== "" && chosenDay !== dayOptions.value.at(-1)?.date);
 // Endereço guardado de um dia que não se fecha mais: a tela volta à de hoje.
@@ -881,20 +894,11 @@ const discrepancyColumns = [
               </span>
             </NuxtButton>
           </div>
+          <NuxtButton v-if="reviewLink" v-bind="reviewLink" color="neutral" variant="ghost" class="justify-self-start" data-closing-review-day />
         </section>
 
         <template v-else-if="closing">
-          <NuxtButton
-            v-if="reviewing || (reviewDay && reviewDay !== closing.today)"
-            color="neutral"
-            variant="outline"
-            block
-            class="order-first"
-            :icon="reviewing ? 'i-lucide-arrow-left' : 'i-lucide-search-check'"
-            :label="reviewing ? 'Voltar para hoje' : closingReviewLabel(reviewDay, realToday)"
-            :to="reviewing ? '/session/closing' : { path: '/session/closing', query: { day: reviewDay } }"
-            data-closing-review-day
-          />
+          <NuxtButton v-if="reviewLink" v-bind="reviewLink" color="neutral" variant="outline" block class="order-first" data-closing-review-day />
           <NuxtAlert
             v-if="closing.already_closed"
             class="order-first"
@@ -1128,7 +1132,17 @@ const discrepancyColumns = [
             </a>
           </section>
 
-          <p v-if="reviewing && !cashReview.length" class="order-first op-body text-muted-foreground" data-closing-no-cash-review>Sem conferência de caixa nesse dia.</p>
+          <NuxtAlert
+            v-if="closing.cash_review_state === 'unreadable' && (closing.already_closed || step === 'day')"
+            class="order-first"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            :description="`Não consegui ler a conferência de ${closingDayShort(closing.today, realToday)}. Tente de novo.`"
+            :actions="alertActions('warning', [{ label: 'Tentar de novo', onClick: () => void refresh() }])"
+            data-closing-cash-review-failed
+          />
+          <p v-if="reviewing && closing.cash_review_state === 'empty'" class="order-first op-body text-muted-foreground" data-closing-no-cash-review>Sem conferência de caixa nesse dia.</p>
 
           <!-- Produção do dia (pós-contagem: é a resposta da prova) -->
           <section v-if="closing.already_closed" class="grid gap-2" aria-labelledby="day-production-title">
