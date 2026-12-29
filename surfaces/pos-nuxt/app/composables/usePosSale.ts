@@ -2130,22 +2130,52 @@ export function usePosSale(deps: PosSaleDeps) {
 
   /** A confirmação do diálogo de peso: a peça entra como linha própria. */
   function addWeighedProduct(product: POSProductProjection, weighed: POSWeighedEntry) {
+    if (!weighedPrompt.value) return;
     weighedPrompt.value = null;
     addProduct(product, weighed);
+    askNextAfterClose();
   }
 
   function cancelWeighedPrompt() {
     weighedPrompt.value = null;
+    askNextAfterClose();
   }
 
   /** A confirmação do diálogo de escolhas (lista vazia = nada do opcional). */
   function addOptionsProduct(product: POSProductProjection, options: POSCartItemOption[]) {
+    if (!optionsPrompt.value) return;
     optionsPrompt.value = null;
     addProduct(product, undefined, options);
+    askNextAfterClose();
   }
 
   function cancelOptionsPrompt() {
     optionsPrompt.value = null;
+    askNextAfterClose();
+  }
+
+  /**
+   * Os itens do "Último pedido" que perguntam (peso, escolhas), na vez de cada um. O
+   * diálogo é um só: abrir todos de uma vez deixava à vista o último, e os outros se
+   * perdiam. Cancelar um passa ao seguinte.
+   */
+  let toAsk: POSProductProjection[] = [];
+  /** A pergunta aberta e a fila são desta venda: outra comanda, outra venda ou outro cliente fecha as duas. */
+  function dropQuestions() {
+    toAsk = [];
+    weighedPrompt.value = null;
+    optionsPrompt.value = null;
+  }
+  watch(() => cart.tabSessionKey, dropQuestions, { flush: "sync" });
+  // O último pedido é de quem saiu. Identificar quem ainda não tinha cadastro não é troca.
+  watch(() => cart.customerRef, (_, before) => { if (before) dropQuestions(); }, { flush: "sync" });
+  /** Respondida ou cancelada uma pergunta, a seguinte. O diálogo fecha antes: assim ele
+   *  abre limpo, mesmo quando o próximo é o mesmo produto. */
+  function askNextAfterClose() {
+    if (toAsk.length) void nextTick(askNextProduct);
+  }
+  function askNextProduct() {
+    while (toAsk.length && !weighedPrompt.value && !optionsPrompt.value) addProduct(toAsk.shift()!);
   }
 
   /**
@@ -2409,6 +2439,7 @@ export function usePosSale(deps: PosSaleDeps) {
     tabConflict.value = false;
     receiptIdentityChoices.value = [];
     pendingCustomerPrefs.value = {};
+    dropQuestions(); // a venda sem comanda não muda de `tabSessionKey`
     cart.tabRef = "";
     cart.tabDisplay = "";
     cart.tabNumber = "";
@@ -3988,13 +4019,44 @@ export function usePosSale(deps: PosSaleDeps) {
 
   function repeatCustomerLastOrder() {
     const items = customerLookup.value?.memory.last_order_items || [];
+    if (!items.length) return;
+    // No assistente da encomenda nenhum produto entra ainda: diz, em vez de não fazer nada.
+    if (orderSetupPending.value) {
+      toast.info("Monte a encomenda antes de repetir o último pedido.");
+      return;
+    }
+    const missing: string[] = [];
+    const asked: string[] = [];
+    toAsk = [];
     for (const item of items) {
       const product = productFromMemoryItem(item);
-      if (!product) continue;
-      const qty = Number.parseInt(String(item.qty || 1), 10);
-      addProductQty(product, Number.isFinite(qty) ? qty : 1);
+      if (!product) {
+        missing.push(String(item.name || item.sku));
+        continue;
+      }
+      const parsed = Number.parseInt(String(item.qty || 1), 10);
+      const qty = Number.isFinite(parsed) ? parsed : 1;
+      if (product.sold_by_weight || hasOptionGroups(product)) {
+        toAsk.push(product);
+        if (qty > 1 && !product.sold_by_weight) asked.push(`${product.name} (eram ${qty})`);
+      } else {
+        addProductQty(product, qty);
+      }
     }
-    if (items.length) cart.customerMemoryAction = "last_order";
+    if (missing.length) {
+      toast.info(`Não entrou na comanda: ${missing.join(", ")}`, {
+        description: "Estava no último pedido e não está à venda no balcão agora.",
+        duration: 8000,
+      });
+    }
+    if (asked.length) {
+      toast.info(`Confira a quantidade: ${asked.join(", ")}`, {
+        description: "O produto com escolhas entra um de cada vez.",
+        duration: 8000,
+      });
+    }
+    cart.customerMemoryAction = "last_order";
+    askNextProduct();
   }
 
   function buildCurrentIntent() {
