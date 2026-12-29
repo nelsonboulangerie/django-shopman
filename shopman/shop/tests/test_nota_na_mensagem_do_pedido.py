@@ -76,7 +76,7 @@ def _deliver(order: Order, template: str, *, chain=("sms",)) -> str:
 
     def _notify(*, event, recipient, context, backend):
         sent["text"] = notification_sms._build_message(event, context)
-        return SimpleNamespace(success=True, message_id="m1", error=None)
+        return SimpleNamespace(success=True, message_id="m1", error=None, sent=None)
 
     backend = MagicMock()
     backend.is_available.return_value = True

@@ -99,7 +99,7 @@ def test_server_marked_max_one_sandbox_probe_can_collect_future_evidence(
         "synthetic-recipient",
         "announcement_published",
         context,
-    ) is True
+    )["success"] is True
 
     assert calls[-1][0] == "/sending/sendFlow"
     assert all(
@@ -156,7 +156,7 @@ def test_transactional_probe_uses_sealed_flow_and_clears_every_declared_field(
         "synthetic-recipient",
         "order_rescheduled",
         context,
-    ) is True
+    )["success"] is True
 
     fields = {
         payload["field_name"]: payload["field_value"]

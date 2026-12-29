@@ -587,7 +587,7 @@ def deliver_order_notification(order, template: str, payload: dict) -> tuple[boo
     attempts: list[dict] = []
     # Em aviso crítico, "aceito sem comprovante" e "aceite ambíguo" NÃO encerram
     # a cadeia: guardamos o salto e seguimos para o próximo canal.
-    accepted_without_receipt: tuple[str, str] | None = None
+    accepted_without_receipt: tuple[str, str, dict | None] | None = None
     ambiguous: tuple[str, str] | None = None
     for backend_name in backend_chain:
         if backend_name == "none":
@@ -642,9 +642,9 @@ def deliver_order_notification(order, template: str, payload: dict) -> tuple[boo
                     critical=critical,
                     attempts=attempts,
                 )
-                _note_in_conversation(order, template, backend_name, recipient, context)
+                _note_in_conversation(order, template, backend_name, recipient, result.sent)
                 return True, None
-            accepted_without_receipt = (backend_name, recipient)
+            accepted_without_receipt = (backend_name, recipient, result.sent)
             logger.info(
                 "notification backend %s accepted critical %s for order %s without receipt, trying next in chain",
                 backend_name, template, order.ref,
@@ -678,7 +678,7 @@ def deliver_order_notification(order, template: str, payload: dict) -> tuple[boo
     if accepted_without_receipt is not None:
         # Crítico que terminou a cadeia sem comprovante: o aviso saiu (ninguém
         # reenvia sozinho), e o handler alerta o operador para confirmar.
-        backend_name, recipient = accepted_without_receipt
+        backend_name, recipient, sent = accepted_without_receipt
         _record_delivery(
             payload,
             status="accepted",
@@ -688,7 +688,7 @@ def deliver_order_notification(order, template: str, payload: dict) -> tuple[boo
             critical=critical,
             attempts=attempts,
         )
-        _note_in_conversation(order, template, backend_name, recipient, context)
+        _note_in_conversation(order, template, backend_name, recipient, sent)
         return True, None
 
     if ambiguous is not None:
@@ -750,8 +750,8 @@ _CONVERSATION_BACKENDS = frozenset({"manychat", "whatsapp"})
 ORDER_NOTICE_NOTE = "order_notice"
 
 
-def _note_in_conversation(order, template: str, backend_name: str, recipient: str, context: dict) -> None:
-    """Grava o aviso entregue como nota na conversa da Concierge com este contato.
+def _note_in_conversation(order, template: str, backend_name: str, recipient: str, sent: dict | None) -> None:
+    """Grava o aviso entregue como nota na conversa: copia ``sent``, o que o envio devolveu.
 
     A conversa é a do chat que recebeu o aviso: o assinante do ManyChat (o
     ``subject`` do vínculo) ou o telefone. Contato sem conversa não grava nada.
@@ -764,7 +764,6 @@ def _note_in_conversation(order, template: str, backend_name: str, recipient: st
         from django.db.models import Q
         from shopman.utils.phone import normalize_phone
 
-        from shopman.shop.adapters import notification_manychat
         from shopman.shop.models import Conversation, ConversationMessage
 
         recipient = str(recipient).strip()
@@ -782,41 +781,24 @@ def _note_in_conversation(order, template: str, backend_name: str, recipient: st
             )
             if conversation is None:
                 return
-            approved_template = _sent_as_approved_template(backend_name, template)
-            if approved_template:
-                # O template aprovado na Meta não leva o código Pix (é longo e opcional,
-                # docs/reference/whatsapp-templates-meta.md): a nota não pode dizer que levou.
-                context = {**context, "pix_suffix": "", "copy_paste": ""}
             ConversationMessage.objects.create(
                 conversation=conversation,
                 role=ConversationMessage.Role.ASSISTANT,
                 kind=ConversationMessage.Kind.NOTE,
-                # O texto como a casa o monta, o mesmo do envio em texto livre.
-                text=notification_manychat._build_message(template, context),
+                text=sent["text"],
                 envelope={
                     "version": 3,
                     "kind": ORDER_NOTICE_NOTE,
                     "order_ref": order.ref,
                     "template": template,
                     "backend": backend_name,
-                    "approved_template": approved_template,
+                    "approved_template": sent["approved_template"],
                 },
             )
     except Exception:
         logger.exception(
             "notification.conversation_note_failed order=%s template=%s", getattr(order, "ref", ""), template
         )
-
-
-def _sent_as_approved_template(backend_name: str, template: str) -> bool:
-    """O aviso saiu pelo template aprovado na Meta (texto fixo), e não em texto livre?"""
-    if backend_name == "manychat":
-        from shopman.shop.adapters import notification_manychat
-
-        return notification_manychat.sends_as_flow(template)
-    from shopman.shop.adapters import notification_whatsapp
-
-    return bool((notification_whatsapp._get_config().get("templates") or {}).get(template))
 
 
 # ── private helpers ──

@@ -98,7 +98,7 @@ def _ctx(tracking_url: str = "") -> dict:
 
 
 def test_variant_on_and_base_ok_sends_the_courier_flow_with_the_path(calls, base, courier_flow):
-    assert mc.send("+5543981234567", "order_dispatched", _ctx(f"{BASE}abc123XYZ")) is True
+    assert mc.send("+5543981234567", "order_dispatched", _ctx(f"{BASE}abc123XYZ"))["success"] is True
 
     assert _flow_ns(calls) == COURIER_FLOW
     fields = _fields(calls)
@@ -118,12 +118,12 @@ def test_flow_map_also_turns_the_variant_on(calls, base, monkeypatch):
             "flow_map": {"order_dispatched": OLD_FLOW, "order_dispatched_courier": COURIER_FLOW},
         },
     )
-    assert mc.send("+5543981234567", "order_dispatched", _ctx(f"{BASE}abc")) is True
+    assert mc.send("+5543981234567", "order_dispatched", _ctx(f"{BASE}abc"))["success"] is True
     assert _flow_ns(calls) == COURIER_FLOW
 
 
 def test_variant_off_falls_back_to_the_old_flow_with_a_warning(calls, base, logs):
-    assert mc.send("+5543981234567", "order_dispatched", _ctx(f"{BASE}abc")) is True
+    assert mc.send("+5543981234567", "order_dispatched", _ctx(f"{BASE}abc"))["success"] is True
 
     assert _flow_ns(calls) == OLD_FLOW
     assert "courier_tracking_path" not in _fields(calls)
@@ -149,7 +149,7 @@ def test_unusable_link_falls_back_to_the_old_flow_with_an_error(
         **getattr(settings, "SHOPMAN_MACHINE", {}),
         "tracking_link_base": configured_base,
     }
-    assert mc.send("+5543981234567", "order_dispatched", _ctx(link)) is True
+    assert mc.send("+5543981234567", "order_dispatched", _ctx(link))["success"] is True
 
     assert _flow_ns(calls) == OLD_FLOW
     assert "courier_tracking_path" not in _fields(calls)
@@ -161,7 +161,7 @@ def test_unusable_link_falls_back_to_the_old_flow_with_an_error(
 
 
 def test_without_a_ride_the_old_flow_goes_quietly(calls, base, courier_flow, logs):
-    assert mc.send("+5543981234567", "order_dispatched", _ctx("")) is True
+    assert mc.send("+5543981234567", "order_dispatched", _ctx(""))["success"] is True
 
     assert _flow_ns(calls) == OLD_FLOW
     assert "courier_tracking_path" not in _fields(calls)
@@ -174,6 +174,6 @@ def test_other_events_never_take_the_variant(calls, base, courier_flow, monkeypa
         "_get_config",
         lambda: {"api_token": "tok", "flow_map": {"order_ready_delivery": OLD_FLOW}},
     )
-    assert mc.send("+5543981234567", "order_ready_delivery", _ctx(f"{BASE}abc")) is True
+    assert mc.send("+5543981234567", "order_ready_delivery", _ctx(f"{BASE}abc"))["success"] is True
     assert _flow_ns(calls) == OLD_FLOW
     assert "courier_tracking_path" not in _fields(calls)

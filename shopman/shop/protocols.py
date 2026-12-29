@@ -73,6 +73,8 @@ class NotificationResult:
     #: Nada saiu e o provedor só pode ser chamado de novo depois deste prazo (ex.: o
     #: assinante já tem uma mensagem com flow assentando no ManyChat).
     retry_after_seconds: int | None = None
+    #: O que saiu para o canal: ``{"text": ..., "approved_template": bool}``. Quem envia preenche.
+    sent: dict | None = None
 
 
 # ── Pricing (inline — era shopman.pricing.protocols) ──

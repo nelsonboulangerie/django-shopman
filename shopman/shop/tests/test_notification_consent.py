@@ -60,7 +60,7 @@ def _deliver(order, template="order_ready", chain=("manychat",), payload=None):
             with patch.object(
                 notification_svc,
                 "notify",
-                return_value=SimpleNamespace(success=True, error=None),
+                return_value=SimpleNamespace(success=True, error=None, sent=None),
             ) as mock_notify:
                 success, error = notification_svc.deliver_order_notification(
                     order, template, payload

@@ -66,7 +66,7 @@ def test_resposta_do_login_no_computador_guarda_os_dois_botoes(fake):
         },
     )
 
-    assert ok is True
+    assert ok["success"] is True
     [message] = _sent(base, "9123")
     assert message["endpoint"] == "/fb/sending/sendContent"
     assert message["buttons"] == [
@@ -127,7 +127,7 @@ def test_aviso_do_pedido_acha_o_contato_pelo_telefone_e_chega_no_fake(fake, sett
         {"order_ref": "ORD-3282", "customer_name": "Rosa"},
     )
 
-    assert ok is True
+    assert ok["success"] is True
     [message] = _sent_by_phone(base, "5543991112233")
     assert message["endpoint"] in {"/fb/sending/sendContent", "/fb/sending/sendFlow"}
     ident = CustomerIdentifier.objects.get(customer=customer, identifier_type=IdentifierType.MANYCHAT)
