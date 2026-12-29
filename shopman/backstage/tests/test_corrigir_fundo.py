@@ -146,10 +146,12 @@ class CorrigirFundoTests(TestCase):
             self.assertEqual(resposta.status_code, 409, corpo)
             self.assertEqual(resposta.json()["error"]["code"], "cash_float_changed", corpo)
         self.assertEqual((turno.entries.count(), cash.balance(turno)), (linhas, fundo_q))
+        self.assertEqual(PinCredential.objects.get(user=self.gerente).attempts, 0)  # o PIN errado nem foi conferido
 
     def test_turno_trocado_enquanto_o_gerente_digita(self):
         self.assertIn(b"manager_approval_required", self._corrige(pin="").content)
         cash.close_shift(self.shift, counted_q=150000, actor=self.fran)
+        self._recusa(self.shift, cash.balance(self.shift))  # nenhum caixa aberto: é troca, não "Caixa não aberto."
         novo = pos_service.open_cash_shift(operator=self.fran, opening_amount_raw="300")
 
         self._recusa(novo, 30000)
@@ -164,6 +166,8 @@ class CorrigirFundoTests(TestCase):
 
         resposta = self._corrige(previous_q=20000)  # relido e assinado de novo, vale
         self.assertEqual(resposta.json(), {"ok": True, "previous_q": 20000, "float_q": 15000, "reason": "Digitei errado"})
+        cash.record("cash_in", shift=self.shift, operator=self.fran, amount_q=100)
+        self._recusa(self.shift, 15100)  # trocado E com movimento: diz que mudou, não que passou da hora
 
     def test_troca_durante_a_conferencia_do_pin_e_pega_sob_a_trava(self):
         def outro_dispositivo(*_, **__):
