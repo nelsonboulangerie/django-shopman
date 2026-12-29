@@ -318,7 +318,7 @@ def _open_note_alerts() -> dict[tuple[str, int], int]:
 
 
 #: A identidade do aviso da nota, no detalhe técnico dele.
-_NOTE_ALERT = re.compile(r"kds-note:(?P<sale>.+):(?P<printer>\d+)")
+_NOTE_ALERT = re.compile(r"kds-note:(?P<printer>\d+):(?P<sale>.+)")
 
 
 def review_sale_notes(session_key: str = "", *, now=None) -> None:
@@ -402,7 +402,7 @@ def _sync_note_alert(session_key: str, terminal_pk: int, due, problem: str, *, u
     headline = _paper_headline("o papel da nota", _paper_subject(due[0], order_ref), stations, uncertain=uncertain)
     create_operator_alert(
         type=ALERT_TYPE, severity="warning", order_ref=order_ref, stamp_dedupe=False,
-        technical_detail=f"kds-note:{session_key}:{terminal_pk}",
+        technical_detail=f"kds-note:{terminal_pk}:{session_key}",
         message=f"{headline} {problem} {_ALERT_ACTION}",
     )
 
