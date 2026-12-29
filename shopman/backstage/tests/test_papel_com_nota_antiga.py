@@ -34,8 +34,8 @@ class Cozinha:
         return station, PrintAgentCredential.issue(terminal=terminal)[0]
 
     def leva(self, estacao, venda: str = "sk-web-1") -> KDSTicket:
+        item = {"sku": "CROQUE", "name": "Croque", "qty": 1, "line_id": "L1"}
         with self.capture(execute=True):
-            item = {"sku": "CROQUE", "name": "Croque", "qty": 1, "line_id": "L1"}
             return KDSTicket.objects.create(session_key=venda, kds_instance=estacao, status="pending", items=[item])
 
     def status(self, ticket, novo: str) -> None:
@@ -46,8 +46,8 @@ class Cozinha:
 
     def papel(self, status: str = "spooled", credential=None, entre=lambda: None) -> str | None:
         """O agente busca o próximo papel e responde por ele: o texto, ou ``None`` sem papel na fila."""
-        credential = credential or self.credential
         with self.capture(execute=True):
+            credential = credential or self.credential
             claimed = print_jobs.claim_next_job(credential=credential, telemetry={})
             if claimed is None:
                 return None
@@ -169,7 +169,6 @@ class Eventos:
             aberto = KDSTicket.objects.filter(kds_instance=estacao).exclude(status="done").exists()
             jobs = PrintJob.objects.filter(target_terminal=estacao.print_terminal).exclude(status="cancelled").order_by("pk")
             papeis = [(j.document["moment"], (j.document.get("notes") or {}).get("kitchen_note"), j.status) for j in jobs]
-            # A cópia do pedido só conta se saiu: a que falhou tem o aviso dela.
             desta = [p for p in papeis if p[1] == nota and (p[0] == "note" or p[2] == "spooled")]
             regra = aberto and bool(desta) and desta[-1][2] in ("failed", "expired")
             texto = f"O papel da nota do pedido WEB-1 não saiu na impressora da estação {estacao.name}"
@@ -192,9 +191,10 @@ class Eventos:
 
 
 @pytest.mark.parametrize(("impressoras", "passos"), [(1, 4), (2, 3)])
-def test_o_aviso_da_nota_segue_a_regra_em_toda_sequencia(cozinha, impressoras, passos):
-    vistos = {}
-    Eventos(cozinha, impressoras).percorre(passos, vistos)
+def test_o_aviso_da_nota_segue_a_regra_em_toda_sequencia(cozinha, monkeypatch, impressoras, passos):
+    # Relógio parado: papel na fila só envelhece no evento "vence", nunca pela demora do teste.
+    monkeypatch.setattr(timezone, "now", lambda agora=timezone.now(): agora)
+    Eventos(cozinha, impressoras).percorre(passos, vistos := {})
     assert any(True in estado for estado in vistos), "nenhuma sequência abriu o aviso"
 
 
@@ -208,12 +208,11 @@ def test_reabrir_a_primeira_leva_nao_fecha_o_aviso(cozinha):
 
 def test_leva_aberta_sem_papel_do_pedido_segura_o_aviso(cozinha):
     cozinha.papeis()
-    terminal = cozinha.station.print_terminal
     KDSInstance.objects.update(print_terminal=None)
     cozinha.leva(cozinha.station)
     cozinha.nota("Sem leite")
     assert (cozinha.papeis(), cozinha.alertas()) == ([], []), "a estação de tela não ganha papel"
-    KDSInstance.objects.update(print_terminal=terminal)
+    KDSInstance.objects.update(print_terminal=cozinha.station.print_terminal)
     cozinha.nota("Sem nozes")
     cozinha.papel("failed")
     cozinha.status(cozinha.ticket, "done")
