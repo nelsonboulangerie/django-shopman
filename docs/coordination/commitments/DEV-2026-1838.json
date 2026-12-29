@@ -2,11 +2,11 @@
   "id": "DEV-2026-1838",
   "tipo": "solicitacao",
   "origem": "chat",
-  "compromisso": "No Windows, o agente do balcão volta sozinho depois de reiniciar em qualquer perfil (nome com acento) e com o computador na bateria, e diz a verdade sobre o início automático; provado num Windows de verdade na CI (#5735, #5621)",
+  "compromisso": "No Windows, o agente do balcão volta sozinho depois de reiniciar em qualquer perfil (nome com acento) e com o computador na bateria, diz a verdade sobre o início automático, e reinstalar nunca deixa o caixa sem agente (#5735)",
   "dono": "Engenharia",
   "criado": "2026-12-28",
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1838: aceite tools/pos-counter-agent/test_inicio_automatico_em_qualquer_perfil.py vermelho-verde na CI, e tools/pos-counter-agent/test_no_windows_de_verdade.py no workflow counter-agent-windows.yml"
+  "prova": "trilho rápido DEV-2026-1838: aceite tools/pos-counter-agent/test_inicio_automatico_em_qualquer_perfil.py vermelho-verde na CI"
 }

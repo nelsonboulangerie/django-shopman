@@ -39,7 +39,8 @@ def windows(monkeypatch, tmp_path):
             tarefa["existe"] = tarefa["criar"] == 0
             return SimpleNamespace(returncode=tarefa["criar"], stdout=b"ERRO: Acesso negado.")
         if cmd[:2] == ["schtasks", "/query"]:
-            return SimpleNamespace(returncode=0 if tarefa["existe"] else 1, stdout=b"")
+            xml = counter_agent._windows_task_xml(tmp_path / "inst" / "counter_agent.py").encode("utf-16")
+            return SimpleNamespace(returncode=0, stdout=xml) if tarefa["existe"] else SimpleNamespace(returncode=1)
         return SimpleNamespace(returncode=0, stdout=b"")
 
     monkeypatch.setattr(counter_agent, "IS_WINDOWS", True)

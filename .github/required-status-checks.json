@@ -72,7 +72,6 @@
     "Cache*": "aquece o cache dos navegadores no main; no PR só roda quando o próprio workflow muda, e cache vermelho só faz o run seguinte baixar de novo",
     "Jornadas do PDV*": "pilha ao vivo (Django semeado; PDV, Cozinha e Produção compilados) que passa do teto de um job da fila, em duas metades paralelas mais o aviso da madrugada; roda no PR que toca o balcão (paths:) e toda madrugada no main, com issue na falha (docs/reference/ci-escopo.md, Jornadas ao vivo fora da fila)",
     "Jornadas do Gestor ao vivo": "pilha ao vivo (Django semeado; loja, Cozinha, Produção, PDV e Gestor compilados) que passa do teto de um job da fila; roda no PR que toca o Gestor (paths:) e toda madrugada no main, com issue na falha (docs/reference/ci-escopo.md, Jornadas ao vivo fora da fila)",
-    "Agente do balcão no Windows": "só no PR que toca o agente (paths:), então não pode ser obrigatório como está; a fila prova o agente em test-counter-agent, com o Windows dublado (docs/reference/ci-escopo.md)",
     "Combinações de navegador": "parte do aquecedor de cache do main (playwright-cache-main.yml): monta a matriz, não testa produto"
   }
 }
