@@ -5,7 +5,7 @@ import type { DailyLimitProjection } from "~/types/recipeBook";
 
 useHead({ title: "Limites por dia" });
 
-const { items, forbidden, pending, error, refresh, decide, undo, busyRef } = useDailyLimits();
+const { items, forbidden, pending, error, refresh, decide, undo, busyRef, failure } = useDailyLimits();
 
 const editing = ref("");
 const typed = ref<number | null>(null);
@@ -83,6 +83,8 @@ async function revert(item: DailyLimitProjection) {
               </p>
               <p v-for="line in item.basis" :key="line" class="text-sm text-muted-foreground tabular-nums">{{ line }}</p>
               <p v-if="item.decided_display" class="text-sm">{{ item.decided_display }}</p>
+
+              <p v-if="failure.ref === item.ref" role="alert" class="text-sm font-medium text-error">{{ failure.message }}</p>
 
               <form
                 v-if="editing === item.ref"

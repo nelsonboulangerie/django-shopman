@@ -13,10 +13,13 @@ export function useDailyLimits() {
   const items = computed(() => data.value?.limits.items ?? []);
   const forbidden = computed(() => httpError(error.value).status === 403);
   const busyRef = ref("");
+  /** A recusa mora no cartão do item, junto do botão que a causou. */
+  const failure = ref({ ref: "", message: "" });
 
   async function send(ref: string, options: { method: "POST" | "DELETE"; body?: Record<string, unknown> }): Promise<boolean> {
     if (busyRef.value) return false;
     busyRef.value = ref;
+    failure.value = { ref: "", message: "" };
     try {
       const { item } = await $fetch<DailyLimitDecisionResponse>(
         `/api/v1/backstage/recipes/limits/${encodeURIComponent(ref)}/`,
@@ -30,7 +33,7 @@ export function useDailyLimits() {
       }
       return true;
     } catch (err) {
-      useSonner.error(httpErrorMessage(err, "Não foi possível gravar o limite. Tente de novo."));
+      failure.value = { ref, message: httpErrorMessage(err, "Não foi possível gravar o limite. Tente de novo.") };
       return false;
     } finally {
       busyRef.value = "";
@@ -42,5 +45,5 @@ export function useDailyLimits() {
     send(item.ref, { method: "POST", body: { limit, seen: item.current } });
   const undo = (item: DailyLimitProjection) => send(item.ref, { method: "DELETE" });
 
-  return { items, forbidden, pending, error, refresh, decide, undo, busyRef };
+  return { items, forbidden, pending, error, refresh, decide, undo, busyRef, failure };
 }

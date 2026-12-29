@@ -88,7 +88,7 @@ describe("Limites por dia", () => {
     await button("Manter sem limite")!.trigger("click");
     await flushPromises();
     expect(env.fetchMock).toHaveBeenLastCalledWith(url, { method: "POST", body: { limit: null, seen: null } });
-    expect(env.sonner.error).toHaveBeenCalledTimes(1);
+    expect(wrapper.get('[role="alert"]').text()).not.toBe("");
     expect(wrapper.text()).toContain("A aprovar");
 
     await button("Outro número")!.trigger("click");
