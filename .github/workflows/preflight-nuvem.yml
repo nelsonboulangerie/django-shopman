@@ -16,10 +16,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {pr: 6299, sha: 6ac033a14c39e8a018a1468d65c7617f965b5c70}
-          - {pr: 6411, sha: e5a22d29e6b1f8bc1801293e1f5c514f72a18f7c}
-          - {pr: 6357, sha: 50ca72469c7e3245a46c42bae6ec81491bfc0916}
-          - {pr: 6186, sha: b46c937ec6fba485241bafff0570a7f53e87f83c}
+          - {pr: 6246, sha: 13188987390892ef56740226dfc2021af9e662a1}
+          - {pr: 6262, sha: aabedf40060f2a30f7d16db105b917a76799a15c}
+          - {pr: 6358, sha: e45fec37c874429f1bace23851859a160c1754f0}
+          - {pr: 6366, sha: 888d880c200afaa27471f48eed1fb7b5babddc2a}
+          - {pr: 6167, sha: 09abbe81b2c91dad4a89d2f88b6154af12380412}
+          - {pr: 6388, sha: 335e5fc12f2ed47f20061341a5e725dddf2f3618}
+          - {pr: 6391, sha: 2264b8ebbb4ee696b1a8c93bb515d317032b41b6}
+          - {pr: 6287, sha: 6107bcb1f9b6c08e4e8e35ce574be101904ea82e}
+          - {pr: 6290, sha: dc5381ce1fb328a29d177da365070912c94ebdaf}
     steps:
       - uses: actions/checkout@v7
         with:
