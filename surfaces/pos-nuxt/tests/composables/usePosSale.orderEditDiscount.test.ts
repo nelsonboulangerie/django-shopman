@@ -15,7 +15,6 @@ it.each([
   const notice = orderEdit.orderEditNotice({ discount_type, discount_value, coupon_code }, reason).replace(/\u00a0/g, " ");
   expect(notice).toBe(`${text}As mudanças valem para a encomenda depois de salvar.`);
 });
-
 it("a comanda do refazer que tinha desconto avisa, e os campos não o levam", async () => {
   const { sale, handles } = makeSale();
   await sale.loadPreparedTab(makeTabPayload({ discount_type: "percent", discount_value: "10", coupon_code: "NELSON5" }) as never);
