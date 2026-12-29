@@ -934,11 +934,11 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
               <div class="grid gap-0.5">
                 <span class="text-sm text-muted-foreground">Fundo de troco</span>
                 <span class="text-3xl font-bold tabular-nums">{{ formatBRL(floatQ) }}</span>
-                <span class="text-sm text-muted-foreground">
-                  <template v-if="cashRuntime?.opened_by_name">Aberto por {{ cashRuntime.opened_by_name }}. </template>{{ floatLock ? `${floatLock}: o fundo não muda mais.` : "Nenhuma venda ainda." }}
-                </span>
               </div>
               <NuxtButton v-if="!floatLock" size="xl" color="neutral" variant="outline" label="Corrigir fundo" @click="openFloatCorrection" />
+              <p class="w-full text-sm text-muted-foreground">
+                <template v-if="cashRuntime?.opened_by_name">Aberto por {{ cashRuntime.opened_by_name }}. </template>{{ floatLock ? `${floatLock}: o fundo não muda mais.` : "Nenhuma venda ainda." }}
+              </p>
               <p v-if="floatDone" class="w-full text-sm font-semibold text-success" role="status">{{ floatDone }}</p>
             </div>
             <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
