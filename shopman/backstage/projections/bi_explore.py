@@ -403,7 +403,7 @@ def _sales_rows(spec, by, by2, date_from, date_to) -> list[BIExploreRow]:
     # já veio feita da camada canônica; aqui só se dobra pelas dimensões.
     events: list[tuple] = [
         (
-            sale.occurred_at, sale.total_q, sale.channel_key, sale.source,
+            sale.moment, sale.total_q, sale.channel_key, sale.source,
             # Venda sem linha nenhuma não está no mapa: sai como não
             # classificada, que é o que ela é.
             modes.get((sale.source, sale.key), UNCLASSIFIED),
@@ -497,7 +497,7 @@ def _sales_item_rows(spec, by, by2, date_from, date_to) -> list[BIExploreRow]:
         # A chave do produto é a canônica: catálogo (via de-para) antes do SKU
         # da fonte, e o nome quando não há SKU — 7% do export.
         fold(
-            sale.occurred_at, line.product_key, line.name, line.qty, sale.source,
+            sale.moment, line.product_key, line.name, line.qty, sale.source,
             modes.get((sale.source, sale.key), UNCLASSIFIED),
         )
 
@@ -662,7 +662,7 @@ def _payment_rows(spec, by, by2, date_from, date_to) -> list[BIExploreRow]:
     # (local, método, rótulo, valor, pendente, canal, fonte, chave-do-pedido)
     events: list[tuple] = [
         (
-            sale.occurred_at, payment.method, payment.label, payment.amount_q,
+            sale.moment, payment.method, payment.label, payment.amount_q,
             payment.pending, sale.channel_key, sale.source, sale.ref,
         )
         for sale in window.sales

@@ -34,7 +34,7 @@ DEFAULT_RECENT_DAYS = 3
 #: A versão da definição de venda (valor, dia e situação) que a série guarda. Mudou o
 #: que ``read_sales`` conta como venda, sobe um: a linha velha deixa de ser cobertura
 #: (a leitura cai para o cálculo ao vivo) e o próximo ciclo do worker refaz o passado.
-DEFINITION = 1
+DEFINITION = 2  # 28/12/2026: no iFood conta só a parte da casa (DEV-2026-1986)
 
 
 def refresh(date_from: date, date_to: date) -> int:

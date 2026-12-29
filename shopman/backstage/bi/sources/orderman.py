@@ -58,6 +58,17 @@ def _excluded_statuses():
     return (Order.Status.CANCELLED, Order.Status.RETURNED)
 
 
+def sold(orders):
+    """Os pedidos que contam como venda: sem cancelado, devolvido, de teste nem pagamento simulado.
+
+    A situação que vale para toda tela do B.I.; nenhuma refaz esta lista.
+    """
+    from shopman.shop.services.order_helpers import exclude_test_orders
+    from shopman.shop.services.payment_provenance import exclude_provider_simulated_orders
+
+    return exclude_test_orders(exclude_provider_simulated_orders(orders.exclude(status__in=_excluded_statuses())))
+
+
 def read_no_shows(window, *, channel: str = "") -> dict[str, int]:
     """O não retirado na janela [início, fim), pelo bloco que o gesto grava (#2698).
 
@@ -250,16 +261,19 @@ def delivery_fees(orders) -> dict[str, int]:
 
 
 def _payments_of_the_house(payments, house_q: int) -> tuple:
-    """As formas somando a venda da casa, como na nota: o que a casa recebe, e o resto pela plataforma."""
+    """As formas somando a venda da casa, como na nota: o que a casa recebe, e o resto pela plataforma.
+
+    O que falta cobrar na porta fica inteiro: é o que o entregador tem de trazer, com a taxa da plataforma.
+    """
     from dataclasses import replace
 
     if sum(payment.amount_q for payment in payments) == house_q:
         return payments
     kept, left_q = [], house_q
     for payment in payments:
-        if payment.method != "external":
-            kept.append(replace(payment, amount_q=min(left_q, payment.amount_q)))
-            left_q -= kept[-1].amount_q
+        if payment.pending or payment.method != "external":
+            kept.append(payment if payment.pending else replace(payment, amount_q=min(left_q, payment.amount_q)))
+            left_q = max(0, left_q - kept[-1].amount_q)
     if left_q:
         from shopman.backstage.projections.bi_payments import payment_method_label
 
@@ -291,13 +305,9 @@ def _lines_of(orders) -> list[CanonicalSaleLine]:
 
     from shopman.shop.handlers.returns import returned_by_line
     from shopman.shop.services import order_composition
-    from shopman.shop.services.order_helpers import exclude_test_orders
-    from shopman.shop.services.payment_provenance import exclude_provider_simulated_orders
 
     # Totais e ranking leem o mesmo conjunto de vendas reais.
-    eligible = exclude_test_orders(exclude_provider_simulated_orders(
-        orders.exclude(status__in=_excluded_statuses())
-    ))
+    eligible = sold(orders)
     # Pedido + ajustes: o pedido que o cliente alterou tem as linhas dele lidas
     # do ajuste. Ler as duas fontes somaria o item removido ao item que ficou.
     adjusted = order_composition.adjusted_order_ids(eligible.values_list("pk", flat=True))

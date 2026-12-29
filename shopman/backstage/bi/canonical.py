@@ -72,6 +72,11 @@ class CanonicalSale:
         """O que o cliente gastou em produtos: é o que entra no gasto médio por pedido."""
         return self.total_q - self.delivery_fee_q
 
+    @property
+    def moment(self) -> datetime:
+        """O dia em que a venda conta (o combinado, na encomenda) com a hora em que o pedido foi feito."""
+        return datetime.combine(self.day, self.occurred_at.timetz())
+
 
 @dataclass(frozen=True, slots=True)
 class CanonicalSaleLine:
