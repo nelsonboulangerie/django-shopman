@@ -31,6 +31,7 @@ da Nice é o N9.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -112,6 +113,12 @@ CART_REFUSALS = {
 }
 
 
+#: A fala que nomeia o pedido já feito, mesmo com outra sacola aberta.
+_PLACED_RE = re.compile(r"\bre(?:marc|agend)\w*|\bpedido que (?:eu )?(?:ja )?(?:fiz|paguei)\b|\bja (?:pedi|paguei)\b")
+#: Os atos de quem está comprando: com um deles na fala, o recebimento e o pagamento são da sacola nova.
+BUYING_ACTS = frozenset({"change_quantity", "place_order", "ask_item", "ask_price", "repeat_order"})
+
+
 def _current_epoch(ctx: TrustedContext, command: ActionCommand) -> int:
     """A época de posse VIGENTE do episódio que decidiu o comando, lida na fonte (o ``ShopmanStore``).
 
@@ -135,6 +142,31 @@ class ConciergeEffectSite:
 
     tool_context: ToolContext
     actions: tuple[str, ...] = ACTIONS
+    #: Os atos lidos na fala deste turno (``NiceReader.last_acts``); sem leitor, nenhum.
+    turn_acts: Callable[[], frozenset[str]] = frozenset
+    turn_text: Callable[[], str] = str
+
+    def _speaks_of_the_placed_order(self) -> bool:
+        """O dia, o modo ou a forma de pagamento ditos SEM sacola, por quem tem pedido em andamento.
+
+        É do pedido já feito que o cliente fala ("remarca para quinta", "quero pagar com cartão"). Anotar isso
+        numa sacola vazia responderia "Combinado" sem mudar pedido nenhum. Com sacola aberta, só quando a fala
+        nomeia o pedido feito ("remarca", "o pedido que fiz"). A conversa ainda não altera o pedido
+        feito pelo motor (#3510): recusar aqui dá a limitação e a oferta da equipe.
+        """
+        from shopman.shop.services.customer_orders import ACTIVE_STATUSES
+
+        from . import tools
+        from .address import _fold
+        from .subject_order import own_orders
+
+        if not _PLACED_RE.search(_fold(self.turn_text())):
+            if BUYING_ACTS & self.turn_acts():
+                return False
+            session = tools._open_session(self.tool_context)
+            if session is not None and session.items:
+                return False
+        return own_orders(self.tool_context.conversation).filter(status__in=ACTIVE_STATUSES).exists()
 
     def lock(self, ctx: TrustedContext, command: ActionCommand) -> Reading:
         from shopman.orderman.models import Session
@@ -271,7 +303,7 @@ class ConciergeEffectSite:
         unavailable = Done(False, refusal=ErrorCode.FULFILLMENT_UNAVAILABLE.value)
         ctx = self.tool_context
         types = _fulfillment_types(ctx.channel_ref)
-        if "mode" in said and said["mode"] not in types:
+        if ("mode" in said and said["mode"] not in types) or self._speaks_of_the_placed_order():
             return unavailable
         session = tools._ensure_session(ctx)
         data = dict(session.data or {})
@@ -422,7 +454,7 @@ class ConciergeEffectSite:
         method = said.get("method")
         if set(said) != {"method"} or not isinstance(method, str) or not method:
             return Done(False, refusal=ErrorCode.INVALID_CONTENT.value)
-        if method not in _methods(self.tool_context.channel_ref):
+        if method not in _methods(self.tool_context.channel_ref) or self._speaks_of_the_placed_order():
             return Done(False, refusal=ErrorCode.INVALID_CONTENT.value)
         # A MESMA escrita que a revisão da casa faz com a forma escolhida (``review_order``), pela
         # operação canônica da sessão (sobe a revisão da sacola: o "sim" de antes cai, N07). Direto,
