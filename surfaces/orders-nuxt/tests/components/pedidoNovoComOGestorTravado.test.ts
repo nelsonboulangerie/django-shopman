@@ -6,6 +6,8 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Alert from "../../app/components/OffBoardOrderAlert.vue";
+import { useIdentityCapture } from "../../../operator-kit/app/composables/useIdentityCapture";
+type Pad = ReturnType<typeof useIdentityCapture>;
 
 const DAY = "2026-12-28";
 
@@ -33,21 +35,15 @@ describe("pedido novo com o Gestor travado", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     const kept = new Map<string, string>();
-    Object.defineProperty(window, "localStorage", {
-      configurable: true,
-      value: {
-        getItem: (key: string) => kept.get(key) ?? null,
-        setItem: (key: string, value: string) => void kept.set(key, value),
-        removeItem: (key: string) => void kept.delete(key),
-        key: (index: number) => [...kept.keys()][index] ?? null,
-        get length() { return kept.size; },
-      },
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+      key: (index: number) => [...kept.keys()][index] ?? null,
+      get length() { return kept.size; },
     });
   });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
+  afterEach(() => void (vi.useRealTimers(), vi.unstubAllGlobals()));
 
   it("toca quando chega, uma vez por pedido, e não escreve nada na tela nem no dispositivo", async () => {
     const { answer, fetch, showNotification, startAlert, view } = lockScreen([]);
@@ -61,19 +57,41 @@ describe("pedido novo com o Gestor travado", () => {
     expect(view.text()).toBe("");
     expect(showNotification).not.toHaveBeenCalled();
     view.unmount();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetch).toHaveBeenCalledTimes(3); // sem a trava, a leitura para
   });
 
-  it("quem tocou na tela já ouviu; travar de novo não repete, e a leitura para com a trava", async () => {
+  // Quem está ali: o toque no pad, o PIN no teclado e o crachá, que a captura consome.
+  const key = (k: string) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+  const gestures = {
+    toque: (pad: Pad) => [..."1234"].forEach((d) => {
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })); pad.pressDigit(d);
+    }),
+    teclado: () => [..."1234"].forEach(key),
+    crachá: () => [..."a1b2c3d4e5f6", "Enter"].forEach(key),
+  };
+  const cases = Object.entries(gestures).flatMap(([name, go]) => [true, false].map((ok) => ({ name, go, ok })));
+
+  it.each(cases)("$name, credencial certa=$ok: cala e grava antes da resposta, e travar de novo não repete", async ({ go, ok }) => {
     const first = lockScreen(["a1b2"]);
+    let pad!: Pad;
+    const heardBefore: boolean[] = [];
+    const answer = () => {
+      heardBefore.push(first.stopAlert.mock.calls.length > 0 && localStorage.getItem(`gestor_seen_${DAY}`) === '["a1b2"]');
+      if (ok) first.view.unmount();
+      else pad.clear();
+    };
+    const on = { padVisible: () => true, canSubmitEnter: () => true, autoSubmitAt: () => 4, onBadge: answer, onSubmit: answer };
+    const lock = mount({ render: () => null, setup() { pad = useIdentityCapture(on); } });
     await flushPromises();
     expect(first.startAlert).toHaveBeenCalledTimes(1);
-    window.dispatchEvent(new Event("pointerdown"));
-    expect(first.stopAlert).toHaveBeenCalled();
-    first.view.unmount();
-    const reads = first.fetch.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(first.fetch).toHaveBeenCalledTimes(reads);
+    go(pad);
+    await vi.advanceTimersByTimeAsync(30_000);
 
+    expect(heardBefore).toEqual([true]);
+    expect(first.startAlert).toHaveBeenCalledTimes(1);
+    if (!ok) first.view.unmount();
+    lock.unmount(); // e a tela trava de novo, com o mesmo pedido
     const again = lockScreen(["a1b2"]);
     await flushPromises();
     expect(again.startAlert).not.toHaveBeenCalled();

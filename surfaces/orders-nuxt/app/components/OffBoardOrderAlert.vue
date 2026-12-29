@@ -57,12 +57,14 @@ function acknowledge() {
 }
 onMounted(() => {
   watch(counts, evaluate, { immediate: true });
-  window.addEventListener("pointerdown", acknowledge);
-  window.addEventListener("keydown", acknowledge);
+  // Na CAPTURA, como o relógio do dispositivo (`deviceActivity`): a tela de PIN consome a
+  // tecla e o crachá (`useIdentityCapture`), e isso não pode esconder que alguém está ali.
+  window.addEventListener("pointerdown", acknowledge, true);
+  window.addEventListener("keydown", acknowledge, true);
 });
 onBeforeUnmount(() => {
-  window.removeEventListener("pointerdown", acknowledge);
-  window.removeEventListener("keydown", acknowledge);
+  window.removeEventListener("pointerdown", acknowledge, true);
+  window.removeEventListener("keydown", acknowledge, true);
 });
 </script>
 
