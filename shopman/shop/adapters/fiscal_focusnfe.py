@@ -376,7 +376,7 @@ def _build_nfce_payload(
 
     # SEFAZ valida vDesc do TOTAL contra o somatório dos itens (confirmado em
     # homologação): o desconto é rateado por item, proporcional ao valor
-    # bruto, com o resíduo do arredondamento no último item.
+    # bruto, com os centavos do arredondamento nas maiores frações.
     discount_q = product_total_q + freight_q + other_q - note_total_q
     if discount_q > 0:
         payload["valor_desconto"] = _money_q(discount_q)
@@ -610,18 +610,21 @@ def _shop_name() -> str:
 def _apportion_over_items(mapped_items: list[dict], total_q: int, *, field: str) -> None:
     """Rateia ``total_q`` (centavos) pelos itens, proporcional ao valor bruto.
 
-    O resíduo do arredondamento vai no último item — a soma dos rateios bate
-    EXATAMENTE com o total da nota, que é o que a SEFAZ valida.
+    A soma dos rateios bate EXATAMENTE com o total da nota, que é o que a SEFAZ
+    valida. Os centavos que sobram do arredondamento vão, um a um, para as
+    maiores frações: o desconto que cabe na mercadoria nunca passa do valor de um
+    item, e item de valor zero não recebe nada. (No último item, a sobra inteira
+    caía no brinde ou no item de centavos, e o líquido dele ficava negativo.)
     """
     weights = [_money_to_q(item.get("valor_bruto")) for item in mapped_items]
-    weight_sum = sum(weights) or len(mapped_items)
-    allocated = 0
-    for idx, item in enumerate(mapped_items):
-        if idx == len(mapped_items) - 1:
-            share = total_q - allocated
-        else:
-            share = (total_q * weights[idx]) // weight_sum
-        allocated += share
+    if not any(weights):
+        weights = [1] * len(mapped_items)
+    weight_sum = sum(weights)
+    shares = [total_q * weight // weight_sum for weight in weights]
+    by_fraction = sorted(range(len(weights)), key=lambda idx: -(total_q * weights[idx] % weight_sum))
+    for idx in by_fraction[: total_q - sum(shares)]:
+        shares[idx] += 1
+    for item, share in zip(mapped_items, shares, strict=True):
         if share > 0:
             item[field] = _money_q(share)
 
