@@ -39,7 +39,7 @@ from django.db import transaction
 from django.utils import timezone
 from shopman.orderman.models import Directive, Order
 
-from shopman.shop.services import order_composition
+from shopman.shop.services import order_composition, stock
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +98,7 @@ def reschedule(order, *, date, slot, actor: str, reason: str = "", notify: bool 
     reason = str(reason or "").strip()
 
     with transaction.atomic():
+        lock_lots(order, new_day)
         locked = Order.objects.select_for_update().get(pk=order.pk)
         _refuse_by_state(locked)
 
@@ -144,6 +145,9 @@ def reschedule(order, *, date, slot, actor: str, reason: str = "", notify: bool 
 
         activated_now = False
         if date_changes:
+            lines = [(item.sku, item.name, item.qty) for item in order_composition.effective_items(locked)]
+            if message := stock.closed_lot_message(stock.closed_lots(lines, new_day), new_day):
+                raise RescheduleRefused(f"{message} Nada foi alterado.", code="lot_closed", field="date")
             _move_holds(locked, new_day)
             activated_now = _move_activation(locked, new_day, today=today)
             _replace_reminder(locked, new_day, today=today)
@@ -292,6 +296,11 @@ def physical_work_started(order) -> bool:
 # ── Os cinco lugares ─────────────────────────────────────────────────────────
 
 
+def lock_lots(order, date, lines=()) -> None:
+    """Trava os lotes do dia combinado, com o pedido ainda solto (``stock.lock_lots``)."""
+    stock.lock_lots([*_order_skus(order), *(line.get("sku") for line in lines or ())], date)
+
+
 def _move_holds(order, day: date_type) -> None:
     """Solta as reservas da data antiga e refaz na nova pelo gate de commit.
 
@@ -320,8 +329,6 @@ def stock_refusal(order, exc, day: date_type) -> str:
     from shopman.stockman.protocols.sku import PromiseReasonCode
 
     context = getattr(exc, "context", None) or {}
-    if context.get("lot_closed"):
-        return f"{exc.message} Nada foi alterado."
     if exc.code == PromiseReasonCode.INSUFFICIENT_SUPPLY.value:
         sku = context.get("sku") or context.get("component_sku") or ""
         name = next(

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter
 from decimal import Decimal, InvalidOperation
 
 from django.utils import timezone
@@ -35,7 +36,7 @@ from shopman.shop.adapters import get_adapter
 from shopman.shop.policies import order_date_before_batch as batch_gate
 from shopman.shop.protocols import ReserveRefusal
 from shopman.shop.services import lead_time as lead_time_service
-from shopman.shop.services.order_helpers import get_commitment_date, is_test_order
+from shopman.shop.services.order_helpers import get_commitment_date, is_test_order, parse_commitment_date
 
 logger = logging.getLogger(__name__)
 
@@ -253,49 +254,67 @@ def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, d
 
 
 def closed_on(skus, day) -> set[str]:
-    """Os SKUs cujo lote de ``day`` (data FUTURA) já foi produzido, sem nenhum em aberto.
-
-    Fechado não aceita quantidade nova, nem com o gerente (dono, 29/12/2026). Não se conta
-    o que resta: a sobra vende na vitrine, no dia. Hoje devolve vazio.
-    """
-    wanted = sorted({sku for sku in skus or () if sku})
-    production = get_adapter("production")
+    """Os SKUs cujo lote de ``day`` (data FUTURA) já foi produzido, sem nenhum em aberto. A sobra vende na vitrine, no dia."""
+    wanted, production = sorted({sku for sku in skus or () if sku}), get_adapter("production")
     if day is None or day <= timezone.localdate() or not wanted or production is None:
         return set()
     finished = {sku for sku, _at in production.get_finished_work_orders_for_day(wanted, day)}
     return finished and finished - {sku for sku, _at in production.get_open_work_orders_for_day(sorted(finished), day)}
 
 
-def open_bundles(lines) -> list[tuple[str, str, Decimal]]:
-    """``[(sku, nome, quantidade)]`` com o combo aberto nos itens dele: quem tem lote é o item, não o combo."""
+def open_bundles(lines) -> list[tuple[str, str, str, Decimal]]:
+    """``[(sku pedido, sku, nome, quantidade)]`` com o combo aberto nos itens dele: quem tem lote é o item, não o combo."""
     wanted = [(sku, str(name or sku), Decimal(str(qty))) for sku, name, qty in lines if sku and qty]
     bundles = get_adapter("catalog").bulk_bundle_skus([sku for sku, _name, _qty in wanted])
     return [
-        (part["sku"], str(part.get("name") or name), Decimal(str(part["qty"])))
+        (sku, part["sku"], str(part.get("name") or name), Decimal(str(part["qty"])))
         for sku, name, qty in wanted
         for part in (_expand_if_bundle(sku, qty) if sku in bundles else [{"sku": sku, "qty": qty}])
     ]
 
 
-def closed_lot_message(lines, day) -> str:
-    """A frase da recusa para ``[(sku, nome, quantidade)]``, ou vazio quando nenhum lote está fechado."""
-    opened = open_bundles(lines)
-    closed = closed_on([sku for sku, _name, _qty in opened], day)
-    names = dict.fromkeys(name for sku, name, _qty in opened if sku in closed)
-    said = [f"O lote de {name} de {day:%d/%m} já foi produzido." for name in names]
+def closed_lots(lines, day, *, before=()) -> list[tuple[str, str]]:
+    """``[(sku pedido, nome do item)]`` do que ``day`` já não aceita, porque o lote foi produzido (``closed_on``).
+    A ÚNICA regra do lote fechado: toda porta pergunta aqui, com ``[(sku, nome, quantidade)]``. ``before``
+    é o que o pedido já tem no dia, e isso não se perde. Nem o gerente libera (dono, 29/12/2026).
+    """
+    if day is None or day <= timezone.localdate():
+        return []
+    opened, extra = open_bundles(lines), Counter()
+    for sign, rows in ((1, opened), (-1, open_bundles(before))):
+        for _line, sku, _name, qty in rows:
+            extra[sku] += sign * qty
+    closed = closed_on(+extra, day)
+    return [(line, name) for line, sku, name, _qty in opened if sku in closed]
+
+
+def closed_lot_message(closed, day) -> str:
+    said = [f"O lote de {name} de {day:%d/%m} já foi produzido." for name in dict.fromkeys(name for _sku, name in closed)]
     return " ".join([*said, "Combine outra data."]) if said else ""
 
 
-def refuse_closed_lots(items: list[dict], day, *, before: list[dict] | None = None) -> None:
-    """Recusa a quantidade NOVA em lote fechado; ``before`` é o que o pedido já tinha, e isso não se perde."""
-    from shopman.orderman.exceptions import ValidationError
+def lock_lots(skus, day) -> None:
+    """Trava os lotes do dia, na linha que ``craft.finish`` trava. Quem trava o pedido chama ANTES dele: é a ordem da Produção."""
+    day, production = parse_commitment_date(day), get_adapter("production")
+    if production and day and day > timezone.localdate():
+        production.lock_work_orders_for_day([row[1] for row in open_bundles((sku, "", 1) for sku in skus)], day)
 
-    had = _component_quantities(before or [])
-    more = {sku for sku, qty in _component_quantities(items).items() if qty > had.get(sku, Decimal("0"))}
-    lines = open_bundles((item["sku"], item.get("name"), item["qty"]) for item in items)
-    message = closed_lot_message([line for line in lines if line[0] in more], day)
-    if message:
+
+def refuse_closed_lots(items: list[dict], day, *, before: list[dict] = ()) -> None:
+    """A regra na hora de gravar, com o lote travado: ou ele já fechou, ou espera a gravação terminar."""
+    from shopman.orderman.exceptions import ValidationError
+    lines, had = ([(item["sku"], item.get("name"), item["qty"]) for item in rows] for rows in (items, before))
+    lock_lots([line[0] for line in lines], day)
+    if message := closed_lot_message(closed_lots(lines, day, before=had), day):
         raise ValidationError(ReserveRefusal.INSUFFICIENT_SUPPLY.value, message, {"lot_closed": True})
+
+
+class ClosedLotAtCommit:
+    """Todo pedido que nasce da sacola passa pela regra, em qualquer canal. O do iFood já chega vendido e não passa."""
+    code, stage = "shop.closed_lot", "commit"
+
+    def validate(self, *, channel, session, ctx) -> None:
+        refuse_closed_lots(session.items or [], get_commitment_date(session))
 
 
 def unplanned_on(skus, day) -> set[str]:
@@ -570,8 +589,6 @@ def hold(order, *, require_all: bool = False) -> None:
         return
 
     target_date = get_commitment_date(order)
-    if require_all:
-        refuse_closed_lots(items, target_date)
     adopt_session_holds = target_date in (None, timezone.localdate())
     # Encomenda: pedido para data FUTURA não adota os holds da sacola que miram
     # a produção de HOJE: reserva na data-alvo, e quando não há plano para ela

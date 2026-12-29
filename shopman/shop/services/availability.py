@@ -46,7 +46,6 @@ from shopman.shop.protocols import ReserveRefusal
 
 from . import substitutes, waitlist
 from .session_room import session_room
-from .stock import closed_on
 from .weighed_sale import sellable_qty
 
 logger = logging.getLogger(__name__)
@@ -584,13 +583,12 @@ def decide_many(
     simple = [sku for sku in skus if sku not in bundles]
 
     listing_items = _listing_items_for_skus(simple, channel_ref)
-    closed = closed_on(simple, target_date)
     adapter = get_adapter("stock")
     infos: dict[str, dict] = {}
     to_read = [
         sku for sku in simple
         if _listing_gate_decision(
-            sku, Decimal("0"), listing_items[sku], target_date=target_date, closed=closed,
+            sku, Decimal("0"), listing_items[sku], target_date=target_date,
         ) is None
     ]
     if to_read:
@@ -608,7 +606,7 @@ def decide_many(
             decisions.append(decide(sku, qty, channel_ref=channel_ref, target_date=target_date))
             continue
         gate = _listing_gate_decision(
-            sku, qty, listing_items[sku], target_date=target_date, closed=closed,
+            sku, qty, listing_items[sku], target_date=target_date,
         )
         if gate is not None:
             decisions.append(gate)
@@ -643,9 +641,8 @@ def _listing_gate_decision(
     listing_item: dict | bool,
     *,
     target_date: date | None,
-    closed: set[str] | None = None,
 ) -> dict | None:
-    """A recusa do portão da vitrine, ou ``None``. ``closed``: ``stock.closed_on`` já lido por quem chama."""
+    """A recusa do portão da vitrine, ou ``None`` quando o SKU passa por ele."""
     if listing_item is False and _DENTRO_DO_KIT.get():
         listing_item = True  # componente não precisa estar listado; pausado no canal, sim, recusa
     if listing_item is False:
@@ -681,15 +678,6 @@ def _listing_gate_decision(
     # ``ListingItem.min_qty`` is kept in the model but not enforced at the
     # gate (AVAILABILITY-PLAN §10 — ``below_min_qty`` is YAGNI today).
     # Future B2B/MOQ scenarios should resurrect this with proper UX.
-    if closed is None:
-        closed = closed_on([sku], target_date)
-    if sku in closed:
-        return {
-            "approved": False, "sku": sku, "requested_qty": qty_d,
-            "available_qty": Decimal("0"), "orderable_ceiling": Decimal("0"), "is_tracked": True,
-            "reason_code": ReserveRefusal.INSUFFICIENT_SUPPLY.value, "is_paused": False, "is_planned": False,
-            "target_date": target_date, "failed_sku": None, "source": "availability.closed_lot",
-        }
     return None
 
 
@@ -1028,7 +1016,6 @@ def reserve(
         sku,
         qty_d,
         channel_ref=channel_ref,
-        target_date=target_date,
     )
     if listing_error is not None:
         return listing_error
@@ -1088,14 +1075,13 @@ def _reserve_listing_gate_error(
     qty_d: Decimal,
     *,
     channel_ref: str | None,
-    target_date: date | None = None,
 ) -> dict | None:
     """O portão da vitrine na reserva: a MESMA decisão de ``_listing_gate_decision``."""
     gate = _listing_gate_decision(
         sku,
         qty_d,
         _sku_in_channel_listing(sku, channel_ref),
-        target_date=target_date,
+        target_date=None,
     )
     if gate is None:
         return None
@@ -1506,7 +1492,6 @@ def _reconcile_simple(
             sku,
             delta,
             channel_ref=channel_ref,
-            target_date=target_date,
         )
         if listing_error is not None:
             return {

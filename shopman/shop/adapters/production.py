@@ -128,6 +128,13 @@ def get_finished_durations(skus: list[str], cutoff_date) -> list[tuple]:
     )
 
 
+def lock_work_orders_for_day(skus: list[str], day) -> None:
+    """Trava os lotes destes SKUs no dia, em qualquer estado, até o fim da transação."""
+    from shopman.craftsman.models import WorkOrder
+
+    list(WorkOrder.objects.select_for_update().filter(output_sku__in=skus, target_date=day).order_by("pk").values_list("pk"))
+
+
 def get_finished_work_orders_for_day(skus: list[str], day) -> list[tuple]:
     """[(output_sku, finished_at)] das fornadas FECHADAS daquele dia.
 

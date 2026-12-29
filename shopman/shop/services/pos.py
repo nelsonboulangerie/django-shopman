@@ -429,7 +429,6 @@ def close_sale(
     # O motivo da liberação acima do plano é o que o gerente escreveu NO DIÁLOGO e
     # assinou com o carimbo (#3688), lido dele depois do resgate: nunca do corpo.
     approval_note = sale_approval_note(payload) if approver is not None else ""
-    _refuse_closed_lot(payload, channel_ref=channel.ref)
     _refuse_over_proposed_ceiling(payload)
     _validate_schedule(payload)
     _require_customer_if_scheduled(payload)
@@ -1194,7 +1193,7 @@ def review_sale(
     # Sem lote, a encomenda vai até o teto proposto (#3687): o fechamento recusa
     # acima dele, e a review já diz o número.
     over_proposed = {line["sku"]: line for line in _payload_over_proposed(payload)}
-    any_closed = _closed_lot_message(payload)
+    closed_lots = stock_service.closed_lots([(sku, item.get("name"), qty) for item, sku, qty in checked], target_date)
     for (item, sku, qty), decision in zip(checked, decisions, strict=True):
         name = str(item.get("name") or sku)
         if decision.get("approved"):
@@ -1205,8 +1204,7 @@ def review_sale(
             continue
         # O `sku` deixa a tela marcar o item na conta (a ressalva é terciária: um
         # sinal no item, não uma caixa a mais no Pagamento; dono, 03/11/2026).
-        closed = any_closed and stock_service.closed_lot_message([(sku, name, qty)], target_date)
-        if closed:
+        if closed := stock_service.closed_lot_message([lot for lot in closed_lots if lot[0] == sku], target_date):
             warnings.append({"code": "item_low_stock", "field": "items", "sku": sku, "message": closed})
             continue
         if sku in over_proposed:
@@ -1802,7 +1800,9 @@ def _commit_refusal(exc) -> PosIntentError:
     if code == "total_changed" and {"old_total_q", "new_total_q"} <= set(context):
         return _total_changed(old_total_q=int(context["old_total_q"]), new_total_q=int(context["new_total_q"]))
     field, focus, recovery = "", "cart", ""
-    if code == "below_delivery_minimum":
+    if context.get("lot_closed"):
+        code, field = "preorder_lot_closed", "items"
+    elif code == "below_delivery_minimum":
         field, recovery = "items", DELIVERY_MINIMUM_RECOVERY
     elif code == "price_missing":
         field = "items"
@@ -3805,18 +3805,15 @@ def _payload_over_plan(payload: dict, *, channel_ref: str | None) -> list[dict]:
     day = _payload_commitment_date(payload)
     if day <= timezone.localdate():
         return []
-    return stock_service.over_plan_lines(_payload_product_lines(payload), day, channel_ref=channel_ref)
-
-
-def _payload_product_lines(payload: dict) -> list[tuple[str, str, Decimal]]:
-    """``[(sku, nome, quantidade)]`` com o combo aberto: plano, teto proposto e lote fechado contam o item da caixa."""
-    from shopman.shop.services import stock as stock_service
-
-    return stock_service.open_bundles(
-        (str(item.get("sku") or ""), item.get("name"), max(_line_qty(item), Decimal("0")))
-        for item in payload.get("items") or []
-        if isinstance(item, dict) and not _is_delivery_fee_item(item)
-    )
+    lines = []
+    for item in payload.get("items") or []:
+        if not isinstance(item, dict) or _is_delivery_fee_item(item):
+            continue
+        sku = str(item.get("sku") or "")
+        qty = _line_qty(item)
+        if sku and qty and qty > 0:
+            lines.append((sku, item.get("name") or sku, qty))
+    return stock_service.over_plan_lines(lines, day, channel_ref=channel_ref)
 
 
 def _payload_over_proposed(payload: dict) -> list[dict]:
@@ -3834,9 +3831,14 @@ def _payload_over_proposed(payload: dict) -> list[dict]:
         return []
     requested: dict[str, Decimal] = {}
     names: dict[str, str] = {}
-    for sku, name, qty in _payload_product_lines(payload):
-        requested[sku] = requested.get(sku, Decimal("0")) + qty
-        names.setdefault(sku, name)
+    for item in payload.get("items") or []:
+        if not isinstance(item, dict) or _is_delivery_fee_item(item):
+            continue
+        sku = str(item.get("sku") or "")
+        qty = _line_qty(item)
+        if sku and qty and qty > 0:
+            requested[sku] = requested.get(sku, Decimal("0")) + qty
+            names.setdefault(sku, str(item.get("name") or sku))
     if not requested:
         return []
     ceilings = stock_service.proposed_ceiling_on(list(requested), day)
@@ -3846,19 +3848,6 @@ def _payload_over_proposed(payload: dict) -> list[dict]:
         for sku, qty in requested.items()
         if sku in ceilings and qty > ceilings[sku]["ceiling_qty"]
     ]
-
-
-def _closed_lot_message(payload: dict) -> str:
-    from shopman.shop.services import stock as stock_service
-
-    return stock_service.closed_lot_message(_payload_product_lines(payload), _payload_commitment_date(payload))
-
-
-def _refuse_closed_lot(payload: dict, *, channel_ref: str) -> None:
-    """Produzido, fechado: nem com o PIN. O reenvio da venda já fechada devolve o pedido dela."""
-    message = _closed_lot_message(payload)
-    if message and _existing_sale_by_client_request_id(channel_ref=channel_ref, payload=payload) is None:
-        raise PosIntentError(code="preorder_lot_closed", message=message, field="items")
 
 
 def _refuse_over_proposed_ceiling(payload: dict) -> None:

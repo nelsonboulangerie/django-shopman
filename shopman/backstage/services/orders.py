@@ -505,6 +505,7 @@ def reschedule_order(order, *, date, slot, reason: str, actor: str, expected_rev
     from shopman.shop.services import reschedule as reschedule_service
 
     with transaction.atomic():
+        reschedule_service.lock_lots(order, date)
         locked = Order.objects.select_for_update().get(pk=order.pk)
         if expected_revision is not None and operator_orders.operational_revision(locked, field="schedule") != expected_revision:
             raise OrderConflict("A data do pedido mudou. Atualize o pedido antes de reagendar.")

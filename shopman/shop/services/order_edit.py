@@ -57,6 +57,7 @@ from shopman.utils.monetary import format_money, monetary_mult
 from shopman.shop import product_options
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services import order_composition, weighed_sale
+from shopman.shop.services.order_helpers import get_commitment_date
 
 logger = logging.getLogger(__name__)
 
@@ -230,7 +231,6 @@ def apply_final_items(
     """
     from shopman.shop.services import kds as kds_service
     from shopman.shop.services import stock
-    from shopman.shop.services.order_helpers import get_commitment_date
 
     before = order_composition.effective_items(order)
     previous_total_q = order_composition.effective_total_q(order)
@@ -253,9 +253,7 @@ def apply_final_items(
     }
     if order.status in GOODS_STILL_IN_THE_HOUSE:
         if require_stock and not date_moves:
-            stock.refuse_closed_lots(
-                items, get_commitment_date(order), before=[order_composition.as_payload(item) for item in before],
-            )
+            stock.refuse_closed_lots(items, get_commitment_date(order), before=[order_composition.as_payload(i) for i in before])
         outcome["stock"] = {"skipped": "date_moves"} if date_moves else stock.reconcile_to_items(
             order, items=items, reference=stock_reference, require_all=require_stock,
         )
@@ -494,6 +492,7 @@ def edit(
     from shopman.shop.services import reschedule as reschedule_service
 
     with transaction.atomic():
+        reschedule_service.lock_lots(order, (schedule or {}).get("date") or get_commitment_date(order), lines)
         locked = Order.objects.select_for_update().get(pk=order.pk)
         if reissue_open_pix:
             # Os pagamentos do pedido travados ANTES da prévia: um Pix confirmado agora
@@ -1597,8 +1596,6 @@ def _brl(value_q: int) -> str:
 
 def stock_refusal(order, exc, items: list[dict]) -> str:
     from shopman.stockman.protocols.sku import PromiseReasonCode
-
-    from shopman.shop.services.order_helpers import get_commitment_date
 
     context = getattr(exc, "context", None) or {}
     if context.get("lot_closed"):

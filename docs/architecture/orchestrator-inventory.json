@@ -1683,6 +1683,7 @@
             "get_made_to_order_skus",
             "get_open_work_orders_for_day",
             "get_work_order",
+            "lock_work_orders_for_day",
             "logger"
           ]
         }
