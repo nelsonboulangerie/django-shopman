@@ -65,7 +65,7 @@ class ShopmanShop(CartActions):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self._asked: dict[str, str] = {}  # de cada confirmação, o pedido da pergunta feita nesta mensagem
+        self._confirming: dict[str, str] = {}  # de cada confirmação, o pedido da pergunta feita nesta mensagem
         self._moving: list[order_amendment.Request] = []  # o que ele pediu para mudar nesse pedido, nesta mensagem
         self._warned = self.restricted()  # ele já leu o aviso de alergia inteiro
 
@@ -376,7 +376,7 @@ class ShopmanShop(CartActions):
     def _do_cancel_order(self, order: str, request: str = "", proof: str = "") -> Outcome:
         result = cancellation._execute(self.ctx.conversation, {"order_ref": order, "request": self.as_written(request)[:300], "shown": proof})  # o porquê, nas palavras dele, fica no pedido
         if result.code == "stale":  # mudou entre o sim e o cancelamento: ele lê como está agora
-            self._asked.pop("cancel_order", None)
+            self._confirming.pop("cancel_order", None)
             return self._do_ask_cancel(order)
         if result.code != "cancelled":
             return Outcome(False, says=self._not_cancelled(order))
@@ -390,7 +390,7 @@ class ShopmanShop(CartActions):
 
     def _asking(self, name: str, order: str) -> Outcome | None:
         """O sim vale para uma pergunta: com a de um pedido no ar nesta mensagem, a do outro espera, e ele fica sabendo."""
-        first = self._asked.setdefault(name, order)
+        first = self._confirming.setdefault(name, order)
         return None if first == order else Outcome(False, says=f"Primeiro o pedido {first}: depois da sua resposta, vejo o pedido {order}.")
 
     def _do_change_order(self, order: str, what: str, day: str = "", time: str = "", item: str = "", quantity: int = 0, address: str = "") -> Outcome:
