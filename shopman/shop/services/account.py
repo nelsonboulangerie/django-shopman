@@ -1436,6 +1436,15 @@ def anonymize_customer(customer, *, correlation_ref: str = "") -> tuple[str, str
         falhas.append("purgar PII do cadastro")
         logger.warning("anonymize: purge_pii falhou correlation=%s", correlation_ref)
 
+    # Antes de esquecer o login: é o vínculo dele que diz de quem são os alertas, e a etapa seguinte o remove.
+    try:
+        from shopman.shop.services import customer_sign_in
+
+        customer_sign_in.erase_for_customer(customer.uuid)
+    except Exception:
+        falhas.append("apagar alertas de acesso")
+        logger.warning("anonymize: alertas de acesso falhou correlation=%s", correlation_ref)
+
     try:
         from shopman.doorman import forget_customer
 
