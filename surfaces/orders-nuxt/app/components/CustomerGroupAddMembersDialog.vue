@@ -105,7 +105,7 @@ async function confirm() {
     );
     if (response.outcome !== "applied") {
       submitError.value =
-        "O resultado ainda não foi confirmado. Tente de novo; a mesma intenção será reutilizada.";
+        "Não deu para confirmar se salvou. Tente de novo: nada fica repetido.";
       return;
     }
     emit("saved", response);

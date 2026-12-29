@@ -775,7 +775,7 @@ export function realtimeIndicator(state: RealtimeState): RealtimeIndicatorView {
       label: "Conectando…",
       live: false,
       dotClass: "bg-warning",
-      title: "Estabelecendo tempo real; enquanto isso, atualiza a cada 30s",
+      title: "Estabelecendo tempo real; enquanto isso, atualiza a cada 30 s",
     };
   }
   return {
@@ -783,7 +783,7 @@ export function realtimeIndicator(state: RealtimeState): RealtimeIndicatorView {
     shortLabel: "A cada 30 s",
     live: false,
     dotClass: "bg-muted-foreground/40",
-    title: "Sem tempo real; o board atualiza sozinho a cada 30s",
+    title: "Sem tempo real; o painel atualiza sozinho a cada 30 s",
   };
 }
 

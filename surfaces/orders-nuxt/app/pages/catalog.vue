@@ -674,7 +674,7 @@ function publicationState(value: Record<string, boolean>) {
       : value.is_published
         ? "Exibido"
         : "Oculto",
-    value.is_sellable ? "Habilitado nesta célula" : "Pausado nesta célula",
+    value.is_sellable ? "Habilitado neste canal" : "Pausado neste canal",
   ]
     .filter(Boolean)
     .join(" · ");

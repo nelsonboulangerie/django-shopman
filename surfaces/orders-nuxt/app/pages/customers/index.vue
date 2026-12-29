@@ -92,7 +92,7 @@ async function saveCustomer(payload: CustomerMutationPayload) {
   try {
     const response = await createCustomer(payload, createKey);
     if (response.outcome !== "applied" || !response.customer) {
-      createError.value = "O resultado ainda não foi confirmado. Tente salvar novamente; a mesma intenção será reutilizada.";
+      createError.value = "Não deu para confirmar se salvou. Salve de novo: nada fica repetido.";
       return;
     }
     createKey = crypto.randomUUID();
@@ -248,7 +248,7 @@ async function saveBulkTags({
       bulkKey,
     );
     if (response.outcome !== "applied") {
-      bulkError.value = "O resultado ainda não foi confirmado. Tente de novo; a mesma intenção será reutilizada.";
+      bulkError.value = "Não deu para confirmar se salvou. Tente de novo: nada fica repetido.";
       return;
     }
     bulkKey = crypto.randomUUID();
@@ -300,7 +300,7 @@ async function saveGroupMembers({
       groupKey,
     );
     if (response.outcome !== "applied") {
-      groupError.value = "O resultado ainda não foi confirmado. Tente de novo; a mesma intenção será reutilizada.";
+      groupError.value = "Não deu para confirmar se salvou. Tente de novo: nada fica repetido.";
       return;
     }
     groupKey = crypto.randomUUID();

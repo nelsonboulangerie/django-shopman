@@ -84,7 +84,7 @@ describe("OrderIFoodNegotiations", () => {
   it("only links HTTPS evidence, escapes content and explains unsupported alternatives", () => {
     const w = render(negotiation({ evidence_urls: ["javascript:alert(1)", "http://example.com/a", "https://example.com/evidence"], message: "<img src=x onerror=alert(1)>", alternatives_available: true, timeout_action: "UNKNOWN" }));
     expect(w.findAll("a")).toHaveLength(1); expect(w.get("a").attributes("rel")).toBe("noopener noreferrer"); expect(w.find("img").exists()).toBe(false);
-    expect(w.text()).toContain("use o canal do iFood"); expect(w.text()).toContain("consequência do vencimento não foi informada");
+    expect(w.text()).toContain("use o canal do iFood"); expect(w.text()).toContain("não informou o que acontece se ninguém responder no prazo");
   });
   it("contraproposta de reembolso: valor limitado ao teto, confirmação e corpo da alternativa", async () => {
     const w = render(negotiation({ alternatives_available: true, alternatives: [REFUND], actions: [action("accept"), action("reject"), action("alternative")] }));

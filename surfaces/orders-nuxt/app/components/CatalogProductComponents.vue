@@ -72,7 +72,7 @@ async function runSearch() {
   } catch {
     if (request === searchRequest)
       error.value =
-        "Não foi possível buscar os produtos. Tente buscar novamente.";
+        "Não foi possível buscar os produtos. Busque de novo.";
   } finally {
     if (request === searchRequest) searching.value = false;
   }
@@ -127,7 +127,7 @@ async function apply() {
       undo.value = { rows: previous, until: Date.now() + 10000 };
     } else
       error.value =
-        "A composição não foi aplicada. Confira a mensagem do produto e tente novamente.";
+        "A composição não foi aplicada. Confira a mensagem do produto e tente de novo.";
   } finally {
     saving.value = false;
   }

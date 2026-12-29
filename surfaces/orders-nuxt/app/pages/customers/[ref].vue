@@ -69,7 +69,7 @@ async function saveCustomer(payload: CustomerMutationPayload) {
   try {
     const response = await updateCustomer(customer.value.ref, payload, editKey);
     if (response.outcome !== "applied") {
-      editError.value = "O resultado ainda não foi confirmado. Tente salvar novamente; a mesma intenção será reutilizada.";
+      editError.value = "Não deu para confirmar se salvou. Salve de novo: nada fica repetido.";
       return;
     }
     editKey = crypto.randomUUID();
@@ -100,7 +100,7 @@ async function saveDuplicate(payload: CustomerDuplicatePayload) {
   try {
     const response = await duplicateCustomer(customer.value.ref, payload, duplicateKey);
     if (response.outcome !== "applied" || !response.customer) {
-      duplicateError.value = "O resultado ainda não foi confirmado. Tente salvar novamente; a mesma intenção será reutilizada.";
+      duplicateError.value = "Não deu para confirmar se salvou. Salve de novo: nada fica repetido.";
       return;
     }
     duplicateKey = crypto.randomUUID();
@@ -146,7 +146,7 @@ async function saveAddress(payload: CustomerAddressMutationPayload) {
       ? await updateCustomerAddress(customer.value.ref, addressDraft.value.id, payload, addressUpdateKey)
       : await createCustomerAddress(customer.value.ref, payload, addressCreateKey);
     if (response.outcome !== "applied") {
-      addressError.value = "O resultado ainda não foi confirmado. Tente salvar novamente; a mesma intenção será reutilizada.";
+      addressError.value = "Não deu para confirmar se salvou. Salve de novo: nada fica repetido.";
       return;
     }
     if (addressDraft.value) addressUpdateKey = crypto.randomUUID();
@@ -173,7 +173,7 @@ async function removeAddress(address: CustomerAddressProjection) {
   try {
     const response = await removeCustomerAddress(customer.value.ref, address.id, address.revision, key);
     if (response.outcome !== "applied") {
-      addressError.value = "A remoção ainda não foi confirmada. Tente novamente; a mesma intenção será reutilizada.";
+      addressError.value = "Não deu para confirmar se o endereço foi removido. Remova de novo: nada fica repetido.";
       return;
     }
     addressDeleteKeys.delete(address.id);
