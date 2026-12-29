@@ -630,8 +630,10 @@ class ConciergeEffectSite:
         cart = str(session.session_key) if session is not None else command.targets[0]
         if result["code"] == "nothing_available":
             return Done(True, domain_refs={"order": ref, "outcome": "nothing_available", "cart": cart})
+        from shopman.shop.services import order_composition
+
         order = Order.objects.filter(ref=ref).first()
-        asked = [str(item.sku) for item in order.items.all()] if order is not None else []
+        asked = [item.sku for item in order_composition.effective_items(order)] if order is not None else []
         in_cart = {str(line.get("sku")) for line in (session.items or [])} if session is not None else set()
         skipped = ",".join(dict.fromkeys(sku for sku in asked if sku not in in_cart))
         return Done(True, domain_refs={"order": ref, "outcome": "repeated", "cart": cart,

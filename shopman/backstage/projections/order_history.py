@@ -194,7 +194,11 @@ def _base_queryset(filters: HistoryFilters):
         # pedido que tem o produto em duas linhas.
         from shopman.orderman.models import OrderItem
 
-        qs = qs.filter(pk__in=OrderItem.objects.filter(sku=filters.sku).values("order_id"))
+        edited = order_composition.adjusted_items(qs)
+        qs = qs.filter(
+            Q(pk__in=OrderItem.objects.filter(sku=filters.sku).exclude(order_id__in=list(edited)).values("order_id"))
+            | Q(pk__in=[pk for pk, items in edited.items() if any(item.sku == filters.sku for item in items)])
+        )
     else:
         qs = qs.exclude(origin="pos", pos_sales_mode="counter")
     if filters.query:

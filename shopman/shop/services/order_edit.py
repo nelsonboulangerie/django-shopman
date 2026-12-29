@@ -540,12 +540,15 @@ def edit(
             revision = outcome["revision"]
             stock_summary = outcome.get("stock")
 
-        if result.schedule_changed:
+        if result.schedule_changed or result.items_changed:
             try:
-                reschedule_service.reschedule(
-                    locked, date=result.date_after, slot=result.slot_after, actor=actor,
-                    reason="edição da encomenda", notify=False,
-                )
+                if result.schedule_changed:
+                    reschedule_service.reschedule(
+                        locked, date=result.date_after, slot=result.slot_after, actor=actor,
+                        reason="edição da encomenda", notify=False,
+                    )
+                else:
+                    reschedule_service.follow_edited_items(locked)
             except reschedule_service.RescheduleRefused as exc:
                 raise EditRefused(exc.message, code=exc.code, field=exc.field or "date") from None
             locked.refresh_from_db()

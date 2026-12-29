@@ -2073,7 +2073,7 @@ def _kitchen_note_tags(order: Order) -> tuple[str, ...]:
 
         from shopman.shop.models import KitchenNoteTag
 
-        skus = {item.sku for item in order.items.all()}
+        skus = {item.sku for item in order_composition.effective_items(order)}
         collection_ids = set(
             CollectionItem.objects.filter(product__sku__in=skus).values_list("collection_id", flat=True)
         )

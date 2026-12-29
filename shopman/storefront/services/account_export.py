@@ -18,6 +18,8 @@ from django.db import connection, transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
+from shopman.shop.services import order_composition
+
 SCHEMA_VERSION = "account_export.v1"
 DEFAULT_SPOOL_MAX_SIZE = 2 * 1024 * 1024
 DEFAULT_ITERATOR_CHUNK_SIZE = 500
@@ -548,6 +550,9 @@ def _project_session_row(row: dict[str, Any]) -> Mapping[str, Any]:
 
 def _project_order_row(row: dict[str, Any]) -> Mapping[str, Any]:
     snapshot_items = _project_snapshot_items(row.pop("snapshot__items", None))
+    # O pedido editado sai com os dois: como nasceu (``snapshot_items`` e ``total_q``) e como ficou.
+    current_items = _project_snapshot_items(row.pop(f"data__{order_composition.KEY}__items", None))
+    current_total_q = row.pop(f"data__{order_composition.KEY}__total_q", None)
     _pack_json_paths(row, prefix="data__", target="data", projector=_project_order_data)
     _pack_json_paths(
         row,
@@ -557,6 +562,10 @@ def _project_order_row(row: dict[str, Any]) -> Mapping[str, Any]:
     )
     if snapshot_items:
         row["snapshot_items"] = snapshot_items
+    if current_items:
+        row["current_items"] = current_items
+    if current_total_q is not None:
+        row["current_total_q"] = current_total_q
     return row
 
 
@@ -1078,6 +1087,8 @@ def _write_export(writer: _ObjectWriter, customer: Any) -> None:
             *(f"data__{path}" for path in ORDER_DATA_QUERY_PATHS),
             *(f"snapshot__data__{path}" for path in ORDER_DATA_QUERY_PATHS),
             "snapshot__items",
+            f"data__{order_composition.KEY}__items",
+            f"data__{order_composition.KEY}__total_q",
         ),
         transform=_project_order_row,
     )

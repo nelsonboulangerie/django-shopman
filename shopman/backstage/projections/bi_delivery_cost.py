@@ -38,7 +38,7 @@ from datetime import date, datetime, time, timedelta
 from django.utils import timezone
 
 from shopman.shop.protocols import RideState
-from shopman.shop.services import delivery_services
+from shopman.shop.services import delivery_services, order_composition
 
 logger = logging.getLogger(__name__)
 
@@ -151,8 +151,8 @@ def fees_for(refs) -> dict[str, int]:
 
     A linha de frete (``__DELIVERY_FEE__``) do pedido: o que ele pagou, não o
     que o modificador sugeriu; frete grátis ou com desconto já vem no total da
-    linha. Uma consulta. A MESMA conta do B.I. e do detalhe da corrida nas
-    Entregas (#2747), para os dois nunca divergirem.
+    linha. Pedido editado vale pelo frete da edição. A MESMA conta do B.I. e do
+    detalhe da corrida nas Entregas (#2747), para os dois nunca divergirem.
     """
     from django.db.models import Q, Sum
     from shopman.orderman.models import Order, OrderItem
@@ -160,15 +160,24 @@ def fees_for(refs) -> dict[str, int]:
     refs = {str(ref) for ref in refs if ref}
     if not refs:
         return {}
+    orders = Order.objects.filter(ref__in=refs).exclude(status=Order.Status.CANCELLED)
     rows = (
-        OrderItem.objects.filter(order__ref__in=refs)
-        .exclude(order__status=Order.Status.CANCELLED)
+        OrderItem.objects.filter(order__in=orders)
+        .exclude(order__data__has_key=order_composition.KEY)
         .filter(Q(sku=FEE_SKU) | Q(meta__type="delivery_fee"))
         .values("order__ref")
         .annotate(total=Sum("line_total_q"))
         .values_list("order__ref", "total")
     )
-    return {ref: int(total or 0) for ref, total in rows}
+    fees = {ref: int(total or 0) for ref, total in rows}
+    edited = order_composition.adjusted_items(orders)
+    for pk, ref in orders.filter(pk__in=list(edited)).values_list("pk", "ref"):
+        lines = [
+            item.line_total_q for item in edited[pk] if item.sku == FEE_SKU or item.meta.get("type") == "delivery_fee"
+        ]
+        if lines:
+            fees[ref] = sum(lines)
+    return fees
 
 
 def build_bi_delivery_cost(*, date_from: date | None = None, date_to: date | None = None) -> BIDeliveryCostReport:

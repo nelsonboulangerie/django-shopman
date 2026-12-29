@@ -147,7 +147,7 @@ def is_adjusted(order) -> bool:
 
 def original_items(order) -> list[EffectiveItem]:
     """As linhas como o pedido nasceu — o "antes" do aviso ao operador."""
-    return [_item_from_row(row) for row in order.items.all()]
+    return [_item_from_row(row) for row in sorted(order.items.all(), key=lambda row: row.pk or 0)]
 
 
 def effective_items(order) -> list[EffectiveItem]:
@@ -156,6 +156,14 @@ def effective_items(order) -> list[EffectiveItem]:
     if record is None:
         return original_items(order)
     return [_item_from_payload(payload) for payload in record["items"] if isinstance(payload, dict)]
+
+
+def effective_payloads(order) -> list[dict]:
+    """Os itens que valem agora, no formato do ``snapshot["items"]``: o próprio
+    snapshot enquanto o pedido não mudou, as linhas do ajuste depois."""
+    if is_adjusted(order):
+        return [as_payload(item) for item in effective_items(order)]
+    return (order.snapshot or {}).get("items") or []
 
 
 def effective_total_q(order) -> int:
@@ -183,14 +191,7 @@ def effective_items_by_order_id(order_ids) -> dict[int, list[EffectiveItem]]:
     if not ids:
         return {}
 
-    adjusted: dict[int, list[EffectiveItem]] = {}
-    for pk, data in _adjusted_rows(Order.objects.filter(pk__in=ids)):
-        record = (data or {}).get(KEY)
-        if isinstance(record, dict) and isinstance(record.get("items"), list):
-            adjusted[pk] = [
-                _item_from_payload(payload) for payload in record["items"] if isinstance(payload, dict)
-            ]
-
+    adjusted = adjusted_items(Order.objects.filter(pk__in=ids))
     by_order: dict[int, list[EffectiveItem]] = {pk: [] for pk in ids}
     by_order.update(adjusted)
     plain = [pk for pk in ids if pk not in adjusted]
@@ -198,6 +199,19 @@ def effective_items_by_order_id(order_ids) -> dict[int, list[EffectiveItem]]:
         for row in OrderItem.objects.filter(order_id__in=plain):
             by_order[row.order_id].append(_item_from_row(row))
     return by_order
+
+
+def adjusted_items(orders) -> dict[int, list[EffectiveItem]]:
+    """Os itens vigentes dos pedidos de ``orders`` que TÊM ajuste.
+
+    Para a conta que o banco agrega: ela soma as linhas dos outros (``exclude``
+    pela chave do ajuste) e acrescenta estes, que não têm linha.
+    """
+    return {
+        pk: [_item_from_payload(payload) for payload in data[KEY]["items"] if isinstance(payload, dict)]
+        for pk, data in _adjusted_rows(orders)
+        if isinstance((data or {}).get(KEY), dict) and isinstance(data[KEY].get("items"), list)
+    }
 
 
 def adjusted_order_ids(order_ids) -> set[int]:
@@ -316,6 +330,7 @@ def record(order, *, items: list[dict], total_q: int | None, source: str, event_
 __all__ = [
     "KEY",
     "EffectiveItem",
+    "adjusted_items",
     "adjusted_order_ids",
     "adjustment",
     "as_payload",
@@ -323,6 +338,7 @@ __all__ = [
     "diff",
     "effective_items",
     "effective_items_by_order_id",
+    "effective_payloads",
     "effective_total_q",
     "is_adjusted",
     "is_empty",

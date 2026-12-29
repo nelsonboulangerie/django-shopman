@@ -106,12 +106,15 @@ def self_cancellable(conversation, *, order_ref: str = ""):
 
 
 def _items_summary(order) -> str:
+    from shopman.shop.services import order_composition
+
     parts = []
-    for item in order.items.all()[:4]:
+    items = order_composition.effective_items(order)
+    for item in items[:4]:
         qty = Decimal(str(item.qty))
         qty_text = str(int(qty)) if qty == qty.to_integral_value() else str(qty.normalize()).replace(".", ",")
         parts.append(f"{qty_text} × {item.name or item.sku}")
-    if order.items.count() > 4:
+    if len(items) > 4:
         parts.append("e mais itens")
     return ", ".join(parts)
 
