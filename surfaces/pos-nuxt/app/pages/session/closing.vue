@@ -815,6 +815,7 @@ const discrepancyColumns = [
         <template v-else-if="closing">
           <NuxtAlert
             v-if="closing.already_closed"
+            class="order-first"
             color="success"
             variant="subtle"
             icon="i-lucide-circle-check"
@@ -1311,8 +1312,11 @@ const discrepancyColumns = [
                 </ul>
               </div>
             </NuxtCard>
-            <div class="grid gap-3 md:grid-cols-2">
-              <NuxtCard data-closing-cash>
+          </template>
+          <!-- Dia fechado: o servidor só manda a conferência ao dono, e ela vem logo abaixo de "Dia fechado". -->
+          <template v-if="closing.already_closed ? cashReview.length : step === 'day'">
+            <div class="grid gap-3 md:grid-cols-2" :class="{ 'order-first': closing.already_closed }">
+              <NuxtCard v-if="!closing.already_closed" data-closing-cash>
                 <div class="grid content-start gap-2">
                   <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:wallet" class="size-3.5" />Caixa</p>
                   <div class="flex items-center gap-3">
@@ -1368,7 +1372,7 @@ const discrepancyColumns = [
                     </ul>
                     <p v-else class="op-micro text-muted-foreground">Nada no livro deste turno que costume explicar diferença.</p>
                     <p v-if="shiftReview.counted_display" class="op-body tnum" data-closing-cash-counted>
-                      Contado: {{ shiftReview.counted_display }}
+                      <template v-if="shiftReview.expected_display">Esperado: {{ shiftReview.expected_display }}. </template>Contado: {{ shiftReview.counted_display }}
                     </p>
                     <p v-if="shiftReview.correction_display" class="op-micro text-muted-foreground" data-closing-cash-correction>
                       {{ shiftReview.correction_display }}
@@ -1394,7 +1398,7 @@ const discrepancyColumns = [
                     >
                       {{ shiftReview.noncash_correction_display }}
                     </p>
-                    <div class="flex flex-wrap gap-2">
+                    <div v-if="!closing.already_closed" class="flex flex-wrap gap-2">
                       <NuxtButton
                         v-if="typeof shiftReview.counted_q === 'number'"
                         color="neutral"
@@ -1417,7 +1421,7 @@ const discrepancyColumns = [
                   </section>
                 </div>
               </NuxtCard>
-              <NuxtCard data-closing-showcase>
+              <NuxtCard v-if="!closing.already_closed" data-closing-showcase>
                 <div class="grid content-start gap-2">
                   <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:store" class="size-3.5" />Vitrine</p>
                   <dl class="grid gap-1.5 op-body">
@@ -1448,7 +1452,8 @@ const discrepancyColumns = [
                 </div>
               </NuxtCard>
             </div>
-
+          </template>
+          <template v-if="!closing.already_closed && step === 'day'">
             <NuxtCard data-closing-production>
               <div class="flex items-center gap-3">
                 <Icon

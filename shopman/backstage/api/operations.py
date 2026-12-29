@@ -2475,6 +2475,8 @@ def _blind_closing_data(closing) -> dict:
     prováveis são registros um a um.
     """
     data = projection_data(closing)
+    if closing.cash_review is None:  # dia fechado e não é o dono: a chave nem sai
+        del data["cash_review"]
     if closing.already_closed:
         return data
     for field in _BLIND_CLOSING_FIELDS:
