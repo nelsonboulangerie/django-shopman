@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1877",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Taxa de entrega aparece como produto no Top produtos do B.I. (auditoria dos números, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_bi_frete_nao_e_produto.py"
+}

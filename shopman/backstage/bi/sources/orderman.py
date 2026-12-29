@@ -232,10 +232,12 @@ def read_lines_for_refs(refs) -> list[CanonicalSaleLine]:
 
 
 def _lines_of(orders) -> list[CanonicalSaleLine]:
+    """Os PRODUTOS vendidos. A taxa de entrega é linha do pedido, mas é cobrança: soma no total, não no ranking."""
     from shopman.orderman.models import OrderItem
 
     from shopman.shop.handlers.returns import returned_by_line
     from shopman.shop.services import order_composition
+    from shopman.shop.services.order_edit import DELIVERY_FEE_SKU
     from shopman.shop.services.order_helpers import exclude_test_orders
     from shopman.shop.services.payment_provenance import exclude_provider_simulated_orders
 
@@ -265,7 +267,7 @@ def _lines_of(orders) -> list[CanonicalSaleLine]:
             _net_line(order_id, item.line_id, item.sku, item.name, item.qty, item.line_total_q, returned)
             for item in items
         )
-    return [line for line in lines if line is not None]
+    return [line for line in lines if line is not None and line.product_ref != DELIVERY_FEE_SKU]
 
 
 def _net_line(order_id, line_id, sku, name, qty, line_total_q, returned) -> CanonicalSaleLine | None:
