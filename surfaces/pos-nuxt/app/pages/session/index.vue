@@ -46,6 +46,7 @@ import {
   // A gaveta tem qualquer cédula: contar abertura e fechamento pela lista do
   // troco (sem R$ 50, 100 e 200) deixava dinheiro sem onde ser contado (beta 07/11).
   DRAWER_DENOMINATIONS,
+  FLOAT_CORRECTION_REASONS,
   emptyNoncashCount,
   noncashCountError,
 } from "~/presentation/cash";
@@ -55,6 +56,7 @@ import {
   cashFailureActionLabel,
   type CashGesture,
   type ManagerApproval,
+  type ShownFloat,
 } from "~/composables/usePosCashSession";
 import type { DayClosingResponse } from "~/types/closing";
 import { staleShiftAlert } from "~/presentation/staleShift";
@@ -78,6 +80,8 @@ const {
   dismissCashFailure,
   openCashShift,
   recordedFloatQ,
+  recordedCorrection,
+  correctCashFloat,
   closeCashShift,
   closePendencies,
   offlineReviewSales,
@@ -263,6 +267,7 @@ function focusOnOpen(event: Event, field: { inputRef: HTMLInputElement | null } 
 }
 const changeAmountField = useTemplateRef<{ inputRef: HTMLInputElement | null }>("changeAmountField");
 const openingAmountField = useTemplateRef<{ inputRef: HTMLInputElement | null }>("openingAmountField");
+const floatAmountField = useTemplateRef<{ inputRef: HTMLInputElement | null }>("floatAmountField");
 const closingAmountField = useTemplateRef<{ inputRef: HTMLInputElement | null }>("closingAmountField");
 
 // O conteúdo de cada diálogo leva a marca `data-session-dialog` (o teste e o PIN do
@@ -272,6 +277,7 @@ const closingAmountField = useTemplateRef<{ inputRef: HTMLInputElement | null }>
 // no desenho: antes de o diálogo abrir, a referência ao campo ainda é nula.
 const focusFields = {
   opening: openingAmountField,
+  float: floatAmountField,
   change: changeAmountField,
   movement: () => movementAmountField.value,
   closing: closingAmountField,
@@ -373,6 +379,7 @@ const compactOptions = computed(() => [
 // a causa durar. O id leva a causa, para o aviso voltar quando ela muda.
 const sessionAlerts = computed<OperatorScreenAlert[]>(() => {
   const alerts: OperatorScreenAlert[] = [];
+  if (floatNotice.value) alerts.push({ id: `float:${floatNotice.value}`, color: "info", title: floatNotice.value });
   if (screen.value === "closed" && justClosedShift.value) {
     alerts.push({
       id: "shift-closed",
@@ -484,6 +491,7 @@ watch(movementReasonOther, (typed) => {
 // caso a assinatura gravada seria de uma coisa que o gerente não autorizou.
 type ManagerIntent =
   | { action: "movement" }
+  | { action: "correct_float" }
   | { action: "serve_change"; ref: string }
   | { action: "refund_cash"; orderRef: string; amountQ: number }
   | { action: "card_machine_refund"; orderRef: string; amountQ: number }
@@ -500,6 +508,7 @@ const managerAuthAction = computed<ManagerAction>(() => {
   if (managerIntent.value.action === "card_machine_refund") return "card_machine_refund";
   if (managerIntent.value.action === "settle_account") return "settle_account";
   if (managerIntent.value.action === "close_shift") return "close_shift_review";
+  if (managerIntent.value.action === "correct_float") return "cash_float_correction";
   return "cash_out";
 });
 
@@ -520,6 +529,7 @@ const managerAuthAmountQ = computed<number | null>(() => {
 });
 const managerAuthDetail = computed(() => {
   if (managerIntent.value.action === "movement") return movementReason.value;
+  if (managerIntent.value.action === "correct_float") return `O fundo passa ${floatChange.value}. Motivo: ${floatReason.value}.`;
   if (managerIntent.value.action === "settle_account") {
     return SETTLE_METHODS.find((m) => m.value === settleMethod.value)?.label ?? "";
   }
@@ -546,7 +556,53 @@ function autorizar(aprovacao: { username?: string; pin?: string; badge?: string 
   else if (intent.action === "card_machine_refund") recordMachineRefund(intent.orderRef, intent.amountQ, aprovacao);
   else if (intent.action === "settle_account") void submitSettle(aprovacao);
   else if (intent.action === "close_shift") confirmClose(aprovacao);
+  else if (intent.action === "correct_float") void submitFloatCorrection(aprovacao);
   else submitMovement(aprovacao);
+}
+
+// Corrigir o fundo (dono, 28/12/2026): só antes da primeira venda, e quem diz é o servidor.
+// A venda sem conexão que ainda não subiu também é venda. Depois, o fundo fica e o botão sai.
+const floatQ = computed(() => cashRuntime.value?.float_q ?? null);
+const floatLock = computed(() => cashRuntime.value?.float_lock
+  || (floatQ.value !== null && offlineSales.unsentCount.value ? "Já houve venda" : ""));
+const floatDone = ref("");
+const floatDialogOpen = ref(false);
+const floatAmount = ref("");
+const floatReason = ref("");
+const floatNotice = ref("");
+watch(() => cashRuntime.value?.shift_id, (shift) => { if (shift) floatNotice.value = floatDone.value = ""; }, { flush: "sync" });
+// O turno e o fundo que esta correção mostra, lidos ao abrir e depois de uma recusa; sem leitura, nenhum.
+const floatShown = ref<ShownFloat | null>(null);
+function showCurrentFloat() {
+  const { shift_id: shift, float_q: previous_q } = cashRuntime.value ?? {};
+  floatShown.value = shift == null || previous_q == null ? null : { shift, previous_q };
+  if (!pos.value || (floatShown.value && !floatLock.value)) return;
+  floatDialogOpen.value = false;
+  floatNotice.value = floatShown.value ? `${floatLock.value}: o fundo não muda mais.` : "O caixa foi fechado em outro dispositivo. O fundo não mudou.";
+}
+const floatAmountQ = computed(() => amountToQ(floatAmount.value));
+const floatChange = computed(() => floatShown.value ? `de ${formatBRL(floatShown.value.previous_q)} para ${formatBRL(floatAmountQ.value ?? 0)}` : "");
+const floatError = computed(() => amountInputError(floatAmount.value));
+const canCorrectFloat = computed(() => Boolean(floatReason.value && floatShown.value)
+  && floatAmountQ.value !== null && floatAmountQ.value !== floatShown.value?.previous_q);
+function openFloatCorrection() {
+  floatAmount.value = floatReason.value = "";
+  dismissCashFailure();
+  floatDialogOpen.value = true;
+  showCurrentFloat();
+}
+async function submitFloatCorrection(managerApproval: ManagerApproval | null = null) {
+  if (!canCorrectFloat.value || floatAmountQ.value === null || !floatShown.value) return;
+  managerIntent.value = { action: "correct_float" };
+  remember("correct_float", () => void submitFloatCorrection());
+  const ok = await correctCashFloat(floatAmountQ.value, floatReason.value, floatShown.value, managerApproval);
+  if (cashFailure.value?.resolution === "review_amount") showCurrentFloat();
+  const done = recordedCorrection.value;
+  if (ok && done) {
+    managerChallenge.value = null;
+    managerAuthOpen.value = floatDialogOpen.value = false;
+    floatDone.value = `Fundo corrigido de ${formatBRL(done.previous_q)} para ${formatBRL(done.float_q)}. ${done.reason}. Assinado pela gerência.`;
+  }
 }
 
 // Cancelar não é devolver: a venda cancelada (pelo gestor, de noite) deixa o
@@ -893,6 +949,17 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
                vez de sumir. -->
           <section v-if="screen === 'open'" class="grid gap-3" aria-labelledby="drawer-actions-title">
             <h2 id="drawer-actions-title" class="text-base font-semibold">Gaveta</h2>
+            <div v-if="floatQ !== null" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4" data-float-correction>
+              <div class="grid gap-0.5">
+                <span class="text-sm text-muted-foreground">Fundo de troco</span>
+                <span class="text-3xl font-bold tabular-nums">{{ formatBRL(floatQ) }}</span>
+              </div>
+              <NuxtButton v-if="!floatLock" size="xl" color="neutral" variant="outline" label="Corrigir fundo" @click="openFloatCorrection" />
+              <p class="w-full text-sm text-muted-foreground">
+                <template v-if="cashRuntime?.opened_by_name">Aberto por {{ cashRuntime.opened_by_name }}. </template>{{ floatLock ? `${floatLock}: o fundo não muda mais.` : "Nenhuma venda ainda." }}
+              </p>
+              <p v-if="floatDone" class="w-full text-sm font-semibold text-success" role="status">{{ floatDone }}</p>
+            </div>
             <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <li v-for="tile in actionTiles" :key="tile.key">
                 <PosSessionTile :tile="tile" @select="selectTile" />
@@ -1001,6 +1068,45 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
           :loading="busy"
           @click="submitOpen"
         />
+      </template>
+    </NuxtModal>
+
+    <NuxtModal
+      v-model:open="floatDialogOpen"
+      title="Corrigir fundo"
+      :description="floatShown ? `Conte a gaveta de novo. O caixa foi aberto com ${formatBRL(floatShown.previous_q)}.` : 'Não deu para reler o caixa. Atualize para ver o fundo de agora.'"
+      :content="dialogContent('correct_float', 'float')"
+    >
+      <template #body>
+        <div class="grid gap-3">
+          <NuxtFormField label="Valor certo" :error="floatError || undefined" :help="amountEcho(floatAmount) || undefined">
+            <NuxtInput
+              ref="floatAmountField" v-model="floatAmount" size="xl" class="w-full"
+              inputmode="decimal" placeholder="0,00"
+              :ui="{ base: 'text-right tabular-nums' }"
+              :aria-invalid="floatError ? 'true' : undefined"
+            />
+          </NuxtFormField>
+          <div class="grid gap-1.5">
+            <span id="float-reason-label" class="text-sm font-medium">Motivo</span>
+            <div class="flex flex-wrap gap-2" role="group" aria-labelledby="float-reason-label">
+              <NuxtButton
+                v-for="reason in FLOAT_CORRECTION_REASONS" :key="reason" size="xl"
+                :color="floatReason === reason ? 'primary' : 'neutral'"
+                :variant="floatReason === reason ? 'solid' : 'outline'"
+                :label="reason" :aria-pressed="floatReason === reason" @click="floatReason = reason"
+              />
+            </div>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <div class="grid w-full gap-3">
+          <PosCashFailureNotice :failure="cashFailure" gesture="correct_float" :action-label="cashFailure?.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy" @action="retryCashGesture('correct_float')" @dismiss="dismissCashFailure" />
+          <NuxtButton v-if="!floatShown" size="xl" block label="Atualizar" :disabled="busy || pending" :loading="pending" @click="refresh().then(showCurrentFloat)" />
+          <NuxtButton v-else size="xl" block label="Continuar" :disabled="busy || !canCorrectFloat" :loading="busy" @click="submitFloatCorrection()" />
+          <NuxtButton size="xl" block color="neutral" variant="outline" label="Cancelar" :disabled="busy" @click="floatDialogOpen = false" />
+        </div>
       </template>
     </NuxtModal>
 

@@ -28,7 +28,7 @@ from shopman.backstage.services.closing import _cash_shift_summary
 RAIZ = Path(__file__).resolve().parents[2]
 #: Quem já cita os tipos de movimento, conferido um a um em 28/12/2026.
 CITAM = {f"backstage/{nome}.py" for nome in (
-    "projections/bi_cash", "projections/cash_receipt", "projections/cash_session", "projections/closing",
+    "projections/bi_cash", "projections/cash_receipt", "projections/cash_session", "projections/closing", "projections/pos",
     "services/cash_float", "services/cash_paper", "services/financial_reconciliation", "services/pos",
     "services/receipt_escpos", "services/receipt_verify")}
 
