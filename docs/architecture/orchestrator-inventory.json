@@ -813,6 +813,7 @@
             "NO_GTIN",
             "PAYMENT_METHOD_CODES",
             "PRODUCTION_URL",
+            "_CANCELLED_STATUSES",
             "_CARD_BY_GATEWAY",
             "_DH_RECBTO",
             "_FUNDING_CODES",

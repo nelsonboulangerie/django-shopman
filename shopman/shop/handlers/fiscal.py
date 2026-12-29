@@ -22,7 +22,7 @@ import logging
 import re
 
 from shopman.fiscalman import services as fiscal_documents
-from shopman.fiscalman.contracts import FiscalBackend, FiscalDocumentResult
+from shopman.fiscalman.contracts import FiscalBackend, FiscalCancellationResult, FiscalDocumentResult
 from shopman.fiscalman.models import FiscalDocument
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 from shopman.orderman.models import Directive
@@ -598,14 +598,27 @@ class NFCeCancelHandler:
         from shopman.shop.services import fiscal
 
         if fiscal.cancellation_path(order)["path"] == fiscal.RETURN_NOTE:
+            # A tentativa anterior pode ter cancelado e a resposta se perdido: nota
+            # de estorno de nota já cancelada desfaria a venda duas vezes. (O
+            # dispatcher entrega a 1ª execução com attempts=1.)
+            if int(message.attempts or 0) > 1 and self._adopt_cancelled(order).success:
+                return
             fiscal.open_return_note(order)
             return
 
         result = self.backend.cancel(reference=order_ref, reason=reason)
-
         if result.success:
             self._record_cancelled(order, result)
             return
+
+        if result.error_code in _REFERENCE_CONFLICT_CODES:
+            # O 422 responde tanto "a nota já foi cancelada" quanto "não está
+            # autorizada": a consulta diz qual. Sem resposta dela, tenta de novo.
+            adopted = self._adopt_cancelled(order)
+            if adopted.success:
+                return
+            if _is_transient(adopted.error_code):
+                result = adopted
 
         if _is_transient(result.error_code):
             raise DirectiveTransientError(
@@ -616,6 +629,17 @@ class NFCeCancelHandler:
         # PRECISA saber (fora da janela da SEFAZ o caminho é outro documento).
         self._alert_cancel_failed(order, result.error_message)
         raise DirectiveTerminalError(f"NFC-e cancellation failed: {result.error_message}")
+
+    def _adopt_cancelled(self, order) -> FiscalCancellationResult:
+        """Consulta o emissor; se a nota já está cancelada lá, grava aqui. Nunca cancela."""
+        query = getattr(self.backend, "query_cancellation", None)
+        if query is None:
+            return FiscalCancellationResult(success=False)
+        result = query(reference=order.ref)
+        if result.success:
+            self._record_cancelled(order, result)
+            logger.info("fiscal.cancel: cancelamento adotado via consulta order=%s", order.ref)
+        return result
 
     @staticmethod
     def _record_cancelled(order, result) -> None:
