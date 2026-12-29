@@ -523,7 +523,6 @@ def decide(
             "target_date": target_date,
             "failed_sku": bundle_result.get("failed_sku"),
             "_component_tracking": bundle_result.get("_component_tracking", {}),
-            "without_plan": bundle_result.get("without_plan", False),
             "source": "availability.bundle_decision",
         }
 
@@ -544,11 +543,11 @@ def decide(
     from .stock import with_open_day
 
     info = with_open_day({sku: info}, target_date, channel_ref=channel_ref)[sku]
-    return {
-        **_promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date)),
-        # Dia sem plano: aprovado até o limite do item, sem lote que a sacola possa prender.
-        "without_plan": bool(info.get("without_plan")),
-    }
+    decision = _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
+    if info and info.get("without_plan"):
+        # Aprovado até o limite do item, sem lote que a sacola possa prender.
+        decision["without_plan"] = True
+    return decision
 
 
 def decide_many(

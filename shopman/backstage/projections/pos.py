@@ -3734,12 +3734,13 @@ def _pos_sold_out_on(day) -> tuple[list[str], list[str]]:
         ).values_list("product__sku", flat=True).distinct()
     )
     sold_out = _sold_out_skus(skus, target_date=day)
-    unplanned = _unplanned_skus(sorted(sold_out), day)
+    # Pergunta por todos: no dia sem plano a leitura já responde o limite do item, não zero.
+    unplanned = _unplanned_skus(sorted(skus), day)
     return sorted(sold_out - unplanned), sorted(unplanned)
 
 
 def _unplanned_skus(skus: list[str], day) -> set[str]:
-    """Dos ``skus`` sem saldo em ``day``, os que viram pedido à Produção.
+    """Dos ``skus``, os que em ``day`` viram pedido à Produção.
 
     A régua é do orquestrador (``stock.unplanned_on``): produzido aqui em lote e
     ainda sem lote planejado PARA a data. Silencioso quando a leitura falha: o item
