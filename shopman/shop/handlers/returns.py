@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 from shopman.orderman.models import Directive, Order
+from shopman.utils.monetary import monetary_div
 
 from shopman.shop.directives import RETURN_PROCESS
 
@@ -92,6 +93,21 @@ def returned_qty_by_line(order: Order) -> dict[str, Decimal]:
     return {line_id: qty for line_id, (qty, _value_q) in returned_by_line(order.data).items()}
 
 
+def line_refund_q(order_item, returned: dict[str, tuple[Decimal, int]], qty: Decimal) -> int:
+    """Quanto volta ao cliente por devolver mais ``qty`` da linha, em cima do que já voltou.
+
+    Parte do que a venda COBROU pela linha: a parte devida pela quantidade devolvida até
+    aqui, arredondada como na venda, menos o que já foi devolvido. Com tudo devolvido, os
+    pedaços somam o total cobrado, e nenhum passa do que resta.
+    """
+    sold = Decimal(str(order_item.qty))
+    returned_qty, returned_q = returned.get(order_item.line_id, (Decimal("0"), 0))
+    if qty <= 0 or sold <= 0:
+        return 0
+    due_q = monetary_div(int(order_item.line_total_q or 0) * min(sold, returned_qty + qty), sold)
+    return max(0, due_q - returned_q)
+
+
 class ReturnService:
     """Service para devoluções de pedidos."""
 
@@ -131,7 +147,8 @@ class ReturnService:
             if str(item.sku or "") != DELIVERY_FEE_SKU
             and (item.meta if isinstance(item.meta, dict) else {}).get("type") != "delivery_fee"
         }
-        already_returned = returned_qty_by_line(order)
+        returned = returned_by_line(order.data)
+        already_returned = {line_id: line_qty for line_id, (line_qty, _value_q) in returned.items()}
         items_detail = []
         refund_total_q = 0
         if not items:
@@ -160,7 +177,7 @@ class ReturnService:
                     error=f"Do item {order_item.name or order_item.sku} só {format(returnable.normalize(), 'f')} ainda pode voltar.",
                 )
 
-            refund_q = int(order_item.unit_price_q * qty)
+            refund_q = line_refund_q(order_item, returned, qty)
             refund_total_q += refund_q
             items_detail.append({"line_id": line_id, "sku": order_item.sku, "qty": str(qty), "refund_q": refund_q})
 
@@ -397,5 +414,6 @@ class ReturnHandler:
 
 
 __all__ = [
-    "ReturnHandler", "ReturnService", "ReturnResult", "returned_by_line", "returned_qty_by_line", "returned_total_q",
+    "ReturnHandler", "ReturnService", "ReturnResult", "line_refund_q", "returned_by_line", "returned_qty_by_line",
+    "returned_total_q",
 ]

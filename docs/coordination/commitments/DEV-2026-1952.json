@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1952",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Venda por peso devolvida inteira devolve 1 centavo a menos do que o cliente pagou",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_devolucao_por_peso_centavo.py"
+}

@@ -15,7 +15,7 @@ from decimal import Decimal
 from shopman.orderman.models import Order
 from shopman.utils.monetary import format_money
 
-from shopman.shop.handlers.returns import returned_qty_by_line
+from shopman.shop.handlers.returns import line_refund_q, returned_by_line
 from shopman.shop.services import operator_orders, order_composition
 from shopman.shop.services import payment as payment_svc
 from shopman.shop.services.order_edit import DELIVERY_FEE_SKU
@@ -39,6 +39,9 @@ class ReturnLineProjection:
     #: O preço pago por unidade (já com o desconto rateado): é o que volta.
     unit_refund_q: int
     unit_refund_display: str
+    #: O que a venda cobrou pela linha, e quanto disso ainda pode voltar.
+    line_total_q: int
+    returnable_q: int
     #: Vendido por peso: a quantidade é em kg e aceita fração.
     by_weight: bool
 
@@ -147,14 +150,14 @@ def build_order_return(order: Order, *, user=None) -> dict:
     from shopman.shop.projections.types import Action
 
     reason = return_block_reason(order)
-    returned = returned_qty_by_line(order)
+    returned = returned_by_line(order.data)
     lines: list[ReturnLineProjection] = []
     for item in order_composition.effective_items(order):
         meta = item.meta if isinstance(item.meta, dict) else {}
         if meta.get("type") == "delivery_fee" or item.sku == DELIVERY_FEE_SKU:
             continue
         qty = Decimal(str(item.qty))
-        already = returned.get(item.line_id, Decimal("0"))
+        already = returned.get(item.line_id, (Decimal("0"), 0))[0]
         returnable = max(Decimal("0"), qty - already)
         unit_q = int(item.unit_price_q or 0)
         lines.append(ReturnLineProjection(
@@ -166,6 +169,8 @@ def build_order_return(order: Order, *, user=None) -> dict:
             returnable_qty=_decimal_text(returnable),
             unit_refund_q=unit_q,
             unit_refund_display=f"R$ {format_money(unit_q)}",
+            line_total_q=int(item.line_total_q or 0),
+            returnable_q=line_refund_q(item, returned, returnable),
             by_weight=bool(meta.get("weighed")) or qty != qty.to_integral_value(),
         ))
     if not reason and not any(Decimal(line.returnable_qty) > 0 for line in lines):
