@@ -206,18 +206,18 @@ export async function customerOrdersDeliveryToday(page: Page, testInfo: TestInfo
   const fresh = step.locator("[data-address-new]");
   if (await fresh.first().isVisible().catch(() => false)) await fresh.first().click();
   await step.locator("[data-address-manual]").click();
-  // A pilha não sai para a rede: o ViaCEP responde aqui, com o endereço da cliente (como os
-  // mapas falsos da J8 da loja). Um ViaCEP de verdade lento ou fora do ar não reprova a F2.
-  await page.context().route(/^https?:\/\/viacep\.com\.br\//, (route) =>
+  // A consulta do CEP, que a loja faz no servidor dela, responde aqui, com o endereço da
+  // cliente: um serviço de CEP de verdade lento ou fora do ar não reprova a F2.
+  await page.context().route(/\/api\/v1\/geocode\/cep\/$/, (route) =>
     route.fulfill({
       status: 200,
-      headers: { "access-control-allow-origin": "*" },
       json: {
-        cep: order.address.cep,
-        logradouro: order.address.route,
-        bairro: order.address.neighborhood,
-        localidade: order.address.city,
-        uf: order.address.state,
+        route: order.address.route,
+        neighborhood: order.address.neighborhood,
+        city: order.address.city,
+        state_code: order.address.state,
+        postal_code: order.address.cep,
+        formatted_address: `${order.address.route}, ${order.address.neighborhood}, ${order.address.city}/${order.address.state}`,
       },
     }),
   );

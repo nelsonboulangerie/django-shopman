@@ -2291,7 +2291,7 @@ class TestAvailabilityBundles:
         # FARINHA has 50 units → 50/2=25 bundles
         # MANTEIGA has 200 units → 200/1=200 bundles
         # min = 25
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None, session_key="", line_sku=""):
             if sku == "FARINHA-001":
                 return {**self._make_check_result(available_qty=Decimal("50")), "is_bundle": False, "failed_sku": None}
             return {**self._make_check_result(available_qty=Decimal("200")), "is_bundle": False, "failed_sku": None}
@@ -2313,7 +2313,7 @@ class TestAvailabilityBundles:
             {"sku": "UNTRACKED", "qty": Decimal("1")},
         ]
 
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None, session_key="", line_sku=""):
             if sku == "TRACKED":
                 return self._make_check_result(
                     available_qty=Decimal("8"),
@@ -2351,7 +2351,7 @@ class TestAvailabilityBundles:
             {"sku": "MANTEIGA-001", "qty": Decimal("1")},
         ]
 
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None, session_key="", line_sku=""):
             if sku == "FARINHA-001":
                 return {
                     "ok": False, "available_qty": Decimal("0"),
@@ -2382,7 +2382,7 @@ class TestAvailabilityBundles:
 
         calls = []
 
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None, session_key="", line_sku=""):
             calls.append(availability._DENTRO_DO_KIT.get())
             return {
                 "ok": True, "available_qty": Decimal("5"),
@@ -2408,7 +2408,7 @@ class TestAvailabilityBundles:
         bundle_qty = Decimal("1")
         components = [{"sku": "COMP-A", "qty": Decimal("1")}]
 
-        def fake_check(sku, qty, *, channel_ref=None, target_date=None):
+        def fake_check(sku, qty, *, channel_ref=None, target_date=None, session_key="", line_sku=""):
             return {
                 "ok": False, "available_qty": Decimal("0"),
                 "is_paused": True, "is_planned": False,
