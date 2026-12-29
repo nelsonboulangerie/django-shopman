@@ -17570,6 +17570,7 @@
             "_positive_decimal",
             "approved_limits",
             "proposed_ceiling_on",
+            "_sells_planned",
             "_suggested_lots",
             "with_open_day",
             "beyond_suggestion",
