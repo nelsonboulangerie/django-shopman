@@ -103,8 +103,8 @@ _URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 #: 39; JCB 35; vale-refeição 5 e 6. Nenhuma bandeira usa 31, 32 e 33, que abrem telefone fixo. Data abre
 #: com um ou dois dígitos, ano com 19 ou 20, e celular com o DDD ou 9.
 _CARD_BRAND = re.compile(r"3[04-9]|[4-6]|222[1-9]|22[3-9]|2[3-6]|27[01]|2720")
-#: O primeiro grupo. A segunda metade de um telefone ("99999-4111") não abre cartão.
-_CARD_OPENING = re.compile(r"(?<!\d{4}-)(?<!\d)\d{4,}")
+#: O primeiro grupo. A segunda metade de um telefone ("99999-4111", "3322-4111") não abre cartão.
+_CARD_OPENING = re.compile(r"(?<!9\d{4}-)(?<!3[1-3]\d\d-)(?<!\d)\d{4,}")
 _DIGIT_GROUP = re.compile(r"[\W_]{0,3}(\d+)")
 #: O que as formas de número da casa aceitam no meio ("(43) 3322-1100", "4111 1111").
 _NUMBER_SIGN = re.compile(r"[\d\s().+-]")

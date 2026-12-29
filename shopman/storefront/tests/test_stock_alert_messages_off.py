@@ -140,7 +140,7 @@ def test_cartao_de_cada_bandeira_sai_com_qualquer_separador_e_qualquer_vizinho(b
     prefix, *sizes = BRANDS[brand]
     dice, shown = random.Random(brand), []
     for turn in range(200):
-        before = dice.choice(["", "2 ", "29/12/2026, ", "9:30 ", "R$ 26,00, ", "43 99999-7011, "])
+        before = dice.choice(["", "2 ", "29/12/2026, ", "12/2029-", "9:30 ", "R$ 26,00, ", "43 99999-7011, "])
         after = dice.choice(["", " 12/29", ", 12/29, 123", "—123", " 29/12/2026", "/12", " R$ 26,00", ", 2 croissants"])
         card = _written(dice, _card(dice, prefix, dice.choice(sizes)), SIGNS if turn % 2 else " /-.,:—|")
         left = redact_observation_text(f"anota {before}{card}{after} ok").text
