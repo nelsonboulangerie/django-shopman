@@ -547,7 +547,9 @@ function goesToKitchen(item: POSCartItem): boolean {
 }
 // Com itens a enviar, a folha fechada promove "Enviar à cozinha" a primária e o
 // Pagamento fica ao lado, contornado (v4 `pos-tablet-fluxo` 1).
-const sheetFirePrimary = computed(() => Boolean(props.sheet && fireBar.value.visible && fireBar.value.unfired && !fireBar.value.disabled));
+// Quem escolhe o botão é a comanda, nunca o "ocupado": ele virava Pagamento por um instante
+// (ao abrir, ao revisar, ao enviar) e voltava, e o toque em Pagamento mandava à cozinha.
+const sheetFirePrimary = computed(() => Boolean(props.sheet && fireBar.value.visible && fireBar.value.unfired && props.fireAction.enabled));
 
 // O corpo da comanda é um só: a coluna da mesa e a gaveta do celular reusam o mesmo
 // molde (`DefineTicketBody` / `ReuseTicketBody`).
@@ -676,7 +678,7 @@ const sheetAction = computed<OperatorActionBarAction>(() => {
     return {
       label: fireBar.value.label,
       icon: "i-lucide-chef-hat",
-      loading: props.firing,
+      loading: props.firing || props.loading,
       disabled: fireBar.value.disabled || props.firing,
       onSelect: () => emit("fire"),
     };
