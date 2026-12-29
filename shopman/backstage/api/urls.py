@@ -402,6 +402,8 @@ from .purchase import (
     PurchaseSupplierView,
 )
 from .recipe_book import (
+    DailyLimitDecisionView,
+    DailyLimitsView,
     FormulaLensView,
     FormulaStandardizeView,
     IngredientOptionsView,
@@ -686,6 +688,8 @@ urlpatterns = [
     path("recipes/", RecipeBookListView.as_view(), name="api-backstage-recipes"),
     # A fila de conferência: rota fixa ANTES de recipes/<slug:ref>/ ("review" também é slug).
     path("recipes/review/", RecipeReviewQueueView.as_view(), name="api-backstage-recipes-review"),
+    path("recipes/limits/", DailyLimitsView.as_view(), name="api-backstage-recipes-limits"),
+    path("recipes/limits/<slug:ref>/", DailyLimitDecisionView.as_view(), name="api-backstage-recipes-limit"),
     # Ficha de execução: rotas fixas ANTES de recipes/<slug:ref>/ ("sheets" também é slug).
     path("recipes/sheets/", RecipeSheetListView.as_view(), name="api-backstage-recipe-sheets"),
     path("recipes/sheets/<slug:ref>/", RecipeSheetView.as_view(), name="api-backstage-recipe-sheet"),

@@ -23,6 +23,8 @@ from shopman.backstage.contracts import render_contract_module, run_contract_exp
 from shopman.backstage.projections.recipe_book import (
     CaptureItemProjection,
     CriterionAverageProjection,
+    DailyLimitProjection,
+    DailyLimitsProjection,
     ExecutionSheetProjection,
     ExternalReferenceProjection,
     FormulaItemProjection,
@@ -102,6 +104,8 @@ CONTRACT_DATACLASSES = (
     RecipeCaptureDraftProjection,
     RecipeReviewItemProjection,
     RecipeReviewQueueProjection,
+    DailyLimitProjection,
+    DailyLimitsProjection,
 )
 
 

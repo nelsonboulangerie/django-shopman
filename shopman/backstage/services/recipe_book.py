@@ -433,13 +433,13 @@ def _decimal_setting(value: Any, *, field: str) -> str | None:
     if value in (None, ""):
         return None
     if isinstance(value, bool):
-        raise _fail(f"{field} precisa ser um número maior que zero.", field=field)
+        raise _fail("Digite um número maior que zero.", field=field)
     try:
         parsed = Decimal(str(value).replace(",", "."))
     except (InvalidOperation, ValueError):
-        raise _fail(f"{field} precisa ser um número maior que zero.", field=field) from None
+        raise _fail("Digite um número maior que zero.", field=field) from None
     if not parsed.is_finite() or parsed <= 0 or parsed > Decimal("999999999"):
-        raise _fail(f"{field} precisa ser um número maior que zero.", field=field)
+        raise _fail("Digite um número maior que zero.", field=field)
     return format(parsed.normalize(), "f")
 
 
