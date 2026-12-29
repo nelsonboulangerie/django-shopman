@@ -421,6 +421,7 @@ class ShopmanShop(CartActions):
         given = discount.handle_request(conversation=self.ctx.conversation, channel_ref=self.ctx.channel_ref, customer_text=self.said[-1])
         if given.code != "granted":
             return Outcome(given.code == "already_given", says=given.text) if given.text else self._no_discount()
+        self.gave = True
         return Outcome(True, says="Desconto aplicado. Um resumo já mostrado não vale mais: para fechar, `review` de novo.", internal=True,
                        verbatim=given.text, blocks=self._cart_block())
 

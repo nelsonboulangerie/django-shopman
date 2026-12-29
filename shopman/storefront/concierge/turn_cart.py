@@ -157,6 +157,7 @@ def minutes(said: str) -> int | None:
 
 class CartActions(Screen):
     asked = False  # nesta mensagem, a casa perguntou o endereço
+    gave = False  # nesta mensagem, a casa deu o desconto, e disse de quanto para quanto
     def run(self, name: str, args: dict) -> Outcome:
         """Uma ação. Perder a vez no meio (mensagem nova, equipe assumiu) atravessa como ``TurnRevoked``, mesmo que um serviço a tenha
         engolido: nunca vira recusa ao cliente. O que já foi feito volta como feito."""
@@ -579,6 +580,7 @@ class CartActions(Screen):
         if result["order_notes"]:
             rows.append(f"Observação: {result['order_notes']}")
         moved = _what_moved(shown, self.ctx.conversation.quote) if shown.get("session_key") == session.session_key else ""
+        moved = "" if self.gave and moved.endswith(": entrou o desconto.") else moved
         rows, told = ["Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
         # Linhas, total e prova são de uma leitura só: a revisão da sacola sobe a cada mudança, e no fim ainda tem de ser a de ``review_order``.
         last = self._session()

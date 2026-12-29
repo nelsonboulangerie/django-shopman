@@ -8,6 +8,7 @@ from shopman.orderman.models import Order, Session
 
 from shopman.shop.models import Channel, Coupon, DeliveryZone, Promotion
 from shopman.storefront.concierge import tools
+from shopman.storefront.concierge.turn_cart import _what_moved
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
     conversation,
     ctx,
@@ -36,6 +37,10 @@ def _promotion_ends(talks):
     Promotion.objects.update(valid_until=timezone.now() - timedelta(hours=1))
 
 
+def _promotion_starts(talks):
+    _promotion(50, ref="p")
+
+
 def _coupon(talks):
     Coupon.objects.create(code="AMIGO10", promotion=_promotion(10))
     return talks("tenho o cupom AMIGO10", do(("discount", {"code": "AMIGO10"})), say(""))
@@ -62,10 +67,9 @@ def _nothing(talks):
 
 CASES = {
     "preço": (_nothing, PICKUP, _price, "de R$ 60,00 para R$ 68,00: o preço de Ciabatta mudou."),
-    "a promoção terminou": (lambda talks: _promotion(50, ref="p"), PICKUP, _promotion_ends, "de R$ 30,00 para R$ 60,00: a promoção terminou."),
-    "entrou promoção": (_nothing, PICKUP, lambda talks: _promotion(50, ref="p"), "de R$ 60,00 para R$ 30,00: entrou uma promoção."),
+    "a promoção terminou": (_promotion_starts, PICKUP, _promotion_ends, "de R$ 30,00 para R$ 60,00: a promoção terminou."),
+    "entrou promoção": (_nothing, PICKUP, _promotion_starts, "de R$ 60,00 para R$ 30,00: entrou uma promoção."),
     "cupom": (_nothing, PICKUP, _coupon, "de R$ 60,00 para R$ 54,00: entrou o cupom."),
-    "desconto": (_nothing, PICKUP, _discount, "entrou o desconto."),
     "desconto e preço": (_nothing, PICKUP, lambda talks: (_discount(talks), _price(talks))[1], ": o preço de Ciabatta mudou."),
     "saiu o desconto": (_discount, PICKUP, _discount_leaves, "para R$ 60,00: saiu o desconto."),
     "taxa": (_nothing, DELIVERY, _fee, "de R$ 65,00 para R$ 69,00: a taxa de entrega agora é R$ 9,00."),
@@ -94,6 +98,23 @@ def test_depois_do_aviso_o_sim_registra_uma_vez(chat, case, by):  # noqa: F811
     assert Order.objects.count() == 1, chat.result
     chat("sim", do(REGISTER), REVIEW, REVIEW)
     assert Order.objects.count() == 1
+
+
+def test_o_desconto_da_casa_se_diz_uma_vez_e_o_sim_registra(chat):  # noqa: F811
+    chat("4 ciabattas pra amanhã às 15h, retirada, pix", do(put(4), *PICKUP), REVIEW)
+    told = "\n\n".join(_discount(chat))
+    assert told.count("de R$ 60,00 para R$ 55,00") == 1 and "O total mudou" not in told and told.endswith("Posso registrar?"), told
+    chat("sim", do(REGISTER))
+    assert Order.objects.get().total_q == 5500
+
+
+def test_o_desconto_dado_antes_e_o_motivo_e_nao_o_preco(chat):  # noqa: F811
+    chat("4 ciabattas pra amanhã às 15h, retirada, pix", do(put(4), *PICKUP), REVIEW)
+    before = dict(chat.conversation.quote)
+    _discount(chat)
+    chat.conversation.refresh_from_db()
+    assert _what_moved(before, chat.conversation.quote) == "O total mudou de R$ 60,00 para R$ 55,00: entrou o desconto."
+    assert _what_moved(chat.conversation.quote, before) == "O total mudou de R$ 55,00 para R$ 60,00: saiu o desconto."
 
 
 def test_o_retrato_do_preco_mora_no_orcamento(chat):  # noqa: F811
