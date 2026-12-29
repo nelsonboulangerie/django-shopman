@@ -37,7 +37,7 @@ def _complement():
     return Order.objects.get().data["delivery_address_structured"]["complement"]
 
 
-@pytest.mark.parametrize("whole", ["apto 12, bloco b", "apto 12, torre b, perto da igreja", "casa dos fundos", "sala 12, 3º andar, torre norte"])
+@pytest.mark.parametrize("whole", ["apto 12, bloco b", "casa dos fundos", "sala 12, 3º andar, torre 2"])
 def test_o_complemento_chega_inteiro_mesmo_que_a_ia_passe_so_um_pedaco(chat, whole):  # noqa: F811
     chat(START, do(*STREET, enough=False), say("Tem complemento?"))
     told = chat(whole, do(("receive", {"complement": "[endereço omitido]"}), ("review", {})), REVIEW)
@@ -48,11 +48,11 @@ def test_o_complemento_chega_inteiro_mesmo_que_a_ia_passe_so_um_pedaco(chat, who
 
 @pytest.mark.parametrize("passed", [[("receive", {"complement": "apto 12 bloco b"})], []])
 def test_o_complemento_escrito_na_primeira_linha_nao_se_perde(chat, passed):  # noqa: F811
-    line = "4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, perto da igreja, apto 12 bloco b, pix"
+    line = "4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, perto da igreja, apto 12, bloco b, pix"
     told = chat(line, do(*STREET, *passed, ("review", {})), REVIEW)
     assert told[-1].endswith("Posso registrar?"), told
     chat("sim", do(REGISTER))
-    assert sorted(_complement().split(", ")) == ["apto 12", "bloco b", "perto da igreja"]
+    assert _complement() == "apto 12, bloco b"
 
 
 def test_o_que_ele_diz_em_outra_frase_nao_vira_complemento(chat):  # noqa: F811
@@ -63,13 +63,15 @@ def test_o_que_ele_diz_em_outra_frase_nao_vira_complemento(chat):  # noqa: F811
     assert _complement() == "apto 12, Bloco b"
 
 
-@pytest.mark.parametrize(("said", "kept"), [("não é 3 não, é apto 5", "apto 5"), ("apto 3, meu telefone é 43 99876-1234", "apto 3"), ("apto 3 cpf 529.982.247-25", "apto 3")])
-def test_so_o_que_tem_forma_de_complemento_vai_na_entrega(chat, said, kept):  # noqa: F811
+@pytest.mark.parametrize("said", ["não é 3 não, é apto 5", "apto 3, meu telefone é 43 99876-1234", "apto 3, perto da igreja"])
+def test_o_que_nao_e_complemento_por_inteiro_vira_pergunta(chat, said):  # noqa: F811
     chat(START, do(*STREET, enough=False), say("Tem complemento?"))
-    told = chat(said, do(("receive", {"complement": said}), ("review", {})), REVIEW)
+    told = chat(said, do(("receive", {"complement": "[endereço omitido]"})), REVIEW)
+    assert "me diga só o complemento" in told[-1] and "Posso registrar?" not in told[-1] and "99876" not in told[-1], told
+    told = chat("apto 5", do(("receive", {"complement": "[endereço omitido]"}), ("review", {})), REVIEW)
     assert told[-1].endswith("Posso registrar?"), told
     chat("sim", do(REGISTER))
-    assert _complement() == kept
+    assert _complement() == "apto 5"
 
 
 def test_o_pacote_se_conta_em_unidades_antes_do_sim(chat):  # noqa: F811

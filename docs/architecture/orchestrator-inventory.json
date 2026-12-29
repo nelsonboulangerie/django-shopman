@@ -4338,7 +4338,9 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "_is_delivery_fee_line",
+            "_NOT_NOTE_ITEM_SKUS",
+            "_NOT_NOTE_ITEM_TYPES",
+            "_is_note_item",
             "_is_transient",
             "_items_with_rejected_gtin",
             "logger"
@@ -8956,6 +8958,7 @@
           "responsibility": "leitura",
           "symbols": [
             "_time",
+            "closing_time",
             "day_breaks",
             "entry_shifts",
             "format_shifts",
