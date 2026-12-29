@@ -535,13 +535,11 @@ def search_customers(customers, query: str):
        nome, trecho digitado num daqueles quatro, só os dígitos. O nome vem antes do contato
        porque "Ana" também está em joana@ e mariana@; o código vem antes dos dígitos porque
        "CLI-8765" também está em todo telefone com 8765. Empate: nome mais curto, depois alfabeto.
-    Texto longo: 12 palavras distintas de até 60 letras, e 254 no trecho. Pedir menos só pode achar MAIS gente.
     """
     # Um espaço em cada ponta: começo e fim de palavra viram trecho de texto.
     spaced = Concat(Value(" "), _full_name_expr(), Value(" "))
     customers = customers.annotate(name_spaced=spaced, name_folded=FoldedText(spaced))
-    words = dict(list({_fold_text(word[:60]): word[:60].lower() for word in query.split()}.items())[:12])
-    query = query[:254]
+    words = {_fold_text(word): word.lower() for word in query.split()}
 
     def every_word(before: str, after: str = "") -> Q:
         # O texto como foi digitado também: a dobra do banco não conhece todo acento.

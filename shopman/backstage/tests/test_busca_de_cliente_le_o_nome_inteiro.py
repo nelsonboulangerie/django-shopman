@@ -105,9 +105,22 @@ def test_prefixos_distintos_da_mesma_palavra_acima_do_limite():
     name = "Maria Aparecida Oliveira Silva Santos Pereira Fernandes Gomes"
     _customer("CLI-Y", name)
     query = " ".join(dict.fromkeys(word[:size] for word in name.split() for size in range(2, len(word) + 1)))
-    assert _pos(query) == _pos(query[3:]) == _pos(f"{query} sobra " * 20) == ["CLI-Y"]
+    assert _pos(query) == _pos(query[3:]) == ["CLI-Y"]
+    assert _pos(f"{query} sobra") == []
     for pasted in ("x" * 5000, "1" * 5000, "Maria Souza " * 420):  # texto colado: responde, e não acha ninguém
         assert _pos(pasted) == [], pasted[:12]
+
+
+def test_decima_terceira_palavra():
+    for index in range(8):
+        _customer(f"CLI-{index}", "Maria Aparecida Oliveira")
+    _customer("CLI-Z", "Maria Aparecida Oliveira", "Silva")
+    assert _pos("Ma Mar Mari Maria Ap Apa Apar Apare Aparec Oli Oliv Oliveira Silva") == ["CLI-Z"]
+
+
+def test_documento_e_palavra_longa():
+    _customer("CLI-X", "Maria" * 12, document="12345678901")
+    assert _pos("1234" + " " * 250 + "9999999") == _pos("Maria" * 12 + "x") == []
 
 
 def test_telefone_formatado_nao_casa_com_digitos_do_email():
