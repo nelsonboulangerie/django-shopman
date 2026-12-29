@@ -536,13 +536,12 @@ def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProj
                     ),
                 ))
         elif is_correction(entry):
-            values = f"de {_money(payload['previous_q'])} para {_money(payload['corrected_q'])}"
             causes.append(CashCauseProjection(
                 kind="float_corrected",
                 label="Fundo de troco corrigido",
                 detail=(
-                    f"{values}. {entry.reason.split(f'{values}. ')[-1]}. Às {clock}, por {entry.operator.get_username()}, "
-                    f"com a assinatura de {entry.approved_by.get_username()}."
+                    f"de {_money(payload['previous_q'])} para {_money(payload['corrected_q'])}. {payload.get('reason') or entry.reason} "
+                    f"(às {clock}, por {entry.operator.get_username()}, com a assinatura de {entry.approved_by.get_username()})."
                 ),
             ))
         elif is_movement(entry) and entry.kind == Entry.Kind.CASH_OUT:

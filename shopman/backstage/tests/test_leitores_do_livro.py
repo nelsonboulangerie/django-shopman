@@ -39,15 +39,15 @@ def _sem_ids(valor):
     return [_sem_ids(v) for v in valor] if isinstance(valor, list | tuple) else valor
 
 
-def _turno_lido(fran, ger, *, abriu_q, certo_q, motivo=""):
+def _turno_lido(fran, ger, *, abriu_q, certo_q, frase="", **motivo):
     """Um turno com movimento de verdade, lido por todos, e desfeito no fim para o gêmeo achar o banco igual."""
     with patch.object(timezone, "now", return_value=datetime(2026, 12, 28, 15, tzinfo=UTC)) as relogio, transaction.atomic():
         turno = pos.open_cash_shift(operator=fran, opening_amount_raw=str(abriu_q // 100))
         if delta_q := certo_q - abriu_q:
             cash.record(
                 "cash_in" if delta_q > 0 else "cash_out", shift=turno, operator=fran, approved_by=ger,
-                amount_q=delta_q, parent=turno.entries.get(), reason=motivo,
-                payload={"event": "float_correction", "previous_q": abriu_q, "corrected_q": certo_q})
+                amount_q=delta_q, parent=turno.entries.get(), reason=frase,
+                payload={"event": "float_correction", "previous_q": abriu_q, "corrected_q": certo_q, **motivo})
         for _ in range(3):  # com a saída são quatro: o quinto acusaria no B.I. a gaveta que nunca bloqueou
             cash.record("cash_in", shift=turno, operator=fran, amount_q=100)
         cash.record("cash_out", shift=turno, operator=fran, approved_by=ger, amount_q=-200, reason="Cofre")
@@ -80,17 +80,18 @@ def _turno_lido(fran, ger, *, abriu_q, certo_q, motivo=""):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(("certo_q", "valores", "antes"), [
-    (15000, "de R$ 1.500,00 para R$ 150,00", ""), (200000, "de R$ 1.500,00 para R$ 2.000,00", "Correção do fundo: {}. ")])
-def test_turnos_gemeos_todo_leitor_responde_o_mesmo(certo_q, valores, antes):
+@pytest.mark.parametrize(("certo_q", "valores", "frase", "motivo"), [
+    (15000, "de R$ 1.500,00 para R$ 150,00", "Correção do fundo: tudo.", {"reason": "Corrigi de R$ 1.500,00 para R$ 150,00. Somei a reserva."}),
+    (200000, "de R$ 1.500,00 para R$ 2.000,00", "Digitei errado", {})])  # sem o motivo no registro, vale a frase como está
+def test_turnos_gemeos_todo_leitor_responde_o_mesmo(certo_q, valores, frase, motivo):
     fran, ger = (get_user_model().objects.create_user(nome, password="x", is_staff=True) for nome in ("fran", "ger"))
 
     certo, sem_aviso = _turno_lido(fran, ger, abriu_q=certo_q, certo_q=certo_q)
-    corrigido, aviso = _turno_lido(fran, ger, abriu_q=150000, certo_q=certo_q, motivo=f"{antes.format(valores)}Digitei errado")
+    corrigido, aviso = _turno_lido(fran, ger, abriu_q=150000, certo_q=certo_q, frase=frase, **motivo)
 
     assert [leitor for leitor in certo if corrigido[leitor] != certo[leitor]] == []
-    # A única diferença é a que o dono pediu, com os valores uma vez só, traga ou não o motivo gravado os dois.
-    assert (sem_aviso, aviso) == ([], [f"Fundo de troco corrigido: {valores}. Digitei errado. Às 12h, por fran, com a assinatura de ger."])
+    # A única diferença é a que o dono pediu, com o motivo do operador inteiro, como ele escreveu.
+    assert (sem_aviso, aviso) == ([], [f"Fundo de troco corrigido: {valores}. {motivo.get('reason', frase)} (às 12h, por fran, com a assinatura de ger)."])
     # E o movimento de verdade foi lido: gêmeos iguais por estarem vazios não provariam nada.
     assert [certo["leitura X"][campo] for campo in ("movements_in_q", "movements_out_q")] == [300, 200]
     assert [certo[leitor] for leitor in ("aviso dos 5 minutos", "comprovante", "conferência do papel")] == [4, 4, 4]
