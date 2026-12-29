@@ -70,11 +70,13 @@ def _place(text: str) -> set[str]:
     return {word for word in re.findall(r"\w+", places._fold(text)) if word.isdigit() or len(word) > 3} - {"avenida", "alameda", "travessa", "numero"}
 
 
+#: O que tem número e não é o da casa: o CEP e o complemento. Só para comparar dois endereços; o que se grava é a resposta inteira dele.
+_NOT_HOUSE = re.compile(r"\b(?:\d{5}-?\d{3}|(?:ap(?:to?|artamento)?|bl(?:oco)?|sala|casa|torre|lote|quadra)\.? ?[\da-z]{1,4}|\d{1,2} ?[oa]? andar)\b")
+
+
 def _street(said: str) -> set[str]:
     """O que um trecho dele diz de rua e número, sem CEP nem complemento; vazio, se não traz número de rua ("no trabalho", "apto 12")."""
-    from .turn_cart import _UNIT
-
-    found = re.match(r"\D*\d+", re.sub(rf"\b\d{{5}}-?\d{{3}}\b|\b{_UNIT}\b", ",", places._fold(said)))
+    found = re.match(r"\D*\d+", _NOT_HOUSE.sub(",", places._fold(said)))
     return _place(found[0]) if found else set()
 
 
