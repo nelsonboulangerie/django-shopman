@@ -8,6 +8,9 @@ com o Move lançado.
 
 O insumo feito aqui (a massa, o creme) não tem cadastro de compra e entra quando tem saldo:
 é por esta contagem que a sobra dele sai do estoque (#5904).
+
+O insumo marcado como "a casa não compra nem conta" fica fora da lista, com ou sem saldo e
+também quando é feito aqui.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from django.apps import apps
 from django.db.models import Sum
 
 from shopman.shop.services.in_house_stock import in_house_materials
+from shopman.shop.services.receiving_position import is_uncounted
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +49,9 @@ def build_purchase_count() -> PurchaseCountProjection:
     Material = apps.get_model("buyman", "Material")
     materials = list(Material.objects.all().order_by("name"))
     made_here = in_house_materials()
+    uncounted = {material.sku for material in materials if is_uncounted(material)}
+    materials = [material for material in materials if material.sku not in uncounted]
+    made_here = {sku: item for sku, item in made_here.items() if sku not in uncounted}
     system = system_qty_map(list({*(material.sku for material in materials), *made_here}))
     bought = {material.sku for material in materials if material.is_active}
     items = sorted(

@@ -57,6 +57,11 @@ _PREF_CONFLICTS: dict[str, dict] = {
 }
 
 
+#: The preferences could not be read (``active_prefs is None``): every reader says so on the product, and nothing passes
+#: as compatible (#5957). An empty set is another fact: the customer marked nothing.
+PREFERENCES_UNREAD = "Não conseguimos ler suas restrições agora"
+
+
 def _avoided(spec: dict, names) -> tuple[str, ...]:
     """The names this restriction avoids. The recipe widens the vocabulary with the supplier's own spelling, so the
     hyphen does not matter, and any "castanha ..." is a nut."""
@@ -74,9 +79,11 @@ def dietary_warnings(
 ) -> tuple[str, ...]:
     """Warnings for a product given the customer's active food preferences.
 
-    Empty when there is no logged-in preference or no clear conflict. ``recipe_diet`` is the diet the product's
-    recipe proves (``catalog_context.recipe_diets``); "" when the recipe proves none, ``None`` without a recipe.
+    Empty when there is no logged-in preference or no clear conflict; ``None`` (unread) is never empty.
+    ``recipe_diet`` is the diet the product's recipe proves (``catalog_context.recipe_diets``); "" when the recipe proves none, ``None`` without a recipe.
     """
+    if active_prefs is None:
+        return (PREFERENCES_UNREAD,)
     if not active_prefs:
         return ()
 
