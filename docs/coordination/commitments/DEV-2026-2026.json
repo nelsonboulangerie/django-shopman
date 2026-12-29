@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2026",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "tela-conta-dividida = aprovo.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosTenders.contaDividida.test.ts"
+}
