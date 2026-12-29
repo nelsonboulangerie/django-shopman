@@ -5,10 +5,10 @@ a quebra de cada turno fechado (``count`` + correções), sangrias e suprimentos
 (``cash_out``/``cash_in``), e o comportamento de gaveta que motivou o log de
 eventos — aberturas sem venda, destraves por gerente e pedidos de troco, por
 operador e por hora do dia (WP-8 do CASHMAN-PLAN). O mix de meios vem do
-fechamento do dia (``DayClosing.data.cash_shift_summary.payment_method_totals``,
-consumo registrado em docs/reference/data-schemas.md). Dias da janela sem
-fechamento entram em ``closings_missing``: o buraco é declarado, nunca
-silenciado.
+Payman, pelo dia em que o dinheiro entrou ou voltou, e não do registro do
+fechamento: aquele congela na hora em que alguém fecha, e o Pix da noite ou o
+estorno do dia seguinte não entram nele. Dias da janela sem fechamento entram em
+``closings_missing``: o buraco é declarado, nunca silenciado.
 
 ⚠️ Isto é APURAÇÃO, não faturamento: quebra por operador é o que o fechamento
 cego existe para produzir. O endpoint exige ``cashman.audit_shift`` além de
@@ -240,17 +240,7 @@ def build_bi_cash(
         for day in iter_days(date_from, date_to)
     )
 
-    method_totals: dict[str, int] = defaultdict(int)
-    closed_dates = set()
-    for closing in DayClosing.objects.filter(date__range=(date_from, date_to)):
-        closed_dates.add(closing.date)
-        data = closing.data if isinstance(closing.data, dict) else {}
-        totals = (data.get("cash_shift_summary") or {}).get("payment_method_totals") or {}
-        for method, amount in totals.items():
-            if method.endswith("_count") or not isinstance(amount, int):
-                continue
-            method_totals[method] += amount
-
+    method_totals = _received_by_method(date_from, date_to)
     operators = sorted(set(operator_shifts) | set(operator_events) | set(operator_account_settled))
     window_days = (date_to - date_from).days + 1
 
@@ -276,7 +266,7 @@ def build_bi_cash(
         ),
         shifts_total=len(shifts),
         difference_total_q=sum(day_difference.values()),
-        closings_missing=window_days - len(closed_dates),
+        closings_missing=window_days - DayClosing.objects.filter(date__range=(date_from, date_to)).count(),
         previous=_cash_previous(date_from, date_to),
         drawer_by_hour=tuple(
             BICashHourRow(
@@ -292,6 +282,35 @@ def build_bi_cash(
         drawer_anomalies=forensics.anomalies(),
         accounts=_cash_accounts(date_from, date_to, settled_cash_q=sum(operator_account_settled.values())),
     )
+
+
+def _received_by_method(date_from: date, date_to: date) -> dict[str, int]:
+    """O que entrou menos o que voltou por forma, cada lançamento no dia em que aconteceu.
+
+    A mesma conta da conciliação do dia (``financial_reconciliation``). Cobrança na
+    entrega ainda não recebida não tem lançamento, então não aparece.
+    """
+    from django.db.models import Sum
+    from shopman.payman.models import PaymentIntent, PaymentTransaction
+
+    from shopman.backstage.bi.canonical import local_window
+    from shopman.shop.services.payment_provenance import exclude_provider_simulated
+
+    start, end = local_window(date_from, date_to)
+    totals: dict[str, int] = defaultdict(int)
+    rows = (
+        PaymentTransaction.objects.filter(
+            created_at__gte=start,
+            created_at__lt=end,
+            intent__in=exclude_provider_simulated(PaymentIntent.objects.all()),
+        )
+        .values_list("intent__method", "type")
+        .annotate(total=Sum("amount_q"))
+        .order_by()
+    )
+    for method, kind, total in rows:
+        totals[method] += int(total or 0) if kind == PaymentTransaction.Type.CAPTURE else -int(total or 0)
+    return totals
 
 
 def _cash_accounts(date_from: date, date_to: date, *, settled_cash_q: int) -> BICashAccounts:
