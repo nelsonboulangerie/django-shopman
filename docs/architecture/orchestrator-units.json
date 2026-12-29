@@ -1356,7 +1356,8 @@
       ],
       "ports": [
         "adapter:production",
-        "shopman.offerman.protocols.projection"
+        "shopman.offerman.protocols.projection",
+        "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
       "directives": [
@@ -5913,11 +5914,13 @@
         "service"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
       "ports": [
         "adapter:catalog",
-        "adapter:stock"
+        "adapter:stock",
+        "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
       "directives": [],
@@ -8317,7 +8320,9 @@
         "orderman",
         "stockman"
       ],
-      "ports": [],
+      "ports": [
+        "shopman.stockman.adapters.sku_validation"
+      ],
       "events": [],
       "directives": [],
       "config_surface": [
@@ -15044,6 +15049,8 @@
             "refund",
             "refund_reason",
             "overpaid_q",
+            "_RefundChanged",
+            "CashRefundChanged",
             "refund_cash",
             "alert_refund_failed",
             "refund_intent_at_gateway",
@@ -15224,6 +15231,7 @@
           "path": "shopman/shop/services/pix_confirmation.py",
           "symbols": [
             "confirm_pix",
+            "report_refund_not_made",
             "_DEAD_CHARGE_STATUSES",
             "_ALERT_DEBOUNCE",
             "_record_pix_event"
@@ -16006,6 +16014,9 @@
             "set_pos_tab_seating",
             "move_pos_tab_lines",
             "_refuse_edit_session_move",
+            "_ORDER_AGREEMENT_KEYS",
+            "_order_agreement",
+            "_sale_items",
             "fire_pos_tab",
             "cancel_fired_pos_tab_lines"
           ]
@@ -16215,6 +16226,7 @@
             "_gateway_alone",
             "_artifact_name",
             "hold_until_charge_deadline",
+            "_arm_charge_deadline",
             "charge_not_created_error",
             "release_charge_not_created",
             "_artifact_ok",
@@ -17714,9 +17726,12 @@
         "outro"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
-      "ports": [],
+      "ports": [
+        "shopman.stockman.adapters.sku_validation"
+      ],
       "events": [],
       "directives": [],
       "config_surface": [],
@@ -18710,7 +18725,7 @@
     },
     {
       "id": "account.food-preferences",
-      "question": "Quais preferências alimentares ativas pertencem ao cliente e como uma delas é alternada?",
+      "question": "Quais preferências alimentares ativas pertencem ao cliente e como uma delas é marcada ou desmarcada?",
       "owner": "account.food-preferences",
       "responsibility": "composição",
       "public_entrypoint": "shopman.shop.services.account:preferences",
@@ -18721,7 +18736,7 @@
           "symbols": [
             "preferences",
             "active_food_keys",
-            "toggle_food_preference"
+            "set_food_preference"
           ]
         }
       ],
@@ -19773,10 +19788,12 @@
       ],
       "domains": [
         "offerman",
+        "orderman",
         "stockman"
       ],
       "ports": [
-        "adapter:production"
+        "adapter:production",
+        "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
       "directives": [],

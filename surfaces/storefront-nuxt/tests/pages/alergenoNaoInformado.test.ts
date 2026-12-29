@@ -13,8 +13,9 @@ import MenuFavoritesShelf from '~/components/MenuFavoritesShelf.vue'
 
 type Extra = Record<string, unknown>
 const base = catalogContract.items.find(item => item.can_add_to_cart)!
+const MISSING: Record<string, string[]> = { informed: [], partial: ['Lista de alérgenos incompleta'], unknown: ['Alérgenos não informados'] }
 const item = (sku: string, allergens_status: string, extra: Extra = {}) => ({
-  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status, ...extra
+  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status, dietary_missing: MISSING[allergens_status], ...extra
 })
 const AGUA = item('AGUA-CONFERIDA', 'informed')
 const PAO = item('PAO-COM-GLUTEN', 'informed', { allergens: ['glúten'], dietary_warnings: ['Contém glúten'] })
@@ -95,7 +96,7 @@ describe('cardápio: "Só compatível com minhas preferências"', () => {
   })
 
   it('quem não marcou restrição vê o cardápio inteiro, sem chave e sem marca', async () => {
-    const page = await openMenu([AGUA, SUCO, BOLO, ...CHAS])
+    const page = await openMenu([AGUA, SUCO, BOLO, ...CHAS].map(entry => ({ ...entry, dietary_missing: [] })))
     expect(filterCard(page).exists()).toBe(false)
     for (const name of ['AGUA-CONFERIDA', 'SUCO-NUNCA-INFORMADO', 'BOLO-DA-FICHA', 'Chás da estante']) {
       expect(onScreen(page)).toContain(name)

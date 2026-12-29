@@ -15,18 +15,17 @@
 // volta ao cliente a quem cancela e à Gerente (Joyce), que assina com o próprio PIN.
 // Auditoria da prévia (contraste, letra, tela, encoberto) no que esta tela pôs.
 //
-// Pede pilha nova, como a J4 grade (#5561): entregar baixa a Baguette de Tradition do dia
-// de verdade. Devolver o pão pela tela seria somar a cada teste uma devolução com estorno,
-// ou a Produção finalizando uma fornada: outra jornada dentro desta. Numa segunda passada
-// no mesmo banco, rode com seed novo ou outro `PDV_LIVE_J6_PRODUCT`. Como rodar:
-// README.md desta pasta.
+// O produto é a Madeleine: sobra para todas as rodadas mesmo no pior sorteio dos pedidos do
+// seed (a Baguette de Tradition não sobrava, DEV-2026-2002). Entregar baixa a vitrine de
+// verdade, e devolver pela tela seria outra jornada dentro desta: muitas passadas no mesmo
+// banco pedem seed novo ou outro `PDV_LIVE_J6_PRODUCT`. Como rodar: README.md desta pasta.
 import type { Page } from "@playwright/test";
 
 import { audits, still } from "./support/audit";
 import { capture, cast, expect, settled, stack, test } from "./support/operator";
 import { identifiesCustomer as identifiesCustomerOf } from "./support/order";
 
-const PRODUCT = process.env.PDV_LIVE_J6_PRODUCT || "Baguette de Tradition";
+const PRODUCT = process.env.PDV_LIVE_J6_PRODUCT || "Madeleine";
 const CUSTOMER = process.env.PDV_LIVE_J6_CUSTOMER || "Ana Ferreira";
 const CUSTOMER_PHONE = process.env.PDV_LIVE_J6_PHONE || "43995555555";
 
@@ -81,7 +80,7 @@ async function orders(page: Page, qty: number) {
   await search.pressSequentially(PRODUCT);
   const tile = page.locator("button[data-pos-product]").filter({ hasText: exact(PRODUCT) }).first();
   for (let i = 0; i < qty; i += 1) {
-    // A J6 pede pilha nova: com o pão do dia esgotado, a passada diz isso antes do toque.
+    // Com o produto do dia esgotado, a passada diz isso antes do toque.
     await expect(tile, `${PRODUCT} esgotou: a J6 entrega o pão do dia e pede pilha nova (seed novo ou outro PDV_LIVE_J6_PRODUCT)`)
       .toBeEnabled({ timeout: 30_000 });
     await tile.click({ timeout: 30_000 });

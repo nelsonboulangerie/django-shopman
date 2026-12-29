@@ -11,7 +11,9 @@ from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError
 from shopman.orderman.models import Directive
 
+from shopman.backstage.models import OperatorAlert
 from shopman.shop import directives
+from shopman.shop.adapters import alert as alert_adapter
 from shopman.shop.handlers import (
     alert_resolution,
     catalog_projection,
@@ -179,10 +181,27 @@ def test_directive_queue_carries_the_order_identity_and_explicit_payload():
 
 
 def test_alert_resolution_resolves_each_requested_alert_independently():
-    with patch("shopman.shop.adapters.alert.resolve") as resolve:
-        alert_resolution.resolve("ORD-ALERT-42", ["first", "second"], actor="test")
+    """Cada aviso aberto pedido é resolvido, e o que falha não derruba o seguinte."""
+    first, second, other = (
+        OperatorAlert.objects.create(type=kind, severity="warning", message="x", order_ref="ORD-ALERT-42")
+        for kind in ("stock_hold_gap", "payment_refund_failed", "stale_new_order")
+    )
+    real_resolve = alert_adapter.resolve
 
-    assert resolve.call_count == 2
+    def resolve(alert_type, **kwargs):
+        if alert_type == "stock_hold_gap":
+            raise RuntimeError("caiu")
+        return real_resolve(alert_type, **kwargs)
+
+    with patch("shopman.shop.adapters.alert.resolve", side_effect=resolve) as spy:
+        alert_resolution.resolve("ORD-ALERT-42", ["stock_hold_gap", "payment_refund_failed"], actor="test")
+    assert [call.args[0] for call in spy.call_args_list] == ["stock_hold_gap", "payment_refund_failed"]
+
+    alert_resolution.resolve("ORD-ALERT-42", ["stock_hold_gap"], actor="again")
+    for alert in (first, second, other):
+        alert.refresh_from_db()
+    assert (first.resolved_by, second.resolved_by) == ("again", "test")
+    assert other.resolved_at is None
 
 
 def test_announcement_handler_accepts_a_durable_delivery():

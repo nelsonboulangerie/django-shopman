@@ -15,8 +15,8 @@ const item = (sku: string, extra: Extra = {}) => ({
 const all = [
   item('BAGUETE-VEGETAL'),
   item('CROQUE-COM-PRESUNTO', { dietary_warnings: ['Não é vegetariano'] }),
-  item('CORNET-SEM-DIETA', { dietary_unknown: true }),
-  item('CHA-SEM-NADA', { dietary_unknown: true, allergens_status: 'unknown' })
+  item('CORNET-SEM-DIETA', { dietary_unknown: true, dietary_missing: ['Dieta não informada'] }),
+  item('CHA-SEM-NADA', { dietary_unknown: true, allergens_status: 'unknown', dietary_missing: ['Dieta não informada', 'Alérgenos não informados'] })
 ]
 let items = all
 registerEndpoint('/api/v1/storefront/catalog/', () => ({

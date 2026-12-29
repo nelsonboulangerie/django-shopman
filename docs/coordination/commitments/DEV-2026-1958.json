@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1958",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Quero: 1. A causa provada: o maintenance-worker do alpha cai (código 128) quando roda a conferência fantasma_alpha. 2. O conserto mais simples, na camada certa. Uma conferência pesada não pode derrubar as outras rotinas. 3. Se o worker morrer, alguém fica sabendo? Confira se o Watchman vê; se não vê, inclua.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1958: a volta do fantasma sai do fork, vira o último passo do ciclo e o worker se renova por os.execv; a queda fora de deploy vira aviso pela sonda maintenance_worker_restarts; aceite test_fantasma_alpha_processo_proprio.py e test_queda_do_worker_vira_aviso.py vermelho-verde na CI"
+}

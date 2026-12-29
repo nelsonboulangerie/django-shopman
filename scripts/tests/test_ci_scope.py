@@ -40,6 +40,7 @@ def test_pr_so_de_docs_nao_liga_codigo():
         "docs_only": "false",
         "code": "false",
         "python": "false",
+        "surface_readers": "false",
         "surfaces": "[]",
     }
 
@@ -171,3 +172,43 @@ def test_push_e_agenda_so_de_docs_rodam_tudo():
     for event in ("push", "workflow_dispatch", "schedule"):
         scope = classify(event, ["docs/a.md"])
         assert scope["full"] == "true" and scope["surfaces"] == "all" and scope["docs_only"] == "false", event
+
+
+def test_toda_chave_do_escopo_chega_ao_workflow():
+    """A action composta só entrega a saída que declara: a esquecida vira texto vazio, e o job se pula calado."""
+    import yaml
+
+    root = Path(__file__).resolve().parents[2]
+    outputs = yaml.safe_load((root / ".github/actions/ci-scope/action.yml").read_text(encoding="utf-8"))["outputs"]
+    chaves = classify("pull_request", ["docs/a.md"])
+    assert {k: v["value"] for k, v in outputs.items()} == {k: f"${{{{ steps.scope.outputs.{k} }}}}" for k in chaves}
+
+
+def test_pr_de_tela_roda_os_testes_python_que_leem_a_tela():
+    """Rota renomeada ou app fora do registro reprova no PR, não na fila (DEV-2026-1782)."""
+    import sys
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(root / "scripts"))
+    import local_ci
+
+    for path in ("surfaces/pos-nuxt/app/pages/index.vue", "surfaces/registry.json"):
+        assert classify("pull_request", [path]).get("surface_readers") == "true", path
+        assert classify("merge_group", [path]).get("surface_readers") == "false", "a fila roda a suíte inteira"
+    for path in ("shopman/shop/x.py", "docs/a.md", "surfaces/pos-nuxt/README.md"):
+        assert classify("pull_request", [path]).get("surface_readers") == "false", path
+
+    job = yaml.safe_load((root / ".github/workflows/runtime-gate.yml").read_text(encoding="utf-8"))["jobs"]["tests"]
+    [step] = [s for s in job["steps"] if "readers surfaces" in s.get("run", "")]
+    assert step["if"] == "env.SURFACE_READERS == 'true'"
+    for name in ("Checkout", "Set up Python", "Create virtualenv", "Install dependencies"):
+        assert "SURFACE_READERS == 'true'" in next(s for s in job["steps"] if s["name"] == name)["if"], name
+
+    files = local_ci.tests_reading(root, local_ci.SURFACE_PATH_RE)
+    assert "shopman/shop/tests/test_surface_registry_gate.py" in files
+    assert "shopman/backstage/tests/test_aviso_abre_rota_que_existe.py" in files
+    # O executor local roda os mesmos quando só a tela mudou.
+    [local] = local_ci.surface_readers_step(root, Path("python"), [], True)
+    assert all(f in local.cmd for f in files)

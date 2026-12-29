@@ -733,7 +733,7 @@ class AccountSummaryView(ServerTimingMixin, APIView):
             } if last_order else None,
             "loyalty": loyalty,
             "food_preferences": [
-                {"key": pref.key, "label": pref.label, "is_active": pref.is_active}
+                {"key": pref.key, "label": pref.label, "is_active": pref.is_active, "changes_menu": pref.changes_menu}
                 for pref in account.food_pref_options
             ],
             "notification_preferences": [
@@ -1028,7 +1028,7 @@ class ActiveOrderCountView(ServerTimingMixin, APIView):
 
 
 class FoodPreferenceToggleView(APIView):
-    """POST /api/v1/account/preferences/food/ — toggle one food preference."""
+    """POST /api/v1/account/preferences/food/ — mark (``enabled: true``) or unmark one food preference."""
 
     permission_classes = [AllowAny]
     authentication_classes = [SessionAuthentication]
@@ -1041,11 +1041,14 @@ class FoodPreferenceToggleView(APIView):
         valid_keys = {option_key for option_key, _label in FOOD_PREFERENCE_OPTIONS}
         if key not in valid_keys:
             return Response({"detail": "Preferência inválida."}, status=400)
+        enabled = request.data.get("enabled")
+        if type(enabled) is not bool:
+            return Response({"detail": "Informe ligado ou desligado.", "field": "enabled"}, status=400)
 
-        prefs = present_food_prefs(account_service.toggle_food_preference(customer.ref, key))
+        prefs = present_food_prefs(account_service.set_food_preference(customer.ref, key, enabled=enabled))
         return Response({
             "food_preferences": [
-                {"key": pref.key, "label": pref.label, "is_active": pref.is_active}
+                {"key": pref.key, "label": pref.label, "is_active": pref.is_active, "changes_menu": pref.changes_menu}
                 for pref in prefs
             ]
         })

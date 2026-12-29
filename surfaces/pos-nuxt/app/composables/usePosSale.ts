@@ -94,6 +94,7 @@ import {
 import { receiptContactArmed, receiptSaveOffers } from "~/presentation/receiptContact";
 import { closeGuardNotice, type CommittedSale } from "~/presentation/closeGuard";
 import { couponRefusalText, normalizeCouponCode } from "~/presentation/coupon";
+import { discountWords } from "~/presentation/orderEdit";
 import { applyLineAuthors } from "~/presentation/lineAuthorship";
 import { orderUrl } from "~/presentation/crossAppLinks";
 import { crossAppLinkAttrs } from "../../../operator-kit/app/presentation/appLaunch";
@@ -2481,11 +2482,9 @@ export function usePosSale(deps: PosSaleDeps) {
     : "");
   /** De volta à comanda, o desconto da venda não volta ao campo: a tela diz, em vez de cobrar cheio calada. */
   function sayDiscountLeftBehind(tab: POSTabPayload) {
-    const value = Number(tab.discount_value) || 0;
-    const amount = tab.discount_type === "fixed" ? formatBRL(Math.round(value * 100)) : `${String(value).replace(".", ",")}%`;
-    const had = [value ? `${amount} de desconto na venda` : "", tab.coupon_code ? `o cupom ${tab.coupon_code}` : ""].filter(Boolean);
-    if (!had.length) return;
-    toast.info(`A comanda ${tab.tab_display || tab.tab_ref} tinha ${had.join(" e ")}. Se ainda vale, lance de novo no Pagamento.`);
+    const had = discountWords(tab);
+    if (!had) return;
+    toast.info(`A comanda ${tab.tab_display || tab.tab_ref} tinha ${had}. Se ainda vale, lance de novo no Pagamento.`);
   }
 
   /** `keepPending`: a comanda na tela relida (Cozinha, Transferir, renomear) mantém o que falta gravar. */
@@ -2613,6 +2612,7 @@ export function usePosSale(deps: PosSaleDeps) {
    */
   async function loadPreparedTab(payload: POSTabPayload) {
     await setFromTabPayload(payload);
+    sayDiscountLeftBehind(payload); // só a do "Cancelar e refazer" retomada traz um
     showTabs.value = false;
   }
 

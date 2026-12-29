@@ -11,7 +11,7 @@ import { openShiftGate, requiresOpenShiftForSale } from "~/presentation/cash";
 import { stationReadinessAlert } from "~/presentation/stationReadiness";
 import { staleShiftAlert } from "~/presentation/staleShift";
 import { agentAdminHref, drawerBlindAlert, drawerLockAlert, drawerLockState } from "~/presentation/terminalHealth";
-import { ORDER_EDIT_CUSTOMER_LOCKED, ORDER_EDIT_LINE_ADJUSTMENTS_BLOCKED, orderEditTitle } from "~/presentation/orderEdit";
+import { ORDER_EDIT_CUSTOMER_LOCKED, ORDER_EDIT_LINE_ADJUSTMENTS_BLOCKED, orderEditNotice, orderEditTitle } from "~/presentation/orderEdit";
 import { addressDisplayLine, draftFromDeliveryState } from "~/presentation/address";
 import { wantsNewOrder } from "~/presentation/orderSetup";
 import { chosenSavedAddressValue } from "~/presentation/savedAddress";
@@ -1136,11 +1136,12 @@ const screenAlerts = computed<OperatorScreenAlert[]>(() => {
     });
   }
   if (inSaleView.value && editing.value) {
+    const sold = orderEdit.context.value?.sold_discount;
     list.push({
       id: "order-edit",
       color: "info",
       title: orderEditTitle(editOrderRef.value),
-      description: "As mudanças valem para a encomenda depois de salvar.",
+      description: orderEditNotice(sold, checkoutContract.value?.discount_reasons?.find((reason) => reason.ref === sold?.discount_reason)?.label.toLowerCase()),
       action: { label: "Descartar alterações", onSelect: () => { if (!busy.value && !editBusy.value) discardOrderEdit(); } },
     });
   }

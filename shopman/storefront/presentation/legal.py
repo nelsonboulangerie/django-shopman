@@ -96,6 +96,10 @@ LEGAL_ARCHIVE: dict[str, dict[str, str]] = {
         "privacy": "5894987fc5e1b0fa9ffbdf4b4503fd1d8768e871beb38f4961b1c86960facc37",
         "terms": "6573bb9ba06dce1ac31cb754a1b5fe17b7e47f56d980b74c72ae6cee046cc1fb",
     },
+    "2026-12-28": {
+        "privacy": "a3d565a8240f6efd7cfc561630199079479a75d143317d1beb73a6402fb6d791",
+        "terms": "6f0c2b39b681d040a69e8782764f0eee300b2755980c558e3008bbaa18121141",
+    },
 }
 
 LEGAL_ARCHIVE_KINDS = ("privacy", "terms")

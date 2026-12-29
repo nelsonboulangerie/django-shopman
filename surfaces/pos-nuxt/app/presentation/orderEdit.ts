@@ -6,7 +6,7 @@
 // acontecer com o dinheiro.
 
 import { formatBRL } from "../../../operator-kit/app/utils/money";
-import type { OrderEditOriginal, OrderEditPreview } from "~/types/preorders";
+import type { OrderEditOriginal, OrderEditPreview, SoldDiscount } from "~/types/preorders";
 import { optionsIntent } from "~/presentation/productOptions";
 
 export type DeliveryPaymentMethod = "cash" | "debit" | "credit";
@@ -130,6 +130,20 @@ export function orderEditBody(
 /** O cabeçalho do modo edição — inequívoco sobre o que está sendo mexido. */
 export function orderEditTitle(orderRef: string): string {
   return `Editando a encomenda ${orderRef}`;
+}
+
+/** "10% de desconto na venda e o cupom NELSON5"; vazio quando não há nenhum. */
+export function discountWords(sold: SoldDiscount, reason = ""): string {
+  const value = Number(sold.discount_value) || 0;
+  const amount = sold.discount_type === "fixed" ? formatBRL(Math.round(value * 100)) : `${String(value).replace(".", ",")}%`;
+  return [value ? `${amount} de desconto na venda${reason ? ` (${reason})` : ""}` : "", sold.coupon_code ? `o cupom ${sold.coupon_code}` : ""].filter(Boolean).join(" e ");
+}
+
+/** O aviso da edição: o desconto que o preço já tem, se houve, e quando vale o que se muda. */
+export function orderEditNotice(sold?: SoldDiscount | null, reason = ""): string {
+  const words = sold ? discountWords(sold, reason) : "";
+  const saved = "As mudanças valem para a encomenda depois de salvar.";
+  return words ? `O preço já inclui ${words}. O que você acrescentar entra pelo preço de hoje. ${saved}` : saved;
 }
 
 /** "Novo total R$ 42,00 · era R$ 36,00 (+ R$ 6,00)". */
