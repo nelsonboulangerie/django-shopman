@@ -8323,6 +8323,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
@@ -17731,6 +17732,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
@@ -19793,6 +19795,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "adapter:production",
         "shopman.stockman.adapters.sku_validation"
       ],
