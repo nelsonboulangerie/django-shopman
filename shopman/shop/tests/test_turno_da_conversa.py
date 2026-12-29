@@ -1,5 +1,6 @@
 """O turno (DEV-2026-1810) numa floricultura de brinquedo, com a IA de mentira: ele não sabe que há padaria ou canal."""
 import json
+from dataclasses import replace
 from importlib import import_module
 from importlib.util import find_spec
 
@@ -8,26 +9,15 @@ import pytest
 from shopman.shop.tests.florist_support import Florist
 
 
-class Turn:
-    """O pacote do turno, aberto no primeiro uso: sem ele no repositório, é o teste que falha, não a preparação."""
-
-    def __getattr__(self, name):
-        assert find_spec("shopman.shop.conversational.turn.turn"), "o turno ainda não mora no repositório"
-        return getattr(import_module("shopman.shop.conversational.turn"), name)
-
-
 @pytest.fixture
-def t():
-    return Turn()
-
-
-@pytest.fixture
-def talk(t):
+def talk():
     class Talk:
         shop, lines, memory, asked, checked = Florist(), [], {}, [], []
 
         def say(self, said, *answers, reader="aceita", claims=()):
             """``answers``: o que a IA que age responde. ``reader``: o que diz quem lê se ele aceitou. ``claims``: o que diz quem lê cada texto."""
+            assert find_spec("shopman.shop.conversational.turn.turn"), "o turno ainda não mora no repositório"
+            t = import_module("shopman.shop.conversational.turn")
             claims = list(claims)
             box = [a if isinstance(a, (str, Exception)) else json.dumps(a) for a in answers]
             self.lines.append(t.Line("customer", said))
@@ -82,3 +72,27 @@ def test_a_ia_que_cai_depois_de_agir_nao_cala_o_que_foi_feito_e_sem_nada_feito_q
     assert fell.blocks[0].text == "Sacola: {'LIRIO': 2}" and fell.unfinished and fell.trace["failure"] == "TimeoutError"
     with pytest.raises(TimeoutError):  # consulta não é efeito
         talk.say("como guarda?", {"actions": [{"do": "look"}]}, TimeoutError())
+
+
+def test_a_resposta_reprovada_tres_vezes_nao_deixa_resto(talk):
+    reply = talk.say("tem lírios?", *[{"say": "Há 9 lírios. Fico no aguardo.", "enough": True}] * 3)
+    assert reply.parts == [] and reply.handoff and reply.house == ["Chamei uma pessoa."]
+
+
+def test_o_erro_nosso_depois_de_agir_guarda_o_caminho(talk):
+    talk.shop.still_open = lambda awaiting: 1 / 0
+    reply = talk.say("2 lírios", {"actions": [PUT], "enough": True, "say": "Pronto."})
+    assert reply.unfinished and reply.trace["calls"] and [a["call"]["do"] for a in reply.trace["actions"]] == ["set_item"]
+
+
+def test_o_sim_leva_a_prova_da_previa_refeita_e_a_ia_nunca_a_le(talk):
+    ran, run = [], talk.shop.run
+
+    def proven(name, args):
+        made = (ran.append((name, args)), run(name, args))[1]
+        return replace(made, offer=made.offer and {**made.offer, "proof": f"prova {len(ran)}"})
+    talk.shop.run = proven
+    talk.say("2 lírios, fecha", {"actions": [PUT, {"do": "review"}], "enough": True})
+    reply = talk.say("sim", CLOSE)
+    assert talk.shop.orders == 1 and ran[-1] == ("place_order", {"proof": f"prova {len(ran) - 1}"})
+    assert "prova" not in "".join(asked.user for asked in talk.asked) + str(reply.trace)
