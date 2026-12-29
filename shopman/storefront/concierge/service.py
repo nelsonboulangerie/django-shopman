@@ -1298,6 +1298,8 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                     state=Conversation.State.HANDOFF
                 )
                 return result
+            if outcome.team is not None:  # a frase diz que a equipe foi chamada: o cartão dela nasce antes de a frase sair
+                _triage_alert(conversation, outcome.team, synced=True)
             if stored is not None:
                 flags = dict(Conversation.objects.get(pk=conversation.pk).flags or {})
                 Conversation.objects.filter(pk=conversation.pk).update(
@@ -1315,7 +1317,7 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
             turn_run.tell_what_was_done(conversation, inbound, heard={m.text for m in sent if m.transport_state != "not_applied"})
         result.replies = texts
         if outcome.team is not None:
-            # A conversa passou para uma pessoa: a frase já saiu acima, e aqui vai o cartão da equipe.
+            # A conversa passou para uma pessoa: a frase já saiu acima, com o cartão da equipe criado.
             mark_handoff(conversation, binding, outcome.team.summary, triage=outcome.team)
             result.handoff = True
             return result
@@ -2017,8 +2019,9 @@ def _triage_alert(conversation: Conversation, triage, *, synced: bool) -> None:
     )
 
 
-def _alert(conversation: Conversation, alert_type: str, message: str) -> None:
-    _conversation_card(conversation, alert_type, message)
+def _alert(conversation: Conversation, alert_type: str, message: str) -> bool:
+    """Se o aviso está mesmo diante da equipe: só então se diz ao cliente que ela foi avisada."""
+    return _conversation_card(conversation, alert_type, message)
 
 
 #: ``Conversation.flags["alerts"]`` = ``{tipo: pk}``: o cartão aberto de cada tipo da conversa.
@@ -2027,7 +2030,7 @@ ALERTS_FLAG = "alerts"
 _URGENT_CARDS = frozenset({"concierge_handoff"})
 
 
-def _conversation_card(conversation: Conversation, alert_type: str, message: str, **fields) -> None:
+def _conversation_card(conversation: Conversation, alert_type: str, message: str, **fields) -> bool:
     """UM cartão aberto por conversa e tipo, e todo acontecimento novo o traz de volta.
 
     Medido em 19/11/2026 às 22h16Z: o handoff abriu e NENHUM aviso nasceu. O cartão de
@@ -2042,7 +2045,7 @@ def _conversation_card(conversation: Conversation, alert_type: str, message: str
     try:
         known = ((conversation.flags or {}).get(ALERTS_FLAG) or {}).get(alert_type)
         if known and alert_adapter.revise(int(known), message=message, severity=severity, reopen=True):
-            return
+            return True
         from shopman.shop.services.observability import create_operator_alert
 
         alert = create_operator_alert(
@@ -2057,15 +2060,17 @@ def _conversation_card(conversation: Conversation, alert_type: str, message: str
             **fields,
         )
         if alert is None:
-            return
+            return False
         with transaction.atomic():
             locked = Conversation.objects.select_for_update().get(pk=conversation.pk)
             flags = dict(locked.flags or {})
             flags[ALERTS_FLAG] = {**(flags.get(ALERTS_FLAG) or {}), alert_type: alert.pk}
             Conversation.objects.filter(pk=conversation.pk).update(flags=flags)
             conversation.flags = flags
+        return True
     except Exception:
         logger.warning("concierge.alert_failed type=%s conversation=%s", alert_type, conversation.pk, exc_info=True)
+        return False
 
 
 def _close_card(conversation: Conversation, alert_type: str, *, actor: str) -> None:

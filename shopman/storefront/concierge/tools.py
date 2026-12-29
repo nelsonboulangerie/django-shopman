@@ -2123,6 +2123,7 @@ def repay_order(ctx: ToolContext, order_ref: str = "", method: str = "") -> dict
     same_form = want in {"", current} or (want == "card" and current in payment_service.HOSTED_CHECKOUT_METHODS)
     offered = {action.get("ref") for action in entry.get("actions", []) if action.get("enabled")}
     code = "ready"
+    _assert_authority(ctx, for_mutation=CART_LEVEL)  # a leitura acima pode ter ido ao provedor: a cobrança só se refaz na vez deste turno
     if not want and offered & {"pay_with_pix", "pay_card", "retry_payment"} == {"pay_with_pix"}:
         want = "pix"  # cartão desligado: "quero pagar" só tem esta saída
     if want == "pix" and "pay_with_pix" in offered:

@@ -17,8 +17,7 @@ from shopman.shop.models import Conversation, Shop
 from shopman.shop.models import ConversationMessage as Message
 from shopman.storefront.concierge import service
 from shopman.storefront.concierge.tools import public_site_url
-from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
-    CHANNEL,
+from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401
     SKU,
     _binding,
     _create_inbound,
@@ -30,7 +29,6 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fix
 )
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("service_hours_clock")]
-DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
 def _turn_run():
@@ -52,7 +50,7 @@ def say(text, **more):
 def talk(conversation, outbox, monkeypatch):  # noqa: F811
     """``talk(fala, respostas da IA)``: a mensagem chega como chega do WhatsApp, sem identificador, e o turno roda."""
     store = Shop.load()
-    store.opening_hours = {day: {"open": "07:00", "close": "19:00"} for day in DAYS}
+    store.opening_hours = {day: {"open": "07:00", "close": "19:00"} for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")}
     store.conversational_live_inform = store.conversational_live_handoff = store.conversational_live_order = True
     store.save()
     Quant.objects.update(target_date=None)
@@ -152,10 +150,14 @@ def test_uma_falha_so_se_refaz_e_o_cliente_nao_percebe(talk):
     assert talk("oi", ConnectionError("caiu"), say("Oi! Como posso ajudar?")) == ["Oi! Como posso ajudar?"]
 
 
-def test_quem_pede_uma_pessoa_ouve_a_casa_e_a_equipe_ganha_o_cartao(talk):
+def test_quem_pede_uma_pessoa_ouve_a_casa_e_a_equipe_ganha_o_cartao(talk, monkeypatch):
+    send, cards = service._dispatch_reply, OperatorAlert.objects.filter(type="concierge_handoff")
+    monkeypatch.setattr(service, "_dispatch_reply", lambda *args: before.append(cards.count()) or send(*args))
+    before = []
     [told] = talk("quero falar com alguém", do(("call_person", {"reason": "pediu uma pessoa"})))
     assert "Chamei uma pessoa da equipe" in told
     assert (talk.conversation.state, talk.conversation.handoff_reason) == ("handoff", "pediu uma pessoa")
+    assert before == [1] == [cards.count()]  # o cartão já existia quando a frase saiu, e é um só
 
 
 def test_o_que_a_mensagem_do_whatsapp_nao_pode_mudar_vai_para_a_equipe_com_frase_clara(talk):
