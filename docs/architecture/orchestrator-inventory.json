@@ -2706,7 +2706,7 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "FiniteJSONParser",
-            "logger"
+            "NonFiniteNumber"
           ]
         }
       ]

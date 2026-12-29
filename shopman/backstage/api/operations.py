@@ -7822,11 +7822,12 @@ class POSCashReceiptView(APIView):
         return Response(payload)
 
     def post(self, request, entry_id: int):
+        data = request.data  # fora do try: a recusa do leitor não vira falha do comprovante
         try:
             result = pos_service.record_receipt_result(
                 operator=request.user,
                 entry_id=entry_id,
-                status=(request.data.get("status") or "").strip(),
+                status=(data.get("status") or "").strip(),
                 detail=request.data.get("detail") or "",
                 terminal_ref=_terminal_do_pedido(request),
                 reprint=request.data.get("reprint") is True,

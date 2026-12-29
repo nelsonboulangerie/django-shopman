@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from shopman.backstage import station_trust
 from shopman.backstage.api.permissions import HasBackstagePermission
 from shopman.backstage.services import pos_offline_queue
+from shopman.shop.api_parsers import NonFiniteNumber
 
 NO_STATION = "Este dispositivo não está vinculado a um caixa: as vendas guardadas nele não entram no fechamento."
 RECOVERY = "Vincule este dispositivo ao caixa e abra o PDV de novo."
@@ -27,6 +28,8 @@ class POSOfflineQueueView(APIView):
         ref, device_id = station_trust.station_ref(request), station_trust.station_device_id(request)
         try:
             payload = request.data
+        except NonFiniteNumber:
+            raise
         except ParseError:
             payload = None  # texto que não é JSON: a mesma recusa do corpo que não é objeto
         try:
