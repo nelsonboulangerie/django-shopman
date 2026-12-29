@@ -17,6 +17,9 @@ const SHAPES = [
 function readCards() {
   return [...document.querySelectorAll<HTMLElement>("article")].map((card) => {
     const cut: string[] = [];
+    // A primeira linha: o código, o relógio e o valor.
+    const line = card.querySelector("a")!.parentElement!;
+    const decides: string[] = [];
     let closest = -Infinity;
     for (const text of card.querySelectorAll<HTMLElement>("*")) {
       const style = getComputedStyle(text);
@@ -28,7 +31,7 @@ function readCards() {
       loose.remove();
       closest = Math.max(closest, over);
       // O navegador posiciona em 1/64 de pixel: corte é passar disso.
-      if (over >= 1 / 64) cut.push(`${text.textContent?.trim().slice(0, 30)} (${over.toFixed(3)} px)`);
+      if (over >= 1 / 64) (line.contains(text) ? decides : cut).push(`${text.textContent?.trim().slice(0, 30)} (${over.toFixed(3)} px)`);
     }
     const button = card.querySelector<HTMLElement>("[data-card-expand]");
     const fixed = () =>
@@ -41,10 +44,17 @@ function readCards() {
     const without = fixed();
     if (button) button.style.display = "";
     const edge = card.getBoundingClientRect().right;
+    const room = line.getBoundingClientRect();
+    for (const box of line.querySelectorAll("[data-card-clock], [data-card-seal], .tnum, a")) {
+      const { left, right, width, height } = box.getBoundingClientRect();
+      const what = box.textContent?.trim();
+      if (left < room.left - 1 / 64 || right > room.right + 1 / 64) decides.push(`${what}: fora da linha`);
+      if (box.scrollWidth > box.clientWidth) decides.push(`${what}: o texto passa da caixa`);
+      if (height > 30 && box.matches("[data-card-clock]") && width < room.width - 1) decides.push(`${what}: espremido (${width} de ${room.width} px)`);
+    }
     return {
       code: card.querySelector("a")?.getAttribute("aria-label")?.slice(-3) ?? "",
-      cut, closest, button: button?.getAttribute("aria-label") ?? "", withButton, without,
-      clock: card.querySelector("[data-card-clock]")?.getBoundingClientRect().height ?? 0,
+      cut, decides, closest, button: button?.getAttribute("aria-label") ?? "", withButton, without,
       height: card.getBoundingClientRect().height,
       spill: [...card.querySelectorAll("span, p")].filter((el) => el.getBoundingClientRect().right > edge).map((el) => el.textContent?.trim()),
     };
@@ -113,9 +123,10 @@ for (const { width, height: tall, fields, uncut } of SHAPES) {
 
 // A largura do cartão muda a cada pixel da janela, e o corte nasce em fração de pixel: a
 // régua varre as larguras, com e sem a seleção em lote, com valor curto e comprido.
-// 1200 e 1673 são as larguras em que o revisor achou o aperto e o corte de fração.
+// 1160, 1200 e 1673 são as larguras em que o revisor achou o corte do relógio, o aperto e
+// o corte de fração.
 const STEP = Number(process.env.CARD_SWEEP_STEP || 29);
-const WIDTHS = [...Array.from({ length: Math.floor(1380 / STEP) + 1 }, (_, i) => 320 + i * STEP), 1200, 1673];
+const WIDTHS = [...Array.from({ length: Math.floor(1380 / STEP) + 1 }, (_, i) => 320 + i * STEP), 1160, 1200, 1673];
 for (const selecting of [false, true]) {
   test(`de 320 a 1700 px, ${selecting ? "com" : "sem"} a seleção em lote: todo corte tem botão, e o botão não aperta ninguém`, async ({ page, baseURL }) => {
     test.setTimeout(60_000 + WIDTHS.length * 2_000);
@@ -142,7 +153,7 @@ for (const selecting of [false, true]) {
           if (!open && card.closest <= 0 && card.button) wrong.push(`${at}: botão sem corte`);
           if (open && card.cut.length) wrong.push(`${at}: aberto e cortado: ${card.cut.join("; ")}`);
           if (JSON.stringify(card.withButton) !== JSON.stringify(card.without)) wrong.push(`${at}: o botão apertou ${JSON.stringify(card.withButton)}, sem ele ${JSON.stringify(card.without)}`);
-          if (card.clock > 30) wrong.push(`${at}: relógio em ${card.clock} px de altura`);
+          if (card.decides.length) wrong.push(`${at}: código, relógio ou valor cortado: ${card.decides.join("; ")}`);
           if (open && card.spill.length) wrong.push(`${at}: fora do cartão: ${card.spill.join("; ")}`);
         }
       }

@@ -153,6 +153,10 @@ describe.each([{ where: "no celular", compact: false }, { where: "na mesa", comp
       expect(line.textContent).not.toContain("0007");
       expect(line.textContent).not.toContain("R$ 15,00");
       expect(line.querySelector("[data-card-clock]")).toBeNull();
+      // O que decide não tem a classe que corta: nem depende do botão.
+      const first = w.get("[data-card-clock]").element.closest(".flex-wrap.items-baseline, .flex-wrap.items-center");
+      expect(first?.textContent ?? "", "a linha do relógio quebra em vez de cortar").toContain("0007");
+      expect(first!.querySelector(".truncate"), "nada nela se corta").toBeNull();
     }
   });
 });
