@@ -2591,7 +2591,10 @@ def notify_when_available(ctx: ToolContext, sku: str) -> dict:
     item = _catalog_item(ctx, sku)
     if item is None:
         return _error("unknown_sku", "Não encontrei esse produto no cardápio.")
-    if stock_alerts.messages_off(customer_ref=ctx.conversation.customer_ref, phone=ctx.conversation.phone):
+    messages_off = stock_alerts.messages_off(customer_ref=ctx.conversation.customer_ref, phone=ctx.conversation.phone)
+    if messages_off is None:
+        return _error("messages_unknown", stock_alerts.MESSAGES_UNKNOWN_DETAIL)
+    if messages_off:
         return _error("messages_off", stock_alerts.MESSAGES_OFF_DETAIL)
     text = stock_alerts.STOCK_ALERT_DISCLOSURE
     version = stock_alerts.STOCK_ALERT_DISCLOSURE_VERSION
