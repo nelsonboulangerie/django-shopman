@@ -129,8 +129,22 @@ def question(order) -> str:
 
     from .order_amendment import _brl
 
-    ask = _copy(CONFIRM_COPY_KEY, order_ref=order.ref, items=_items_summary(order))
-    return "\n\n".join(filter(None, (f"Pedido {order.ref}, no total de {_brl(effective_total_q(order))}.", build_order_tracking(order).cancel_dialog_money_line, ask)))
+    ask, money = _copy(CONFIRM_COPY_KEY, order_ref=order.ref, items=_items_summary(order)), build_order_tracking(order).cancel_dialog_money_line
+    late = " O valor volta na fatura no prazo do seu banco." if "estorn" in money else ""  # no cartão, quando ele volta depende do banco
+    return "\n\n".join(filter(None, (f"Pedido {order.ref}, no total de {_brl(effective_total_q(order))}.", money + late, ask)))
+
+
+def why_not(order) -> str:
+    """Por que este pedido não se cancela por aqui, pela mesma leitura que decide."""
+    from shopman.orderman.models import Order
+
+    from shopman.shop.services import ifood_cancellation
+
+    if ifood_cancellation.requires_remote_decision(order):
+        return "Este pedido foi feito pelo iFood, e é por lá que ele se cancela."
+    if order.status not in (Order.Status.NEW, Order.Status.ACCEPTED):
+        return "O preparo deste pedido já começou, e por isso ele não se cancela mais por aqui. Quem resolve é a equipe."
+    return "Não consegui conferir o pagamento deste pedido agora, e sem isso não o cancelo. Quem resolve é a equipe."
 
 
 # ── A conversa ────────────────────────────────────────────────────────

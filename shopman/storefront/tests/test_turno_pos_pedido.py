@@ -154,6 +154,15 @@ def test_o_pix_que_cai_depois_da_pergunta_muda_a_pergunta(chat, monkeypatch, lat
     assert order.status == Order.Status.CANCELLED
 
 
+def test_no_cartao_a_pergunta_diz_que_o_prazo_e_do_banco(chat, monkeypatch):  # noqa: F811
+    from shopman.storefront.concierge import cancellation
+    from shopman.storefront.presentation import order_tracking
+
+    order, line = _order(chat), "Cancelamos agora e estornamos os R$ 60,00 no seu cartão."
+    monkeypatch.setattr(order_tracking, "_cancel_dialog_money_line", lambda *_: line)
+    assert f"{line} O valor volta na fatura no prazo do seu banco." in cancellation.question(order)
+
+
 def test_com_o_preparo_comecado_nada_se_oferece_nem_se_cancela(chat):  # noqa: F811
     order = _order(chat)
     _paid(order)
@@ -161,6 +170,7 @@ def test_com_o_preparo_comecado_nada_se_oferece_nem_se_cancela(chat):  # noqa: F
     told = _ask(chat, "cancela o pedido", ("ask_cancel", {"order": order.ref}))
     order.refresh_from_db()
     assert "Responda sim" not in told and order.status == Order.Status.PREPARING
+    assert "O preparo deste pedido já começou" in chat.asked[-1]["messages"][0]["content"]
 
 
 def test_o_desconto_da_casa_sai_pelo_whatsapp_e_a_mensagem_repetida_nao_da_outro(chat):  # noqa: F811

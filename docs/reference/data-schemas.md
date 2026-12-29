@@ -227,7 +227,7 @@ Só o "sim" no turno seguinte cancela; qualquer outra fala apaga a chave. O canc
 uma nota na conversa (`ConversationMessage` `kind=note`).
 Alteração do pedido pela Concierge (OC-11, Etapa III omnicanal, 24/11/2026;
 `shopman/storefront/concierge/order_amendment.py`, ferramenta `amend_order`): o que está no ar fica em
-`Conversation.flags["pending_amendment"]` = `{stage, kind, order_ref, at, options?, request?, token?, code?, reissues_pix?}` (`reissues_pix`: a prévia troca o Pix aberto pelo valor novo, e a confirmação pergunta antes ao gateway se ele já foi pago).
+`Conversation.flags["pending_amendment"]` = `{stage, kind, order_ref, at, options?, request?, token?, code?, reissues_pix?}` (`request.also`: o que mais ele pediu no mesmo pedido, na mesma mensagem, e que a prévia soma; `reissues_pix`: a prévia troca o Pix aberto pelo valor novo, e a confirmação pergunta antes ao gateway se ele já foi pago).
 `kind` ∈ `reschedule_order`, `remove_item`, `change_address`; `stage` é `ask` (falta o que mudar: o horário,
 o item ou o endereço; `options` são as escolhas numeradas mostradas, `[{n, ref?, name}]`), `confirm` (a prévia
 saiu com o código; `request` é o que o cliente pediu, `{kind, day?, minutes?, time_text?, pick?, item?, qty?,

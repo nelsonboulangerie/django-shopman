@@ -318,7 +318,7 @@ class ShopmanShop(CartActions):
         found = cancellation.self_cancellable(self.ctx.conversation, order_ref=order)
         if found is None:
             line = next((o["line"] for o in self.orders() if o["order_ref"] == order and o["stage"] == "cancelado"), "")
-            return Outcome(False, says=line or "Este pedido não se cancela por aqui; quem resolve é a equipe.", blocks=(Block("state", line),) if line else ())
+            return Outcome(False, says=line or self._not_cancelled(order), blocks=(Block("state", line),) if line else ())
         text = cancellation.question(found)
         return Outcome(True, says="Pergunta mostrada.", blocks=(Block("cancel", text, asks=True),), offer={
             "do": "cancel_order", "order": order, "request": self.veil.hide(self.said[-1]), "proof": text})
@@ -329,8 +329,14 @@ class ShopmanShop(CartActions):
             self._asked.pop("cancel_order", None)
             return self._do_ask_cancel(order)
         if result.code != "cancelled":
-            return Outcome(False, says="Este pedido não se cancela mais por aqui; quem resolve é a equipe.")
+            return Outcome(False, says=self._not_cancelled(order))
         return Outcome(True, says="Pedido cancelado.", verbatim=result.text)
+
+    def _not_cancelled(self, order: str) -> str:
+        from .subject_order import subject_order
+
+        found = subject_order(self.ctx.conversation, order_ref=order).order if cancellation.may_cancel(self.ctx.conversation) else None
+        return cancellation.why_not(found) if found else "Este pedido não se cancela por aqui; quem resolve é a equipe."
 
     def _asking(self, name: str, order: str) -> Outcome | None:
         """O sim vale para uma pergunta: com a de um pedido no ar nesta mensagem, a do outro espera, e ele fica sabendo."""
