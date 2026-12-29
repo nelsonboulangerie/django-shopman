@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from shopman.storefront.presentation.allergen_language import SHOP_SUBJECTS
+
 
 def _fold(text: str) -> str:
     return "".join(
@@ -89,6 +91,8 @@ _PATTERNS = (
         # "Tem castanha no panetone?", "leva amendoim?": ingrediente que é alérgeno.
         rf"\b(?:leva|levam|contem)\s+(?:{_ALLERGENS})\b",
         rf"\btem\s+(?:{_ALLERGENS})\s+(?:no|na|nos|nas|em|nesse|nessa|neste|nesta|dentro)\b",
+        # "O pão francês tem castanha?": o produto vem antes. "Vocês têm leite?" é pergunta de venda.
+        rf"\b(?!(?:{SHOP_SUBJECTS}|hoje|ainda|nao|que)\s)\w+\s+tem\s+(?:{_ALLERGENS})\s*(?:\?|$)",
     )),
     # Cancelar um pedido (regra R4): a equipe cancela, o bot não. "Cancela" solto
     # depende do que a casa disse antes e fica com a conversa.
@@ -101,6 +105,27 @@ _PATTERNS = (
 
 #: As causas que a regra da casa R4 manda para a equipe (``house_rules.py``).
 TEAM_CATEGORIES = frozenset({"customer_request", "complaint", "order_cancel"})
+
+
+def about_allergy(text: str) -> bool:
+    """A fala declara ou pergunta de alergia, mesmo com outro assunto junto ("quero alguém, sou celíaco")."""
+    normalized = _fold(text)
+    return any(re.search(pattern, normalized) for pattern in dict(_PATTERNS)["allergy_review"])
+
+
+#: O que quem já falou de alergia pergunta do produto sem repetir a palavra.
+_WHAT_IS_IN_IT_RE = re.compile(
+    r"\bingredientes?\b|\bcomposicao\b|\bcontaminac\w+|\bcruzad[ao]s?\b|\btracos?\b|\bcontatos?\s+com\b|"
+    r"\b(?:e|sao|seria|fica|ficam)\s+segur[ao]s?\b|\b(?:faz|fazer|fara)\s+mal\b|\brisco\b|"
+    r"\b(?:posso|podemos|pode|da\s+pra|da\s+para)\s+(?:eu\s+)?(?:comer|consumir|provar|ingerir)\b|"
+    r"\b(?:do|de|com|no)\s+que\s+(?:e|sao)\s+(?:feit[ao]s?|recheio|massa)\b|\bo\s+que\s+(?:tem|vai|leva)\b|"
+    rf"\b(?:tem|leva|vai|contem|usa|usam|sem)\s+(?:gluten|trigo|farinha|{_ALLERGENS})\b"
+)
+
+
+def asks_what_is_in_it(text: str) -> bool:
+    """Pergunta de ingrediente, contato cruzado ou "posso comer?": para quem falou de alergia, é a alergia."""
+    return bool(_WHAT_IS_IN_IT_RE.search(_fold(text)))
 
 
 def classify_handoff_request(text: str) -> str:
