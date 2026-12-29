@@ -168,8 +168,10 @@ const { dirty, changedKeys, capture } = useDirtyForm(() => ({
 }));
 const activeSection = ref<string | null>("identity");
 
+// Lista de fontes, e não um getter que devolve um array: o array é novo a cada recarga da
+// lista, e o formulário recomeçava com o mesmo insumo aberto, apagando o que se digitava.
 watch(
-  () => [props.open, props.mode, props.source?.sku],
+  [() => props.open, () => props.mode, () => props.source?.sku],
   () => {
     if (!props.open) return;
     reset();

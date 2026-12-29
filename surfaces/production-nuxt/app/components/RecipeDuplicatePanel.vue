@@ -20,7 +20,7 @@ const form = reactive({ name: "", ref: "", outputSku: "" });
 const { dirty, changedKeys, capture } = useDirtyForm(() => ({ ...form }));
 
 watch(
-  () => [props.open, props.source?.ref, props.fromVersion],
+  [() => props.open, () => props.source?.ref, () => props.fromVersion],
   () => {
     if (!props.open || !props.source) return;
     form.name = `${props.source.name} (cópia)`;

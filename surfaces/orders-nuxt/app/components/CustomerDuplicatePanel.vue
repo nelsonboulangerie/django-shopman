@@ -32,7 +32,7 @@ const form = reactive({ firstName: "", lastName: "" });
 const { dirty, changedKeys, capture } = useDirtyForm(() => ({ ...form }));
 
 watch(
-  () => [props.open, props.source?.ref, props.source?.revision] as const,
+  [() => props.open, () => props.source?.ref, () => props.source?.revision],
   () => {
     if (!props.open || !props.source) return;
     form.firstName = props.source.first_name;

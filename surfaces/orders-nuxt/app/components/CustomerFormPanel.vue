@@ -115,9 +115,17 @@ function reset() {
   nextTick(capture);
 }
 
-watch(() => [props.open, props.customer?.revision, props.options] as const, ([open]) => {
+watch([() => props.open, () => props.customer?.ref, () => props.customer?.revision], ([open]) => {
   if (open) reset();
 }, { immediate: true });
+// O grupo padrão que chega com o cadastro novo já aberto entra só no campo dele, se
+// ninguém mexeu ali: recomeçar o formulário apagaria o nome e o telefone digitados.
+watch(() => (props.options.default_price_tier_refs ?? []).join(), () => {
+  if (!props.open || props.customer || changedKeys.value.includes("priceTierRefs")) return;
+  const untouched = !dirty.value;
+  form.priceTierRefs = [...(props.options.default_price_tier_refs ?? [])];
+  if (untouched) nextTick(capture);
+});
 
 /**
  * Quem decide o preço é o grupo de maior prioridade entre os marcados. A ficha já
