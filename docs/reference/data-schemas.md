@@ -2815,7 +2815,7 @@ via 1.
 | `moment` | `fired\|cancelled\|note` | `fired` = o papel do pedido; `cancelled` = o papel CANCELADO dos itens retirados; `note` = o papel curto da nota nova ou retirada, uma cópia da série (venda e impressora) por nota. |
 | `items` | `list[dict]` | Os itens do ticket no instante do papel (`{sku, name, qty, notes, line_id}`); vazio em `note`. |
 | `reprint` | `bool` | `true` na cópia pedida em "Reimprimir". |
-| `notes_before` | `dict` | Só em `note`: as notas que cada ticket conhecia antes do papel (`{pk: known_notes}`), para voltarem se ele for cancelado na fila. |
+| `notes` | `dict\|null` | As notas do pedido (`known_notes`) no instante do papel. Quando ele sai, viram as que a bancada daquela impressora conhece. |
 
 ---
 
@@ -3601,8 +3601,7 @@ e a observação do pedido (`order_notes`) como o card as mostrava no envio, reg
 Visto com o que a tela mostrava (`POST kds/tickets/<pk>/changes/seen/`, `seen_notes`). Nota
 diferente da conhecida vira mudança `note` no card, com o alarde das outras (decisão do dono,
 10/10/2026). `null` = ticket sem referência (anterior ao campo): nada se anuncia. Na estação sem
-tela não há Visto: a nota nova sai num papel curto (`moment=note`), e quem regrava a conhecida é
-esse papel ou a reimpressão.
+tela não há Visto: a conhecida é a do último papel que saiu, e a nova sai num papel curto (`moment=note`).
 
 
 ### courier.dispatch — recibo da tentativa externa

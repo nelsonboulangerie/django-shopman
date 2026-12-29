@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from django.db import transaction
 from django.utils import timezone
 from shopman.cashman.models import Terminal
 from shopman.orderman.models import Order, Session
@@ -43,7 +44,7 @@ class Cozinha:
             ticket.status = novo
             ticket.save(update_fields=["status"])
 
-    def papel(self, status: str = "spooled", credential=None) -> str | None:
+    def papel(self, status: str = "spooled", credential=None, entre=lambda: None) -> str | None:
         """O agente busca o próximo papel e responde por ele: o texto, ou ``None`` sem papel na fila."""
         credential = credential or self.credential
         with self.capture(execute=True):
@@ -51,6 +52,7 @@ class Cozinha:
             if claimed is None:
                 return None
             job, _attempt, lease = claimed
+            entre()
             print_jobs.acknowledge_job(
                 credential=credential, job_ref=job.ref, status=status, spooler_job_id="Lanches-1", detail="",
                 payload_sha256=job.payload_sha256, lease_token=lease, telemetry={},
@@ -61,10 +63,8 @@ class Cozinha:
         return list(iter(lambda: self.papel(credential=credential), None))
 
     def varredura(self, depois: timedelta = timedelta(0)) -> None:
-        sweep = getattr(kitchen_ticket_print, "sweep_new_notes", None)
-        assert sweep is not None, "nada confere a nota que ainda não virou papel"
         with self.capture(execute=True):
-            sweep(now=timezone.now() + depois)
+            kitchen_ticket_print.sweep_stale_jobs(now=timezone.now() + depois)
 
     def nota(self, texto: str, campo: str = "kitchen_note") -> None:
         with self.capture(execute=True):
@@ -107,8 +107,7 @@ def test_uma_nota_um_papel_por_pedido_e_impressora(cozinha, campo, antes, depois
         # Só o pedido e a nota que mudou: nem os itens, nem a outra nota, que segue valendo.
         assert titulo in papel and "WEB-1" in papel and (depois or "retirada") in papel, papel
         assert "Croque" not in papel and "Embalar junto" not in papel, papel
-    # A mesma nota gravada de novo não sai outra vez.
-    cozinha.nota(depois, campo)
+    cozinha.nota(depois, campo)  # A mesma nota gravada de novo não sai outra vez.
     cozinha.varredura()
     assert (cozinha.papel(), cozinha.alertas()) == (None, [])
 
@@ -117,8 +116,8 @@ def test_cada_impressora_do_pedido_recebe_a_nota_uma_vez(cozinha):
     """Duas estações na mesma impressora dividem o papel; a de outra impressora tem o seu."""
     cafes = KDSInstance.objects.create(ref="cafes", name="Bebidas", print_terminal=cozinha.station.print_terminal)
     forno, outra = cozinha.estacao("Forno", Terminal.objects.create(ref="forno", label="Forno"))
-    cozinha.leva(cafes)
-    cozinha.leva(forno)
+    for estacao in (cafes, forno):
+        cozinha.leva(estacao)
     cozinha.papeis()
     cozinha.papeis(outra)
 
@@ -127,34 +126,109 @@ def test_cada_impressora_do_pedido_recebe_a_nota_uma_vez(cozinha):
     assert ["FORNO" in papel for papel in cozinha.papeis(outra)] == [True]
 
 
-def test_nota_recusada_abre_um_aviso_que_segue_a_leva_ainda_aberta(cozinha):
-    segunda = cozinha.leva(cozinha.station)
-    cozinha.papeis()
-    cozinha.nota("Sem nozes")
-    cozinha.papel(status="failed")
+class Eventos:
+    """Aplica eventos à cozinha e confere, depois de cada um, o aviso da nota contra a regra.
 
-    alerta = " ".join(cozinha.alertas())
-    assert "O papel da nota do pedido WEB-1 não saiu na impressora da estação Lanches" in alerta
-    assert "nozes" not in alerta
-    # Outra nota que sai bem não apaga a falha da anterior.
-    cozinha.nota("Sem leite")
-    cozinha.papel()
-    assert len(cozinha.alertas()) == 1
-    cozinha.status(cozinha.ticket, "done")
-    assert [f"#{segunda.pk}:" in alerta for alerta in cozinha.alertas()] == [True]
-    kitchen_ticket_print.reprint(segunda.pk, actor="balcao")
-    assert "Sem leite" in (cozinha.papel() or "") and cozinha.alertas() == []
+    A regra, calculada à parte sobre os papéis: há aviso se, e só se, o último papel da nota atual naquela
+    impressora falhou (e nenhuma cópia do pedido a levou depois) e há ticket do pedido aberto nela.
+    """
+
+    def __init__(self, cozinha, impressoras: int):
+        self.cozinha = cozinha
+        outra = cozinha.estacao("Forno", Terminal.objects.create(ref="forno", label="Forno"))
+        self.postos = [(cozinha.station, cozinha.credential), outra][:impressoras]
+        self.tickets = [cozinha.ticket, cozinha.leva(self.postos[-1][0])]
+        [cozinha.papeis(credential) for _estacao, credential in self.postos]
+        self.todos = ["nota Sem nozes", "nota Sem leite", "nota ", "troca 0", "troca 1", "reimprime 0"]
+        self.todos += [f"{papel} {n}" for papel in ("spooled", "failed", "vence") for n in range(impressoras)]
+
+    def aplica(self, evento: str) -> None:
+        gesto, alvo = evento.split(" ", 1)
+        if gesto == "nota":
+            self.cozinha.nota(alvo)
+        elif gesto in ("troca", "reimprime"):
+            ticket = self.tickets[int(alvo)]
+            ticket.refresh_from_db()
+            if gesto == "troca":
+                self.cozinha.status(ticket, "in_progress" if ticket.status == "done" else "done")
+            elif ticket.status != "done":
+                with self.cozinha.capture(execute=True):
+                    kitchen_ticket_print.reprint(ticket.pk, actor="balcao")
+        elif gesto == "vence":
+            antes = timezone.now() - timedelta(hours=1)
+            fila = PrintJob.objects.filter(status="queued", target_terminal=self.postos[int(alvo)][0].print_terminal)
+            fila.update(created_at=antes, expires_at=antes)
+            self.cozinha.varredura()
+        else:
+            self.cozinha.papel(gesto, self.postos[int(alvo)][1])
+
+    def confere(self, caminho) -> tuple:
+        nota = Order.objects.get(pk=self.cozinha.order.pk).data.get("kitchen_note", "")
+        retrato = [nota, str(KDSTicket.objects.order_by("pk").values_list("status", "known_notes"))]
+        for estacao, _credential in self.postos:
+            aberto = KDSTicket.objects.filter(kds_instance=estacao).exclude(status="done").exists()
+            jobs = PrintJob.objects.filter(target_terminal=estacao.print_terminal).exclude(status="cancelled").order_by("pk")
+            papeis = [(j.document["moment"], (j.document.get("notes") or {}).get("kitchen_note"), j.status) for j in jobs]
+            # A cópia do pedido só conta se saiu: a que falhou tem o aviso dela.
+            desta = [p for p in papeis if p[1] == nota and (p[0] == "note" or p[2] == "spooled")]
+            regra = aberto and bool(desta) and desta[-1][2] in ("failed", "expired")
+            texto = f"O papel da nota do pedido WEB-1 não saiu na impressora da estação {estacao.name}"
+            avisos = sum(texto in aviso for aviso in self.cozinha.alertas())
+            assert avisos == regra, f"{caminho}: {estacao.name} tem {avisos} aviso(s)"
+            retrato += [regra, str(papeis[-3:])]
+        return tuple(retrato)
+
+    def percorre(self, passos: int, vistos: dict, caminho=()) -> None:
+        """Toda sequência de até ``passos`` eventos; estado já visitado com a mesma folga não se repete."""
+        estado = self.confere(caminho)
+        if vistos.get(estado, -1) >= passos:
+            return
+        vistos[estado] = passos
+        for evento in self.todos if passos else ():
+            with transaction.atomic():
+                self.aplica(evento)
+                self.percorre(passos - 1, vistos, (*caminho, evento))
+                transaction.set_rollback(True)
 
 
-def test_sem_agente_a_nota_abre_o_alerta_e_sai_quando_ele_volta(cozinha):
-    cozinha.papeis()
-    PrintAgentCredential.objects.update(is_active=False)
-    cozinha.nota("Sem nozes")
-    assert "não tem o agente de impressão pareado" in " ".join(cozinha.alertas())
+@pytest.mark.parametrize(("impressoras", "passos"), [(1, 4), (2, 3)])
+def test_o_aviso_da_nota_segue_a_regra_em_toda_sequencia(cozinha, impressoras, passos):
+    vistos = {}
+    Eventos(cozinha, impressoras).percorre(passos, vistos)
+    assert any(True in estado for estado in vistos), "nenhuma sequência abriu o aviso"
 
-    PrintAgentCredential.objects.update(is_active=True)
+
+def test_reabrir_a_primeira_leva_nao_fecha_o_aviso(cozinha):
+    eventos = Eventos(cozinha, 1)
+    for evento in ("nota Sem nozes", "failed 0", "troca 0", "troca 0"):
+        eventos.aplica(evento)
     cozinha.varredura()
-    assert "Sem nozes" in (cozinha.papel() or "") and cozinha.alertas() == []
+    assert len(cozinha.alertas()) == 1
+
+
+def test_leva_aberta_sem_papel_do_pedido_segura_o_aviso(cozinha):
+    cozinha.papeis()
+    terminal = cozinha.station.print_terminal
+    KDSInstance.objects.update(print_terminal=None)
+    cozinha.leva(cozinha.station)
+    cozinha.nota("Sem leite")
+    assert (cozinha.papeis(), cozinha.alertas()) == ([], []), "a estação de tela não ganha papel"
+    KDSInstance.objects.update(print_terminal=terminal)
+    cozinha.nota("Sem nozes")
+    cozinha.papel("failed")
+    cozinha.status(cozinha.ticket, "done")
+    assert len(cozinha.alertas()) == 1
+
+
+def test_falha_numa_impressora_nao_acusa_a_outra(cozinha):
+    """O agente da Lanches já tinha pegado a nota quando o ticket de lá terminou."""
+    Eventos(cozinha, 2)
+    cozinha.nota("Sem nozes")
+    cozinha.papel("failed", entre=lambda: cozinha.status(cozinha.ticket, "done"))
+    assert cozinha.alertas() == []
+    # Reaberto, o ticket volta a esperar a nota: o aviso é da impressora que falhou.
+    cozinha.status(cozinha.ticket, "in_progress")
+    assert ["estação Lanches" in alerta for alerta in cozinha.alertas()] == [True]
 
 
 def test_a_nota_na_fila_sai_com_o_cancelado_e_volta_com_o_ticket_reaberto(cozinha):
@@ -165,9 +239,7 @@ def test_a_nota_na_fila_sai_com_o_cancelado_e_volta_com_o_ticket_reaberto(cozinh
     cozinha.status(cozinha.ticket, "done")
     cozinha.status(segunda, "cancelled")
     assert ["CANCELADO" in papel for papel in cozinha.papeis()] == [True]
-
     cozinha.status(cozinha.ticket, "in_progress")
-    cozinha.varredura()
     assert ["Sem nozes" in papel for papel in cozinha.papeis()] == [True]
 
 
@@ -191,11 +263,3 @@ def test_a_nota_da_comanda_espera_a_digitacao_e_o_aviso_dela_abre_a_comanda(cozi
     # Paga a comanda, o Reimprimir passa a morar no pedido.
     Order.objects.create(ref="PDV-9", channel_ref="pdv", session_key="sk-5", total_q=1000)
     assert alert_context_href(alerta, surface="orders") == ("/PDV-9", "Abrir o pedido")
-
-
-def test_estacao_de_tela_nao_ganha_papel_nem_alerta(cozinha):
-    cozinha.papeis()
-    KDSInstance.objects.update(print_terminal=None)
-    cozinha.nota("Sem nozes")
-    cozinha.varredura()
-    assert (PrintJob.objects.count(), cozinha.alertas()) == (1, [])

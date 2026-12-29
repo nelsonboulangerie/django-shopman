@@ -594,7 +594,7 @@ def _home_for(alert, *, target_date: str) -> tuple[str, str, str] | None:
         # A comanda aberta não tem pedido no Gestor: o Reimprimir dela mora no PDV.
         from shopman.backstage.services.kitchen_ticket_print import sale_of_alert
 
-        order_ref, tab = sale_of_alert(alert.message)
+        order_ref, tab = sale_of_alert(alert)
         if order_ref:
             return ("orders", f"/{quote(order_ref, safe='')}", "Abrir o pedido")
         return ("pos", f"/?{urlencode({'tab': tab})}", "Abrir a comanda") if tab else ("pos", "/", "Abrir o PDV")
