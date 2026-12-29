@@ -377,7 +377,7 @@ def test_notification_preference_response_matches_explicit_block(client):
     _login_as_customer(client, customer)
     response = client.post(
         "/api/v1/account/preferences/notifications/",
-        data=json.dumps({"channel": "sms", "enabled": False}),
+        data=json.dumps({"channel": "sms", "enabled": False, "topic": "order"}),
         content_type="application/json",
     )
     assert response.status_code == 200

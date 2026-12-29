@@ -295,8 +295,9 @@ def test_a_tela_de_preferencias_grava_o_desligado(settings):
             "customer": {"name": "Ana", "phone": customer.phone, "email": "ana@example.com"},
         }
     )
+    # "Novidades" desligada não cala o aviso do pedido (dono, 29/12/2026): chaves separadas.
     _, _, used = _deliver(order, chain=("manychat", "email"))
-    assert used == ["email"]
+    assert used == ["manychat"]
 
 
 def test_leitura_de_consentimento_falha_e_o_canal_cala(settings):

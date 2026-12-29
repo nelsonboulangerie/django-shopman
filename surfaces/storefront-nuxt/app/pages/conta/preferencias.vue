@@ -21,6 +21,11 @@ const { data: summary, pending, refresh: refreshSummary } = await useFetch<Accou
 })
 usePageContentPending(pending)
 
+// "Ativo" com o WhatsApp desligado nas duas chaves seria promessa falsa: a lista diz que não chega.
+const whatsappOff = computed(() => (summary.value?.notification_preferences || []).some(
+  pref => pref.key === 'whatsapp' && !pref.enabled && pref.order_notifications_enabled === false
+))
+
 // As que ainda não mudam o cardápio ficam à parte, com a frase que diz isso: ninguém confia num aviso que não existe (#5958).
 const foodGroups = computed(() => {
   const all = summary.value?.food_preferences || []
@@ -51,17 +56,21 @@ async function toggleFood (pref: { key: string, is_active: boolean }) {
 
 const notificationKeys = useState<Record<string, string>>('notification-intentions', () => ({}))
 
-async function toggleNotification (pref: { key: string, enabled: boolean }) {
-  if (preferencePending.value[pref.key]) return
-  const intent = `${pref.key}:${!pref.enabled}`
+type NotificationTopic = 'news' | 'order'
+
+// Duas chaves por canal: uma não mexe na outra (dono, 29/12/2026).
+async function setNotification (topic: NotificationTopic, channel: string, enabled: boolean) {
+  const pendingKey = `${topic}:${channel}`
+  if (preferencePending.value[pendingKey]) return
+  const intent = `${pendingKey}:${enabled}`
   notificationKeys.value[intent] ||= newRemoteMutationKey('notification')
-  preferencePending.value = { ...preferencePending.value, [pref.key]: true }
+  preferencePending.value = { ...preferencePending.value, [pendingKey]: true }
   try {
     await $fetch(apiPath('/api/v1/account/preferences/notifications/'), {
       method: 'POST',
       headers: { ...(await csrfHeaders()), 'Idempotency-Key': notificationKeys.value[intent] },
       credentials: 'include',
-      body: { channel: pref.key, enabled: !pref.enabled }
+      body: { channel, enabled, ...(topic === 'order' ? { topic } : {}) }
     })
     notificationKeys.value = omitKey(notificationKeys.value, intent)
     await refreshSummary()
@@ -69,7 +78,7 @@ async function toggleNotification (pref: { key: string, enabled: boolean }) {
     await refreshSummary()
     if (import.meta.client) useSonner.error('Não foi possível salvar sua preferência. Tente de novo.')
   } finally {
-    preferencePending.value = omitKey(preferencePending.value, pref.key)
+    preferencePending.value = omitKey(preferencePending.value, pendingKey)
   }
 }
 
@@ -181,50 +190,60 @@ useSeoMeta({ title: 'Preferências' })
           </UiFieldGroup>
         </UiFieldSet>
 
-        <UiFieldSet class="rounded-lg border bg-card p-4">
-          <UiFieldLegend>Notificações</UiFieldLegend>
-          <!-- A tela tem de dizer os TRÊS estados, senão ela mente num deles: o recado
-               sobre o pedido em andamento sai por execução do combinado da compra, e é
-               desligar a chave que o cala. Sem esta linha, quem nunca mexeu aqui vê
-               tudo desligado e recebe mesmo assim. -->
-          <UiFieldDescription class="mb-2">
-            As chaves autorizam novidades e outros avisos. Mesmo sem essa autorização, podemos
-            enviar recados do seu pedido pelos canais disponíveis. O estado abaixo informa
-            se esses recados estão permitidos. Bloquear o canal também interrompe os recados do pedido.
-          </UiFieldDescription>
-          <UiFieldGroup>
-            <UiField v-for="pref in summary?.notification_preferences || []" :key="pref.key" orientation="horizontal">
-              <UiFieldContent>
-                <UiFieldLabel :for="`notification-pref-${pref.key}`">{{ pref.label }}</UiFieldLabel>
-                <UiFieldDescription>{{ pref.description }}</UiFieldDescription>
-                <p class="text-sm text-muted-foreground">
-                  Avisos de pedido: {{ pref.order_notifications_enabled === null ? 'não foi possível consultar' : pref.order_notifications_enabled ? 'permitidos' : 'bloqueados' }}.
-                </p>
-                <UiButton
-                  v-if="!pref.enabled && pref.order_notifications_enabled"
-                  size="sm"
-                  variant="outline"
-                  :disabled="!!preferencePending[pref.key]"
-                  @click="toggleNotification({ key: pref.key, enabled: true })"
-                >
-                  Bloquear avisos por {{ pref.label }}
-                </UiButton>
-              </UiFieldContent>
-              <UiSwitch
-                :id="`notification-pref-${pref.key}`"
-                :model-value="pref.enabled"
-                :disabled="!!preferencePending[pref.key]"
-                @update:model-value="toggleNotification(pref)"
-              />
-            </UiField>
-          </UiFieldGroup>
-        </UiFieldSet>
+        <div class="grid content-start gap-4">
+          <UiFieldSet class="rounded-lg border bg-card p-4">
+            <UiFieldLegend>Avisos do meu pedido</UiFieldLegend>
+            <UiFieldDescription class="mb-2">
+              Pedido confirmado, pagamento, pronto e entrega. Com o canal desligado, você acompanha o pedido por aqui.
+            </UiFieldDescription>
+            <UiFieldGroup>
+              <UiField v-for="pref in summary?.notification_preferences || []" :key="pref.key" orientation="horizontal">
+                <UiFieldContent>
+                  <UiFieldLabel :for="`order-notices-${pref.key}`">{{ pref.label }}</UiFieldLabel>
+                  <UiFieldDescription v-if="pref.order_notifications_enabled === null">
+                    Não foi possível consultar. Atualize a página para tentar de novo.
+                  </UiFieldDescription>
+                </UiFieldContent>
+                <UiSwitch
+                  :id="`order-notices-${pref.key}`"
+                  :model-value="pref.order_notifications_enabled === true"
+                  :disabled="pref.order_notifications_enabled === null || !!preferencePending[`order:${pref.key}`]"
+                  @update:model-value="setNotification('order', pref.key, !pref.order_notifications_enabled)"
+                />
+              </UiField>
+            </UiFieldGroup>
+          </UiFieldSet>
+
+          <UiFieldSet class="rounded-lg border bg-card p-4">
+            <UiFieldLegend>Novidades</UiFieldLegend>
+            <UiFieldDescription class="mb-2">
+              Só enviamos pelos canais que você ligar. Desligar aqui não muda os avisos do seu pedido nem os de produtos que você pediu.
+            </UiFieldDescription>
+            <UiFieldGroup>
+              <UiField v-for="pref in summary?.notification_preferences || []" :key="pref.key" orientation="horizontal">
+                <UiFieldContent>
+                  <UiFieldLabel :for="`notification-pref-${pref.key}`">{{ pref.label }}</UiFieldLabel>
+                  <UiFieldDescription>{{ pref.description }}</UiFieldDescription>
+                </UiFieldContent>
+                <UiSwitch
+                  :id="`notification-pref-${pref.key}`"
+                  :model-value="pref.enabled"
+                  :disabled="!!preferencePending[`news:${pref.key}`]"
+                  @update:model-value="setNotification('news', pref.key, !pref.enabled)"
+                />
+              </UiField>
+            </UiFieldGroup>
+          </UiFieldSet>
+        </div>
 
         <UiFieldSet v-if="summary?.stock_alert_subscriptions?.length" id="avisos-produtos" class="scroll-mt-24 rounded-lg border bg-card p-4 lg:col-span-2">
           <UiFieldLegend>Avisos de produtos</UiFieldLegend>
           <UiFieldDescription class="mb-2">
             Cada aviso vale para este produto e continua nas próximas ocorrências até você pausar ou cancelar.
           </UiFieldDescription>
+          <p v-if="whatsappOff" class="mb-2 shop-body" role="status" data-stock-alerts-off>
+            Estes avisos não estão chegando, porque o WhatsApp está desligado em Avisos do meu pedido e em Novidades. Para receber, ligue o WhatsApp em uma das duas.
+          </p>
           <UiFieldGroup>
             <UiField v-for="subscription in summary.stock_alert_subscriptions" :key="subscription.ref" orientation="horizontal">
               <UiFieldContent>

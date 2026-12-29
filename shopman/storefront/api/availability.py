@@ -751,7 +751,7 @@ def _management_capability(request) -> str:
 
 def _management_payload(sub, *, suppressed: int = 0) -> dict:
     from shopman.storefront.models import StockAlertDelivery, StockAlertSubscription
-    from shopman.storefront.services.stock_alerts import product_name
+    from shopman.storefront.services.stock_alerts import messages_off, product_name
 
     accepted = sub.deliveries.filter(status=StockAlertDelivery.Status.ACCEPTED).count()
     unresolved = sub.deliveries.filter(status=StockAlertDelivery.Status.INDETERMINATE).count()
@@ -762,6 +762,9 @@ def _management_payload(sub, *, suppressed: int = 0) -> dict:
         "product_name": product_name(sub.sku),
         "event_label": dict(StockAlertSubscription.AlertType.choices).get(sub.alert_type, sub.alert_type),
         "state": state,
+        # "Não sei" não acusa a pessoa de ter desligado.
+        "messages_off": state == "active"
+        and messages_off(customer_ref=sub.customer_ref, phone=sub.contact_phone) is True,
         "can_pause": state == "active",
         "can_resume": state == "paused",
         "can_cancel": state in {"active", "paused"},

@@ -903,13 +903,11 @@ def _filter_backend_chain(
         customer_ref,
         available_channels,
         routing=routing,
+        order_notices=True,
     )
 
     # A regra inteira em uma linha: o aviso do próprio pedido sai por qualquer
-    # canal configurado, MENOS os que o titular revogou. "Ausente" e "revogado"
-    # deixam de ser a mesma coisa — e é `toggle_notification_consent`
-    # (`services/account.py`) que garante que o desligado na tela de
-    # Preferências vire um opt-out gravado, e não uma ausência.
+    # canal configurado, MENOS os que o titular desligou em "Avisos do meu pedido".
     allowed_channels = {
         channel for channel in available_channels if channel not in revoked_channels
     }
@@ -1686,8 +1684,11 @@ def _revoked_notification_channels(
     channels: tuple[str, ...],
     *,
     routing: dict[str, str] | None = None,
+    order_notices: bool = False,
 ) -> frozenset[str]:
     """Canais que o titular DESLIGOU. Falha de leitura silencia o canal.
+
+    ``order_notices`` lê a chave "Avisos do meu pedido"; sem ele, a de "Novidades".
 
     O fallback é o oposto do de `enabled`: se não dá para saber, não manda. Errar
     para o lado de mandar sobre um opt-out é violar o consentimento; errar para o
@@ -1697,15 +1698,11 @@ def _revoked_notification_channels(
     if not channels:
         return frozenset()
     try:
-        from shopman.guestman.contrib.consent import ConsentService
-        from shopman.guestman.contrib.consent.models import ConsentStatus
+        from shopman.shop.policies.order_notices import blocked_order_notice_channels
+        from shopman.shop.projections.customer_context import revoked_notification_channels
 
-        wanted = set(channels)
-        return frozenset(
-            consent.channel
-            for consent in ConsentService.get_consents(customer_ref)
-            if consent.channel in wanted and consent.status == ConsentStatus.OPTED_OUT
-        )
+        read = blocked_order_notice_channels if order_notices else revoked_notification_channels
+        return read(customer_ref, channels)
     except Exception:
         logger.warning(
             "notification.revoked_channels_failed customer=%s",
@@ -1724,16 +1721,14 @@ def lock_subscription_channel(channel_ref: str) -> None:
 
 
 def subscription_notification_allowed(*, customer_ref: str, phone: str, routing: dict[str, str] | None = None) -> bool:
-    """Reuse revocation policy; missing/failed identity resolution is fail-closed.
+    """O aviso pedido num produto pode sair? A regra é da política; falha de leitura não envia.
 
     ``routing`` recebe ``consent_lookup_failed`` quando o ``False`` é "não sei", e não "desligado".
     """
     try:
-        if not customer_ref:
-            from shopman.guestman.services import customer as customers
-            owner = customers.get_by_phone(phone)
-            customer_ref = owner.ref if owner else ""
-        return not _revoked_notification_channels(customer_ref, ("whatsapp",), routing=routing)
+        from shopman.shop.policies.order_notices import product_notice_blocked
+
+        return not product_notice_blocked(customer_ref=customer_ref, phone=phone)
     except Exception:
         logger.warning("notification.subscription_eligibility_failed", exc_info=True)
         if routing is not None:

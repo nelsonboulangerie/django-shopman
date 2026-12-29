@@ -232,8 +232,8 @@ def revoked_notification_channels(
     O complemento de `enabled_notification_channels` não é este conjunto: entre
     os dois existe o canal SEM registro, de quem nunca abriu Preferências. Só
     esta leitura distingue "a pessoa desligou" de "a pessoa nunca foi
-    perguntada", e é dessa distinção que depende o roteamento do aviso
-    transacional em `shop/services/notification.py`.
+    perguntada", e é dessa distinção que depende o aviso do pedido de quem ainda
+    não mexeu na chave própria dele (`policies/order_notices.py`).
     """
     from shopman.guestman.contrib.consent import ConsentService
     from shopman.guestman.contrib.consent.models import ConsentStatus

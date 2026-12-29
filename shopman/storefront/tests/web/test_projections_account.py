@@ -278,9 +278,7 @@ class TestCustomerProfileRecentOrders:
 class TestCustomerProfileNotificationPrefs:
     def test_notification_prefs_all_channels(self, customer):
         proj = build_account(customer)
-        assert len(proj.notification_prefs) == 4
-        keys = {p.key for p in proj.notification_prefs}
-        assert keys == {"whatsapp", "email", "sms", "push"}
+        assert [p.key for p in proj.notification_prefs] == ["whatsapp", "email", "sms"], "Push não envia nada ainda"
 
     def test_notification_prefs_type(self, customer):
         proj = build_account(customer)

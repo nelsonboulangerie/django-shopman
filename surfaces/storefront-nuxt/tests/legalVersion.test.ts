@@ -113,8 +113,10 @@ function resumo (): string {
  *
  * 2026-12-30: a política conta o alerta de novo acesso, com a cidade, por 180 dias, e o motivo
  * (DEV-2026-1995). Só entra junto da limpeza que cumpre o prazo; acerte a data no dia da entrada.
+ * Na mesma versão, a frase do "Me avise" aprovada pelo dono em 29/12: ele vai mesmo com Novidades
+ * desligada (DEV-2026-2024).
  */
-const RESUMO_PUBLICADO = 'd0eb35eb54a0cc1f'
+const RESUMO_PUBLICADO = '2a8beadb4e7f41d9'
 const VERSAO_PUBLICADA = '2026-12-30'
 
 describe('páginas legais — o relógio', () => {

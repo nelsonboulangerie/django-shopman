@@ -2393,6 +2393,14 @@ proprios, nao aqui.
 | `marketing_prompt_answered_at` | `string` (ISO 8601 com fuso) | `shop/services/account.answer_marketing_prompt` (via `POST /api/v1/account/marketing-prompt/`, o sheet de novidades da loja) | `projections/customer_context.marketing_prompt_pending` → `welcome_asks_marketing` no payload de sessão (`/api/v1/auth/session/`) e `omotenashi.marketing_prompt_pending` na home | A pergunta "avisos pelo WhatsApp?" foi feita e respondida UMA vez, num bottom sheet na página em que a pessoa cai depois de entrar (não é passo do login). Carimbo só; a resposta "sim" (ligar a chave) vira `CommunicationConsent` whatsapp `opted_in` (só nesse canal). Fechar o sheet sem ligar grava SÓ o carimbo — **nunca** `opted_out`, porque opt-out gravado cala até o recado do próprio pedido naquele canal (`services/notification.py`). Uma linha de consentimento whatsapp (qualquer status) também conta como "respondido". Idempotente: o primeiro carimbo fica |
 | `adult_declaration` | `dict` | `shop/services/account.record_adult_declaration` (toda autenticação bem-sucedida do storefront — `verify-code`, `device-check`, `auth/access`, `passkey/login` — via `storefront/api/auth._declare_adult`) | `shop/services/marketing_age.declares_adult`/`is_proved_adult` → resolvedor de audiência, materialização do snapshot, claim do worker e boundary do provider do Marketing (`age_not_declared`/`recipient_age_not_verified` quando falta) | `{at: ISO 8601 com fuso, terms_version: "login-terms-pt-BR-v1", source: "storefront_login", ip_address?: string}` — `ip_address` vem de `auth.client_ip`; carimbo feito pela loja antes de o `SHOPMAN_BFF_PROXY_SECRET` estar no ambiente guarda o IP de SAÍDA do BFF (no alpha, `147.182.186.185`), não o do cliente, e não é reescrito — a pessoa leu "Ao continuar, você confirma que é maior de idade e aceita os Termos de uso." e entrou. É a prova de maioridade para marketing direto (a loja NÃO pede data de nascimento); `Customer.birthday` que prova menor vence a declaração. Idempotente: a PRIMEIRA fica; já carimbado, o login não toca o banco. Só vale sob versão listada em `marketing_age.ADULT_DECLARING_TERMS_VERSIONS` — mudou a frase da entrada, sobe a versão nos dois lados |
 
+### "Avisos do meu pedido": `CustomerPreference`, categoria `order_notices`
+
+Uma linha por canal (`key` = `whatsapp`, `email`, `sms`, `push`; `value` = `true` ou `false`), separada de
+"Novidades" (`CommunicationConsent`) por decisão do dono de 29/12/2026. Escrita por
+`shop/policies/order_notices.set_order_notices` (tela Preferências) e, com `source="kept_as_it_was"`, por
+`keep_order_notices`, que grava o estado vigente antes de "Novidades" mudar. Lida por
+`blocked_order_notice_channels`, no mesmo módulo; sem linha, canal recusado segue recusado.
+
 ---
 
 ## Product.metadata (chaves do orquestrador)

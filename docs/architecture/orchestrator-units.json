@@ -7373,6 +7373,45 @@
       ]
     },
     {
+      "id": "order.notice-channels",
+      "question": "Por quais canais a pessoa aceita os avisos do próprio pedido?",
+      "owner": "order.notice-channels",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.order_notices:blocked_order_notice_channels",
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/order_notices.py",
+          "symbols": [
+            "ORDER_NOTICES_CATEGORY",
+            "blocked_order_notice_channels",
+            "keep_order_notices",
+            "product_notice_blocked",
+            "set_order_notices"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [
+        "guestman"
+      ],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_notification_consent.py::test_a_tela_de_preferencias_grava_o_desligado"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false,
+      "authoritative_symbols": [
+        "shopman.shop.policies.order_notices:blocked_order_notice_channels"
+      ]
+    },
+    {
       "id": "rating.contact-offer",
       "question": "Esta avaliação oferece o contato da ouvidoria?",
       "owner": "order.rating.contact-offer",
@@ -13196,9 +13235,7 @@
       "touchpoints": [
         "service"
       ],
-      "domains": [
-        "guestman"
-      ],
+      "domains": [],
       "ports": [],
       "events": [],
       "directives": [],

@@ -137,7 +137,9 @@ def subscribed_skus(*, customer=None, phone: str = "") -> set[str]:
         cond |= Q(customer_ref=customer_ref)
     if contact:
         cond |= Q(contact_phone=contact)
-    return set(StockAlertSubscription.objects.active().filter(cond).values_list("sku", flat=True))
+    skus = set(StockAlertSubscription.objects.active().filter(cond).values_list("sku", flat=True))
+    # "Anotado" é promessa: com as mensagens desligadas o aviso não chega.
+    return set() if skus and messages_off(customer_ref=customer_ref, phone=contact) else skus
 
 
 def has_pending_for(*, sku: str, customer=None, phone: str = "", alert_type: str = "") -> bool:

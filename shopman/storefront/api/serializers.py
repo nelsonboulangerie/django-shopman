@@ -264,6 +264,7 @@ class StockAlertManagementStateSerializer(serializers.Serializer):
     product_name = serializers.CharField()
     event_label = serializers.CharField()
     state = serializers.ChoiceField(choices=["active", "paused", "cancelled"])
+    messages_off = serializers.BooleanField()
     can_pause = serializers.BooleanField()
     can_resume = serializers.BooleanField()
     can_cancel = serializers.BooleanField()
