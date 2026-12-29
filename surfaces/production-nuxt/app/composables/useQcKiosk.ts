@@ -26,6 +26,7 @@ import {
   type ProductionMutationBlock,
   type ProductionMutationMetadata,
 } from "~/composables/useProductionMutationGuard";
+import { useProductionDay } from "~/composables/useProductionDay";
 import { useProductionLive } from "~/composables/useProductionLive";
 
 export interface QcActResult {
@@ -36,19 +37,30 @@ export interface QcActResult {
   blocked?: ProductionMutationBlock;
 }
 
-export function useQcKiosk(initialDate = "") {
+/** `gestureOpen`: a pessoa está com um lote na tela, que não troca de dia até ela terminar (#6385). */
+export function useQcKiosk(initialDate = "", gestureOpen: Ref<boolean> = ref(false)) {
   // "" = hoje (default do backend). Outra data serve à fornada esquecida de
   // ontem — a finalização aceita qualquer dia com lote em produção.
   const selectedDate = ref(initialDate);
+  // O dia que veio na leitura, e que vai em toda releitura: em "hoje", quem decidia o dia era a
+  // hora de cada leitura, e o gesto aberto antes da meia-noite perdia a confirmação dada depois.
+  const shownDate = ref("");
+  // O dia mostrado acabou e não há lote na mão: a tela em "hoje" passa ao dia novo (WP-F19).
+  const { todayISO } = useProductionDay();
+  const dayOver = computed(
+    () => !selectedDate.value && !gestureOpen.value && shownDate.value !== "" && shownDate.value !== todayISO.value,
+  );
 
   const { data, pending, error, refresh } = useFetch<ProductionQCResponse>(
     "/api/v1/backstage/production/qc/",
     {
       key: "production-qc",
       server: true,
-      query: computed(() =>
-        selectedDate.value ? { date: selectedDate.value } : {},
-      ),
+      query: computed(() => {
+        const date = selectedDate.value || (dayOver.value ? "" : shownDate.value);
+        return date ? { date } : {};
+      }),
+      watch: false, // guardar o dia que a leitura trouxe não é motivo para ler de novo
       onResponseError: operatorSessionOnError,
     },
   );
@@ -61,12 +73,20 @@ export function useQcKiosk(initialDate = "") {
   watch(
     () => data.value?.qc ?? null,
     (next) => {
-      if (next) lastGood.value = next;
+      if (!next) return;
+      lastGood.value = next;
+      // Lendo ainda, o que há é a leitura da outra tela, que pode ser de outro dia.
+      if (!pending.value) shownDate.value = next.selected_date;
     },
     { immediate: true },
   );
   watch(selectedDate, () => {
     lastGood.value = null;
+    shownDate.value = "";
+    void refresh();
+  });
+  watch(dayOver, (over) => {
+    if (over) void refresh();
   });
   const kiosk = computed(() => data.value?.qc ?? lastGood.value);
   const mutationGuard = useProductionMutationGuard(kiosk, refresh);

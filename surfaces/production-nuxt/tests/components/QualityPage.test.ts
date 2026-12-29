@@ -345,6 +345,21 @@ describe("Qualidade — a correção do lote mora na URL", () => {
     expect(nav.props("to")("3")).toEqual({ path: "/quality", query: { lot: "3" } });
   });
 
+  it("lote em correção segura o dia da tela, e o aviso diz de que dia é (#6385)", async () => {
+    let gesture: { value: boolean } | undefined;
+    const kiosk = (globalThis as unknown as { useQcKiosk: () => unknown }).useQcKiosk;
+    vi.stubGlobal("useQcKiosk", (_date: string, open: { value: boolean }) => {
+      gesture = open;
+      return kiosk();
+    });
+    const wrapper = mountPage();
+    expect(gesture?.value).toBe(false);
+    route.query = { lot: "2" };
+    await flushPromises();
+    expect(gesture?.value).toBe(true);
+    expect(wrapper.findComponent({ name: "ProductionHeader" }).props("alerts")).toMatchObject([{ title: "Este lote é de 28/09." }]);
+  });
+
   it("salvar a correção volta ao portão substituindo a entrada do lote", async () => {
     route.query = { lot: "2" };
     const wrapper = mountPage();
