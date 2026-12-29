@@ -72,43 +72,63 @@ def test_o_cep_sozinho_traz_a_rua_e_a_coordenada_e_cada_falta_tem_a_sua_frase(sh
     assert (kept["route"], kept["street_number"], kept["complement"], kept["latitude"], "86020-040" in asked[0]) == ("Rua Santos", "350", "apto 12", -23.31, True)
 
 
-@pytest.mark.parametrize(("then", "whole"), [
-    ("bloco b", "apto 12, bloco b"), ("apartamento 14", "apartamento 14"), ("apto 12 bloco b", "apto 12, bloco b"),
-    ("apto 12, bloco b", "apto 12, bloco b"), ("não tem", ""),  # o que não é complemento vai ao mapa; não achou, a casa pergunta:
-    ("perto da igreja", None), ("não é 12 não, é apto 5", None), ("vou tá na madre leôncia, 620", None)])
-def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop, monkeypatch, then, whole):
-    known = {"santos": ("Rua Santos", "350"), "leônia": ("Rua Madre Leônia", "620")}
-    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: next(
-        (_located(*known[word], "86020-040") for word in known if word in text.lower()), None))
-    assert (house := shop()).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
-    assert house.run("receive", {"mode": "delivery", "street": "Rua Santos, 350", "complement": "apto 12"}).ok
-    told = [house.run("receive", {field: then}) for field in ("complement", "address")]
-    kept = lambda: tools._open_session(house.ctx).data["delivery_address_structured"].get("complement")  # noqa: E731
-    assert (told[0].ok, told[1].ok, kept()) == (whole is not None, whole is not None, whole)
-    if whole is None:
-        assert all(each.blocks[0].text.startswith("A entrega é em Rua Santos 350? Se for, me diga só o complemento") for each in told)
-        house.asked = False  # a mensagem seguinte dele, que também não serve: uma pessoa continua, em vez da mesma pergunta
-        stuck = house.run("receive", {"complement": then})
-        assert stuck.handoff and stuck.verbatim and not stuck.blocks and then not in stuck.handoff
-    assert house.run("receive", {"complement": "vou tá na madre leônia, 620"}).ok and kept() is None  # a rua dita sem "rua" nunca vira complemento
-    assert house.run("receive", {"complement": "apto 9"}).ok and house.run("receive", {"address": "bloco b"}).ok and kept() == "apto 9, bloco b"  # a resposta escondida inteira chega como endereço
-    assert house.run("receive", {"complement": "não"}).ok and house.run("receive", {"complement": "casa 2"}).ok
-    assert kept() == "casa 2" and tools._open_session(house.ctx).data["delivery_address_structured"]["route"] == "Rua Madre Leônia"
+@pytest.fixture
+def bound(shop, monkeypatch):
+    """Quatro pães para hoje, com entrega em ``start``; cada fala é uma mensagem dele, e o que ela deixou na sacola."""
+    known = {"santos": "Rua Santos", "leônia": "Avenida Madre Leônia Milito", "pernambuco": "Rua Pernambuco"}
+
+    def located(text):
+        route, number = next((route for word, route in known.items() if word in text.lower()), ""), re.search(r"\b\d{2,4}\b(?!-)", text)
+        return _located(route or "Rua Inventada", number[0] if number else "", "86020-040") if route or "apto" in text else None  # o mapa também chuta
+
+    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", located)
+
+    def build(**start):
+        assert (house := shop()).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
+        assert house.run("receive", {"mode": "delivery", **start}).ok
+
+        def say(said, *fields, **args):
+            house.said, house.asked, house.placed = [said], False, False
+            told = house.run("receive", args or dict.fromkeys(fields or ("address",), said))
+            kept = tools._open_session(house.ctx).data.get("delivery_address_structured") or {}
+            return told, (kept.get("route"), kept.get("street_number"), kept.get("complement"))
+        return house, say
+    return build
 
 
-@pytest.mark.parametrize("said", ["455", "é 455", "nº 455", "número 455, apto 12", "apto 12, 455"])
-def test_faltando_o_numero_o_numero_solto_e_o_da_casa_e_a_pergunta_repetida_vai_a_uma_pessoa(shop, monkeypatch, said):
-    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Pernambuco", "", "86020-120") if "ernambuco" in text else None)
-    kept = lambda house: tools._open_session(house.ctx).data["delivery_address_structured"]  # noqa: E731
-    assert (house := shop("rua pernambuco")).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
-    assert house.run("receive", {"mode": "delivery", "street": "rua pernambuco"}).ok
+@pytest.mark.parametrize(("said", "number", "complement"), [
+    ("455", "455", None), ("é 455", "455", None), ("nº 455", "455", None), ("número 455, apto 12", "455", "apto 12"), ("455 fundos", "455", "fundos"), ("s/n, casa azul", "S/N", "casa azul")])
+@pytest.mark.parametrize("field", ["address", "complement"])
+def test_faltando_o_numero_ele_vem_no_comeco_e_o_resto_e_o_complemento(bound, said, number, complement, field):
+    house, say = bound(street="rua pernambuco")
     assert not house.run("receive", {"address": "rua pernambuco"}).blocks[0].asks  # a IA repetiu na mesma mensagem: ele ainda não respondeu nada
-    house.said, house.placed = ["é na rua pernambuco"], False
-    assert house.run("receive", {"address": "rua pernambuco"}).blocks[0].text == "Para a entrega, me diga o número (ou S/N)." and not kept(house).get("street_number")
-    house.asked = False
-    assert house.run("receive", {"address": "rua pernambuco"}).handoff  # nada mudou na sacola, e a pergunta seria a mesma
-    assert house.run("receive", {"complement" if "apto" in said else "address": said}).ok
-    assert (kept(house)["street_number"], kept(house).get("complement")) == ("455", "apto 12" if "apto" in said else None)
+    assert say(said, field)[1] == ("Rua Pernambuco", number, complement)
+    assert "Endereço: Rua Pernambuco, " + number in house._cart_block()[0].text and (complement or "") in house._cart_block()[0].text  # quem confere é ele
+
+
+def test_o_que_nao_traz_o_numero_vira_pergunta_e_na_segunda_vez_uma_pessoa(bound):
+    _, say = bound(street="rua pernambuco")
+    assert say("é na rua pernambuco", address="rua pernambuco")[0].blocks[0].text == "Para a entrega, me diga o número (ou S/N)."
+    assert say("na esquina da padaria")[0].handoff  # e não a mesma pergunta outra vez
+    assert say("455, apto 12", address="455", complement="apto 12")[1][1:] == ("455", "apto 12")  # em campos separados, cada um vai para o seu
+
+
+@pytest.mark.parametrize("field", ["address", "complement"])
+def test_o_complemento_e_a_resposta_inteira_e_a_nova_fica_no_lugar_da_antiga(bound, field):
+    _, say = bound(street="Rua Santos, 350", complement="apto 12")
+    for said in ("apt 14", "sem apto", "apto 12 e bloco b", "apto 12", "perto da igreja", "não é 12 não, é apto 5"):
+        assert say(said, field)[1] == ("Rua Santos", "350", said)
+    assert say("não tem", field)[1][2] == "" and say("Rua Santos, 350, fundos", "street", "complement")[1][2] == "fundos"  # a mesma marca nos dois campos
+    assert say("Rua Santos, 350, perto da igreja", street="Rua Santos, 350", complement="perto da igreja")[1][2] == "perto da igreja"
+
+
+def test_outro_lugar_so_troca_com_o_sim_e_a_rua_dita_troca_na_hora(bound):
+    _, say = bound(street="Rua Santos, 350", complement="apto 12")
+    told, kept = say("vou tá na madre leônia, 620", "complement")
+    assert told.blocks[0].text == "Gostaria de trocar a entrega para Avenida Madre Leônia Milito, 620?" and kept == ("Rua Santos", "350", "apto 12") and "Leônia" not in str(told.offer)
+    assert say("sim", **{key: value for key, value in told.offer.items() if key != "do"})[1] == ("Avenida Madre Leônia Milito", "620", None)
+    assert say("Rua Pernambuco")[1] == ("Rua Pernambuco", None, None) and say("455")[1] == ("Rua Pernambuco", "455", None)  # o destino antigo não sobrevive
+    assert say("na verdade é Rua Que Não Existe")[0].blocks[0].asks and say("455")[1] == (None, None, None)
 
 
 def test_a_quantidade_que_nao_ha_volta_com_o_numero_da_loja(shop):
@@ -129,7 +149,7 @@ def test_a_fala_nova_no_meio_para_a_acao_em_vez_de_virar_recusa(shop, conversati
     kept = dict(Session.objects.get().data)
     type(conversation).objects.filter(pk=conversation.pk).update(turn_fence=99)
     for name, args in (("set_item", {"item": SKU, "quantity": 2}), ("receive", {"mode": "pickup"}), ("pay", {"method": "pix"}),
-                       ("note", {"text": "sem fatiar"}), ("allergy", {}), ("ask_team", {"words": "tem vaga?"})):
+                       ("allergy", {}), ("ask_team", {"words": "tem vaga?"})):
         with pytest.raises(service.TurnRevoked, match="new_input"):
             house.run(name, args)
     assert Session.objects.get().data == kept and int(Session.objects.get().items[0]["qty"]) == 1
@@ -155,8 +175,7 @@ def speaks(conversation, monkeypatch):  # noqa: F811
 
 @pytest.mark.parametrize(("name", "args"), [
     ("set_item", {"item": SKU, "quantity": 2}), ("set_item", {"item": SKU, "quantity": 2, "day": "amanhã"}), ("receive", {"mode": "pickup"}),
-    ("receive", {"day": "amanhã"}), ("receive", {"mode": "delivery", "street": "Rua Santos, 350"}), ("pay", {"method": "pix"}),
-    ("note", {"text": "sem fatiar"}), ("note", {"item": SKU, "text": "sem fatiar"})])
+    ("receive", {"day": "amanhã"}), ("receive", {"mode": "delivery", "street": "Rua Santos, 350"}), ("pay", {"method": "pix"})])
 def test_a_fala_que_chega_durante_a_acao_nada_grava_e_nao_vira_recusa(shop, speaks, name, args):
     house = _ready(shop)
     kept, args = Session.objects.values().get(), {**args, **({"day": str(timezone.localdate() + timedelta(days=1))} if "day" in args else {})}
