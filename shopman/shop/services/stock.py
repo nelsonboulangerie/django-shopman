@@ -569,7 +569,15 @@ def beyond_suggestion(lines, day) -> bool:
     """
     from shopman.shop.adapters.demand import LedgerAwareDemandBackend
 
-    wanted = _component_quantities([{"sku": sku, "qty": qty} for sku, qty in lines or () if sku and qty])
+    if day is None or day <= timezone.localdate():
+        return False
+    asked = [{"sku": sku, "qty": qty} for sku, qty in lines or () if sku and qty]
+    # Só combo se abre, e quem é combo se pergunta uma vez: a tela não paga consulta por item.
+    combos = get_adapter("catalog").bulk_bundle_skus([line["sku"] for line in asked])
+    wanted = _component_quantities([line for line in asked if line["sku"] in combos])
+    for line in asked:
+        if line["sku"] not in combos:
+            wanted[line["sku"]] = wanted.get(line["sku"], Decimal("0")) + Decimal(str(line["qty"]))
     unplanned = sorted(unplanned_on(list(wanted), day))
     if not unplanned:
         return False
