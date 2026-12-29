@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2074",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Texto de reserva surdo e pedido repetido (final): quando a fala da IA e recusada, a reserva tem de trazer o fato que responde ao que foi perguntado, e nunca a mesma reserva duas vezes seguidas: na segunda, chama uma pessoa. Depois de registrar, o resumo nao pode voltar com os mesmos itens sem o cliente pedir.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
