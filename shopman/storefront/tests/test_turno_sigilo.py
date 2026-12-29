@@ -88,10 +88,29 @@ def test_a_mensagem_que_fala_de_segredo_sai_inteira_da_ia_e_da_loja(veil, said, 
     ("Rua Piauí, 120", "[endereço 1], [número 1]"), ("1340, apartamento 902, Higienópolis, o cep é 86015-010", "[número 1], [complemento 1], [endereço 1], o cep é [número 2]"),
     ("apto 12, e põe mais um croissant", "[complemento 1], e põe mais um croissant"), ("apto 12, bloco b e pix", "[complemento 1] e pix"), ("jardim botanico", "[endereço 1]"), ("45 apto 12 bloco b", "[número 1] [complemento 1]"),
     ("rua belo horizonte seiscentos e vinte apartamento trinta e um", "[endereço 1] e [endereço 2] e [endereço 3]"), ("bairro bela suíça amanhã às 10h", "[endereço 1] amanhã às 10h"),
-    ("sábado 29/12", "sábado 29/12"), ("amanhã às 10h", "amanhã às 10h"), ("sem complemento", "sem complemento"), ("qual bairro atende?", "qual bairro atende?")])
+    ("sábado 29/12", "sábado 29/12"), ("amanhã às 10h", "amanhã às 10h"), ("sem complemento", "sem complemento"), ("qual bairro atende?", "qual bairro atende?"), ("demora muito?", "demora muito?"),
+    ("apto 12?", "[complemento 1]?")])
 def test_a_resposta_a_pergunta_do_endereco_some_inteira_e_o_dia_e_o_pagamento_ficam(veil, said, read):
     one = veil()
     assert one.hide(said, awaiting_address=_clauses) == read and one.restore(read) == said
+
+
+@pytest.mark.parametrize("pending", [True, False])
+def test_a_casa_espera_o_endereco_pela_regua_de_hoje_e_o_nome_do_cadastro_fica(veil, monkeypatch, pending):
+    from types import SimpleNamespace
+
+    from shopman.storefront.concierge import address, effect_site, model_reader
+    veil()
+    from shopman.storefront.concierge.turn_veil import awaited
+    monkeypatch.setattr(model_reader, "address_detail_pending", lambda conversation: pending)
+    monkeypatch.setattr(effect_site, "address_clauses", _clauses)
+    monkeypatch.setattr(address, "saved_addresses", lambda ref: ["Trabalho"])
+    monkeypatch.setattr(address, "saved_tag", lambda saved: saved)
+    clauses = awaited(SimpleNamespace(customer_ref="C1"))
+    assert (clauses is not None) is pending
+    if pending:
+        assert [veil().hide(said, awaiting_address=clauses) for said in ("entrega no trabalho", "trabalho, sala 4", "vila do trabalho")] == [
+            "entrega no trabalho", "trabalho, [complemento 1]", "[endereço 1]"]
 
 
 def test_o_que_a_casa_conhece_some_como_ele_escrever_e_o_produto_fica(veil):
