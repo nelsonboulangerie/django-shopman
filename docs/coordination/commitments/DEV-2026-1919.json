@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1919",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Calendário não representa fechar à meia-noite (#5789)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_fecha_a_meia_noite.py"
+}

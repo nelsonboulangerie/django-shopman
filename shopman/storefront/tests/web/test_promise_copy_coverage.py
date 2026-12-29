@@ -107,6 +107,14 @@ class TestCopyCoversObligations:
                 },
             ),
             ("payment_retry", {"actions": (_action("retry_payment"),)}),
+            (
+                "payment_retry",
+                {
+                    "actions": (_action("retry_payment"),),
+                    "deadline_action": "cancel_order_on_timeout",
+                    "requires_active_notification": True,
+                },
+            ),
             # O chamado da fila: prazo com consequência (a vaga passa adiante) e aviso.
             (
                 "waitlist_confirming",
@@ -159,3 +167,17 @@ class TestFootnoteStaysExceptional:
             "nota de rodapé deixou de ser exceção: "
             f"{len(_PROMISE_FOOTNOTE)} de {len(_PROMISE_COVERS)} estados."
         )
+
+    def test_retry_footnote_only_next_to_a_visible_deadline(self):
+        from shopman.shop.omotenashi.copy import resolve_copy
+        from shopman.storefront.presentation.order_tracking import _promise_footnote
+
+        class _Copy:
+            def message(self, key, fallback):
+                return resolve_copy(key, moment="*", audience="*").message or fallback
+
+        with_clock = _data(
+            "payment_retry", deadline_at="2026-12-28T15:00:00-03:00", deadline_action="cancel_order_on_timeout",
+        )
+        assert "o pedido cancela automaticamente" in _promise_footnote(with_clock, copy=_Copy())
+        assert _promise_footnote(_data("payment_retry"), copy=_Copy()) == ""

@@ -13,7 +13,7 @@ const item = (sku: string, extra: Record<string, unknown> = {}) => ({
 })
 const bread = item('PAO-CONFERIDO')
 const cake = item('BOLO-COM-LEITE', { dietary_warnings: ['Contém lactose'] })
-const juice = item('SUCO-SEM-LISTA', { allergens_status: 'unknown' })
+const juice = item('SUCO-SEM-LISTA', { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] })
 
 let catalog = { items: [bread], has_food_restrictions: true } as { items: Array<ReturnType<typeof item>>, has_food_restrictions: boolean }
 registerEndpoint('/api/v1/storefront/catalog/', () => ({
@@ -81,17 +81,17 @@ it('a restrição desmarcada com a chave ligada não a tira antes de o cliente d
 })
 
 it('quem não marcou nada não vê a chave nem marca nenhuma', async () => {
-  const menu = await openMenu({ items: [bread, juice], has_food_restrictions: false })
+  const menu = await openMenu({ items: [bread, { ...juice, dietary_missing: [] }], has_food_restrictions: false })
   expect(menu.card().exists()).toBe(false)
   expect(menu.onScreen()).toContain('SUCO-SEM-LISTA')
   expect(menu.onScreen()).not.toContain('Alérgenos não informados')
 })
 
-it('o cartão de escolha diz que alguma opção está sem informação, e só depois do gesto que a traz', async () => {
+it('o cartão de escolha diz que alguma opção está sem informação, com a chave ligada ou não', async () => {
   const option = (sku: string, extra: Record<string, unknown> = {}) => item(sku, { choice_group: 'Sucos da casa', ...extra })
-  const mixed = [option('SUCO-UVA', { allergens_status: 'partial' }), option('SUCO-LARANJA', { allergens_status: 'unknown' }), bread]
+  const mixed = [option('SUCO-UVA', { allergens_status: 'partial', dietary_missing: ['Lista de alérgenos incompleta'] }), option('SUCO-LARANJA', { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] }), bread]
   const menu = await openMenu({ items: mixed, has_food_restrictions: true })
-  expect(menu.onScreen()).not.toContain('Há opção sem informação completa')
+  expect(menu.onScreen()).toContain('Há opção sem informação completa')
   await menu.toggle()
   expect(menu.onScreen()).not.toContain('Sucos da casa')
   await menu.showUninformed()

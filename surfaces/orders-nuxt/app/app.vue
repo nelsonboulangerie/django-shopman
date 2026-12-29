@@ -259,6 +259,8 @@ useOperatorWindowTitle();
         @success="restoreAuthenticatedWorkspace"
       />
       <OperatorLock v-else-if="surface.showLock" :perm="OPERATOR_PERM" />
+      <!-- travado, o pedido novo toca igual, sem mostrar nada dele -->
+      <ClientOnly><OffBoardOrderAlert v-if="surface.showLock" locked /></ClientOnly>
       <OperatorPwaRuntime />
     </div>
   </OperatorAppRoot>

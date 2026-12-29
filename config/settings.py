@@ -421,6 +421,7 @@ WATCHMAN = {
         "shopman.backstage.watchman_checks.IncidentBridgeCheck",
         "shopman.backstage.watchman_checks.WorkflowDispatchCheck",
         "shopman.backstage.watchman_checks.FantasmaAlphaCheck",
+        "shopman.backstage.watchman_checks.MaintenanceWorkerRestartsCheck",
         "shopman.backstage.watchman_checks.PrintRelayCheck",
         "shopman.backstage.watchman_checks.CounterAgentBuildCheck",
         "shopman.watchman.performance.PerformanceBudgetCheck",
@@ -454,7 +455,7 @@ WATCHMAN = {
         "alerting": [
             "courier_webhooks", "merchant_listings", "web_operator", "ifood_polling", "search_soft404", "incident_bridge",
             "workflow_dispatch", "print_relay", "fantasma_alpha", "counter_agent_build", "recipe_units", "cest_checked",
-            "ncm_ingest", "fiscal_codes",
+            "ncm_ingest", "fiscal_codes", "maintenance_worker_restarts",
         ],
     },
     # Texto (português, ao operador) e cadência de cada check do perfil `alerting`; sem `every_minutes`, toda rodada.
@@ -541,6 +542,16 @@ WATCHMAN = {
             "action": (
                 "ler o log do maintenance-worker perto das 10h30 e rodar manage.py fantasma_alpha --resultado; "
                 "worker reiniciado sem motivo nos logs pode ser falta de memória."
+            ),
+        },
+        "maintenance_worker_restarts": {  # caiu em 5 dias de 22 a 28/12 e ninguém no sistema soube (#5705)
+            "fast": True,
+            "every_minutes": 5,
+            "passes_to_close": 1,  # o PASS já é "24 h sem queda"
+            "label": "Processo das rotinas automáticas (maintenance-worker)",
+            "impact": "A cada queda, as rotinas param por cerca de um minuto e a que rodava na hora fica pela metade.",
+            "action": (
+                "ler no painel da DigitalOcean o log e o gráfico de memória do maintenance-worker nos horários acima."
             ),
         },
         "recipe_units": {  # ficha gravada por fora da validação do Core
@@ -1743,6 +1754,12 @@ REST_FRAMEWORK = {
     # {detail, field, errors} em vez do shape DRF cru {campo: [msgs]} — os
     # fronts leem data.detail e roteiam por data.field (shopman/shop/api_errors.py).
     "EXCEPTION_HANDLER": "shopman.shop.api_errors.exception_handler",
+    # Os três leitores de fábrica do DRF, com o JSON trocado pelo da casa: 1e400 e NaN são 400.
+    "DEFAULT_PARSER_CLASSES": [
+        "shopman.shop.api_parsers.FiniteJSONParser",
+        "rest_framework.parsers.FormParser",
+        "rest_framework.parsers.MultiPartParser",
+    ],
     # Só sessão — NUNCA BasicAuth: o default do DRF habilitaria user:senha em
     # toda a API, abrindo brute-force de senha staff sem lockout e contornando
     # o 2FA do Admin e o CSRF nos endpoints de operador.

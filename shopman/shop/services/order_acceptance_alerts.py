@@ -274,8 +274,21 @@ def resolve(order) -> int:
     """O pedido saiu de ``new``: os avisos de aceite fecham com o motivo (``order_<status>``)."""
     if order.status == Order.Status.NEW:
         return 0
+    from shopman.shop.models import UserNotification
+    from shopman.shop.models.user_notification import ACTIVE_NOTIFICATION_STATES
+
     outcome = f"order_{order.status}"
-    return sum(_close(condition, order.ref, outcome_code=outcome) for condition in AWAITING_CONDITIONS)
+    # Roda a cada etapa de todo pedido, e quase nunca há aviso: só trava o que existe.
+    still_open = set(
+        UserNotification.objects.filter(
+            source_condition__in=AWAITING_CONDITIONS,
+            source_ref=source_ref(order.ref),
+            lifecycle__in=ACTIVE_NOTIFICATION_STATES,
+        ).values_list("source_condition", flat=True)
+    )
+    return sum(
+        _close(condition, order.ref, outcome_code=outcome) for condition in AWAITING_CONDITIONS if condition in still_open
+    )
 
 
 def reconcile(source_condition: str, value: str) -> int:

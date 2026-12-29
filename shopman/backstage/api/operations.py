@@ -2849,6 +2849,29 @@ class OrderRailCountsView(APIView):
         })
 
 
+class LockedOrderAlertView(APIView):
+    """O pedido novo toca também com o Gestor travado pela tela de PIN (DEV-2026-1970).
+
+    Antessala: sem ninguém identificado, a resposta não diz nada do pedido. Cada novo que
+    pede alguém vira uma marca opaca, que só serve para o dispositivo tocar uma vez por ele.
+    """
+
+    permission_classes = [IsTrustedStation]
+
+    def get(self, request):
+        from django.utils.crypto import salted_hmac
+
+        from shopman.backstage.projections.order_queue import new_orders_needing_someone
+
+        return Response({
+            "new_attention": [
+                salted_hmac("backstage.locked-order-alert", ref, algorithm="sha256").hexdigest()[:16]
+                for ref in new_orders_needing_someone()
+            ],
+            "service_day": timezone.localdate().isoformat(),
+        })
+
+
 class OrderBoardLayoutView(APIView):
     """A arrumação das colunas do Gestor neste POSTO (SUITE-UX §16, lei L7).
 
@@ -4469,15 +4492,25 @@ class POSScheduleView(APIView):
     ),
 )
 class POSRecentSalesView(APIView):
-    """Últimas vendas do balcão — a casa da DANFE depois que a tela da venda passou."""
+    """Últimas vendas do balcão — a casa da DANFE depois que a tela da venda passou.
+
+    ``GET ?before=<position>`` traz a página seguinte à venda daquela posição.
+    """
 
     permission_classes = [HasBackstagePermission]
     required_permission = "cashman.operate_pos"
 
     def get(self, request):
-        from shopman.backstage.projections.pos import build_pos_recent_sales
+        from shopman.backstage.projections.pos import build_pos_recent_sales, parse_recent_sale_position
 
-        return Response({"ok": True, **build_pos_recent_sales(actor_id=request.user.pk)})
+        before = str(request.GET.get("before") or "").strip()
+        try:
+            if before:
+                parse_recent_sale_position(before)
+        except ValueError:
+            detail = "Não deu para achar esse ponto da lista. Atualize as últimas vendas."
+            return Response({"detail": detail, "field": "before", "errors": {"before": [detail]}}, status=400)
+        return Response({"ok": True, **build_pos_recent_sales(actor_id=request.user.pk, before=before)})
 
 
 @extend_schema_view(
@@ -8332,7 +8365,9 @@ class POSCashRefundView(APIView):
 
     Cancelar não é devolver. O cancel pelo gestor (de noite, de casa) deixa a
     devolução pendente; quem entrega as notas é quem está com a gaveta aberta,
-    e é nesse instante que o Payman e o livro registram, juntos.
+    e é nesse instante que o Payman e o livro registram, juntos. O corpo leva
+    ``amount_q``, o valor que a tela mostrou; se ele mudou, 409
+    ``cash_refund_changed`` e nada é gravado.
     """
 
     permission_classes = [HasBackstagePermission]
@@ -8347,6 +8382,7 @@ class POSCashRefundView(APIView):
                 refunded_q = pos_service.refund_cash(
                     operator=request.user,
                     order_ref=order_ref,
+                    amount_q=request.data.get("amount_q"),
                     manager_approval=request.data.get("manager_approval"),
                     terminal_ref=_terminal_do_pedido(request),
                 )

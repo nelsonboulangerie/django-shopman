@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { cartBatchFloor, cartHoldBanner, cartReservationNotice, holdBannerVariant, holdCountdown, isOptimisticLine, lineHoldState, linePrice, reservationDeadlineMs } from '~/presentation/cart'
 import { cartLinePromise, cartReadyLine } from '~/presentation/promise'
+import { dietaryNotices } from '~/presentation/menu'
 // EXPERIMENT(cardapio-dia-primeiro) remove_after 2027-02-22
 import { cartDayItemLine, cartDayReadyLine, shortDayLabel } from '~/presentation/menuDay'
 import { metaForCartLine } from '~/composables/useCartState'
@@ -430,6 +431,7 @@ useSeoMeta({
                     <Icon name="lucide:info" class="size-3.5 shrink-0" />
                     Por hoje, temos {{ formatCount(availabilityCeiling(line)!, 'unidade', 'unidades') }} deste item.
                   </p>
+                  <DietaryWarningBadges :warnings="dietaryNotices(line)" class="mt-2" data-cart-line-dietary />
                   <!-- Observação DESTE item para a cozinha (meta.notes da linha).
                        A do pedido inteiro continua na finalização. -->
                   <CartLineNote :line="line" />

@@ -774,9 +774,9 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
                     f"PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 {pytest} -p no:django{xdist} -W ignore::pytest.PytestConfigWarning " + " ".join(map(q, light)),
                     slot="cpu", origin="local",
                 ))
-            if others:
-                xdist = " -n auto" if cwd == "." and len(others) > 3 else ""
-                steps.append(Step(f"testes do que mudou ({cwd})", f"{pytest}{xdist} " + " ".join(map(q, others)), cwd=cwd, slot="cpu", origin="local"))
+            if others:  # confere também o que eles pularam: o pulo por banco reprova aqui, não na fila
+                run = f"{q(str(py))} {q(str(SCRIPTS / 'reconcile_skips.py'))} --run"
+                steps.append(Step(f"testes do que mudou ({cwd})", f"{run} " + " ".join(map(q, others)), cwd=cwd, slot="cpu", origin="local"))
         steps += portoes_derivados(root, py, diff, rodando)
         if any(f.endswith(".md") for f in files):
             # Plano novo sem índice, link morto, ADR fora do padrão: reprovam no
@@ -813,7 +813,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
         steps += surface_steps(root, entries, LIGHT_PHASES, remote, touched, install=level == "full")
 
     if level == "impact":
-        steps += surface_readers_step(root, py, steps)
+        steps += surface_readers_step(root, py, steps, pr["surface_readers"] == "true")
         return Plan(level, pr, steps, remote, notes)
 
     # ── preflight/full: o pesado da fila que este diff alcança ──────────
@@ -850,7 +850,7 @@ def build_plan(root: Path, py: Path, level: str, diff: Diff, workers: int) -> Pl
     if surfaces != "[]":
         entries = surface_matrix(root, heavy=True, surfaces=surfaces)
         steps += surface_steps(root, entries, BROWSER_PHASES, remote, touched, install=level == "full")
-    steps += surface_readers_step(root, py, steps)
+    steps += surface_readers_step(root, py, steps, pr["surface_readers"] == "true")
     if python:
         remote += [
             "PostgreSQL + Redis runtime stress gate (`make up` + `make test-runtime` reproduz)",
@@ -914,8 +914,8 @@ PY_SURFACE_READERS = {
 }
 
 
-def surface_readers_step(root: Path, py: Path, steps: list) -> list:
-    if not any(s.name.startswith("Testes (test-") for s in steps):
+def surface_readers_step(root: Path, py: Path, steps: list, no_pr: bool = False) -> list:
+    if not no_pr and not any(s.name.startswith("Testes (test-") for s in steps):
         return []
     readers = tests_reading(root, SURFACE_PATH_RE)
     if not readers:
@@ -1586,8 +1586,8 @@ def main() -> int:
         p.add_argument("--keep-going", action="store_true", help="não para na primeira falha")
         p.add_argument("--json", action="store_true")
     sub.add_parser("origin")
-    p = sub.add_parser("readers", help="testes do app que leem docs/ (grupo da fila só de docs)")
-    p.add_argument("app", choices=("shop", "backstage", "storefront"))
+    p = sub.add_parser("readers", help="testes do app que leem docs/ (grupo da fila só de docs), ou os que leem surfaces/")
+    p.add_argument("app", choices=("shop", "backstage", "storefront", "surfaces"))
     sub.add_parser("migrations")
     p = sub.add_parser("pins")
     p.add_argument("--fix", action="store_true")
@@ -1609,7 +1609,7 @@ def main() -> int:
     if args.command == "origin":
         return cmd_origin(root)
     if args.command == "readers":
-        files = docs_readers(root, args.app)
+        files = tests_reading(root, SURFACE_PATH_RE) if args.app == "surfaces" else docs_readers(root, args.app)
         print("\n".join(files))
         return 0 if files else 1
     if args.command == "migrations":

@@ -441,14 +441,14 @@ def build_cart(
         return _empty_cart(session_key)
 
     skus = [item.get("sku", "") for item in raw_items]
-    names_by_sku, made_to_order, sellable = _product_facts(skus)
+    names_by_sku, made_to_order, sellable, bundles = _product_facts(skus)
     # O trilho de sugestão vem ANTES das linhas: ele conhece os candidatos e a
     # sacola, e lê os dois de uma vez para o memo do request (GET); a leitura
     # das linhas, logo abaixo, sai do memo. A resposta é a mesma: o trilho só
     # depende do conjunto de SKUs da sacola, que já está decidido aqui.
     upsell = _upsell(set(skus), channel_ref=channel_ref)
     cart_date = _future_cart_date(session)
-    avail_map, own_holds = _availability(skus, session_key, channel_ref, cart_date)
+    avail_map = _availability(skus, session_key, channel_ref, cart_date, bundle_skus=bundles)
     planned_by_sku = _planned_holds(session_key, skus)
     earlier_by_sku = _earlier_available_dates(raw_items, planned_by_sku, channel_ref)
 
@@ -458,7 +458,7 @@ def build_cart(
 
     lines = tuple(
         _build_line(
-            item, names_by_sku, avail_map, own_holds, discount_items,
+            item, names_by_sku, avail_map, discount_items,
             planned_by_sku=planned_by_sku,
             earlier_by_sku=earlier_by_sku,
             made_to_order_skus=made_to_order,
@@ -558,21 +558,24 @@ def build_cart(
 
 def _product_facts(
     skus: list[str],
-) -> tuple[dict[str, str], frozenset[str], frozenset[str]]:
-    """Nome, "preparado na hora" e "ainda vendável" dos SKUs da sacola.
+) -> tuple[dict[str, str], frozenset[str], frozenset[str], tuple[str, ...]]:
+    """Nome, "preparado na hora", "ainda vendável" e quais são pacotes, dos SKUs da sacola.
 
-    Uma leitura de ``Product`` para as três perguntas (eram três, para os
-    mesmos SKUs). A degradação de cada uma continua a dela: a leitura que falha
+    Uma leitura de ``Product`` para as quatro perguntas. A degradação de cada uma continua a dela: a leitura que falha
     sobe, como subia a do nome; uma derivação que falha esvazia só a própria
     resposta (``_made_to_order_skus``, ``_sellable_skus``).
     """
-    from shopman.offerman.models import Product
+    from django.db.models import Exists, OuterRef
+    from shopman.offerman.models import Product, ProductComponent
 
     products = list(
-        Product.objects.filter(sku__in=skus).only("sku", "name", "metadata", "is_sellable")
+        Product.objects.filter(sku__in=skus)
+        .only("sku", "name", "metadata", "is_sellable")
+        .annotate(has_components=Exists(ProductComponent.objects.filter(parent=OuterRef("pk"))))
     )
     names_by_sku = {p.sku: p.name for p in products}
-    return names_by_sku, _made_to_order_skus(products, skus), _sellable_skus(products, skus)
+    bundles = tuple(p.sku for p in products if p.has_components)
+    return names_by_sku, _made_to_order_skus(products, skus), _sellable_skus(products, skus), bundles
 
 
 def _sellable_skus(products: list, skus: list[str]) -> frozenset[str]:
@@ -629,8 +632,9 @@ def _future_cart_date(session) -> date | None:
 
 def _availability(
     skus: list[str], session_key: str, channel_ref: str, target_date: date | None = None,
-) -> tuple[dict[str, dict | None], dict[str, Decimal]]:
-    """Canonical catalog availability + own-hold lookup.
+    *, bundle_skus: tuple[str, ...] = (),
+) -> dict[str, dict | None]:
+    """A leitura do cardápio, para esta sacola (``catalog_context.orderable_for_skus``).
 
     The catalog resolver deliberately reads ready stock for today and, when
     enabled, the first reservable future batch as a separate promise. Passing
@@ -642,23 +646,19 @@ def _availability(
     """
     try:
         from shopman.shop.projections import catalog_context
-        from shopman.shop.services import availability as availability_service
 
-        avail_map = catalog_context.availability_for_skus(
-            skus, channel_ref=channel_ref, target_date=target_date,
+        return catalog_context.orderable_for_skus(
+            skus, channel_ref=channel_ref, session_key=session_key, target_date=target_date, bundle_skus=bundle_skus,
         )
-        own_holds = availability_service.own_holds_by_sku(session_key, skus)
-        return avail_map, own_holds
     except Exception:
         logger.warning("cart.availability check failed skus=%s", skus, exc_info=True)
-        return {}, {}
+        return {}
 
 
 def _build_line(
     item: dict,
     names_by_sku: dict[str, str],
     avail_map: dict[str, dict | None],
-    own_holds: dict[str, Decimal],
     discount_items: dict[str, dict],
     *,
     planned_by_sku: dict[str, tuple[bool, bool, str | None, str | None]],
@@ -698,9 +698,7 @@ def _build_line(
     is_awaiting, is_ready, deadline_iso, planned_for_date = planned_by_sku.get(
         sku, _NO_PLANNED_HOLD,
     )
-    is_available, available_qty = _line_availability(
-        sku, qty, raw_avail, own_holds,
-    )
+    is_available, available_qty = _line_availability(sku, qty, raw_avail)
     # "Me avise" só para escassez de verdade: pausa é decisão (e nem o hold
     # próprio reabre a linha), e sobra parcial já tem o "Usar N" como avanço.
     is_notifiable = (
@@ -855,9 +853,7 @@ def _earliest_fulfillable_date():
         return timezone.localdate()
 
 
-def _line_availability(
-    sku: str, qty, avail: dict | None, own_holds: dict[str, Decimal],
-) -> tuple[bool, int | Decimal | None]:
+def _line_availability(sku: str, qty, avail: dict | None) -> tuple[bool, int | Decimal | None]:
     """Decisão do Stockman para a linha, com a reserva da própria sessão como dela.
 
     Uma linha só fica indisponível quando a falta é real (de fora), nunca porque
@@ -870,9 +866,7 @@ def _line_availability(
         return True, None
     from shopman.shop.projections import catalog_context
 
-    approved, ceiling = catalog_context.session_line_promise(
-        sku, qty, avail, own_holds.get(sku, Decimal("0")),
-    )
+    approved, ceiling = catalog_context.session_line_promise(sku, qty, avail)
     if ceiling is not None and ceiling == ceiling.to_integral_value():
         ceiling = int(ceiling)
     return approved, ceiling

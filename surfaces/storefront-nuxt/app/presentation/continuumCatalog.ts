@@ -89,7 +89,9 @@ function pendingItem (item: CatalogStructureState['items'][string]): CatalogItem
     is_favorite: false,
     dietary_warnings: [],
     dietary_may_contain: [],
+    dietary_unread: false,
     dietary_unknown: false,
+    dietary_missing: [],
     allergens_status: 'unknown'
   }
 }

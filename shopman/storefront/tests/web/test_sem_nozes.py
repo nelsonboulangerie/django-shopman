@@ -19,7 +19,7 @@ NOT_NUTS = {
     "glúten", "trigo", "centeio", "cevada", "aveia", "crustáceos", "ovos", "peixes", "soja", "leite", "gergelim",
     "sulfitos", "látex natural", "mostarda", "pimenta-do-reino",
 }
-#: Opções que a conta oferece e que ainda não mudam nada na loja. Dar regra a elas, ou tirá-las, é do dono: #5868.
+#: Opções que a conta oferece e que ainda não mudam nada na loja. A Conta diz isso ao lado delas (dono, 28/12/2026).
 WITHOUT_RULE = {"sem_acucar", "organico", "integral"}
 
 
@@ -49,6 +49,6 @@ def test_the_customer_reads_it_on_the_menu_the_page_and_the_favorites(client: Cl
     favorites.toggle(customer.ref, product.sku)
     assert _warnings(client, product.sku) == [[], [], []]  # sem a restrição marcada, nada muda
 
-    account_service.toggle_food_preference(customer.ref, "sem_nozes")
+    account_service.set_food_preference(customer.ref, "sem_nozes", enabled=True)
 
     assert _warnings(client, product.sku) == [["Contém castanha-de-caju", "Contém amendoim"]] * 3

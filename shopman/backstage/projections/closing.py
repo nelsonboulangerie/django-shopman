@@ -203,7 +203,7 @@ class NoncashReviewProjection:
     """
 
     method: str  # "card" | "pix"
-    label: str  # "Cartão" | "Pix da venda mista"
+    label: str  # "Cartão" | "Pix conferido no balcão"
     counted_display: str  # "R$ 1.230,00"
     #: O mesmo contado em centavos, e (só no cartão) o total de cada maquininha: é
     #: deles que parte a correção (#5278), como ``counted_q`` da gaveta.

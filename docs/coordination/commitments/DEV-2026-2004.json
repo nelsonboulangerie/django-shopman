@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2004",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "certo. preciso de um teste \"real\", adversarial, contra deepseek, para medir corretamente os resultados. e quero poder testar eu mesmo, na partica, no whatsapp. me avise quando eu puder... (os tipos neutros e o canal de texto do turno)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2004: os tipos do turno, que não conhecem loja nem canal (shopman/shop/conversational/turn/types.py), e a resposta neutra em mensagens de texto (concierge/turn_text.py); aceite shopman/storefront/tests/test_turno_mensagens.py vermelho-verde na CI"
+}
