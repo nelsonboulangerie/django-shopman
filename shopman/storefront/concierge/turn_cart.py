@@ -330,7 +330,7 @@ class CartActions(Screen):
         rest = noted if text is None else f"{noted if noted.startswith(ALLERGY) else ''} {text}".strip()
         return " ".join(filter(None, (*told[:1], rest)))
 
-    def _do_review(self) -> Outcome:
+    def _do_review(self, again: bool = True) -> Outcome:
         session = self._session()
         if session is None or not session.items:
             line = next((o["line"] for o in self.orders()), "")  # o "sim" repetido: o que há é o pedido que já nasceu
@@ -360,6 +360,8 @@ class CartActions(Screen):
         rows, told = ["Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
         # Linhas, total e prova são de uma leitura só: a revisão da sacola sobe a cada mudança, e no fim ainda tem de ser a de ``review_order``.
         last = self._session()
+        if again and last is not None and tools._quote_token(last) != result["quote_token"]:
+            return self._do_review(again=False)  # a própria leitura mudou a sacola (a taxa de entrega de agora): lê-se outra vez, já com ela
         if last is None or tools._quote_token(last) != result["quote_token"]:
             return Outcome(False, says="A sacola mudou enquanto o resumo era montado, e nada foi registrado. Falta conferir o resumo de novo.")
         return Outcome(True, says="Resumo mostrado.", offer={"do": "place_order", "proof": result["quote_token"]},
