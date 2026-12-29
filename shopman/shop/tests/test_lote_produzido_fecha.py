@@ -6,9 +6,6 @@ consolidadas" (DEV-2026-2033).
 Medido antes deste PR: com o lote de amanhã já produzido (42), a encomenda de 60 no PDV
 fechava sem PIN nenhum e com as 60 sem lote, porque o fechamento tira o lote do plano da
 data e a leitura voltava a dizer "data sem plano". Era mais frouxo que o lote só planejado.
-
-A matriz: {amanhã produzido, hoje produzido, parte produzida e parte planejada} x {cabe,
-não cabe} x {PDV sem PIN, PDV com PIN, Loja}.
 """
 
 from __future__ import annotations
@@ -211,14 +208,6 @@ def test_pdv_o_combo_nao_fura_o_lote_fechado(casa, dia, cabe):
     assert _reservado(_vendido(lambda: casa.pdv(pedido(cabe - 40, "cabe")))) == (Decimal(cabe), Decimal("0"))
 
 
-def test_lote_produzido_e_todo_prometido_fica_em_zero_e_nao_volta_a_ser_dia_sem_plano(casa):
-    casa(42, _amanha())
-    _vendido(lambda: casa.pdv({**_pedido(casa, _amanha(), 42), "client_request_id": "leva-tudo"}))
-
-    assert _resposta(lambda: casa.pdv(_pedido(casa, _amanha(), 1))) == "preorder_over_closed_lot"
-    assert _resposta(lambda: _loja(_amanha(), 1)) == "insufficient_supply"
-
-
 def test_a_liberacao_do_plano_nao_volta_a_valer_depois_de_produzido(casa, joyce):  # noqa: F811
     """60 liberadas pelo gerente para amanhã, remarcadas para depois; o lote sai com 42; de volta, não cabe."""
     wo = casa(42, _amanha(), produzido=False)
@@ -271,10 +260,7 @@ def test_parte_planejada_acima_dos_dois_pede_o_gerente_e_a_loja_recusa(casa, joy
 def test_venda_de_balcao_acima_do_que_o_sistema_ve_continua_valendo(casa):
     """Sem data nem horário, o pão está na mão do cliente: vende-se."""
     casa(42, _hoje())
-
-    order = casa.pdv(_pedido(casa, None, 60))
-
-    assert order.snapshot["items"][0]["qty"] == "60.000"
+    assert casa.pdv(_pedido(casa, None, 60)).snapshot["items"][0]["qty"] == "60.000"
 
 
 def test_o_balcao_de_hoje_vende_o_que_a_sacola_segura(casa):
@@ -292,22 +278,21 @@ def test_o_balcao_de_hoje_vende_o_que_a_sacola_segura(casa):
 
 def test_item_sem_lote_nem_contagem_segue_sem_trava(casa):
     casa(42, _hoje())
-    Product.objects.create(sku="TOTE", name="Tote", base_price_q=5000, is_published=True, is_sellable=True)
-
-    ListingItem.objects.create(
-        listing=Listing.objects.get(ref="pdv"), product=Product.objects.get(sku="TOTE"), price_q=5000,
-    )
+    tote = Product.objects.create(sku="TOTE", name="Tote", base_price_q=5000, is_published=True, is_sellable=True)
+    ListingItem.objects.create(listing=Listing.objects.get(ref="pdv"), product=tote, price_q=5000)
     payload = _pedido(casa, _hoje(), 9)
     payload["items"] = [{"sku": "TOTE", "name": "Tote", "qty": 9, "unit_price_q": 5000}]
 
     assert _resposta(lambda: casa.pdv(payload)) == "vendeu"
 
 
-def test_o_reenvio_da_venda_que_levou_o_lote_devolve_o_mesmo_pedido(casa):
+def test_a_venda_que_levou_o_lote_todo_se_reenvia_e_mais_nenhuma_cabe(casa):
     casa(42, _amanha())
     payload = _pedido(casa, _amanha(), 42)
 
     assert casa.pdv(dict(payload)).ref == casa.pdv(dict(payload)).ref
+    assert _resposta(lambda: casa.pdv({**_pedido(casa, _amanha(), 1), "client_request_id": "x"})) == "preorder_over_closed_lot"
+    assert _resposta(lambda: _loja(_amanha(), 1)) == "insufficient_supply", "zero não é dia sem plano"
 
 
 def test_o_vendido_no_balcao_e_o_prometido_descontam_do_lote_produzido(casa):
@@ -321,11 +306,7 @@ def test_o_vendido_no_balcao_e_o_prometido_descontam_do_lote_produzido(casa):
 
 
 def test_pao_so_do_dia_fechado_na_vespera_tambem_fecha(casa):
-    """Validade zero: o Stockman não ancora no lote que entrou na véspera, mas o teto é o mesmo.
-
-    O que cabe fica como encomenda da data, dentro do que o lote tem; o que passa é
-    recusado, e a segunda encomenda já conta a primeira.
-    """
+    """Validade zero: o Stockman não ancora no lote da véspera, mas o teto é o mesmo, e a segunda conta a primeira."""
     Product.objects.filter(sku="CR").update(shelf_life_days=0)
     casa(42, _amanha())
 
