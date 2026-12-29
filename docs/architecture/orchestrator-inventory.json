@@ -8737,6 +8737,8 @@
             "loyalty_balance",
             "loyalty_transactions",
             "marketing_prompt_pending",
+            "ORDER_NOTICES_CATEGORY",
+            "blocked_order_notice_channels",
             "revoked_notification_channels",
             "saved_addresses",
             "suggested_address_id"

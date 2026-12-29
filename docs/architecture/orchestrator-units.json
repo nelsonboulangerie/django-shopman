@@ -5100,6 +5100,8 @@
             "NOTIFICATION_CONSENT_CHANNELS",
             "enabled_notification_channels",
             "set_notification_consent",
+            "set_order_notices",
+            "_keep_order_notices",
             "toggle_notification_consent",
             "_complete_notification_preferences"
           ]

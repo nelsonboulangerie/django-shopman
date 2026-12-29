@@ -903,13 +903,11 @@ def _filter_backend_chain(
         customer_ref,
         available_channels,
         routing=routing,
+        order_notices=True,
     )
 
     # A regra inteira em uma linha: o aviso do próprio pedido sai por qualquer
-    # canal configurado, MENOS os que o titular revogou. "Ausente" e "revogado"
-    # deixam de ser a mesma coisa — e é `toggle_notification_consent`
-    # (`services/account.py`) que garante que o desligado na tela de
-    # Preferências vire um opt-out gravado, e não uma ausência.
+    # canal configurado, MENOS os que o titular desligou em "Avisos do meu pedido".
     allowed_channels = {
         channel for channel in available_channels if channel not in revoked_channels
     }
@@ -1686,8 +1684,11 @@ def _revoked_notification_channels(
     channels: tuple[str, ...],
     *,
     routing: dict[str, str] | None = None,
+    order_notices: bool = False,
 ) -> frozenset[str]:
     """Canais que o titular DESLIGOU. Falha de leitura silencia o canal.
+
+    ``order_notices`` lê a chave "Avisos do meu pedido"; sem ele, a de "Novidades".
 
     O fallback é o oposto do de `enabled`: se não dá para saber, não manda. Errar
     para o lado de mandar sobre um opt-out é violar o consentimento; errar para o
@@ -1697,15 +1698,10 @@ def _revoked_notification_channels(
     if not channels:
         return frozenset()
     try:
-        from shopman.guestman.contrib.consent import ConsentService
-        from shopman.guestman.contrib.consent.models import ConsentStatus
+        from shopman.shop.projections import customer_context
 
-        wanted = set(channels)
-        return frozenset(
-            consent.channel
-            for consent in ConsentService.get_consents(customer_ref)
-            if consent.channel in wanted and consent.status == ConsentStatus.OPTED_OUT
-        )
+        read = customer_context.blocked_order_notice_channels if order_notices else customer_context.revoked_notification_channels
+        return read(customer_ref, channels)
     except Exception:
         logger.warning(
             "notification.revoked_channels_failed customer=%s",

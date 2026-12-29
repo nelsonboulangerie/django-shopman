@@ -48,10 +48,10 @@ TAB_OPTIONS: tuple[tuple[str, str], ...] = (
 # is the domain registry NOTIFICATION_CONSENT_CHANNELS in shop.services.account;
 # here we add the customer-facing copy for each.
 NOTIFICATION_CHANNELS: tuple[tuple[str, str, str], ...] = (
-    ("whatsapp", "WhatsApp", "Receber novidades e outros avisos por WhatsApp"),
-    ("email", "Email", "Receber novidades e promoções por email"),
-    ("sms", "SMS", "Receber novidades e outros avisos por SMS"),
-    ("push", "Push", "Receber novidades e outros avisos no navegador"),
+    ("whatsapp", "WhatsApp", "Novidades, promoções e avisos de produtos por WhatsApp"),
+    ("email", "Email", "Novidades e promoções por email"),
+    ("sms", "SMS", "Novidades, promoções e avisos de produtos por SMS"),
+    ("push", "Push", "Novidades, promoções e avisos de produtos no navegador"),
 )
 
 FOOD_PREFERENCE_OPTIONS: tuple[tuple[str, str], ...] = (
@@ -68,14 +68,14 @@ FOOD_PREFERENCE_OPTIONS: tuple[tuple[str, str], ...] = (
 )
 
 
-def present_notification_prefs(enabled_channels, *, revoked_channels=None) -> tuple[NotificationPrefProjection, ...]:
+def present_notification_prefs(enabled_channels, *, blocked_order_channels=None) -> tuple[NotificationPrefProjection, ...]:
     """Map the enabled-channel set onto the display catalog."""
     enabled = set(enabled_channels)
-    revoked = set(revoked_channels) if revoked_channels is not None else None
+    blocked = set(blocked_order_channels) if blocked_order_channels is not None else None
     return tuple(
         NotificationPrefProjection(
             key=key, label=label, description=description, enabled=key in enabled,
-            order_notifications_enabled=key not in revoked if revoked is not None else None,
+            order_notifications_enabled=key not in blocked if blocked is not None else None,
         )
         for key, label, description in NOTIFICATION_CHANNELS
     )
@@ -339,8 +339,8 @@ def _build_notification_prefs(
     try:
         channels = tuple(key for key, _label, _description in NOTIFICATION_CHANNELS)
         enabled_channels = customer_context.enabled_notification_channels(customer.ref, channels)
-        revoked_channels = customer_context.revoked_notification_channels(customer.ref, channels)
-        return present_notification_prefs(enabled_channels, revoked_channels=revoked_channels)
+        blocked = customer_context.blocked_order_notice_channels(customer.ref, channels)
+        return present_notification_prefs(enabled_channels, blocked_order_channels=blocked)
     except Exception:
         # A conta mostra os avisos como desligados.
         logger.warning(

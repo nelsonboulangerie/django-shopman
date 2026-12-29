@@ -19,21 +19,20 @@ registerEndpoint('/api/v1/account/summary/', () => ({
   stock_alert_subscriptions: []
 }))
 
-describe('preferências: ausente e bloqueado têm estados diferentes', () => {
-  it('mostra recados permitidos com ação direta de bloquear sem autorizar novidades', async () => {
+describe('preferências: avisos do meu pedido e novidades são chaves separadas', () => {
+  it('mostra cada estado e desliga o aviso do pedido sem tocar em novidades', async () => {
     clearNuxtData()
     const page = await mountSuspended(PreferencesPage)
-    await vi.waitFor(() => expect(page.text()).toContain('Avisos de pedido: permitidos.'))
-    expect(page.text()).toContain('Avisos de pedido: bloqueados.')
+    await vi.waitFor(() => expect(page.find('#order-notices-sms').exists()).toBe(true))
+    expect(page.find('#order-notices-sms').attributes('aria-checked')).toBe('true')
+    expect(page.find('#order-notices-email').attributes('aria-checked')).toBe('false')
     expect(page.find('#notification-pref-sms').attributes('aria-checked')).toBe('false')
-    expect(page.find('#notification-pref-email').attributes('aria-checked')).toBe('false')
-    expect(page.text()).toContain('Bloquear avisos por SMS')
-    expect(page.text()).not.toContain('Bloquear avisos por Email')
-    expect(page.text()).toContain('Avisos de pedido: não foi possível consultar.')
-    const block = page.findAll('button').find(button => button.text() === 'Bloquear avisos por SMS')
-    expect(block).toBeDefined()
-    await block!.trigger('click')
-    await vi.waitFor(() => expect(saved).toEqual({ channel: 'sms', enabled: false }))
+    expect(page.find('#order-notices-push').attributes('disabled')).toBeDefined()
+    expect(page.text()).toContain('Não foi possível consultar.')
+    await page.find('#order-notices-sms').trigger('click')
+    await vi.waitFor(() => expect(saved).toEqual({ channel: 'sms', enabled: false, topic: 'order' }))
+    await page.find('#notification-pref-email').trigger('click')
+    await vi.waitFor(() => expect(saved).toEqual({ channel: 'email', enabled: true }))
     page.unmount()
   })
 })
