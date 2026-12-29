@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { toast } from "vue-sonner";
 
 import type { PosPaymentCollection } from "~/generated/posContract";
@@ -8,7 +8,7 @@ import {
   paymentChangeQ as computeChangeQ,
   paymentRemainingQ as computeRemainingQ,
 } from "~/presentation/payment";
-import { divideInto, hasPaid, shareOut, splitHint, splitParts as computeParts, splitTurn, sumQ } from "~/presentation/splitBill";
+import { divideInto, dueQ, paidShares, shareOut, splitHint, splitParts as computeParts, splitTurn, sumQ } from "~/presentation/splitBill";
 
 /**
  * AS LINHAS DE PAGAMENTO — o instrumento da tela de Pagamento, num lugar só.
@@ -36,10 +36,9 @@ export function usePosTenders(options: {
   collection: () => PosPaymentCollection;
 }) {
   const paymentTotalQ = computed(() => options.totalQ());
-  // A CONTA DIVIDIDA é uma lista de partes (`presentation/splitBill`): tudo lê dela; sem divisão, das linhas.
-  const splitOwed = ref<number[]>([]);
-  const splitParts = computed(() => computeParts(splitOwed.value, options.tenders()));
-  const splitCount = computed(() => splitParts.value.length);
+  // A CONTA DIVIDIDA (`presentation/splitBill`): guarda-se quantas pessoas, e as partes se calculam a cada leitura.
+  const splitCount = ref(0);
+  const splitParts = computed(() => (splitCount.value ? computeParts(shareOut(paymentTotalQ.value, splitCount.value, options.tenders()), options.tenders()) : []));
   const paymentRemainingQ = computed(() => (splitCount.value ? sumQ(splitParts.value.map((part) => part.missingQ)) : computeRemainingQ(options.tenders(), paymentTotalQ.value)));
   const paymentChangeQ = computed(() => (splitCount.value ? sumQ(splitParts.value.map((part) => part.changeQ)) : computeChangeQ(options.tenders(), paymentTotalQ.value)));
   const paymentCovered = computed(() => (splitCount.value ? options.tenders().length > 0 && splitTurn(splitParts.value) < 0 : isPaymentCovered(options.tenders(), paymentTotalQ.value)));
@@ -78,12 +77,12 @@ export function usePosTenders(options: {
   const splitNextShareQ = computed(() => (splitCount.value ? splitParts.value[splitTurn(splitParts.value)]?.missingQ ?? 0 : Math.max(0, paymentRemainingQ.value)));
   // A parte de cada pessoa é fração do total: sem total confirmado, não há parte.
   const splitNote = computed(() => (options.totalStatus() === "confirmed" ? splitHint(splitParts.value) : ""));
-  /** Refaz as partes. Quem já pagou fica como está, menos a pessoa `own`, que está sendo mexida. */
-  function redivide(own?: number) {
-    if (splitCount.value) splitOwed.value = shareOut(options.totalQ(), splitParts.value, (part, index) => index !== own && hasPaid(part));
+  /** Quem acabou de cobrir a parte, pagou: a linha guarda quanto era. */
+  function notePaid() {
+    if (!splitCount.value || options.totalStatus() !== "confirmed") return;
+    const shares = paidShares(paymentTotalQ.value, splitCount.value, options.tenders());
+    options.tenders().forEach((tender, index) => { tender._shareQ = shares[index]; });
   }
-  // O total mudou (voltou aos itens e reabriu): a diferença se reparte entre quem falta.
-  watch(() => (splitCount.value && options.totalStatus() === "confirmed" ? options.totalQ() : 0), (totalQ) => { if (totalQ) redivide(); }, { flush: "sync" });
   function setSplitCount(count: number) {
     // Tocar de novo no mesmo número DESLIGA. Um botão que só liga obriga o
     // operador a caçar um "cancelar" quando o cliente muda de ideia — e mudar de
@@ -91,21 +90,29 @@ export function usePosTenders(options: {
     if (count <= 1 || splitCount.value === count) return resetSplit();
     const plan = divideInto(count, options.tenders(), options.totalQ());
     if (!plan) return void toast.info(`Já há pagamento de mais de ${count} pessoas. Para dividir em ${count}, remova um pagamento.`);
-    options.tenders().forEach((tender, index) => { tender._part = plan.partOf[index]; });
+    options.tenders().forEach((tender, index) => { Object.assign(tender, { _part: plan.partOf[index], _shareQ: undefined }); });
     if (plan.draft) options.tenders()[0]!.amount_q = plan.owed[0]!;
-    splitOwed.value = plan.owed;
-    tenderEntry.value = null;
+    splitCount.value = count;
+    typing = tenderEntry.value = null;
+    notePaid();
   }
   /** Sem divisão. As linhas ficam, e lembram de quem são: dividir de novo devolve as partes. */
   function resetSplit() {
-    splitOwed.value = [];
+    splitCount.value = 0;
   }
   const turnOwner = () => (splitCount.value ? { _part: Math.max(0, splitTurn(splitParts.value)) } : {}); // a linha nasce da pessoa da vez
+  /** Enquanto se digita, a parte é a de antes de digitar: o número do meio do caminho (500, para 50) não é parte de ninguém. */
+  let typing: { tender: POSPaymentTenderDraft; shareQ?: number } | null = null;
+  function shareBeforeTyping(tender: POSPaymentTenderDraft) {
+    if (typing?.tender !== tender) typing = { tender, shareQ: tender._shareQ };
+    for (const line of options.tenders()) if (line._part === tender._part) line._shareQ = typing.shareQ;
+  }
   /** O que a pessoa entregou. Nota maior é troco dela e não muda a parte de ninguém. */
   function setPaid(tender: POSPaymentTenderDraft, amountQ: number) {
+    shareBeforeTyping(tender);
     tender._virgin = false;
     tender.amount_q = amountQ;
-    redivide(tender._part);
+    notePaid();
   }
 
   function addTender(method: string) {
@@ -126,6 +133,7 @@ export function usePosTenders(options: {
     }
     const tenders = options.tenders();
     tenders.push({ method, amount_q: amountQ, collection: options.collection(), _virgin: true, ...turnOwner() });
+    notePaid();
     selectedTenderIndex.value = tenders.length - 1;
     tenderEntry.value = null;
   }
@@ -136,6 +144,7 @@ export function usePosTenders(options: {
     if (!amountQ || amountQ <= 0) return;
     const tenders = options.tenders();
     tenders.push({ method: "cash", amount_q: amountQ, collection: options.collection(), _virgin: false, ...turnOwner() });
+    notePaid();
     selectedTenderIndex.value = tenders.length - 1;
     tenderEntry.value = null;
   }
@@ -143,7 +152,7 @@ export function usePosTenders(options: {
   function removeTender(index: number) {
     const tenders = options.tenders();
     tenders.splice(index, 1);
-    redivide();
+    notePaid();
     if (selectedTenderIndex.value >= tenders.length) {
       selectedTenderIndex.value = tenders.length - 1;
     }
@@ -169,6 +178,7 @@ export function usePosTenders(options: {
 
   function selectTender(index: number) {
     selectedTenderIndex.value = index;
+    typing = null;
     tenderEntry.value = null; // typing on it starts fresh; its _virgin is untouched
   }
 
@@ -236,12 +246,10 @@ export function usePosTenders(options: {
       toast.info(options.totalPendingMessage());
       return;
     }
-    const others = tenders.reduce(
-      (sum, line, idx) => (idx === selectedTenderIndex.value ? sum : sum + line.amount_q),
-      0,
-    );
-    if (splitCount.value) setPaid(tender, 0);
-    tender.amount_q = splitCount.value ? splitParts.value[tender._part ?? 0]!.missingQ : Math.max(0, paymentTotalQ.value - others);
+    // Na conta dividida, a parte da pessoa (a de antes de digitar), menos o que ela já deu em outras linhas.
+    const others = tenders.reduce((sum, line) => (line === tender || (splitCount.value && line._part !== tender._part) ? sum : sum + line.amount_q), 0);
+    shareBeforeTyping(tender);
+    setPaid(tender, Math.max(0, (splitCount.value ? dueQ(paymentTotalQ.value, splitCount.value, tenders, tender._part ?? 0) : paymentTotalQ.value) - others));
     tender._virgin = true; // a system value again: a following cédula replaces it
     tenderEntry.value = null;
   }

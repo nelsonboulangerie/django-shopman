@@ -1399,7 +1399,7 @@ export function usePosSale(deps: PosSaleDeps) {
     counterService: "here" as "here" | "to_go",
     paymentMethod: "",
     paymentCollection: "terminal" as PaymentCollection,
-    paymentTenders: [] as Array<{ method: string; amount_q: number; collection: PaymentCollection; reference?: string; pix_confirmed?: boolean; _virgin?: boolean; _part?: number }>,
+    paymentTenders: [] as Array<{ method: string; amount_q: number; collection: PaymentCollection; reference?: string; pix_confirmed?: boolean; _virgin?: boolean; _part?: number; _shareQ?: number }>,
     tenderedAmountInput: "",
     /** "Troco para quanto?" do dinheiro na entrega (entrada livre, "50" / "50,00"). */
     changeForInput: "",

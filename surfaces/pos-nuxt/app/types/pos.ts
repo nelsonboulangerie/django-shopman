@@ -883,7 +883,7 @@ export interface POSPaymentTenderDraft {
   /** Internal: amount is still the untouched system auto-fill (first cédula
    *  replaces it). Stripped before the intent — never sent to the server. */
   _virgin?: boolean;
-  _part?: number; // Internal: de quem é a linha na conta dividida (a posição na lista de partes)
+  _part?: number; _shareQ?: number; // Internal: de quem é a linha na conta dividida, e a parte dessa pessoa quando ela pagou
 }
 
 export interface POSSeatingSpotOption {
