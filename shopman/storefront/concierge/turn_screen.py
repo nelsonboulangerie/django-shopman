@@ -410,11 +410,6 @@ class Screen:
         saved = [f"address:{s.pk}" for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if _place(places.short_line(s)) <= _place(line)]
         return f"{saved[0]}, do cadastro" if saved else f"{ADDRESS}, que ele escreveu" if written else "outro que ele informou"
 
-    def _elsewhere(self, address: str) -> str:
-        """O endereço que ele escreveu nesta fala, quando o escolhido do cadastro é outro lugar."""
-        line = next((places.short_line(s) for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if f"address:{s.pk}" == address), "")
-        return "" if not line or self.kept(line) else ADDRESS
-
     def kept(self, line: str) -> bool:
         """O endereço que ele escreveu nesta fala, se escreveu algum, é este."""
         written = [said for mark, said in (self.veil.marks or [[]])[-1] if mark == ADDRESS and _street(said or "")]
