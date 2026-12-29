@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2000",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Quero no ar antes do ensaio: passar o leitor fora da busca muda a quantidade para 789 em silêncio, e a comanda grava. O quarto dígito da mesma digitação prova que não era quantidade: a linha volta ao valor de antes e a tela diz em uma frase o que fazer.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/components/PosCartPanel.strayScan.test.ts"
+}

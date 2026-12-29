@@ -67,7 +67,7 @@ function giveBack(target: Target, text: string): void {
   }
 }
 
-const replayed = new WeakSet<Event>();
+export const replayed = new WeakSet<Event>();
 
 export function useKitchenTicketScanner(options: {
   /** Só escuta com alguém identificado e a tela destravada. */
