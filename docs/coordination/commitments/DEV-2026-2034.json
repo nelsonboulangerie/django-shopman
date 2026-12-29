@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2034",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A comanda guarda a conta dividida: salvar com as partes e reabrir devolve quanto cada pessoa deve e o que já pagou (achado da leitura do #6413; pedido do Chefe em 29/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pos_conta_dividida_na_comanda.py"
+}

@@ -3443,6 +3443,8 @@ def build_session_ops(
     coupon_code = str(payload.get("coupon_code") or "").strip()
     if coupon_code:
         ops.append({"op": "set_data", "path": "coupon_code", "value": coupon_code})
+    if payload.get("split_bill") is not None:
+        ops.append({"op": "set_data", "path": "split_bill", "value": payload["split_bill"]})
     # QUANDO é fato do pedido — retirada agenda como entrega agenda. Ficava
     # dentro do bloco de entrega, e por isso a encomenda de retirada combinada no
     # telefone nascia para hoje, calada.
