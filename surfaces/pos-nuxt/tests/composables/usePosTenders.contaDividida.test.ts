@@ -102,17 +102,17 @@ it("na tela: o troco é o de quem está na frente; sem troco nesta linha, o da v
     const wrapper = await mountSuspended(PosPaymentWorkspace, { props: workspaceProps({ review: { total_q: 3600, total_display: formatBRL(3600), subtotal_q: 3600 }, paymentTenders: [...lines], selectedTenderIndex: pay.selectedTenderIndex.value,
       paymentTotalQ: 3600, paymentRemainingQ: pay.paymentRemainingQ.value, paymentChangeQ: pay.paymentChangeQ.value, paymentCovered: pay.paymentCovered.value, splitCount: 3, splitPaidCount: pay.splitPaidCount.value, splitNote: pay.splitNote.value }) });
     const total = wrapper.find("[data-pos-total]");
-    const text = `${total.attributes("aria-label")}: ${total.text()} ${wrapper.text().includes("Restante") ? "Restante" : "quitada"}`;
+    const seen = [total.attributes("aria-label"), total.text(), wrapper.text().includes("Restante")];
     wrapper.unmount();
-    return text;
+    return seen;
   };
   pay.tenderAdd(2000);
-  expect(await hero()).toMatch(new RegExp(`Troco: [\\s\\S]*${formatBRL(800).replace("$", "\\$")}[\\s\\S]*Restante`)); // o troco dele, e o que os outros ainda pagam
+  expect(await hero()).toEqual(["Troco", expect.stringContaining(formatBRL(800)), true]); // o troco dele, e o que os outros ainda pagam
   pay.addTender("cash");
   pay.tenderAdd(5000);
-  expect(await hero()).toContain(formatBRL(3800));
+  expect(await hero()).toEqual(["Troco", expect.stringContaining(formatBRL(3800)), true]);
   pay.removeTender(1);
   pay.addTender("pix");
   pay.addTender("card");
-  expect(await hero()).toMatch(new RegExp(`Troco: [\\s\\S]*${formatBRL(800).replace("$", "\\$")}[\\s\\S]*quitada`)); // a tela aprovada: 20 em dinheiro, 12 no Pix, 12 no crédito
+  expect(await hero()).toEqual(["Troco", expect.stringContaining(formatBRL(800)), false]); // a tela aprovada: 20 em dinheiro, 12 no Pix, 12 no crédito
 });
