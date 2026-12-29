@@ -4317,7 +4317,8 @@ export function usePosSale(deps: PosSaleDeps) {
   async function applyTabDraft(payload: POSTabPayload) {
     if (!import.meta.client) return;
     const draft = readTabDraft(currentOperatorId());
-    if (!draft || draft.localTab || draft.tabSessionKey !== (payload.tab_session_key || payload.session_key)) return;
+    // Fechada em outra estação, a comanda reabre com o mesmo número e outra sessão: o que faltou gravar também se diz.
+    if (!draft || draft.localTab || (draft.tabSessionKey !== cart.tabSessionKey && draft.tabRef !== cart.tabRef)) return;
     const lost = unsavedText(draft.fields, draft.touched ?? [], pickTabDraftFields(cart));
     if (payload.revision_before === draft.baseRevision) {
       Object.assign(cart, draft.fields);
@@ -4330,14 +4331,14 @@ export function usePosSale(deps: PosSaleDeps) {
       return;
     }
     if (!lost) {
-      clearTabDraft(currentOperatorId(), cart.tabSessionKey); // a gravação chegou, a resposta não: o servidor tem tudo
+      clearTabDraft(draft.operatorId, draft.tabSessionKey); // a gravação chegou, a resposta não: o servidor tem tudo
       return;
     }
     // A comanda mudou: vale o servidor. O rascunho fica guardado até a pessoa dizer que viu.
     const seen = () => {
       if (readTabDraft(draft.operatorId)?.savedAt === draft.savedAt) clearTabDraft(draft.operatorId, draft.tabSessionKey);
     };
-    toast.warning(`A comanda ${cart.tabDisplay || cart.tabRef} mudou enquanto a página recarregava. Não foi gravado: ${lost}.`, {
+    toast.warning(`A comanda ${cart.tabDisplay || cart.tabRef} mudou antes de gravar o que você lançou. Não foi gravado: ${lost}.`, {
       id: `pos-tab-draft-${draft.tabSessionKey}`,
       description: "Confira a comanda e lance de novo o que faltar.",
       duration: Infinity,
