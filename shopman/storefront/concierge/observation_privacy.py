@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
 
-from shopman.shop.telemetry_redaction import REDACTED, redact_text
+from shopman.shop.telemetry_redaction import _PHONE_RE, REDACTED, redact_text
 
 
 @dataclass(frozen=True)
@@ -22,24 +22,85 @@ class RedactedObservation:
 PHONE_PLACEHOLDER = "[telefone omitido]"
 EMAIL_PLACEHOLDER = "[e-mail omitido]"
 
+_CPF_RE = re.compile(r"(?<!\d)\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[-.\s]?\d{2}(?!\d)")
+_AREA_PHONE_RE = re.compile(r"(?:\+?\d{2}\s*)?\(\s*\d{2}\s*\)\s*\d{4,5}[\s.-]?\d{4}(?!\d)")
+_LONG_NUMBER_RE = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
+#: As bandeiras que circulam aqui, cada uma com os tamanhos que emite: Visa, Amex, Diners e o Hipercard
+#: antigo, JCB, Mastercard, Elo, Hipercard, Discover e vale-refeição, e a Mastercard de 2221 a 2720.
+_CARD_BRANDS = re.compile(
+    r"4\d{15}|4\d{18}|3[47]\d{13}|3[0689]\d{12}|3[0689]\d{14}|3[0689]\d{17}|(?:35|5\d|6\d)\d{14}"
+    r"|(?:222[1-9]|22[3-9]\d|2[3-6]\d\d|27[01]\d|2720)\d{12}"
+)
+
+
+def _passes_luhn(digits: str) -> bool:
+    doubled = (sum(divmod(int(digit) * 2, 10)) for digit in digits[-2::-2])
+    return (sum(map(int, digits[-1::-2])) + sum(doubled)) % 10 == 0
+
+
+class _CardNumber:
+    """O número de cartão, escrito com qualquer sinal. Responde como um padrão de ``re``.
+
+    De cada dígito que abre um grupo, atravessa até três sinais por vez. Se os dígitos formam um
+    cartão, tudo do primeiro ao último sai. Não há exceção para telefone, data nem hora: esconder
+    demais é o erro barato, porque a marca fica no texto e a IA pergunta de novo (DEV-2026-2059).
+    O documento, o telefone ou o número que o cartão cortaria no meio sai junto, inteiro.
+    """
+
+    _run = re.compile(r"(?<!\d)(?=(\d(?:[\W_]{0,3}\d){13,18}))")
+    _forms = (_CPF_RE, _AREA_PHONE_RE, _LONG_NUMBER_RE, _PHONE_RE, re.compile(r"\d+"))
+
+    def subn(self, replacement: str, text: str) -> tuple[str, int]:
+        cards = [(run.start(), run.start() + self._length(run[1])) for run in self._run.finditer(text)]
+        spans = [(start, end, True) for start, end in cards if end > start]
+        if not spans:
+            return text, 0
+        spans += [(*found.span(), False) for form in self._forms for found in form.finditer(text)]
+        blocks: list[tuple[int, int, bool]] = []
+        for start, end, card in sorted(spans):
+            if blocks and start < blocks[-1][1]:
+                first, last, had_card = blocks.pop()
+                start, end, card = first, max(last, end), had_card or card
+            blocks.append((start, end, card))
+        blocks = [block for block in blocks if block[2]]
+        for start, end, _card in reversed(blocks):
+            text = text[:start] + replacement + text[end:]
+        return text, len(blocks)
+
+    def sub(self, replacement: str, text: str) -> str:
+        return self.subn(replacement, text)[0]
+
+    @staticmethod
+    def _length(run: str) -> int:
+        """Quantos caracteres do trecho são do cartão mais longo que abre nele; 0 se não há cartão."""
+        places = [place for place, char in enumerate(run) if char.isdecimal()]
+        digits = "".join(str(int(run[place])) for place in places)
+        for size in range(len(digits), 13, -1):
+            if _CARD_BRANDS.fullmatch(digits[:size]) and _passes_luhn(digits[:size]):
+                return places[size - 1] + 1
+        return 0
+
+
 # O boundary canônico remove contatos e segredos comuns. Aqui ficam somente
 # formas próprias de fala comercial que precisam ser omitidas do corpus.
 _DOMAIN_PATTERNS = (
+    # Antes de todos: o documento ou o telefone cortaria o cartão no meio.
+    ("numeric_identifier", _CardNumber(), "[número identificador omitido]"),
     (
         "cpf",
-        re.compile(r"(?<!\d)\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[-.\s]?\d{2}(?!\d)"),
+        _CPF_RE,
         "[documento omitido]",
     ),
     (
         # Telefone com o DDD entre parênteses ("(11) 98765-4321", "+55 (43) 3025-1234"): o
         # boundary de telemetria começa no primeiro dígito e deixava o "(" para trás.
         "phone",
-        re.compile(r"(?:\+?\d{2}\s*)?\(\s*\d{2}\s*\)\s*\d{4,5}[\s.-]?\d{4}(?!\d)"),
+        _AREA_PHONE_RE,
         PHONE_PLACEHOLDER,
     ),
     (
         "numeric_identifier",
-        re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)"),
+        _LONG_NUMBER_RE,
         "[número identificador omitido]",
     ),
     (

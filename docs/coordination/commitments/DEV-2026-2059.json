@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2059",
+  "tipo": "solicitacao",
+  "origem": "Chefe de Engenharia, 29/12/2026, sobre o PR #6358 (#6469)",
+  "compromisso": "em qualquer posição de dígito que não seja continuação de outro, some os dígitos seguintes atravessando até três sinais; se 13 a 19 deles abrem com bandeira e fecham em Luhn, tudo do primeiro ao último some",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2059: cartão de toda bandeira com qualquer sinal sai do texto da IA e do da equipe; aceite test_concierge_card_number.py vermelho-verde na CI"
+}
