@@ -84,7 +84,7 @@ def test_em_conversa_montada_ao_acaso_nada_do_que_e_dele_aparece(veil):
     ("meu endereço: Rua Piauí 900", f"meu endereço: {E}", {E: "Rua Piauí 900"}), ("endereço: Pernambuco 310", f"endereço: {E}", {E: "Pernambuco 310"}), ("me liga às 11 99912-3456", f"me liga às {T}", {T: "11 99912-3456"}),
     ("sou católica e meu email é ana.souza@exemplo.com", f"[dado sensível omitido] {M}", {"[dado sensível omitido]": None}), ("Rua Piauí 900,maria@x.com", f"{E},{M}", {E: "Rua Piauí 900", M: "maria@x.com"}),
     ("cadê o pedido WHA-281226-M50?", f"cadê o {G}?", {G: "pedido WHA-281226-M50"}), ("cadê o pedido, chegou?", "cadê o pedido, chegou?", {}), ("cep 86020-060", f"cep {T}", {T: "86020-060"}),
-    ("CNPJ 11.222.333/0001-81", f"CNPJ {D}", {D: "11.222.333/0001-81"}), ("12, 99912-3456", T, {T: None}), ("quero 200, 100, 50 e 30", "quero 200, 100, 50 e 30", {}), ("2 pães, 10,50, dia 30/12", "2 pães, 10,50, dia 30/12", {}),
+    ("CNPJ 11.222.333/0001-81", f"CNPJ {D}", {D: "11.222.333/0001-81"}), ("12, 99912-3456", T, {T: None}), ("Rua Goiás 71 999123456", f"{E} {T}", {E: "Rua Goiás", T: None}), ("quero 200, 100, 50 e 30", "quero 200, 100, 50 e 30", {}), ("2 pães, 10,50, dia 30/12", "2 pães, 10,50, dia 30/12", {}),
     # A forma de pagamento a IA lê; some só a chave.
     ("pago com pix hoje, manda o link do cardápio", "pago com pix hoje, manda o link do cardápio", {}), ("pago no cartão agora, ok?", "pago no cartão agora, ok?", {}), ("pix ou cartão, tanto faz", "pix ou cartão, tanto faz", {}),
     ("pago no pix e entrega na Rua Piauí 900", f"pago no pix e entrega na {E}", {E: "Rua Piauí 900"}), ("meu pix e joana silva", f"meu pix e {F}", {}), ("meu email é pix@exemplo.com", f"meu email é {M}", {M: "pix@exemplo.com"}),

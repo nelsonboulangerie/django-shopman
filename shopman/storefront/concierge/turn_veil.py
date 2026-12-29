@@ -108,17 +108,17 @@ def read(text: str, names: Iterable[str] = (), answer: bool = False) -> tuple[st
     seen, at, marks, hidden = "", 0, [], []
     for start, end, mark in sorted([*ours, *(each for each in found if each[2] != SHOWN)]):
         piece = shown[start:end] if (start, end, mark) not in ours else told
-        value = piece or None if piece == told or not _unsure(mark, piece, left[:start], left[end:]) else None
+        value = piece or None if piece == told or not _unsure(mark, piece, shown[:start], left[:start], left[end:]) else None
         seen, at = seen + shown[at:start] + mark, end
         marks, hidden = [*marks, (mark, value)], [*hidden, (mark, piece)]
     return " ".join((seen + shown[at:]).split()), marks, hidden
 
 
-def _unsure(mark: str, piece: str, before: str, after: str) -> bool:
+def _unsure(mark: str, piece: str, said: str, before: str, after: str) -> bool:
     """O pedaço não volta: a loja não sabe onde ele acaba (encosta em outro número, ou tem outra coisa dentro), ou leva o que some sem volta."""
     return bool(re.search(r"\d[,.]$", before) and piece[0].isdigit() or re.search(r"\d\w?$", piece) and re.match(r"[^\w;]*\d", after) and _buys(after, 0, 1)
                 or mark == ADDRESS and re.search(r"(?i)\d\w?\s*[^\w/-][\W_]*(?:(?:e|ou)\s+)?\d|\b(?:hoje|amanh[ãa])\b", piece)
-                or mark == PHONE and ("," in piece or len(re.sub(r"\D", "", piece)) > 13)
+                or mark == PHONE and ("," in piece or len(re.sub(r"\D", "", piece)) > 13 or re.search(rf"(?i){_ROAD}[^\d,;.!?\n]*$", said))  # "Rua X 71 999123456": DDD ou casa?
                 or any(form.search(piece) for form in _GONE.values()))
 
 
