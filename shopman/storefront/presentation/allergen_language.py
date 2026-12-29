@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable
+from itertools import takewhile
 
 
 def words(text: str) -> str:
@@ -82,8 +83,6 @@ def named_allergens(folded: str) -> tuple[list[tuple[str, str]], str]:
     return found, rest
 
 
-#: Onde a fala de restrição diz o alimento: depois destas palavras.
-_CUE = re.compile(r"\b(?:alergi\w*|intoleran\w*|sensibilidade|reacao|sem|tem|leva\w*|contem|vai|vem|usa\w*|come\w*|ingeri\w*|consum\w*|posso|pode\w*|evit\w*|proibi\w*|mal)\b")
 #: O resto da fala, que não é alimento.
 _SPEECH = frozenset("""
     a o as os ao aos um uma uns umas de da do das dos em no na nos nas por para pra pro pros com sem que se e ou nem eu ele ela eles elas voce voces vc vcs
@@ -96,54 +95,90 @@ _SPEECH = frozenset("""
     ingredientes receita massa recheio cobertura item itens produto produtos coisa coisas outra outro outras outros contato traco tracos contaminacao
     cruzada risco problema certeza duvida perigo cuidado verdade opcao opcoes tipo caso feito feita dentro composicao lista
     qual quais quanto quantos como quando onde tudo todo toda todos todas entao agora antes depois ainda alem ate ontem hoje amanha dia tarde noite manha
+    vou vai vamos vem coloca coloque bota põe poe manda mande mando traz traga separa inclui adiciona acrescenta tira troca muda fecha confirma anota avisa entrega retirada pago pagar pix cartao dinheiro taxa troco
+    posso pode podem podemos consigo tem leva levam contem usa usam come comem evita evitar proibido proibida intolerante intolerancia sensivel sensibilidade reacao
+    comi comeu comemos provei tomei tomou bebi ne ok certo valeu beleza tchau abraco beijo beijos pressa jeito nenhum nenhuma seria seja lembra esquece esqueca esqueci dai pronto logo sempre pedi passei peguei
     oi ola bom boa favor obrigado obrigada tudo pao paes paozinho bolo doce salgado lanche cafe unidade unidades duas dois tres
 """.split())
 
 
-#: Destas palavras em diante, no meio da fala, o que vem também é restrição ("não pode comer kiwi é alérgico a leite").
-_LIMIT_CUE = re.compile(r"\b(?:alergi\w*|intoleran\w*|sensibilidade|reacao|sem|come\w*|ingeri\w*|consum\w*|evit\w*|proibi\w*|nao (?:posso|pode\w*))\b")
-
-
-def _strange(folded: str, products: set[str]) -> set[str]:
-    """As palavras do trecho que podem ser alimento e a tabela não conhece. O gerúndio ("lembrando", "sendo") nunca é."""
-    rest = _CUE.sub(" ", named_allergens(folded)[1])
-    return {word for word in rest.split() if len(word) > 2 and not word.isdigit() and word not in _SPEECH
-            and not {word, word.rstrip("s")} & products and not re.fullmatch(r"\w+[ae]ndo", word)}
+_EAT = r"(?:comer|ingerir|consumir|tomar|beber|provar|encostar|tocar|chegar)"
+_TRIGGER = r"(?:alergi\w*|restri\w*|intoleran\w*|sensibilidade|sensivel|reacao)"
+#: A fala LIGA o alimento à restrição, e ele vem depois: "alergia a X", "não posso comer X", "sem X".
+_BINDS_NEXT = re.compile(rf"\b{_TRIGGER}(?P<gap>(?: (?!e\b|ou\b|que\b)\w+){{0,2}}?) (?:a|ao|aos|as|de|do|da|dos|das|com|por)\b|\bnao (?:come|como|comem|ingere|consome|toma|tolera|digere)\b"
+                         rf"|\bnao (?:posso|podem?|podemos|consigo|devo|devem?)\b(?: (?:nem )?{_EAT}\b)?|\b(?:evit|proibi)\w*|\bsem\b"
+                         rf"|\b(?:pass|fic|sent)\w* mal (?:so )?(?:com|(?:(?:quando|se|depois de|apos|ao) )?(?:come\w*|{_EAT}))\b")
+#: E aqui ele vem antes: "X me faz mal", "X me dá alergia", "X não posso comer".
+_BINDS_LAST = re.compile(rf"\b(?:(?:me|lhe|nos|te) )?(?:faz\w*|fez|fizeram|da|dao|deu|causa\w*|provoca\w*) (?:\w+ ){{0,3}}?(?:mal|{_TRIGGER}|coceira|urticaria|inchaco|choque|falta de ar)\b"
+                         rf"|\bnao (?:posso|podem?|podemos)\b(?: (?:nem )?{_EAT}\b)?(?= *(?:,|$|e\b|ou\b|nem\b))|\b(?:eh|sao) proibid\w*")
+_ATE = re.compile(r"((?:\w+ )?\w+) que (?:eu |ele |ela )?(?:comi|comeu|comemos|provei|tomei|tomou|bebi)\b")
+_ASKS = re.compile(r"\b(?:tem|leva|contem|vai|vem|usa\w*)\b")
+_KNOWN, _JOINS, _OF = "0", frozenset({",", "e", "ou", "nem"}), frozenset({"de", "do", "da", "com"})
 
 
 def unknown_foods(text: str, products: Iterable[str] = ()) -> list[str]:
-    """O que ele citou como alimento numa fala de restrição, e a tabela não conhece, com as palavras dele: "alérgica a leite e kiwi" dá "kiwi".
+    """O alimento que a fala liga à restrição e a tabela não conhece, com as palavras dele: "alérgica a leite e kiwi" dá "kiwi".
 
-    O alimento é o que vem depois do gatilho; antes dele só se procura quando depois não veio nenhum, conhecido ou não ("kiwi me faz mal").
-    ``products``: as palavras do cardápio, que são item, e não alimento de que ele pergunte."""
-    products, found, going, listed = set(products), [], False, []
-    pieces = re.split(r"([,;:.!?\n()/]+|\s(?:e|ou|nem|mas)\s)", str(text or ""), flags=re.I)
-    for piece, joint in zip(pieces[::2], ["", *pieces[1::2]], strict=True):
-        folded = re.sub(OTHER_RESTRICTION_RE, " ", re.sub(PRODUCT_NAMES_RE, " ", words(piece)))
-        if notice := re.match(r"(?:\w+ )?(?:pra|para) (\w+[aei]r)\b", folded):  # "só pra constar": a fala abre com um aviso, e não com o alimento
-            folded = folded if _CUE.fullmatch(notice[1]) else folded[notice.end():].strip()
-        cues = list(_CUE.finditer(folded))
-        going = bool(cues) or going and len(named_allergens(folded)[1].split()) < 5  # "leite, ovo e kiwi": a lista continua sem repetir "alergia a"
-        tail = folded[cues[-1].end():] if cues else folded
-        limits = [*_LIMIT_CUE.finditer(folded)][:-1] if cues else []
-        foods = [_strange(folded[limit.end():min(cue.start() for cue in cues if cue.start() >= limit.end())], products) for limit in limits
-                 if any(cue.start() >= limit.end() for cue in cues)] + [_strange(tail, products)]
-        if cues and not any(foods) and not named_allergens(tail)[0]:  # "kiwi me faz mal": veio antes
-            before = folded[:cues[-1].start()]
-            notice, _, clause = before.partition(" que ")  # "não esquece que kiwi me faz mal": o aviso não é o alimento; "o kiwi que comi", é
-            named = any(re.search(rf"\b(?:[oa]s?|uma?s?|d[eoa]s?) {word}\b", notice) for word in _strange(notice, products))
-            alone = not named and (_strange(clause, products) or named_allergens(clause)[0])
-            foods = [_strange(clause if alone else before, products)]
-            found += listed if joint.strip().lower() in ("e", "ou", "nem") else []  # "kiwi e leite me fazem mal"
-        item = folded.rpartition(" que ")[2]
-        single = not cues and len(item.split()) < 4 and not re.search(r"\d", item) and not products & set(item.split())
-        rows = []
-        for each in foods if going else [_strange(item, products)] if single else []:
-            at = [place for place, word in enumerate(piece.split()) if set(words(word).split()) & each]
-            rows += [re.sub(r"^\W+|\W+$", "", " ".join(piece.split()[at[0]:at[-1] + 1]))] if at else []
-        found += rows if going else []
-        listed = [*listed, *rows] if single else []
-    return list(dict.fromkeys(found))
+    Só vale o que está na ligação, na mesma oração, e a lista que segue dela. O gatilho sozinho ("é alergia grave") não nomeia alimento, e a palavra
+    solta em volta também não. ``products``: as palavras do cardápio, que são item, e não alimento de que ele pergunte."""
+    products, found, asks = set(products), [], []
+    text = re.sub(r"(?i)(?<!\btenho )(?<!\btem )(?<!\bé )(?<!\bsou )\b((?:alergi|intoler|restri)\w*)\s*:", r"\1 a", str(text or ""))  # "Alergia: kiwi"
+    for clause in re.findall(r"[^.:;!?\n()/]+\??", re.sub(r"(?i)\b(?:mas|porém|porem)\b", ".", text)):
+        said = re.findall(r"\w+|,", clause)
+        read = ["eh" if word.lower() == "é" else words(word) or word for word in said]
+        plain = " ".join(read)
+        for pattern in (PRODUCT_NAMES_RE, OTHER_RESTRICTION_RE, *(rf"\b(?:{spoken})\b" for _, spoken, _ in ALLERGENS)):
+            plain = re.sub(pattern, lambda m: " ".join(_KNOWN for _ in m[0].split()), plain)  # a tabela o conhece: marca o lugar, e a conta das palavras fica
+        read = plain.split()
+        place = lambda at, plain=plain: len(plain[:at].split())  # noqa: E731
+        for link in _BINDS_NEXT.finditer(plain):
+            if set((link["gap"] or "").split()) <= _SPEECH:
+                found += _listed(said, read, range(place(link.end()), len(read)), products)[0]
+        for link in _BINDS_LAST.finditer(plain):
+            before = _listed(said, read, range(place(link.start()) - 1, -1, -1), products)[0]
+            for ate in _ATE.finditer(plain[:link.start()]):
+                before += _listed(said, read, range(place(ate.end(1)) - 1, place(ate.start(1)) - 1, -1), products)[0]
+            found += before
+        for link in _ASKS.finditer(plain) if clause.endswith("?") else ():
+            ahead, seen = _listed(said, read, range(place(link.end()), len(read)), products)
+            asks += ahead if ahead or seen else _listed(said, read, range(place(link.start()) - 1, -1, -1), products)[0]
+    # "Ele tem kiwi? ela também não pode": sem o alimento ligado, a pergunta diz qual é. Com o gatilho dito, "tem troco?" é outro assunto.
+    return list(dict.fromkeys(found or ([] if re.search(rf"\b{_TRIGGER}\b", words(text)) else asks)))
+
+
+def _listed(said: list[str], read: list[str], order: range, products: set[str]) -> tuple[list[str], bool]:
+    """Os alimentos da lista que começa na ligação e segue por ``order`` (para a frente ou para trás), e se nela há algum que a casa conhece."""
+    def food(at: int) -> bool:
+        word = read[at]
+        verb = re.fullmatch(r"\w+(?:[aei]r|[ae]ndo)", word) and word not in ("acucar", "caviar")
+        return word != _KNOWN and len(word) > 2 and not word.isdigit() and word not in _SPEECH and not verb and not {word, word.rstrip("s")} & products
+
+    out, seen, group, groups = [], False, [], []
+    for at in order:
+        if read[at] in _JOINS:
+            groups.append(group)
+            group = []
+        else:
+            group.append(at)
+    groups.append(group)
+    for n, group in enumerate(groups):
+        while group and read[group[0]] in _SPEECH:  # "a", "o", "nada com"; de trás para a frente, "me", "ele"
+            group = group[1:]
+        if not group:
+            if n and len(groups[n]) > 1:
+                break
+            continue
+        taken = list(takewhile(lambda at: food(at) or read[at] == _KNOWN or read[at] in _OF, group))
+        rest = [at for at in group[len(taken):] if read[at] not in _SPEECH]
+        other = [at for at in rest if order.step > 0 or read[at].isdigit() or {read[at], read[at].rstrip("s")} & products]
+        if not taken or n and (other or len(taken) > 3):  # depois da primeira, a lista só tem nome de alimento: outra coisa é outro assunto
+            break
+        seen |= any(read[at] == _KNOWN for at in taken)
+        if new := sorted(at for at in taken if food(at)):
+            out.append(" ".join(said[new[0]:new[-1] + 1]))
+        if rest:
+            break
+    return out, seen
 
 
 def covered(text: str, sources: Iterable[str]) -> bool:
