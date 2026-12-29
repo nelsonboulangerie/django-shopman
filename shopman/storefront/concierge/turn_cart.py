@@ -88,6 +88,12 @@ def _on_map(text: str, typed: bool = False) -> dict:
     return found if typed or {word for word in _words(found.get("route") or "")[1:] if len(word) > 2} & set(words) else {}
 
 
+def _street_name(text: str) -> str:
+    """"É na pernambuco": a rua dita sem o tipo, no meio de outra conversa. A IA marcou que ali há endereço, e o mapa confirma qual."""
+    own = _own(text, doubt=True)
+    return own if re.match(r"(?i)n[ao]s?\s", own) and _on_map(own) else ""
+
+
 def _places(text: str) -> list[dict] | None:
     """Cada rua que ele escreveu, pelo mapa: ``at`` é o que o mapa leu, e ``rest`` o complemento que vem depois. ``None``: ele escreveu uma rua, e o mapa não a acha."""
     code, own, found = " ".join(_CEP.findall(text)[:1]), _own(text, doubt=True), {}
@@ -324,8 +330,8 @@ class CartActions(Screen):
         """O endereço do cadastro (``noted``: já está na sacola) vale quando ele diz a etiqueta ou responde à casa, que o mostrou.
         Rua que ele escreveu vence; número ou complemento novo sobre ele, só com o sim. O endereço que ele já vinha dizendo (``kept``) fica, e o texto o completa."""
         own, tag = _own(self.said[-1], places.saved_tag(saved)), set(_words(places.saved_tag(saved)))
-        if own and _on_map(own):
-            return {"address": own}
+        if (street := own if own and _on_map(own) else _street_name(self.said[-1])):
+            return {"address": street}
         number, more = _NAMED.search(own) or _HOUSE.match(own or parts.get("number", "")), parts.get("complement", "")
         place = {"street_number": saved.street_number, "complement": own if own and (more or _UNIT.search(own)) else more or saved.complement}
         if number:  # outra casa: o complemento da de antes não vai junto
@@ -350,7 +356,9 @@ class CartActions(Screen):
         loose, given = (", ".join(dict.fromkeys(filter(None, (*first, *map(parts.get, ("number", "complement", "postal_code")))))) for first in ((), (street,)))
         said = _NAMED.search(text) or _UNIT.search(text) or re.fullmatch(r"\W*\d{1,6}[a-z]?\W*", text, re.I)  # número ou complemento na fala: vale ela, e não o que a IA passou
         mine = said or any(places._fold(value) in places._fold(text) for value in (street, *parts.values()) if value)
-        if (found := _places(text)) == [] and given and not mine:
+        if (found := _places(text)) == [] and given and (named := _street_name(text)) and _on_map(named)["route"] != kept.get("route"):
+            return {"address": named}
+        if found == [] and given and not mine:
             text, found = given, _places(given)
         if found is None or len(found) > 1:
             return WHOLE_ADDRESS
@@ -372,7 +380,7 @@ class CartActions(Screen):
             kept, fields = (kept, {"postal_code": code}) if there.route == kept.get("route") else ({"route": there.route}, {"address": f"{there.formatted_address}, {there.postal_code}"})
         rest = "" if mine else _CEP.sub("", loose if kept.get("route") else given).strip(" ,")  # texto que não é dele não vira complemento
         if not (own := given and (_own(text if mine else rest) or rest)):
-            return fields
+            return fields if fields or kept.get("route") or not street else WHOLE_ADDRESS
         if not kept.get("route"):
             return {"address": own} if _on_map(own) else WHOLE_ADDRESS
         both = parts.get("complement", "")

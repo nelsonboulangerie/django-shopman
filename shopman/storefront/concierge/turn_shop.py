@@ -134,8 +134,11 @@ class ShopmanShop(CartActions):
                                                                     customer_text=self.said[-1], house_contacts=house_rules.house_contacts()))
         seen = (turn_receipts.OF_THE_CART if shown or over else set()) | ({turn_receipts.ORDER} if False in over and not shown else set()) | (
             {turn_receipts.CANCEL} if True in over else set())  # o que a tela mostra
+        place = (getattr(self._session(), "data", None) or {}).get("delivery_address_structured") or {}  # o endereço não tem recibo: vale o que está na sacola
+        where = ({turn_receipts.WHERE} if place.get("route") or place.get("latitude") else set()) | ({turn_receipts.UNIT} if place.get("complement") else set())
+        seen |= {turn_receipts.WHERE, turn_receipts.UNIT} if over and not shown else where  # do pedido, a página mostra
         return found.texts[0], [f"\"{v.found}\" não pode sair ({house_rules.RULES_BY_ID[v.rule].title})" for v in found.held] + [
-            f"\"{said}\" não pode sair: não foi feito agora nem está na tela" for said in turn_receipts.unbacked(text, self.did, seen, lambda said, stock: self._has(said, text if stock else ""))]
+            f"\"{said}\" não pode sair: não foi feito agora nem está na tela" for said in turn_receipts.unbacked(text, self.did | where, seen, lambda said, stock: self._has(said, text if stock else ""))]
 
     def _has(self, said: str, sells: str = "") -> bool | None:
         """O estado que a loja lê agora tem o que o trecho nomeia, na quantidade que ele diz? É a sacola (item, taxa, cupom, desconto) ou, com ``sells``, a frase

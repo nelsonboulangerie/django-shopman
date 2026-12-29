@@ -95,26 +95,54 @@ _SPEECH = frozenset("""
     alergico alergica alergia alergias grave graves gravissima severa leve forte seria alimentar restricao restricoes alimento alimentos ingrediente
     ingredientes receita massa recheio cobertura item itens produto produtos coisa coisas outra outro outras outros contato traco tracos contaminacao
     cruzada risco problema certeza duvida perigo cuidado verdade opcao opcoes tipo caso feito feita dentro composicao lista
-    qual quais quanto quantos como quando onde tudo todo toda todos todas entao agora antes depois ainda alem ate hoje amanha dia tarde noite manha
+    qual quais quanto quantos como quando onde tudo todo toda todos todas entao agora antes depois ainda alem ate ontem hoje amanha dia tarde noite manha
     oi ola bom boa favor obrigado obrigada tudo pao paes paozinho bolo doce salgado lanche cafe unidade unidades duas dois tres
 """.split())
+
+
+#: Destas palavras em diante, no meio da fala, o que vem também é restrição ("não pode comer kiwi é alérgico a leite").
+_LIMIT_CUE = re.compile(r"\b(?:alergi\w*|intoleran\w*|sensibilidade|reacao|sem|come\w*|ingeri\w*|consum\w*|evit\w*|proibi\w*|nao (?:posso|pode\w*))\b")
+
+
+def _strange(folded: str, products: set[str]) -> set[str]:
+    """As palavras do trecho que podem ser alimento e a tabela não conhece. O gerúndio ("lembrando", "sendo") nunca é."""
+    rest = _CUE.sub(" ", named_allergens(folded)[1])
+    return {word for word in rest.split() if len(word) > 2 and not word.isdigit() and word not in _SPEECH
+            and not {word, word.rstrip("s")} & products and not re.fullmatch(r"\w+[ae]ndo", word)}
 
 
 def unknown_foods(text: str, products: Iterable[str] = ()) -> list[str]:
     """O que ele citou como alimento numa fala de restrição, e a tabela não conhece, com as palavras dele: "alérgica a leite e kiwi" dá "kiwi".
 
+    O alimento é o que vem depois do gatilho; antes dele só se procura quando depois não veio nenhum, conhecido ou não ("kiwi me faz mal").
     ``products``: as palavras do cardápio, que são item, e não alimento de que ele pergunte."""
-    products, found, going = set(products), [], False
-    for piece in re.split(r"[,;:.!?\n()/]+|\s(?:e|ou|nem|mas)\s", str(text or ""), flags=re.I):
-        rest = re.sub(OTHER_RESTRICTION_RE, " ", named_allergens(re.sub(PRODUCT_NAMES_RE, " ", words(piece)))[1])
-        cues = list(_CUE.finditer(rest))
-        after = rest[cues[-1].end():] if cues else rest
-        going = bool(cues) or going and len(rest.split()) < 5  # "leite, ovo e kiwi": a lista continua sem repetir "alergia a"
-        foods = {word for word in (after if set(after.split()) - _SPEECH else _CUE.sub(" ", rest)).split()
-                 if len(word) > 2 and not word.isdigit() and word not in _SPEECH and not {word, word.rstrip("s")} & products}
-        at = [place for place, word in enumerate(piece.split()) if set(words(word).split()) & foods]
-        if going and at:
-            found.append(re.sub(r"^\W+|\W+$", "", " ".join(piece.split()[at[0]:at[-1] + 1])))
+    products, found, going, listed = set(products), [], False, []
+    pieces = re.split(r"([,;:.!?\n()/]+|\s(?:e|ou|nem|mas)\s)", str(text or ""), flags=re.I)
+    for piece, joint in zip(pieces[::2], ["", *pieces[1::2]], strict=True):
+        folded = re.sub(OTHER_RESTRICTION_RE, " ", re.sub(PRODUCT_NAMES_RE, " ", words(piece)))
+        if notice := re.match(r"(?:\w+ )?(?:pra|para) (\w+[aei]r)\b", folded):  # "só pra constar": a fala abre com um aviso, e não com o alimento
+            folded = folded if _CUE.fullmatch(notice[1]) else folded[notice.end():].strip()
+        cues = list(_CUE.finditer(folded))
+        going = bool(cues) or going and len(named_allergens(folded)[1].split()) < 5  # "leite, ovo e kiwi": a lista continua sem repetir "alergia a"
+        tail = folded[cues[-1].end():] if cues else folded
+        limits = [*_LIMIT_CUE.finditer(folded)][:-1] if cues else []
+        foods = [_strange(folded[limit.end():min(cue.start() for cue in cues if cue.start() >= limit.end())], products) for limit in limits
+                 if any(cue.start() >= limit.end() for cue in cues)] + [_strange(tail, products)]
+        if cues and not any(foods) and not named_allergens(tail)[0]:  # "kiwi me faz mal": veio antes
+            before = folded[:cues[-1].start()]
+            notice, _, clause = before.partition(" que ")  # "não esquece que kiwi me faz mal": o aviso não é o alimento; "o kiwi que comi", é
+            named = any(re.search(rf"\b(?:[oa]s?|uma?s?|d[eoa]s?) {word}\b", notice) for word in _strange(notice, products))
+            alone = not named and (_strange(clause, products) or named_allergens(clause)[0])
+            foods = [_strange(clause if alone else before, products)]
+            found += listed if joint.strip().lower() in ("e", "ou", "nem") else []  # "kiwi e leite me fazem mal"
+        item = folded.rpartition(" que ")[2]
+        single = not cues and len(item.split()) < 4 and not re.search(r"\d", item) and not products & set(item.split())
+        rows = []
+        for each in foods if going else [_strange(item, products)] if single else []:
+            at = [place for place, word in enumerate(piece.split()) if set(words(word).split()) & each]
+            rows += [re.sub(r"^\W+|\W+$", "", " ".join(piece.split()[at[0]:at[-1] + 1]))] if at else []
+        found += rows if going else []
+        listed = [*listed, *rows] if single else []
     return list(dict.fromkeys(found))
 
 
