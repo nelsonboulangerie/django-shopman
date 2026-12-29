@@ -725,9 +725,8 @@ def record_adult_declaration(
 # Preferências já disse o que quer) OU o carimbo abaixo em `Customer.metadata`.
 #
 # ⚠️ Fechar o sheet sem ligar a chave grava SÓ o carimbo, nunca
-# `opted_out`. Um opt-out gravado é PROIBIÇÃO: `services/notification.py`
-# (`_revoked_notification_channels`) cala até o aviso do PRÓPRIO pedido naquele
-# canal, e a tela de Preferências avisa isso. "Depois" não é "nunca".
+# `opted_out`. Um opt-out gravado é PROIBIÇÃO: cala o canal, e também o aviso do
+# PRÓPRIO pedido de quem não mexeu na chave dele. "Depois" não é "nunca".
 # Canal e carimbo moram no lado de LEITURA (`projections.customer_context`), que a
 # home e a sessão consultam; este serviço só grava a resposta.
 
