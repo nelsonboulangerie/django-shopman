@@ -8,7 +8,7 @@ quando cabe (``stock.beyond_suggestion``). ``Order.data["delivery_time_slot"]`` 
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 NO_SET_TIME = {"ref": "no-set-time", "label": "Sem horário marcado", "starts_at": ""}
 
@@ -25,3 +25,21 @@ def no_set_time_until(day: date) -> str:
 
     hours = business_calendar.selling_hours_for(day)
     return f"até {'a' if hours[1].hour == 1 else 'as'} {format_clock(hours[1])}" if hours else ""
+
+
+def no_set_time_deadline(source) -> datetime | None:
+    """O prazo do pedido "Sem horário marcado": o fechamento do dia combinado.
+
+    ``None`` para os outros pedidos e para o dia sem expediente conhecido. Quem mede
+    atraso usa a hora combinada (``fulfillment_window.promised_at``) ou, sem ela, este prazo.
+    """
+    from django.utils import timezone
+
+    from shopman.shop.services import business_calendar
+    from shopman.shop.services.order_helpers import get_commitment_date
+
+    if not is_no_set_time((getattr(source, "data", None) or {}).get("delivery_time_slot")):
+        return None
+    day = get_commitment_date(source)
+    hours = business_calendar.selling_hours_for(day) if day is not None else None
+    return timezone.make_aware(datetime.combine(day, hours[1])) if hours else None

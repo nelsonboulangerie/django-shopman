@@ -549,14 +549,25 @@ def release_gate(order, *, now: datetime | None = None) -> tuple[datetime | None
       liberado. Dia sem expediente declarado (ou ``paid_waits_cutoff``
       desligado): a régua do não pago.
 
+    - "Sem horário marcado", pago ou não: o corte do dia, porque o cliente só soube
+      quando ficou pronto. Pronto em cima do corte (ou depois), a tolerância conta dali.
+
     Pagamento ilegível conta como pago: na dúvida, o gesto espera o corte.
     """
+    from shopman.shop.policies.no_set_time import no_set_time_deadline
     from shopman.shop.services import business_calendar, fulfillment_window
 
     now = now or timezone.now()
     policy = resolve_no_show_policy()
     tolerance = timedelta(minutes=policy.tolerance_minutes)
     promised = fulfillment_window.promised_at(order)
+
+    closing = no_set_time_deadline(order)
+    if closing is not None:
+        at = closing - timedelta(minutes=policy.cutoff_minutes_before_close)
+        if order.ready_at is not None:
+            at = max(at, order.ready_at + tolerance)
+        return (None, "") if now >= at else (at, f"Pedido sem horário marcado: o não retirado libera {_when(at, now)}.")
 
     paid_q = _paid_q(order)
     paid = paid_q is None or paid_q > 0

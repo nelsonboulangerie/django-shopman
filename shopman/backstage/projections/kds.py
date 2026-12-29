@@ -25,6 +25,7 @@ from django.utils import timezone
 from shopman.orderman.models import Order
 from shopman.utils.formatting import format_clock, format_local
 
+from shopman.shop.policies.no_set_time import is_no_set_time, no_set_time_deadline
 from shopman.shop.services import operator_orders, order_undo
 from shopman.shop.services.fulfillment_window import promised_at, window_label
 from shopman.shop.services.order_helpers import get_commitment_date, get_fulfillment_type, json_quantity
@@ -1310,7 +1311,9 @@ def _build_ticket(
     if source is _UNRESOLVED:
         source = _resolve_ticket_source(ticket)
     promised = promised_at(source)
-    due_in = int((promised - now).total_seconds()) if promised is not None else None
+    # "Sem horário marcado" não tem hora combinada, mas tem prazo: o fechamento do dia.
+    due = promised or no_set_time_deadline(source)
+    due_in = int((due - now).total_seconds()) if due is not None else None
 
     if due_in is not None:
         # Com hora combinada, o prazo é ela, não a meta da estação contada desde
@@ -1390,7 +1393,7 @@ def _build_ticket(
         test_order_label=_test_order_label(source) if source is not None else "",
         is_preorder=_is_preorder(source),
         due_time_display=_due_time_display(source, promised, is_delivery=is_delivery),
-        due_clock_display=_clock(promised),
+        due_clock_display=_clock(due),
         due_in_seconds=due_in,
         seen=ticket_seen(ticket),
         changes=tuple(item_changes),
@@ -1439,10 +1442,12 @@ def _due_time_display(source, promised, *, is_delivery: bool) -> str:
     papel e do aviso ao cliente); o iFood agendado não tem janela da casa e diz
     a hora que prometeu.
     """
+    slot = str(((getattr(source, "data", None) or {}).get("delivery_time_slot")) or "").strip()
+    if is_no_set_time(slot):
+        return f"{'entrega' if is_delivery else 'retirada'} sem horário marcado"
     if promised is None:
         return ""
     verb = "entrega" if is_delivery else "retira"
-    slot = str(((getattr(source, "data", None) or {}).get("delivery_time_slot")) or "").strip()
     label = window_label(slot) if slot else ""
     if not label:
         return f"{verb} às {format_clock(promised)}"

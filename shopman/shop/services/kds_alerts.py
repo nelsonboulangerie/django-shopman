@@ -162,7 +162,11 @@ def notify_late_ticket(ticket) -> int:
             return 0
         clock_label = format_clock(promised)
         title = f"Atrasado: {code} era para as {clock_label}"
-        message = f"{_station_label(instance)}, combinado para as {clock_label}. {_items_line(ticket)}"
+        agreed = f"combinado para as {clock_label}"
+        if ticket_without_set_time(ticket):
+            title = f"Atrasado: {code} era para hoje, até as {clock_label}"
+            agreed = "sem horário marcado, prazo até o fechamento"
+        message = f"{_station_label(instance)}, {agreed}. {_items_line(ticket)}"
     else:
         title = f"Atrasado: {code} passou de {target} min"
         message = f"{_station_label(instance)}, {elapsed} min (meta {target}). {_items_line(ticket)}"
@@ -253,15 +257,31 @@ def late_check_at(ticket) -> datetime | None:
 
 
 def ticket_promised_at(ticket) -> datetime | None:
-    """A hora combinada do pedido (ou da comanda) deste ticket; ``None`` sem ela."""
-    from shopman.orderman.models import Order, Session
+    """O prazo do pedido (ou da comanda) deste ticket; ``None`` sem ele.
 
+    A hora combinada; no "Sem horário marcado", o fechamento do dia.
+    """
+    from shopman.shop.policies.no_set_time import no_set_time_deadline
     from shopman.shop.services.fulfillment_window import promised_at
+
+    source = _ticket_source(ticket)
+    return promised_at(source) or no_set_time_deadline(source)
+
+
+def ticket_without_set_time(ticket) -> bool:
+    from shopman.shop.policies.no_set_time import is_no_set_time
+
+    return is_no_set_time((getattr(_ticket_source(ticket), "data", None) or {}).get("delivery_time_slot"))
+
+
+def _ticket_source(ticket):
+    """O pedido deste ticket ou, antes de fechar, a comanda."""
+    from shopman.orderman.models import Order, Session
 
     source = Order.objects.filter(session_key=ticket.session_key).order_by("-id").first()
     if source is None:
         source = Session.objects.filter(session_key=ticket.session_key).order_by("-id").first()
-    return promised_at(source)
+    return source
 
 
 def _resolve(condition: str, ticket_pk: int, *, outcome_code: str) -> int:
