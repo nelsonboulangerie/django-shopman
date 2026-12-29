@@ -27,7 +27,7 @@ const MIN_POLL_MS = 750;
 const MAX_POLL_MS = 5_000;
 
 type PrintOperation =
-  "create" | "poll" | "confirm" | "retry" | "reprint" | "browser_result";
+  "create" | "open" | "poll" | "confirm" | "retry" | "reprint" | "browser_result";
 
 export interface ProductionLabelSelection {
   mode: ProductionLabelMode;
@@ -238,6 +238,26 @@ export function useProductionLabelPrinting(
     }
   }
 
+  /** Abre um trabalho que já existe, pelo aviso do que não saiu. Só lê: imprimir é outro toque. */
+  async function open(ref: string): Promise<void> {
+    if (operation.value || job.value) return;
+    operation.value = "open";
+    try {
+      acceptResponse(
+        await $fetch<ProductionPrintJobResponse>(
+          `${PRINT_JOBS_ENDPOINT}${encodeURIComponent(ref)}/`,
+        ),
+      );
+    } catch (error) {
+      setRequestError(
+        error,
+        "Não foi possível abrir essa impressão. Feche e abra pelo aviso de novo.",
+      );
+    } finally {
+      operation.value = null;
+    }
+  }
+
   async function create(
     selection: ProductionLabelSelection,
     transport: ProductionLabelTransport,
@@ -302,7 +322,7 @@ export function useProductionLabelPrinting(
   }
 
   async function postAction(
-    action: Exclude<PrintOperation, "create" | "poll">,
+    action: Exclude<PrintOperation, "create" | "open" | "poll">,
     suffix: "confirm" | "retry" | "reprint" | "browser-result",
     body: Record<string, unknown>,
     fallback: string,
@@ -433,6 +453,7 @@ export function useProductionLabelPrinting(
     createUncertain,
     pollingMessage,
     create,
+    open,
     poll,
     confirm,
     retry,
