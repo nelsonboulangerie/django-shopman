@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2075",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "[Chefe, 29/12, #6410] quem monta e envia a mensagem devolve, junto do resultado, o que mandou (modelo ou texto, e o texto final), e a nota só copia isso",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2075: o envio devolve o que mandou e a nota na conversa copia. Aceite shopman/shop/tests/test_nota_copia_o_que_saiu.py vermelho-verde na CI"
+}

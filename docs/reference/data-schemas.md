@@ -241,8 +241,8 @@ Avisos de pedido na conversa (OC-10, Etapa III omnicanal, 23/11/2026; `shopman/s
 `_note_in_conversation`): aviso de pedido ENTREGUE pelo WhatsApp (backend `manychat` ou `whatsapp`) a um
 contato que tem conversa (o assinante é o `subject` de um vínculo, ou o telefone é o `Conversation.phone`;
 a conversa mais recente que não está encerrada) vira uma nota na transcrição: `kind=note`, `role=assistant`,
-`text` = o aviso como a casa o monta (o mesmo do envio em texto livre; sem o código Pix quando saiu pelo
-template aprovado, que não o leva) e `envelope` = `{version: 3, kind: "order_notice", order_ref, template,
+`text` = o que foi para o canal, copiado do resultado do envio (o texto livre, ou o corpo do template
+aprovado com os campos enviados; os botões ficam de fora) e `envelope` = `{version: 3, kind: "order_notice", order_ref, template,
 backend, approved_template}` (`template` é o nome qualificado, ex. `order_ready_pickup`; `approved_template`
 é `true` quando saiu pelo template da Meta). A hora é o `created_at`. Só grava: nada é reenviado, e falha ao
 gravar não falha o aviso. Lida por `concierge/tools.py` (`_pix_sent_at`): na consulta do pedido que aguarda

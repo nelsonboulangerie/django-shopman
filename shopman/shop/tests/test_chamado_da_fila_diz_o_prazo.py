@@ -1,7 +1,6 @@
-"""O chamado da fila diz até quando confirmar, e a nota na conversa repete o que saiu (29/12/2026)."""
+"""O chamado da fila diz até quando confirmar (dono, 29/12/2026)."""
 from datetime import UTC, datetime, timedelta
 from importlib import import_module
-from re import findall, search
 from unittest.mock import patch
 
 import pytest
@@ -10,10 +9,9 @@ from shopman.orderman.models import Order
 
 from shopman.shop.adapters import notification_email, notification_manychat, notification_sms
 from shopman.shop.adapters._notification_templates import render_message
-from shopman.shop.models import Conversation, NotificationTemplate
+from shopman.shop.models import NotificationTemplate
 from shopman.shop.notification_copy import CUSTOMER_COPY
 from shopman.shop.services import notification
-from shopman.shop.tests.test_manychat_template_contract import _DOC, _SECTION
 
 pytestmark = pytest.mark.django_db
 
@@ -64,6 +62,8 @@ def test_o_texto_do_banco_ganha_o_prazo_e_o_personalizado_fica(personalizado):
     assert corpo == ("Texto da casa" if personalizado else CORPO["waitlist_available"])
 
 
+#: O corpo aprovado na Meta (``fila_vaga_disponivel_v2``), com os campos que o flow lê.
+MODELO = "Oi, {customer_name}! A fornada que você esperava ficou pronta. Confirme seu pedido {order_ref_short} para garantir a sua vaga."
 PEDIDO = {"order_ref": "WEB-261229-A47", "customer_name": "Ana", "tracking_url": "LINK", "payment_url": "LINK", "total_q": 1000}
 TEXTOS = {
     "padrão": None,
@@ -80,29 +80,6 @@ PRAZOS = {
 }
 
 
-def _whatsapp(settings, monkeypatch, evento, contexto, flows) -> tuple[str | None, str]:
-    """O modelo por que o aviso saiu (``None`` no texto livre) e o que a pessoa lê."""
-    chamadas = []
-    settings.SHOPMAN_MANYCHAT = {"api_token": "teste", "flow_map": {nome: nome for nome in flows}}
-    monkeypatch.setattr("shopman.shop.adapters._external.inert", lambda _chave: False)
-    monkeypatch.setattr(notification_manychat, "_reserve_flow_subscriber", lambda *_: None)
-    monkeypatch.setattr(notification_manychat, "_api_call", lambda *c: chamadas.append(c[1]) or {"success": True})
-    assert notification_manychat.send("123", evento, contexto) is True
-    *campos, envio = chamadas
-    if modelo := envio.get("flow_ns"):
-        return modelo, _corpo_na_meta(modelo).format(**{c["field_name"]: c["field_value"] for c in campos})
-    return None, envio["data"]["content"]["messages"][0]["text"]
-
-
-def _corpo_na_meta(evento) -> str:
-    """O corpo aprovado, do documento que se submete à Meta, com o campo de cada ``{{n}}``."""
-    secao = next(texto for _nome, dele, texto in _SECTION.findall(_DOC.read_text(encoding="utf-8")) if dele == evento)
-    corpo = search(r"- Corpo: `(.+?)`", secao)[1]
-    for numero, campo in findall(r"`{{(\d)}}`=`[^`]+` \(`(\w+)`", search(r"- Vars: .+", secao)[0]):
-        corpo = corpo.replace("{{" + numero + "}}", "{" + campo + "}")
-    return corpo
-
-
 def _enviado(settings, monkeypatch, porta, contexto) -> str:
     """O que a pessoa lê quando o chamado sai por esta porta."""
     if porta == "sms":
@@ -112,8 +89,17 @@ def _enviado(settings, monkeypatch, porta, contexto) -> str:
         monkeypatch.setattr(notification_email, "_send_mail_with_id", lambda **dados: saiu.update(dados) or 1)
         notification_email.send("ana@example.org", "waitlist_available", contexto)
         return saiu["message"]
-    flows = ["waitlist_available"] if porta == "modelo" else []
-    return _whatsapp(settings, monkeypatch, "waitlist_available", contexto, flows)[1].replace("*", "")
+    chamadas = []
+    settings.SHOPMAN_MANYCHAT = {"api_token": "teste", "flow_map": {"waitlist_available": "flow-1"} if porta == "modelo" else {}}
+    monkeypatch.setattr("shopman.shop.adapters._external.inert", lambda _chave: False)
+    monkeypatch.setattr(notification_manychat, "_reserve_flow_subscriber", lambda *_: None)
+    monkeypatch.setattr(notification_manychat, "_api_call", lambda *c: chamadas.append(c[1]) or {"success": True})
+    saiu = notification_manychat.send("123", "waitlist_available", contexto)["sent"]["text"]
+    *campos, envio = chamadas
+    if porta == "modelo":
+        assert saiu == MODELO.format(**{campo["field_name"]: campo["field_value"] for campo in campos})
+        return saiu
+    return envio["data"]["content"]["messages"][0]["text"].replace("*", "")
 
 
 @pytest.mark.parametrize("prazo", PRAZOS)
@@ -133,29 +119,3 @@ def test_todo_chamado_da_fila_diz_o_prazo_uma_vez(settings, monkeypatch, porta, 
     assert lido.count("até") == (1 if ate else 0) and frase in lido, lido
     ganha_no_fim = ate and porta != "modelo" and texto not in ("padrão", "próprio com o prazo")
     assert lido.endswith(f"\nVocê tem {frase} para confirmar.") == bool(ganha_no_fim), lido
-
-
-CARTAO_RECUSADO = {"method": "card", "expires_at": "2099-01-01T12:00:00+00:00", "repayment": {"pix_allowed": True}}
-VARIANTES = {
-    "order_dispatched": ("order_dispatched_courier", {"courier_tracking_url": "https://rota.test/abc"}),
-    "order_accepted": ("order_accepted_preorder", {"status_note": "retirada amanhã às 9h"}),
-    "payment_requested": ("payment_requested_card_repayment", {"payment": CARTAO_RECUSADO}),
-}
-
-
-@pytest.mark.parametrize("ligados", ["variante", "básico", "os dois", "nenhum"])
-@pytest.mark.parametrize("evento", VARIANTES)
-def test_a_nota_diz_o_mesmo_que_saiu(settings, monkeypatch, evento, ligados):
-    variante, extra = VARIANTES[evento]
-    flows = {"variante": [variante], "básico": [evento], "os dois": [evento, variante], "nenhum": []}[ligados]
-    settings.SHOPMAN_MACHINE = {"tracking_link_base": "https://rota.test/"}
-    conversa = Conversation.objects.create(phone="+5543981234567")
-    order = Order.objects.create(ref="WEB-261229-A47", status="new", total_q=1000, data={})
-    contexto = {**PEDIDO, **extra}
-
-    modelo, lido = _whatsapp(settings, monkeypatch, evento, contexto, flows)
-    notification._note_in_conversation(order, evento, "manychat", "+5543981234567", contexto)
-
-    assert modelo == (flows[-1] if flows else None)
-    nota = conversa.messages.get(kind="note")
-    assert (nota.envelope["approved_template"], nota.text) == (bool(flows), lido)

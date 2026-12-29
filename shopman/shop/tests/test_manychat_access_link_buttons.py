@@ -99,7 +99,7 @@ def test_site_login_uses_two_bubbles_with_one_url_button_each():
         },
     )
 
-    assert sent is True
+    assert sent["success"] is True
     _endpoint, payload, _config = api.call_args.args
     messages = payload["data"]["content"]["messages"]
     assert messages == [
@@ -174,7 +174,7 @@ def test_explicit_button_rejection_retries_once_as_plain_text():
             ],
         )
 
-    assert sent is True
+    assert sent["success"] is True
     assert api.call_count == 2
     fallback = api.call_args_list[1].args[1]["data"]["content"]["messages"][0]
     assert "buttons" not in fallback

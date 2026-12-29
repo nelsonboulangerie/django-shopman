@@ -19,6 +19,7 @@ import pytest
 from django.utils import timezone
 from shopman.orderman.models import Order
 
+from shopman.shop.adapters import notification_manychat
 from shopman.shop.models import ConversationMessage
 from shopman.shop.services import notification
 from shopman.storefront.concierge import tools
@@ -52,11 +53,12 @@ def whatsapp(monkeypatch):
 
     def send(*, recipient, template, context, **kwargs):
         sent.append(template)
-        return {"success": True, "message_id": f"wamid.{len(sent)}"}
+        saiu = {"text": notification_manychat._build_message(template, context), "approved_template": False}
+        return {"success": True, "message_id": f"wamid.{len(sent)}", "sent": saiu}
 
     monkeypatch.setattr(notification, "_resolve_backend_chain", lambda order: ["manychat"])
     monkeypatch.setattr(notification, "_filter_backend_chain", lambda order, chain, **kwargs: chain)
-    monkeypatch.setattr("shopman.shop.adapters.notification_manychat.sends_as_flow", lambda template, context: False)
+    monkeypatch.setattr("shopman.shop.adapters.notification_manychat.sends_as_flow", lambda template: False)
     monkeypatch.setattr("shopman.shop.notifications.get_backend", lambda name: SimpleNamespace(send=send))
     return sent
 

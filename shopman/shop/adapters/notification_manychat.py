@@ -279,41 +279,14 @@ def _load_db_flow_ns(event: str) -> str | None:
     return None
 
 
-def approved_flow(template: str, ctx: dict, mc_config: dict) -> tuple[str, str | None, dict]:
-    """Por qual modelo aprovado este aviso sai: ``(template do flow, flow_ns, contexto)``.
-
-    O próprio evento ou a variante dele (rastreio do entregador, encomenda, cartão).
-    O flow do Admin vem antes do ``flow_map``; sem ``flow_ns``, sai em texto livre.
-    """
-    flow_ns = _load_db_flow_ns(template) or mc_config.get("flow_map", {}).get(template)
-    if template == "order_dispatched":
-        return _courier_tracking_variant(template, flow_ns, ctx, mc_config)
-    if template == "order_accepted":
-        return (*_preorder_accepted_variant(template, flow_ns, ctx, mc_config), ctx)
-    if template == "payment_requested":
-        return (*_card_repayment_variant(template, flow_ns, ctx, mc_config), ctx)
-    return template, flow_ns, ctx
-
-
-def sends_as_flow(template: str, context: dict | None = None) -> bool:
-    """Este aviso sai por FLOW (template aprovado), e não por texto livre?
+def sends_as_flow(template: str) -> bool:
+    """Este evento sai por FLOW (template aprovado), e não por texto livre?
 
     O texto do flow mora no ManyChat e é fixo: nada que o código acrescente ao
     corpo (o link da nota, por exemplo) chega ao cliente por ele. Quem quer
-    pegar carona numa mensagem pergunta isto antes. O ``context`` escolhe a variante.
+    pegar carona numa mensagem pergunta isto antes. Mesma ordem do ``send``.
     """
-    from shopman.shop.adapters._notification_templates import derive_context
-
-    return bool(approved_flow(template, derive_context(context), _get_config())[1])
-
-
-def approved_message(template: str, context: dict) -> str:
-    """O texto do modelo que saiu, com o contexto que o ``approved_flow`` devolveu."""
-    from shopman.shop.adapters._notification_templates import derive_context, render_template
-
-    sent, _flow_ns, ctx = approved_flow(template, derive_context(context), _get_config())
-    body = notification_copy.APPROVED_BODIES.get(sent)
-    return render_template(body, ctx) if body else _build_message(sent, ctx)
+    return bool(_load_db_flow_ns(template) or _get_config().get("flow_map", {}).get(template))
 
 
 def _flow_lacks_name(template: str, ctx: dict) -> bool:
@@ -336,9 +309,9 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         context: Template variables (order_ref, customer_name, total, etc.).
 
     Returns:
-        True if sent successfully, False otherwise. A flow send that could not
-        reserve the subscriber returns ``{"success": False, "error":
-        "subscriber_busy", "retry_after_seconds": N}``: nothing was written, and
+        ``{"success": True, "sent": {"text", "approved_template"}}`` with what went out,
+        ``False`` otherwise. A flow send that could not reserve the subscriber returns
+        ``{"success": False, "error": "subscriber_busy", "retry_after_seconds": N}``: nothing was written, and
         the caller must try again only after ``N`` seconds (see
         ``_reserve_flow_subscriber``). A ``payment_link_sent`` sent as free text
         without an approved flow returns ``{"success": False, "error":
@@ -380,7 +353,7 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
             template,
         )
         return False  # inerte não é entrega: a cadeia segue (ver _external)
-    from shopman.shop.adapters._notification_templates import derive_context
+    from shopman.shop.adapters._notification_templates import derive_context, render_template
 
     # Também no caminho de FLOW: as variáveis do template aprovado saem dos campos
     # personalizados, e `customer_name_greeting` é uma delas nos textos semeados.
@@ -396,9 +369,29 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
             manychat_retry.schedule(recipient)
         return False
 
-    flow_template, flow_ns = template, sandbox_flow_ns
-    if not sandbox_flow_override:
-        flow_template, flow_ns, ctx = approved_flow(template, ctx, mc_config)
+    # Flow configurado no Admin (NotificationTemplate.whatsapp_flow_ns) tem precedência;
+    # cai no settings flow_map como fallback de bootstrap.
+    flow_ns = (
+        sandbox_flow_ns
+        if sandbox_flow_override
+        else (
+            _load_db_flow_ns(template)
+            or mc_config.get("flow_map", {}).get(template)
+        )
+    )
+
+    # O template do flow: o próprio evento, ou a variante com o botão de rastreio do
+    # entregador quando o `order_dispatched` tem corrida com link, ou a variante com a
+    # data quando o `order_accepted` é de encomenda.
+    flow_template = template
+    if template == "order_dispatched" and not sandbox_flow_override:
+        flow_template, flow_ns, ctx = _courier_tracking_variant(
+            template, flow_ns, ctx, mc_config
+        )
+    elif template == "order_accepted" and not sandbox_flow_override:
+        flow_template, flow_ns = _preorder_accepted_variant(template, flow_ns, ctx, mc_config)
+    elif template == "payment_requested" and not sandbox_flow_override:
+        flow_template, flow_ns = _card_repayment_variant(template, flow_ns, ctx, mc_config)
 
     if flow_ns and _flow_lacks_name(template, ctx):
         # O template aprovado diz "Oi, {{1}}!" e a Meta recusa variável vazia; o campo
@@ -425,14 +418,14 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         # template aprovado que diga "O {{product_name}} que você pediu chegou" sai com o
         # nome do produto em branco — e é exatamente o que acontecia, em silêncio, nos
         # dois caminhos que usam flow (alerta de estoque e anúncio de campanha).
-        fields_ready = _push_custom_fields(
+        fields = _push_custom_fields(
             subscriber_id,
             ctx,
             mc_config,
             template=flow_template,
             declared_fields=sandbox_declared_fields or None,
         )
-        if not fields_ready:
+        if fields is None:
             # Flow lê estado persistente de forma assíncrona. Dispará-lo depois
             # de uma escrita/limpeza parcial pode reutilizar dado da mensagem
             # anterior; falhar fechado é a única saída honesta.
@@ -441,6 +434,7 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
                 flow_template,
             )
             return False
+        message = render_template(notification_copy.APPROVED_BODIES.get(flow_template, ""), {**ctx, **fields})
         payload = {
             "subscriber_id": subscriber_id,
             "flow_ns": flow_ns,
@@ -481,6 +475,7 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
                 result.get("provider_code", "unspecified"),
                 result.get("provider_http_status", "unspecified"),
             )
+            message = _plain_text_button_fallback(message, buttons)
             fallback_payload = {
                 "subscriber_id": subscriber_id,
                 "data": {
@@ -490,7 +485,7 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
                         "messages": [
                             {
                                 "type": "text",
-                                "text": _plain_text_button_fallback(message, buttons),
+                                "text": message,
                             }
                         ],
                     },
@@ -522,7 +517,8 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         raise RuntimeError("acceptance_unconfirmed")
     if not result["success"]:
         logger.warning("ManyChat send failed; provider detail redacted")
-    return result["success"]
+        return False
+    return {"success": True, "sent": {"text": message, "approved_template": bool(flow_ns)}}
 
 
 #: Nome do template aprovado da variante com rastreio (para o log dizer o que ligar).
@@ -844,8 +840,8 @@ def _push_custom_fields(
     *,
     template: str = "",
     declared_fields: tuple[str, ...] | None = None,
-) -> bool:
-    """Gravar os valores do contexto como campos personalizados do assinante.
+) -> dict[str, str] | None:
+    """Gravar os valores do contexto como campos do assinante; devolve o que gravou, ou ``None``.
 
     É o que faz a variável do template aprovado resolver. Falha de qualquer campo
     interrompe o flow: o perfil é persistente e uma escrita parcial pode deixar o valor
@@ -874,8 +870,8 @@ def _push_custom_fields(
             "crie o campo com este nome no ManyChat.",
             name,
         )
-        return False
-    return True
+        return None
+    return fields
 
 
 def is_available(recipient: str | None = None, **config) -> bool:

@@ -22,6 +22,10 @@ from urllib.request import Request, urlopen
 
 from django.conf import settings
 
+from shopman.shop.notification_copy import APPROVED_BODIES
+
+from ._notification_templates import derive_context, render_template
+
 # Plain-text bodies reused for the inside-24h-window path (proactive sends need templates).
 from .notification_manychat import _build_message
 
@@ -109,17 +113,20 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
 
     tpl = (cfg.get("templates") or {}).get(template)
     if tpl:
+        text = render_template(APPROVED_BODIES.get(template, ""), derive_context(ctx))
         payload = _template_payload(to, tpl, ctx, cfg.get("DEFAULT_LANG", "pt_BR"))
     else:
         # No approved template mapped → plain text (delivered only inside the 24h window).
-        payload = _text_payload(to, _build_message(template, ctx))
+        text = _build_message(template, ctx)
+        payload = _text_payload(to, text)
 
     result = _api_call(payload, cfg)
     if result.get("outcome_unknown"):
         raise RuntimeError("acceptance_unconfirmed")
     if not result["success"]:
         logger.warning("WhatsApp Cloud API send failed: %s", result.get("error"))
-    return result["success"]
+        return False
+    return {"success": True, "sent": {"text": text, "approved_template": bool(tpl)}}
 
 
 def is_available(recipient: str | None = None, **config) -> bool:
