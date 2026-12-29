@@ -6013,7 +6013,6 @@
         "stockman"
       ],
       "ports": [
-        "adapter:catalog",
         "adapter:stock",
         "shopman.stockman.protocols.sku"
       ],
