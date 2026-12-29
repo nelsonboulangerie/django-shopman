@@ -21,6 +21,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
+from shopman.backstage.services.cash_float import is_movement
+
 
 @dataclass(frozen=True)
 class BICashDay:
@@ -215,7 +217,7 @@ def build_bi_cash(
     forensics = _DrawerForensics()
     for event in cashman.read_events(local_window(date_from, date_to)):
         forensics.observe(event)
-        if event.kind in (Kind.CASH_OUT, Kind.CASH_IN):
+        if is_movement(event):
             day_movements[event.day][event.kind] += abs(event.amount_q)  # o sinal já é o tipo
         elif event.kind == Kind.ACCOUNT_SETTLED:
             operator_account_settled[event.operator_key] += event.amount_q
@@ -404,7 +406,7 @@ class _DrawerForensics:
         # "Mexeu na gaveta" para efeito de silêncio suspeito: dinheiro entrando
         # ou saindo em espécie, mais as aberturas sem venda. Pix e cartão não
         # contam — não abrem gaveta nenhuma.
-        if event.kind in (Entry.Kind.CASH_IN, Entry.Kind.CASH_OUT, Entry.Kind.DRAWER_OPEN, Entry.Kind.REFUND):
+        if is_movement(event) or event.kind in (Entry.Kind.DRAWER_OPEN, Entry.Kind.REFUND):
             self._cash_by[chave] += 1
 
         if event.kind == Entry.Kind.DRAWER_UNLOCK:

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1982",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Fazer como na prévia (Corrigir fundo, relatórios: a correção do fundo de troco conta como fundo no caixa, no Fim do dia e no B.I., e não como entrada ou saída)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_leitores_do_livro.py"
+}
