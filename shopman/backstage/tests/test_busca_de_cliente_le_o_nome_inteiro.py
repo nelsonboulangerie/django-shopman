@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.test import override_settings
 from shopman.guestman.models import Customer
 
-from shopman.backstage.projections.customers import build_customer_list
+from shopman.backstage.projections.customers import build_customer_candidates, build_customer_list
 from shopman.backstage.projections.pos import build_pos_customer_search
 
 pytestmark = pytest.mark.django_db
@@ -77,6 +77,22 @@ def test_the_customer_screen_pages_and_filters_the_search():
     pages = [build_customer_list("rita", sort="match", page=page) for page in (1, 2, 3)]
     assert [row.ref for page in pages for row in page.items] == [f"CLI-{index:02d}" for index in range(60)]
     assert build_customer_list("rita", filter_ref="no_phone").total == 30
+
+
+@pytest.mark.parametrize("variation", [
+    "Maria\tSouza", "Maria  Souza", " Maria Souza ", "Maria\xa0Souza", "MARIA souza", "Mária Soúza", "Maria\r\nSouza", "Mari Souza",
+])
+def test_same_name_for_the_search_is_a_duplicate_everywhere(variation):
+    """Quem a busca trata como o mesmo nome, o filtro, o aviso da linha e os candidatos a unir também tratam."""
+    _customer("CLI-A", "Maria", "Souza")
+    _customer("CLI-B", variation)
+    _customer("CLI-C", "Maria", "Souza Lima")
+    pair = ["CLI-A", "CLI-B"] if variation != "Mari Souza" else []
+    for query in ("", "maria souza"):
+        listing = build_customer_list(query, filter_ref="possible_duplicates")
+        assert (listing.total, [row.ref for row in listing.items]) == (len(pair), pair), query
+    assert sorted(row.ref for row in build_customer_list().items if row.duplicate_hint) == pair
+    assert [row.ref for row in build_customer_candidates(Customer.objects.get(ref="CLI-A"))] == pair[1:]
 
 
 def test_palavra_interna():
