@@ -24,7 +24,7 @@ from shopman.stockman.models import Batch, Move, Position, PositionKind, Quant
 
 from shopman.shop.adapters.inventory import InventoryAvailabilityBackend
 from shopman.shop.services import production as production_core
-from shopman.shop.services.package_opening import openable_content
+from shopman.shop.services.package_opening import openable_contents
 
 pytestmark = pytest.mark.django_db
 
@@ -116,7 +116,7 @@ def test_a_abertura_conta_como_consumo_do_tablete_para_a_reposicao(casa):
 
 def test_o_guardrail_conta_todo_tablete_fechado_presente(casa):
     # 3 do depósito + 2 da loja: abrir tira da venda, e a loja entra por último.
-    assert openable_content(ABERTO) == Decimal("1.000")
+    assert openable_contents([ABERTO]) == {ABERTO: Decimal("1.000")}
 
     from shopman.craftsman.protocols.inventory import MaterialNeed
 
@@ -149,3 +149,12 @@ def test_sem_tablete_fechado_nao_abre_e_a_falta_segue_para_o_guardrail(casa):
 
     assert ensure_open_stock(ABERTO, Decimal("0.05"), reason="teste") == 0
     assert _saldo(ABERTO) == Decimal("0")
+
+
+def test_a_massa_que_sai_pela_ficha_abre_o_tablete_que_ela_leva(casa):
+    massa = Recipe.objects.create(ref="massa", name="Massa", output_sku="MASSA", batch_size=Decimal("1000"))
+    RecipeItem.objects.create(recipe=massa, input_sku=ABERTO, quantity=Decimal("0.100"), unit="kg")
+    pao = Recipe.objects.create(ref="pao", name="Pão", output_sku="PAO", batch_size=Decimal("1"))
+    RecipeItem.objects.create(recipe=pao, input_sku="MASSA", quantity=Decimal("1500"), unit="g")
+    _fecha(pao)
+    assert (_saldo(TABLETE), _saldo(ABERTO)) == (Decimal("4"), Decimal("0.050"))
