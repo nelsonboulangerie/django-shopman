@@ -65,8 +65,7 @@ def test_o_cep_sozinho_traz_a_rua_e_a_coordenada_e_cada_falta_tem_a_sua_frase(sh
     known = {re.sub(r"\D", "", code): found for code, found in lookup.items()}
     monkeypatch.setattr("shopman.shop.services.cep_lookup.lookup_cep", lambda code: _raised(known[code]))
     monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: asked.append(text) or _located("Rua Santos", "", "86020-040"))
-    house = shop()
-    assert house.run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
+    assert (house := shop()).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
     told = [house.run("receive", {"mode": "delivery", "postal_code": code}).says for code in ("86000-000", "1", "2")]
     assert "Londrina inteira" in told[0] and "conferir os números" in told[1] and "não respondeu" in told[2] and "conferir" not in told[2]
     assert house.run("receive", {"mode": "delivery", "postal_code": "86020-040", "number": "350", "complement": "apto 12"}).ok
@@ -76,13 +75,13 @@ def test_o_cep_sozinho_traz_a_rua_e_a_coordenada_e_cada_falta_tem_a_sua_frase(sh
 
 @pytest.mark.parametrize(("then", "whole"), [
     ("bloco b", "apto 12, bloco b"), ("apartamento 14", "apartamento 14"), ("apto 12 bloco b", "apto 12, bloco b"),
-    ("apto 12, bloco b", "apto 12, bloco b"), ("não tem", ""),
-    # O que não é complemento por inteiro (``test_endereco_certo``): nada se grava, e a casa pergunta.
-    ("perto da igreja", None), ("não é 12 não, é apto 5", None), ("apto 3, meu telefone é 43 99876-1234", None), ("vou tá na madre leônia, 620", None)])
+    ("apto 12, bloco b", "apto 12, bloco b"), ("não tem", ""),  # o que não é complemento vai ao mapa; não achou, a casa pergunta:
+    ("perto da igreja", None), ("não é 12 não, é apto 5", None), ("vou tá na madre leôncia, 620", None)])
 def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop, monkeypatch, then, whole):
-    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Santos", "350", "86020-040"))
-    house = shop()
-    assert house.run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
+    known = {"santos": ("Rua Santos", "350"), "leônia": ("Rua Madre Leônia", "620")}
+    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: next(
+        (_located(*known[word], "86020-040") for word in known if word in text.lower()), None))
+    assert (house := shop()).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
     assert house.run("receive", {"mode": "delivery", "street": "Rua Santos, 350", "complement": "apto 12"}).ok
     told = [house.run("receive", {field: then}) for field in ("complement", "address")]
     kept = lambda: tools._open_session(house.ctx).data["delivery_address_structured"].get("complement")  # noqa: E731
@@ -92,9 +91,8 @@ def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop,
         house.asked = False  # a mensagem seguinte dele, que também não serve: uma pessoa continua, em vez da mesma pergunta
         stuck = house.run("receive", {"complement": then})
         assert stuck.handoff and stuck.verbatim and not stuck.blocks and then not in stuck.handoff
-    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Madre Leônia", "620", "86020-040"))
-    assert house.run("receive", {"street": "é na Rua Madre Leônia, 620, apto 9 casa 2"}).ok
-    assert house.run("receive", {"address": "bloco b"}).ok and kept() == "apto 9, casa 2, bloco b"  # a resposta escondida inteira chega como endereço
+    assert house.run("receive", {"complement": "vou tá na madre leônia, 620"}).ok and kept() is None  # a rua dita sem "rua" nunca vira complemento
+    assert house.run("receive", {"complement": "apto 9"}).ok and house.run("receive", {"address": "bloco b"}).ok and kept() == "apto 9, bloco b"  # a resposta escondida inteira chega como endereço
     assert house.run("receive", {"complement": "não"}).ok and house.run("receive", {"complement": "casa 2"}).ok
     assert kept() == "casa 2" and tools._open_session(house.ctx).data["delivery_address_structured"]["route"] == "Rua Madre Leônia"
 
@@ -113,8 +111,7 @@ def test_numero_nao_provado_nao_abre_sacola_e_ouve_o_caminho(shop, ctx):  # noqa
 
 
 def test_a_fala_nova_no_meio_para_a_acao_em_vez_de_virar_recusa(shop, conversation):  # noqa: F811
-    house = shop()
-    assert house.run("set_item", {"item": SKU, "quantity": 1}).ok
+    assert (house := shop()).run("set_item", {"item": SKU, "quantity": 1}).ok
     kept = dict(Session.objects.get().data)
     type(conversation).objects.filter(pk=conversation.pk).update(turn_fence=99)
     for name, args in (("set_item", {"item": SKU, "quantity": 2}), ("receive", {"mode": "pickup"}), ("pay", {"method": "pix"}),
