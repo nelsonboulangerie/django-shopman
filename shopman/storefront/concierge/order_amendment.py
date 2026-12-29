@@ -616,15 +616,18 @@ def _expired(state: dict) -> bool:
 def _set_pending(conversation, value: dict | None) -> None:
     from shopman.shop.models import Conversation
 
-    flags = dict(conversation.flags or {})
-    if value is None:
-        if PENDING_FLAG not in flags:
-            return
+    from .effect_authority import lock_turn_authority
+    from .tools import CART_LEVEL
+
+    if value is None and not (conversation.flags or {}).get(PENDING_FLAG):
+        return
+    with transaction.atomic():  # a posse e as marcas de agora: a equipe pode ter assumido enquanto a prévia se fazia
+        flags = dict(lock_turn_authority(conversation, level=CART_LEVEL).flags or {})
         flags.pop(PENDING_FLAG, None)
-    else:
-        flags[PENDING_FLAG] = {**value, "at": timezone.now().isoformat()}
+        if value is not None:
+            flags[PENDING_FLAG] = {**value, "at": timezone.now().isoformat()}
+        Conversation.objects.filter(pk=conversation.pk).update(flags=flags, updated_at=timezone.now())
     conversation.flags = flags
-    Conversation.objects.filter(pk=conversation.pk).update(flags=flags, updated_at=timezone.now())
 
 
 def clear(conversation) -> None:

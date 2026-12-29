@@ -645,7 +645,8 @@ def search_storefront(ctx: ToolContext, query: str = "") -> dict:
     catalog = None
     ref = _catalog_channel_ref(ctx.channel_ref)
     try:
-        catalog = build_catalog(channel_ref=ref)
+        # A busca e a sacola dizem o mesmo: o que esta conversa já segura conta a favor dela.
+        catalog = build_catalog(channel_ref=ref, session=_open_session(ctx) if ctx.conversation is not None else None)
     except Exception:
         logger.exception("concierge.search_storefront catalog failed")
         issues.append({"source": "catalog", "code": "unavailable"})
@@ -1913,6 +1914,7 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
             from shopman.storefront.presentation.order_tracking import build_order_tracking
 
             page_promise = build_order_tracking(order).promise
+            slot = (order.data or {}).get("delivery_time_slot")
         except Exception:
             logger.exception("concierge.order_status projection failed order=%s", order.ref)
             return _error("projection_unavailable", "O pedido está registrado, mas não consegui atualizar a consulta. Tente consultar novamente.", resource_ref=order.ref)
@@ -1923,6 +1925,11 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
                 "state": projection.state,
                 "title": page_promise.title,
                 "message": page_promise.message,
+                "when": _summary_when(order.data.get("delivery_date"), _slot_label("", slot)) if slot else "",
+                "paid": _paid_word(order),
+                "discounted": order.events.filter(type="concierge_discount").exists(),
+                "day": str(order.data.get("delivery_date") or ""),
+                "delivery": order.data.get("fulfillment_type") == "delivery",
                 "items": list(projection.items_summary),
                 "total": projection.total_display,
                 "deadline_at": projection.deadline_at,
@@ -1941,6 +1948,17 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
     if order_ref and not orders:
         return {"ok": True, "orders": [], "message": f"Não achei o pedido {order_ref} para este cliente."}
     return {"ok": True, "orders": orders}
+
+
+def _paid_word(order) -> str:
+    """O pagamento do pedido numa palavra."""
+    from shopman.shop.services.payment_status import get_payment_status, has_sufficient_captured_payment
+
+    if get_payment_status(order) == "refunded":
+        return "devolvido"
+    if has_sufficient_captured_payment(order):
+        return "recebido"
+    return "não recebido" if order.status in type(order).TERMINAL_STATUSES else "aguardando"
 
 
 def _amendment_actions(conversation, order) -> list[dict]:
@@ -2109,6 +2127,7 @@ def repay_order(ctx: ToolContext, order_ref: str = "", method: str = "") -> dict
     same_form = want in {"", current} or (want == "card" and current in payment_service.HOSTED_CHECKOUT_METHODS)
     offered = {action.get("ref") for action in entry.get("actions", []) if action.get("enabled")}
     code = "ready"
+    _assert_authority(ctx, for_mutation=CART_LEVEL)  # a leitura acima pode ter ido ao provedor: a cobrança só se refaz na vez deste turno
     if not want and offered & {"pay_with_pix", "pay_card", "retry_payment"} == {"pay_with_pix"}:
         want = "pix"  # cartão desligado: "quero pagar" só tem esta saída
     if want == "pix" and "pay_with_pix" in offered:

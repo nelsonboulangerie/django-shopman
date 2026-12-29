@@ -7,7 +7,6 @@ from django.utils import timezone
 
 from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
 from shopman.shop.conversational.turn import Action, Arg, Block, Outcome, Scene
-from shopman.shop.policies.order_payment import conversation_payment_methods
 from shopman.shop.projections.cart import build_cart
 from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
@@ -24,7 +23,7 @@ from . import (
     verification,
 )
 from .service import copy_message
-from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, CartActions, minutes
+from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, WITH_A_PERSON, CartActions, minutes
 from .turn_screen import RESTRICTION, day_words
 from .turn_veil import for_team
 
@@ -41,7 +40,7 @@ class ShopmanShop(CartActions):
     CHANGES = {*CART, "confirm_change"}
 
     def actions(self) -> tuple[Action, ...]:
-        self.methods = tuple(conversation_payment_methods(self.ctx.channel_ref))  # as que a Loja oferece agora
+        self.methods = tuple(self.payments())  # as que a Loja oferece agora
         item, day = Arg("item", "REF"), Arg("day", "AAAA-MM-DD", required=False)
         return (
             Action("set_item", "deixa o item na sacola com essa quantidade no total (0 tira). `day` se é para outro dia; cada pedido tem uma data só, "
@@ -50,7 +49,7 @@ class ShopmanShop(CartActions):
             Action("receive", "entrega ou retirada, dia (passa a sacola inteira para ele), hora e endereço. "
                    "Só o que o cliente disse; o que já estava fica", {
                        "mode": Arg("choice", required=False, values=("pickup", "delivery")), "day": day,
-                       "time": Arg("text", "a hora que o cliente disse, HH:MM de 00 a 23; a loja acha o horário que a cobre", required=False),
+                       "time": Arg("text", "a hora que o cliente disse, HH:MM de 00 a 23, ou a referência do horário que ele escolheu na lista; a loja acha o horário que a cobre", required=False),
                        "address": Arg("text", "um endereço do cadastro, pela referência da lista", required=False),
                        "street": Arg("text", "a rua que ele escreveu, com a referência como aparece (`[endereço 1]`)", required=False),
                        "number": Arg("text", 'o número (`[número 1]`), ou "s/n"', required=False),
@@ -75,7 +74,7 @@ class ShopmanShop(CartActions):
             Action("change_order", "prepara uma mudança num pedido já registrado e mostra a prévia, com a pergunta se pode mudar", {
                 "order": Arg("order", "número do pedido"),
                 "what": Arg("choice", values=("schedule", "add_item", "remove_item", "address")),
-                "day": Arg("day", "AAAA-MM-DD", required=False), "time": Arg("text", "HH:MM", required=False),
+                "day": Arg("day", "AAAA-MM-DD", required=False), "time": Arg("text", "HH:MM, ou a referência do horário", required=False),
                 "item": Arg("item", "REF", required=False), "quantity": Arg("quantity", "quantos entram ou saem", required=False),
                 "address": Arg("text", "o endereço novo, com as referências como aparecem", required=False)}, after=("confirm_change",)),
             Action("confirm_change", "faz a mudança da prévia que o cliente viu", confirm=True, preview="change_order"),
@@ -188,9 +187,11 @@ class ShopmanShop(CartActions):
         # A conversa não esquece, e a cozinha lê no pedido. Nem o que ele desfez some: a equipe lê as duas falas.
         self.veil.ref(RESTRICTION, ("depois escreveu: " if undone else "") + concern.replace(".", "").replace('"', ""))
         if self.proven:
-            session = tools._ensure_session(self.ctx)
+            session = self._cart()
             data = dict(session.data or {})
             self._save(session, {"order_notes": self._with_allergy(str(data.get("order_notes") or ""), data)})
+        if not self.proven and (undone or before and not items and foods(concern) <= foods(" ".join(before))):  # sem o número provado não há pedido onde a equipe leia
+            return Outcome(True, says="Ele já leu a resposta da casa. Sem o número confirmado nada fica anotado para a equipe: se é grave, `call_person`.", internal=True)
         if undone:
             return Outcome(True, says="Anotado: a equipe lê no pedido o que ele tinha dito e o que disse agora.", internal=True)
         if before and not items and foods(concern) <= foods(" ".join(before)):  # voltou ao assunto, sem alimento novo: a resposta da casa ele já leu
@@ -270,6 +271,8 @@ class ShopmanShop(CartActions):
         return result, str(tools.render_result(tool, result) if result.get("ok") else result.get("message") or "").strip()
 
     def _do_pay_order(self, order: str, method: str = "") -> Outcome:
+        if method:
+            self._payment(method)
         result, text = self._tool("repay_order", {"order_ref": order, "method": method})
         if not result.get("payable"):
             return Outcome(False, says=text)
@@ -323,11 +326,12 @@ class ShopmanShop(CartActions):
         if "[pedido " in self.veil.hide(asked):
             return Outcome(False, says="Este pedido não é dele, e de pedido de outra pessoa a loja não fala nem com a equipe por aqui. Diga isso a ele.", internal=True)
         # O cartão de hoje passa a pergunta por um redator que corta tudo depois de "pix"; aqui só sai o que é segredo.
-        record = verification.open_for(self.ctx.conversation, asked, actor="concierge", redact=for_team)
+        with self._ours(level=False):
+            record = verification.open_for(self.ctx.conversation, asked, actor="concierge", redact=for_team)
         if not record:
             return self._do_call_person(asked)
         return Outcome(True, says="Pergunta enviada à equipe.", verbatim=f"Já perguntei à equipe e te respondo por aqui até {verification.promised_label(record)}.")
 
     def _do_call_person(self, reason: str) -> Outcome:
         return Outcome(True, says="A equipe foi chamada.", handoff=reason[:200] or "pedido do cliente",
-                       verbatim="Chamei uma pessoa da equipe, que continua com você por aqui.")
+                       verbatim=WITH_A_PERSON)

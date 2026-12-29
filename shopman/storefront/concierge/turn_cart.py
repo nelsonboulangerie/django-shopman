@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import logging
 import re
+from contextlib import contextmanager
 from datetime import date, timedelta
 
+from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from shopman.orderman.models import Order
@@ -19,13 +21,16 @@ from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services import cep_lookup as cep
 from shopman.shop.services import payment as payment_service
+from shopman.shop.services.fulfillment_window import window_start_time
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.order_tracking import build_order_tracking
+from shopman.storefront.presentation.status import payment_method_label
 
 from . import address as places
 from . import order_closing, tools
+from .effect_authority import lock_turn_authority
 from .effect_site import address_parts
-from .service import TurnRevoked, copy_message
+from .service import TurnRevoked, _alert, copy_message
 from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
 
 logger = logging.getLogger(__name__)
@@ -42,6 +47,23 @@ OPEN_TO_ALL = {"look_day", "item_details", "allergy", "ask_team", "call_person"}
 #: O que segue valendo com os pedidos desligados no Gestor: informar, e pagar o que já está registrado.
 WHILE_OFF = OPEN_TO_ALL | {"pay_order", "send_link"}
 OFF = "Não estamos recebendo pedidos por aqui agora."
+WITH_A_PERSON = "Chamei uma pessoa da equipe, que continua com você por aqui."
+
+
+#: Onde começa outra parte do complemento: na vírgula, ou em "bloco b", "apto 12".
+_NEXT_PART = re.compile(r"\s*,\s*|\s+(?=(?:ap|apto|apartamento|sala|bl|bloco|torre|casa|conjunto|cj|lote|quadra|andar)\s+(?:\d|\w\b))", re.I)
+_SAME_PART = {"ap": "apto", "apartamento": "apto", "bl": "bloco", "cj": "conjunto"}
+
+
+def with_part(kept: str, said: str) -> str:
+    """O complemento anotado com o que ele acaba de dizer: "apto 12" e "bloco b" se somam, "apto 14" corrige o 12, e "sem complemento" tira tudo."""
+    if places._fold(said) in places._NO_COMPLEMENT:
+        return said
+    parts: dict[str, str] = {}
+    for part in filter(None, (*_NEXT_PART.split(kept), *_NEXT_PART.split(said))):
+        word, _, value = places._fold(part).partition(" ")
+        parts[_SAME_PART.get(word, word) if re.match(r"(?:\d|\w\b)", value) else places._fold(part)] = part
+    return ", ".join(parts.values())
 
 
 class Refused(Exception):
@@ -49,13 +71,21 @@ class Refused(Exception):
 
 
 def minutes(said: str) -> int | None:
-    """A hora dita, em minutos: 15:30, 15h30 ou 15h."""
-    found = re.match(r"\s*(\d{1,2})(?:\s*[:h]\s*(\d{2})?)?", str(said or ""))
+    """A hora dita, em minutos: 15:30, 15h30 ou 15h; ou a referência de um horário da loja."""
+    found = re.match(r"\s*(\d{1,2})(?:\s*[:h]\s*(\d{2})?)?", str(window_start_time(said) or said or ""))
     return int(found[1]) * 60 + int(found[2] or 0) if found else None
 
 
 class CartActions(Screen):
-    def run(self, name: str, args: dict, again: bool = False) -> Outcome:
+    def run(self, name: str, args: dict) -> Outcome:
+        """Uma ação. Perder a vez no meio (mensagem nova, equipe assumiu) atravessa como ``TurnRevoked``, mesmo que um serviço a tenha
+        engolido: nunca vira recusa ao cliente. O que já foi feito volta como feito."""
+        outcome = self._attempt(name, args)
+        if not outcome.ok:
+            tools._assert_authority(self.ctx, for_mutation=False)
+        return outcome
+
+    def _attempt(self, name: str, args: dict, again: bool = False) -> Outcome:
         if name in MOVES_STOCK:
             self._shelf = None  # o pedido leva a reserva com ele: o cardápio desta conversa mudou
         before = self._bag()
@@ -74,10 +104,9 @@ class CartActions(Screen):
         except Exception as failure:  # noqa: BLE001 - ação que cai vira fato, nunca silêncio
             logger.warning("ação %s falhou", name, exc_info=True)
             if name == "place_order" and not again:  # a mesma revisão devolve o mesmo pedido e o mesmo Pix
-                return CartActions.run(self, name, args, again=True)
+                return self._attempt(name, args, again=True)
             if name in MOVES_STOCK:  # pode ter registrado, cancelado ou mudado antes de cair: não se diz que não
-                person = self.run("call_person", {"reason": f"{name} parou no meio: conferir no pedido se ficou feito"})
-                return Outcome(False, says="Isto parou no meio, e a equipe vai conferir se ficou feito.", handoff=person.handoff, verbatim=person.verbatim)
+                return self._stopped(f"{name} parou no meio: conferir no pedido se ficou feito")
             return Outcome(False, says="A ação não funcionou agora.", facts={"error": type(failure).__name__})
 
     def _allowed(self, name: str) -> None:
@@ -100,10 +129,26 @@ class CartActions(Screen):
     def still_open(self, name: str) -> str:
         return (MAY_REGISTER if name == "place_order" else NOT_YET if not name else "") if self._bag() else ""
 
+    def _stopped(self, what: str) -> Outcome:
+        """Caiu depois de talvez ter feito. A conferência só se promete com o aviso da equipe criado."""
+        if _alert(self.ctx.conversation, "concierge_effect_unconfirmed", f"A Concierge parou no meio de uma ação ({what})."):
+            return Outcome(False, says="Isto parou no meio, e a equipe vai conferir se ficou feito.", handoff=what, verbatim=WITH_A_PERSON)
+        return Outcome(False, handoff=what, says=f"Isto parou no meio, e ainda não sei se ficou feito. Dá para conferir pelo site: {tools.public_site_url()}")
+
+    @contextmanager
+    def _ours(self, level=tools.CART_LEVEL):
+        """Toda gravação passa por aqui: a posse do turno, reconferida com a conversa travada, na transação que grava."""
+        with transaction.atomic():
+            lock_turn_authority(self.ctx.conversation, channel_ref=self.ctx.channel_ref, level=level)
+            yield
+
+    def _cart(self):
+        with self._ours():
+            return tools._ensure_session(self.ctx)
+
     def _save(self, session, data: dict) -> None:
-        """Grava na sacola, se o turno ainda é nosso agora: entre o começo da ação e aqui há consulta de rua, de estoque e de preço."""
-        tools._assert_authority(self.ctx, for_mutation=tools.CART_LEVEL)
-        tools._set_session_data(self.ctx, session.session_key, data)
+        with self._ours():
+            tools._set_session_data(self.ctx, session.session_key, data)
 
     def _moved(self) -> list[str]:
         """O que mudou nesta fala sem que ela tratasse disso: quem conta é o recibo."""
@@ -132,12 +177,13 @@ class CartActions(Screen):
 
     def _day_first(self, day: str) -> None:
         """Põe a sacola no dia dito antes do item, para a loja medir a fornada desse dia."""
-        chosen, session = self._open_day(day), tools._ensure_session(self.ctx)
+        chosen, session = self._open_day(day), self._cart()
         if str((session.data or {}).get("delivery_date") or "") == chosen.isoformat():
             return
         if session.items:
             try:
-                cart_service.change_cart_day(session_key=session.session_key, channel_ref=self.ctx.channel_ref, chosen=chosen)
+                with self._ours():
+                    cart_service.change_cart_day(session_key=session.session_key, channel_ref=self.ctx.channel_ref, chosen=chosen)
             except (cart_service.CartDateRefused, cart_service.CartDayChangeRefused) as refused:
                 items = "; ".join(f"{i['name']}: pediu {i['requested_qty']}, há {i['available_qty']}" for i in getattr(refused, "items", []))
                 raise Refused(f"{refused} {items}".strip()) from None
@@ -168,7 +214,7 @@ class CartActions(Screen):
         """Os mesmos campos do formulário da Loja, que se somam ao que já está anotado."""
         if day:
             self._day_first(day)
-        session = tools._ensure_session(self.ctx)
+        session = self._cart()
         data = dict(session.data or {})
         mode = mode or ("delivery" if address or street or parts else str(data.get("fulfillment_type") or ""))
         if not mode:
@@ -194,7 +240,8 @@ class CartActions(Screen):
         if not when:
             # Sem dia dito, a loja supõe hoje; aqui o modo fica e o dia segue faltando.
             if mode == "delivery":
-                cart_service.set_delivery_draft(session_key=session.session_key, channel_ref=self.ctx.channel_ref, fulfillment_type="delivery")
+                with self._ours():
+                    cart_service.set_delivery_draft(session_key=session.session_key, channel_ref=self.ctx.channel_ref, fulfillment_type="delivery")
             if not (slot or address or street or parts):
                 self._save(session, {"fulfillment_type": mode, "delivery_time_slot": ""})
                 return Outcome(not late, says=late or "Anotado. Falta o dia.", facts={"mode": MODES[mode]})
@@ -223,6 +270,8 @@ class CartActions(Screen):
                 here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
                     said = address_parts(street, kept)
+            if parts.get("complement") and kept.get("complement") and not {"address", "saved_address_pk", "use_shared_location"} & set(said):
+                parts["complement"] = with_part(str(kept["complement"]), parts["complement"])  # o mesmo endereço: a parte nova se soma
             said |= {{"number": "street_number"}.get(name, name): value for name, value in parts.items()}
         tools._assert_authority(self.ctx, for_mutation=tools.CART_LEVEL)  # a consulta do CEP pode ter demorado
         result = tools.set_fulfillment(self.ctx, fulfillment_type=mode, delivery_date=when, slot_ref=slot, **said)
@@ -240,18 +289,27 @@ class CartActions(Screen):
                        + (f" No endereço falta: {', '.join(result['address_missing'])}." if result.get("address_missing") else ""),
                        blocks=self._cart_block() if facts["fee"] else ())
 
+    def _payment(self, method: str) -> str:
+        """O nome da forma de pagamento que ele escolheu, se a Loja a oferece agora; senão, a recusa com as que há."""
+        offered = self.payments()
+        if method not in offered:
+            raise Refused("Essa forma de pagamento não está disponível por aqui." + (f" Dá para pagar com {' ou '.join(offered.values())}." if offered else ""))
+        return offered[method]
+
     def _do_pay(self, method: str) -> Outcome:
-        self._save(tools._ensure_session(self.ctx), {"payment": {"method": method}})
-        return Outcome(True, says=f"Pagamento: {tools.PAYMENT_LABELS[method]}.")
+        name = self._payment(method)
+        self._save(self._cart(), {"payment": {"method": method}})
+        return Outcome(True, says=f"Pagamento: {name}.")
 
     def _do_note(self, text: str = "", item: str = "") -> Outcome:
-        session = tools._ensure_session(self.ctx)
+        session = self._cart()
         text = " ".join(text.split())[:200]
         line = tools._line_for_sku(session, item) if item else None
         if item and line is None:
             return Outcome(False, says="Esse item não está na sacola.")
         if line:
-            cart_service.set_line_notes(session_key=session.session_key, channel_ref=self.ctx.channel_ref, line_id=line["line_id"], notes=text)
+            with self._ours():
+                cart_service.set_line_notes(session_key=session.session_key, channel_ref=self.ctx.channel_ref, line_id=line["line_id"], notes=text)
         else:
             self._save(session, {"order_notes": self._with_allergy(text, dict(session.data or {}))})
         return Outcome(True, says="Observação anotada." if text else "Observação tirada. A alergia ou restrição contada continua no pedido.")
@@ -287,7 +345,7 @@ class CartActions(Screen):
         rows += [*view["order"], f"Total: {result['total']}"]
         when = day_words(tools._parse_date(ful["date"]), today)
         rows.append(f"{'Retirada' if ful['type'] == 'pickup' else 'Entrega'}: {when}, {ful['slot_label'][:1].lower()}{ful['slot_label'][1:]}")
-        rows += [*self._where(session), f"Pagamento: {tools.PAYMENT_LABELS[result['payment_method']]}"]
+        rows += [*self._where(session), f"Pagamento: {payment_method_label(result['payment_method'])}"]
         if result["order_notes"]:
             rows.append(f"Observação: {result['order_notes']}")
         rows, told = ["Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
@@ -309,7 +367,7 @@ class CartActions(Screen):
         until, pays, offer = self._until(result["order_ref"]), "e como pagar e acompanhar", None
         if result["payment"]["pending_setup"]:  # sem código nem link, não há prazo de pagamento a dizer
             (paying, offer), until = self._no_charge(result["order_ref"], method), ""
-            pays = "e que o cartão falhou; perguntei se ele paga por Pix" if offer else "e que o pagamento ainda não ficou pronto, e como acompanhar"
+            pays = "e que a cobrança falhou; perguntei se ele paga por Pix" if offer else "e que o pagamento ainda não ficou pronto, e como acompanhar"
         text = "\n".join(part for part in (f"Pedido {result['order_ref']} registrado. Total: {result['total']}.", paying, until,
                                            f"Acompanhe por aqui: {result['tracking_url']}", "\nGostaria de pagar por Pix?" if offer else "") if part)
         return Outcome(True, says="Pedido registrado.", facts={"order": result["order_ref"], "total": result["total"]}, offer=offer,
@@ -324,10 +382,10 @@ class CartActions(Screen):
         if later and not (order.data.get("payment") or {}).get("error"):
             return build_order_tracking(order).promise.message, None
         if not alert.recent_exists("payment_failed", timezone.now() - timedelta(minutes=15), order_ref=order.ref):
-            alert.create("payment_failed", "error", f"O pedido {order.ref} foi registrado na conversa sem cobrança ({tools.PAYMENT_LABELS[method]}). "
+            alert.create("payment_failed", "error", f"O pedido {order.ref} foi registrado na conversa sem cobrança ({payment_method_label(method)}). "
                          "O cliente já foi avisado: gere a cobrança de novo ou combine o pagamento com ele.", order_ref=order.ref)
         if not payment_service.pix_switch_blocker(order):
-            return "O cartão não está disponível agora, e nada foi cobrado.", {"do": "pay_order", "order": order.ref, "method": "pix"}
+            return f"{'O cartão' if method == 'card' else 'Essa forma de pagamento'} não está disponível agora, e nada foi cobrado.", {"do": "pay_order", "order": order.ref, "method": "pix"}
         return ("O pagamento ainda não ficou pronto, e nada foi cobrado. A equipe já recebeu o aviso. "
                 "Para eu tentar de novo, é só pedir por aqui."), None
 

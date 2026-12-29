@@ -2,11 +2,11 @@
   "id": "DEV-2026-1811",
   "tipo": "solicitacao",
   "origem": "chat",
-  "compromisso": "certo. preciso de um teste \"real\", adversarial, contra deepseek, para medir corretamente os resultados. e quero poder testar eu mesmo, na partica, no whatsapp. me avise quando eu puder... (o sigilo e o canal de texto do turno)",
+  "compromisso": "certo. preciso de um teste \"real\", adversarial, contra deepseek, para medir corretamente os resultados. e quero poder testar eu mesmo, na partica, no whatsapp. me avise quando eu puder... (o sigilo do turno)",
   "dono": "Engenharia",
   "criado": "2026-12-28",
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1811: o dado pessoal vira referência antes de a IA ler e volta inteiro para a loja (concierge/turn_veil.py), e a resposta neutra vira mensagens de texto (concierge/turn_text.py); aceite shopman/storefront/tests/test_turno_sigilo.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1811: o que o atendimento de hoje esconde da IA vira referência, o segredo some com a mensagem inteira, e a loja recebe o que o cliente escreveu (concierge/turn_veil.py); aceite shopman/storefront/tests/test_turno_sigilo.py vermelho-verde na CI"
 }

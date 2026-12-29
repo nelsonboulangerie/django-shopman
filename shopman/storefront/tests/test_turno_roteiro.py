@@ -192,8 +192,7 @@ def test_a_ia_que_cai_depois_de_agir_deixa_o_recibo_e_um_aviso_para_a_equipe(cha
     down = TimeoutError("demorou")
     told = chat("4 ciabattas", do(put(4), enough=False), down, down)
     assert "4 Ciabatta" in "".join(told) and len(told) == 1 and chat.conversation.state == "active"
-    [card] = OperatorAlert.objects.filter(type="concierge_effect_unconfirmed")
-    assert "não terminou de responder" in card.message
+    assert ["não terminou de responder" in card.message for card in OperatorAlert.objects.filter(type="concierge_effect_unconfirmed")] == [True]
 
 
 def test_o_pedido_de_outra_pessoa_nao_se_ve_nem_se_mexe(chat):

@@ -6,9 +6,9 @@ import { formatBRL } from "../../../operator-kit/app/utils/money";
 import {
   addonStatusLabel,
   choiceRule,
-  parsePriceQ,
   splitIfoodReason,
 } from "~/presentation/channelAddons";
+import { parseMoneyCell } from "../../../operator-kit/app/presentation/gridEdit";
 import type { ChannelAddon } from "~/composables/useChannelAddons";
 
 const props = defineProps<{ channel: string }>();
@@ -59,7 +59,7 @@ const addonDraft = reactive<{
   file: File | null;
   uploading: boolean;
 }>({ group: null, name: "", price: "", file: null, uploading: false });
-const addonPriceQ = computed(() => parsePriceQ(addonDraft.price));
+const addonPriceQ = computed(() => parseMoneyCell(addonDraft.price));
 function pickFile(event: Event, target: { file: File | null }) {
   target.file = (event.target as HTMLInputElement).files?.[0] ?? null;
 }
@@ -106,7 +106,7 @@ function startEdit(addon: ChannelAddon, mode: "edit" | "price") {
 function stopEdit() {
   Object.assign(editing, { id: null, mode: null, file: null });
 }
-const editPriceQ = computed(() => parsePriceQ(editing.price));
+const editPriceQ = computed(() => parseMoneyCell(editing.price));
 async function submitEdit(addon: ChannelAddon) {
   if (!editing.name.trim()) return;
   editing.uploading = true;
