@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1914",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Queda de luz ou disco cheio no meio de um pulso da gaveta não pode cortar o agent.json e tirar o agente do balcão do ar; e falha gravada com o relógio adiantado não pode parar a atualização sozinha",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1914: aceite tools/pos-counter-agent/test_volta_depois_da_queda.py vermelho-verde na CI"
+}

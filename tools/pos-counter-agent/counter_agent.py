@@ -2111,7 +2111,8 @@ class Atualizador:
                 quando = calendar.timegm(time.strptime(str(ultima.get("at") or ""), "%Y-%m-%dT%H:%M:%SZ"))
             except ValueError:  # silêncio-deliberado: hora ilegível não segura a nova tentativa
                 quando = 0
-            if time.time() - quando < UPDATE_RETRY_SECONDS:
+            # Falha gravada "no futuro" é relógio que estava adiantado: não segura a nova tentativa.
+            if abs(time.time() - quando) < UPDATE_RETRY_SECONDS:
                 return False  # a janela vem do gravado: reiniciar o agente não a zera
         if not isinstance(tamanho, int) or not 0 < tamanho <= MAX_AGENT_SOURCE_BYTES or len(sha256) != 64:
             self._tentou(self._no_disco(), esperado, "failed", "o servidor não disse o tamanho e o sha256 do arquivo")
@@ -3807,7 +3808,8 @@ def _gravar_a_gaveta(estado: dict, atual: dict | None) -> tuple[dict, bool]:
         if not isinstance(raw, dict):
             return novo, False
         try:
-            DEFAULT_CONFIG_PATH.write_text(json.dumps({**raw, "drawer_status": novo}, indent=2), encoding="utf-8")
+            # Grava a cada pulso: cortada no meio (luz, disco cheio), levaria junto o pareamento do balcão.
+            _write_private_json(DEFAULT_CONFIG_PATH, {**raw, "drawer_status": novo})
         except OSError:
             return novo, False
         return novo, True
@@ -4834,7 +4836,12 @@ def main(argv: list[str] | None = None) -> int:
         return doctor()
     if "--drawer-status" in argv:
         return drawer_status(argv)
-    config = AgentConfig.load(DEFAULT_CONFIG_PATH)
+    try:
+        config = AgentConfig.load(DEFAULT_CONFIG_PATH)
+    except (Exception, SystemExit) as exc:
+        # No boot do Windows não há console: sem esta linha o agente some sem dizer por quê.
+        logger.error("o agente não subiu: %s", exc)
+        raise
     if "--kick" in argv:
         # Teste de bancada sem navegador: prova o caminho até o spooler.
         job = send_raw(kick_bytes(), queue=config.queue, title="gaveta:cli")
