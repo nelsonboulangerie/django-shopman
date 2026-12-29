@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Callable, Iterable
+from itertools import islice
 
 from django.utils import timezone
 
@@ -55,7 +56,7 @@ _ORDER = r"\b[A-Za-z]{2,12}-\d{6}-[A-Za-z0-9]+\b"
 _SECRETS = (
     re.compile(r"\b(?:senha|password|cvv|cvc|c[óo]digo\s+de\s+seguran[çc]a)\b", re.I),
     re.compile(r"(?i)\bcart[ãa]o\b[^\d,;.!?\n]{0,40}(?:(?:\d[\s.-]{0,3}){8}|(?:\bé|:|=|n[úu]mero)\s*(?:\d[\s.-]{0,3}){3})"),
-    re.compile(r"(?<!\d)\d{4}(?:[\s.-]{0,3}\d{4}){3}(?!\d)|(?<!\d)3\d{3}[\s.-]{0,3}\d{6}[\s.-]{0,3}\d{4,5}(?!\d)|\d{14}"),
+    re.compile(r"(?<!\d)\d{4}(?:[\s.-]{0,3}\d{4}){3}(?!\d)|(?<!\d)3\d{3}[\s.-]{0,3}(?:\d{6}[\s.-]{0,3}\d{4,5}|\d{4}[\s.-]{0,3}\d{4}[\s.-]{0,3}\d{2,3})(?!\d)|\d{14}"),
     re.compile(r"(?<!\S)(?!https?:)[^\s@]{40,}"), re.compile(rf"(?<!\S)(?!{_ORDER})(?=\S*[A-Za-z])(?=\S*\d)[\w+=~-]{{20,}}(?!\S)"),
     telemetry._BEARER_RE, telemetry._SECRET_ASSIGNMENT_RE, telemetry._SHORT_SECRET_TEXT_RE)
 
@@ -63,6 +64,7 @@ _DAY = r"(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])(?:/\d{2,4})?\b(?![/-]?\d)"
 _NUMBER = re.compile(rf"(?P<seen>R\$\s*[\d.,]+|{_ORDER}|\b{_DAY})|{REF.pattern}|[+(]*\d+(?:[ ().\-/]+(?!{_DAY}|\d\d?(?::\d|\s?h(?:\d|\b)))\d+)*")
 _UNIT = re.compile(r"(?:ap(?:to|artamento)?|sala|bl(?:oco)?|torre|casa|conjunto|cj|lote|quadra|andar|edificio|condominio|fundos|terreo)\b")
 _ENDS = " ,;.!?\n-"
+_BREAK = re.compile(r"[\s,;()\"“”]")  # onde uma palavra acaba
 
 
 def _fold(text: str) -> str:
@@ -103,9 +105,9 @@ class Veil:
 
     def _seen(self, word: str) -> str:
         """A palavra na lista fechada (``LISTED``); fora dela, "."."""
-        said = _fold(word).rstrip(",;.!?")
+        said = _fold(word).strip("(),;.!?")
         day = re.fullmatch(_DAY, said) and order_closing._parse_day(said, timezone.localdate())
-        return "S" if day or _WHEN.fullmatch(said) or REF.fullmatch(word.rstrip(",;.!?")) or said.upper() in self.orders else LISTED.get(said, ".")
+        return "S" if day or _WHEN.fullmatch(said) or REF.fullmatch(word.strip("(),;.!?")) or said.upper() in self.orders else LISTED.get(said, ".")
 
     def _hide(self, kind: str, span: str) -> str:
         """O trecho como referência; ponta de pontuação fica. O complemento depois do número da rua é outra referência."""
@@ -137,30 +139,42 @@ class Veil:
                 pieces[n - 1:n + 2] = [""]
         if len(pieces) == 1:
             return text
-        read, at, cut, private = "", 0, 0, [found.span() for form in _SENSITIVE for found in form.finditer(text)]
+        read, at, cut = "", 0, 0
+        private = [found.span() for form in _SENSITIVE for found in form.finditer(text)]
         for n, piece in enumerate(pieces[::2]):  # cada pedaço que ele deixou à vista, no lugar em que está na fala; entre um e outro está o que escondeu
             form = re.sub(r"=$", r"\\s*[:=]\\s*", r"\s+".join(map(re.escape, re.split(r"\s+", piece)))) + (r"\s*\Z" if 2 * n == len(pieces) - 1 else "")
             kept = re.compile(form if n else r"\s*" + form)
-            kept = kept.search(text, cut + 1) if n else kept.match(text)
+            if n:  # entre os lugares possíveis, o último em que o pedaço escondido, lido sozinho, ainda é aquele dado e mais nada
+                mark, places = pieces[2 * n - 1], list(islice(kept.finditer(text, cut + 1), 12))
+                kept = next((m for m in reversed(places) if mark and self._only(text[cut:m.start()]) == _MARKS[mark]), next(iter(places), None))
+            else:
+                kept = kept.match(text)
             if kept is None:  # não se achou onde o de hoje cortou: some tudo
                 return _GAP
             if n:
                 start, end = cut, kept.start()
-                while at < start and not (text[start].isspace() or text[start - 1].isspace()):  # a palavra inteira, dos dois lados
+                while at < start and not (_BREAK.match(text[start]) or _BREAK.match(text[start - 1])):  # a palavra inteira, dos dois lados
                     start -= 1
-                while end < len(text) and not (text[end].isspace() or text[end - 1].isspace()):
+                while end < kept.end() and not (_BREAK.match(text[end]) or _BREAK.match(text[end - 1])):  # e não o dado seguinte
                     end += 1
-                read, at = read + text[at:start] + (_GAP if any(a < end and b > start for a, b in private) else self._apart(pieces[2 * n - 1], text[start:end])), end
+                while end > kept.start() and text[end - 1] in ".!?":
+                    end -= 1
+                read, at = read + text[at:start] + self._apart(pieces[2 * n - 1], text[start:end], [(a - start, b - start) for a, b in private if a < end and b > start]), end
             cut = kept.end()
         return read + text[at:]
 
-    def _apart(self, mark: str, span: str) -> str:
-        """Um dado só, como referência. Dois encostados só se leem se cada um está na sua linha, e a linha é ele inteiro."""
+    def _apart(self, mark: str, span: str, private: list[tuple[int, int]]) -> str:
+        """Um dado só, como referência. Dois encostados só se leem se cada um está na sua linha, e a linha é ele inteiro. ``private``: onde está o que some sem volta."""
         if mark:
-            return self._cover(_MARKS[mark], span) if _MARKS[mark] else _GAP
-        lines = [(line, self._only(line)) for line in span.split("\n")]
-        return "\n".join(self._cover(kind, line) if kind else line and _GAP for line, kind in lines) if len(lines) > 1 and all(
-            kind is not None or not line.strip() for line, kind in lines) else _GAP
+            return self._cover(_MARKS[mark], span) if _MARKS[mark] and not private else _GAP
+        out, at = [], 0
+        for line in span.split("\n"):
+            kind, gone = self._only(line), any(a < at + len(line) and b > at for a, b in private)
+            if kind is None and line.strip() or "\n" not in span:
+                return _GAP
+            out.append(self._cover(kind, line) if kind and not gone else line and _GAP)
+            at += len(line) + 1
+        return "\n".join(out)
 
     def _number(self, match: re.Match) -> str:
         run = match[0]
@@ -254,7 +268,7 @@ def awaited(conversation) -> Callable[[str], list] | None:
     if not address_detail_pending(conversation):
         return None
     tags = {word for saved in address.saved_addresses(conversation.customer_ref or "") for word in _fold(address.saved_tag(saved) or "").split()}
-    plain = LISTED.keys() | tags | {"endereco"}
+    plain = LISTED.keys() | tags | {"endereco", "la", "ser"}
     return lambda text: [(piece, is_address and not (tags & set(words := _fold(piece).split()) and set(words) <= plain)) if is_address is not None
                          else (piece, None) for piece, is_address in address_clauses(text)]
 

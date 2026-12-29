@@ -27,13 +27,13 @@ DATA = ["meu nome é Ana Souza", "aqui é a Marta", "Rua Piauí 900", "av. Brasi
         "pedido WHA-281226-X99", "pedido 48291", "meu pix é joana silva", "pix chave ana@x.com", "https://x.com/a?b=1", "pão Ana, para Ana", "obrigada, Marta Souza"]
 PRIVATE = ["estou com diabetes", "sou católica", "sou Católica", "meu filho de 4 anos"]  # some sem volta, nem para a loja
 PLAIN = ["oi", "quero 2 pães", "pago no pix", "no cartão", "no dinheiro", "amanhã às 10h", "dia 20", "às 10 horas", "29/12", "sexta-feira", "não chegou", "quero 200", "1000 pães", "Lima", "joana"]
-GLUE = [" ", " ", ", ", " e ", "\n", ". ", "  ", " - ", "? ", "; "]
+GLUE = [" ", " ", ", ", " e ", "\n", ". ", "  ", " - ", "? ", "; ", ",", " (", ") "]
 
 
 @pytest.mark.parametrize("answering", [False, True])
 def test_por_sorteio_nada_que_o_atendimento_de_hoje_esconde_reaparece_fora_da_lista_fechada(veil, answering):
     from shopman.storefront.concierge.observation_privacy import redact_observation_text
-    words = lambda text: Counter(each for word in text.split() if (each := word.strip(",;.!?-():=")))  # noqa: E731
+    words = lambda text: Counter(each for word in re.split(r"[\s,;()]+", text) if (each := word.strip(".!?-:=")))  # noqa: E731
     draw = random.Random(1811)
     for _ in range(2000):
         said = "".join(draw.choice(DATA * 2 + PRIVATE + PLAIN * 2) + draw.choice(GLUE) for _ in range(draw.randint(1, 5))).strip()
@@ -95,6 +95,19 @@ def test_os_dez_achados_da_ultima_leitura(veil, said, read, shop):
     assert [one.restore(text) for text in read] == (shop or said)
 
 
+@pytest.mark.parametrize(("said", "read", "shop"), [
+    pytest.param("Rua Piauí 900,maria@x.com", "[endereço 1],[e-mail 1]", None, id="1-virgula-colada"),
+    pytest.param("meu filho de 4 anos\nRua Piauí 900", "[dado não lido]\n[endereço 1]", "[dado não lido]\nRua Piauí 900", id="2-a-linha-do-endereco-fica"),
+    pytest.param("3782 8224 6310 005", S, S, id="3-cartao-de-quinze-em-grupos-de-quatro"),
+    pytest.param("Rua Piauí, 900, ana@x.com", "[endereço 1], [e-mail 1]", None, id="4-cada-referencia-com-o-seu"),
+    pytest.param("(maria@x.com), sou católica?", "([e-mail 1]), [dado não lido]?", "(maria@x.com), [dado não lido]?", id="5-a-pontuacao-fica"),
+    pytest.param("Rua Piauí 900 (29/12)", "[endereço 1] (29/12)", None, id="7-a-data-entre-parenteses")])
+def test_os_achados_da_quinta_leitura(veil, said, read, shop):
+    one = veil()
+    assert one.hide(said) == read and one.restore(read) == (shop or said)
+    assert "[e-mail 1]" not in read or one.restore("[e-mail 1]") in ("maria@x.com", "ana@x.com")
+
+
 @pytest.mark.parametrize(("said", "gone"), [
     (["esqueci a senha quero 200 pães"], [0]), (["a senha do wifi é abc123?"], [0]), (["1111222233334444", "2 pães"], [0]), (["3782 822463 10005"], [0]),
     (["qual a senha do wifi?", "2 pães"], [0]), (["o cvv é 123"], [0]), (["passa no cartão 4111 1111 1111 1111"], [0]), (["cartão de crédito é 5502 0911 e 2 pães"], [0]),
@@ -134,8 +147,8 @@ def test_a_casa_espera_o_endereco_pela_regua_de_hoje_e_o_nome_do_cadastro_fica(v
     clauses = awaited(SimpleNamespace(customer_ref="C1"))
     assert (clauses is not None) is pending
     if pending:
-        assert [veil().hide(said, awaiting_address=clauses) for said in ("entrega no trabalho", "trabalho, sala 4", "vila do trabalho")] == [
-            "entrega no trabalho", "trabalho, [complemento 1]", "[endereço 1]"]
+        assert [veil().hide(said, awaiting_address=clauses) for said in ("entrega no trabalho", "la no trabalho", "trabalho, sala 4", "vila do trabalho")] == [
+            "entrega no trabalho", "la no trabalho", "trabalho, [complemento 1]", "[endereço 1]"]
 
 
 def test_o_que_a_casa_conhece_some_como_ele_escrever_e_o_produto_fica(veil):
