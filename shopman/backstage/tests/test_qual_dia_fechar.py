@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from django.db import transaction
+from django.utils import timezone
 from shopman.cashman import services as cash
 from shopman.cashman.models import Terminal
 
 from shopman.backstage.models import DayClosing, OperatorAlert
+from shopman.backstage.projections.pos import build_pos
 from shopman.backstage.services import closing as service
 
 from .test_day_closing_reconciliation import closing_user  # noqa: F401
@@ -111,3 +113,21 @@ def test_o_caixa_de_outro_dia_nao_entra_no_fechamento_do_escolhido(client, abrir
     assert not OperatorAlert.objects.filter(type="cash_shift_open_at_closing").exists()
     turno.refresh_from_db()
     assert turno.status == "open"
+
+
+@pytest.mark.channels("pdv")
+def test_o_dia_da_gaveta_que_a_tela_compara_e_o_da_loja(abrir, relogio, closing_user):  # noqa: F811
+    turno = abrir(28, fecha_caixa=False)
+    type(turno).objects.filter(pk=turno.pk).update(opened_at=timezone.make_aware(datetime(2026, 12, 28, 22, 30)))
+    # 22h30 em Londrina já é dia 29 em UTC.
+    assert build_pos(terminal=Terminal.default(), operator=closing_user).cash_runtime.opened_at[:10] == "2026-12-28"
+
+
+def test_na_virada_do_ano_o_31_e_o_1_fecham_cada_um_no_seu_dia(client, abrir, monkeypatch):
+    abrir(31)
+    monkeypatch.setattr(timezone, "now", lambda: timezone.make_aware(datetime(2027, 1, 1, 9)))
+    dias = ["2026-12-31", "2027-01-01"]
+    assert [opcao["date"] for opcao in client.get(URL).json()["closing"].get("days_to_close", [])] == dias
+    corpo = {"quantities": {}, "nothing_to_count": True}
+    assert [client.post(URL, corpo | {"closing_date": dia}, content_type="application/json").status_code for dia in dias] == [200, 200]
+    assert list(DayClosing.objects.order_by("date").values_list("date", flat=True)) == [date(2026, 12, 31), date(2027, 1, 1)]
