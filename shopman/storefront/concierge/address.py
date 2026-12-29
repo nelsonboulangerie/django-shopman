@@ -26,6 +26,7 @@ O que falta é perguntado com a MESMA régua da porta do pedido
 from __future__ import annotations
 
 import logging
+import re
 import unicodedata
 
 logger = logging.getLogger(__name__)
@@ -350,3 +351,17 @@ def saved_listing(saved_list: list) -> str:
         for saved in saved_list
     )
     return f"Seus endereços cadastrados: {rows}. Em qual entregamos?"
+
+
+def known_to_house(conversation) -> list[tuple[str, str]]:
+    """O que a casa sabe dele e de quem recebe (``turn_veil.Veil.house``): o nome, os endereços do cadastro e a entrega que a sacola já tem."""
+    from shopman.orderman.models import Session
+
+    bag = Session.objects.filter(session_key=conversation.session_key).first() if conversation.session_key else None
+    data = dict(bag.data or {}) if bag else {}
+    found = [("nome", conversation.customer_name), ("nome", (data.get("recipient") or {}).get("name"))]
+    for place in (*map(vars, saved_addresses(conversation.customer_ref or "")), data.get("delivery_address_structured") or {}):
+        route = str(place.get("route") or "")
+        found += [("endereço", f"{route}, {place.get('street_number') or ''}".strip(", ")), ("endereço", route), ("endereço", re.sub(r"^\S+\s+", "", route)),
+                  ("bairro", place.get("neighborhood")), ("complemento", place.get("complement"))]
+    return [(kind, str(value)) for kind, value in dict.fromkeys(found) if value]
