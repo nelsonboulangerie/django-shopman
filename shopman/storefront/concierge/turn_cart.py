@@ -329,9 +329,10 @@ class CartActions(Screen):
         if code and code != re.sub(r"\D", "", str(kept.get("postal_code") or "")):
             try:  # outro CEP: a rua vem dele, como na Loja
                 there = cep.lookup_cep(code)
-            except cep.CepNotFound:
+            except cep.CepNotFound:  # silêncio-deliberado: não é falha, e o cliente recebe a pergunta
                 return "Não achei esse CEP. Pode conferir os números ou escrever o endereço: rua, número e bairro?"
             except cep.CepLookupUnavailable:  # a falha é nossa: nada de pedir que ele confira
+                logger.warning("concierge.turn.cep_unavailable conversation=%s", self.ctx.conversation.pk)
                 return "A consulta de CEP não respondeu agora. Pode escrever o endereço: rua, número e bairro?"
             if not there.route:
                 return f"Esse CEP vale para {there.city} inteira. Pode escrever o endereço: rua, número e bairro?"
