@@ -2,7 +2,7 @@
   "id": "DEV-2026-2016",
   "tipo": "solicitacao",
   "origem": "chat",
-  "compromisso": "Endereço errado na Concierge: 'vou tá na madre leônia, 620' não pode virar complemento da Rua Pernambuco. Rua nova na fala troca o endereço inteiro; complemento só recebe o que tem forma de complemento. (Chefe de Engenharia, 29/12)",
+  "compromisso": "Endereço errado na Concierge: 'vou tá na madre leônia, 620' não pode virar complemento da Rua Pernambuco. A casa só grava o que entendeu por inteiro; o que sobrou vira pergunta. (Chefe de Engenharia, 29/12)",
   "dono": "Engenharia",
   "criado": "2026-12-29",
   "revisar_em": "2027-01-05",
