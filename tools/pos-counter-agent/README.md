@@ -151,7 +151,9 @@ O relay roda em outra thread; conexão lenta ou servidor offline não bloqueiam
 2. valida `job_ref`, `lease_token`, base64, `payload_sha256` dos bytes RAW e o
    teto de 512 KiB;
 3. grava `claimed` e depois `spooling` no SQLite **antes** de chamar o spooler;
-4. grava `submitted_to_spooler` e o `spooler_job_id` quando o spooler aceita;
+4. espera até 10 s o trabalho sair da fila do sistema e grava `submitted_to_spooler` com o
+   `spooler_job_id`; se ele ficou preso (impressora desligada ou fora da rede), grava
+   `uncertain`, porque o papel ainda pode sair quando ela voltar;
 5. envia `POST /api/v1/backstage/print-agent/jobs/<job_ref>/ack/` com
    `status=spooled|failed|uncertain`, `lease_token` e `payload_sha256`.
 
@@ -159,7 +161,8 @@ O relay roda em outra thread; conexão lenta ou servidor offline não bloqueiam
 `payload_sha256`. `station_ref` e `agent_id` também são metadados: o servidor
 deve derivar a identidade autorizada da credencial, não confiar no corpo.
 
-“`spooled`” quer dizer apenas **aceito pela fila**, nunca “papel impresso”. Se o
+“`spooled`” quer dizer **aceito pela fila e, onde o sistema sabe dizer, entregue à
+impressora**, nunca “papel na mão”: sem papel ou tampa aberta passam (#6156). Se o
 ACK se perder, a reentrega repete só o ACK. Se o processo cair enquanto chama o
 spooler, o resíduo `spooling` vira `uncertain` no próximo início e não imprime
 de novo automaticamente. Uma reimpressão intencional deve nascer no servidor

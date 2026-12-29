@@ -538,6 +538,7 @@ def _ticket_pk_of(job) -> int | None:
 def on_job_changed(job) -> None:
     """O agente respondeu: papel saiu fecha o alerta; recusa ou incerteza o abre."""
     from shopman.backstage.models import PrintJob
+    from shopman.backstage.models.print_job import PrintAttempt
 
     if job.kind != PrintJob.Kind.KITCHEN_TICKET:
         return
@@ -549,11 +550,15 @@ def on_job_changed(job) -> None:
     elif job.status == PrintJob.Status.FAILED:
         _alert_not_printed(ticket_pk, "A impressora recusou o papel. Confira a bobina e a fila do agente.")
     elif job.status == PrintJob.Status.UNCERTAIN:
-        _alert_not_printed(ticket_pk, _UNCERTAIN_PROBLEM, uncertain=True)
+        # Tentativa incerta respondida pelo agente é papel sem confirmação da impressora; sem
+        # resposta (lease vencido), quem sumiu foi o agente.
+        answered = job.attempts.filter(status=PrintAttempt.Status.UNCERTAIN).exists()
+        _alert_not_printed(ticket_pk, _UNCONFIRMED_PROBLEM if answered else _UNCERTAIN_PROBLEM, uncertain=True)
 
 
 #: O porquê do papel incerto, na voz do alerta.
 _UNCERTAIN_PROBLEM = "O agente da impressora pegou o papel e parou antes de responder."
+_UNCONFIRMED_PROBLEM = "A impressora não confirmou o papel. Confira se ela está ligada e na rede."
 
 
 def sweep_stale_jobs(*, now=None) -> int:

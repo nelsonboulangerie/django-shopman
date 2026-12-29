@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1823",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "NKDS: caça adversarial no KDS pelo código e pelos testes, com o ponto de vista de quem está na cozinha num sábado cheio: impressora sem papel (Chefe, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1823: o relay pergunta à fila se o papel saiu antes de responder; aceite tools/pos-counter-agent/test_relay_papel_preso_na_fila.py vermelho-verde na CI"
+}

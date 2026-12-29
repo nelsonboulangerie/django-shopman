@@ -132,3 +132,20 @@ def test_so_o_papel_confirmado_pelo_agente_e_impresso(ticket):
     paper = kitchen_ticket_print.paper_states([ticket.pk])[ticket.pk]
     assert paper.label.startswith("impresso às ")
     assert paper.failed is False
+
+
+def test_papel_preso_na_fila_diz_para_conferir_a_impressora(ticket, impressora, django_capture_on_commit_callbacks):
+    """O agente respondeu: quem não confirmou foi a impressora, e o alerta não culpa o agente (DEV-2026-1823)."""
+    _terminal, credential = impressora
+    job, _attempt, lease = print_jobs.claim_next_job(credential=credential, telemetry={})
+    with django_capture_on_commit_callbacks(execute=True):
+        print_jobs.acknowledge_job(
+            credential=credential, job_ref=job.ref, status="uncertain", spooler_job_id="Cozinha-Lanches-42",
+            detail="O trabalho ficou parado na fila. Confira se a impressora está ligada.",
+            payload_sha256=job.payload_sha256, lease_token=lease, telemetry={},
+        )
+
+    [alerta] = _alertas_abertos()
+    assert "Confira se ela está ligada e na rede." in alerta.message, alerta.message
+    assert "parou antes de responder" not in alerta.message
+    assert kitchen_ticket_print.paper_states([ticket.pk])[ticket.pk].label == "não se sabe se imprimiu"
