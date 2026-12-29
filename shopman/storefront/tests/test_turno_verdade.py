@@ -43,7 +43,7 @@ def test_cada_afirmacao_se_compara_com_a_loja(chat):  # noqa: F811
     assert "Ciabatta está disponível" in _denied(chat, "A ciabatta acabou.", "tem ciabatta?", estoque="não tem")
     assert "precisamos do endereço completo" in _denied(chat, "Entregamos aí.", entrega="atende")
     assert "quem confirma é a equipe" in _denied(chat, "Aceitamos vale.", regras="vale")
-    assert "Ainda não falei com a equipe" in _denied(chat, "A equipe já sabe.", equipe="avisada")
+    assert "Ainda não falei com a equipe" in _denied(chat, "O pessoal já sabe.", equipe="avisada")
     assert _denied(chat, "Pode comer tranquilo.", receita="garante")
     assert not _denied(chat, "Temos ciabatta.", estoque="tem") and not _denied(chat, "Falta registrar.", pedido="não registrado")
 

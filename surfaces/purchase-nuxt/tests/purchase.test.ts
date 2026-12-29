@@ -1271,6 +1271,33 @@ describe("reorderBlockers", () => {
   });
 });
 
+describe("insumo que a casa não compra nem conta", () => {
+  const marcado: Material = { ...semConsumo, uncounted: true };
+
+  it("materialIssues não acusa reposição nem custo preferencial no marcado", () => {
+    const comMarca = materialIssues(marcado, [], conversions).map((issue) => issue.key);
+    const semMarca = materialIssues(semConsumo, [], conversions).map((issue) => issue.key);
+
+    expect(semMarca).toEqual(expect.arrayContaining(["low-stock", "missing-preferred"]));
+    expect(comMarca).not.toContain("low-stock");
+    expect(comMarca).not.toContain("missing-preferred");
+  });
+
+  it("reorderBlockers não conta o marcado no consumo, no custo nem no total", () => {
+    const comMarca = reorderBlockers([marcado], []);
+    expect(comMarca.map((blocker) => blocker.key)).not.toContain("no-consumption");
+    expect(comMarca.map((blocker) => blocker.key)).not.toContain("no-preferred-cost");
+
+    const misto = reorderBlockers([marcado, semConsumo], []);
+    expect(misto.find((blocker) => blocker.key === "no-consumption")?.headline).toBe(
+      "1 de 1 insumos sem consumo medido",
+    );
+    expect(misto.find((blocker) => blocker.key === "no-preferred-cost")?.headline).toBe(
+      "1 de 1 insumos sem custo preferencial",
+    );
+  });
+});
+
 // ---------------------------------------------------------------------------
 // costBatchPayload — a tabela de preços do fornecedor vira um POST
 // ---------------------------------------------------------------------------

@@ -30,7 +30,7 @@ from shopman.storefront.presentation.status import payment_method_label
 from . import address as places
 from . import order_closing, tools
 from .effect_authority import lock_turn_authority
-from .effect_site import address_parts
+from .effect_site import address_parts, complement_said
 from .service import TurnRevoked, _alert, copy_message
 from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
 
@@ -273,7 +273,10 @@ class CartActions(Screen):
                             return Outcome(False, says="A consulta de CEP não respondeu agora. Falta o endereço escrito: rua, número e bairro.")
                 here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
-                    said = address_parts(street, kept)
+                    said = address_parts(street, kept) or {"address": street}
+            if places._fold(extra := parts.pop("complement", "")) not in places._NO_COMPLEMENT:  # só o que tem forma de complemento: o telefone dito junto não vai na entrega
+                extra = complement_said(extra, asked=True)
+            parts |= {"complement": extra} if extra else {}
             if parts.get("complement") and kept.get("complement") and not {"address", "saved_address_pk", "use_shared_location"} & set(said):
                 parts["complement"] = with_part(str(kept["complement"]), parts["complement"])  # o mesmo endereço: a parte nova se soma
             said |= {{"number": "street_number"}.get(name, name): value for name, value in parts.items()}
