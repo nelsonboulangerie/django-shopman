@@ -365,7 +365,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
 
 
 def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[ShiftCashReviewProjection, ...] | None:
-    """Os turnos fechados no dia da tela e o que o livro de cada um mostra (WP-E11).
+    """Os turnos do dia da tela já fechados e o que o livro de cada um mostra (WP-E11).
 
     Com o dia fechado, o quadro inteiro é só de quem audita o caixa (dono, 29/12/2026).
     Falha de leitura vira tupla vazia: o fechamento do dia não depende disto.
@@ -375,15 +375,10 @@ def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[S
     if closed and not (operator is not None and can_audit_cash(operator)):
         return None
     try:
-        from shopman.cashman.models import Shift
+        from shopman.backstage.services.closing import shifts_of_day
 
         audita = bool(operator is not None and can_see_cash_difference(operator))
-        shifts = (
-            Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__date=today)
-            .select_related("terminal")
-            .order_by("closed_at", "pk")
-        )
-        return tuple(_shift_review(shift, audita=audita, closed=closed) for shift in shifts)
+        return tuple(_shift_review(shift, audita=audita, closed=closed) for shift in shifts_of_day(today))
     except Exception:
         logger.warning("day_closing_cash_review_failed", exc_info=True)
         return ()
