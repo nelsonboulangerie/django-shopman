@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1792",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: cliente tira 1 brioche e depois pede mais 1; ela diz que atualizou a sacola mas nada muda, e o pedido sai errado",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_muda_de_ideia.py"
+}

@@ -59,6 +59,10 @@ BRING_REFUSALS = {
 }
 CART_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_delivery_address", "set_payment", "commit_order",
                           "grant_discount", "repeat_order"})
+#: O que a ADR-050 deixa a autoridade de sacola fazer, sem identificador da mensagem: item, dia, modo e endereço (§1,
+#: ``set_item`` e ``set_fulfillment``), forma de pagamento (§1, ``review_order``) e o "sim" do motor (§6). Desconto,
+#: remontar, pagar de novo, mudar ou cancelar pedido feito seguem com a autoridade completa.
+CART_LEVEL_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_delivery_address", "set_payment", "commit_order"})
 #: As ações que podem cair na sacola nova da conversa (as outras pedem sacola com item).
 NEW_CART_ACTIONS = frozenset({"change_cart", "set_fulfillment", "set_payment", "repeat_order"})
 #: As ações cujo alvo é o próprio sujeito da conversa: o domínio escolhe o pedido dele (pagar de novo, OC-12).
@@ -142,11 +146,10 @@ class ConciergeEffectSite:
         from .effect_authority import lock_turn_authority
         from .service import TurnRevoked
         from .subject_order import subject_order
+        from .tools import CART_LEVEL
 
         conversation = self.tool_context.conversation
         if command.action in PASSAGE_ACTIONS:
-            from .tools import CART_LEVEL
-
             try:
                 # A passagem pede a autoridade de sacola (ADR-050, #3529): a ferramenta confere o resto (o link
                 # de conta só com a autoridade comercial completa; a sacola trazida, pelo serviço de passagem).
@@ -156,7 +159,8 @@ class ConciergeEffectSite:
             return Reading(ownership_epoch=_current_epoch(ctx, command))
         cart = command.action in CART_ACTIONS
         try:
-            current = lock_turn_authority(conversation, channel_ref=self.tool_context.channel_ref if cart else None)
+            current = lock_turn_authority(conversation, channel_ref=self.tool_context.channel_ref if cart else None,
+                                          level=CART_LEVEL if command.action in CART_LEVEL_ACTIONS else True)
         except TurnRevoked as revoked:
             raise PortError(ErrorCode.AUTHORITY_REVOKED, f"a posse da conversa mudou ({revoked})") from revoked
         epoch = _current_epoch(ctx, command)

@@ -1170,7 +1170,8 @@ EFFECT_HELD_MINUTES = 10
 
 
 def send_voiced_parts(conversation, result, voice: frozenset[str]) -> bool:
-    """Rede de segurança: depois do efeito, a parte cujo molde não tem frase da Nice CAI, e o resto sai.
+    """Rede de segurança: depois do efeito, a parte cujo molde não tem frase da Nice CAI, e o resto sai. A resposta
+    inteira que parou porque o cliente escreveu no meio (``revoked``) também sai: a sacola já mudou.
 
     Só quando o único achado é esse (``template_not_in_voice``) e há parte com voz. Qualquer outro achado
     (referência que não resolve, número sem lastro) segura a mensagem inteira, e quem responde é o recuo.
@@ -1179,7 +1180,8 @@ def send_voiced_parts(conversation, result, voice: frozenset[str]) -> bool:
 
     reply = getattr(result, "reply", None)
     findings = list(reply.verification.findings) if reply is not None else []
-    if not findings or any(f.code != "template_not_in_voice" for f in findings):
+    stopped = result.outcome == "revoked" and type(conversation).objects.filter(pk=conversation.pk, state="active").exists()
+    if reply is None or not (findings or stopped) or any(f.code != "template_not_in_voice" for f in findings):
         return False
     voiced = [part for part in reply.verification.parts if part.template_id in voice]
     if not voiced:
@@ -1267,6 +1269,22 @@ def _bubbles(conversation, inbound) -> list[dict]:
     return [_raw(message) for message in kept]
 
 
+def _read_again(ports, bubbles, result) -> None:
+    """O cliente escreveu no meio da leitura, e o turno parou sem fazer nada: a próxima a recebe junto com a nova, e o
+    motor não a toma por reentrega. O que já mudou alguma coisa, ou já foi respondido, não volta."""
+    from .ports import MESSAGE_PREFIX
+
+    last = {receipt.command_id: receipt.status for receipt in result.receipts}
+    if result.outcome != "duplicate" and result.exposure is None and all(last.get(command.command_id) == "failure" for command in result.commands):
+        ports.store.release_events(ports.clock.ctx, [f"{MESSAGE_PREFIX}{b['message_ref']}" for b in bubbles])
+
+
+def _answered_after_effect(conversation, bubbles) -> bool:
+    """O efeito destas mensagens já foi contado ao cliente fora do turno (a resposta que parou, ou o recuo)."""
+    return conversation.messages.filter(kind="reply", pk__gt=max(bubble["message_ref"] for bubble in bubbles),
+                                        envelope__send_key__regex="^(voiced|held):").exists()
+
+
 def _reading_record(reader, result) -> dict:
     """O que o turno leu e decidiu, sem redação: por qual leitor (``ia``, ``portao``, ``regra_local:<motivo>``), o
     ato do portão do Jev, os atos lidos (com os campos), as leituras alternativas, as quedas do motor, os
@@ -1328,7 +1346,11 @@ def run(conversation, inbound, *, channel=None, interrupted=None):
         if live is None:
             return None
         result = live.turn(live.ports.clock.ctx, bubbles, interrupted=interrupted)
+        if result.outcome == "duplicate" and _answered_after_effect(conversation, bubbles):
+            return result  # só o reenvio do que já foi feito e respondido: o turno fecha sem dizer nada
         _record_reading(inbound, live.ports.model, result)
+        if interrupted is not None and interrupted():
+            _read_again(live.ports, bubbles, result)
         if result.outcome != "answered" or getattr(result, "exposure", None) is None:
             if any(receipt.status == "success" for receipt in result.receipts):
                 # O efeito aconteceu e a mensagem segurou (o porteiro de voz, uma referência que não resolve, o
