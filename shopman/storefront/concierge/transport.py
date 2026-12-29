@@ -15,6 +15,8 @@ import re
 import secrets
 from collections import Counter
 from collections.abc import Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -42,6 +44,22 @@ logger = logging.getLogger(__name__)
 
 AUTHENTICATED_INGRESS_SOURCE = "authenticated_ingress_received_at"
 PROVIDER_ENFORCED_ATTEMPT = "provider_enforced_attempt"
+
+_rehearsal: ContextVar[bool] = ContextVar("concierge_transport_rehearsal", default=False)
+
+
+@contextmanager
+def rehearsal():
+    """Em ensaio nem o envio nem a troca de atendimento saem para o provedor; vale só para o contexto de quem chamou."""
+    token = _rehearsal.set(True)
+    try:
+        yield
+    finally:
+        _rehearsal.reset(token)
+
+
+def in_rehearsal() -> bool:
+    return _rehearsal.get()
 
 
 def _config() -> Mapping[str, Any]:
@@ -184,6 +202,8 @@ def response_authorization(
 
 
 def send_for(binding, text: str) -> SendOutcome:
+    if in_rehearsal():
+        return SendOutcome("not_applied", "replay")
     adapter = adapter_for(binding)
     if adapter is None:
         return SendOutcome("not_applied", "transport_scope_mismatch")
@@ -205,6 +225,8 @@ def send_for(binding, text: str) -> SendOutcome:
 
 
 def handoff_for(binding, on: bool) -> HandoffOutcome:
+    if in_rehearsal():
+        return HandoffOutcome("accepted", "replay")
     adapter = adapter_for(binding)
     if adapter is None:
         return HandoffOutcome("not_applied", "transport_scope_mismatch")

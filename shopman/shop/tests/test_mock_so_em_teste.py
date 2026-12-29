@@ -23,8 +23,6 @@ pytestmark = pytest.mark.varredura
 DIVIDA: dict[str, int] = {
     # A sonda roda num processo filho próprio (#5651), mas ainda troca as portas por patch (#5668).
     "shopman/backstage/services/fantasma_alpha.py": 2,
-    # O replay da Concierge corta o envio e a troca de atendimento por patch (#5670).
-    "shopman/storefront/concierge/conversation_eval.py": 3,
 }
 
 _REPO = Path(__file__).resolve().parents[3]

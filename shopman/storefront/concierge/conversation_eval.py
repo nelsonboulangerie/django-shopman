@@ -382,9 +382,7 @@ def replay_turns(*, days: int = 7, channel_ref: str = "whatsapp", conversation_i
 
     Conversa cujo vínculo a Concierge não atende (fora da coorte) fica de fora e é contada.
     """
-    from contextlib import ExitStack
     from datetime import timedelta as _td
-    from unittest import mock
 
     from django.db import transaction
     from django.utils import timezone
@@ -401,17 +399,10 @@ def replay_turns(*, days: int = 7, channel_ref: str = "whatsapp", conversation_i
     info = {"conversations": len(by_conversation), "skipped": 0, "turns": 0, "paid": paid,
             "framework": tuple(framework)}
 
-    def _no_handoff(binding, on):
-        from types import SimpleNamespace
-
-        return SimpleNamespace(state="accepted", code="replay", detail="")
-
     try:
-        with transaction.atomic(), ExitStack() as stack:
-            # O envio é cortado, e a mensagem volta como estava (preparada): o motor do framework
-            # lê dela o que aconteceu, como no envio de verdade.
-            stack.enter_context(mock.patch.object(service, "_dispatch_reply", lambda conversation, message: message))
-            stack.enter_context(mock.patch.object(transport, "handoff_for", _no_handoff))
+        with transaction.atomic(), transport.rehearsal():
+            # O envio e a troca de atendimento são cortados só neste contexto, e a mensagem volta como
+            # estava (preparada): o motor do framework lê dela o que aconteceu, como no envio de verdade.
             if not paid:
                 shop = Shop.load()
                 if shop is not None:

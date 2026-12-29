@@ -1453,6 +1453,9 @@ def _next_attempt_no(message: ConversationMessage) -> int:
 def _dispatch_reply(conversation, message):
     from shopman.storefront.concierge import transport
 
+    if transport.in_rehearsal():
+        # Em ensaio a mensagem fica preparada: o motor do framework lê dela o que aconteceu.
+        return message
     with transaction.atomic():
         current = Conversation.objects.select_for_update().get(pk=conversation.pk)
         message = ConversationMessage.objects.select_for_update().get(pk=message.pk)
