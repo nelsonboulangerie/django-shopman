@@ -24,6 +24,7 @@ class _RedisFora:
 
     def __init__(self):
         self.calls = 0
+        self.volta = lambda: None  # desfaz a queda
 
     def __call__(self, *args, **kwargs):
         self.calls += 1
@@ -42,6 +43,7 @@ def redis_fora(shop, monkeypatch):  # a loja se grava antes da queda: o ``save``
     with pytest.MonkeyPatch.context() as queda:  # o cache volta antes da faxina da suíte, que o usa
         for operation in ("get", "set", "add", "incr", "delete", "get_many", "has_key", "touch"):
             queda.setattr(cache, operation, fora)
+        fora.volta = queda.undo
         yield fora
 
 
@@ -74,13 +76,11 @@ def test_o_cache_que_volta_e_usado_de_novo(shop, redis_fora, monkeypatch):
     assert _ou_erro(lambda: Shop.load().pk) == shop.pk
 
     monkeypatch.setattr(shared_cache, "_reads_paused_until", 0.0, raising=False)  # a pausa venceu
-    stored = {}
-    with pytest.MonkeyPatch.context() as volta:  # desfeito antes da queda; depois dela, o cache ficaria trocado
-        volta.setattr(cache, "get", stored.get)
-        volta.setattr(cache, "set", lambda key, value, timeout: stored.__setitem__(key, value))
-        Shop.load()
+    redis_fora.volta()
+    assert cache.get("shop_singleton") is None
+    Shop.load()
 
-    assert "shop_singleton" in stored
+    assert cache.get("shop_singleton").pk == shop.pk
 
 
 @pytest.fixture
