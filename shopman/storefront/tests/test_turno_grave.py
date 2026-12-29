@@ -68,7 +68,7 @@ def test_o_sim_ao_resumo_com_a_oferta_na_mesma_mensagem(chat, said, called, orde
     store = Shop.load()
     store.food_safety_notice = "Nossa cozinha usa trigo, leite e ovos."
     store.save(update_fields=["food_safety_notice"])
-    shown = chat("4 ciabattas pra amanhã às 15h, retirada, pix. tenho alergia a leite", do(put(4), *PICKUP), say(""))
+    shown = chat("4 ciabattas pra amanhã às 15h, retirada, pix. tenho alergia a leite", do(put(4), ("allergy", {}), *PICKUP), say(""), say(""))
     assert OFFER in "\n".join(shown) and "Posso registrar?" in "\n".join(shown), shown
     chat.reader = "aceita" if orders else "recusa"
     chat(said, do(("place_order", {})), say("Certo."), say("Certo."))
