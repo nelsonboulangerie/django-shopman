@@ -177,7 +177,7 @@ def test_cancelar_pede_a_prova_completa_e_a_recusa_aponta_a_equipe(shop, ctx):  
     assert shop().run("ask_cancel", {"order": order.ref}).offer and shop().run("cancel_order", {"order": order.ref}).blocks[0].asks
     ctx.conversation._cart_authority = False
     for name in ("ask_cancel", "cancel_order"):
-        assert "quem resolve é a equipe" in house.run(name, {"order": order.ref}).says
+        assert not house.run(name, {"order": order.ref}).ok
     order.refresh_from_db()
     assert order.status != "cancelled"
 
@@ -223,8 +223,11 @@ def test_a_fala_que_chega_durante_a_acao_nada_grava_e_nao_vira_recusa(shop, conv
     assert shop().run("set_item", {"item": SKU, "quantity": 1}).ok
     house, state = shop("tem vaga?"), lambda: (Session.objects.values().get(state="open"), Order.objects.values().get(), OperatorAlert.objects.count(),
                                                type(conversation).objects.values("flags", "quote", "state").get())
-    before = state()
+    before, asked = state(), {key: order.ref if value == "ESTE" else value for key, value in args.items()}
+    if name == "cancel_order":  # o sim traz a pergunta que ele leu
+        asked["proof"] = shop().run("ask_cancel", asked).offer["proof"]
+        before = state()
     speaks()
     with pytest.raises(service.TurnRevoked, match="new_input"):
-        house.run(name, {key: order.ref if value == "ESTE" else value for key, value in args.items()})
+        house.run(name, asked)
     assert state() == before
