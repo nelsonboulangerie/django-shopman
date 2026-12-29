@@ -131,7 +131,7 @@ def test_o_sim_repetido_depois_do_registro_mostra_o_pedido_uma_vez(chat):  # noq
 
 def test_a_tela_conta_os_minutos_do_pix_e_so_diz_que_mandou_o_codigo_quando_mandou(chat):  # noqa: F811
     order = _order(chat)
-    assert order.ref in _denied(chat, "Mandei o código agora.", pagamento="enviado")
+    assert order.ref in _denied(chat, "O código já foi para você.", pagamento="enviado")
     assert "(faltam " in _read(chat) and "minutos)" in _read(chat)
     chat.claims[:] = [{"pagamento": "enviado"}]
     assert "Enviamos agora mesmo." in chat("me manda o pix", do(("pay_order", {"order": order.ref}), enough=False), say("Enviamos agora mesmo."))[0]
