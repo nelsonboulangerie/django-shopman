@@ -524,6 +524,7 @@ class TrackingLoginInviteSerializer(serializers.Serializer):
     message = serializers.CharField()
     cta_label = serializers.CharField()
     href = serializers.CharField()
+    step_up = serializers.BooleanField(default=False)
 
 
 class OrderTrackingSerializer(serializers.Serializer):

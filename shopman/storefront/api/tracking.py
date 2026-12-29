@@ -507,6 +507,10 @@ class OrderCancelView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        if access_mode == order_service.ACCESS_NUMBER:
+            from .account import _step_up_required_response
+
+            return _step_up_required_response()
         if access_mode != order_service.ACCESS_FULL:
             return login_required_response(order.ref, "cancel")
 
@@ -935,7 +939,7 @@ class OrderRateView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        if access_mode != order_service.ACCESS_FULL:
+        if access_mode == order_service.ACCESS_CAPABILITY:
             return login_required_response(order.ref, "rate")
 
         try:

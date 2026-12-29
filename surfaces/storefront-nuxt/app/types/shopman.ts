@@ -1489,8 +1489,10 @@ export interface TrackingResponse {
   // Como a tela foi aberta (DEV-2026-093): `full` ou `capability` (só o link do
   // aviso). Na capacidade o servidor já abreviou o endereço e tirou cancelar,
   // avaliar e pedir de novo; `login_invite` é o convite que ocupa o lugar deles.
-  access_mode?: 'full' | 'capability'
-  login_invite?: { message: string, cta_label: string, href: string } | null
+  // `number` é a conta dona do pedido sem o código confirmado: `step_up` pede o código
+  // ali mesmo, em vez de levar a entrar de novo.
+  access_mode?: 'full' | 'capability' | 'number'
+  login_invite?: { message: string, cta_label: string, href: string, step_up?: boolean } | null
   is_debug: boolean
   last_updated_iso: string
   last_updated_display: string

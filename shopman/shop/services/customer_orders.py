@@ -36,10 +36,12 @@ MAX_SESSION_ORDER_ACCESS_REFS = 20
 #: pedido neste navegador, e não pode virar ele (DEV-2026-093).
 ORDER_CAPABILITY_SESSION_KEY = "shopman_order_capability_refs"
 
-#: Os dois modos de acesso a um pedido. ``full``: staff, o navegador do checkout ou a
-#: conta dona do pedido. ``capability``: só o link do aviso.
+#: Os modos de acesso a um pedido. ``full``: staff, o navegador do checkout ou a
+#: conta dona do pedido. ``capability``: só o link do aviso. ``number``: a conta dona do
+#: pedido, numa sessão que ainda não confirmou o código (quem sabe disso é a superfície).
 ACCESS_FULL = "full"
 ACCESS_CAPABILITY = "capability"
+ACCESS_NUMBER = "number"
 
 
 def get_order(ref: str):
@@ -926,6 +928,7 @@ __all__ = [
     "CONCLUDED_STATUSES",
     "ACCESS_CAPABILITY",
     "ACCESS_FULL",
+    "ACCESS_NUMBER",
     "ORDER_ACCESS_SESSION_KEY",
     "ORDER_CAPABILITY_SESSION_KEY",
     "active_order_count_for_customer",
