@@ -2,6 +2,7 @@
 import random
 
 import pytest
+from django.utils import timezone
 from shopman.orderman.models import Order, Session
 from shopman.stockman.models import Quant
 
@@ -226,3 +227,13 @@ def test_a_marca_que_nao_se_sabe_qual_e_vira_pergunta_e_o_resumo_nao_pede_o_sim(
     assert house.unclear("receive", {"mode": "delivery", "address": f"address:{saved.pk}", "postal_code": "[telefone omitido]"}).ok
     assert house.unclear("receive", {"street": "[endereço 9]"}).internal and house.unclear("note", {"text": "[condição de saúde omitida]"}).internal
     assert house.unclear("call_person", {"reason": "[condição de saúde omitida]"}) is None  # a equipe lê a conversa
+
+def test_a_etiqueta_do_cadastro_dita_por_ele_escolhe_o_endereco(shop, customer):  # noqa: F811
+    from shopman.guestman.models import CustomerAddress
+
+    home = CustomerAddress.objects.create(customer=customer, label="home", formatted_address="Rua Santos, 350 - Centro", route="Rua Santos", street_number="350",
+                                          neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-040", complement="apto 1",
+                                          latitude="-23.31", longitude="-51.16")
+    assert (house := shop()).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
+    assert house.run("receive", {"mode": "delivery", "address": "pode ser em casa"}).ok
+    assert tools._open_session(house.ctx).data["saved_address_id"] == home.pk
