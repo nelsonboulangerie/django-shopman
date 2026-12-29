@@ -53,7 +53,7 @@ def test_endereco_fora_da_area_e_recusado_e_nao_se_registra(chat, monkeypatch): 
     DeliveryZone.objects.create(shop=Shop.load(), name="Longe", zone_type=DeliveryZone.ZONE_TYPE_CEP_PREFIX, match_value="013", mode="exclude", is_active=True)
     day = _tomorrow()
     said = chat("4 pães amanhã, entrega na Rua Longe, 10, sem complemento, pix",
-                do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "delivery", "time": "15:00", "street": "[endereço 1]",
+                do(("set_item", {"item": SKU, "quantity": 4, "day": day}), ("receive", {"mode": "delivery", "time": "15:00", "street": "[endereço omitido]",
                     "complement": "sem complemento"}), ("pay", {"method": "pix"}), ("review", {}), enough=False),
                 say("Esse endereço está fora da área de entrega. Seria para retirada?"))
     assert "Posso registrar?" not in "\n".join(said) and "fora da área de entrega" in chat.asked[-1]["messages"][0]["content"]
@@ -80,21 +80,21 @@ def test_a_situacao_do_pedido_e_a_da_pagina_dele(talk):  # noqa: F811
 
 
 @pytest.mark.parametrize("written,quantity", [("200", 200), ("1.200", 1200)])
-def test_a_quantidade_que_a_ia_so_ve_como_referencia_chega_certa_a_sacola(talk, monkeypatch, written, quantity):  # noqa: F811
+def test_a_quantidade_como_ele_a_escreveu_chega_certa_a_sacola(talk, monkeypatch, written, quantity):  # noqa: F811
     from shopman.storefront.concierge import tools
 
     got, real = [], tools.execute
     monkeypatch.setattr(tools, "MAX_LINE_QTY", 5000)  # o teto da casa por item é 99: aqui se prova o número, não o teto
     monkeypatch.setattr(tools, "execute", lambda name, args, ctx: got.append(args["qty"]) or real(name, args, ctx))
-    talk(f"quero {written} pães amanhã", do(("set_item", {"item": SKU, "quantity": "[número 1]", "day": _tomorrow()}), enough=False), say("Não há tudo isso. Seriam quantos?"))
-    assert got == [quantity] and written not in talk.asked[0]["messages"][0]["content"]
+    talk(f"quero {written} pães amanhã", do(("set_item", {"item": SKU, "quantity": written, "day": _tomorrow()}), enough=False), say("Não há tudo isso. Seriam quantos?"))
+    assert got == [quantity]
 
 
-@pytest.mark.parametrize("passed", ["bloco b", "[complemento 1], bloco b"])  # a IA passa só a parte nova, ou tudo o que leu
+@pytest.mark.parametrize("passed", ["bloco b"])  # a IA passa só a parte nova
 def test_o_complemento_dito_em_duas_mensagens_chega_inteiro_ao_pedido(chat, passed):  # noqa: F811
     chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix",
-         do(put(4), ("receive", {"mode": "delivery", "street": "[endereço 1]", "time": "15:00"}), ("pay", {"method": "pix"}), enough=False), say("Tem complemento?"))
-    chat("apto 12", do(("receive", {"complement": "[complemento 1]"}), ("review", {})), REVIEW)
+         do(put(4), ("receive", {"mode": "delivery", "street": "[endereço omitido]", "time": "15:00"}), ("pay", {"method": "pix"}), enough=False), say("Tem complemento?"))
+    chat("apto 12", do(("receive", {"complement": "[endereço omitido]"}), ("review", {})), REVIEW)
     told = chat("bloco b", do(("receive", {"complement": passed}), ("review", {})), REVIEW)
     assert "apto 12, bloco b" in told[-1] and told[-1].endswith("Posso registrar?")
     chat("sim", do(REGISTER))
