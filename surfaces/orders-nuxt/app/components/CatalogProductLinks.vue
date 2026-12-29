@@ -4,6 +4,7 @@ import type {
   ProductCollectionLink,
   ProductListingLink,
 } from "~/types/catalog";
+import { parseMoneyCell } from "../../../operator-kit/app/presentation/gridEdit";
 
 const props = defineProps<{
   detail: ProductDetailProjection;
@@ -69,11 +70,10 @@ function editListing(link: ProductListingLink) {
   localError.value = "";
 }
 async function applyListing(link: ProductListingLink) {
-  const amount = Number(price.value.replace(",", "."));
+  const amountQ = parseMoneyCell(price.value);
   const qty = minimum.value.replace(",", ".");
   if (
-    !/^\d+(?:[.,]\d{1,2})?$/.test(price.value) ||
-    !Number.isSafeInteger(Math.round(amount * 100)) ||
+    amountQ === null ||
     !/^\d+(?:\.\d{1,3})?$/.test(qty) ||
     Number(qty) <= 0
   ) {
@@ -85,7 +85,7 @@ async function applyListing(link: ProductListingLink) {
   try {
     if (
       await props.saveListing(link, {
-        price_q: Math.round(amount * 100),
+        price_q: amountQ,
         min_qty: qty,
         is_published: published.value,
         is_sellable: sellable.value,

@@ -154,6 +154,14 @@ const expiredMaterials = computed<ClosingItemProjection[]>(() =>
 const expiredUnit = computed(() => new Map((closing.value?.expired_materials ?? []).map((row) => [row.sku, row.unit])));
 const expiredOutcome = computed(() => new Map((closing.value?.expired_materials ?? []).map((row) => [row.sku, row.outcome])));
 const expiredQuantities = useState<Record<string, string>>(closingState("expired"), () => ({})).value;
+// Recarregar a página também não apaga a contagem (#6319): fica no dispositivo até o dia fechar.
+useClosingCountDraft({
+  day: computed(() => closing.value?.today ?? ""),
+  closed: computed(() => Boolean(closing.value?.already_closed)),
+  terminalRef: pos.value?.terminal_ref || "",
+  quantities,
+  expired: expiredQuantities,
+});
 const canSubmit = computed(() => {
   if (!closing.value || closing.value.already_closed) return false;
   const groups = [[countItems.value, quantities], [expiredMaterials.value, expiredQuantities]] as const;
