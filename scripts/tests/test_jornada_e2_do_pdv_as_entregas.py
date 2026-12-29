@@ -14,7 +14,11 @@ from test_jornadas_do_pdv_na_ci import _triggers, pr_triggers_on
 
 JOURNEY = "surfaces/orders-nuxt/tests/operator/e2-entregas-e-volta-ao-pdv.spec.ts"
 EXITS = ("surfaces/pos-nuxt/app/composables/usePosDeliveries.ts", "surfaces/pos-nuxt/app/presentation/crossAppLinks.ts")
-EXERCISES = (".github/workflows/gestor-journeys.yml", "scripts/run_gestor_operator_live.sh", JOURNEY)
+EXERCISES = (
+    ".github/workflows/gestor-journeys.yml",
+    "scripts/run_gestor_operator_live.sh",
+    "surfaces/orders-nuxt/tests/operator/e2-entregas-e-volta-ao-pdv.spec.ts",
+)
 
 
 def test_a_e2_roda_na_ci_do_gestor():
