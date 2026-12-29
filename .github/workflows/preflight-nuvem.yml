@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {pr: 6416, sha: b52aa7d485782612b2b56c09728240c0366fac98}
-          - {pr: 6474, sha: 0dfcff40476692aa06e971370ad3b07352bcbda4}
+          - {pr: 6458, sha: 594927a74b1f370c16e2b776f38a6d437545b52b}
+          - {pr: 6468, sha: 589a7ecbc9ab9e48c27d7382bd18be64fe5c3ea9}
     steps:
       - uses: actions/checkout@v7
         with:
