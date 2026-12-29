@@ -79,8 +79,8 @@ class Mind:
             if isinstance(failure, (ai.AINotConfigured, OutOfTime)):
                 self.gone.add(purpose)  # sem conexão, no teto do dia ou sem tempo: insistir não muda
             cause = str(failure) if isinstance(failure, (AnswerCut, OutOfTime)) else getattr(failure, "code", "") or type(failure).__name__
-            (self.failures if purpose == PURPOSE else self.unchecked).append(cause)
             logger.warning("concierge.turn.ai_failed conversation=%s purpose=%s cause=%s", self.conversation.pk, purpose, cause)
+            (self.failures if purpose == PURPOSE else self.unchecked).append(cause)
             if purpose == PURPOSE:  # a conferência se conta por mensagem, no fim do turno: a leitura torta também é falha
                 record_read(ok=False)
             return ""
