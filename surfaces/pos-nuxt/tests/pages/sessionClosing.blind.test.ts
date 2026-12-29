@@ -30,9 +30,7 @@ function projection(overrides: Partial<DayClosingProjection> = {}): DayClosingPr
     already_closed: false,
     existing_closing_display: "",
     total_available: 12,
-    production_summary: {
-      "PAO-FRANCES": { recipe_ref: "r-pao", output_sku: "PAO-FRANCES", planned: 150, finished: PRODUZIDO, loss: 3 },
-    },
+    production_lines: [{ recipe_ref: "r-pao", sku: "PAO-FRANCES", name: "Pão francês", planned: 150, finished: PRODUZIDO, loss: 3 }],
     reconciliation_errors: [
       { sku: "CROISSANT", sold_qty: 40, available_qty: 31, deficit_qty: 9 },
     ],
