@@ -2777,6 +2777,7 @@ uma via já emitida.
 | `tickets[].ingredients[].annotation` | `str` | Ajuda canônica pronta para separação (`(≈ 7 un.)`); contagens discretas são inteiras e arredondadas para cima, grandezas contínuas mantêm a fração; vazio sem conversão segura. |
 | `tickets[].expiry_display` | `str` | Só na identificação interna; calculada por ficha → cadastro do SKU. Nunca D+1 implícito. |
 | `tickets[].validity_source` | `recipe\|catalog` | Proveniência congelada da validade. |
+| `batch` | `{series, label_total, first_label}` | Só no pedido com mais de 50 etiquetas, dividido em vários trabalhos (`print_jobs._split`): as `series_ref` dos trabalhos na ordem da pesagem, o total de etiquetas e a posição da primeira deste trabalho. |
 
 No modo `blind`, cada ticket físico contém exatamente um ingrediente e não
 serializa receita/SKU de saída. No modo `explicit`, o documento não serializa
