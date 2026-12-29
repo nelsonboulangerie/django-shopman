@@ -498,6 +498,11 @@ def advance_order(
         type(cash_shift).objects.select_for_update().get(pk=cash_shift.pk)
     Order.objects.select_for_update().get(pk=order.pk)
     order.refresh_from_db()
+    from shopman.shop.lifecycle import settle_counter_accept
+
+    seen = order.status
+    if settle_counter_accept(order) and order.status != seen:
+        return order.status  # o aceite que esperava o worker já deu o passo
     if expected_courier_id is not None and (order.data or {}).get("courier", {}).get("ride_ref") != expected_courier_id:
         raise OrderStateConflict("A corrida mudou. Confira a entrega atual.")
     from shopman.shop.services import order_undo

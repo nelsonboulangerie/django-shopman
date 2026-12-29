@@ -486,10 +486,12 @@ def edit(
     """
     from shopman.orderman.exceptions import ValidationError
 
+    from shopman.shop.lifecycle import settle_counter_accept
     from shopman.shop.services import reschedule as reschedule_service
 
     with transaction.atomic():
         locked = Order.objects.select_for_update().get(pk=order.pk)
+        settle_counter_accept(locked)
         if reissue_open_pix:
             # Os pagamentos do pedido travados ANTES da prévia: um Pix confirmado agora
             # espera esta transação, e a prévia que decide trocar o Pix é a que vale.

@@ -347,6 +347,7 @@ class ShopmanConfig(AppConfig):
         """
         from shopman.orderman.signals import order_changed
 
+        from shopman.shop import lifecycle
         from shopman.shop.lifecycle import QUEUED_PHASES, dispatch, enqueue_phase, secure_stock
 
         def on_order_changed(sender, order, event_type, actor, **kwargs):
@@ -371,6 +372,8 @@ class ShopmanConfig(AppConfig):
 
             if phase in QUEUED_PHASES:
                 enqueue_phase(order, phase)
+                return
+            if phase == "on_accepted" and lifecycle.hand_counter_accept_to_worker(order):
                 return
 
             order_pk = order.pk

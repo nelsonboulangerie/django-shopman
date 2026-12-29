@@ -49,6 +49,13 @@ def cancel(
     # Context, state and timeout preconditions belong to the same local commit.
     Order.objects.select_for_update().get(pk=order.pk)
     order.refresh_from_db()
+    from shopman.shop.lifecycle import settle_counter_accept
+
+    try:
+        settle_counter_accept(order)
+    except Exception:
+        # Desfeito inteiro: nada saiu do estoque, e o cancelamento só solta a reserva.
+        logger.exception("cancellation.counter_accept_failed order=%s", order.ref)
     if expected_unpaid_intent_ref is not None:
         from shopman.payman.models import PaymentIntent
 

@@ -15,6 +15,7 @@ from shopman.stockman import HoldStatus, PositionKind
 from shopman.stockman.models import Position, Quant
 
 from shopman.backstage.models import KDSInstance, KDSTicket
+from shopman.backstage.tests.pos_test_runtime import run_worker
 from shopman.backstage.tests.test_pos_link_sale_expiry_integration import POS_TRANSITIONS, _hold_rows
 from shopman.shop.directives import FISCAL_EMIT_NFCE, PAYMENT_TIMEOUT
 from shopman.shop.fiscal import fiscal_pool
@@ -208,6 +209,8 @@ def test_gateway_failure_does_not_release_goods_or_emit(close_counter):
 @pytest.mark.parametrize("method", ["cash", "credit", "debit"])
 def test_physical_payment_first_fiscal_snapshot_keeps_requested_identity(close_counter, method):
     order, _ = close_counter(method, receipt_channels=["print", "email"], receipt_email="receipt@example.org")
+    run_worker()
+    order.refresh_from_db()
     assert order.status == Order.Status.COMPLETED
     assert fiscal_rows(order).get().payload["customer"]["tax_id"] == "52998224725"
     assert order.data["receipt"] == {"channels": ["print", "email"], "email": "receipt@example.org"}

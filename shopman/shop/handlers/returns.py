@@ -107,7 +107,10 @@ class ReturnService:
         """
         from shopman.orderman.exceptions import InvalidTransition
 
+        from shopman.shop.lifecycle import settle_counter_accept
+
         order = Order.objects.select_for_update().get(pk=order.pk)
+        settle_counter_accept(order)
 
         valid_statuses = [Order.Status.DELIVERED, Order.Status.COMPLETED]
         if order.status not in valid_statuses:

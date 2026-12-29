@@ -19,6 +19,7 @@ from django.test import TransactionTestCase, override_settings
 from shopman.offerman.models import Product
 from shopman.orderman.models import Directive, Order
 
+from shopman.backstage.tests.pos_test_runtime import run_worker
 from shopman.shop.directives import FISCAL_EMIT_NFCE
 from shopman.shop.fiscal import fiscal_pool
 from shopman.shop.models import Channel, Shop
@@ -106,6 +107,7 @@ class MixedSaleWithChangeFiscalTests(TransactionTestCase):
             operator_username="alice",
         )
 
+        run_worker()
         order = Order.objects.get(ref=result.order_ref)
         self.assertEqual(order.status, Order.Status.COMPLETED)
         self.assertEqual(order.total_q, 1300)

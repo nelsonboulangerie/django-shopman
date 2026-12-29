@@ -106,7 +106,7 @@ def test_encomenda_para_hoje_com_retirada_tambem_emite_na_retirada(close_counter
 def test_venda_de_balcao_emite_no_fechamento_como_sempre(close_counter):  # noqa: F811
     order, _ = close_counter("cash", client_request_id="saida-balcao")
 
-    assert order.status == Order.Status.COMPLETED
+    assert order.status == Order.Status.ACCEPTED, "o aceite é do worker; a nota já está na fila"
     assert fiscal_rows(order).count() == 1
     assert "A nota fiscal sai" not in sale_receipt(order).decode("cp860", errors="replace")
 

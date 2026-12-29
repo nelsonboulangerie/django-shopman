@@ -688,6 +688,7 @@ def _resume_committed_sale(order_ref: str) -> PosSaleResult:
     except Exception as exc:
         raise _committed_sale_error(order_ref, exc) from exc
     try:
+        from shopman.shop.lifecycle import release_counter_accept
         from shopman.shop.services import fiscal as fiscal_service
         from shopman.shop.services.payment_gate import payment_is_captured, requires_captured_payment
 
@@ -695,7 +696,12 @@ def _resume_committed_sale(order_ref: str) -> PosSaleResult:
         # frente) sai daqui só com a Via Recibo, e a nota nasce na saída da
         # mercadoria (``fiscal.emit_on_payment``, decisão de 26/09/2026).
         if not requires_captured_payment(order) or payment_is_captured(order):
-            fiscal_service.emit_on_payment(order)
+            # O emissor é chamado pelo worker: o troco e a gaveta não esperam por ele. A nota é a
+            # primeira da fila: o aceite, invisível ao worker até aqui, só é solto com ela já
+            # gravada, e com hora depois da dela. Queda entre as duas linhas: ele sai nos 30 s.
+            note_at = timezone.now() + timedelta(seconds=1)
+            fiscal_service.emit_on_payment(order, worker_at=note_at)
+            release_counter_accept(order_ref, note_at + timedelta(milliseconds=1))
     except Exception as exc:
         logger.warning("pos_close_fiscal_emit_failed order=%s", order_ref, exc_info=True)
         _alert_fiscal_emit_failed(order_ref, exc)

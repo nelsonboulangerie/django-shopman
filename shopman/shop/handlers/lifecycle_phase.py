@@ -8,6 +8,7 @@ from shopman.orderman.models import Order
 
 from shopman.shop import lifecycle
 from shopman.shop.directives import ORDER_LIFECYCLE_PHASE
+from shopman.shop.services import made_to_order
 from shopman.shop.services.observability import create_operator_alert
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ class LifecyclePhaseHandler:
     def handle(self, *, message, ctx):
         payload = message.payload or {}
         phase = payload.get("phase")
-        if phase not in lifecycle.QUEUED_PHASES:
+        if phase not in lifecycle.WORKER_PHASES:
             raise DirectiveTerminalError("Unsupported lifecycle phase")
         ref = payload.get("order_ref")
         order = None
@@ -59,6 +60,10 @@ class LifecyclePhaseHandler:
                 allowed = set(_LATE_RESUME.get(phase, ())) | {phase.removeprefix("on_")}
                 if order.status not in allowed:
                     if lifecycle.phase_superseded(order, phase):
+                        if phase == "on_accepted":
+                            # O café que a cozinha já fez saiu do estoque mesmo com a venda
+                            # desfeita: a baixa acerta o cancelado na mesma passada (ADR-040).
+                            made_to_order.schedule_consumption(order)
                         # Nada devido: o pedido fechou antes (ou é de teste). A tarefa
                         # termina sem erro e sem alerta (#3029).
                         logger.info(

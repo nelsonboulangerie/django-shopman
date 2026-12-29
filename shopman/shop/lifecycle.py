@@ -36,6 +36,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
+from django.db import transaction
 from django.utils import timezone
 from shopman.orderman.models import Directive, Order
 from shopman.utils.monetary import format_money
@@ -265,6 +266,8 @@ def phase_stuck_message(ref: str, phase: str, detail: str = "") -> str:
 
 
 QUEUED_PHASES = frozenset({"on_preparing", "on_ready", "on_dispatched", "on_delivered", "on_completed", "on_returned"})
+#: As fases tardias e o aceite da venda de balcão (:func:`hand_counter_accept_to_worker`).
+WORKER_PHASES = QUEUED_PHASES | {"on_accepted"}
 DURABLE_PHASES = frozenset({"on_commit", "on_accepted", "on_paid", "on_cancelled"}) | QUEUED_PHASES
 LIFECYCLE_DATA_KEY = "lifecycle"
 PHASE_DONE = "done"
@@ -300,6 +303,9 @@ def phase_superseded(order, phase: str) -> bool:
     """
     if is_test_order(order):
         return True
+    if phase == "on_accepted":
+        # A venda de balcão desfeita antes de o worker fazer o aceite.
+        return order.status in ("cancelled", "returned")
     if phase != "on_preparing" or order.status not in _PAST_PREPARING_STATUSES:
         return False
     return _closed_by_repair(order)
@@ -321,7 +327,7 @@ def phase_complete(order, phase: str) -> bool:
     return ((order.data or {}).get(LIFECYCLE_DATA_KEY) or {}).get(phase) == PHASE_DONE
 
 
-def enqueue_phase(order, phase: str):
+def enqueue_phase(order, phase: str, *, worker_at=None):
     """Record missing phase work in the same transaction as its status transition."""
     from shopman.shop.directives import (
         LIFECYCLE_PHASE_RECEIPT_SCOPE,
@@ -329,7 +335,7 @@ def enqueue_phase(order, phase: str):
         create_persistently_deduped,
     )
 
-    if phase not in QUEUED_PHASES:
+    if phase not in WORKER_PHASES:
         raise ValueError(f"Unsupported queued lifecycle phase: {phase}")
     if phase_complete(order, phase):
         return None
@@ -349,8 +355,65 @@ def enqueue_phase(order, phase: str):
         payload=payload,
         dedupe_key=dedupe_key,
         receipt_scope=LIFECYCLE_PHASE_RECEIPT_SCOPE,
-        available_at=held_until,
+        available_at=held_until or worker_at,
+        worker_only=worker_at is not None,
     )
+
+
+def _recorded_phase(order_ref: str, phase: str = "on_accepted"):
+    return Directive.objects.filter(topic="order.lifecycle_phase", dedupe_key=f"lifecycle.phase:{order_ref}:{phase}")
+
+
+def release_counter_accept(order_ref: str, at) -> None:
+    """O fechamento acabou: o worker já pode fazer o aceite, a partir de ``at``. Nunca adia."""
+    _recorded_phase(order_ref).filter(status="queued", attempts=0, available_at__gt=at).update(available_at=at)
+
+
+def settle_counter_accept(order) -> bool:
+    """Faz já o aceite que espera o worker: quem vai cancelar, devolver ou avançar o pedido chama antes.
+
+    Roda inteiro, com as fases que ele abriu, em vez de se dar por nunca feito: a mercadoria já saiu com o
+    cliente, e a baixa é o fato que o cancelamento e a devolução desfazem. Com o pedido travado, o worker
+    espera e acha tudo cumprido. ``False``: não é venda que o fechamento entregou ao worker.
+    """
+    if not _recorded_phase(order.ref).exists():
+        return False
+    with transaction.atomic():
+        locked = Order.objects.select_for_update().get(pk=order.pk)
+        for phase in ("on_accepted", "on_preparing", "on_ready", "on_completed"):
+            undone = locked.status in (Order.Status.CANCELLED, Order.Status.RETURNED)
+            if not undone and not phase_complete(locked, phase) and _recorded_phase(order.ref, phase).exists():
+                dispatch(locked, phase)
+    order.refresh_from_db()
+    return True
+
+
+def hand_counter_accept_to_worker(order) -> bool:
+    """O aceite da venda de balcão corre no worker; só a via da Cozinha sai na hora.
+
+    O troco e a gaveta esperam a resposta, e o aceite era metade desse tempo (#6328). A
+    directive nasce na transação que aceitou o pedido: a queda do servidor não a perde.
+    ``False``: não é venda de balcão com o dinheiro assentado, e o aceite roda como sempre.
+    """
+    if not _counter_handoff(order):
+        return False
+    # Quem solta é o fechamento (``release_counter_accept``). A hora só vale se ele cair antes:
+    # passa dos 25 s em que a tela do PDV desiste de esperar.
+    enqueue_phase(order, "on_accepted", worker_at=timezone.now() + timedelta(seconds=30))
+    order_pk = order.pk
+
+    def send_to_kitchen() -> None:
+        try:
+            with transaction.atomic():
+                locked = Order.objects.select_for_update().get(pk=order_pk)
+                if locked.status == Order.Status.ACCEPTED:  # cancelado antes da via: a Cozinha não a recebe
+                    _dispatch_physical_work(locked)
+        except Exception:
+            # O aceite, no worker, manda de novo o que faltar: a via é por linha.
+            logger.exception("lifecycle.counter_kitchen_dispatch_failed order_pk=%s", order_pk)
+
+    transaction.on_commit(send_to_kitchen)
+    return True
 
 
 def dispatch(order, phase: str) -> None:
@@ -1399,6 +1462,11 @@ def _mark_preparing_after_physical_work_dispatch(order) -> bool:
     if not order.can_transition_to(Order.Status.PREPARING):
         return False
     order.transition_status(Order.Status.PREPARING, actor="system:kds_dispatch")
+    if _counter_handoff(order):
+        # O preparo se cumpre antes de o pedido passar dele: depois de concluído, o worker recusaria a fase, com
+        # alerta crítico. A directive dela encontra o marcador e não repete nada.
+        order.refresh_from_db()
+        dispatch(order, "on_preparing")
     # A comanda fira a cozinha antes de a venda fechar. Com tudo já no Pronto, nenhum
     # toque de estação chama a regra do último toque, e o pedido ficava em preparo para
     # sempre (#3080). A regra é a mesma: pronto e, no balcão pago, concluído.

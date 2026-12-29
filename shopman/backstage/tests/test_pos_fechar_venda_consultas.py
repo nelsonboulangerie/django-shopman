@@ -35,7 +35,7 @@ from shopman.stockman import stock
 from shopman.stockman.models import Move, Position, PositionKind, Quant
 
 from shopman.backstage.models import KDSInstance, KDSTicket, OperatorAlert, POSTab
-from shopman.backstage.tests.pos_test_runtime import bind_station
+from shopman.backstage.tests.pos_test_runtime import bind_station, run_worker
 from shopman.backstage.tests.test_pos_counter_handoff_integration import POS_TRANSITIONS
 from shopman.shop.handlers.made_to_order import MadeToOrderConsumeHandler
 from shopman.shop.models import Channel, Shop
@@ -130,9 +130,8 @@ def _leituras_de_aviso(sql: list[str]) -> list[str]:
 
 
 def test_a_venda_sem_aviso_nao_confere_aviso_por_aviso(fecha):
-    order, sql = fecha()
+    _order, sql = fecha()
 
-    assert order.status == Order.Status.COMPLETED
     avisos = _leituras_de_aviso(sql)
     assert len(avisos) <= AVISOS_NO_MAXIMO, (
         f"fechar a venda leu {len(avisos)} vezes avisos que não existem (teto {AVISOS_NO_MAXIMO})"
@@ -140,25 +139,23 @@ def test_a_venda_sem_aviso_nao_confere_aviso_por_aviso(fecha):
 
 
 def test_o_insumo_do_cafe_sai_pelo_worker_e_nao_no_fechamento(fecha):
-    order, sql = fecha()
+    order, _sql = fecha()
 
-    directive = Directive.objects.get(topic=CONSUME, dedupe_key=order.ref)
-    assert directive.status == "queued", "a venda esperou a baixa do insumo do café"
-    assert not Move.objects.filter(metadata__source="sale").exists()
-
-    # O que é da venda está pronto na resposta: o pão saiu e o dinheiro entrou.
-    assert Quant.objects.get(sku="CRO").quantity == 19
+    assert not Move.objects.filter(metadata__source="sale").exists(), "a venda esperou a baixa do insumo do café"
+    # O que é da venda está pronto na resposta: o dinheiro entrou, e o pão é de quem comprou.
     assert Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).count() == 1
+    assert stock.available("CRO") == 19
 
-    # E o insumo sai uma vez, na passada seguinte do worker.
-    Directive.objects.filter(pk=directive.pk).update(available_at=timezone.now() - timedelta(seconds=1))
-    for _ in range(2):
-        call_command("process_directives", topics=[CONSUME], limit=50, verbosity=0)
+    # E o insumo sai uma vez, nas passadas seguintes do worker.
+    run_worker()
+    assert Directive.objects.get(topic=CONSUME, dedupe_key=order.ref).status == "done"
     assert Quant.objects.get(sku="CAFE-GRAO").quantity == 993
     assert Move.objects.filter(metadata__source="sale", metadata__order_ref=order.ref).count() == 1
 
 
-def test_a_transacao_lenta_nao_traz_a_baixa_do_insumo_para_dentro_da_venda(fecha, monkeypatch):
+def test_a_transacao_lenta_nao_traz_a_baixa_do_insumo_para_dentro_da_venda(
+    fecha, monkeypatch, django_capture_on_commit_callbacks,
+):
     """No alpha a venda leva 4 s: quando a transação grava, a hora da directive já passou."""
     started = []
     monkeypatch.setattr(
@@ -168,6 +165,11 @@ def test_a_transacao_lenta_nao_traz_a_baixa_do_insumo_para_dentro_da_venda(fecha
     with monkeypatch.context() as slow:
         slow.setattr(dispatch, "timezone", SimpleNamespace(now=lambda: timezone.now() + timedelta(minutes=1)))
         order, _sql = fecha()
+        assert started == [], "a baixa do insumo começou dentro da venda"
+        # Quem a agenda é o aceite, no worker, e a transação dele também pode ser lenta.
+        Directive.objects.filter(topic="order.lifecycle_phase").update(available_at=timezone.now())
+        with django_capture_on_commit_callbacks(execute=True):
+            call_command("process_directives", topics=["order.lifecycle_phase"], limit=1, verbosity=0)
 
     directive = Directive.objects.get(topic=CONSUME, dedupe_key=order.ref)
     assert started == ["signal_dispatch"], "o relógio adiantado tem de levar o despacho até a directive"
@@ -175,6 +177,8 @@ def test_a_transacao_lenta_nao_traz_a_baixa_do_insumo_para_dentro_da_venda(fecha
     assert not Move.objects.filter(metadata__source="sale").exists(), "a venda esperou a baixa do insumo do café"
     assert Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).count() == 1
 
+    # Devolvida, ela fica com a hora em que nasceu, que só o relógio adiantado deu por vencida.
+    Directive.objects.filter(pk=directive.pk).update(available_at=timezone.now())
     for _ in range(2):
         call_command("process_directives", topics=[CONSUME], limit=50, verbosity=0)
     directive.refresh_from_db()

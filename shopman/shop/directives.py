@@ -209,14 +209,14 @@ def return_to_worker(message, ctx) -> bool:
     payload = getattr(message, "payload", None)
     if (ctx or {}).get("actor") != _INLINE_ACTOR or not isinstance(payload, dict) or not payload.get(WORKER_ONLY):
         return False
-    now = timezone.now()
+    # A hora fica a mesma: quem nasceu antes na fila continua antes.
     Directive.objects.filter(pk=message.pk, status="running", attempts=message.attempts).update(
-        status="queued", attempts=message.attempts - 1, started_at=None, available_at=now, updated_at=now,
+        status="queued", attempts=message.attempts - 1, started_at=None, updated_at=timezone.now(),
     )
     return True
 
 
-def create_deduped(topic, *, payload, dedupe_key, available_at=None):
+def create_deduped(topic, *, payload, dedupe_key, available_at=None, worker_only=False):
     """Create a Directive com dedupe_key, tratando corrida como dedupe-hit.
 
     O check-then-create dos criadores continua como fast path (log amigável,
@@ -233,6 +233,8 @@ def create_deduped(topic, *, payload, dedupe_key, available_at=None):
     kwargs = {"topic": topic, "payload": payload, "dedupe_key": dedupe_key}
     if available_at is not None:
         kwargs["available_at"] = available_at
+    if worker_only:
+        _for_the_worker(kwargs)
     try:
         with transaction.atomic():
             return Directive.objects.create(**kwargs)

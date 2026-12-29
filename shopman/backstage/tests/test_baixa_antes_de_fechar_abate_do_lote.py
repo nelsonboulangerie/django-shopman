@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -43,6 +44,7 @@ from shopman.stockman.services.queries import StockQueries
 
 from shopman.backstage.projections import bi_production
 from shopman.backstage.services import closing, production
+from shopman.backstage.tests.pos_test_runtime import run_worker
 from shopman.shop.models import Channel, QualityDefect, Shop
 from shopman.shop.services import availability, cancellation, waitlist
 from shopman.shop.services import pos as pos_service
@@ -126,8 +128,8 @@ def _com_desconto(qty: str) -> dict:
     return {"quantity": qty, "quality_grade_ref": "fair", "quality_defect_ref": defect}
 
 
-def _vender_no_balcao(caixa, qty: int, *, key: str = "venda-1") -> Order:
-    """A venda de balcão pela tela do PDV: revisão, fechamento e entrega no ato."""
+def _vender_no_balcao(caixa, qty: int, *, key: str = "venda-1", worker: bool = True) -> Order:
+    """A venda de balcão pela tela do PDV: revisão, fechamento e, segundos depois, a baixa no worker."""
     operator, shift = caixa
     payload = {
         "items": [{"sku": SKU, "name": "Baguete", "qty": qty, "unit_price_q": 1100}],
@@ -142,6 +144,8 @@ def _vender_no_balcao(caixa, qty: int, *, key: str = "venda-1") -> Order:
     result = pos_service.close_sale(
         channel_ref="pdv", payload=payload, actor=f"pos:{operator.username}", operator_username=operator.username,
     )
+    if worker:
+        transaction.on_commit(run_worker)
     return Order.objects.get(ref=result.order_ref)
 
 
@@ -214,6 +218,20 @@ def test_balcao_vende_com_o_lote_aberto_e_o_fechamento_credita_o_que_sobra(
     assert (_livre("pdv"), _livre("web")) == (D("6"), D("4")), "a loja guarda a margem de 2"
     assert _onde(_reserva(order)) == "vitrine", "a entrega passa a pesar no lote que a pagou"
     assert _vendido_no_ledger() == D("-4"), "a venda continua contada uma vez só"
+
+
+def test_o_lote_fecha_entre_a_venda_e_o_worker_e_a_conta_da_no_mesmo(lote, caixa, django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        _iniciar(lote)
+    with django_capture_on_commit_callbacks(execute=True):
+        order = _vender_no_balcao(caixa, 4, worker=False)
+    with django_capture_on_commit_callbacks(execute=True):
+        _fechar(lote)
+
+    run_worker()
+
+    assert (_saldo("vitrine"), _saldo("em_producao")) == (D("6"), D("0"))
+    assert _reserva(order).status == HoldStatus.FULFILLED
 
 
 def test_balcao_vende_com_o_lote_so_planejado_e_o_iniciar_nao_nasce_cheio(
