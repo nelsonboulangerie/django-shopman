@@ -90,6 +90,15 @@ def test_recusa_da_efi_nao_grava_estorno_nem_avisa_o_cliente(order):
     assert "Saldo insuficiente" in alert.message
 
 
+def _raised(efi) -> str:
+    """O nome da falha que subiu para a Directive tentar mais tarde; vazio quando não subiu."""
+    try:
+        _refund(efi)
+    except Exception as exc:
+        return type(exc).__name__
+    return ""
+
+
 REFUSED = {"status": "NAO_REALIZADO", "motivo": "Saldo insuficiente"}
 IN_PROGRESS = {"status": "EM_PROCESSAMENTO"}
 
@@ -123,8 +132,7 @@ def test_resposta_perdida_acha_a_mesma_devolucao(order, refusals):
             raise TimeoutError("a resposta não chegou")
         return answer
 
-    with pytest.raises(TimeoutError):
-        _refund(lost)
+    assert _raised(lost) == "TimeoutError"
     assert PaymentService.refunded_total("INT-DEV") == 0
 
     assert _refund(efi).success is True
@@ -146,8 +154,7 @@ def test_duas_chamadas_ao_mesmo_tempo_devolvem_uma_vez(order, refusals):
 
     efi.before_put = the_other_goes_first
     if refusals:
-        with pytest.raises(HTTPError):  # dúvida: sobe para a Directive tentar mais tarde
-            _refund(efi)
+        assert _raised(efi) == "HTTPError", "na dúvida, quem repete é a Directive"
     assert _refund(efi).success is True
 
     assert len(efi.alive) == 1
@@ -161,9 +168,7 @@ def test_id_usado_que_a_consulta_ainda_nao_mostra_nao_abre_outra(order):
         _refund(efi)
     efi.hidden = tuple(efi.refunds)
 
-    with pytest.raises(HTTPError):
-        _refund(efi)
-
+    assert _raised(efi) == "HTTPError"
     assert len(efi.refunds) == 1
 
 
