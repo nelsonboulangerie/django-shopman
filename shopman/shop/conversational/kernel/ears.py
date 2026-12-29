@@ -66,9 +66,8 @@ def consent_reader(think: Think) -> Accept:
 def reviewer(think: Think) -> Check:
     """A revisão que toda fala atravessa: o código confere número e link; a IA, o sentido, numa ida só.
 
-    Uma ida basta porque ela vê todas as frases e a mesa juntas, e porque o que é grave não depende dela: valor sai
-    de fato, feito sai de recibo, registro sai de sim. O fato que não existe quem tira é o núcleo, ao preencher. O que
-    ela não aprova volta a quem escreveu.
+    Uma ida basta: ela vê as frases e a mesa juntas, e o que é grave não depende dela (valor sai de fato, feito sai
+    de recibo, registro sai de sim). Fato que não existe quem tira é o núcleo.
     """
 
     def review(lines: tuple[str, ...], table: Table) -> frozenset[int]:
