@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1813: sacola, resumo e registro pelos serviços da Loja, com o recibo que diz quando a cobrança não nasceu (concierge/turn_cart.py); aceite shopman/storefront/tests/test_turno_sacola.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1813: a sacola pelos serviços da Loja, com o endereço campo a campo, como no formulário dela (concierge/turn_cart.py); aceite shopman/storefront/tests/test_turno_sacola.py vermelho-verde na CI"
 }
