@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1918",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Auditoria da conta: depois de unificar dois cadastros, os dois números seguem entrando na conta por código",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR deste ramo: o aceite shopman/shop/tests/test_entrar_depois_de_unificar.py falha no main de antes e passa aqui"
+}

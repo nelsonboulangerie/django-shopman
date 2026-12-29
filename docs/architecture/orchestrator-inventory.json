@@ -902,6 +902,25 @@
       ]
     },
     {
+      "path": "shopman/shop/adapters/identity.py",
+      "touchpoints": [
+        "adapter"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "IdentityResolver"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/adapters/inventory.py",
       "touchpoints": [
         "adapter"

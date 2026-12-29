@@ -834,7 +834,7 @@ DOORMAN = {
     ),
     "IDENTITY_RESOLVER_CLASS": os.environ.get(
         "DOORMAN_IDENTITY_RESOLVER_CLASS",
-        "shopman.guestman.adapters.auth.IdentityResolver",
+        "shopman.shop.adapters.identity.IdentityResolver",
     ),
     "MANYCHAT_IDENTITY_BRIDGE_CLASS": "shopman.guestman.adapters.auth.ManychatIdentityBridge",
     # OTP delivery: WhatsApp (via ManyChat) → SMS → email
