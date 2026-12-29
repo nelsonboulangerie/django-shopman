@@ -10,7 +10,7 @@ from unfold.decorators import display
 
 from shopman.backstage.models import DayClosing
 from shopman.backstage.permissions import can_audit_cash
-from shopman.backstage.projections.closing import build_closed_day
+from shopman.backstage.projections.closing import expired_material, read_closed_day
 
 
 @admin.register(DayClosing)
@@ -26,8 +26,8 @@ class DayClosingAdmin(ModelAdmin):
     list_fullwidth = True
 
     def get_fields(self, request, obj=None):
-        # Quem audita caixa vê o registro bruto; o resto lê a projeção da contagem e da
-        # produção, que não tem campo para o caixa: o valor nem sai no HTML.
+        # Quem audita caixa vê o registro bruto; o resto lê as linhas da contagem e da
+        # produção, onde não há campo para o caixa: o valor nem sai no HTML.
         data_field = "data" if can_audit_cash(request.user) else "operation_data_display"
         return ["date", "closed_by", "closed_at", "notes", data_field]
 
@@ -39,33 +39,32 @@ class DayClosingAdmin(ModelAdmin):
 
     @display(description="contagem e produção")
     def operation_data_display(self, obj):
-        def qty(value) -> str:
-            return f"{value:f}".replace(".", ",")
+        def qty(*values) -> str:
+            return f"{sum(values):f}".replace(".", ",")
 
-        day = build_closed_day(obj)
+        lines, unreadable = read_closed_day(obj)
         blocks = {
-            "Contagem": [f"{row.sku}: contado {qty(row.reported)}, perda {qty(row.lost)}" for row in day.counts],
-            "Insumos vencidos": [f"{row.name}: {row.outcome}" for row in day.expired_materials],
-            "Produção": [
-                f"{row.recipe_ref} ({row.output_sku}): planejado {qty(row.planned)}, feito {qty(row.finished)}, perda {qty(row.loss)}"
-                for row in day.production
+            "Contagem": [
+                # ``qty_loss`` é o nome antigo da soma das outras duas.
+                f"{row['sku']}: contado {qty(row['qty_reported'])}, perda {qty(row['qty_expired'], row['qty_nonconforming'], row['qty_loss'])}"
+                for row in lines["items"]
             ],
-            "Discrepâncias": [
-                f"{row.sku}: vendido {row.sold_qty}, disponível {row.available_qty}, déficit {row.deficit_qty}"
-                for row in day.reconciliation_errors
-            ],
+            "Insumos vencidos": [f"{row['name']}: {expired_material(row).outcome}" for row in lines["expired_materials"]],
+            "Produção": [f"{row['recipe_ref']} ({row['output_sku']}): planejado {qty(row['planned'])}, feito {qty(row['finished'])}, perda {qty(row['loss'])}" for row in lines["production_summary"]],
+            "Discrepâncias": [f"{row['sku']}: vendido {qty(row['sold'])}, disponível {qty(row['available'])}, déficit {qty(row['deficit'])}" for row in lines["reconciliation_errors"]],
         }
-        return "\n\n".join("\n".join([title, *rows]) for title, rows in blocks.items() if rows) or "Nada contado nem produzido."
+        text = ["\n".join([title, *rows]) for title, rows in blocks.items() if rows]
+        if unreadable:
+            text.append(f"{unreadable} linhas deste registro não puderam ser lidas." if unreadable > 1 else "1 linha deste registro não pôde ser lida.")
+        return "\n\n".join(text) or "Nada contado nem produzido."
 
     @display(description="itens")
     def items_count_display(self, obj):
-        data = obj.data if isinstance(obj.data, dict) else {"items": obj.data or []}
-        return unfold_badge_numeric(str(len(data.get("items") or [])), "base")
+        return unfold_badge_numeric(str(len(read_closed_day(obj)[0]["items"])), "base")
 
     @display(description="discrepâncias")
     def errors_count_display(self, obj):
-        data = obj.data if isinstance(obj.data, dict) else {}
-        count = len(data.get("reconciliation_errors") or [])
+        count = len(read_closed_day(obj)[0]["reconciliation_errors"])
         return unfold_badge_numeric(str(count), "red" if count else "green")
 
     @display(description="operação")
