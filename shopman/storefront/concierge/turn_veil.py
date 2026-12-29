@@ -1,8 +1,8 @@
 """O que a IA lê da conversa: a fala como a redação de hoje a deixa. O que ele escreveu, a loja lê da fala dele.
 
-Uma regra só (``docs/frentes/DEV-2026-1811.md``): a IA vê o que ``redact_observation_text`` deixa ver, e a marca que ela repete ("[endereço omitido]")
-vale o trecho exato que aquela redação escondeu naquela mensagem. Entre dois trechos a loja não escolhe: recusa e pergunta.
-A fala só se parte no dia, na hora, em "pix" ou "cartão" sem valor e no número do próprio pedido, que ficam à vista; cada resto passa pela redação.
+Duas regras (``docs/frentes/DEV-2026-1811.md``). A IA vê exatamente o que ``redact_observation_text`` deixa ver. A marca que ela repete
+("[endereço omitido]") não carrega trecho nenhum: manda a loja ler a mensagem original, com o leitor que a casa já usa para aquele dado.
+Se os achados não são tantos quantas as marcas, a loja não escolhe: recusa e pergunta.
 """
 from __future__ import annotations
 
@@ -25,24 +25,18 @@ _GONE = {mark: form for category, form, mark in privacy._DOMAIN_PATTERNS if cate
 _CONTACT = {privacy.NAME_PLACEHOLDER, ADDRESS, privacy.PHONE_PLACEHOLDER, privacy.EMAIL_PLACEHOLDER, "[documento omitido]", "[document]"}
 MARK = re.compile("|".join(map(re.escape, [*(mark for _, _, mark in privacy._DOMAIN_PATTERNS), *sorted(_CONTACT), "[link omitido]", telemetry.REDACTED])))  # todas
 
-#: A palavra completa e solta, sobre o texto sem acento: entre espaços ou pontuação de frase. Colada em ponto, "@", algarismo ou parêntese, não é.
-_LOOSE, _ENDS = r"(?<![^\s,;!?])", r"(?=[\s,;!?]|\.(?:\s|$)|$)"
-_CLOCK, _DAY = r"(?:[01]?\d|2[0-3])", r"(?:0?[1-9]|[12]\d|3[01])"
-_HOUR = re.compile(rf"{_LOOSE}(?:(?:(?:as|pelas) )?{_CLOCK}(?: ?h(?:[0-5]\d|oras?)?|:[0-5]\d)|(?:as|pelas) {_CLOCK}(?! ?\d)){_ENDS}")
-_DATE = re.compile(rf"{_LOOSE}(?:(?:depois de )?amanha|hoje|(?:segunda|terca|quarta|quinta|sexta)(?:[ -]feira)?|sabado|domingo|meio[ -]dia"
-                   rf"|(?:dia )?{_DAY}/(?:0?[1-9]|1[0-2])(?:/\d{{2,4}})?|dia {_DAY}(?! ?\d)){_ENDS}")
-#: O dia que é nome de rua não é dia: "Rua Sexta", "Rua Bela Quinta 45". Depois do número da rua, é.
-_WEEKDAY = re.compile("segun|terc|quart|quint|sext|sab|domin")
-_WAY = re.compile(r"(?:^|\W)(?:rua|r|avenida|av|alameda|travessa|rodovia|estrada|praca)\W+(?:d[aeo]s?\W+)?(?P<name>[^\d,;.!?\n]*)$")
-_START, _STOP = re.compile(r"(?:^|[\s,;:=(\"'])$"), re.compile(r"$|[\s,;:!?)\"']|\.+(?:\s|$)")
+#: O leitor de cada marca, sobre a mensagem original: as mesmas expressões da redação de hoje. O nome tem o seu (``_found``).
+_READERS = [*((mark, form) for _, form, mark in privacy._DOMAIN_PATTERNS if mark not in _GONE), (telemetry.REDACTED, telemetry._PERSONAL_ASSIGNMENT_RE), (privacy.EMAIL_PLACEHOLDER, telemetry._EMAIL_RE),
+            (privacy.PHONE_PLACEHOLDER, telemetry._PHONE_RE), ("[document]", telemetry._DOCUMENT_RE), ("[link omitido]", privacy._URL_RE)]
+_PAID = "[dado financeiro ou segredo omitido]"  # "pix então", "no cartão agora": a redação leva a forma de pagamento junto
 
 _ORDER = r"\b[A-Za-z]{2,12}-\d{6}-[A-Za-z0-9]+\b"
 #: Mensagem com qualquer destes sai inteira. O cartão pelo número: oito algarismos depois da palavra, três depois de "é", ou o tamanho de um cartão.
 _SECRETS = (
     re.compile(r"\b(?:senha|password|cvv|cvc|c[óo]digo\s+de\s+seguran[çc]a)\b", re.I),
     re.compile(r"(?i)\bcart[ãa]o\b[^\d,;.!?\n]{0,40}(?:(?:\d[\s.-]{0,3}){8}|(?:\bé|:|=|n[úu]mero)\s*(?:\d[\s.-]{0,3}){3})"),
-    re.compile(r"(?<!\d)\d{4}(?:[\s.-]{0,3}\d{4}){3}(?!\d)|(?<!\d)3\d{3}[\s.-]{0,3}(?:\d{6}[\s.-]{0,3}\d{4,5}|\d{4}[\s.-]{0,3}\d{4}[\s.-]{0,3}\d{2,3})(?!\d)|\d{14}"),
-    re.compile(r"(?<!\S)(?!https?:)[^\s@]{40,}"), re.compile(rf"(?<!\S)(?!{_ORDER})(?=\S*[A-Za-z])(?=\S*\d)[\w+=~-]{{20,}}(?!\S)"),
+    re.compile(r"(?<!\d)\d{4}(?:[\s.,-]{0,3}\d{4}){3}(?!\d)|(?<!\d)3\d{3}[\s.-]{0,3}(?:\d{6}[\s.-]{0,3}\d{4,5}|\d{4}[\s.-]{0,3}\d{4}[\s.-]{0,3}\d{2,3})(?!\d)|\d{14}"),
+    re.compile(r"(?<!\S)(?!https?:)[^\s@]{40,}"), re.compile(rf"(?<!\S)(?!{_ORDER})(?=\S*[A-Za-z])(?=\S*\d)[\w+=~-]{{20,}}(?![^\s.,;:!?])"),
     telemetry._BEARER_RE, telemetry._SECRET_ASSIGNMENT_RE, telemetry._SHORT_SECRET_TEXT_RE)
 
 
@@ -56,65 +50,43 @@ def secret(text: str) -> bool:
     return any(form.search(text) for form in _SECRETS)
 
 
-def _words(text: str) -> list[tuple[int, int]]:
-    """As únicas palavras que voltam à vista: o dia, a hora e, sem outro algarismo nem "@" na mensagem inteira, "pix" e "cartão"."""
-    folded = _fold(text)
-    paid = [] if re.search(r"[\d@]", _HOUR.sub(" ", folded)) else [m.span() for m in re.finditer(rf"{_LOOSE}(?:pix|cartao){_ENDS}", folded)]
-    return sorted(paid + [m.span() for form in (_HOUR, _DATE) for m in form.finditer(folded)
-                          if not (way := _WAY.search(folded[:m.start()])) or way["name"].strip() and not _WEEKDAY.match(m[0])])
+def _found(text: str, mark: str, names: Iterable[str]) -> list[str]:
+    """O que o leitor de hoje acha daquele dado na mensagem original, na ordem. Onde dois achados se cruzam, vale o maior."""
+    spans = [(m.end(1) if form is telemetry._PERSONAL_ASSIGNMENT_RE else m.start(), m.end()) for kind, form in _READERS if kind == mark for m in form.finditer(text)]
+    if mark == privacy.NAME_PLACEHOLDER:
+        spans = [(m.start() + (lead.end() if (lead := privacy._NAME_LEAD.match(m[0])) else 0), m.end()) for form in privacy._NAME_PATTERNS for m in form.finditer(text)]
+        known = "|".join(map(re.escape, privacy._name_tokens([*names, *privacy._known_names.get()]))) or r"(?!)"
+        spans += [m.span() for m in re.finditer(rf"(?<!\w)(?:{known})(?!\w)", text, re.I) if not _after_product(text[:m.start()])]
+    kept: list[tuple[int, int]] = []
+    for start, end in sorted(spans, key=lambda span: span[0] - span[1]):
+        if all(end <= first or start >= last for first, last in kept):
+            kept.append((start, end))
+    return ["" if re.match(r"[:/@-]?\w", text[end:]) else text[start:end].strip(" :=,;\n") for start, end in sorted(kept)]  # cortado no meio ("123, 10" de "123, 10:30"), é dúvida
 
 
-def redacted(text: str, names: Iterable[str], answers: Iterable[tuple[int, int]] = ()) -> tuple[str, list[tuple[str, str | None]]]:
-    """O que a redação de hoje deixa ver da mensagem inteira, e cada marca com o trecho exato que ela escondeu; ``None``, sem volta.
+def read(text: str, names: Iterable[str] = (), answer: bool = False) -> tuple[str, list[tuple[str, str | None]]]:
+    """A mensagem como a IA a lê hoje, e cada marca com o que a loja lê no lugar dela; ``None``: sem volta, ou em dúvida.
 
-    ``answers``: os trechos que respondem à pergunta do endereço, que somem antes, inteiros, como hoje.
-
-    Os passos são os dela, na ordem dela, e cada letra lembra de onde veio. Se o resultado não for idêntico ao dela, nenhuma marca volta.
+    ``answer``: é a resposta à pergunta do endereço, que hoje some inteira (``masked_for_reading``) e a loja lê por ``address_of``.
     """
-    said, raw = text, list(text)  # letra por letra; a primeira letra de uma marca leva o trecho inteiro
-    names, answers = [*names, *privacy._known_names.get()], list(answers)
-    words = [(start, end) for start, end in _words(said) if not any(start < last and end > first for first, last in answers)]
-    for start, end in reversed(answers):
-        raw[start:end] = [text[start:end], *[""] * (len(ADDRESS) - 1)]
-        text = text[:start] + ADDRESS + text[end:]
-    today = privacy.redact_observation_text(text, names=names).text
+    from .effect_site import MASK, address_of, masked_for_reading
 
-    def hide(form: re.Pattern, mark, lead=lambda m: 0) -> None:
-        nonlocal text
-        for m in reversed(list(form.finditer(text))):
-            start, new = m.start() + lead(m), mark(m) if callable(mark) else mark
-            if new and start < m.end():
-                raw[start:m.end()] = ["".join(raw[start:m.end()]), *[""] * (len(new) - 1)]
-                text = text[:start] + new + text[m.end():]
+    shown = masked_for_reading(text) if answer else text
+    today = privacy.redact_observation_text(shown, names=names).text
+    marks, values = MARK.findall(today), {}
+    for mark in set(marks):
+        found = [address_of(text)] if answer and mark == ADDRESS and MASK in shown else _found(text, mark, names)
+        sure = len(found) == marks.count(mark)
+        values[mark] = [each if sure and re.search(r"\w", each) and not any(form.search(each) for form in _GONE.values()) else None for each in found if sure] or [None] * marks.count(mark)
+    return today, [(mark, values[mark].pop(0)) for mark in marks]
 
-    for form in privacy._NAME_PATTERNS:
-        hide(form, privacy.NAME_PLACEHOLDER, lambda m: found.end() if (found := privacy._NAME_LEAD.match(m[0])) else 0)
-    for name in privacy._name_tokens(names):
-        hide(re.compile(rf"(?<!\w){re.escape(name)}(?!\w)", re.I), lambda m: "" if _after_product(text[:m.start()]) else privacy.NAME_PLACEHOLDER)
-    for _, form, mark in (*privacy._DOMAIN_PATTERNS, ("url", telemetry._URL_RE, lambda m: telemetry.strip_url_query(m[0]))):
-        hide(form, mark)
-    hide(telemetry._PERSONAL_ASSIGNMENT_RE, f"={telemetry.REDACTED}", lambda m: len(m[1]))  # "cpf: 123"
-    hide(telemetry._EMAIL_RE, privacy.EMAIL_PLACEHOLDER)
-    hide(telemetry._PHONE_RE, privacy.PHONE_PLACEHOLDER)
-    hide(telemetry._DOCUMENT_RE, "[document]")
-    hide(privacy._URL_RE, "[link omitido]")
-    if " ".join(text.split()) != today:
-        return today, [(m[0], None) for m in MARK.finditer(today)]
-    read, marks, seen = "", [], 0
-    for m in MARK.finditer(text):
-        first = m.start() - (m[0] == telemetry.REDACTED)
-        at = begun = len("".join(raw[:first]))
-        end = at + len("".join(raw[first:m.end()]))
-        read, seen, back = read + text[seen:m.start()], m.end(), m[0] not in _GONE and not any(form.search(said[at:end]) for form in _GONE.values())
-        for start, stop in [*(word for word in words if at <= word[0] and word[1] <= end and m[0] != privacy.NAME_PLACEHOLDER), (end, end)]:  # do nome, nada volta
-            hidden, value, shown = said[at:start], said[at:start].strip(" :=,;\n"), " "
-            if re.search(r"\w", value):
-                begins = at + hidden.index(value)
-                whole = _START.search(said[:begins]) and _STOP.match(said, begins + len(value))  # cortado no meio de uma palavra, não é o dado dele
-                marks.append((m[0], value if whole and back else None))
-                shown = " " * (at > begun or hidden[:1].isspace()) + m[0] + " " * (start < stop or hidden[-1:].isspace())
-            read, at = read + shown * (at < start) + said[start:stop], stop
-    return " ".join((read + text[seen:]).split()), marks
+
+def paid_by(text: str) -> str:
+    """O fato que a loja escreve ao lado da fala, se a redação levou a forma de pagamento: só o nome dela, e só se ele disse uma."""
+    from .order_closing import _CARD_RE, _PIX_RE
+
+    said = [name for name, form in (("Pix", _PIX_RE), ("Cartão", _CARD_RE)) if form.search(_fold(text))]
+    return f" (a loja leu: forma de pagamento {said[0]})" if len(said) == 1 else ""
 
 
 def _after_product(before: str) -> bool:
@@ -134,25 +106,8 @@ class Veil:
         """As falas dele como a loja as recebe: idênticas, menos as que falam de segredo."""
         return [SECRET if secret(text) else text for text in (str(each or "").replace("\0", " ") for each in texts)]
 
-    @staticmethod
-    def _answer(text: str) -> list[tuple[int, int]]:
-        """A resposta à pergunta do endereço, como hoje (``masked_for_reading``): cada sequência de trechos de endereço é uma marca só."""
-        from .effect_site import address_clauses
-
-        runs, at, open_ = [], 0, False
-        for piece, ours in address_clauses(text):
-            start = text.index(piece, at)
-            at = start + len(piece)
-            if ours:
-                runs = [*runs[:-1], (runs[-1][0], at)] if open_ else [*runs, (start, at)]
-            open_ = open_ if ours is None else ours
-        return runs
-
     def _read(self, text: str, answer: bool = False) -> tuple[str, list[tuple[str, str | None]]]:
-        if text == SECRET:
-            return text, []
-        plain = re.sub(r"[\[\]\x00]", " ", text)  # colchete dele é só texto: marca, só a da redação
-        return redacted(plain, [value for kind, value in self.house if kind == "nome"], self._answer(plain) if answer else ())
+        return (text, []) if text == SECRET else read(text, [value for kind, value in self.house if kind == "nome"], answer)
 
     def hide_talk(self, texts: Iterable[str], *, awaiting_address: bool = False) -> list[str]:
         """As falas do cliente, em ordem, como a IA as lê. ``awaiting_address``: a última responde à pergunta do endereço (``awaited``)."""
@@ -160,9 +115,9 @@ class Veil:
         if awaiting_address and said and said[-1] not in (SECRET, *self.known.values()):
             self.known[f"resposta {len(self.known) + 1}"] = said[-1]
         answers = {value for ref, value in self.known.items() if ref.startswith("resposta ")}
-        read = [self._read(text, text in answers) for text in said]
-        self.marks = [marks for _, marks in read]
-        return [text for text, _ in read]
+        found = [self._read(text, text in answers) for text in said]
+        self.marks = [marks for _, marks in found]
+        return [seen + (paid_by(text) if _PAID in dict(marks) else "") for text, (seen, marks) in zip(said, found, strict=True)]
 
     def hide(self, text: str) -> str:
         return self._read(*self.said([text]))[0]  # um texto avulso, como a IA o leria: as marcas da conversa seguem as mesmas
@@ -171,13 +126,13 @@ class Veil:
         """O que ele escreveu no lugar de cada marca: a desta mensagem, se é uma só; a de outra, se a conversa não tem dois diferentes. Senão, fica a marca."""
         def value(m: re.Match) -> str:
             each = [found for marks in self.marks if (found := [kept for mark, kept in marks if mark == m[0]])] or [[]]
-            clear = len(each[-1]) == 1 and (m[0] in dict(self.marks[-1]) or len({" ".join(_fold(kept or "").split()) for found in each for kept in found}) == 1)
+            clear = len(each[-1]) == 1 and (m[0] in dict(self.marks[-1]) or len({" ".join((kept or "").split()) for found in each for kept in found}) == 1)
             return each[-1][0] or m[0] if clear else m[0]
         return MARK.sub(value, text)
 
     def cover(self, text: str) -> str:
         """O texto da casa como a IA o lê: sem o que a casa sabe dele nem o que ele contou escondido, sem rua, telefone, documento nem e-mail."""
-        told = [("nome" if mark == privacy.NAME_PLACEHOLDER else "", value) for marks in self.marks for mark, value in marks if mark in _CONTACT and len(value or "") > 2]
+        told = [("nome" if mark == privacy.NAME_PLACEHOLDER else "", said) for marks in self.marks for mark, value in marks if mark in _CONTACT and len(said := (value or "").strip(" .,;:!?")) > 2]
         known = [*(("nome", name) for name in privacy._name_tokens(v for kind, v in [*self.house, *told] if kind == "nome")), *(each for each in [*self.house, *told] if each[0] != "nome")]
         for kind, value in sorted(set(known), key=lambda each: (-len(each[1]), each)):
             word = re.compile(rf"(?<!\w){re.escape(_fold(value))}(?!\w)")
@@ -186,7 +141,8 @@ class Veil:
             for m in reversed(list(word.finditer(_fold(text)))):
                 if kind != "nome" or not _after_product(text[:m.start()]):
                     text = text[:m.start()] + KNOWN + text[m.end():]
-        for form in (telemetry._EMAIL_RE, *(form for category, form, _ in privacy._DOMAIN_PATTERNS if category in ("address", "phone")), telemetry._DOCUMENT_RE, telemetry._PHONE_RE):
+        text = telemetry._EMAIL_RE.sub(KNOWN, text)  # inteiro, antes de separar os dias
+        for form in (*(form for category, form, _ in privacy._DOMAIN_PATTERNS if category in ("address", "phone")), telemetry._DOCUMENT_RE, telemetry._PHONE_RE):
             text = "".join(piece if n % 2 else form.sub(KNOWN, piece) for n, piece in enumerate(re.split(r"(?<!\d)(\d{4}-\d\d-\d\d)(?!\d)", text)))  # o dia da tela fica
         return text
 

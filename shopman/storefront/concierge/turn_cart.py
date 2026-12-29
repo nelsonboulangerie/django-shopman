@@ -11,6 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from shopman.orderman.models import Order
+from shopman.utils.formatting import format_clock
 
 from shopman.shop.adapters import alert
 from shopman.shop.config import ChannelConfig
@@ -32,7 +33,7 @@ from . import order_closing, tools
 from .effect_authority import lock_turn_authority
 from .effect_site import _NEW_ADDRESS, address_parts
 from .service import TurnRevoked, _alert, copy_message
-from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
+from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, day_words
 from .turn_veil import _GONE, ADDRESS, MARK
 
 logger = logging.getLogger(__name__)
@@ -303,7 +304,7 @@ class CartActions(Screen):
             there = self._slots(on, mode)
             found = order_closing._match_slot(there, minutes(time)) if minutes(time) is not None else None
             slot = str(found["ref"]) if found else slot
-            late = "" if found else (f"Às {clock(time.replace('h', ':')) or time} não há {MODES[mode].lower()} {day_words(on, timezone.localdate())}. "
+            late = "" if found else (f"Às {format_clock(time.replace('h', ':')) or time} não há {MODES[mode].lower()} {day_words(on, timezone.localdate())}. "
                                      + (f"Os horários são: {'; '.join(s['label'][:1].lower() + s['label'][1:] for s in there)}." if there else "Não há mais horário nesse dia."))
             if not found and not (address or street or parts) and same:
                 return Outcome(False, says=late)
