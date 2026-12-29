@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 
+from django.utils import timezone
+from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 from shopman.utils.formatting import format_clock
 
 from shopman.shop import directives
-from shopman.shop.directives import PRODUCTION_SHORT_LOT
+from shopman.shop.directives import CART_ARRIVAL_NOTICE, PRODUCTION_SHORT_LOT
 from shopman.shop.handlers._resilient import resilient_receiver
 
 logger = logging.getLogger(__name__)
@@ -297,18 +300,145 @@ def on_holds_materialized(sender, hold_ids, sku, target_date, **kwargs):
         # Materialization only announces availability. Creating an Order
         # requires a fresh, explicit review and CommitSeal from a real surface.
         try:
-            _notify_stock_arrived(
-                session,
-                sku=sku,
-                target_date=target_date,
+            enqueue_arrival_notice(
+                session.session_key, sku=sku, target_date=target_date,
                 hold_ids=hold_ids_by_session.get(session.session_key, []),
             )
         except Exception:
             logger.warning(
-                "on_holds_materialized: notify failed session=%s sku=%s",
+                "on_holds_materialized: arrival notice not queued session=%s sku=%s",
                 session.session_key, sku, exc_info=True,
             )
 
+
+def enqueue_arrival_notice(session_key: str, *, sku: str, target_date, hold_ids: list[str]):
+    """O aviso da sacola vira tarefa, na mesma transação que deu prazo à reserva.
+
+    O prazo corre desde a materialização: um aviso que falha calado deixa o cliente
+    perder a reserva sem nunca ter sabido dela. Processo que não fala com ninguém de
+    fora (o seed) nem enfileira: o worker, que não é suprimido, mandaria depois.
+    """
+    from shopman.shop.adapters._external import suppressed_reason
+
+    if suppressed_reason() is not None:
+        return None
+    return directives.create_deduped(
+        CART_ARRIVAL_NOTICE,
+        payload={
+            "session_key": session_key,
+            "sku": sku,
+            "target_date": target_date.isoformat() if target_date else None,
+            "hold_ids": list(hold_ids),
+        },
+        dedupe_key=f"{CART_ARRIVAL_NOTICE}:{':'.join(sorted(hold_ids)) or f'{session_key}:{sku}'}",
+    )
+
+
+class CartArrivalNoticeHandler:
+    """Topic ``stock.cart_arrival_notice``: "seu produto chegou, confirme até HH:MM".
+
+    Confere a sacola e a reserva de AGORA antes de falar, tenta de novo quando o canal
+    recusa e grava em ``payload["notification_delivery"]`` o que aconteceu. Resposta que
+    se perdeu no meio não é repetida (o cliente pode ter recebido). Esgotou: o Gestor avisa.
+    """
+
+    topic = CART_ARRIVAL_NOTICE
+    #: A régua do aviso de pedido (``NotificationSendHandler``): cerca de 9 min no total,
+    #: dentro dos 30 min que a reserva dura depois de a fornada ficar pronta.
+    retry_delays_seconds = (15, 30, 60, 120, 300)
+
+    @property
+    def max_attempts(self) -> int:
+        return len(self.retry_delays_seconds) + 1
+
+    def handle(self, *, message, ctx: dict) -> None:
+        from shopman.orderman.models import Session
+
+        payload = message.payload or {}
+        previous = (payload.get("notification_delivery") or {}).get("status")
+        if previous in {"accepted", "skipped"}:
+            return
+        session = Session.objects.filter(session_key=payload.get("session_key"), state="open").first()
+        customer = _resolve_session_customer(session) if session is not None else None
+        if previous in {"started", "unknown"}:
+            self._give_up(message, customer, unknown=True)
+
+        backend = _notification_backend(customer) if customer is not None else None
+        holds = _live_hold_ids(payload.get("hold_ids") or [])
+        if session is None:
+            skip = "cart_closed"
+        elif not holds:
+            skip = "reservation_over"
+        elif customer is None:
+            skip = "no_customer"
+        elif backend is None:
+            skip = "no_consented_channel"
+        else:
+            skip = ""
+        if skip:
+            self._record(message, status="skipped", reason=skip)
+            return
+
+        self._record(message, status="started", backend=backend)
+        result = _notify_stock_arrived(
+            session, sku=payload["sku"], target_date=payload.get("target_date"), hold_ids=holds,
+        )
+        if result is not None and result.success:
+            self._record(message, status="accepted", backend=backend, message_id=result.message_id)
+            return
+        if result is None or result.outcome_unknown:
+            self._record(message, status="unknown", backend=backend)
+            self._give_up(message, customer, unknown=True)
+        self._record(message, status="failed", backend=backend, error=str(result.error or "")[:200])
+        if result.retry_after_seconds:
+            # Contato ocupado com outra mensagem: volta depois da janela, sem gastar tentativa.
+            message.status = "queued"
+            message.attempts = max(0, message.attempts - 1)
+            message.available_at = timezone.now() + timedelta(seconds=result.retry_after_seconds)
+            message.save(update_fields=["status", "attempts", "available_at", "updated_at"])
+            return
+        if message.attempts >= self.max_attempts:
+            self._give_up(message, customer, unknown=False)
+        raise DirectiveTransientError("cart arrival notice rejected")
+
+    @staticmethod
+    def _record(message, **delivery) -> None:
+        kept = {key: value for key, value in delivery.items() if value not in (None, "")}
+        message.payload = {
+            **(message.payload or {}),
+            "notification_delivery": {**kept, "recorded_at": timezone.now().isoformat()},
+        }
+        message.save(update_fields=["payload", "updated_at"])
+
+    @staticmethod
+    def _give_up(message, customer, *, unknown: bool) -> None:
+        """Alerta no Gestor e encerra. A reserva tem hora para cair, e a loja pode chamar."""
+        from shopman.shop.adapters import alert as alert_adapter
+
+        payload = message.payload or {}
+        product = _product_name(payload.get("sku") or "")
+        name = (getattr(customer, "first_name", "") or "").strip()
+        ref = getattr(customer, "ref", "") or ""
+        who = f"{name} ({ref})" if name and ref else ref or "o cliente"
+        fact = "Não dá para saber se chegou" if unknown else "Não chegou"
+        text = (
+            f"{fact} a {who} o aviso de que {product}, reservado na sacola, está pronto."
+            f"{_store_deadline_note(payload.get('hold_ids') or [])} "
+            "Se der tempo, fale com o cliente pelo contato do cadastro."
+        )
+        if not alert_adapter.recent_exists(
+            "notification_failed", None, message_contains=f"a {who} o aviso de que {product}", order_ref="",
+        ):
+            alert_adapter.create("notification_failed", "error", text, order_ref="")
+        raise DirectiveTerminalError("cart arrival notice not delivered")
+
+
+def _live_hold_ids(hold_ids: list[str]) -> list[str]:
+    """As reservas do aviso que ainda valem: o prazo não passou e ninguém soltou."""
+    from shopman.stockman import Hold
+
+    pks = [int(tail) for tail in (str(item).rpartition(":")[2] for item in hold_ids) if tail.isdigit()]
+    return [hold.hold_id for hold in Hold.objects.filter(pk__in=pks).active()]
 
 
 def _complete_activated_preorder(order_ref: str) -> None:
@@ -360,8 +490,23 @@ def _extend_order_hold_backstop(hold_id: str) -> None:
         )
 
 
-def _notify_stock_arrived(session, *, sku: str, target_date, hold_ids: list[str] | None = None) -> None:
+def _product_name(sku: str) -> str:
+    try:
+        from shopman.offerman.models import Product
+
+        product = Product.objects.filter(sku=sku).first()
+        if product is not None:
+            return product.name
+    except Exception:  # silêncio-deliberado: o aviso degrada para o SKU como nome
+        logger.debug("stock_arrived: product lookup failed for sku=%s", sku, exc_info=True)
+    return sku
+
+
+def _notify_stock_arrived(session, *, sku: str, target_date, hold_ids: list[str] | None = None):
     """Dispatch a ``stock_arrived`` notification for the session's shopper.
+
+    Devolve o ``NotificationResult`` do canal, ou ``None`` quando não houve envio a
+    medir (sem cliente, sem canal, ou exceção: aí o aceite é desconhecido).
 
     Resolves the customer from the session, looks up the product name, and
     calls the canonical ``notify()`` registry which routes via the
@@ -376,18 +521,9 @@ def _notify_stock_arrived(session, *, sku: str, target_date, hold_ids: list[str]
             "stock_arrived not dispatched (session %s has no customer)",
             session.session_key,
         )
-        return
+        return None
 
-    product_name = sku
-    try:
-        from shopman.offerman.models import Product
-
-        product = Product.objects.filter(sku=sku).first()
-        if product is not None:
-            product_name = product.name
-    except Exception:  # silêncio-deliberado: o aviso degrada para o SKU como nome
-        logger.debug("stock_arrived: product lookup failed for sku=%s", sku, exc_info=True)
-
+    product_name = _product_name(sku)
     backend = _notification_backend(customer)
     if backend is None:
         # Sem canal com consentimento (e contato) não há aviso a mandar. Antes
@@ -397,11 +533,11 @@ def _notify_stock_arrived(session, *, sku: str, target_date, hold_ids: list[str]
             "stock_arrived not dispatched (customer %s has no consented channel)",
             getattr(customer, "pk", None),
         )
-        return
+        return None
 
     try:
         deadline_at = _deadline_at_for_holds(hold_ids or [])
-        notify(
+        return notify(
             event="stock_arrived",
             recipient=_notification_recipient(customer, backend=backend),
             context={
@@ -435,6 +571,7 @@ def _notify_stock_arrived(session, *, sku: str, target_date, hold_ids: list[str]
             "stock_arrived dispatch failed sku=%s customer=%s",
             sku, getattr(customer, "pk", None), exc_info=True,
         )
+        return None
 
 
 def _resolve_session_customer(session):
@@ -544,6 +681,16 @@ def _deadline_at_for_holds(hold_ids: list[str]) -> str | None:
     if not deadlines:
         return None
     return min(deadlines).isoformat()
+
+
+def _store_deadline_note(hold_ids: list[str]) -> str:
+    """Para o Gestor: " A reserva vale até as HH:MM.", ou vazio sem reserva viva."""
+    deadline_at = _deadline_at_for_holds(_live_hold_ids(hold_ids))
+    if not deadline_at:
+        return ""
+    from datetime import datetime
+
+    return f" A reserva vale até as {format_clock(timezone.localtime(datetime.fromisoformat(deadline_at)))}."
 
 
 def _deadline_note(deadline_at: str | None) -> str:

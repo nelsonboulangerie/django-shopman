@@ -87,6 +87,9 @@ CARD_AUTHORIZATION_WATCH = "payment.card_authorization_watch"
 PRODUCTION_LATE_CHECK = "production.late_check"
 # O aviso do lote curto é comando confiável: fila e retentativa (``announce_short_lot``, #5649).
 PRODUCTION_SHORT_LOT = "production.short_lot"
+# A fornada que a sacola esperava ficou pronta: o aviso tem prazo, então tem fila,
+# nova tentativa e registro (``handlers/_stock_receivers.CartArrivalNoticeHandler``).
+CART_ARRIVAL_NOTICE = "stock.cart_arrival_notice"
 
 # Cozinha
 # Despertador de um ticket: quando ele estoura a meta da estação e ainda está

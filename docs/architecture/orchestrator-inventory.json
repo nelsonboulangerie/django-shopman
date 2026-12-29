@@ -3466,6 +3466,7 @@
             "ANNOUNCEMENT_PUBLISH",
             "CAMPAIGN_OCCUR",
             "CARD_AUTHORIZATION_WATCH",
+            "CART_ARRIVAL_NOTICE",
             "CATALOG_PROJECT_SKU",
             "CHECKOUT_CONVENIENCE",
             "CONFIRMATION_TIMEOUT",
