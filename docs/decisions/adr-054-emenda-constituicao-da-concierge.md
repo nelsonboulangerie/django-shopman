@@ -3,7 +3,7 @@
 **Status:** Aceito
 **Decisão:** dono, 2026-12-29 ("Pode valer")
 **Data:** 2026-12-29
-**Escopo:** a Concierge (`shopman/storefront/concierge/`, `shopman/shop/conversational/`) e os documentos que a regiam
+**Escopo:** a Concierge e os documentos que a regiam
 **Compromisso:** DEV-2026-2048
 **Emenda:** as [onze cláusulas de 30/11](../research/2026-11-30-concierge-clausulas-petreas.md) (a 1 e a 7 mudam; as outras são absorvidas), a [ADR-026](adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md) (aceita e absorvida: ADR-026) e a [ADR-050](adr-050-autoridade-de-compra-sem-id-de-mensagem.md) (ganha a seção 7: ADR-050)
 
@@ -20,7 +20,7 @@ O `CLAUDE.md` apontava como plano vigente um que dizia "um turno só, o do frame
 vai atender não é esse. As onze cláusulas de 30/11 moravam num documento de pesquisa, fora da
 Constituição, e por isso não podiam dizer **não** a uma mudança.
 
-O dono decidiu quatro coisas, nesta ordem:
+O dono decidiu cinco coisas, nesta ordem:
 
 - 28/12, sobre o turno: "não preciso da concierge atual. assim que for possivel meu teste, ligue
   a nova".
@@ -29,6 +29,8 @@ O dono decidiu quatro coisas, nesta ordem:
 - 29/12, sobre os papéis: "A IA é a interface que entende as demandas do cliente, essas demandas
   são reconhecidas, qualificadas e tratadas conforme as ferramentas que o sistema estabelece".
 - 29/12, sobre as onze regras, as emendas e o arquivamento dos cinco planos: "Pode valer".
+- 29/12, mais tarde, sobre o endereço digitado na conversa, com a recomendação de a IA o ler e a
+  loja o validar: "Acato a recomendação em 1".
 
 **Por que uma exceção não basta.** As cláusulas 1 e 7 não ganham um caso à parte: elas passam a
 dizer outra coisa. Uma exceção deixaria duas leis para a mesma pergunta (quem decide, quem
@@ -41,8 +43,9 @@ escreve), que é o defeito que se quer acabar.
    estudo, em `docs/reference/concierge/`.
 
 2. **Quem decide** (cláusula 1 de 30/11). Era o motor do pacote genérico (`engine.turn()`); passa
-   a ser o turno novo (`shopman/shop/conversational/turn`), um só. Não há segundo caminho nem
-   queda para o antigo: sem resposta segura, a conversa vai para a equipe.
+   a ser a loja: a IA entende e pede, e o orquestrador, o mesmo que atende o site, confere e
+   executa. Não há segundo caminho nem queda para o antigo: sem resposta segura, a conversa vai
+   para a equipe. Esta ADR fixa o papel, e não o módulo que o cumpre.
 
 3. **Quem escreve** (cláusula 7 de 30/11). A regra antiga proibia a IA de escrever; agora ela
    escreve, com dado da loja, e toda resposta passa pela revisão antes de sair. A loja monta
@@ -83,6 +86,11 @@ escreve), que é o defeito que se quer acabar.
    [adaptador da Nice](../plans/completed/COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md). O estudo
    continua sendo a fonte, com o conteúdo intocado.
 
+8. **O que a IA lê** (2b.8). O que a loja guarda de pessoal não chega à IA. O que o próprio cliente
+   escreve na conversa ela lê, inclusive o endereço, e a loja valida com a mesma regra do site. O
+   custo é dito: o texto que ele digita passa pela empresa da IA, e a página de privacidade precisa
+   dizer isso antes de a Concierge atender outros clientes.
+
 ## O que fica em aberto
 
 O destino do pacote genérico (`packages/conversational-commerce`), que existe e não é o turno que
@@ -93,8 +101,8 @@ revisão", e o pacote não muda por causa desta emenda.
 
 ## Migração e trava
 
-- **Migração:** nenhuma de dado. O turno novo entra pela sua própria pilha de PRs (#6174 é o que
-  o liga); o código do motor antigo sai depois do teste do dono (#6173).
+- **Migração:** nenhuma de dado. O mecanismo novo entra pelos seus próprios PRs, e o código do motor
+  antigo sai depois do teste do dono (#6173).
 - **Trava que já vale:** a ficha de trabalho cita a Constituição (`scripts/check_frentes.py`);
   com os artigos dentro dela, a tarefa na Concierge pode citar o artigo que toca.
 - **Trava que vem no PR seguinte, junto com as especificações:** uma guarda em
