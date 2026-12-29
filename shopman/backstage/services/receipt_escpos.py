@@ -1356,9 +1356,6 @@ def kitchen_ticket(ticket, *, reprint: bool = False) -> bytes:
     out += _line("")
     if card.previous_tab_ref:
         out += _centered(f"comanda {card.previous_tab_ref}")
-    if ticket.known_ref and ticket.known_ref not in (card.order_ref, card.previous_tab_ref):
-        # O prato mudou de comanda, e a bancada ainda tem o papel com o nome de antes.
-        out += _centered(f"Era a comanda {ticket.known_ref}")
     canal = " · ".join(part for part in (paper.channel_label, paper.fulfillment_label) if part)
     out += _pair(canal[: COLUMNS - 14], f"disparo {paper.fired_at_display}")
     out += _rule()
@@ -1403,27 +1400,27 @@ def kitchen_ticket(ticket, *, reprint: bool = False) -> bytes:
     return bytes(out)
 
 
-def kitchen_new_note(ticket) -> bytes:
-    """O papel curto da nota que chegou depois da Via Cozinha: o pedido e a nota, sem os itens.
+def kitchen_new_note(tickets) -> bytes:
+    """O papel curto da nota que chegou depois da Via Cozinha: o pedido e só a nota que mudou.
 
-    Decisão do dono (28/12/2026): a estação sem tela recebe a nota nova sozinha. Os itens
-    ficam de fora para o papel não ser lido como outro pedido, e as frases são as do card.
+    ``tickets``: os da venda nesta impressora. Sem os itens, para não ser lido como outro
+    pedido; as frases são as do card (decisão do dono, 28/12/2026).
     """
-    from shopman.backstage.projections.kds import build_kitchen_paper
+    from shopman.backstage.projections.kds import _ORDER_NOTES, build_kitchen_paper
 
-    paper = build_kitchen_paper(ticket)
-    card = paper.card
+    cards = [build_kitchen_paper(ticket).card for ticket in tickets]
+    changes = dict.fromkeys((change.kind, change.text) for card in cards for change in card.changes)
+    notes = {text for kind, text in changes if kind == "note"}
+    withdrawn = notes <= {gone for _key, _new, gone in _ORDER_NOTES.values()}
     out = bytearray([ESC, ord("@"), ESC, ord("t"), CODE_PAGE])
-    out += _centered(paper.station_name.upper())
-    out += _rule()
-    out += _double("NOTA NOVA" if card.kitchen_note or card.customer_note else "NOTA RETIRADA")
-    out += _rule()
-    out += _double(card.order_ref or "-")
-    if card.customer_name:
-        out += _double(_headline_name(card.customer_name, COLUMNS // 2))
+    out += _centered(" · ".join(dict.fromkeys(ticket.kds_instance.name for ticket in tickets)).upper())
+    out += _rule() + _double("NOTA RETIRADA" if withdrawn else "NOTA NOVA") + _rule()
+    out += _double(cards[0].order_ref or "-")
+    if cards[0].customer_name:
+        out += _double(_headline_name(cards[0].customer_name, COLUMNS // 2))
     out += _line("")
-    for change in card.changes:
-        for pedaco in _wrap(change.text, COLUMNS):
-            out += _tall(pedaco) if change.kind == "note" else _line(pedaco)
-    out += _rule()
-    return bytes(out + bytes([ESC, ord("d"), 4, GS, ord("V"), 1]))
+    for kind, text in changes:
+        # "Era a comanda 5": a comanda virou pedido, e a bancada conhece o nome de antes.
+        for pedaco in _wrap(text, COLUMNS) if kind in ("note", "moved") else ():
+            out += _tall(pedaco) if kind == "note" else _line(pedaco)
+    return bytes(out + _rule() + bytes([ESC, ord("d"), 4, GS, ord("V"), 1]))

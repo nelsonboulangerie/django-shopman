@@ -111,7 +111,6 @@ def carry_lines_to_session(*, from_session_key: str, to_session_key: str, line_m
 
     moved = split = 0
     twins: list = []
-    carried: list[int] = []
     with transaction.atomic():
         tickets = (
             KDSTicket.objects.select_for_update()
@@ -130,7 +129,6 @@ def carry_lines_to_session(*, from_session_key: str, to_session_key: str, line_m
                 ticket.items = [relabel(it) for it in items]
                 ticket.save(update_fields=["session_key", "items"])
                 moved += 1
-                carried.append(ticket.pk)
                 continue
             ticket.items = staying
             ticket.save(update_fields=["items"])
@@ -154,14 +152,8 @@ def carry_lines_to_session(*, from_session_key: str, to_session_key: str, line_m
             KDSTicket.objects.filter(pk=twin.pk).update(created_at=ticket.created_at)
             twin.created_at = ticket.created_at
             twins.append(twin)
-            carried.append(twin.pk)
             split += 1
 
-    if carried:
-        from shopman.backstage.services.kitchen_ticket_print import review_moved_tickets
-
-        # Na estação sem tela, o papel da bancada segue com a comanda de antes.
-        transaction.on_commit(lambda: review_moved_tickets(carried), robust=True)
     if twins:
         from shopman.shop.handlers._sse_emitters import emit_kds_change
 

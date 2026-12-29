@@ -186,13 +186,6 @@ class KDSTicket(models.Model):
     def __str__(self):
         return f"KDS #{self.pk} · {self.session_key} → {self.kds_instance.ref}"
 
-    def notes_changed(self) -> bool:
-        """A nota do pedido mudou desde a que a estação conhece (``known_notes``)?"""
-        from shopman.backstage.projections.kds import _order_note_changes, current_display_ref_and_notes
-
-        _ref, notes = current_display_ref_and_notes(self.session_key)
-        return notes is not None and bool(_order_note_changes(self.known_notes, notes))
-
     def undo_completion(self, *, actor: str) -> list[str]:
         """Volta o ticket concluído ao preparo, guardando o Pronto que existia.
 

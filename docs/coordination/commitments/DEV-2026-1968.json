@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "PR #6182 (ficha DEV-2026-1845): papel curto NOTA NOVA na impressora da estação; aceite shopman/backstage/tests/test_papel_com_nota_antiga.py"
+  "prova": "PR #6182 (ficha DEV-2026-1845): papel curto NOTA NOVA ou NOTA RETIRADA na impressora da estação; aceite shopman/backstage/tests/test_papel_com_nota_antiga.py"
 }
