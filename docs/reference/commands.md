@@ -1931,6 +1931,9 @@ python manage.py refresh_bi_daily_series --from 2026-08-01 --to 2026-08-18
 Roda sozinho no `maintenance_worker` (ciclo de 300 s), no fim do `ingest_yooga` (`--all`) e no
 fim do `seed`. Recomputável do zero em segundos; nada aqui é fonte de verdade.
 
+Cada linha guarda a versão da definição de venda (`bi.daily_series.DEFINITION`). Mudou a definição,
+sobe o número: a linha velha deixa de contar como coberta e o próximo ciclo do worker refaz tudo.
+
 ### evaluate_bi_alerts
 
 **Propósito:** Avalia cada `BIAlertRule` ativa contra a camada de leitura do B.I.
