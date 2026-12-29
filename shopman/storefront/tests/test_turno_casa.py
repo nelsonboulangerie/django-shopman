@@ -90,11 +90,12 @@ def test_a_quantidade_que_a_ia_so_ve_como_referencia_chega_certa_a_sacola(talk, 
     assert got == [quantity] and written not in talk.asked[0]["messages"][0]["content"]
 
 
-def test_o_complemento_dito_em_duas_mensagens_chega_inteiro_ao_pedido(chat):  # noqa: F811
+@pytest.mark.parametrize("passed", ["bloco b", "[complemento 1], bloco b"])  # a IA passa só a parte nova, ou tudo o que leu
+def test_o_complemento_dito_em_duas_mensagens_chega_inteiro_ao_pedido(chat, passed):  # noqa: F811
     chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix",
          do(put(4), ("receive", {"mode": "delivery", "street": "[endereço 1]", "time": "15:00"}), ("pay", {"method": "pix"}), enough=False), say("Tem complemento?"))
     chat("apto 12", do(("receive", {"complement": "[complemento 1]"}), ("review", {})), REVIEW)
-    told = chat("bloco b", do(("receive", {"complement": "[complemento 2]"}), ("review", {})), REVIEW)
+    told = chat("bloco b", do(("receive", {"complement": passed}), ("review", {})), REVIEW)
     assert "apto 12, bloco b" in told[-1] and told[-1].endswith("Posso registrar?")
     chat("sim", do(REGISTER))
     assert Order.objects.get().data["delivery_address_structured"]["complement"] == "apto 12, bloco b"
