@@ -55,6 +55,7 @@ class _Desk:
     looks: list[Call] = field(default_factory=list)      # as consultas abertas; a raiz é a primeira
     views: list[View] = field(default_factory=list)      # a vista de cada consulta, na mesma ordem
     said: tuple[str, ...] = ()                           # as falas do cliente que a IA lê
+    answered: set[str] = field(default_factory=set)      # as perguntas da loja já mostradas ou respondidas
     receipts: list[tuple[str, Receipt]] = field(default_factory=list)    # (vaga, recibo) de cada pedido, em ordem
     acts: list[tuple[str, str]] = field(default_factory=list)
     steps: list[Step] = field(default_factory=list)
@@ -67,8 +68,23 @@ class _Desk:
         return self.views[0]
 
     @property
+    def asks(self) -> list[Ask]:
+        """A pergunta da loja que está de pé: nenhuma ou uma."""
+        return [self.root.ask] if self.root.ask else []
+
+    @property
     def applied(self) -> int:
         return [receipt.state for _slot, receipt in self.receipts].count("applied")
+
+    @property
+    def sole(self) -> bool:
+        """Há texto da loja que não divide a mensagem com frase da IA."""
+        blocks = [
+            *(receipt.block for _slot, receipt in self.receipts),
+            *(block for view in self.views for block in view.blocks),
+            *(ask.block for ask in self.asks),
+        ]
+        return any(block.sole for block in blocks)
 
     def look(self, call: Call) -> None:
         """Abre a consulta na mesa, ou relê a que já está aberta."""
@@ -103,7 +119,7 @@ class _Desk:
             views=tuple(text for view in self.views for text in (view.read, *(block.read for block in view.blocks))),
             results=tuple(receipt.block.read for _slot, receipt in self.receipts),
             offers=tuple(self.offers().values()),
-            ask=self.root.ask.block.read if self.root.ask else "",
+            ask="".join(ask.block.read for ask in self.asks),
         )
 
     def attempt(self, otherwise: Any, call: Callable[..., Any], *args: Any) -> Any:
@@ -136,15 +152,15 @@ def turn(
         shelf.save(talk.rev, consumed, None, TurnRecord(at=began))
         return
 
-    desk = _Desk(store=store, who=Party(key, talk.assurance, talk.rev), talk=talk)    # T2
+    desk = _Desk(store=store, who=Party(key, talk.assurance, talk.rev), talk=talk, answered={talk.armed})    # T2
     desk.look(ROOT)
-    live = desk.root.ask if desk.root.ask and desk.root.ask.id == talk.armed else None
+    live = next((ask for ask in desk.asks if ask.id == talk.armed), None)
 
     lines: tuple[str, ...] = ()
     _bound_answers(desk, live, profile)                                          # T3
     if _yes_in_words(desk, live, accepts, profile) and _kinds(talk) & {"text", "event"}:    # T4
-        lines = _steps(desk, model, profile, clock, began)                       # T5
-    out = _compose(desk, lines, checks, profile)                                 # T6 e T7
+        lines = _steps(desk, model, checks, profile, clock, began)               # T5
+    out = _compose(desk, lines, profile)                                         # T6 e T7
 
     shelf.save(talk.rev, consumed, out, TurnRecord(                              # T8
         at=began, steps=tuple(desk.steps), acts=tuple(desk.acts), cut=tuple(desk.cut),
@@ -161,18 +177,19 @@ def _bound_answers(desk: _Desk, live: Ask | None, profile: Profile) -> None:
     O botão só vale sozinho no lote; com outra entrada junto, é mais uma fala. A resposta sem id é para a
     pergunta que fechou a última mensagem, uma vez só, e nunca para uma pergunta de outro tipo.
     """
-    talk, ask, loose, said = desk.talk, desk.root.ask, desk.talk.armed, []
+    talk, asks, loose, said = desk.talk, desk.asks, desk.talk.armed, []
     for entry in talk.pending:
         if entry.kind == "text":
             said.append(entry.text)
         elif entry.kind == "choice" and len(talk.pending) > 1:
-            options = ask.options if ask and ask.id == entry.ask else ()
-            said.extend(label for value, label in options if value == entry.value)
+            pressed = (entry.ask, entry.value)
+            said.extend(label for ask in asks for value, label in ask.options if (ask.id, value) == pressed)
         elif entry.kind == "choice" or entry.kind.startswith("sealed:"):
             other = live and live.kind != entry.kind
             target = entry.ask or (loose if _settled(entry, talk, profile) and not other else "")
             if target:
                 desk.act(Answer(target, entry.value, (entry.id,)), target)
+                desk.answered.add(target)
                 loose = ""
             else:
                 desk.reasons.append("unheard")
@@ -209,13 +226,22 @@ def _kinds(talk: Conversation) -> set[str]:
     return {entry.kind for entry in talk.pending}
 
 
-# ── T5: os passos da IA ──────────────────────────────────────────────────────
+# ── T5 e T7: os passos da IA ──────────────────────────────────────────────────────
 
 
 def _steps(
-    desk: _Desk, model: Model, profile: Profile, clock: Callable[[], datetime], began: datetime
+    desk: _Desk,
+    model: Model,
+    checks: tuple[Check, ...],
+    profile: Profile,
+    clock: Callable[[], datetime],
+    began: datetime,
 ) -> tuple[str, ...]:
-    """T5. A IA pede até falar ou calar. Devolve as frases dela."""
+    """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo.
+
+    Devolve as frases conferidas. Se o turno acaba antes de uma fala inteira, as que passaram na última.
+    """
+    lines: tuple[str, ...] = ()
     for _ in range(profile.max_steps):
         if clock() >= began + timedelta(seconds=profile.deadline_s):
             break
@@ -224,7 +250,13 @@ def _steps(
             break
         desk.steps.append(step)
         if isinstance(step, Say):
-            return step.lines
+            desk.look(ROOT)
+            lines, refusals = _checked(desk, step.lines, checks)
+            if not refusals:
+                return lines
+            desk.receipts += refusals
+            continue
+        lines = ()                       # pediu de novo: o que tinha dito antes não vale mais
         offers = desk.offers()
         refusals = [refusal for call in step for refusal in _refusals(call, offers.get(call.offer))]
         desk.receipts += refusals
@@ -237,24 +269,47 @@ def _steps(
         if change:
             desk.act(change, f"{desk.talk.pending[0].id}:{desk.applied + 1}")
     desk.reasons.append("silent")
-    return ()
+    return lines
 
 
 def _refusals(call: Call, offer: Offer | None) -> list[tuple[str, Receipt]]:
-    """Por que o pedido não cabe, se não cabe. A IA lê o motivo; ao cliente só sai a razão da loja.
-
-    Sai sem vaga: o pedido nem chegou à loja.
-    """
-    text = ""
+    """Por que o pedido não cabe, se não cabe. A IA lê o motivo; ao cliente só sai a razão da loja."""
     if offer is None:
-        why = "não está na mesa"
-    elif not offer.enabled:
-        why = text = offer.reason
-    elif not _fits(call.args, offer.args):
-        why = "argumentos fora do esquema"
-    else:
-        return []
-    return [("", Receipt("refused", Block(text, f"recusado, nada mudou: {call.offer}: {why}")))]
+        return [_note(f"{call.offer} não está na mesa. Nada mudou.")]
+    if not offer.enabled:
+        return [("", Receipt("refused", Block(offer.reason, f"{call.offer} recusado, nada mudou: {offer.reason}")))]
+    if not _fits(call.args, offer.args):
+        return [_note(f"{call.offer} veio com argumentos fora do esquema. Nada mudou.")]
+    return []
+
+
+def _note(text: str) -> tuple[str, Receipt]:
+    """Recado do núcleo à IA: sem vaga, porque nada chegou à loja, e sem texto para o cliente."""
+    return "", Receipt("refused", Block("", f"só você lê: {text}"))
+
+
+def _checked(
+    desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]
+) -> tuple[tuple[str, ...], list[tuple[str, Receipt]]]:
+    """T7. As frases que podem sair, já com os fatos no lugar, e os recados sobre as que não podem.
+
+    A conferência lê a frase como a IA a escreveu, com ``{id}``: é assim que número digitado se distingue de fato.
+    Fato que não existe na mesa também tira a frase.
+    """
+    if not lines or desk.sole:
+        return (), []
+    table, every = desk.table(), frozenset(range(len(lines)))
+    out = frozenset().union(*(desk.attempt(every, check, lines, table) for check in checks))
+    facts = _facts(desk.views)
+    kept, notes = [], []
+    for index, line in enumerate(lines):
+        filled = None if index in out else _filled(line, facts)
+        if filled is None:
+            desk.cut.append(line)
+            notes.append(_note(f"nada foi enviado. Escreva a fala inteira de novo, sem isto, que não foi aprovado: {line}"))
+        else:
+            kept.append(filled)
+    return tuple(kept), notes
 
 
 def _fits(args: Mapping[str, Json], schema: Mapping[str, Json]) -> bool:
@@ -272,31 +327,34 @@ def _fits_one(value: Json, rule: Json) -> bool:
     return False
 
 
-# ── T6 e T7: a mensagem ──────────────────────────────────────────────────────
+# ── T6: a mensagem ───────────────────────────────────────────────────────────
 
 
-def _compose(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...], profile: Profile) -> Out:
-    """T6 e T7. A IA primeiro, a loja depois, a pergunta da loja por último; e nunca calar."""
+def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
+    """T6. A IA primeiro, a loja depois, a pergunta da loja por último; e nunca calar.
+
+    Quem conta a mudança é o recibo. O retrato da raiz sai quando algo aconteceu fora desta conversa, ou quando
+    uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta.
+    """
     desk.look(ROOT)
-    root, ask, armed = desk.root, desk.root.ask, desk.talk.armed
-    gone = armed and not (ask and ask.id == armed)
-    portrait = desk.applied or gone or "event" in _kinds(desk.talk)
-
+    root, ask = desk.root, desk.root.ask
+    portrait = desk.answered - {"", *(ask.id for ask in desk.asks)} or "event" in _kinds(desk.talk)
     shop = [
         *(receipt.block for _slot, receipt in desk.receipts),
         *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
     ]
-    if any(block.sole for block in shop) or (ask and ask.block.sole):
+    if desk.sole:
         lines = ()
-    lines = _checked(desk, lines, checks)
 
-    # Se a IA falou, o resumo espera e a loja diz onde estamos; se calou, o resumo sai e arma.
-    closing = [] if lines else [_plain(root.missing)]
-    if ask and ask.kind == "consent" and lines:
+    # Uma mensagem, uma pergunta. O resumo espera se a IA perguntou, ou se o cliente acabou de vê-lo e a IA respondeu.
+    closing = []
+    if ask and ask.kind == "consent" and ("?" in "".join(lines) or (lines and ask.id == desk.talk.armed)):
         ask, closing = None, [_plain(root.missing)]
     elif ask:
         closing = [ask.block]
+    elif not lines:
+        closing = [_plain(root.missing)]
 
     message = [block for block in (*map(_plain, lines), *dict.fromkeys(shop), *closing) if block.text]
     if not message:
@@ -304,28 +362,6 @@ def _compose(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...], pro
     if desk.reasons:
         message.insert(0, _plain(profile.fallback))
     return Out(tuple(block.text for block in message), "\n".join(block.read for block in message), ask)
-
-
-def _checked(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]) -> tuple[str, ...]:
-    """T7. Tira o que as conferências apontam e a frase que cita fato que não existe; preenche as outras.
-
-    A conferência lê a frase como a IA a escreveu, com ``{id}``: é assim que número digitado se distingue de fato.
-    """
-    if not lines:
-        return ()
-    table, every = desk.table(), frozenset(range(len(lines)))
-    out = frozenset().union(*(desk.attempt(every, check, lines, table) for check in checks))
-    facts = _facts(desk.views)
-    kept = []
-    for index, line in enumerate(lines):
-        filled = None if index in out else _filled(line, facts)
-        if filled is None:
-            desk.cut.append(line)
-        else:
-            kept.append(filled)
-    if desk.cut:
-        desk.reasons.append("cut")
-    return tuple(kept)
 
 
 def _facts(views: list[View]) -> dict[str, str]:
