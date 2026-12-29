@@ -14,7 +14,6 @@ from django.test import Client
 # registers fixtures imported into a conftest, so the security tests can request
 # them by name exactly as the web tests do.
 from shopman.storefront.tests.web.conftest import (  # noqa: F401
-    _clear_rate_limit_cache,
     cart_session,
     cart_session_delivery,
     channel,
