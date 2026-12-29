@@ -84,7 +84,8 @@ def user_text(shop: Shop, scene: Scene, lines: list[Line], memory: dict, offered
         rows = "; ".join(f'{n}. {shop.as_read(o["label"])} [{o["ref"]}]' for n, o in enumerate(memory["shown"], 1))
         text += f"\nOpções que a casa mostrou na última mensagem: {rows}\n"
     if offered:
-        text += f'\nProposta no ar (um "sim" do cliente aceita isto): {json.dumps(_bare(offered), ensure_ascii=False)}\n'
+        shown = {key: value for key, value in offered.items() if key != "proof"}  # a prova do resumo é da loja: a IA não a lê
+        text += f'\nProposta no ar (um "sim" do cliente aceita isto): {json.dumps(shown, ensure_ascii=False)}\n'
     for name, seen in standing.items():
         if not offered or offered["do"] != name:
             text += (f"\nMostrado antes e ainda de pé (`{name}`, se é isso que ele confirma agora, e não a última pergunta): "
@@ -142,11 +143,6 @@ def _state(show, scene: Scene) -> str:
     return scene.facts.get(ref, {}).get("state", "") if isinstance(ref, str) else ""
 
 
-def _bare(offer: dict) -> dict:
-    """A proposta sem a prova que o resumo levou: ela é da loja, e a IA não a lê."""
-    return {key: value for key, value in offer.items() if key != "proof"}
-
-
 def _seen(outcome: Outcome) -> str:
     """O retrato do que o cliente viu: a impressão digital do próprio texto que terminou na pergunta."""
     return hashlib.sha256("\n".join(b.text for b in outcome.blocks if b.asks).encode()).hexdigest()
@@ -177,9 +173,10 @@ def _confirm(action: Action, call: dict, shop: Shop, scene: Scene, standing: dic
     if answer != "aceita":
         return done, now
     del standing[action.name]
-    given = {**seen["offer"], "proof": now.offer.get("proof")}  # o texto é o mesmo que ele viu; a prova é a desta leitura
-    made = shop.run(action.name, {key: value for key, value in given.items() if key != "do" and value is not None})
-    return seen["by"] if made.offer else _bare(seen["offer"]), made  # mudou enquanto se lia o sim: a loja mostrou de novo, e isso é a prévia
+    given = {key: value for key, value in seen["offer"].items() if key != "proof"}
+    proof = {"proof": now.offer["proof"]} if "proof" in now.offer else {}  # o texto é o mesmo que ele viu; a prova é a desta leitura
+    made = shop.run(action.name, {key: value for key, value in {**given, **proof}.items() if key != "do"})
+    return seen["by"] if made.offer else given, made  # mudou enquanto se lia o sim: a loja mostrou de novo, e isso é a prévia
 
 
 def _given(action: Action, call: dict, shop: Shop) -> dict:
