@@ -2698,6 +2698,25 @@
       ]
     },
     {
+      "path": "shopman/shop/api_parsers.py",
+      "touchpoints": [
+        "API"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "FiniteJSONParser"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/api_throttles.py",
       "touchpoints": [
         "API"
