@@ -144,6 +144,7 @@ class OperatorAlert(models.Model):
         # A ficha comprova um alérgeno que a lista do produto não diz (lista escrita à mão
         # trava a derivação). Um por produto; fecha quando a lista passa a dizer.
         ("allergen_missing", "Lista de alérgenos incompleta"),
+        ("catalog_bundle_circle", "Pacote que leva a si mesmo"),
         # A ficha mudou e o texto de ingredientes escrito à mão não. Um por produto.
         ("ingredients_text_outdated", "Texto de ingredientes a conferir"),
         # O desconto por horário ligado cuja janela não pega nenhum minuto de casa aberta.

@@ -5958,7 +5958,6 @@
             "_gate_error",
             "_reserve_listing_gate_error",
             "_sale_gate",
-            "_sale_gate_with_parts",
             "off_sale_error",
             "channel_hold_ttl_minutes",
             "check",

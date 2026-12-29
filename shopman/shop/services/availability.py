@@ -502,10 +502,6 @@ def decide(
 
     components = _expand_if_bundle(sku, qty_d)
     if components is not None:
-        # Kit só ausente da vitrine segue como era aqui: quem o recusa é a reserva. Pausado, na casa ou no canal, não passa.
-        gate = _sale_gate(sku, qty_d, channel_ref=channel_ref, target_date=target_date)
-        if gate is not None and gate["is_paused"]:
-            return {**gate, "source": "availability.bundle_decision"}
         bundle_result = _check_bundle(
             sku,
             qty_d,
@@ -514,6 +510,11 @@ def decide(
             target_date=target_date,
             session_key=session_key,
         )
+        # Kit só ausente da vitrine segue como era aqui: quem o recusa é a reserva. Pausado, na casa ou no canal, não
+        # passa; quando a pausa é de um item de dentro, a conferência acima já diz qual.
+        gate = _sale_gate(sku, qty_d, channel_ref=channel_ref, target_date=target_date)
+        if gate is not None and gate["is_paused"] and not bundle_result["is_paused"]:
+            return {**gate, "source": "availability.bundle_decision"}
         return {
             "approved": bundle_result["ok"],
             "sku": sku,
@@ -649,7 +650,7 @@ def _listing_gate_decision(
     """A recusa do portão da vitrine, ou ``None`` quando o SKU passa por ele."""
     if listing_item is False and _DENTRO_DO_KIT.get():
         listing_item = True  # componente não precisa estar listado; pausado no canal, sim, recusa
-    if listing_item is False and not get_adapter("catalog").is_sellable(sku):
+    if listing_item is False and get_adapter("catalog").off_sale_skus([sku], None).get(sku) == "paused":
         listing_item = {"is_sellable": False}  # saiu de venda no cadastro: é esse o motivo, e não a vitrine
     if listing_item is False:
         return {
@@ -687,21 +688,11 @@ def _listing_gate_decision(
     return None
 
 
-def _sale_gate(sku: str, qty_d: Decimal, *, channel_ref: str | None, target_date: date | None) -> dict | None:
-    """O produto está à venda? O cadastro primeiro, a vitrine do canal depois. ``None`` = está."""
-    on_sale = get_adapter("catalog").is_sellable(sku)
-    listing_item = _sku_in_channel_listing(sku, channel_ref) if on_sale else {"is_sellable": False}
+def _sale_gate(sku: str, qty_d: Decimal, *, channel_ref: str | None, target_date: date | None = None) -> dict | None:
+    """O produto está à venda? ``None`` = está. No pacote vale também o que vai dentro, em qualquer nível."""
+    reason = get_adapter("catalog").off_sale_skus([sku], channel_ref).get(sku)
+    listing_item = {"paused": {"is_sellable": False}, "not_in_listing": False}.get(reason, True)
     return _listing_gate_decision(sku, qty_d, listing_item, target_date=target_date)
-
-
-def _sale_gate_with_parts(sku: str, qty_d: Decimal, *, channel_ref: str | None) -> dict | None:
-    """``_sale_gate`` do produto e, no kit, de cada item dentro dele: um que saiu de venda fecha o kit."""
-    gate = _sale_gate(sku, qty_d, channel_ref=channel_ref, target_date=None)
-    if gate is None:
-        with _dentro_do_kit():
-            parts = (_sale_gate_with_parts(p["sku"], p["qty"], channel_ref=channel_ref) for p in _expand_if_bundle(sku, qty_d) or ())
-            gate = next((part for part in parts if part is not None), None)
-    return gate
 
 
 def _promise_payload(decision) -> dict:
@@ -808,7 +799,8 @@ def _expand_if_bundle(sku: str, qty: Decimal) -> list[dict] | None:
 
     Returns None (not a bundle) when expand_bundle raises any error,
     including NOT_A_BUNDLE and SKU_NOT_FOUND — callers handle missing SKU
-    via the Stockman gate.
+    via the Stockman gate. A composição em círculo é pacote sem conteúdo: ``[]``,
+    e quem o recusa é o portão de venda.
     """
     try:
         catalog = get_adapter("catalog")
@@ -818,7 +810,9 @@ def _expand_if_bundle(sku: str, qty: Decimal) -> list[dict] | None:
         if len(components) == 1 and components[0]["sku"] == sku:
             return None
         return components
-    except Exception:
+    except Exception as exc:
+        if getattr(exc, "code", "") == "CIRCULAR_COMPONENT":
+            return []
         # O combo é tratado como produto simples: a disponibilidade não olha os componentes.
         logger.warning("availability.expand_bundle_failed sku=%s", sku, exc_info=True)
         return None
@@ -1047,7 +1041,7 @@ def reserve(
     # Stockman hold be the authoritative success-path validation; if it fails,
     # we run the richer read path below to explain the refusal to the customer.
     components = _expand_if_bundle(sku, qty_d)
-    if components:
+    if components is not None:
         status = check(sku, qty_d, channel_ref=channel_ref, target_date=target_date)
         return _reserve_checked_status(
             sku,
@@ -1130,7 +1124,7 @@ def off_sale_error(sku: str, qty: Decimal, *, channel_ref: str | None) -> dict |
     Só para o que entra ou cresce: diminuir e tirar valem.
     """
     qty_d = Decimal(str(qty))
-    return _gate_error(sku, qty_d, _sale_gate_with_parts(sku, qty_d, channel_ref=channel_ref), channel_ref=channel_ref)
+    return _gate_error(sku, qty_d, _sale_gate(sku, qty_d, channel_ref=channel_ref), channel_ref=channel_ref)
 
 
 def _reserve_checked_status(
@@ -1154,6 +1148,7 @@ def _reserve_checked_status(
             "available_qty": status["available_qty"] or Decimal("0"),  # pausado sem estoque contado vem sem número
             "is_paused": status["is_paused"],
             "is_planned": status.get("is_planned", False),
+            "failed_sku": status.get("failed_sku"),
             "error_code": ReserveRefusal(
                 status.get("error_code")
                 or (PromiseReasonCode.PAUSED if status["is_paused"] else PromiseReasonCode.INSUFFICIENT_SUPPLY)
@@ -1404,18 +1399,11 @@ def reconcile(
             )
     else:
         # new_qty == 0 on a potential bundle: release the component holds this
-        # session reserved for the bundle, surgically (FIFO, bounded by the
-        # expected per-component qty). Previously this was deferred to
+        # session reserved for the bundle, surgically. Previously this was deferred to
         # commit-time which left orphan holds when the shopper abandoned the
         # cart (AVAILABILITY-PLAN Gap D).
-        probe = _expand_if_bundle(sku, Decimal("1"))
-        if probe is not None:
-            per_unit_components = _expand_if_bundle(sku, Decimal("1")) or []
-            released_ids = _release_bundle_component_holds(
-                session_key=session_key,
-                bundle_sku=sku,
-                components=per_unit_components,
-            )
+        if _expand_if_bundle(sku, Decimal("1")) is not None:
+            released_ids = _release_bundle_component_holds(session_key=session_key, bundle_sku=sku)
             logger.info(
                 "availability.reconcile: bundle %s released %d component holds",
                 sku, len(released_ids),
@@ -1697,51 +1685,29 @@ def _reconcile_simple(
     }
 
 
-def _release_bundle_component_holds(
-    *,
-    session_key: str,
-    bundle_sku: str,
-    components: list[dict],
-) -> list[str]:
-    """Release this session's holds for each bundle component tagged to a bundle.
+def _release_bundle_component_holds(*, session_key: str, bundle_sku: str) -> list[str]:
+    """Release every hold this session made for a bundle line, and only those.
 
     Surgical vs. "release every hold of this SKU for this session" — bundle
     holds carry ``cart_source_sku=<bundle_sku>`` metadata, so removing COMBO-A
     releases every component reservation for that cart line without touching a
-    separate simple line that happens to use the same component SKU.
+    separate simple line that happens to use the same component SKU. A lista sai
+    das reservas, e não da composição, que pode ter mudado desde então.
 
     Returns the list of released hold_ids.
     """
     adapter = get_adapter("stock")
-    released: list[str] = []
-    metadata_filters = _cart_hold_metadata(bundle_sku, bundle_parent_sku=bundle_sku)
-    for comp in components:
-        comp_sku = comp.get("sku")
-        if not comp_sku:
-            continue
-        try:
-            session_holds = adapter.find_holds_by_reference(
-                session_key,
-                sku=comp_sku,
-                metadata_filters=metadata_filters,
-            )
-        except Exception as e:
-            logger.warning(
-                "release_bundle_components: find_holds failed sku=%s: %s",
-                comp_sku, e, exc_info=True,
-            )
-            continue
-        to_free = [hold_id for hold_id, _sku, _held_qty in session_holds]
-        if to_free:
-            try:
-                adapter.release_holds(to_free)
-                released.extend(to_free)
-            except Exception as e:
-                logger.warning(
-                    "release_bundle_components: release_holds failed ids=%s: %s",
-                    to_free, e, exc_info=True,
-                )
-    return released
+    try:
+        held = adapter.find_holds_by_reference(
+            session_key, metadata_filters=_cart_hold_metadata(bundle_sku, bundle_parent_sku=bundle_sku),
+        )
+        released = [hold_id for hold_id, _sku, _held_qty in held]
+        if released:
+            adapter.release_holds(released)
+        return released
+    except Exception as e:
+        logger.warning("release_bundle_components: release failed bundle=%s: %s", bundle_sku, e, exc_info=True)
+        return []
 
 
 @_dentro_do_kit()
@@ -1808,6 +1774,7 @@ def _reconcile_bundle_components(
                 "is_paused": result.get("is_paused", False),
                 "is_planned": result.get("is_planned", False),
                 "error_code": result["error_code"],
+                "failed_sku": comp_sku,
                 "substitutes": substitutes.find(
                     bundle_sku, qty=bundle_qty, channel=channel_ref,
                 ),
@@ -1892,6 +1859,7 @@ def _reserve_bundle_components(
                 "is_paused": result["error_code"] == ReserveRefusal.PAUSED,
                 "error_code": result["error_code"],
                 "is_bundle": True,
+                "failed_sku": comp_sku,
                 "substitutes": substitutes.find(bundle_sku, qty=bundle_qty, channel=channel_ref),
             }
 

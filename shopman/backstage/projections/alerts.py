@@ -237,6 +237,7 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "catalog_hidden_by_inactive_collection": ("orders", "/catalog", "Abrir o Catálogo"),
     # Gestor: a lista de alérgenos se corrige no Catálogo.
     "allergen_missing": ("orders", "/catalog", "Abrir o Catálogo"),
+    "catalog_bundle_circle": ("orders", "/catalog", "Abrir o Catálogo"),
     "ingredients_text_outdated": ("orders", "/catalog", "Abrir o Catálogo"),
     # Compras: a NF-e que diverge do cadastro fiscal.
     "purchase_invoice_fiscal_divergence": ("purchase", "/", "Abrir o Compras"),

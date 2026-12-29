@@ -45,9 +45,12 @@ class CartUnavailableError(Exception):
         line_id: str | None = None,
         cart_date=None,
         next_date=None,
+        failed_sku: str | None = None,
     ):
         super().__init__(f"unavailable: sku={sku} qty={requested_qty} avail={available_qty}")
         self.sku = sku
+        # No pacote, o item de dentro que faltou (``None`` = o próprio ``sku``).
+        self.failed_sku = failed_sku
         self.requested_qty = requested_qty
         # O TETO da linha: o máximo que ela pode ter (o que ela já segura + o
         # livre). Absoluto, porque a ação de 1 toque da tela é "levar a linha
@@ -606,6 +609,7 @@ def update_qty(
                 error_code=result["error_code"],
                 is_planned=result.get("is_planned", False),
                 line_qty=_whole(line_qty) if line_qty is not None else None,
+                failed_sku=result.get("failed_sku"),
             )
         if result["hold_ids"] and not result["released_ids"]:
             # Só o acréscimo pode trazer data nova; reduzir (que solta antes de
@@ -1294,4 +1298,5 @@ def _unavailable(sku: str, qty: int, result: dict) -> CartUnavailableError:
         substitutes=result["substitutes"],
         error_code=result["error_code"],
         is_planned=result.get("is_planned", False),
+        failed_sku=result.get("failed_sku"),
     )
