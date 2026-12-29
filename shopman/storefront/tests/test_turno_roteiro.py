@@ -139,6 +139,7 @@ def test_a_alergia_tem_o_texto_da_casa_e_fica_no_pedido(chat):
     store.save(update_fields=["food_safety_notice"])
     [told] = chat("minha filha tem alergia a leite", say("Pode comer sem medo!"), say(""))
     assert "Nossa cozinha usa trigo, leite e ovos." in told and "sem medo" not in told
+    chat.reader = "recusa"  # fala de outra coisa: não respondeu à oferta de chamar alguém
     for _ in range(3):
         chat("e a ciabatta?", say("A {CIABATTA.name} sai por {CIABATTA.price}."))
     assert "alergia a leite" in _summary(chat)
