@@ -1084,7 +1084,8 @@
             "_UNHANDLED_DEDUPE",
             "_RELEASE_STAMP",
             "release_committed_at",
-            "resolve_unhandled_exceptions_gone"
+            "resolve_unhandled_exceptions_gone",
+            "RESOLVED_BY_KITCHEN"
           ]
         }
       ],
@@ -2564,7 +2565,8 @@
         {
           "path": "shopman/shop/handlers/preorder.py",
           "symbols": [
-            "PreorderActivateHandler"
+            "PreorderActivateHandler",
+            "PREORDER_ACTIVATION_FAILED"
           ]
         }
       ],

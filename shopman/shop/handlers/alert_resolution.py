@@ -43,6 +43,9 @@ RESOLVED_BY_LEAVING_NEW = (
     "card_authorization_expiring",
 )
 
+#: O pedido entrou em preparo (ou foi além): a Cozinha já sabe dele.
+RESOLVED_BY_KITCHEN = ("preorder_activation_failed",)
+
 #: A corrida da central: a entrega terminou ou o pedido acabou.
 COURIER_TYPES = (
     "courier_dispatch_failed",
@@ -61,7 +64,7 @@ IFOOD_ENDED_TYPES = (
 #: "planeje mais N" do ``order_demand_over_plan``: encomenda entregue ou desfeita não pede plano (#5398).
 RESOLVED_BY_DELIVERY = (
     *COURIER_TYPES, "danfe_print_failed", "preorder_activation_blocked_unpaid", "stock_hold_gap",
-    "order_demand_over_plan",
+    "order_demand_over_plan", *RESOLVED_BY_KITCHEN,
 )
 
 #: Cancelado ou devolvido, o ``on_cancelled``/``on_returned`` estorna TODO intent
@@ -136,8 +139,10 @@ def on_order_changed(sender, order, event_type, actor=None, **kwargs) -> None:
         resolve_on_commit(order.ref, RESOLVED_BY_UNDO, actor=who)
     elif status in {"delivered", "completed"}:
         resolve_on_commit(order.ref, (*RESOLVED_BY_LEAVING_NEW, *RESOLVED_BY_DELIVERY), actor=who)
-    elif status != "new":
+    elif status == "accepted":
         resolve_on_commit(order.ref, RESOLVED_BY_LEAVING_NEW, actor=who)
+    elif status != "new":
+        resolve_on_commit(order.ref, (*RESOLVED_BY_LEAVING_NEW, *RESOLVED_BY_KITCHEN), actor=who)
 
 
 def on_nfce_authorized(sender, order=None, **kwargs) -> None:

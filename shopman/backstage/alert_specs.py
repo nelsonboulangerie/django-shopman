@@ -59,6 +59,10 @@ ALERT_SPECS: dict[str, AlertSpec] = {
     "acceptance_deadline_failed": AlertSpec(
         "Pedidos", "i-lucide-clipboard-list", "Prazo de aceite vencido sem decisão", 5,
     ),
+    # A hora do preparo já chegou quando o aviso nasce: a Cozinha está atrasada desde antes.
+    "preorder_activation_failed": AlertSpec(
+        "Pedidos", "i-lucide-clipboard-list", "Encomenda não chegou à Cozinha", 5,
+    ),
     # Cartão autorizado: o Stripe decide sozinho no fim (o aviso traz ``respond_by``
     # nas últimas 24 h; antes disso, fica na caixa de Avisos).
     "card_authorization_expiring": AlertSpec(

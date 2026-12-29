@@ -22,11 +22,54 @@ from shopman.shop.directives import PREORDER_ACTIVATE
 
 logger = logging.getLogger(__name__)
 
+#: A encomenda chegou à hora e o despertador esgotou as tentativas: ela segue aceita,
+#: sem ticket na Cozinha, e só gente resolve.
+PREORDER_ACTIVATION_FAILED = "preorder_activation_failed"
+
 
 class PreorderActivateHandler:
     """Ativa encomenda na data. Topic: preorder.activate"""
 
     topic = PREORDER_ACTIVATE
+    # Uma queda curta do banco (troca de servidor, alguns minutos) passa dentro desta
+    # janela, de ~8 minutos; a régua padrão desistia em 30 segundos. Mais que isso e a
+    # Cozinha perde a hora sem saber: aí o aviso.
+    retry_delays_seconds = (5, 15, 60, 120, 300)
+
+    def on_terminal_failure(self, *, message: Directive) -> None:
+        """Esgotou as tentativas com a encomenda ainda fora da Cozinha: o Gestor fica sabendo.
+
+        Pedido que alguém já iniciou, entregou ou cancelou, ou que não existe, não avisa.
+        """
+        from shopman.orderman.models import Order
+
+        from shopman.shop.handlers import alert_resolution
+        from shopman.shop.services.observability import create_operator_alert
+
+        order_ref = str((message.payload or {}).get("order_ref") or "")
+        if not self._still_outside_the_kitchen(order_ref):
+            return
+        create_operator_alert(
+            type=PREORDER_ACTIVATION_FAILED, severity="critical", order_ref=order_ref,
+            message=(
+                f"A encomenda {order_ref} chegou à hora do preparo e não foi para a Cozinha: o envio automático "
+                "falhou. Abra o pedido, toque em Iniciar preparo e confirme com a Cozinha que ele chegou."
+            ),
+            dedupe_key=f"{PREORDER_ACTIVATION_FAILED}:{order_ref}",
+            technical_detail=f"preorder.activate #{message.pk} ({message.attempts} tentativas): {message.last_error or ''}",
+        )
+        if Order.objects.filter(ref=order_ref).values_list("status", flat=True).first() != Order.Status.ACCEPTED:
+            # Iniciada entre a leitura e o aviso: a resolução da mudança de estado já passou.
+            alert_resolution.resolve(order_ref, (PREORDER_ACTIVATION_FAILED,), actor="preorder.activate")
+
+    @staticmethod
+    def _still_outside_the_kitchen(order_ref: str) -> bool:
+        from shopman.orderman.models import Order
+
+        from shopman.shop.lifecycle import KITCHEN_RELEASED_AT_KEY
+
+        status, data = Order.objects.filter(ref=order_ref).values_list("status", "data").first() or ("", None)
+        return status == Order.Status.ACCEPTED and not (data or {}).get(KITCHEN_RELEASED_AT_KEY)
 
     @transaction.atomic
     def handle(self, *, message: Directive, ctx: dict) -> None:
