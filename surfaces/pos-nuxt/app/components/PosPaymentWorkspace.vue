@@ -50,12 +50,9 @@ import {
   nonCashExcessQ,
   paymentConfirmView,
   paymentIcon,
-  SPLIT_PRESETS,
-  splitBaseRemainingQ,
-  splitShareQ,
   tenderLineView,
-  tenderPartQ,
 } from "~/presentation/payment";
+import { divideInto, SPLIT_PRESETS, sumQ, type SplitPart } from "~/presentation/splitBill";
 import { firedKitchenQty, kitchenHandoffNote, kitchenSurplusQty, unfiredCount } from "~/presentation/kitchen";
 import { lineQtyLabel, lineUnits } from "~/presentation/weighed";
 import { deliveryFeeWaiverShort } from "~/presentation/deliveryFeeWaiver";
@@ -154,6 +151,7 @@ const props = defineProps<{
   splitPaidCount: number;
   /** "R$ 33,15 · pessoa 1 de 3" — quanto pedir a quem está na frente. */
   splitNote: string;
+  splitParts?: SplitPart[];
   selectedTenderIndex: number;
   selectedTenderMethod: string;
   /** Conta interna do pagamento (review viva → total retido → estimativa local).
@@ -375,7 +373,7 @@ const STALE_BY_CONSTRUCTION = new Set([
 // o operador precisa vê-lo NA HORA em que digita. Conta local (`nonCashExcessQ`)
 // sobre o `paymentTotalQ` — com a review em trânsito, o total 0 fazia toda linha
 // digital virar "excedente" por meio segundo.
-const nonCashExcess = computed(() => nonCashExcessQ(props.paymentTenders, props.paymentTotalQ));
+const nonCashExcess = computed(() => (props.splitParts?.length ? sumQ(props.splitParts.map((part) => part.excessQ)) : nonCashExcessQ(props.paymentTenders, props.paymentTotalQ)));
 // O troco grande que o operador JÁ conferiu, pelo valor: mudar o recebido pede a
 // conferência de novo (ver `isImplausibleChange`).
 const confirmedBigChangeQ = ref<number | null>(null);
@@ -604,10 +602,11 @@ function setReceiptChannel(ref: string, on: boolean) {
   emit("update:receiptChannels", next);
 }
 
-/** O troco de quem está na frente: o da linha aberta, quando ela tem o seu (conta dividida). Senão, o da venda. */
+/** Na conta dividida, o troco é o de quem está na frente. Fechada a conta, volta a ser o da venda. */
 const changeToGiveQ = computed(() => {
-  const open = props.paymentTenders[props.selectedTenderIndex];
-  return (open && open.amount_q - tenderPartQ(open)) || props.paymentChangeQ;
+  if (!props.splitParts?.length) return props.paymentChangeQ;
+  const own = props.splitParts[props.paymentTenders[props.selectedTenderIndex]?._part ?? -1]?.changeQ ?? 0;
+  return own || (props.paymentCovered ? props.paymentChangeQ : 0);
 });
 
 // The adaptive live readout under the hero — one line that carries the state the
@@ -618,7 +617,7 @@ const payState = computed<"pending" | "idle" | "short" | "change" | "ready">(() 
   // Na retirada (ou na entrega) nada é recebido agora: não há troco nesta tela.
   // O troco de quem leva mora no "Troco para quanto?" (beta test de 05/11/2026:
   // "TROCO R$ 23,00" numa encomenda que só se paga na retirada).
-  if (props.paymentChangeQ > 0) return props.paymentCollection === "on_delivery" ? "ready" : "change";
+  if (changeToGiveQ.value > 0) return props.paymentCollection === "on_delivery" ? "ready" : "change";
   if (props.paymentCovered) return "ready";
   if (props.paymentTenders.length) return "short";
   return "idle";
@@ -659,12 +658,8 @@ const splitBadge = computed(() => (
 /** Quanto ficaria cada parte se a conta fosse dividida em `n` — preview do modal. */
 function splitShareLabel(n: number): string {
   if (!totalConfirmed.value) return "calculando";
-  return formatBRL(splitShareQ(
-    props.paymentTotalQ,
-    n,
-    props.splitPaidCount,
-    splitBaseRemainingQ(props.paymentTenders, props.paymentTotalQ, props.paymentRemainingQ),
-  ));
+  const parts = divideInto(n, (props.splitParts ?? []).map((part) => part.owedQ), props.paymentTenders, props.paymentTotalQ)?.owed;
+  return parts ? formatBRL(Math.min(...parts)) : "já pagaram";
 }
 
 // O RESUMO DO PEDIDO — o que está sendo cobrado. No checkout o operador via só
@@ -974,6 +969,7 @@ function returnToCart() {
 const ctaBlock = computed<{
   message: string;
   hint?: string;
+  turn?: boolean;
   action?: CheckoutAction;
   actions?: CheckoutAction[];
 } | null>(() => {
@@ -1114,6 +1110,7 @@ const ctaBlock = computed<{
     };
   }
   if (!props.paymentTenders.length) {
+    if (props.splitNote && !onDelivery.value) return { message: `${props.splitNote}.`, hint: "Escolha a forma de pagamento.", turn: true };
     return {
       message: onDelivery.value
         ? `Escolha como o cliente vai pagar na ${props.fulfillmentType === "delivery" ? "entrega" : "retirada"}.`
@@ -1163,12 +1160,13 @@ const ctaBlock = computed<{
   // de "Restante R$ 0,00" e de um Validar verde — três estados discordando.
   if (nonCashExcess.value > 0) {
     return {
-      message: `Cartão ou Pix ${formatBRL(nonCashExcess.value)} acima do total.`,
+      message: `Cartão ou Pix ${formatBRL(nonCashExcess.value)} acima ${splitActive.value ? "da parte" : "do total"}.`,
       hint: "Não há troco para forma digital; ajuste a linha.",
     };
   }
   if (!props.paymentCovered) {
-    return { message: `Faltam ${formatBRL(Math.max(0, props.paymentRemainingQ))} para validar.` };
+    const missing = `Faltam ${formatBRL(Math.max(0, props.paymentRemainingQ))} para validar.`;
+    return props.splitNote ? { message: `${props.splitNote}.`, hint: missing, turn: true } : { message: missing };
   }
   if (isImplausibleChange(props.paymentChangeQ) && confirmedBigChangeQ.value !== props.paymentChangeQ) {
     const changeQ = props.paymentChangeQ;
@@ -1212,6 +1210,7 @@ type CheckoutNotice = {
   /** `block` é o que segura o Validar: corpo de leitura, âmbar, e o toque que
    *  resolve. `warn` é ressalva da review. Sem tom, é consequência. */
   tone?: "block" | "warn";
+  turn?: boolean; // a pessoa da vez: na coluna única, quem diz é a tira presa no topo
   action?: CheckoutAction;
   actions?: CheckoutAction[];
 };
@@ -1267,7 +1266,7 @@ const notices = computed<CheckoutNotice[]>(() => {
   // Nada trava: entra quanto pedir à pessoa da vez. É a frase que o operador
   // fala em voz alta, e ela some sozinha quando a conta fecha.
   else if (props.splitNote) {
-    notes.push({ key: "split", tone: "block", icon: "lucide:users", message: props.splitNote });
+    notes.push({ key: "split", tone: "block", icon: "lucide:users", message: props.splitNote, turn: true });
   }
   // O que receber o saldo VAI fazer com a encomenda: a cobrança do cliente que o
   // balcão cancela, a encomenda que sai da tela da cozinha. Frases do servidor.
@@ -1533,6 +1532,15 @@ defineExpose({
 
 <template>
   <section class="flex h-full min-h-0 flex-col gap-3">
+    <!-- A PESSOA DA VEZ, na coluna única: a coluna do valor sobe quando o dedo desce ao teclado, e a frase
+         e o troco iam junto. Presos no topo, ficam à vista. Com as três colunas, é a faixa de avisos. -->
+    <div
+      v-if="splitActive && splitNote" role="status" data-pos-split-turn
+      class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-3 rounded-md border border-warning bg-default p-3 text-lg leading-snug font-semibold text-warning lg:hidden"
+    >
+      <span>{{ splitNote }}</span>
+      <span v-if="payState === 'change'" class="tabular-nums text-primary">Troco {{ formatBRL(changeToGiveQ) }}</span>
+    </div>
     <!-- Payment screen (desktop-first, base Odoo POS). Coluna de TRABALHO à
          ESQUERDA em três seções nomeadas — Venda (cliente, desconto),
          Recebimento (retirada/entrega, onde recebe, troco da porta) e
@@ -1904,6 +1912,7 @@ defineExpose({
               v-for="note in blockNotices"
               :key="note.key"
               class="flex flex-wrap items-center gap-3 rounded-md border border-warning bg-warning/10 p-3 text-warning"
+              :class="note.turn ? 'max-lg:hidden' : ''"
             >
               <Icon :name="note.icon" class="size-6 shrink-0" :class="note.accent || ''" />
               <!-- O porquê leva os números (os dois do plano, o valor do desconto): letra
@@ -2096,8 +2105,8 @@ defineExpose({
                que falta, então o rótulo é "Restante".
                Com troco na mesa esta linha se cala — o troco virou o herói ali
                em cima, e o mesmo número em dois tamanhos na mesma coluna é o
-               operador procurando qual dos dois vale. Na conta dividida o troco de
-               um não quita os outros: aí ela continua dizendo o que falta. -->
+               operador procurando qual dos dois vale. Na conta dividida o troco de um não
+               quita os outros: aí ela continua dizendo o que falta. -->
           <!-- ⚠️ `flex-wrap`: o número é grande e a coluna do meio encolhe. Em
                1024px (e em qualquer zoom que aperte a coluna) "RESTANTE" mais um
                valor em `text-3xl` não cabiam na linha — e como texto não quebra

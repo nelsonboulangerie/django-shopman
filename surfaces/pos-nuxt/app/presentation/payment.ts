@@ -87,17 +87,12 @@ export function tenderSumQ(tenders: POSPaymentTenderDraft[]): number {
   return tenders.reduce((sum, tender) => sum + (tender.amount_q || 0), 0);
 }
 
-/** Quanto a linha paga da conta: na dividida, a nota maior que a parte paga só a parte, e o resto é troco. */
-export function tenderPartQ(tender: POSPaymentTenderDraft): number {
-  return Math.min(tender.amount_q || 0, tender._part_q ?? Infinity);
-}
-
 /**
  * Amount still due. Can go negative once overpaid (cash change) — clamp at the
  * call site for display. Driven by the authoritative `totalQ` from the review.
  */
 export function paymentRemainingQ(tenders: POSPaymentTenderDraft[], totalQ: number): number {
-  return totalQ - tenders.reduce((sum, tender) => sum + tenderPartQ(tender), 0);
+  return totalQ - tenderSumQ(tenders);
 }
 
 /** Soma das linhas em espécie — a única origem possível de troco. */
@@ -112,8 +107,7 @@ export function cashTenderSumQ(tenders: POSPaymentTenderDraft[]): number {
  * Cartão e Pix cobram o que foi passado na maquininha; não há troco neles.
  */
 export function paymentChangeQ(tenders: POSPaymentTenderDraft[], totalQ: number): number {
-  const beyondPartQ = tenders.reduce((sum, tender) => sum + (tender.amount_q || 0) - tenderPartQ(tender), 0);
-  return Math.min(beyondPartQ + Math.max(0, -paymentRemainingQ(tenders, totalQ)), cashTenderSumQ(tenders));
+  return Math.min(Math.max(0, tenderSumQ(tenders) - totalQ), cashTenderSumQ(tenders));
 }
 
 /**
@@ -136,101 +130,6 @@ export const IMPLAUSIBLE_CHANGE_Q = 20000;
 
 export function isImplausibleChange(changeQ: number): boolean {
   return changeQ >= IMPLAUSIBLE_CHANGE_Q;
-}
-
-// ── DIVIDIR A CONTA ──────────────────────────────────────────────────
-//
-// "Somos três, cada um paga o seu." O trilho de tenders já dava conta disso — o
-// que faltava era o operador não ter que dividir 99,45 por 3 de cabeça, com os
-// três clientes olhando.
-//
-// A divisão NÃO cria três linhas de uma vez. Ela muda o tamanho da PRÓXIMA
-// linha: com "3 pessoas" ligado, tocar em Dinheiro lança um terço, tocar em
-// Cartão lança o segundo terço, e assim por diante. É o fluxo do Odoo (pagamento
-// parcial sucessivo), com a conta feita pela máquina — e ele compõe com tudo o
-// que já existe: cada pessoa escolhe a SUA forma, o teclado continua editando
-// qualquer linha, e "Exato" continua fechando o resto.
-
-/** Quantas pessoas a tela oferece com um toque. Acima disso é caso raro. */
-export const SPLIT_PRESETS = [2, 3, 4, 5, 6];
-
-/**
- * Quanto vale a próxima linha numa conta dividida em ``count`` pessoas.
- *
- * A distribuição é por acumulação (``round(total·k/n) − round(total·(k−1)/n)``),
- * que é o único jeito de os centavos fecharem SEMPRE: dividir 100,00 por 3 dá
- * 33,34 + 33,33 + 33,33, e nunca 33,33 três vezes com um centavo órfão que o
- * operador teria que caçar.
- *
- * A ÚLTIMA parcela leva o que restou, não a fração nominal. Isso é o que mantém
- * a conta fechada mesmo depois de o operador editar uma linha no teclado — e
- * editar acontece o tempo todo ("esse aqui vai pagar os R$ 50, o resto divide").
- *
- * ``paidCount`` é quantas linhas já existem; ``remainingQ`` é o que falta.
- */
-export function splitShareQ(
-  totalQ: number,
-  count: number,
-  paidCount: number,
-  remainingQ: number,
-): number {
-  const restante = Math.max(0, remainingQ);
-  if (count <= 1 || restante <= 0) return restante;
-  // Última parcela (ou já passou do combinado): fecha a conta.
-  if (paidCount >= count - 1) return restante;
-  const share =
-    Math.round((totalQ * (paidCount + 1)) / count) - Math.round((totalQ * paidCount) / count);
-  return Math.min(Math.max(0, share), restante);
-}
-
-/**
- * A forma que o sistema lançou sozinha com o total inteiro e ninguém tocou.
- *
- * Tocar num método lança uma linha do tamanho do restante (``_virgin``). Se o
- * cliente diz "vamos dividir" logo depois, essa linha é rascunho, não pagamento:
- * ela vira a parte da primeira pessoa e as prévias dividem o TOTAL. Sem isto a
- * divisão partia de um restante zerado e o modal oferecia "R$ 0,00" para 2 a 6
- * pessoas (beta test de 05/11/2026).
- */
-export function splitDraftTender(
-  tenders: POSPaymentTenderDraft[],
-  totalQ: number,
-): POSPaymentTenderDraft | null {
-  if (tenders.length !== 1 || totalQ <= 0) return null;
-  const only = tenders[0]!;
-  return only._virgin && only.amount_q === totalQ ? only : null;
-}
-
-/** O restante que a divisão enxerga: a forma-rascunho não conta como paga. */
-export function splitBaseRemainingQ(
-  tenders: POSPaymentTenderDraft[],
-  totalQ: number,
-  remainingQ: number,
-): number {
-  return splitDraftTender(tenders, totalQ) ? totalQ : remainingQ;
-}
-
-/**
- * "R$ 33,34 · 1 de 3" — o estado da divisão em uma linha.
- *
- * O operador precisa saber quanto pedir à PESSOA À SUA FRENTE e quantas faltam,
- * e essas duas coisas mudam a cada linha lançada.
- */
-export function splitHint(
-  totalQ: number,
-  count: number,
-  paidCount: number,
-  remainingQ: number,
-): string {
-  if (count <= 1) return "";
-  const restante = Math.max(0, remainingQ);
-  if (restante <= 0) return `Dividido em ${count}. Total coberto.`;
-  const proxima = splitShareQ(totalQ, count, paidCount, restante);
-  const pessoa = Math.min(paidCount + 1, count);
-  // O verbo entra porque esta frase virou a INSTRUÇÃO do rodapé, lida de longe
-     // e dita em voz alta ao cliente que está na frente. "R$ 21,00 · pessoa 3 de
-     // 3" é etiqueta de mostrador; "Peça R$ 21,00" é o que fazer agora.
-  return `Peça ${formatBRL(proxima)} · pessoa ${pessoa} de ${count}`;
 }
 
 /** UX gate: at least one tender and the total fully covered. */

@@ -9,11 +9,11 @@
  * rascunho volta por cima dela, se a comanda não mudou no servidor nesse meio tempo.
  *
  * Os campos são os que o salvamento automático observa (`usePosSale`): itens,
- * cliente, recebimento e entrega, observações. Nada de pagamento nem assinatura do
- * gerente. Uma comanda por vez: a tela tem uma comanda aberta.
+ * cliente, recebimento e entrega, observações, e a conta dividida (quem já pagou).
+ * Nada de outro pagamento nem assinatura do gerente. Uma comanda por vez: a tela tem uma comanda aberta.
  */
 
-import type { POSCartItem, StructuredAddressProjection } from "~/types/pos";
+import type { POSCartItem, POSSplitBill, StructuredAddressProjection } from "~/types/pos";
 
 export const TAB_DRAFT_STORAGE_KEY = "shopman:pos:unsaved-tab";
 
@@ -90,6 +90,7 @@ export interface TabDraft {
   /** ISO de quando foi guardado. */
   savedAt: string;
   fields: TabDraftFields;
+  splitBill?: POSSplitBill;
 }
 
 /** Só os campos do rascunho, copiados (o `cart` é reativo; o disco guarda o valor). */
@@ -152,12 +153,15 @@ export function clearTabDraft(): void {
   }
 }
 
-/** A identidade dos itens de uma comanda: linha, SKU, quantidade e observação. */
-export function tabItemsKey(items: POSCartItem[] | null | undefined): string {
-  return JSON.stringify((items || []).map((item) => [item.line_id || "", item.sku, item.qty, item.notes || ""]));
+/** A identidade de uma comanda: linha, SKU, quantidade e observação, e quem já pagou na conta dividida
+ *  (valores em ordem fixa, sem a linha zerada, que o servidor não guarda). */
+export function tabItemsKey(items: POSCartItem[] | null | undefined, split?: POSSplitBill | null): string {
+  const lines = (items || []).map((item) => [item.line_id || "", item.sku, item.qty, item.notes || ""]);
+  const parts = (split?.parts ?? []).map((part) => [part.owed_q, part.payments.filter((line) => line.amount_q).map((line) => [line.method, line.amount_q, Boolean(line.pix_confirmed)])]);
+  return JSON.stringify(parts.length ? [lines, parts] : lines);
 }
 
 /** O rascunho já é o que o servidor tem (a gravação chegou, a resposta não): nada a reaplicar. */
-export function draftMatchesServer(draft: TabDraft, serverItems: POSCartItem[]): boolean {
-  return tabItemsKey(draft.fields.items) === tabItemsKey(serverItems);
+export function draftMatchesServer(draft: TabDraft, serverItems: POSCartItem[], split?: POSSplitBill | null): boolean {
+  return tabItemsKey(draft.fields.items, draft.splitBill) === tabItemsKey(serverItems, split);
 }
