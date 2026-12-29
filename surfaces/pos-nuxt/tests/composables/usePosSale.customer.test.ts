@@ -2,6 +2,7 @@
 // telefone existe) e o resolve marca "criado agora" para a confirmação visual.
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 import { toast } from "vue-sonner";
 import { injectableMethods } from "~/presentation/payment";
 import { receiptSaveOffers } from "~/presentation/receiptContact";
@@ -329,5 +330,118 @@ describe("usePosSale — a lista de clientes é para reconhecer, não para ler",
     expect(sale.cart.customerEmail).toBe("");
     expect(JSON.stringify(sale.cart)).not.toContain("•");
     handles.dispose();
+  });
+});
+
+// Painel fechado com o cadastro a caminho: a resposta colava o cliente (e o CPF dele) na comanda da tela.
+describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pediram", () => {
+  const BIA = lookupProjection({ ref: "CUST-B", name: "Bia", phone: "+5543999990002" });
+  const CARLA = { ref: "CUST-C", name: "Carla", phone: "", document: "", email: "" };
+  const CONFLICT = Object.assign(new Error("conflito"), { status: 409, data: {
+    detail: "Este telefone já é de Ana.",
+    error: { code: "customer_conflict", message: "Este telefone já é de Ana.", field: "customer_phone",
+      candidates: [{ ref: "CUST-A", name: "Ana", phone: "43999990002", email: "", tax_id: "", matched_by: ["phone"], is_current: false }] },
+  } });
+  const disposers: Array<() => void> = [];
+  afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
+  /** A comanda M1 com a Bia digitada e o cadastro dela pedido, sem resposta ainda. */
+  async function saving(reply?: (path: string) => unknown) {
+    dollarFetch.mockReset().mockResolvedValue({ customer: lookupProjection({ ref: "CUST-C", name: "Carla", tax_id: "" }) });
+    let [answer, refuse]: Array<(value: unknown) => void> = [];
+    const actionCall = vi.fn((path: string) => {
+      const own = reply?.(path);
+      if (own) return own;
+      if (path.includes("/customer/resolve/")) return new Promise((yes, no) => { answer = yes; refuse = no; });
+      const ref = /tabs\/([^/]+)\/open/.exec(path)?.[1] || "M1";
+      return Promise.resolve(makeTabPayload({ session_key: `sess-${ref}`, tab_session_key: `sess-${ref}`, tab_ref: ref, tab_display: ref }));
+    });
+    const { sale, handles } = makeSale({ actionCall: actionCall as never });
+    disposers.push(handles.dispose);
+    await sale.openTab("M1", { drawerChecked: true });
+    Object.assign(sale.cart, { customerName: "Bia", customerPhone: "43999990002" });
+    const pending = sale.resolveCustomer();
+    vi.clearAllMocks();
+    return { sale, pending, answer: (value: unknown) => answer!(value), refuse: (error: unknown) => refuse!(error) };
+  }
+  /** Com o cadastro por salvar, o primeiro toque avisa e o segundo abre a outra. */
+  async function openOther(sale: Awaited<ReturnType<typeof saving>>["sale"]) {
+    for (let tap = 0; tap < 2 && sale.cart.tabRef !== "M2"; tap += 1) await sale.openTab("M2", { drawerChecked: true });
+    expect(sale.cart.tabRef).toBe("M2");
+  }
+
+  it("abriu outra comanda: ela segue sem cliente, e a tela diz de qual comanda era", async () => {
+    const { sale, pending, answer } = await saving();
+    await openOther(sale);
+    answer({ customer: BIA, created: true });
+    expect(await pending).toBe(false);
+    expect(sale.cart).toMatchObject({ customerRef: "", customerName: "", customerPhone: "", customerTaxId: "", invoiceTaxId: "" });
+    expect([sale.customerLookup.value, sale.customerResolvedNew.value]).toEqual([null, false]);
+    const [title, options] = vi.mocked(toast.info).mock.calls.at(-1)! as [string, { description: string; action: { label: string } }];
+    expect([title, options.description, options.action.label].join(" | ")).toMatch(/Bia.* \| .*M1.* \| .*M1/);
+  });
+
+  it("abriu outra comanda e o cadastro foi recusado: nenhuma pergunta nem erro cai nela", async () => {
+    const { sale, pending, refuse } = await saving();
+    await openOther(sale);
+    refuse(CONFLICT);
+    expect(await pending).toBe(false);
+    expect(sale.customerDecision.value).toBeNull();
+    expect(sale.serverError.value).toBe("");
+    const [title, options] = vi.mocked(toast.warning).mock.calls.at(-1)! as [string, { description: string }];
+    expect(title).toContain("não salvo");
+    expect(options.description).toMatch(/Este telefone já é de Ana\..*M1|M1.*Este telefone já é de Ana\./);
+  });
+
+  it("sair da comanda encerra a pergunta dela, com a liberação no meio, e solta a venda que esperava", async () => {
+    let release!: (value: unknown) => void;
+    const { sale } = await saving((path) => (path.includes("/contact/release/") ? new Promise((yes) => { release = yes; }) : undefined));
+    const owner = { ref: "CUST-X", name: "Antigo", value: "43999990002" };
+    sale.customerDecision.value = { kind: "inactive_owner", field: "phone", typed: owner.value, current: null, other: owner };
+    const releasing = sale.releaseConflictContact();
+    await openOther(sale);
+    expect(sale.customerDecision.value).toBeNull();
+    release({ ok: true });
+    await releasing;
+    expect(sale.customerDecision.value).toBeNull();
+    expect(sale.cart).toMatchObject({ tabRef: "M2", customerRef: "", customerName: "" });
+    expect(vi.mocked(toast.info).mock.calls.at(-1)![1]!.description).toContain("M1");
+    sale.customerDecision.value = { kind: "inactive_owner", field: "phone", typed: owner.value, current: null, other: owner };
+    sale.goToTabs();
+    await nextTick();
+    expect(sale.customerDecision.value).toBeNull();
+  });
+
+  it("trocou o telefone com a busca no ar: a falha da busca antiga não aparece na venda", async () => {
+    const { sale } = await saving();
+    dollarFetch.mockRejectedValueOnce(new Error("offline"));
+    const looking = sale.lookupCustomer();
+    sale.cart.customerPhone = "43999990003";
+    await looking.then(() => nextTick());
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("voltar ao quadro com o cadastro a caminho: a pergunta não nasce, e a tela diz de qual comanda era", async () => {
+    const { sale, pending, refuse } = await saving();
+    sale.goToTabs();
+    await nextTick();
+    refuse(CONFLICT);
+    expect(await pending).toBe(false);
+    expect(sale.customerDecision.value).toBeNull();
+    expect(vi.mocked(toast.warning).mock.calls.at(-1)![1]!.description).toContain("Confira o cliente da comanda M1");
+  });
+
+  it.each(["CUST-B", ""])("qualquer dado de quem compra, sozinho, sai com ele (cadastro: %j)", async (ref) => {
+    // Lido da venda nova, e não de uma lista: campo novo nasce coberto.
+    const { sale } = await saving();
+    const buyer = () => Object.fromEntries(Object.entries(sale.cart).filter(([key]) => /^(customer(?!Ref)|invoice|wantsCpf|receipt|saveReceipt|confirmReceipt)/.test(key)).map(([key, value]) => [key, Array.isArray(value) ? [...value] : value]));
+    sale.clearCustomer();
+    const initial = buyer();
+    for (const [key, value] of Object.entries(initial)) {
+      // Sem cadastro, é o nome digitado que diz que há alguém na venda.
+      Object.assign(sale.cart, initial, { customerRef: ref, customerName: ref ? "" : "Bia" }, { [key]: Array.isArray(value) ? ["email"] : typeof value === "string" ? "bia@x.com" : true });
+      dollarFetch.mockRejectedValueOnce(new Error("offline"));
+      await sale.selectCustomerResult(CARLA);
+      expect(buyer(), key).toEqual({ ...initial, customerName: "Carla" });
+    }
   });
 });

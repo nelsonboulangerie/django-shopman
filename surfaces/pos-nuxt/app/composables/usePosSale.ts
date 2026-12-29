@@ -363,6 +363,31 @@ const newDeliveryPlace = () => ({
   deliveryFeeOverride: false,
 });
 
+/** Os dados do cliente numa venda nova: tudo que é de quem compra, fora o cadastro (`customerRef`). */
+const newCustomerData = () => ({
+  customerName: "",
+  customerPhone: "",
+  customerTaxId: "",
+  invoiceTaxId: "",
+  /** "CPF na nota?" — pergunta do cliente, lembrada por `fiscal_prefs`. */
+  wantsCpfOnInvoice: false,
+  customerEmail: "",
+  customerMemoryAction: "",
+  receiptEmail: "",
+  // A ORDEM de guardar o contato do comprovante no cadastro. `null` = o
+  // operador ainda NÃO tocou, e vale o padrão da oferta (marcado só quando
+  // não há cliente identificado — decisão do dono). Sem esta distinção, o
+  // padrão seria reimposto a cada tecla e desfaria o desmarque de quem já
+  // tinha respondido.
+  saveReceiptContact: null as boolean | null,
+  saveReceiptTaxId: null as boolean | null,
+  // A SEGUNDA palavra sobre o CPF divergente. Marcar a caixa diz "quero"; isto
+  // diz "eu sei o que isso troca". Só o CPF a exige — e-mail muda, CPF não —,
+  // e sem ela a ordem não viaja: a fricção seria decorativa se o interruptor
+  // bastasse.
+  confirmReceiptTaxId: false,
+});
+
 /**
  * Write-side of the POS sale: the open comanda's draft (`cart`) and every
  * session command (add/qty/discount, open/save/clear/rename/move/fire,
@@ -1379,15 +1404,8 @@ export function usePosSale(deps: PosSaleDeps) {
     tabSessionKey: "",
     expectedRevision: "",
     items: [] as POSCartItem[],
-    customerName: "",
     customerRef: "",
-    customerPhone: "",
-    customerTaxId: "",
-    invoiceTaxId: "",
-    /** "CPF na nota?" — pergunta do cliente, lembrada por `fiscal_prefs`. */
-    wantsCpfOnInvoice: false,
-    customerEmail: "",
-    customerMemoryAction: "",
+    ...newCustomerData(),
     fulfillmentType: "pickup" as FulfillmentType,
     fulfillmentConfirmed: true,
     salesMode: "counter" as "counter" | "order",
@@ -1404,19 +1422,6 @@ export function usePosSale(deps: PosSaleDeps) {
     /** "Troco para quanto?" do dinheiro na entrega (entrada livre, "50" / "50,00"). */
     changeForInput: "",
     receiptChannels: [] as string[],
-    receiptEmail: "",
-    // A ORDEM de guardar o contato do comprovante no cadastro. `null` = o
-    // operador ainda NÃO tocou, e vale o padrão da oferta (marcado só quando
-    // não há cliente identificado — decisão do dono). Sem esta distinção, o
-    // padrão seria reimposto a cada tecla e desfaria o desmarque de quem já
-    // tinha respondido.
-    saveReceiptContact: null as boolean | null,
-    saveReceiptTaxId: null as boolean | null,
-    // A SEGUNDA palavra sobre o CPF divergente. Marcar a caixa diz "quero"; isto
-    // diz "eu sei o que isso troca". Só o CPF a exige — e-mail muda, CPF não —,
-    // e sem ela a ordem não viaja: a fricção seria decorativa se o interruptor
-    // bastasse.
-    confirmReceiptTaxId: false,
     discountType: "percent" as "percent" | "fixed",
     discountValue: "",
     discountReason: "",
@@ -2409,7 +2414,7 @@ export function usePosSale(deps: PosSaleDeps) {
     savedDiscount = "";
     tabConflict.value = false;
     receiptIdentityChoices.value = [];
-    pendingCustomerPrefs.value = {};
+    nextCustomer();
     cart.tabRef = "";
     cart.tabDisplay = "";
     cart.tabNumber = "";
@@ -2419,14 +2424,8 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.tabSessionKey = "";
     cart.expectedRevision = "";
     cart.items = [];
-    cart.customerName = "";
     cart.customerRef = "";
-    cart.customerPhone = "";
-    cart.customerTaxId = "";
-    cart.invoiceTaxId = "";
-    cart.wantsCpfOnInvoice = false;
-    cart.customerEmail = "";
-    cart.customerMemoryAction = "";
+    Object.assign(cart, newCustomerData());
     cart.fulfillmentType = "pickup";
     cart.fulfillmentConfirmed = true;
     cart.salesMode = "counter";
@@ -2442,10 +2441,6 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.tenderedAmountInput = "";
     cart.changeForInput = "";
     cart.receiptChannels = [];
-    cart.receiptEmail = "";
-    cart.saveReceiptContact = null;
-    cart.saveReceiptTaxId = null;
-    cart.confirmReceiptTaxId = false;
     cart.discountType = "percent";
     cart.discountValue = "";
     cart.discountReason = "";
@@ -2499,6 +2494,7 @@ export function usePosSale(deps: PosSaleDeps) {
     tabLoading.value = true;
     // Renomeada, a comanda é a mesma: quem a identifica é a sessão.
     const sameTab = cart.tabSessionKey === (payload.tab_session_key || payload.session_key);
+    const customerBefore = cart.customerRef;
     if (!sameTab) clearAutosave();
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
@@ -2548,6 +2544,7 @@ export function usePosSale(deps: PosSaleDeps) {
     savedFields = pickTabDraftFields(cart);
     Object.assign(cart, typed);
     if (typed.salesMode) orderSetupComplete.value = setupComplete;
+    if (!sameTab || cart.customerRef !== customerBefore) nextCustomer();
     // preserveCheckout: o operador pode JÁ estar lançando o pagamento (método,
     // tenders, valor recebido) enquanto a comanda recarrega por baixo do shell —
     // sobrescrever aqui apagava a entrada dele no meio do gesto. Os campos de
@@ -3076,15 +3073,39 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   /**
-   * A venda passa a ser de outro cliente, ou de ninguém: o destino volta ao da venda nova, e o
-   * Desfazer dele acaba. Identificar quem ainda não tinha cadastro não é troca, e o endereço fica.
+   * O número do cliente em curso: muda quando a comanda, a venda ou o cliente muda, com
+   * cadastro ou sem, e na volta ao quadro. A pergunta em aberto, a que ainda vem a caminho e a
+   * venda que esperava por ela acabam com o número; os padrões do rascunho, com o cliente.
    */
-  function setTabCustomer(ref: string) {
+  let customerTurn = 0;
+  function nextCustomer() {
+    pendingCustomerPrefs.value = {};
+    customerResolvedNew.value = false;
+    endCustomerDecision();
+  }
+  function endCustomerDecision() {
+    customerTurn += 1;
+    customerDecision.value = null;
+    pendingReceiptDecision.value = null;
+    takeInterruptedSaleTotal();
+  }
+  // Voltar ao quadro também é sair da comanda.
+  watch(showTabs, (left) => { if (left) endCustomerDecision(); });
+
+  /**
+   * A venda passa a ser de outro cliente, ou de ninguém: o destino e os dados de quem sai voltam
+   * aos da venda nova, com o Desfazer. Quem está só no rascunho também sai; `samePerson` é o
+   * rascunho que ganhou cadastro, e nele nada se perde.
+   */
+  function setTabCustomer(ref: string, samePerson = false) {
     const previous = cart.customerRef.trim();
     const next = ref.trim();
-    if (previous ? previous === next : !next && !customerDraftPending.value) return;
-    if (previous || !next) Object.assign(cart, newDeliveryPlace());
+    if (previous && previous === next) return;
+    const leaving = previous || (!samePerson && customerDraftPending.value);
+    if (leaving) Object.assign(cart, newDeliveryPlace());
+    if (leaving || !next) Object.assign(cart, newCustomerData(), { receiptChannels: cart.receiptChannels.filter((channel) => channel !== "email") });
     removedDeliveryAddress.value = null;
+    nextCustomer();
     // O cadastro carregado também era de quem saiu: o padrão dele não serve ao próximo.
     if (customerLookup.value?.ref !== next) customerLookup.value = null;
     cart.customerRef = next;
@@ -3117,6 +3138,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!customerRef && !phone) return;
     const requestId = ++customerLookupRequest;
     const tabSessionKey = cart.tabSessionKey;
+    const stillAsked = () => requestId === customerLookupRequest && cart.customerRef.trim() === customerRef && cart.customerPhone.trim() === phone && cart.tabSessionKey === tabSessionKey;
     lookupBusy.value = true;
     serverError.value = "";
     try {
@@ -3130,12 +3152,12 @@ export function usePosSale(deps: PosSaleDeps) {
         headers: requestHeaders,
         signal: timeoutSignal(POS_REQUEST_TIMEOUT_MS),
       });
-      if (requestId !== customerLookupRequest || cart.customerRef.trim() !== customerRef || cart.customerPhone.trim() !== phone || cart.tabSessionKey !== tabSessionKey) return null;
+      if (!stillAsked()) return null;
       customerLookup.value = response.customer;
       return response.customer;
 
     } catch (error) {
-      if (requestId === customerLookupRequest && cart.customerRef.trim() === customerRef && cart.tabSessionKey === tabSessionKey) {
+      if (stillAsked()) {
         serverError.value = `${httpErrorMessage(error, "Não deu para buscar o cadastro do cliente.")} A venda segue na tela. Tente de novo ou siga sem identificar o cliente.`;
       }
       return null;
@@ -3156,7 +3178,7 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   function applyCustomerDefaults(customer: POSCustomerLookupProjection) {
-    setTabCustomer(customer.ref);
+    setTabCustomer(customer.ref, true);
     cart.customerName = customer.name || cart.customerName;
     cart.customerPhone = customer.phone || cart.customerPhone;
     cart.customerEmail = customer.email || cart.customerEmail;
@@ -3409,6 +3431,31 @@ export function usePosSale(deps: PosSaleDeps) {
     }
   }
 
+  /**
+   * O cliente do toque: todo pedido sobre ele leva o número (e, sem cadastro, o que estava
+   * digitado) e só entra na tela se ainda for o mesmo, no sucesso e no erro. O que volta
+   * tarde se diz, sem tocar em quem está nela.
+   */
+  function customerOfTheTap() {
+    const draft = () => [cart.customerName, cart.customerPhone, cart.customerTaxId, cart.customerEmail].join("\n");
+    const tap = tabOfTheTap();
+    const turn = customerTurn;
+    const typed = cart.customerRef.trim() ? "" : draft();
+    return {
+      current: () => turn === customerTurn && (Boolean(cart.customerRef.trim()) || typed === draft()),
+      say: (kind: "info" | "warning", title: string, reason = "") => {
+        const left = !tap.current() || showTabs.value;
+        const description = [reason, left
+          ? `Você saiu da comanda no caminho. Confira o cliente da comanda ${tap.label}.`
+          : "O cliente da comanda mudou no caminho e segue como está na tela."].filter(Boolean).join(" ");
+        toast[kind](title, {
+          description,
+          ...(left && tap.tabRef ? { action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } } } : {}),
+        });
+      },
+    };
+  }
+
   async function resolveCustomer(options: { contactCorrection?: boolean } = {}): Promise<boolean> {
     const customerRef = cart.customerRef.trim();
     const name = cart.customerName.trim();
@@ -3436,6 +3483,8 @@ export function usePosSale(deps: PosSaleDeps) {
       }
     }
 
+    const asked = customerOfTheTap();
+    const who = name || "cliente sem nome";
     lookupBusy.value = true;
     serverError.value = "";
     try {
@@ -3460,14 +3509,17 @@ export function usePosSale(deps: PosSaleDeps) {
             : {}),
         },
       });
+      if (!asked.current()) {
+        if (response.customer) asked.say("info", `Cadastro salvo: ${who}`);
+        else asked.say("warning", `Cadastro não salvo: ${who}`);
+        return false;
+      }
       customerDecision.value = null;
       if (!response.customer) return false;
+      setTabCustomer(response.customer.ref, true);
       // "Criei agora" ≠ "achei": a confirmação visual do modal distingue.
       customerResolvedNew.value = !!response.created;
       customerLookup.value = response.customer;
-      // O cadastro existe: o rascunho dos padrões já mora nele (`fiscal_prefs`).
-      pendingCustomerPrefs.value = {};
-      setTabCustomer(response.customer.ref);
       cart.customerName = response.customer.name || cart.customerName;
       cart.customerPhone = response.customer.phone || cart.customerPhone;
       cart.customerEmail = response.customer.email || cart.customerEmail;
@@ -3502,6 +3554,10 @@ export function usePosSale(deps: PosSaleDeps) {
       toast.success(response.created ? "Cliente cadastrado." : "Cadastro do cliente salvo.");
       return true;
     } catch (error) {
+      if (!asked.current()) {
+        asked.say("warning", `Cadastro não salvo: ${who}`, httpErrorMessage(error, "Confira os dados e salve o cadastro de novo."));
+        return false;
+      }
       const data = (httpError(error).data || {}) as { error?: { field?: string; candidates?: ServerConflictCandidate[] } };
       if (httpErrorCode(error) === "customer_conflict") {
         const decision = conflictDecision({
@@ -3674,6 +3730,7 @@ export function usePosSale(deps: PosSaleDeps) {
       : decision?.other;
     const current = decision?.current;
     if (!other || !current) return;
+    const asked = customerOfTheTap();
     customerMergeBusy.value = true;
     try {
       const path = actionHref(actions.value, "customer_merge", "/api/v1/backstage/pos/customer/merge/");
@@ -3682,7 +3739,6 @@ export function usePosSale(deps: PosSaleDeps) {
       const response = await action.call<POSCustomerMergeResponse>(path, {
         body: { source_ref: other.ref, target_ref: current.ref },
       });
-      customerDecision.value = null;
       // O prazo do desfazer é a metade da notícia que faltava: unificar é
       // destrutivo, e quem fez precisa saber que dá para voltar atrás e até
       // quando — a janela fecha sozinha em 24h.
@@ -3696,12 +3752,16 @@ export function usePosSale(deps: PosSaleDeps) {
         // prazo. Ler pela metade aqui é perder o desfazer.
         duration: 12000,
       });
+      if (!asked.current()) return;
+      customerDecision.value = null;
       // A comanda segue no ALVO — e o lookup repõe memória e endereço já
       // unificados, sem o operador ter de buscar de novo.
       const shownTotalQ = takeInterruptedSaleTotal();
       if (await lookupCustomer()) await resumeSaleAfterDetour(shownTotalQ);
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "Não foi possível unificar os cadastros.")} Os dois seguem separados. Tente de novo.`;
+      const reason = `${httpErrorMessage(error, "Não foi possível unificar os cadastros.")} Os dois seguem separados. Tente de novo.`;
+      if (asked.current()) serverError.value = reason;
+      else asked.say("warning", "Cadastros não unificados", reason);
     } finally {
       customerMergeBusy.value = false;
     }
@@ -3730,6 +3790,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const target = value.trim() || decision.typed || decision.other?.value || "";
     if (!field || !target) return;
     const { typedField } = conflictSource(decision.field);
+    const asked = customerOfTheTap();
     customerReleaseBusy.value = true;
     try {
       const path = actionHref(
@@ -3738,6 +3799,10 @@ export function usePosSale(deps: PosSaleDeps) {
         "/api/v1/backstage/pos/customer/contact/release/",
       );
       await action.call(path, { body: { field, value: target, confirmed: true } });
+      if (!asked.current()) {
+        asked.say("info", `O ${decisionFieldLabel(decision.field)} foi liberado.`);
+        return;
+      }
       customerDecision.value = null;
       toast.success(`O ${decisionFieldLabel(decision.field)} foi liberado. A venda segue.`);
       // Liberado o contato, o mesmo gesto que falhou agora passa. Só o campo do
@@ -3758,7 +3823,8 @@ export function usePosSale(deps: PosSaleDeps) {
         await submitSale();
       }
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "Não foi possível liberar o contato.")} A decisão segue pendente na tela. Tente de novo.`;
+      if (asked.current()) serverError.value = `${httpErrorMessage(error, "Não foi possível liberar o contato.")} A decisão segue pendente na tela. Tente de novo.`;
+      else asked.say("warning", `O ${decisionFieldLabel(decision.field)} não foi liberado`, `${httpErrorMessage(error, "Não foi possível liberar o contato.")} Salve o cadastro e tente de novo.`);
     } finally {
       customerReleaseBusy.value = false;
     }
@@ -3944,20 +4010,8 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   function clearCustomer() {
-    pendingCustomerPrefs.value = {};
     setTabCustomer("");
-    cart.customerName = "";
-    cart.customerPhone = "";
-    cart.customerEmail = "";
-    cart.customerTaxId = "";
-    cart.invoiceTaxId = "";
-    cart.wantsCpfOnInvoice = false;
-    cart.customerMemoryAction = "";
-    customerLookup.value = null;
     customerSearchResults.value = [];
-    customerResolvedNew.value = false;
-    customerDecision.value = null;
-    pendingSaleAfterDecision.value = false;
   }
 
   function productFromMemoryItem(item: Record<string, unknown>): POSProductProjection | null {
