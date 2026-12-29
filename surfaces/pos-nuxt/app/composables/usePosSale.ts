@@ -4202,6 +4202,45 @@ export function usePosSale(deps: PosSaleDeps) {
       + "Abra a comanda de novo para conferir. Tocar outra vez na próxima segue sem esses itens.";
     return false;
   }
+  /**
+   * Guarda a venda para sair às Entregas (a janela recarrega): devolve a comanda que a volta reabre
+   * ("" = o quadro), ou `null` se não está guardada. Insistir não passa por cima: aqui não há venda à espera.
+   */
+  async function leaveForDeliveries(retry: () => void): Promise<string | null> {
+    const stay = (what: string) => {
+      toast.error(`${what} e tente de novo.`, {
+        description: "As Entregas não abriram para você não perder a venda.", action: { label: "Tentar de novo", onClick: retry },
+      });
+      return null;
+    };
+    if (busy.value) await new Promise<void>((done) => { watch(busy, () => done(), { once: true }); });
+    const tab = cart.tabDisplay || cart.tabRef;
+    if (cart.localTab) {
+      // A cópia do dispositivo é a única e volta sozinha: só está guardada se é igual à tela, inteira.
+      recordTabDraft();
+      const kept = readTabDraft(currentOperatorId());
+      const screen = JSON.stringify([true, cart.tabRef, currentOperatorId(), pickTabDraftFields(cart)]);
+      if (JSON.stringify([kept?.localTab, kept?.tabRef, kept?.operatorId, kept?.fields]) === screen) return "";
+      return stay(`O dispositivo não conseguiu guardar a comanda ${tab}. Termine a venda, ou libere espaço no dispositivo`);
+    }
+    if (hasDraftWithoutTab.value) {
+      requestTabAssociation("save");
+      toast.info("Escolha uma comanda para guardar esta venda antes de abrir as Entregas.");
+      return null;
+    }
+    if (!(await savePending())) {
+      unsaved.value = true;
+      scheduleAutosave();
+      return stay(`O que você lançou por último na comanda ${tab} não foi salvo. Confira a comanda`);
+    }
+    if (isAbandonedOrderTab() || isAbandonedCreatedTab()) {
+      // Vazia, volta a ser livre, como em qualquer saída da venda (PDV2-13).
+      showTabs.value = true;
+      await releaseAbandonedTab({ resetAfter: true });
+      return "";
+    }
+    return inSaleView.value ? cart.tabRef : "";
+  }
   watch(() => TAB_DRAFT_FIELDS.map((field) => cart[field]), () => {
     recordTabDraft();
     scheduleAutosave();
@@ -5636,6 +5675,7 @@ export function usePosSale(deps: PosSaleDeps) {
     setSalesMode,
     openNewOrder,
     releaseAbandonedTab,
+    leaveForDeliveries,
     openNextSale,
     openNextFreeTab,
     // draft + flags

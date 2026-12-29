@@ -11,7 +11,7 @@
 // Barra inferior do celular (regra única do kit, `quickBarLayout`): as seções do chão
 // (`GESTOR_FLOOR_SECTIONS`) vão para baixo; o resto, para a gaveta.
 import type { OperatorSection } from "../../../operator-kit/app/presentation/appBar";
-import { UNKNOWN_COUNT } from "../../../operator-kit/app/presentation/countChip";
+import { deliveriesWaitingBadge, sectionBadge } from "../../../operator-kit/app/presentation/deliveriesWaiting";
 
 export interface GestorSectionsInput {
   // Rótulo de atenção de Canais ("1 desligado"); vazio quando está tudo normal.
@@ -58,23 +58,10 @@ export const SETTINGS_ROUTES = [
 /** As telas da operação, no rail: não acendem Ajustes. */
 const RAIL_ROUTES = ["/history", "/customers", "/catalog", "/feeds", "/channels"];
 
-/**
- * O que o selo de Entregas mostra, a partir da resposta de `deliveries/count/`:
- * o número; `null` ("?") quando o servidor não conseguiu contar ou a leitura falhou;
- * `undefined` (nenhum selo) enquanto a primeira resposta não chegou.
- */
-export function deliveriesWaitingBadge(
-  response: { waiting?: number | null } | null | undefined,
-  failed: boolean,
-): number | null | undefined {
-  // A última leitura manda: se ela falhou, o número que ficou de antes já não vale.
-  if (failed || response?.waiting === null) return null;
-  return typeof response?.waiting === "number" ? response.waiting : undefined;
-}
+export { deliveriesWaitingBadge };
 
 function badge(count: number | null | undefined) {
-  if (count === null) return { badge: UNKNOWN_COUNT };
-  return count ? { badge: String(count) } : {};
+  return { badge: sectionBadge(count) };
 }
 
 export function gestorSections({

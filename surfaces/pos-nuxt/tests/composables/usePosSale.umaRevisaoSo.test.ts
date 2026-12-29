@@ -1,5 +1,5 @@
 // Uma regra para a comanda (DEV-2026-2076): o servidor diz a revisão; a tela e o rascunho guardam sobre qual estão.
-// Trocar de comanda ou recarregar a página, em qualquer ponto e com outra estação no meio: o que a Caixa lançou está
+// Trocar de comanda, sair às Entregas ou recarregar, em qualquer ponto e com outra estação no meio: o que a Caixa lançou está
 // no servidor, está na tela, ou a tela disse o que ficou de fora. E nada passa por cima da outra estação.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
@@ -18,6 +18,14 @@ const START: Doc = { qty: 2, notes: "", customer: "C1", delivery: "portão azul"
 const off = (value: number) => (value ? { type: "percent", value, reason: "cortesia" } : undefined);
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const later = (ms: number) => (ms ? new Promise((done) => { setTimeout(done, ms); }) : undefined);
+const DOORS = ["trocar de comanda", "Entregas"] as const;
+const finish = async <T>(gesture: Promise<T>): Promise<T> => {
+  let done = false;
+  void gesture.finally(() => { done = true; });
+  while (!done) await wait(200);
+  await nextTick();
+  return gesture;
+};
 const said = (kind: "warning" | "error") => vi.mocked(toast[kind]).mock.calls.map((args) => String(args[0])).join();
 
 /** A comanda M1 no servidor. Cada gravação leva `slow` ms: chega na metade e responde no fim. */
@@ -83,12 +91,7 @@ async function openTabOnScreen() {
   };
   const h = {
     ...load(), server, commit,
-    async open(ref: string) {
-      let done = false;
-      void h.sale.openTab(ref, { drawerChecked: true }).finally(() => { done = true; });
-      while (!done) await wait(200);
-      await nextTick();
-    },
+    open: (ref: string): Promise<unknown> => finish(h.sale.openTab(ref, { drawerChecked: true })),
     async put(field: keyof Doc, value: string | number) {
       const { cart } = h.sale;
       if (field === "qty") cart.items[0]!.qty = value as number;
@@ -102,12 +105,16 @@ async function openTabOnScreen() {
       const { cart, cart: { items: [item] } } = h.sale;
       return { qty: item!.qty, notes: cart.orderNotes, customer: cart.customerRef, delivery: cart.deliveryInstructions, discount: item!.discount?.value || 0 };
     },
-    /** Troca para a M2: o servidor fica com o que se lançou, ou a troca parou, avisou e a tela está inteira. */
-    async leave(story = ""): Promise<boolean> {
+    /** Sai pela porta: o servidor fica com o que se lançou, ou a saída parou, avisou e a tela está inteira. */
+    async leave(story = "", door: typeof DOORS[number] = "trocar de comanda"): Promise<boolean> {
       const { before, mine } = typed();
       vi.mocked(toast.error).mockClear();
-      await h.open("M2");
-      if (h.sale.cart.tabRef !== "M2") {
+      const away = door === "Entregas" && await finish(h.sale.leaveForDeliveries(() => undefined)) !== null;
+      if (away) { // a janela dá lugar ao Gestor: a página acaba aqui, e só o que já foi enviado chega
+        h.handles.dispose();
+        Object.assign(h, load());
+      } else if (door !== "Entregas") await h.open("M2");
+      if (!away && h.sale.cart.tabRef !== "M2") {
         expect(h.screen(), `a tela mudou: ${story}`).toEqual(before);
         expect(said("error"), `não saiu e não avisou: ${story}`).toContain("na comanda M1 não foi salvo");
         return false;
@@ -222,7 +229,7 @@ describe("recarregar a página com algo por gravar", () => {
   });
 });
 
-it("150 sequências de duas estações: troca de comanda e recarga em qualquer ponto", async () => {
+it.each(DOORS)("150 sequências de duas estações: %s e recarga em qualquer ponto", async (door) => {
   const seen = { left: 0, stayed: 0, inFlight: 0, back: 0, theirs: 0 };
   for (let seed = 1; seed <= 150; seed += 1) {
     let state = seed * 7919;
@@ -249,7 +256,7 @@ it("150 sequências de duas estações: troca de comanda e recarga em qualquer p
         continue;
       }
       const [sent, rev] = [h.server.calls, h.server.rev];
-      const left = await h.leave(story.join(" | "));
+      const left = await h.leave(story.join(" | "), door);
       seen[left ? "left" : "stayed"] += 1;
       if (left && h.server.rev > rev && h.server.calls === sent) seen.inFlight += 1;
       if (!left) break;
