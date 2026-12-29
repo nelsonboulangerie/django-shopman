@@ -4,6 +4,8 @@ from datetime import date
 
 import pytest
 from django.contrib.auth.models import User
+from shopman.craftsman.models import Recipe
+from shopman.offerman.models import Product
 
 from shopman.backstage.models import DayClosing
 
@@ -27,10 +29,13 @@ def le(client, closing_user):  # noqa: F811
 
 @pytest.mark.parametrize("pessoa", ["gerente", "dono"])
 def test_a_marca_plantada_no_registro_nao_sai_pela_api(le, pessoa):
+    Recipe.objects.create(ref="massa", name="Massa do levain", output_sku="SKU-massa", batch_size=1)
+    Product.objects.create(sku="SKU-*", name="Croissant", base_price_q=900)
     closing, bruto = le(pessoa, _dados(PLANTADO) | PLANTADO)
     assert closing["already_closed"] is True
     assert closing["production_summary"] == {
-        ref: {"recipe_ref": ref, "output_sku": f"SKU-{ref}", "planned": 10, "finished": 8.5, "loss": 1.5} for ref in ("massa", "*")
+        ref: {"recipe_ref": ref, "output_sku": f"SKU-{ref}", "name": name, "planned": 10, "finished": 8.5, "loss": 1.5}
+        for ref, name in (("massa", "Massa do levain"), ("*", "Croissant"))
     }
     assert str(MARCA) not in bruto
 

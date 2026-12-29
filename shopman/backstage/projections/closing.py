@@ -1066,12 +1066,20 @@ def _upcoming_date_display(commitment: date, today: date) -> str:
 
 
 def _recorded_production(existing: DayClosing) -> dict[str, dict]:
-    """O resumo gravado, por receita, só com os campos de ``_LINE_FIELDS``; quantidade sai como número, não como texto."""
+    """O resumo gravado, por receita, só com os campos de ``_LINE_FIELDS`` e o nome do produto; quantidade sai como número."""
+    from shopman.craftsman.models import Recipe
+
     from shopman.backstage.services.closing import _json_qty
 
+    rows = _read_lines(existing, "production_summary")[0]
+    skus = [row["output_sku"] for row in rows]
+    # O nome é o do catálogo; massa e recheio não se vendem, e aí vale o da receita.
+    names = dict(Recipe.objects.filter(output_sku__in=skus).values_list("output_sku", "name"))
+    names |= dict(Product.objects.filter(sku__in=skus).values_list("sku", "name"))
     return {
         row["recipe_ref"]: {key: _json_qty(value) if isinstance(value, Decimal) else value for key, value in row.items()}
-        for row in _read_lines(existing, "production_summary")[0]
+        | {"name": names.get(row["output_sku"]) or row["output_sku"]}
+        for row in rows
     }
 
 
