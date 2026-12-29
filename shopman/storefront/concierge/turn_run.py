@@ -22,7 +22,7 @@ from .turn_mind import WHY, Mind
 from .turn_outcome import TurnOutcome
 from .turn_shop import ShopmanShop
 from .turn_text import messages
-from .turn_veil import Veil, for_team, known_to_house
+from .turn_veil import SECRET, SECRET_SAID, Veil, for_team, known_to_house
 
 logger = logging.getLogger(__name__)
 #: Um silêncio deste tamanho começa outra conversa.
@@ -102,13 +102,13 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     memory, private = _left(before, inbound)
     veil = Veil(private, house=known_to_house(conversation))
     shop = conversation._turn_shop = _Shop(ctx, veil.said([*(m.text for m in before if m.kind == Message.Kind.INBOUND), said]), veil)
-    orders = [order["order_ref"] for order in shop.orders()]  # só os de quem provou o número
-    veil.orders = {ref.upper() for ref in orders}
-    *spoken, now = veil.hide_talk(shop.said, awaiting_address=address_clauses if "delivery_address_details" in _address_pending(conversation)[0] else None)
-    spoken = iter(spoken)  # o que ele disse, lido junto: o número partido em duas mensagens some nas duas
+    if shop.said[-1] == SECRET:  # nada dela foi lido, nem pela IA: a casa pede o pedido sem o dado
+        return TurnOutcome(SECRET_SAID, layer=metrics.LAYER_FRAMEWORK, own_words="", as_read=[SECRET_SAID], kept={"turn": {}, "private": veil.known})
+    veil.orders = {order["order_ref"].upper() for order in shop.orders()}  # só os de quem provou o número
+    spoken = iter(veil.hide_talk(shop.said, awaiting_address=address_clauses if "delivery_address_details" in _address_pending(conversation)[0] else None))
     read = ((m, next(spoken) if m.kind == Message.Kind.INBOUND else (m.envelope or {}).get("as_read", veil.cover(m.text))) for m in before
             if m.kind == Message.Kind.INBOUND or m.transport_state == REACHED)
-    lines = [*(Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text), Line("customer", now)]
+    lines = [*(Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text), Line("customer", next(spoken))]
     mind = Mind(conversation, veil)
     reply = turn(lines, shop, mind, memory=memory)
     assert_turn_authority(conversation, for_mutation=False)  # perdeu a vez no meio: daqui em diante só sai o recibo
@@ -116,7 +116,7 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     fallback, done = reply.trace.get("fallback", ""), {a["call"].get("do") for a in reply.trace["actions"] if a["ok"]}
     _record(inbound[-1], reply, mind.failures, fallback)
     receipts = shop.receipts(done | ({"call_person"} if reply.handoff else set()))
-    if orders or shop.told:  # a casa também mostra o pedido feito com uma sacola aberta
+    if veil.orders or shop.told:  # a casa também mostra o pedido feito com uma sacola aberta
         receipts |= {house_rules.CART, house_rules.ORDER}
     texts = messages(reply)
     return TurnOutcome(  # ``own_words`` vazio: a loja já passou cada frase da IA pela tabela da casa (``edited``)
