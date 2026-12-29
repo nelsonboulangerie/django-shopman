@@ -64,6 +64,7 @@ mockNuxtImport("usePosCashSession", () => () => ({
   requestChange: vi.fn().mockResolvedValue(true),
   serveChangeRequest: vi.fn().mockResolvedValue(true),
   cancelChangeRequest: vi.fn().mockResolvedValue(true),
+  cashFailure: ref(null),
 }));
 mockNuxtImport("usePosTerminal", () => async () => ({
   pos: computed(() => projection),

@@ -63,7 +63,7 @@ def test_dois_dispositivos_na_mesma_venda_o_segundo_le_que_o_outro_ja_devolveu(c
     _editar(client, operator, manager, order, qty=1)  # os dois dispositivos mostram R$ 15 a devolver
 
     sem_valor = _devolvi(client, manager, order, {"client_request_id": "red-0"})
-    assert (sem_valor.status_code, sem_valor.json()["error"]["code"]) == (422, "cash_refund_amount_required")
+    assert (sem_valor.status_code, sem_valor.json().get("error", {}).get("code")) == (422, "cash_refund_amount_required")
     assert _devolvi(client, manager, order, {"client_request_id": "red-1", "amount_q": 1500}).status_code == 200
     response = _devolvi(client, manager, order, {"client_request_id": "red-2", "amount_q": 1500})
 
