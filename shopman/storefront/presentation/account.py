@@ -49,10 +49,10 @@ TAB_OPTIONS: tuple[tuple[str, str], ...] = (
 # is the domain registry NOTIFICATION_CONSENT_CHANNELS in shop.services.account;
 # here we add the customer-facing copy for each.
 NOTIFICATION_CHANNELS: tuple[tuple[str, str, str], ...] = (
-    ("whatsapp", "WhatsApp", "Novidades, promoções e avisos de produtos por WhatsApp"),
+    ("whatsapp", "WhatsApp", "Novidades e promoções por WhatsApp"),
     ("email", "Email", "Novidades e promoções por email"),
-    ("sms", "SMS", "Novidades, promoções e avisos de produtos por SMS"),
-    ("push", "Push", "Novidades, promoções e avisos de produtos no navegador"),
+    ("sms", "SMS", "Novidades e promoções por SMS"),
+    ("push", "Push", "Novidades e promoções no navegador"),
 )
 
 FOOD_PREFERENCE_OPTIONS: tuple[tuple[str, str], ...] = (

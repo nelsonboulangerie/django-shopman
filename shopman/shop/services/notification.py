@@ -1721,13 +1721,11 @@ def lock_subscription_channel(channel_ref: str) -> None:
 
 
 def subscription_notification_allowed(*, customer_ref: str, phone: str) -> bool:
-    """Reuse revocation policy; missing/failed identity resolution is fail-closed."""
+    """O aviso pedido num produto pode sair? A regra é da política; falha de leitura não envia."""
     try:
-        if not customer_ref:
-            from shopman.guestman.services import customer as customers
-            owner = customers.get_by_phone(phone)
-            customer_ref = owner.ref if owner else ""
-        return not _revoked_notification_channels(customer_ref, ("whatsapp",))
+        from shopman.shop.policies.order_notices import product_notice_blocked
+
+        return not product_notice_blocked(customer_ref=customer_ref, phone=phone)
     except Exception:
         logger.warning("notification.subscription_eligibility_failed", exc_info=True)
         return False

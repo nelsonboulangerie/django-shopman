@@ -7386,6 +7386,7 @@
             "ORDER_NOTICES_CATEGORY",
             "blocked_order_notice_channels",
             "keep_order_notices",
+            "product_notice_blocked",
             "set_order_notices"
           ]
         }
@@ -13234,9 +13235,7 @@
       "touchpoints": [
         "service"
       ],
-      "domains": [
-        "guestman"
-      ],
+      "domains": [],
       "ports": [],
       "events": [],
       "directives": [],

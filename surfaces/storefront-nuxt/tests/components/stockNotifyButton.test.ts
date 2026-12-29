@@ -218,6 +218,22 @@ describe('StockNotifyButton', () => {
     expect(document.body.querySelector('[data-stock-notify-sheet]')).not.toBeNull()
   })
 
+  it('says the WhatsApp is off and opens the way to Preferências, never Anotado', async () => {
+    await setAuthenticated(true)
+    mocks.fetch.mockRejectedValue(Object.assign(new Error('400'), {
+      data: { detail: 'Este aviso chega pelo WhatsApp, que está desligado nas suas Preferências.', field: 'whatsapp' }
+    }))
+    const wrapper = await mountStockNotify({ sku: 'PAO', name: 'Pão', pill: true })
+    await wrapper.get('button').trigger('click')
+    await nextTick()
+    await acceptDisclosure()
+
+    const sheet = document.body.querySelector('[data-stock-notify-whatsapp-off]')
+    expect(sheet?.querySelector('a')?.getAttribute('href')).toBe('/conta/preferencias')
+    expect(document.body.textContent).toContain('que está desligado nas suas Preferências.')
+    expect(wrapper.text()).toBe('Me avise')
+  })
+
   it('treats a known minor as terminal and clears the stale intention', async () => {
     await setAuthenticated(true)
     Object.assign(mocks.route, { query: { aviso: 'PAO', aviso_intent: 'intent-minor' } })

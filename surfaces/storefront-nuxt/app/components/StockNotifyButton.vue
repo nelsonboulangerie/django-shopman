@@ -43,6 +43,8 @@ const adultDeclared = ref(false)
 const declarationError = ref('')
 const resumeFailed = ref(false)
 const terminalError = ref('')
+// WhatsApp desligado nas duas chaves: nada foi anotado. A folha diz isso e leva a Preferências.
+const whatsappOff = ref('')
 const intendedSku = computed(() => {
   const value = route.query.aviso
   return Array.isArray(value) ? String(value[0] || '') : String(value || '')
@@ -83,6 +85,12 @@ async function subscribe (intentRef = '') {
   } catch (e) {
     const detail = errorDetail(e, 'Não foi possível registrar o aviso. Tente de novo.')
     const field = String((e as { data?: { field?: string } })?.data?.field || '')
+    if (field === 'whatsapp') {
+      whatsappOff.value = detail
+      sheetOpen.value = true
+      await clearIntention()
+      return false
+    }
     if (field === 'birthday') {
       terminalError.value = detail
       await clearIntention()
@@ -104,6 +112,7 @@ async function clearIntention () {
 }
 
 function openConsent () {
+  whatsappOff.value = ''
   declarationError.value = ''
   adultDeclared.value = false
   sheetOpen.value = true
@@ -305,13 +314,19 @@ const managementHref = computed(() => managementUrl.value || (
   <BottomSheet
     v-model:open="sheetOpen"
     max-width="sm"
-    :title="props.name?.trim() ? `Ative seu aviso de ${props.name.trim()}` : 'Ative seu aviso'"
-    :description="isAuthenticated
+    :title="whatsappOff ? 'Seu WhatsApp está desligado' : props.name?.trim() ? `Ative seu aviso de ${props.name.trim()}` : 'Ative seu aviso'"
+    :description="whatsappOff || (isAuthenticated
       ? 'Usaremos o WhatsApp confirmado na sua conta. O aviso continua ativo até você pausar ou cancelar.'
-      : 'Confirme a maioridade uma única vez. Depois de entrar, concluiremos o aviso automaticamente com seu WhatsApp confirmado.'"
+      : 'Confirme a maioridade uma única vez. Depois de entrar, concluiremos o aviso automaticamente com seu WhatsApp confirmado.')"
     data-stock-notify-sheet
   >
-    <form class="shop-stack-block px-4 py-4" @submit.prevent="onSubmit">
+    <div v-if="whatsappOff" class="shop-stack-block px-4 py-4" data-stock-notify-whatsapp-off>
+      <UiButton to="/conta/preferencias" size="lg" class="w-full" icon="lucide:bell">Abrir Preferências</UiButton>
+      <UiButton type="button" variant="ghost" size="sm" class="-ml-2 self-start text-muted-foreground hover:text-foreground" @click="sheetOpen = false">
+        Agora não
+      </UiButton>
+    </div>
+    <form v-else class="shop-stack-block px-4 py-4" @submit.prevent="onSubmit">
       <label class="flex items-start gap-3 text-sm leading-5">
         <UiCheckbox v-model="adultDeclared" aria-label="Confirmar maioridade" class="mt-0.5" />
         <span>Declaro ter 18 anos ou mais e quero receber estes avisos.</span>

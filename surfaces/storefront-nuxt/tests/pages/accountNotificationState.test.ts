@@ -9,14 +9,16 @@ registerEndpoint('/api/v1/account/preferences/notifications/', { method: 'POST',
   return { notification_preferences: [] }
 } })
 
+let whatsapp = { enabled: false, order_notifications_enabled: false }
 registerEndpoint('/api/v1/account/summary/', () => ({
   food_preferences: [],
   notification_preferences: [
+    { key: 'whatsapp', label: 'WhatsApp', description: 'Novidades e promoções por WhatsApp', ...whatsapp },
     { key: 'sms', label: 'SMS', description: 'Receber notificações por SMS', enabled: false, order_notifications_enabled: true },
     { key: 'email', label: 'Email', description: 'Receber novidades por email', enabled: false, order_notifications_enabled: false },
     { key: 'push', label: 'Push', description: 'Receber novidades no navegador', enabled: false, order_notifications_enabled: null }
   ],
-  stock_alert_subscriptions: []
+  stock_alert_subscriptions: [{ ref: 'a1', sku: 'PAO', product_name: 'Pão', event_type: 'stock_back', event_label: 'voltou ao estoque', active: true, requires_adult_confirmation: false, expires_at: null }]
 }))
 
 describe('preferências: avisos do meu pedido e novidades são chaves separadas', () => {
@@ -33,6 +35,19 @@ describe('preferências: avisos do meu pedido e novidades são chaves separadas'
     await vi.waitFor(() => expect(saved).toEqual({ channel: 'sms', enabled: false, topic: 'order' }))
     await page.find('#notification-pref-email').trigger('click')
     await vi.waitFor(() => expect(saved).toEqual({ channel: 'email', enabled: true }))
+    page.unmount()
+  })
+
+  it.each([
+    { enabled: false, order_notifications_enabled: false, aviso: true },
+    { enabled: false, order_notifications_enabled: true, aviso: false },
+    { enabled: true, order_notifications_enabled: false, aviso: false }
+  ])('diz que o aviso de produto não chega só com o WhatsApp desligado nas duas: $aviso', async ({ aviso, ...estado }) => {
+    whatsapp = estado
+    clearNuxtData()
+    const page = await mountSuspended(PreferencesPage)
+    await vi.waitFor(() => expect(page.find('#avisos-produtos').exists()).toBe(true))
+    expect(page.find('[data-stock-alerts-off]').exists()).toBe(aviso)
     page.unmount()
   })
 })

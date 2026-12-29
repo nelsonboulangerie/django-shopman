@@ -24,6 +24,26 @@ def blocked_order_notice_channels(customer_ref: str, channels: tuple[str, ...]) 
     )
 
 
+def product_notice_blocked(*, customer_ref: str, phone: str) -> bool:
+    """O aviso que a pessoa pediu num produto só para com o WhatsApp desligado nas duas chaves.
+
+    "Novidades" desligada não o cala: a Privacidade promete assim, porque o pedido foi dela.
+    Falha de leitura levanta: dizer "você desligou" sem saber seria inventar.
+    """
+    if not customer_ref:
+        from shopman.guestman.services import customer as customers
+
+        owner = customers.get_by_phone(phone)
+        customer_ref = owner.ref if owner else ""
+    if not customer_ref:
+        return False
+    whatsapp = ("whatsapp",)
+    return bool(
+        customer_context.revoked_notification_channels(customer_ref, whatsapp)
+        and blocked_order_notice_channels(customer_ref, whatsapp)
+    )
+
+
 def set_order_notices(customer_ref: str, channel: str, *, enabled: bool, source: str = "storefront_settings") -> None:
     """Liga ou desliga os avisos do pedido num canal. Não mexe em "Novidades"."""
     from shopman.guestman import PreferenceService

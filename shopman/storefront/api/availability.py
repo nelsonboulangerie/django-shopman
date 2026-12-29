@@ -37,6 +37,10 @@ from shopman.storefront.api.serializers import (
 )
 from shopman.storefront.services import catalog as catalog_service
 
+STOCK_ALERT_WHATSAPP_OFF = (
+    "Este aviso chega pelo WhatsApp, que está desligado nas suas Preferências. "
+    "Gostaria de ligar de novo? Depois é só tocar em Me avise."
+)
 _STOCK_ALERT_INTENTS_SESSION_KEY = "stock_alert_intents"
 _STOCK_ALERT_INTENT_TTL_SECONDS = 15 * 60
 _STOCK_ALERT_INTENT_LIMIT = 5
@@ -433,7 +437,14 @@ class StockAlertSubscribeView(APIView):
         # um telefone no corpo não pode redirecionar o aviso.
 
         class StockAlertActivationError(Exception):
-            pass
+            def __init__(self, *, whatsapp_off=False):
+                self.whatsapp_off = whatsapp_off
+
+            def response(self):
+                body = {"detail": "Não foi possível registrar o aviso."}
+                if self.whatsapp_off:
+                    body = {"detail": STOCK_ALERT_WHATSAPP_OFF, "field": "whatsapp"}
+                return _no_store_response(body, status_code=status.HTTP_400_BAD_REQUEST)
 
         def activate_subscription():
             outcome = stock_alerts.subscribe_with_outcome(
@@ -448,7 +459,7 @@ class StockAlertSubscribeView(APIView):
             activated = outcome.subscription
             if activated is None:
                 # Raising keeps both the opt-in and its durable receipt uncommitted.
-                raise StockAlertActivationError
+                raise StockAlertActivationError(whatsapp_off=outcome.whatsapp_off)
             # A fresh explicit gesture may resume an existing paused row.
             if activated.paused_at is not None:
                 stock_alerts.set_paused(
@@ -500,11 +511,8 @@ class StockAlertSubscribeView(APIView):
                     },
                     status_code=status.HTTP_409_CONFLICT,
                 )
-            except StockAlertActivationError:
-                return Response(
-                    {"detail": "Não foi possível registrar o aviso."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+            except StockAlertActivationError as refused:
+                return refused.response()
 
             completed_subscription_ref = str(result.response_body.get("subscription_ref") or "")
             try:
@@ -528,11 +536,8 @@ class StockAlertSubscribeView(APIView):
         else:
             try:
                 sub = activate_subscription()
-            except StockAlertActivationError:
-                return Response(
-                    {"detail": "Não foi possível registrar o aviso."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+            except StockAlertActivationError as refused:
+                return refused.response()
 
         # Mantém o marcador de sessão compatível com capacidades já emitidas; a
         # identidade autenticada continua sendo a autoridade para esta criação.

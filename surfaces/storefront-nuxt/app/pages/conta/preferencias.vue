@@ -21,6 +21,11 @@ const { data: summary, pending, refresh: refreshSummary } = await useFetch<Accou
 })
 usePageContentPending(pending)
 
+// "Ativo" com o WhatsApp desligado nas duas chaves seria promessa falsa: a lista diz que não chega.
+const whatsappOff = computed(() => (summary.value?.notification_preferences || []).some(
+  pref => pref.key === 'whatsapp' && !pref.enabled && pref.order_notifications_enabled === false
+))
+
 // As que ainda não mudam o cardápio ficam à parte, com a frase que diz isso: ninguém confia num aviso que não existe (#5958).
 const foodGroups = computed(() => {
   const all = summary.value?.food_preferences || []
@@ -212,7 +217,7 @@ useSeoMeta({ title: 'Preferências' })
           <UiFieldSet class="rounded-lg border bg-card p-4">
             <UiFieldLegend>Novidades</UiFieldLegend>
             <UiFieldDescription class="mb-2">
-              Só enviamos pelos canais que você ligar. Desligar aqui não muda os avisos do seu pedido.
+              Só enviamos pelos canais que você ligar. Desligar aqui não muda os avisos do seu pedido nem os de produtos que você pediu.
             </UiFieldDescription>
             <UiFieldGroup>
               <UiField v-for="pref in summary?.notification_preferences || []" :key="pref.key" orientation="horizontal">
@@ -236,6 +241,9 @@ useSeoMeta({ title: 'Preferências' })
           <UiFieldDescription class="mb-2">
             Cada aviso vale para este produto e continua nas próximas ocorrências até você pausar ou cancelar.
           </UiFieldDescription>
+          <p v-if="whatsappOff" class="mb-2 shop-body" role="status" data-stock-alerts-off>
+            Estes avisos não estão chegando, porque o WhatsApp está desligado em Avisos do meu pedido e em Novidades. Para receber, ligue o WhatsApp em uma das duas.
+          </p>
           <UiFieldGroup>
             <UiField v-for="subscription in summary.stock_alert_subscriptions" :key="subscription.ref" orientation="horizontal">
               <UiFieldContent>
