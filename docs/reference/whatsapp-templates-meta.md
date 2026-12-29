@@ -615,7 +615,7 @@ Pedido remoto anotado no PDV (encomenda por telefone/WhatsApp): a venda fechou e
 
 > ⚠️ Não ligar `waitlist.enabled` antes do #392 estar no ar — ver a política de fila.
 
-> **`fila_vaga_disponivel_v3`, a submeter** (texto aprovado pelo dono em 29/12/2026): `Oi, {{1}}! A fornada que você esperava ficou pronta. Confirme seu pedido {{2}} até {{3}} para garantir a sua vaga.` O `{{3}}` é o campo novo `waitlist_deadline`, com exemplo `as 9h15`. SMS, e-mail e conversa aberta já dizem o prazo; o `_v2` segue ligado até a Meta aprovar o `_v3` e o campo existir no ManyChat.
+> **O prazo da vaga (dono, 29/12/2026).** Vai dentro do `{{2}}`: `order_ref_short` sai como `A47 até as 9h15`, e a frase aprovada lê "Confirme seu pedido A47 até as 9h15 para garantir a sua vaga". Nenhum modelo nem campo novo. Sem prazo, vai só `A47`.
 
 ### `fila_vaga_liberada` — evento `waitlist_released` · aprovado (leitura de 20/11/2026)
 - Corpo: `Oi, {{1}}. O prazo para confirmar o pedido {{2}} acabou e liberamos a reserva. Nada foi cobrado.`
@@ -692,6 +692,18 @@ cadastro sem prova a quem acabou de provar o contato; prova `otp_sms`). Quem ped
 > Marketing pela Meta. Submeta como Utility; se reprovar, o corpo não muda — só a categoria.
 
 ---
+
+## Conversa aberta: texto livre; fora dela, o modelo
+
+Regra única (29/12/2026), em `notification_manychat.route`: se a pessoa escreveu há menos
+de 23h50, o aviso sai por texto livre, que leva tudo, inclusive o que o modelo não leva
+(regra 9). Fora da janela, ou sem registro da conversa, sai o modelo aprovado. O link do
+botão vai escrito no texto.
+
+Cinco fazem o que o texto não faz e saem sempre pelo modelo: `pedido_pronto_retirada`
+(botão `Como chegar`), `confirmar_numero` (botão de resposta), `pagamento_cartao_falhou`
+(o texto livre não diz que o cartão falhou), `concierge_resposta_pronta` (só existe fora da
+janela) e `anuncio_novidade` (campanha: sai o que foi aprovado).
 
 ## Botões: para onde cada um aponta
 

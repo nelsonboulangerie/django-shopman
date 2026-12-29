@@ -12935,6 +12935,7 @@
       "config_surface": [
         "DEBUG",
         "SHOPMAN_FOCUS_NFE",
+        "SHOPMAN_MACHINE",
         "SHOPMAN_MANYCHAT",
         "SHOPMAN_STOREFRONT_BASE_URL",
         "SHOPMAN_WHATSAPP"
