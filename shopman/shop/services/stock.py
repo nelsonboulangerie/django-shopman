@@ -526,6 +526,9 @@ def with_open_day(readings: dict, day, *, channel_ref: str | None = None) -> dic
 
     if day is None or day <= timezone.localdate() or not readings:
         return readings
+    # Lote da data já produzido (``closed_on``): a sobra dele não é oferta para encomenda.
+    none = {"total_promisable": Decimal("0"), "available": Decimal("0"), "availability_policy": "planned_ok", "is_planned": False}
+    readings = {**readings, **{sku: {**readings[sku], **none} for sku in closed_on(readings, day) if readings[sku]}}
     if channel_ref and not ChannelConfig.for_channel(channel_ref).stock.preorder:
         return readings
     known = {

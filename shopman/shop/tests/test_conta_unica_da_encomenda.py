@@ -2,10 +2,6 @@
 
 Dono, 29/12/2026: "sem planejamento, quantidades grandes são possiveis" e "Aceito o limite
 por item como na prévia" (DEV-2026-2039).
-
-Medido antes deste PR, no dia sem plano: a leitura e a sacola respondiam zero, e o envio do
-pedido aceitava até o teto. Quem escolhia o dia primeiro era recusado; quem escolhia no fim
-passava. E o teto era o menor entre a ficha e a sugestão, nunca o número aprovado.
 """
 
 from __future__ import annotations
@@ -28,6 +24,8 @@ from shopman.shop.services import cart as cart_service
 from shopman.shop.services import stock as stock_service
 from shopman.shop.services.pos_intent import PosIntentError
 from shopman.shop.tests._payment import with_payment
+from shopman.shop.tests.test_lote_produzido_fecha import _dia as _amanha
+from shopman.shop.tests.test_lote_produzido_fecha import casa, joyce  # noqa: F401
 from shopman.shop.tests.test_pos_encomenda_sem_plano import (  # noqa: F401
     _cache_limpo,
     _croissants,
@@ -106,9 +104,6 @@ def _aceita(acao):
     return saida
 
 
-# ── O mesmo número em todo lugar ─────────────────────────────────────────────
-
-
 def test_no_dia_sem_plano_todos_dizem_o_limite_aprovado_menos_o_prometido(loja):
     _prometer("CR", 10, _dia())
 
@@ -159,6 +154,11 @@ def test_no_pdv_o_combo_conta_no_limite_do_item(loja):
     passa = _encomenda(loja[1], [*_croissants(6), caixas])
     assert _recusa(lambda: _fechar(loja[0], passa)) == "preorder_over_proposed"
     _aceita(lambda: _fechar(loja[0], _encomenda(loja[1], [*_croissants(5), caixas])))
+
+
+def test_a_sobra_do_lote_ja_produzido_nao_aparece_na_loja(casa):  # noqa: F811
+    casa.produz(casa.planeja(42, _amanha()))
+    assert _leitura("CR", _amanha()) == 0
 
 
 def test_hoje_e_a_leitura_sem_dia_escolhido_nao_mudam(loja):
