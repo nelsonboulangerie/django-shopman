@@ -184,6 +184,28 @@ describe("abrir as Entregas sem perder a venda", () => {
   it("revisor: rascunho antigo de mesmo número não vale", () => tryToLeave("menu", "armazenamento cheio", "comanda local", "2 itens"));
   it("revisor: 'Tentar de novo' com pagamento aberto", () => tryToLeave("tentar de novo", "pagamento aberto", "comanda do servidor", "2 itens"));
 
+  it("revisor gravação pendente", async () => {
+    let release!: (value: unknown) => void;
+    const call = vi.fn().mockResolvedValue({ revision: "r2" });
+    const { sale, s } = await saleOnScreen(call);
+    sale.cart.items[0]!.qty = 2;
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(saves(call)).toHaveLength(1);
+    call.mockImplementation((path) => (String(path).includes("/tabs/save/") ? new Promise((resolve) => { release = resolve; }) : Promise.resolve({})));
+    sale.cart.items[0]!.qty = 3;
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(saves(call)).toHaveLength(2);
+    expect(saves(call)[1]![1].body.items[0].qty).toBe(3);
+    sale.cart.items[0]!.qty = 2;
+    await settled();
+    s.select("deliveries");
+    await settled();
+    const left = h.navigate.mock.calls.length;
+    release({ revision: "r3" });
+    await settled();
+    expect(left, "saiu antes da resposta que sobrescreve a quantidade").toBe(0);
+  });
+
   it.each([false, true])("só sai depois de gravar; dois toques valem um; pagamento aberto no meio: %s", async (paying) => {
     let release!: (value: unknown) => void;
     const { sale, s, actionCall } = await saleOnScreen(vi.fn(() => new Promise((resolve) => { release = resolve; })));

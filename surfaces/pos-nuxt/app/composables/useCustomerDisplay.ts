@@ -66,14 +66,6 @@ export function useCustomerDisplayPublisher(snapshot: Ref<CustomerDisplaySnapsho
     channel.postMessage(message);
   }
 
-  /** A parede volta às boas-vindas em vez de congelar no último carrinho. */
-  function publishIdle() {
-    const message: CustomerDisplayMessage = { kind: "snapshot", snapshot: idleCustomerDisplaySnapshot(snapshot.value.shopName) };
-    channel?.postMessage(message);
-  }
-  // Voltar pelo botão do navegador traz a página viva de volta: ela fala de novo.
-  const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) publish(); };
-
   onMounted(() => {
     channel = openChannel();
     if (!channel) return;
@@ -81,19 +73,21 @@ export function useCustomerDisplayPublisher(snapshot: Ref<CustomerDisplaySnapsho
       if ((event.data as CustomerDisplayMessage | null)?.kind === "hello") publish();
     };
     publish();
-    // Abrir outro app da suíte (as Entregas do Gestor) troca a página sem desmontar nada.
-    window.addEventListener("pagehide", publishIdle);
-    window.addEventListener("pageshow", onPageShow);
   });
 
   watch(snapshot, () => publish());
 
   onBeforeUnmount(() => {
-    // Quem publica sai de cena (a venda virou Encomendas, Caixa, Ajustes). Quem monta
-    // depois (outra tela que publica) fala por cima, no mount dele.
-    window.removeEventListener("pagehide", publishIdle);
-    window.removeEventListener("pageshow", onPageShow);
-    publishIdle();
+    // Quem publica sai de cena (a venda virou Encomendas, Caixa, Ajustes): a
+    // parede volta às boas-vindas em vez de congelar no último carrinho. Quem
+    // monta depois (outra tela que publica) fala por cima, no mount dele.
+    if (channel) {
+      const message: CustomerDisplayMessage = {
+        kind: "snapshot",
+        snapshot: idleCustomerDisplaySnapshot(snapshot.value.shopName),
+      };
+      channel.postMessage(message);
+    }
     channel?.close();
     channel = null;
   });
