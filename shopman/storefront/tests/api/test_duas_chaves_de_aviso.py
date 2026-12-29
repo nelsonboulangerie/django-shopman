@@ -120,7 +120,7 @@ def test_o_me_avise_chega_porque_a_pessoa_pediu(ana, muda, me_avise, novidades, 
     for topic, enabled in NOVIDADES[novidades]:
         muda(topic, enabled)
     resposta = me_avise()
-    assert (resposta.status_code, resposta.json()["active"]) == (200, True)
+    assert (resposta.status_code, resposta.json().get("active")) == (200, True)
     assert stock_alerts.subscribed_skus(customer=ana) == {"PAO"}
     ref = resposta.json()["subscription_ref"]
     if depois == "pausado":
@@ -138,7 +138,7 @@ def test_menor_de_idade_nao_ativa_o_me_avise(ana, muda, me_avise, novidades):
         muda(topic, enabled)
     ana.birthday = timezone.localdate() - timedelta(days=16 * 365)
     resposta = me_avise()
-    assert (resposta.status_code, resposta.json()["field"]) == (400, "birthday")
+    assert (resposta.status_code, resposta.json().get("field")) == (400, "birthday")
 
 
 def test_whatsapp_desligado_nas_duas_chaves_diz_na_hora_e_nao_anota(ana, muda, me_avise):
@@ -162,6 +162,14 @@ def test_quem_desliga_o_whatsapp_depois_nao_ve_anotado_nem_recebe(client, ana, m
     assert client.get("/api/v1/stock-alert/manage/", headers=link).json().get("messages_off") is True
     assert stock_alerts.subscribed_skus(customer=ana) == set()
     assert _volta_o_produto() == 0
+
+
+def test_consulta_fora_do_ar_nao_diz_que_a_pessoa_desligou(client, muda, me_avise, monkeypatch):
+    link = {"X-Stock-Alert-Capability": me_avise().json()["management_url"].partition("#")[2]}
+    monkeypatch.setattr(ConsentService, "get_consents", lambda *_: 1 / 0)
+    assert client.get("/api/v1/stock-alert/manage/", headers=link).json().get("messages_off") is False
+    assert me_avise().status_code == 503
+    assert _volta_o_produto() == 0, "sem saber, não envia"
 
 
 @pytest.mark.parametrize("corpo", [{"channel": "whatsapp", "topic": "order"}, {"channel": "fax", "topic": "order", "enabled": True}])

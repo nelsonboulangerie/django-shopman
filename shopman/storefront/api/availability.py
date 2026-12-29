@@ -428,7 +428,12 @@ class StockAlertSubscribeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         # Nenhuma inscrição nasce para não chegar: a pessoa sabe agora, e não descobre quando o produto volta.
-        if stock_alerts.messages_off(customer_ref=str(customer.ref)):
+        messages_off = stock_alerts.messages_off(customer_ref=str(customer.ref))
+        if messages_off is None:
+            return Response(
+                {"detail": stock_alerts.MESSAGES_UNKNOWN_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+        if messages_off:
             return Response(
                 {"detail": stock_alerts.MESSAGES_OFF_DETAIL, "field": "whatsapp"},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -757,7 +762,9 @@ def _management_payload(sub, *, suppressed: int = 0) -> dict:
         "product_name": product_name(sub.sku),
         "event_label": dict(StockAlertSubscription.AlertType.choices).get(sub.alert_type, sub.alert_type),
         "state": state,
-        "messages_off": state == "active" and messages_off(customer_ref=sub.customer_ref, phone=sub.contact_phone),
+        # "Não sei" não acusa a pessoa de ter desligado.
+        "messages_off": state == "active"
+        and messages_off(customer_ref=sub.customer_ref, phone=sub.contact_phone) is True,
         "can_pause": state == "active",
         "can_resume": state == "paused",
         "can_cancel": state in {"active", "paused"},

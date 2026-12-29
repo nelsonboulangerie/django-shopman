@@ -21,6 +21,7 @@ class RedactedObservation:
 #: ``[email]`` e ``[phone]``; na fala de cliente que aparece em tela, tudo em português.
 PHONE_PLACEHOLDER = "[telefone omitido]"
 EMAIL_PLACEHOLDER = "[e-mail omitido]"
+CARD_PLACEHOLDER = "[número identificador omitido]"
 
 # O boundary canônico remove contatos e segredos comuns. Aqui ficam somente
 # formas próprias de fala comercial que precisam ser omitidas do corpus.
@@ -39,9 +40,8 @@ _DOMAIN_PATTERNS = (
     ),
     (
         "numeric_identifier",
-        # Ou quatro grupos de quatro com qualquer separador: "4111/1111/1111/1111" também é cartão.
-        re.compile(r"(?<!\d)(?:(?:\d[ -]?){13,19}|\d{4}(?:[\s./_–-]{1,3}\d{4}){3})(?!\d)"),
-        "[número identificador omitido]",
+        re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)"),
+        CARD_PLACEHOLDER,
     ),
     (
         "financial",
@@ -92,6 +92,57 @@ _DOMAIN_PATTERNS = (
     ),
 )
 _URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+
+# ── Cartão ────────────────────────────────────────────────────────────
+#
+# Sem lista de separadores: entre dois dígitos vale qualquer sinal que não seja letra nem
+# dígito, até três. Quem diz que é cartão é a conta do dígito verificador (Luhn).
+
+_DIGIT_RUN = re.compile(r"\d(?:[\W_]{0,3}\d){12,}")
+_CARD_DIGITS = range(13, 20)
+#: Data, hora e telefone no jeito comum de escrever, soltos entre espaços ou vírgulas. Juntos, eles
+#: também somam 13 dígitos ("29/12/2026, 14:30, 2"), e uma em cada dez somas passa na conta.
+_WHEN_OR_PHONE = re.compile(
+    r"(?<![^\s,;.(])(?:(?:0[1-9]|[12]\d|3[01])/(?:0[1-9]|1[0-2])(?:/(?:20)?\d{2})?"
+    r"|(?:[01]\d|2[0-3]):[0-5]\d|\d{2}\)?\s?9?\d{4}-\d{4})(?![^\s,;.)])"
+)
+
+
+def _passes_luhn(digits: str) -> bool:
+    doubled = (int(digit) * 2 for digit in digits[-2::-2])
+    return (sum(map(int, digits[-1::-2])) + sum(n - 9 if n > 9 else n for n in doubled)) % 10 == 0
+
+
+def _is_card(groups: list[re.Match], written: list[tuple[int, int]]) -> bool:
+    digits = "".join(group.group() for group in groups)
+    if len(digits) not in _CARD_DIGITS or not _passes_luhn(digits):
+        return False
+    start, end = groups[0].start(), groups[-1].end()
+    if any(a < start < b or a < end < b for a, b in written):
+        return False  # começa ou termina no meio de uma data, hora ou telefone
+    inside = [(a, b) for a, b in written if start <= a and b <= end]
+    loose = [group for group in groups if not any(a <= group.start() < b for a, b in inside)]
+    # Não é cartão o que só tem datas, horas, telefones e, no máximo, uma quantidade para cada.
+    return not inside or len(loose) > len(inside) or any(len(group.group()) > 3 for group in loose)
+
+
+def _redact_cards(run: re.Match) -> str:
+    """Apaga da sequência todo trecho de grupos inteiros que é cartão, sem os vizinhos (quantidade, validade, código)."""
+    text = run.group()
+    groups = list(re.finditer(r"\d+", text))
+    written = [found.span() for found in _WHEN_OR_PHONE.finditer(text)]
+    cards: list[tuple[int, int]] = []
+    for first in range(len(groups)):
+        for last in range(first + 1, min(first + _CARD_DIGITS.stop, len(groups) + 1)):
+            if _is_card(groups[first:last], written):
+                start, end = groups[first].start(), groups[last - 1].end()
+                if cards and start < cards[-1][1]:  # trechos que se cruzam saem juntos
+                    start, end = cards[-1][0], max(end, cards.pop()[1])
+                cards.append((start, end))
+    for start, end in reversed(cards):
+        text = text[:start] + CARD_PLACEHOLDER + text[end:]
+    return text
+
 
 # ── Nome ──────────────────────────────────────────────────────────────
 #
@@ -226,6 +277,10 @@ def redact_observation_text(value: str, *, names: Iterable[str] = ()) -> Redacte
     text, named = _redact_known_names(text, [*names, *_known_names.get()])
     if named or patterned:
         found.append("name")
+    # Antes das outras formas: o CPF e o telefone comeriam um pedaço do cartão e deixariam o resto.
+    text, runs = _DIGIT_RUN.subn(_redact_cards, text)
+    if runs and CARD_PLACEHOLDER in text:
+        found.append("numeric_identifier")
     for category, pattern, replacement in _DOMAIN_PATTERNS:
         text, count = pattern.subn(replacement, text)
         if count and category not in found:

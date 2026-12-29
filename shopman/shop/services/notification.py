@@ -1720,14 +1720,19 @@ def lock_subscription_channel(channel_ref: str) -> None:
     Channel.objects.select_for_update().get(ref=channel_ref)
 
 
-def subscription_notification_allowed(*, customer_ref: str, phone: str) -> bool:
-    """O aviso pedido num produto pode sair? A regra é da política; falha de leitura não envia."""
+def subscription_notification_allowed(*, customer_ref: str, phone: str, routing: dict[str, str] | None = None) -> bool:
+    """O aviso pedido num produto pode sair? A regra é da política; falha de leitura não envia.
+
+    ``routing`` recebe ``consent_lookup_failed`` quando o ``False`` é "não sei", e não "desligado".
+    """
     try:
         from shopman.shop.policies.order_notices import product_notice_blocked
 
         return not product_notice_blocked(customer_ref=customer_ref, phone=phone)
     except Exception:
         logger.warning("notification.subscription_eligibility_failed", exc_info=True)
+        if routing is not None:
+            routing["consent_lookup_failed"] = "true"
         return False
 
 
