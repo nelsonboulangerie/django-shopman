@@ -77,3 +77,22 @@ def test_a_situacao_do_pedido_e_a_da_pagina_dele(talk):  # noqa: F811
     page = build_order_tracking(order).promise
     assert page.title and f"Situação: registrado. Pagamento: aguardando. A página dele diz: {page.title}." in talk.asked[-1]["messages"][0]["content"]
     assert told == "Seu pedido está registrado, e falta só o pagamento."
+
+
+def test_a_quantidade_que_a_ia_so_ve_como_referencia_chega_certa_a_sacola(talk):  # noqa: F811
+    from shopman.stockman.models import Quant
+
+    Quant.objects.update(_quantity=5000, _allow_quantity_update=True)
+    talk("quero 1.200 pães amanhã", do(("set_item", {"item": SKU, "quantity": "[número 1]", "day": _tomorrow()})), say("Seria para entrega ou retirada?"))
+    assert "1.200" not in talk.asked[0]["messages"][0]["content"]
+    [line] = next(bag for bag in Session.objects.all() if bag.items).items
+    assert int(line["qty"]) == 1200
+
+
+def test_quem_escreve_senha_ou_cartao_ouve_a_casa_e_a_ia_nem_e_chamada(talk):  # noqa: F811
+    from shopman.storefront.concierge.turn_veil import SECRET, SECRET_SAID
+
+    assert talk("quero 200 pães, minha senha é segredo") == [SECRET_SAID] and not talk.asked
+    talk("quero 2 pães", say("Seria para entrega ou retirada?"))  # e a mensagem seguinte segue a vida
+    seen = json.dumps(talk.asked, ensure_ascii=False, default=str)
+    assert SECRET in seen and "segredo" not in seen

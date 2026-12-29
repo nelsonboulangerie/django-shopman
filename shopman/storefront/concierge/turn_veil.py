@@ -1,10 +1,14 @@
-"""O que é pessoal na conversa vira referência ("[número 1]"): a IA passa a referência, a loja põe o original.
+"""O que é pessoal na conversa vira referência ("[endereço 1]"): a IA passa a referência, a loja põe o que o cliente escreveu, idêntico.
 
-Não se adivinha o que um número é: todo número de três algarismos ou mais que o cliente escreve vira referência, seja telefone, CEP, casa ou
-quantidade, e a loja lê o original. Fora dos números, some o que a casa conhece (nome, endereço e contato dele e de quem recebe) e o que responde
-à pergunta dela pelo endereço. Data, hora e valor em reais seguem à vista. Senha, cartão e código longo somem sem volta.
+O contrato é só o que se garante por construção (``docs/frentes/DEV-2026-1811.md``):
 
-O que não some: o que ele conta por conta própria e a casa ainda não conhece, sem número nem forma de rua, nome ou e-mail (#6217).
+1. **Piso.** Quem decide o que some é a função do atendimento de hoje, ``redact_observation_text``: o que ela esconde aqui é referência. Do que ela
+   leva junto, volta à vista só a lista fechada do contrato (dia, hora, forma de pagamento).
+2. **Segredo.** Mensagem que fala de senha, de cartão pelo número ou de código longo sai inteira, da IA e da loja. Nada se recorta.
+3. **Número.** Três algarismos ou mais viram referência, quantidade também. Data que a casa reconhece fica.
+4. **Endereço.** Na resposta à pergunta da casa, somem inteiros os trechos que ``address_clauses`` reconhece.
+
+O dado que ele conta por conta própria, sem nada disso, a IA lê: é a #6217, que trava abrir a Concierge a outro contato.
 """
 from __future__ import annotations
 
@@ -19,30 +23,44 @@ from shopman.storefront.concierge import address, order_closing
 from shopman.storefront.concierge import observation_privacy as privacy
 
 REF = re.compile(r"\[([a-zà-ÿ-]+ \d+)\]")
-SECRET = "[dado omitido]"
-_CUT = "\x1f"  # entre uma mensagem e outra, ao ler as falas juntas
-_HOUSE = {category: [p for c, p, _ in privacy._DOMAIN_PATTERNS if c == category] for category, *_ in privacy._DOMAIN_PATTERNS}
-#: Some sem volta. "Qual a senha do wifi?" é pergunta, e segue.
-_GONE = (re.compile(r"(?i)\b(?:senha|password)\b[^,;.!?\n\x1f]+(?=[,;.!\n\x1f]|$)"), re.compile(r"(?<!\d)(?:\d[ .-]?){12,}\d(?!\d)"),
-         re.compile(r"(?<!\S)[^\s\[\]]{40,}"), telemetry._BEARER_RE, telemetry._SECRET_ASSIGNMENT_RE)
-#: O número do cartão: dito como tal ("passa no cartão 1000 pães" é quantidade), ou inteiro em mais de uma mensagem.
-_CARD_SAID = re.compile(r"(?i)\b((?:cart[ãa]o|cvv|c[óo]digo de seguran[çc]a)\b[^\d,.!?$\n\x1f]{0,40})(\d{4}(?:[ .-]?\d{4})+|\d{3,}(?![\d .-]*[^\W\d_]))")
-_CARD_SPLIT = re.compile(r"(?<!\d)[3-6]\d{3}(?:(?:[\s\x1f.-]{0,3}\d{4}){3}|[\s\x1f.-]{0,3}\d{6}[\s\x1f.-]{0,3}\d{5})(?!\d)")
+#: O que fica no lugar da mensagem que falava de segredo. A IA também o lê.
+SECRET = "[mensagem não lida: falava de senha, número de cartão ou código]"
+#: O que a loja diz a quem a escreveu.
+SECRET_SAID = "Por segurança, não leio mensagem que fala de senha, número de cartão ou código longo. Pode escrever de novo só o pedido, sem esse dado?"
+_CUT = "\x1f"  # entre uma mensagem e outra
+_KINDS = {"cpf": "número", "phone": "número", "numeric_identifier": "número", "financial": "pagamento", "address": "endereço", "order_reference": "pedido", "health": "saúde"}
+#: O que a função de hoje escreve no lugar de cada dado, e a referência que ele vira aqui. Categoria nova dela some sem volta.
+_MARKS = {mark: _KINDS.get(category, "") for category, _, mark in privacy._DOMAIN_PATTERNS} | {
+    privacy.NAME_PLACEHOLDER: "nome", privacy.EMAIL_PLACEHOLDER: "e-mail", privacy.PHONE_PLACEHOLDER: "número", "[document]": "número",
+    "[link omitido]": "link", telemetry.REDACTED: "dado"}
+_MARK = re.compile("(" + "|".join(map(re.escape, _MARKS)) + ")")
+
 _ORDER = r"\b[A-Za-z]{2,12}-\d{6}-[A-Za-z0-9]+\b"
+_WORD = r"\b(?:senha|password|cvv|cvc|c[óo]digo\s+de\s+seguran[çc]a)\b"
+#: Mensagem com qualquer destes sai inteira. O cartão pelo número: oito algarismos depois da palavra, três depois de "é", ou quatro grupos de quatro.
+_SECRETS = (
+    re.compile(_WORD, re.I), re.compile(r"(?i)\bcart[ãa]o\b[^\d,;.!?\n]{0,40}(?:(?:\d[\s.-]?){8}|(?:\bé|:|=|n[úu]mero)\s*\d{3})"),
+    re.compile(r"(?<!\d)\d{4}(?:[\s.-]?\d{4}){3}(?!\d)|\d{14}"), re.compile(r"(?<!\S)(?!https?:)[^\s@]{40,}"),
+    re.compile(rf"(?<!\S)(?!{_ORDER})(?=\S*[A-Za-z])(?=\S*\d)[\w+=~-]{{20,}}(?!\S)"),
+    telemetry._BEARER_RE, telemetry._SECRET_ASSIGNMENT_RE, telemetry._SHORT_SECRET_TEXT_RE)
+#: A mensagem terminou sem o valor: ele vem na seguinte.
+_END = r"(?:\s+d[aeo]\s+\w+)?[\s:=]*(?:é|eh|era)?[\s:=.,]*$"
+_ASKED = re.compile(_WORD + _END, re.I)
+_CARD_ASKED = re.compile(r"(?i)(?:\bmeu\s+cart[ãa]o|\bn[úu]mero\s+do\s+(?:meu\s+)?cart[ãa]o)" + _END + r"|\bcart[ãa]o\b[^\d,;.!?]{0,40}(?:\bé|:|=)\s*$")
+_FILLER = re.compile(r"(?i)[\s:=.,]*(?:é|eh)?[\s:=.,]*")
+_RUN = re.compile(r"\d+(?:[\s\x1f.-]{1,3}\d+)+")
+
 _NUMBER = re.compile(rf"(?P<seen>R\$\s*[\d.,]+|{_ORDER}|\b\d{{1,2}}/\d{{1,2}}(?:/\d{{2,4}})?\b(?![/-]?\d))|{REF.pattern}|[+(]*\d+(?:[ ().\-/]+\d+)*")
-_AREA = re.compile(r"(?<!\d)\(?\d{2}\)?(?=\s*[\n\x1f]\s*\d[\d .-]{6})|(?<=\d{4}[\n\x1f])\d{1,2}(?=\s*(?:[\n\x1f]|$))")  # o DDD numa mensagem e o número na outra, ou o fim dele, sozinho
-_SPOKEN = re.compile(r"(?i)\b(?:(?:zero|uma?|dois|duas|tr[êe]s|quatro|cinco|seis|meia|sete|oito|nove)\b[\s,.-]*){5,}")  # algarismo por algarismo, como o áudio chega
-_WAY = r"\b(?i:rua|r\.|avenida|av\.?|alameda|travessa|rodovia|estrada|praça)\s+"
-_STREET = re.compile(_WAY + r"(?:(?i:\b(?:prof|dra?|sen|gov|gen|cel|pres|st[oa])\.)|(?!\s+(?i:e|mas|que|pra|para|às|com|por|no|na|em|é|d[áa])\b)[^\d,;.!?\n\x1f\[\]])+(?:\s*,?\s*(?:n[ºo°.]*\s*)?\d+(?![:/h\d]))?")
-#: As partes do complemento: a que tem número ou letra, a que tem nome, a posição, a referência. Ponto vizinho só conta ao lado de uma delas ou da rua.
-_UNIT = r"(?i:ap(?:to|artamento)?|sala|bl(?:oco)?|torre|casa|c(?:on)?j(?:unto)?|lote|quadra|qd|lt|unidade|andar)\.?[ ]*(?:n[º°o.]*[ ]*)?"
-_PIECE = re.compile(rf"(?P<way>{_WAY}\S+(?:\s+\S+)?)|\b(?:(?P<part>{_UNIT}(?:\d+\w*(?:[ -]?[A-Z]\b|-[a-z]\b)?|(?:[A-Zb-df-np-z]|(?<=(?i:bloco|torre) )[aeo])\b)|(?i:bloco|torre|edif[íi]cio|"
-                    r"pr[ée]dio|condom[íi]nio|residencial)\s+(?:d[aeo]s?\s+)?(?:(?i:norte|sul|leste|oeste)\b|[A-ZÀ-Ý]\w+(?:\s+[A-ZÀ-Ý]\w+)*)|(?i:\d+[ºª°o]?\s+andar|t[ée]rreo|"
-                    r"(?:casa\s+)?(?:[nd]?os\s+)?fundos|casa\s+da\s+frente)\b|(?i:(?:ponto\s+de\s+)?refer[êe]ncia)(?:\s*:|\s+é)?\s+[^,;.!?\n\x1f\[\]]+)|(?P<near>(?i:ao\s+lado|"
-                    r"em\s+frente|perto|pr[óo]xim[ao]|atr[áa]s|esquina|port[ãa]o|interfone|cobertura|pr[ée]dio|edif[íi]cio|torre)\b"
-                    r"(?:(?!\s+(?i:e|mas|que|pra|para|às|hoje|amanh[ãa]|quero)\b)[^,;.!?\n\x1f\[\]])*(?!\?)))")
-_HOMES = {"ap", "casa", "sala", "conjunto", "unidade"}
-_DAY = re.compile(r"\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)\b")
+#: Dia, hora e forma de pagamento, pelos padrões com que o fechamento da casa os lê (sobre o texto sem acento), e o dia da semana.
+_SEEN = re.compile("|".join([r"\b(?:(?:depois de )?amanha|hoje|(?:segunda|terca|quarta|quinta|sexta)(?:[ -]feira)?|sabado|domingo|meio[ -]dia)\b",
+                            r"\b(?:(?:as|pelas) )?\d{1,2} ?(?:h(?:\d{2})?|:\d{2}|horas?)\b", *(
+    rule.pattern for rule in (order_closing._DATE_RE, order_closing._TIME_RE, order_closing._PIX_RE, order_closing._CARD_RE, order_closing._CASH_RE))]))
+_LINKS = frozenset("a o as os e ou de do da no na em ate pra para pro dia la manha tarde noite pode ser".split())
+_WAY = re.compile(r"(?:^|\W)(?:rua|r|avenida|av|alameda|travessa|rodovia|estrada|praca)\W+(?:d[aeo]s?\W+)?$")  # "Rua Sexta": o dia é o nome da rua
+_PAID = re.compile(r"(?i)\b(?:pix|cart[ãa]o)\b(\s*(?:(?:é|:|=)(?:\s*(?:a\s+)?chave\b)?|chave\b)\s*[:=]?\s*)?")  # com o valor, se ele o diz
+_QUESTION = re.compile(r"(?:e |mas )?(?:qual|quais|quant[oa]s?|que|como|quando|onde|por que)\b")
+_UNIT = re.compile(r"(?:ap(?:to|artamento)?|sala|bl(?:oco)?|torre|casa|conjunto|cj|lote|quadra|andar|edificio|condominio|fundos|terreo)\b")
+_LABEL = re.compile(r"(?:o |meu )?(?:cep|numero|n[ºo°.])\s*(?:e |:)?\s*(?=\d)")
 
 
 def _fold(text: str) -> str:
@@ -51,16 +69,30 @@ def _fold(text: str) -> str:
 
 
 def _is_card(digits: str) -> bool:
-    """O dígito verificador fecha (Luhn), e não são quantidades redondas em seguida."""
-    return not re.fullmatch(r"(?:\d\d00)+", digits) and sum(sum(divmod(int(d) * 2, 10)) if n % 2 else int(d) for n, d in enumerate(reversed(digits))) % 10 == 0
+    """O tamanho, o começo e o dígito verificador (Luhn) de um cartão, e não quantidades redondas em seguida."""
+    return bool(re.fullmatch(r"3[47]\d{13}|3[0689]\d{12}|[2-6]\d{15}|6\d{18}", digits)) and not re.fullmatch(r"(?:\d\d00)+", digits) and sum(
+        sum(divmod(int(d) * 2, 10)) if n % 2 else int(d) for n, d in enumerate(reversed(digits))) % 10 == 0
 
 
-def wipe(text: str) -> str:
-    """O texto sem senha, cartão nem código longo. A loja também só o recebe assim: nada disso chega a sacola, pedido, equipe ou registro."""
-    for pattern in _GONE:
-        text = pattern.sub(SECRET, text)
-    text = _CARD_SAID.sub(rf"\g<1>{SECRET}", text)
-    return _CARD_SPLIT.sub(lambda m: _CUT.join(SECRET for _ in m[0].split(_CUT)) if _is_card(re.sub(r"\D", "", m[0])) else m[0], text)
+def unread(texts: list[str]) -> set[int]:
+    """Quais mensagens saem inteiras: a que fala de segredo, a que traz o valor que a anterior anunciou, e as que juntas formam um cartão ou um código."""
+    gone, word, card = set(), False, False
+    for n, text in enumerate(texts):
+        if word or card and re.search(r"\d", text) or any(form.search(text) for form in _SECRETS):
+            gone.add(n)
+        waits = bool(_FILLER.fullmatch(text))
+        word, card = bool(_ASKED.search(text)) or word and waits, bool(_CARD_ASKED.search(text)) or card and waits
+        near = re.search(r"\S{16,}$", texts[n - 1].strip()) if n else None
+        if near and (more := re.match(r"\S{16,}", text.strip())) and len(near[0] + more[0]) >= 40 and not re.search(r"https?:|@", near[0] + more[0]):
+            gone |= {n - 1, n}
+    joined = _CUT.join(texts)
+    for run in _RUN.finditer(joined):
+        parts = list(re.finditer(r"\d+", run[0]))
+        for first in range(len(parts)):
+            for last in range(first, min(first + 19, len(parts))):
+                if _is_card("".join(part[0] for part in parts[first:last + 1])):
+                    gone |= set(range(*(joined[:run.start() + part.start()].count(_CUT) + end for end, part in enumerate((parts[first], parts[last])))))
+    return gone
 
 
 class Veil:
@@ -72,60 +104,83 @@ class Veil:
         self.house = [(kind, value) for kind, value in house if len(value) > 2]
 
     def ref(self, kind: str, value: str) -> str:
-        """A referência deste valor, a mesma se ele já é conhecido. De um número, a loja recebe só os algarismos."""
-        value = re.sub(r"\D", "", value) if kind == "número" and re.search(r"\d", value) else " ".join(value.split())
+        """A referência deste valor, a mesma se ele já é conhecido: o número, igual; o resto, a menos de caixa e espaço."""
         for ref, kept in self.known.items():
-            if ref.startswith(f"{kind} ") and kept.casefold() == value.casefold():
+            if ref.startswith(f"{kind} ") and (kept == value or kind != "número" and kept.casefold().split() == value.casefold().split()):
                 return f"[{ref}]"
         ref = f"{kind} {1 + sum(1 for known in self.known if known.startswith(f'{kind} '))}"
         self.known[ref] = value
         return f"[{ref}]"
 
-    def _swap(self, kind: str) -> Callable[[re.Match], str]:
-        def swapped(match: re.Match) -> str:  # o que se partiu em duas mensagens ganha uma referência em cada
-            parts = [(part, part.strip(" ,\n")) for part in match[0].split(_CUT)]
-            return _CUT.join(part.replace(said, self.ref(kind if re.search(r"[^\W\d_]", said) else "número", said), 1) if said else part for part, said in parts)
-        return swapped
+    def _hide(self, kind: str, span: str) -> str:
+        """O trecho como referência; ponta de pontuação e palavra de ligação sozinha ficam. O complemento depois do número da rua é outra referência."""
+        if kind == "endereço" and (unit := re.search(rf"(?<=\d)[\s-]+(?={_UNIT.pattern})", _fold(span))):
+            return self._hide(kind, span[:unit.start()]) + span[unit.start():unit.end()] + self._hide("complemento", span[unit.end():])
+        said = span.strip(" ,;.!?\n-")
+        return span if set(_fold(said).split()) <= _LINKS else span.replace(said, self.ref(kind if re.search(r"[^\W\d_]", said) else "número", said), 1)
 
-    def _complement(self, text: str) -> str:
-        """O complemento é a soma das partes ditas para o mesmo endereço, e uma referência só em todas elas: a IA não tem como passar um pedaço à loja.
-        A parte que se repete corrige; outra rua, ou outra casa dita à parte, é outro endereço."""
-        groups, way, end = [({}, [])], "", None
-        for m in _PIECE.finditer(text):
-            beside = end is not None and re.fullmatch(r"[\s,;/-]*(?:e\s+)?", text[end:m.start()])
-            alone = (text[:m.start()][-1:] or _CUT) == _CUT == (text[m.end():].lstrip(".! ")[:1] or _CUT)
-            if m["way"]:
-                if way not in ("", way := " ".join(_fold(m[0]).strip(",").split())):
-                    groups.append(({}, []))
-            elif not (m["part"] or beside or end is not None and (alone or _CUT not in text[end:m.start()])):
-                continue
-            else:
-                words = re.findall(r"[a-z]{2,}", _fold(m[0]))
-                kind = "fundos" if words[-1] == "fundos" else re.sub("^(ap|bl).*", r"\1", words[0])
-                if kind in _HOMES and groups[-1][0].keys() & _HOMES - {kind} and not beside:
-                    groups.append(({}, []))
-                groups[-1][0][kind] = m[0].strip()
-                groups[-1][1].append(m)
-            end = m.end()
-        for m, ref in reversed([(m, self.ref("complemento", ", ".join(parts.values()))) for parts, found in groups for m in found]):
-            text = text[:m.start()] + ref + text[m.end():]
-        return re.sub(r"(\[complemento \d+\])(?:[ ,;/-]*(?:e )?\1)+", r"\1", text)
+    def _around(self, kind: str, span: str) -> str:
+        """O trecho escondido, com o dia, a hora e a forma de pagamento que a casa reconhece nele de volta à vista."""
+        folded, out, at = _fold(span), "", 0
+        for m in _SEEN.finditer(folded):
+            if not _WAY.search(folded[at:m.start()]) and ("/" not in m[0] or order_closing._parse_day(m[0], timezone.localdate())):
+                out, at = out + self._hide(kind, span[at:m.start()]) + span[m.start():m.end()], m.end()
+        return out + self._hide(kind, span[at:])
+
+    def _cover(self, kind: str, span: str) -> str:
+        """O que a função de hoje escondeu, como referência, com as exceções do contrato."""
+        if kind == "pagamento" and (word := _PAID.match(span)):
+            return word[0] + self._around(kind, span[word.end():])
+        if kind == "pedido" and (word := re.match(r"(?i)(?:pedido|order)\s*(?:n[ºo°.]*)?\s*[:#-]?\s*", span)):
+            seen = not re.search(r"\d", span) or span[word.end():].upper() in self.orders
+            return span if seen else word[0] + self.ref(kind, span[word.end():])
+        if kind == "nome" and "\n" in span:  # "sou a Ana", e na linha de baixo a rua
+            first, rest = span.split("\n", 1)
+            return self._hide(kind, first) + "\n" + (read if (read := self.floor(rest)) != rest else self._cover(kind, rest))
+        if not kind:
+            return "[dado sensível omitido]"
+        return self._around(kind, span) if kind in ("endereço", "pagamento", "dado") else self._hide(kind, span)
+
+    def floor(self, text: str) -> str:
+        """O piso: o que ``redact_observation_text`` esconde deste texto, e só isso, vira referência. "Pix" e "cartão" sem valor dito ficam, e o piso
+        recomeça depois deles."""
+        if word := next((word for word in _PAID.finditer(text) if not word[1]), None):
+            return self.floor(text[:word.start()]) + word[0] + self.floor(text[word.end():])
+        today = privacy.redact_observation_text(text, names=[value for kind, value in self.house if kind == "nome"]).text
+        pieces = _MARK.split(today)
+        if len(pieces) == 1:
+            return text
+        read, at, day = "", 0, timezone.localdate()
+        for n in range(0, len(pieces), 2):  # cada pedaço que ele deixou à vista, no lugar em que está na fala; entre um e outro está o que escondeu
+            same = re.sub(r"=$", r"\\s*[:=]\\s*", r"\s+".join(map(re.escape, re.split(r"\s+", pieces[n]))))
+            kept = re.compile((same if n else r"\s*" + same) + (r"\s*\Z" if n == len(pieces) - 1 else "")).search(text, at + 1 if n else 0)
+            if kept and n and not pieces[n].strip() and n < len(pieces) - 1:  # dois dados em seguida: o segundo começa onde a forma dele começa
+                spaces = re.compile(r"\s+").finditer(text, at + 1)
+                kept = next((m for m in spaces if any(mark == pieces[n + 1] and form.match(text, m.end()) for _, form, mark in privacy._DOMAIN_PATTERNS)), kept)
+            if kept is None or not n and kept.start():  # não se achou onde o de hoje cortou: some tudo
+                return self.ref("dado", text)
+            span = text[at:kept.start()]
+            head, foot = (re.search(form, end) for form, end in ((r"^\d{1,2}\b", span), (r"(?<!\d)\d{1,2}$", span)))
+            if head and (date := re.search(r"\b\d{1,2}/$", read)) and order_closing._parse_day(date[0] + head[0], day):
+                read, span = read + head[0], span[head.end():]  # "29/12 43 99912-3456": o telefone não leva a data
+            after = foot and re.match(r"/\d{1,2}\b|h\b|h?:?\d\d\b", kept[0])  # o dia ou a hora de que ele levou o começo
+            foot = foot[0] if after and ("/" not in after[0] or order_closing._parse_day(foot[0] + after[0], day)) else ""
+            read, at = read + (self._cover(_MARKS[pieces[n - 1]], span.removesuffix(foot)) + foot if n else "") + kept[0], kept.end()
+        return read
 
     def _number(self, match: re.Match) -> str:
         run = match[0]
         if REF.fullmatch(run) or match["seen"] and (re.match(r"[A-Za-z]", run) or order_closing._parse_day(run, timezone.localdate())):
             return run
-        sizes, after = [len(n) for n in re.findall(r"\d+", run)], match.string[match.end():match.end() + 2]
-        if len(sizes) > 1 and " " in run and re.match(r"\s?[^\W\d_]", after) and sum(sizes) not in (10, 11):  # "900 2 croissants": o último é da palavra
-            head, last = run.rsplit(" ", 1)
-            return " ".join(_NUMBER.sub(self._number, part) for part in (head, last))
+        sizes, after = [len(n) for n in re.findall(r"\d+", run)], match.string[match.end():]
+        if len(sizes) > 1 and " " in run and re.match(r"\s?h(?:\d|\b)" if sum(sizes) in (10, 11) else r"\s?[^\W\d_]", after):  # "900 2 croissants": o último é da palavra
+            return " ".join(_NUMBER.sub(self._number, part) for part in run.rsplit(" ", 1))
         return self.ref("número", run) if max(sizes) > 2 or sum(sizes) > 4 else run
 
     def _known(self, text: str) -> str:
         """O que a casa conhece, com ou sem acento, em qualquer caixa. O que ele tem de nome não apaga produto ("pão Maria")."""
         names = [("nome", name) for name in privacy._name_tokens([*privacy._known_names.get(), *(v for kind, v in self.house if kind == "nome")])]
-        kept = [(ref.rsplit(" ", 1)[0], v) for ref, v in self.known.items()
-                if ref.startswith("nome ") or len(v) > 4 and not v.isdigit() and not ref.startswith("restrição ")]  # a restrição a IA lê: só se guarda
+        kept = [(ref.rsplit(" ", 1)[0], v) for ref, v in self.known.items() if ref.startswith("nome ") or len(v) > 4 and not ref.startswith(("número ", "restrição "))]  # a restrição a IA lê: só se guarda
         for kind, value in sorted({*names, *kept, *((k, v) for k, v in self.house if k != "nome")}, key=lambda each: (-len(each[1]), each)):
             for m in reversed(list(re.finditer(rf"(?<![\w\[]){re.escape(_fold(value))}(?!\w)", _fold(text)))):
                 before = text[:m.start()]
@@ -134,53 +189,41 @@ class Veil:
         return text
 
     def _answer(self, text: str, clauses: Callable[[str], list]) -> str:
-        """A resposta à pergunta da casa pelo endereço, pelos trechos que ela mesma reconhece; pergunta, dia e "sem complemento" seguem."""
-        found, out = clauses(text), ""
+        """A resposta à pergunta da casa pelo endereço: cada trecho que ela reconhece some inteiro. As partes seguidas do complemento são um trecho só."""
+        found, out = clauses(text), []
         for n, (piece, is_address) in enumerate(found):
             folded, after = _fold(piece), found[n + 1][0] if n + 1 < len(found) else ""
-            if not is_address or "?" in after or folded in address._NO_COMPLEMENT | address._NO_NUMBER:
-                out += piece
-            elif not REF.search(piece) and (_STREET.search(piece) or not re.search(r"\d", piece)):
-                when = _DAY.search(folded) or order_closing._parse_day(folded, timezone.localdate())
-                out += piece if when and not _STREET.search(piece) else self.ref("endereço", piece)
+            if not is_address or folded in address._NO_COMPLEMENT | address._NO_NUMBER or "?" in after and _QUESTION.match(folded):
+                out.append(("", piece))
+            elif _UNIT.match(folded) and [kind for kind, _ in out[-2:]] == ["complemento", ""] and found[n - 1][1] is None:
+                out[-2:] = [("complemento", out[-2][1] + out[-1][1] + piece)]
             else:
-                out += piece if order_closing._TIME_RE.search(folded) else re.sub(rf"{REF.pattern}|\d(?:[\d .-]*\d)?", lambda m: m[0] if m[1] else self._swap("número")(m), piece)
-        return out
+                label = (_LABEL.match(folded) or re.match("", folded)).end()
+                out += [("", piece[:label])] * bool(label) + [("complemento" if _UNIT.match(folded) else "endereço", piece[label:])]
+        return "".join(self._around(kind, piece) if kind else piece for kind, piece in out)
 
     def said(self, texts: Iterable[str]) -> list[str]:
-        """As falas dele, juntas, como a loja as recebe (``wipe``). O pedaço de cartão que já era referência também se apaga."""
-        text = _CUT.join(re.sub(r"[\0\x1f]", " ", str(each or "")) for each in texts)
-        clean = wipe(text)
-        before, after = re.sub(r"\D", "", text), re.sub(r"\D", "", clean)
+        """As falas dele como a loja as recebe: idênticas, menos as que saem inteiras. O pedaço delas que já era referência também se apaga."""
+        texts = [re.sub(r"[\0\x1f]", " ", str(each or "")) for each in texts]
+        gone = unread(texts)
+        lost, kept = (re.sub(r"\D", "", _CUT.join(text for n, text in enumerate(texts) if (n in gone) == out)) for out in (True, False))
         for ref, value in self.known.items():
-            if ref.startswith("número ") and value in before and value not in after:
+            if ref.startswith("número ") and (digits := re.sub(r"\D", "", value)) and digits in lost and digits not in kept:
                 self.known[ref] = SECRET
-        return clean.split(_CUT)
+        return [SECRET if n in gone else text for n, text in enumerate(texts)]
 
     def hide_talk(self, texts: list[str], *, awaiting_address: Callable[[str], list] | None = None) -> list[str]:
-        """As falas do cliente, em ordem e lidas juntas, como a IA as lê. ``awaiting_address``: quem separa os trechos de endereço da última
+        """As falas do cliente, em ordem, como a IA as lê. ``awaiting_address``: quem separa os trechos de endereço da última
         (``effect_site.address_clauses``), quando a casa espera por ele."""
-        text = re.sub(r"[\[\]]", " ", _CUT.join(self.said(texts)).replace(SECRET, "\0"))  # colchete dele é só texto: referência, só a nossa
-        text = text.replace("\0", SECRET)
-        text = self._known(self._complement(privacy._URL_RE.sub(self._swap("link"), text)))  # antes do cadastro, que só sabe uma parte
-        text = telemetry._EMAIL_RE.sub(self._swap("e-mail"), text)
-        *before, last = text.split(_CUT)
-        text = _CUT.join([*before, self._answer(last, awaiting_address) if awaiting_address else last])
-        for kind, pattern in (("endereço", _STREET), ("pedido", re.compile(_ORDER))):
-            text = pattern.sub(lambda m, swap=self._swap(kind): m[0] if m[0].upper() in self.orders else swap(m), text)
-        for pattern in privacy._NAME_PATTERNS:
-            text = pattern.sub(self._said_name, text)
-        text = _NUMBER.sub(self._number, _SPOKEN.sub(self._swap("número"), _AREA.sub(self._swap("número"), text)))
-        for pattern in _HOUSE["health"]:
-            text = pattern.sub(self._swap("saúde"), text)
-        for pattern in (*_HOUSE["sensitive_belief"], *_HOUSE["minor"]):
-            text = pattern.sub("[dado sensível omitido]", text)
-        return text.split(_CUT)
-
-    def _said_name(self, match: re.Match) -> str:
-        lead = privacy._NAME_LEAD.match(match[0])
-        kept = match[0][:lead.end()] if lead else ""
-        return kept + self.ref("nome", match[0][len(kept):].strip(" .!"))
+        said, read = self.said(texts), []
+        for n, text in enumerate(said):
+            if text != SECRET:
+                text = re.sub(r"[\[\]]", " ", text)  # colchete dele é só texto: referência, só a nossa
+                text = self._known(self.floor(self._answer(text, awaiting_address) if awaiting_address and n == len(said) - 1 else text))
+                text = re.sub(_ORDER, lambda m: m[0] if m[0].upper() in self.orders else self.ref("pedido", m[0]), text)
+                text = _NUMBER.sub(self._number, text)
+            read.append(text)
+        return read
 
     def hide(self, text: str, *, awaiting_address: Callable[[str], list] | None = None) -> str:
         return self.hide_talk([text], awaiting_address=awaiting_address)[0]
@@ -188,14 +231,16 @@ class Veil:
     def cover(self, text: str) -> str:
         """O texto da casa como a IA o lê, e a última porta antes dela: sai o que se sabe pessoal, rua, telefone, documento e e-mail."""
         text = self._known(text)
-        for kind, pattern in (("e-mail", telemetry._EMAIL_RE), ("endereço", _STREET), ("número", _HOUSE["phone"][0]), ("número", telemetry._DOCUMENT_RE),
-                              ("número", telemetry._PHONE_RE)):
-            text = pattern.sub(lambda m, swap=self._swap(kind): m[0] if re.search(r"\d{4}-\d\d-\d\d", m[0]) else swap(m), text)  # o dia da tela fica
+        for kind, pattern in (("e-mail", telemetry._EMAIL_RE), *((_KINDS[c], p) for c, p, _ in privacy._DOMAIN_PATTERNS if c in ("address", "phone")),
+                              ("número", telemetry._DOCUMENT_RE), ("número", telemetry._PHONE_RE)):
+            text = pattern.sub(lambda m, kind=kind: m[0] if re.search(r"\d{4}-\d\d-\d\d", m[0]) else self._around(kind, m[0]), text)  # o dia da tela fica
         return text
 
     def restore(self, text: str) -> str:
-        """O original no lugar de cada referência conhecida; a desconhecida fica como está."""
-        return REF.sub(lambda m: self.known.get(m[1], m[0]), text)
+        """O que ele escreveu no lugar de cada referência conhecida; a desconhecida fica como está."""
+        for _ in range(3):  # uma referência pode ter outra dentro
+            text = REF.sub(lambda m: self.known.get(m[1], m[0]), text)
+        return text
 
 
 def known_to_house(conversation) -> list[tuple[str, str]]:
@@ -214,7 +259,9 @@ def known_to_house(conversation) -> list[tuple[str, str]]:
 
 def for_team(text: str) -> str:
     """A fala como a equipe a lê no cartão: o que ele escreveu, sem segredo, documento nem contato."""
-    text = wipe(text)
-    for label, pattern in (("e-mail", telemetry._EMAIL_RE), ("documento", telemetry._DOCUMENT_RE), ("telefone", _HOUSE["phone"][0]), ("telefone", telemetry._PHONE_RE)):
+    if unread([text]):
+        return SECRET
+    phones = [pattern for category, pattern, _ in privacy._DOMAIN_PATTERNS if category == "phone"]
+    for label, pattern in (("e-mail", telemetry._EMAIL_RE), ("documento", telemetry._DOCUMENT_RE), *(("telefone", p) for p in (*phones, telemetry._PHONE_RE))):
         text = pattern.sub(f"[{label}]", text)
     return " ".join(text.split())

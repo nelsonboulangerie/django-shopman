@@ -166,7 +166,7 @@ class ShopmanShop(CartActions):
             data = dict(session.data or {})
             self._save(session, {"order_notes": self._with_allergy(str(data.get("order_notes") or ""), data)})
         if not self.proven and (undone or before and not items and foods(concern) <= foods(" ".join(before))):  # sem o número provado não há pedido onde a equipe leia
-            return Outcome(True, says="Ele já leu a resposta da casa. Sem o número confirmado nada fica anotado para a equipe: se é grave, `call_person`.")
+            return Outcome(True, says="Ele já leu a resposta da casa. Sem o número confirmado nada fica anotado para a equipe: se é grave, `call_person`.", internal=True)
         if undone:
             return Outcome(True, says="Anotado: a equipe lê no pedido o que ele tinha dito e o que disse agora.", internal=True)
         if before and not items and foods(concern) <= foods(" ".join(before)):  # voltou ao assunto, sem alimento novo: a resposta da casa ele já leu
