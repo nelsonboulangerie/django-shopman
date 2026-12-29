@@ -982,6 +982,11 @@ def _settlement(order, *, previous_total_q: int, total_q: int, reissue_open_pix:
     balance_after_q = max(0, total_q - captured - on_account)
     if refund_q <= 0:
         method = str(((order.data or {}).get("payment") or {}).get("method") or "").strip().lower()
+        if not total_changes and (
+            on_account > 0 or _open_digital_charge(order) or (captured == 0 and method in _CHARGED_LATER_METHODS)
+        ):
+            # O valor não muda, e o que falta não se recebe na retirada: segue na conta, ou no Pix ou link do pedido.
+            return Settlement(SETTLE_NONE), balance_before_q, balance_after_q, intents
         if keep_payment_method and balance_after_q > 0 and captured == 0 and on_account == 0 and not intents \
                 and method in _CHARGED_LATER_METHODS:
             return Settlement(SETTLE_CHARGE_LATER, total_q, method), balance_before_q, balance_after_q, intents
@@ -1381,8 +1386,6 @@ def money_phrase(facts: dict[str, str]) -> str:
     where = "na entrega" if delivery else "na retirada"
     if kind == SETTLE_NEW_PIX:
         return f"O novo total é {total}. O código Pix muda para o novo valor."
-    if kind == SETTLE_CHARGE_LATER:
-        return f"O novo total é {total}."
     if kind in REFUND_KINDS:
         amount = _brl(amount_q)
         if kind == SETTLE_REFUND_CASH:
@@ -1392,16 +1395,19 @@ def money_phrase(facts: dict[str, str]) -> str:
         else:
             how = f"Devolvemos {amount} no seu cartão."
         return f"O novo total é {total}. {how}"
-    if total_q == int(facts.get("previous") or 0):
-        return f"O total continua {total}." if facts.get("items_changed") == "1" else ""
+    same = total_q == int(facts.get("previous") or 0)
+    if same and facts.get("items_changed") != "1":
+        return ""
+    # O total igual muda só a abertura: o que falta receber se diz do mesmo jeito.
+    opening = "O total continua" if same else "O novo total é"
     if kind == SETTLE_COLLECT:
         if int(facts.get("balance_before") or 0) == 0:
             moment = "a entrega" if delivery else "a retirada"
-            return f"O novo total é {total}. A diferença de {_brl(amount_q)} fica para {moment}."
+            return f"{opening} {total}. A diferença de {_brl(amount_q)} fica para {moment}."
         if amount_q < total_q:
-            return f"O novo total é {total_for_customer(facts)}."
-        return f"O novo total é {total}, a pagar {where}."
-    return f"O novo total é {total}."
+            return f"{opening} {total_for_customer(facts)}."
+        return f"{opening} {total}, a pagar {where}."
+    return f"{opening} {total}."
 
 
 def total_for_customer(facts: dict[str, str]) -> str:

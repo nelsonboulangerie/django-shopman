@@ -184,20 +184,42 @@ def test_quantidade_a_mais_vira_saldo_a_receber_e_ajuste_do_pedido(vitrine):
     assert event.payload["diff"]["changed"][0]["previous_qty"] == 2
 
 
-@pytest.mark.parametrize(("qty", "note"), [
-    (5, "Baguete passou de 4 para 5. O novo total é R$ 60,00. Já pago R$ 24,00. Faltam R$ 36,00, a pagar na retirada."),
-    (3, "Baguete passou de 4 para 3. O novo total é R$ 36,00. Já pago R$ 24,00. Faltam R$ 12,00, a pagar na retirada."),
+#: 3 baguetes (R$ 36,00) viram 4 croissants (R$ 36,00), 4 baguetes (R$ 48,00) ou 2 baguetes (R$ 24,00).
+@pytest.mark.parametrize(("paid_q", "sku", "qty", "money"), [
+    (0, CROISSANT, 4, "O total continua R$ 36,00, a pagar na retirada."),
+    (0, BAGUETE, 4, "O novo total é R$ 48,00, a pagar na retirada."),
+    (0, BAGUETE, 2, "O novo total é R$ 24,00, a pagar na retirada."),
+    (1200, CROISSANT, 4, "O total continua R$ 36,00. Já pago R$ 12,00. Faltam R$ 24,00, a pagar na retirada."),
+    (1200, BAGUETE, 4, "O novo total é R$ 48,00. Já pago R$ 12,00. Faltam R$ 36,00, a pagar na retirada."),
+    (1200, BAGUETE, 2, "O novo total é R$ 24,00. Já pago R$ 12,00. Faltam R$ 12,00, a pagar na retirada."),
+    (3600, CROISSANT, 4, "O total continua R$ 36,00."),
+    (3600, BAGUETE, 4, "O novo total é R$ 48,00. A diferença de R$ 12,00 fica para a retirada."),
+    (3600, BAGUETE, 2, "O novo total é R$ 24,00. Devolvemos R$ 12,00 em dinheiro na retirada."),
 ])
-def test_com_parte_paga_o_aviso_diz_o_que_entrou_e_quanto_falta(vitrine, qty, note):
-    """Dizia "O novo total é R$ 60,00, a pagar na retirada" a quem já tinha pago R$ 24,00."""
+def test_a_frase_do_dinheiro_nasce_do_que_falta(vitrine, paid_q, sku, qty, money):
     _plan(BAGUETE, 3, 10, vitrine)
-    order = _encomenda("ED-PARTE", qty=4)
-    _captured(order, 2400, "cash")
+    _plan(CROISSANT, 3, 10, vitrine)
+    order = _encomenda("ED-FRASE", qty=3)
+    if paid_q:
+        _captured(order, paid_q, "cash")
+    line = {"sku": sku, "qty": qty} | ({"line_id": "L1"} if sku == BAGUETE else {})
 
-    result = order_edit.edit(order, lines=[{"line_id": "L1", "sku": BAGUETE, "qty": str(qty)}], actor="pos:marina")
+    plan = order_edit.edit(order, lines=[line], actor="pos:marina", approved_by=MANAGER).plan
 
-    assert result.plan.customer_note == note
-    assert result.plan.settlement.amount_q == payment.balance_due_q(order) == 1200 * qty - 2400
+    assert order_edit.money_for_customer(plan) == money and plan.customer_note.endswith(money)
+    assert plan.balance_after_q == payment.balance_due_q(order) or plan.requires_manager_approval
+
+
+@pytest.mark.parametrize("charge", ["Pix aberto", "Pix que a loja ainda gera", "conta da casa"])
+def test_com_o_total_igual_a_frase_nao_manda_pagar_na_retirada_o_que_se_paga_por_outro_caminho(vitrine, charge):
+    _plan(CROISSANT, 3, 10, vitrine)
+    order = _encomenda("ED-PIX", qty=3, payment_data={"method": "account" if "conta" in charge else "pix"})
+    if charge == "Pix aberto":
+        PaymentService.create_intent(order.ref, 3600, "pix", gateway="mock", gateway_id="gw-aberto")
+
+    plan = order_edit.plan(order, lines=[{"sku": CROISSANT, "qty": 4}])
+
+    assert order_edit.money_for_customer(plan) == "O total continua R$ 36,00."
 
 
 def test_o_que_falta_no_singular_e_na_entrega():
