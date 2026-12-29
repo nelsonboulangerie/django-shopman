@@ -38,6 +38,7 @@ from django.utils import timezone
 from shopman.utils.monetary import format_money
 
 from shopman.backstage.presentation.status import payment_method_label
+from shopman.backstage.services import cash_float
 
 logger = logging.getLogger(__name__)
 
@@ -184,13 +185,10 @@ def build_cash_session_report(*, operator, terminal_ref: str = "") -> CashSessio
 
 def _shift_reading(shift) -> ShiftReadingProjection:
     from shopman.cashman import services as cash
-    from shopman.cashman.models import Entry
 
-    from shopman.backstage.services import cash_float
     from shopman.backstage.services.pos import MOVEMENT_API_BY_KIND
 
     entries = list(cash.timeline(shift))
-    Kind = Entry.Kind
 
     opening_amount_q = cash_float.float_q(entries)
 
@@ -206,7 +204,7 @@ def _shift_reading(shift) -> ShiftReadingProjection:
             created_at=e.at.isoformat() if e.at else "",
         )
         for e in entries
-        if e.kind in (Kind.CASH_OUT, Kind.CASH_IN) and not cash_float.is_correction(e)
+        if cash_float.is_movement(e)
     )
     movements_in_q = sum(row.amount_q for row in movements if row.kind == "suprimento")
     movements_out_q = sum(row.amount_q for row in movements if row.kind == "sangria")

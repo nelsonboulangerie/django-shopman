@@ -19,6 +19,7 @@ from shopman.stockman.models import Move
 from shopman.stockman.services.movements import StockMovements
 
 from shopman.backstage.models import DayClosing
+from shopman.backstage.services import cash_float
 from shopman.shop.services import order_composition
 from shopman.shop.services.in_house_stock import (
     CLOSING_EXPIRED,
@@ -1124,7 +1125,6 @@ def _cash_shift_summary(closing_date: date) -> dict:
     from shopman.cashman import services as cash
     from shopman.cashman.models import Shift
 
-    from shopman.backstage.services import cash_float
     from shopman.shop.services import pos_offline_sale
 
     closed = (

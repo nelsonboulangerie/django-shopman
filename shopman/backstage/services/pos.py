@@ -14,6 +14,7 @@ import logging
 
 from django.db import transaction
 
+from shopman.backstage.services import cash_float
 from shopman.backstage.services.exceptions import (
     POSClosePending,
     POSError,
@@ -114,8 +115,6 @@ def open_cash_shift(*, operator, opening_amount_raw="0", terminal_ref: str = "")
 
 def recorded_float_q(shift) -> int:
     """O fundo de troco que está no livro do turno, e não o que a tela digitou."""
-    from shopman.backstage.services import cash_float
-
     return cash_float.float_q(shift.entries.all())
 
 
@@ -1378,7 +1377,7 @@ def _movement_entry(operator, entry_id: int, terminal_ref: str = ""):
         .select_related("shift", "shift__terminal", "operator", "approved_by")
         .first()
     )
-    if entry is None:
+    if entry is None or not cash_float.is_movement(entry):
         raise POSError("Movimento não encontrado nesta gaveta.")
     return entry
 
