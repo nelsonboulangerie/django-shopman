@@ -69,7 +69,7 @@ livro-caixa."); o texto da exceção vai só para o log.
 | `manager_approval_throttled` | 429 | O operador errou o PIN de gerente três vezes em 15 minutos; o PDV para de conferir antes de o gerente travar (P2-12) | Esperar, ou o gerente assinar com o crachá (crachá não conta) |
 | `cash_system_error` | 500 | Falha do sistema num gesto de caixa | O que a saída da tela diz; repetir não grava duas vezes |
 | `card_machine_refund_changed` | 409 | "Estornei na maquininha" (`POST pos/card-machine-refund/<ref>/`): a encomenda mudou depois que a tela mostrou o valor (`amount_q`, o que o operador estornou). Nada foi gravado; `detail` diz o valor de agora | A tela relê a lista; o operador confere na maquininha e toca de novo |
-| `cash_float_changed` | 409 | "Corrigir fundo" (`POST pos/cash/float-correction/`): o turno (`shift_id`) ou o fundo (`previous_q`) que a tela mostrou não é o de agora, ou não veio. Conferido antes do PIN e de novo sob a trava; nada foi gravado | A tela relê o caixa, mostra o fundo de agora e pede o PIN outra vez |
+| `cash_float_changed` | 409 | "Corrigir fundo" (`POST pos/cash/float-correction/`): o turno (`shift`) ou o fundo (`previous_q`) que a tela mostrou não é o de agora, ou não veio. Conferido antes do PIN e de novo sob a trava; nada foi gravado | A tela relê o caixa, mostra o fundo de agora e pede o PIN outra vez |
 | `card_machine_refund_amount_required` | 422 | O mesmo gesto sem `amount_q` (centavos, inteiro maior que zero) | Atualizar a tela e tocar de novo |
 
 ### Recusa nomeada de operador (O1)
