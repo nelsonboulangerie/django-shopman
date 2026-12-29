@@ -699,12 +699,13 @@ def refund(
     """Process PIX refund via Efi gateway + PaymentService.
 
     Quando ``idempotency_key`` é dado, o ``dev_id`` da devolução EFI é
-    DETERMINÍSTICO por chave — a devolução PIX da EFI é idempotente por
-    ``{dev_id}`` na URL, então um retry reapresenta a mesma devolução (não
+    DETERMINÍSTICO por chave: um retry reapresenta a mesma devolução (não
     estorna duas vezes) e o mesmo ``id`` volta como gateway_id p/ o Payman.
-    """
-    import hashlib
 
+    O estado da devolução se lê na resposta: ``NAO_REALIZADO`` é recusa, e nada
+    vai ao livro nem ao cliente. ``EM_PROCESSAMENTO`` é a Efí aceitando; se ela
+    desistir depois, o webhook conta (``pix_confirmation.report_refund_not_made``).
+    """
     from shopman.payman import PaymentError, PaymentService
 
     try:
@@ -757,12 +758,13 @@ def refund(
 
             e2eid = pix_list[0].get("endToEndId", "")
             amount = f"{amount_q / 100:.2f}" if amount_q else cob["valor"]["original"]
-        if idempotency_key:
-            dev_id = hashlib.sha256(idempotency_key.encode()).hexdigest()[:35]
-        else:
-            dev_id = uuid.uuid4().hex[:35]
-
-        response = _request("PUT", f"/v2/pix/{e2eid}/devolucao/{dev_id}", {"valor": amount})
+        dev_id, response = _request_refund(e2eid, amount=amount, idempotency_key=idempotency_key)
+        if _refund_not_made(response):
+            return PaymentResult(
+                success=False,
+                error_code="refund_not_made",
+                message=f"a Efí não realizou a devolução ({response.get('motivo') or 'sem motivo informado'})",
+            )
 
         refund_amount = _brl_to_q(amount)
         try:
@@ -815,9 +817,53 @@ def refund(
         )
 
 
+def _refund_not_made(refund: dict) -> bool:
+    """A Efí respondeu ``NAO_REALIZADO``: o valor não foi devolvido."""
+    return str(refund.get("status") or "").strip().upper() == "NAO_REALIZADO"
+
+
+def _request_refund(e2eid: str, *, amount: str, idempotency_key: str) -> tuple[str, dict]:
+    """Pede a devolução e devolve ``(id, resposta)``: no máximo UMA nova por chamada.
+
+    A Efí responde 409 (``devolucao_id_duplicado``) a um id já usado. Aí a consulta do
+    Pix (``GET /v2/pix/{e2eId}``) traz todas as devoluções dele, e quem decide é a lista:
+    a desta chave que saiu ou está saindo é a resposta; se a Efí recusou todas, o próximo
+    id sai da contagem das recusadas, sem teto. Id usado que a lista ainda não mostra, ou
+    que outra chamada tomou agora, é dúvida: o 409 sobe e a Directive tenta mais tarde.
+    """
+
+    def ask(refund_id: str) -> tuple[str, dict]:
+        return refund_id, _request("PUT", f"/v2/pix/{e2eid}/devolucao/{refund_id}", {"valor": amount})
+
+    if not idempotency_key:
+        return ask(uuid.uuid4().hex[:35])
+    try:
+        return ask(_refund_id(idempotency_key, 0))
+    except HTTPError as exc:
+        if exc.code != 409:
+            raise
+        already_used = exc
+    refunds = {str(refund.get("id")): refund for refund in _request("GET", f"/v2/pix/{e2eid}").get("devolucoes") or ()}
+    refused = 0
+    while (known := refunds.get(_refund_id(idempotency_key, refused))) is not None:
+        if not _refund_not_made(known):
+            return str(known["id"]), known
+        refused += 1
+    if not refused:
+        raise already_used
+    return ask(_refund_id(idempotency_key, refused))
+
+
+def _refund_id(idempotency_key: str, refused: int) -> str:
+    """O id da devolução desta chave depois de ``refused`` recusas da Efí."""
+    key = f"{idempotency_key}:{refused}" if refused else idempotency_key
+    return hashlib.sha256(key.encode()).hexdigest()[:35]
+
+
 def _refund_error_is_transient(exc: Exception) -> bool:
     if isinstance(exc, HTTPError):
-        return int(exc.code) >= 500 or int(exc.code) in {408, 429}
+        # 409: o id da devolução já foi usado e a consulta ainda não diz como acabou.
+        return int(exc.code) >= 500 or int(exc.code) in {408, 409, 429}
     return isinstance(exc, (TimeoutError, ConnectionError, URLError))
 
 

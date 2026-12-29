@@ -15231,6 +15231,7 @@
           "path": "shopman/shop/services/pix_confirmation.py",
           "symbols": [
             "confirm_pix",
+            "report_refund_not_made",
             "_DEAD_CHARGE_STATUSES",
             "_ALERT_DEBOUNCE",
             "_record_pix_event"
