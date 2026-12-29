@@ -227,6 +227,7 @@ class ShiftCashReviewProjection:
     # decisão de 30/11/2026). Para o resto, vazios: a gerência fecha às cegas e
     # não confere, nem depois de fechar.
     difference_display: str = ""
+    expected_display: str = ""  # o esperado da gaveta: só para quem audita o caixa
     #: O que a gaveta tinha de fato, já com as correções: "R$ 480,00"; "" sem contagem.
     #: É o número que quem fechou digitou (ou o recontado), nunca o esperado: mostrá-lo
     #: a quem fecha não quebra a contagem cega, e é dele que parte a correção.
@@ -289,12 +290,9 @@ class DayClosingProjection:
 def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingProjection:
     """O fechamento de ``day`` (hoje, sem ele): cada leitor se mede por esse dia, não pelo relógio.
 
-    ``operator`` decide só a conferência do caixa. Dia aberto: se a diferença e o
-    veredito de cada turno aparecem (``can_see_cash_difference``). Dia fechado: o quadro
-    inteiro é só de quem audita o caixa (``can_audit_cash``; dono, 29/12/2026).
+    ``operator`` decide só uma coisa: o que da conferência do caixa ele recebe
+    (:func:`_cash_review`). Sem ele, nunca a diferença nem o veredito.
     """
-    from shopman.backstage.permissions import can_audit_cash
-
     today = day or timezone.localdate()
     existing = DayClosing.objects.filter(date=today).first()
 
@@ -346,20 +344,21 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         hourly_shape=_hourly_shape(today),
         pending_ready_orders=pending_ready,
         pending_open_orders=pending_open,
-        cash_review=(
-            None if existing and not (operator and can_audit_cash(operator))
-            else _cash_review(today, operator=operator)
-        ),
+        cash_review=_cash_review(today, operator=operator, closed=existing is not None),
     )
 
 
-def _cash_review(today: date, *, operator=None) -> tuple[ShiftCashReviewProjection, ...]:
+def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[ShiftCashReviewProjection, ...] | None:
     """Os turnos fechados no dia da tela e o que o livro de cada um mostra (WP-E11).
 
+    Com o dia fechado, o quadro inteiro é só de quem audita o caixa (dono, 29/12/2026).
     Falha de leitura vira tupla vazia: o fechamento do dia não depende disto.
     """
-    from shopman.backstage.permissions import can_see_cash_difference
+    from shopman.backstage.permissions import can_audit_cash, can_see_cash_difference
 
+    dono = bool(operator is not None and can_audit_cash(operator))
+    if closed and not dono:
+        return None
     try:
         from shopman.cashman.models import Shift
 
@@ -369,13 +368,13 @@ def _cash_review(today: date, *, operator=None) -> tuple[ShiftCashReviewProjecti
             .select_related("terminal")
             .order_by("closed_at", "pk")
         )
-        return tuple(_shift_review(shift, audita=audita) for shift in shifts)
+        return tuple(_shift_review(shift, audita=audita, dono=dono) for shift in shifts)
     except Exception:
         logger.warning("day_closing_cash_review_failed", exc_info=True)
         return ()
 
 
-def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
+def _shift_review(shift, *, audita: bool, dono: bool) -> ShiftCashReviewProjection:
     from shopman.cashman import services as cash
     from shopman.cashman.models import Entry
     from shopman.utils.monetary import format_money
@@ -406,6 +405,7 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
         closed_display=closed_display,
         causes=tuple(_shift_causes(shift, entries, audita=audita)),
         difference_display=difference_display,
+        expected_display=_money(cash.expected_before_count(shift)) if dono and counted_q is not None else "",
         counted_display=f"R$ {format_money(counted_q)}" if counted_q is not None else "",
         counted_q=counted_q,
         correction_display=_correction_display(correction),

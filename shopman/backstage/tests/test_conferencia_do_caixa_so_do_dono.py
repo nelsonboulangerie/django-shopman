@@ -7,6 +7,7 @@ operadores vêem!" A prova lê o JSON que o servidor manda a cada pessoa, não a
 from __future__ import annotations
 
 import json
+from unittest.mock import patch
 
 from django.utils import timezone
 from shopman.cashman import services as cash
@@ -17,37 +18,37 @@ from shopman.backstage.tests.test_pos_cash_close_pendencies import User, _Base
 from shopman.shop.models import Shop
 
 URL = "/api/v1/backstage/closing/"
-DO_QUADRO = ("cash_review", "80,00", "8000", "20,00", "100,00", "toler", "sem venda", "conferir troco", "PDV principal")
+# Quem lê o quê do caixa de um dia fechado, na API. A tela do Fim do dia está em
+# sessionClosing.donoVeConferencia; o Admin, em test_fechamento_no_admin_so_mostra_o_permitido.
+CAIXA = {
+    "gaveta: esperado": "R$ 100,00", "gaveta: contado": "R$ 80,00", "gaveta: diferença": "-R$ 20,00",
+    "cartão: esperado": "R$ 1.250,00", "cartão: contado": "R$ 1.225,00", "cartão: diferença": "-R$ 25,00",
+    "o quadro": "cash_review", "o veredito": "toler", "gaveta aberta sem venda": "conferir troco", "o caixa": "PDV principal",
+}
+QUEM_LE = {"dono": (200, set(CAIXA)), "joyce": (200, set()), "fran": (403, set())}  # joyce fecha o dia
 
 
 class ConferenciaSoDoDonoTests(_Base):
     def setUp(self):
         super().setUp()
-        self.dono = User.objects.create_superuser("dono", password="x")
+        User.objects.create_superuser("dono", password="x")
         # A escolha que abre a diferença a quem fecha vale até o dia fechar, não depois.
         Shop.objects.update(defaults={"pos": {"cash_difference_audience": "owner_and_closers"}})
-        semvenda = {"purpose": "no_sale"}
-        cash.record("drawer_open", shift=self.shift, operator=self.fran, reason="conferir troco", payload=semvenda)
-        with self.captureOnCommitCallbacks(execute=True):
-            pos_service.close_cash_shift(actor_user=self.joyce, closing_amount_raw="80,00")
+        cash.record(
+            "drawer_open", shift=self.shift, operator=self.fran, reason="conferir troco", payload={"purpose": "no_sale"})
+        esperado = patch("shopman.backstage.services.cash_noncash.expected_by_method", return_value={"card": 125000, "pix": 0})
+        with esperado, self.captureOnCommitCallbacks(execute=True):
+            pos_service.close_cash_shift(
+                actor_user=self.joyce, closing_amount_raw="80,00", noncash_count={"card": ["1.225,00"], "pix": "0"})
 
-    def _json(self, user):
-        response = self._client(user).get(URL)
-        return response.status_code, json.dumps(response.json(), ensure_ascii=False)
+    def _le(self, pessoa: str) -> tuple[int, set[str]]:
+        response = self._client(User.objects.get(username=pessoa)).get(URL)
+        corpo = json.dumps(response.json(), ensure_ascii=False)
+        return response.status_code, {nome for nome, valor in CAIXA.items() if valor in corpo}
 
     def test_dia_fechado_so_o_dono_recebe_o_quadro(self):
         DayClosing.objects.create(date=timezone.localdate(), closed_by=self.joyce, data={"items": []})
-
-        for pessoa, esperado in ((self.joyce, 200), (self.fran, 403)):
-            status, corpo = self._json(pessoa)
-            self.assertEqual(status, esperado)
-            self.assertEqual([marca for marca in DO_QUADRO if marca in corpo], [], pessoa.username)
-
-        corpo = self._json(self.dono)[1]
-        for marca in ("-R$ 20,00", "R$ 80,00", "Fora da tolerância", "Gaveta aberta sem venda"):
-            self.assertIn(marca, corpo)
+        self.assertEqual({pessoa: self._le(pessoa) for pessoa in QUEM_LE}, QUEM_LE)
 
     def test_dia_aberto_nada_muda_para_quem_fecha(self):
-        _status, corpo = self._json(self.joyce)
-        for marca in ("R$ 80,00", "Gaveta aberta sem venda", "-R$ 20,00"):
-            self.assertIn(marca, corpo)
+        self.assertEqual(self._le("joyce"), (200, set(CAIXA) - {"gaveta: esperado"}))

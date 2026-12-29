@@ -1372,7 +1372,7 @@ const discrepancyColumns = [
                     </ul>
                     <p v-else class="op-micro text-muted-foreground">Nada no livro deste turno que costume explicar diferença.</p>
                     <p v-if="shiftReview.counted_display" class="op-body tnum" data-closing-cash-counted>
-                      Contado: {{ shiftReview.counted_display }}
+                      <template v-if="shiftReview.expected_display">Esperado: {{ shiftReview.expected_display }}. </template>Contado: {{ shiftReview.counted_display }}
                     </p>
                     <p v-if="shiftReview.correction_display" class="op-micro text-muted-foreground" data-closing-cash-correction>
                       {{ shiftReview.correction_display }}
