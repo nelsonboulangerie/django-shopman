@@ -49,7 +49,7 @@ HORAS = ("10h00", "23h55", "00h05")
 ALVOS = (
     "shop-heavy", "shop-rest-1", "shop-rest-2",
     "backstage-seed-1", "backstage-seed-2", "backstage-heavy-1", "backstage-heavy-2",
-    "backstage-rest-1", "backstage-rest-2",
+    "backstage-rest-1", "backstage-rest-2", "backstage-rest-3",
     "storefront",
 )
 #: Testes que o libfaketime não sabe deslocar, e por quê. Eles provam o relógio de teste por arquivo

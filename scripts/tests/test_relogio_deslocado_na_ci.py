@@ -214,7 +214,7 @@ def test_job_sem_resultado_plano_vermelho_e_relogio_nao_conferido_sao_falha(tmp_
     sem_relogio = {(h, a): {"hora": h, "alvo": a, "conferido": "failure", "conclusao": "skipped", "falhas": []}
                    for h in rd.HORAS for a in rd.ALVOS}
     decisao, linhas = rd.decidir("success", "failure", sem_relogio)
-    assert decisao == "failure" and all("(relógio)" in linha for linha in linhas) and len(linhas) == 30
+    assert decisao == "failure" and all("(relógio)" in linha for linha in linhas) and len(linhas) == len(rd.HORAS) * len(rd.ALVOS)
 
 
 @pytest.mark.parametrize(("plano", "matriz"), [("cancelled", "skipped"), ("success", "cancelled")])

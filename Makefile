@@ -369,7 +369,7 @@ test-backstage-seed: ## Backstage — só os testes que semeiam o banco (todas a
 # Mudar o número de partes: aqui E na matriz do runtime-gate.yml e na lista do
 # Coverage Gate (scripts/tests/test_local_ci.py confere que os três concordam).
 BACKSTAGE_SEED_PARTS := 2
-BACKSTAGE_REST_PARTS := 2
+BACKSTAGE_REST_PARTS := 3
 SHARD_SPLIT = python3 scripts/test_shards.py
 
 test-backstage-seed-%: ## Backstage seed, parte K de BACKSTAGE_SEED_PARTS (CI): make test-backstage-seed-1
