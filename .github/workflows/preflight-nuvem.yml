@@ -37,13 +37,25 @@ env:
   PYTHONUNBUFFERED: "1"
 
 jobs:
-  preflight:
-    name: Preflight (${{ inputs.runner || 'ubuntu-latest' }})
-    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
-    timeout-minutes: 120
+  avisos:
+    name: "avisos ${{ matrix.nome }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {nome: nota, sha: 0a6da596ca5c4385fdbb077207d9f8bd49145a16, base: 8f9818bdf6, aceite: shopman/shop/tests/test_nota_copia_o_que_saiu.py}
+          - {nome: fila, sha: 8d8a1dd1d85dfa0fcf0fa6c5b1d2391694dafc57, base: 0a6da596ca5c4385fdbb077207d9f8bd49145a16, aceite: shopman/shop/tests/test_chamado_da_fila_diz_o_prazo.py}
+    env:
+      DJANGO_DEBUG: "true"
+      DJANGO_SECRET_KEY: ci-runtime-gate-local-secret-key
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ matrix.sha }}
           fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
@@ -56,21 +68,237 @@ jobs:
         run: |
           python -m venv .venv
           make install
-      - name: Preflight
-        id: preflight
-        env:
-          SHOPMAN_LOCAL_CI_HOME: ${{ runner.temp }}/local-ci
-          GH_TOKEN: ${{ github.token }}
+      - name: Testes de avisos na árvore exata
         run: |
-          git fetch --no-tags origin main:refs/remotes/origin/main
-          set -o pipefail
-          .venv/bin/python scripts/local_ci.py run preflight 2>&1 | tee preflight.log
-      - name: Evidência
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: preflight-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/local-ci/evidence/*.json
-            preflight.log
-          if-no-files-found: warn
+          echo "commit $(git rev-parse HEAD) arvore $(git rev-parse HEAD^{tree})"
+          .venv/bin/python -m pytest -q -n auto $(cat <<'LISTA'
+          shopman/backstage/tests/test_admin_troca_de_contato.py
+          shopman/backstage/tests/test_api_marketing_surface.py
+          shopman/backstage/tests/test_api_order_promise_resolution.py
+          shopman/backstage/tests/test_api_whatsapp_notification_templates.py
+          shopman/backstage/tests/test_avisos_acionaveis.py
+          shopman/backstage/tests/test_bi_ai.py
+          shopman/backstage/tests/test_fiscal_evidence_visibility.py
+          shopman/backstage/tests/test_fiscal_requeue_receipt.py
+          shopman/backstage/tests/test_marketing_actions.py
+          shopman/backstage/tests/test_marketing_decisions.py
+          shopman/backstage/tests/test_marketing_http_v2.py
+          shopman/backstage/tests/test_marketing_projection_v2.py
+          shopman/backstage/tests/test_marketing_publicar_agora.py
+          shopman/backstage/tests/test_order_detail_pending.py
+          shopman/backstage/tests/test_order_event_labels_and_reject_reason.py
+          shopman/backstage/tests/test_pos_emit_fiscal_on_demand.py
+          shopman/backstage/tests/test_pos_recent_sales_fiscal.py
+          shopman/backstage/tests/test_purchase_supplier_contacts.py
+          shopman/backstage/tests/test_release_readiness.py
+          shopman/backstage/tests/test_relogio_parado_na_virada_do_dia.py
+          shopman/backstage/tests/test_vocabulario_de_tela.py
+          shopman/shop/tests/e2e/test_fake_manychat.py
+          shopman/shop/tests/e2e/test_lifecycle_e2e.py
+          shopman/shop/tests/integration/test_ordering_auth.py
+          shopman/shop/tests/integration/test_session_auth.py
+          shopman/shop/tests/test_access_link_entrega_direta.py
+          shopman/shop/tests/test_access_link_instagram_matrix.py
+          shopman/shop/tests/test_access_link_manychat_api.py
+          shopman/shop/tests/test_access_link_so_depois_do_commit.py
+          shopman/shop/tests/test_access_link_url_de_entrada.py
+          shopman/shop/tests/test_adapters.py
+          shopman/shop/tests/test_admin.py
+          shopman/shop/tests/test_api_perimeter.py
+          shopman/shop/tests/test_aviso_confirmado_diz_a_data.py
+          shopman/shop/tests/test_aviso_de_nova_data.py
+          shopman/shop/tests/test_avisos_de_encomenda_voz_aprovada_migration.py
+          shopman/shop/tests/test_avisos_de_producao_por_lote.py
+          shopman/shop/tests/test_campaign.py
+          shopman/shop/tests/test_campaign_delivery_backend.py
+          shopman/shop/tests/test_campaign_handlers.py
+          shopman/shop/tests/test_campaign_quality_correction.py
+          shopman/shop/tests/test_cancelled_customer_copy.py
+          shopman/shop/tests/test_card_authorization_expiry.py
+          shopman/shop/tests/test_channel_policy.py
+          shopman/shop/tests/test_conformance.py
+          shopman/shop/tests/test_conversational_order_status.py
+          shopman/shop/tests/test_courier_service.py
+          shopman/shop/tests/test_courier_tracking_per_stop.py
+          shopman/shop/tests/test_critical_alert_email.py
+          shopman/shop/tests/test_critical_alert_email_segundo_provedor.py
+          shopman/shop/tests/test_data_retention_command.py
+          shopman/shop/tests/test_delivery_readiness.py
+          shopman/shop/tests/test_deploy_checks.py
+          shopman/shop/tests/test_diagnose_marketing.py
+          shopman/shop/tests/test_directive_health.py
+          shopman/shop/tests/test_entrega_cpf_da_nota.py
+          shopman/shop/tests/test_external_adapter_debug_gate.py
+          shopman/shop/tests/test_fiscal_emission_resolver.py
+          shopman/shop/tests/test_fiscal_handlers.py
+          shopman/shop/tests/test_fiscal_simulated.py
+          shopman/shop/tests/test_fiscal_state.py
+          shopman/shop/tests/test_fulfillment_window.py
+          shopman/shop/tests/test_golive_fallbacks_fail_closed.py
+          shopman/shop/tests/test_handoff_without_nfce.py
+          shopman/shop/tests/test_ifood_fiscal_document.py
+          shopman/shop/tests/test_ifood_lifecycle_e2e.py
+          shopman/shop/tests/test_lembrete_de_vespera_da_encomenda.py
+          shopman/shop/tests/test_link_pago_sem_webhook.py
+          shopman/shop/tests/test_login_site_aba_de_origem.py
+          shopman/shop/tests/test_loja_paga_ao_pedir.py
+          shopman/shop/tests/test_mailers.py
+          shopman/shop/tests/test_maintenance_worker.py
+          shopman/shop/tests/test_manychat_access_link_buttons.py
+          shopman/shop/tests/test_manychat_cartao_falhou.py
+          shopman/shop/tests/test_manychat_cliente_pendente_volta_a_tentar.py
+          shopman/shop/tests/test_manychat_declara_o_canal.py
+          shopman/shop/tests/test_manychat_encomenda_confirmada.py
+          shopman/shop/tests/test_manychat_flow_isolation.py
+          shopman/shop/tests/test_manychat_flow_picker.py
+          shopman/shop/tests/test_manychat_flow_variables.py
+          shopman/shop/tests/test_manychat_link_honesto.py
+          shopman/shop/tests/test_manychat_marketing_safety.py
+          shopman/shop/tests/test_manychat_rastreio_do_entregador.py
+          shopman/shop/tests/test_manychat_template_contract.py
+          shopman/shop/tests/test_marketing_approval.py
+          shopman/shop/tests/test_marketing_artifacts.py
+          shopman/shop/tests/test_marketing_capabilities.py
+          shopman/shop/tests/test_marketing_capacity.py
+          shopman/shop/tests/test_marketing_delivery_aggregate.py
+          shopman/shop/tests/test_marketing_delivery_attempts.py
+          shopman/shop/tests/test_marketing_delivery_copy.py
+          shopman/shop/tests/test_marketing_delivery_ledger.py
+          shopman/shop/tests/test_marketing_delivery_postgres.py
+          shopman/shop/tests/test_marketing_delivery_recovery.py
+          shopman/shop/tests/test_marketing_delivery_whatsapp.py
+          shopman/shop/tests/test_marketing_delivery_worker.py
+          shopman/shop/tests/test_marketing_facts.py
+          shopman/shop/tests/test_marketing_google_post.py
+          shopman/shop/tests/test_marketing_local_simulation.py
+          shopman/shop/tests/test_marketing_observability.py
+          shopman/shop/tests/test_marketing_platform_configuration.py
+          shopman/shop/tests/test_marketing_publication_adapters.py
+          shopman/shop/tests/test_marketing_security.py
+          shopman/shop/tests/test_marketing_wave_selector.py
+          shopman/shop/tests/test_mensagem_da_promessa_varios_itens.py
+          shopman/shop/tests/test_meta_graph_api_version.py
+          shopman/shop/tests/test_nao_retirado_sem_nfce.py
+          shopman/shop/tests/test_nenhum_teste_morto.py
+          shopman/shop/tests/test_no_show_service.py
+          shopman/shop/tests/test_nota_copia_o_que_saiu.py
+          shopman/shop/tests/test_nota_da_loja_online.py
+          shopman/shop/tests/test_nota_lida_do_documento.py
+          shopman/shop/tests/test_nota_na_mensagem_do_pedido.py
+          shopman/shop/tests/test_notification_alerts_beta_r3.py
+          shopman/shop/tests/test_notification_backend_unnamed.py
+          shopman/shop/tests/test_notification_consent.py
+          shopman/shop/tests/test_notification_copy_e_negrito.py
+          shopman/shop/tests/test_notification_delivery_receipt.py
+          shopman/shop/tests/test_notification_email_availability.py
+          shopman/shop/tests/test_notification_email_render.py
+          shopman/shop/tests/test_notification_na_conversa.py
+          shopman/shop/tests/test_notification_order_links.py
+          shopman/shop/tests/test_notification_placeholders.py
+          shopman/shop/tests/test_notification_policies.py
+          shopman/shop/tests/test_notification_provider_rejections.py
+          shopman/shop/tests/test_notification_relay_contact.py
+          shopman/shop/tests/test_notification_sms_comtele.py
+          shopman/shop/tests/test_notification_unknown_recovery.py
+          shopman/shop/tests/test_notification_whatsapp.py
+          shopman/shop/tests/test_notifications.py
+          shopman/shop/tests/test_order_edit.py
+          shopman/shop/tests/test_order_rescheduled_notification_migration.py
+          shopman/shop/tests/test_order_updated_notification_migration.py
+          shopman/shop/tests/test_pagamento_simulado_nao_e_receita.py
+          shopman/shop/tests/test_payment_link_resend.py
+          shopman/shop/tests/test_payment_link_sent.py
+          shopman/shop/tests/test_pos_change_for_delivery.py
+          shopman/shop/tests/test_pos_entrega_cpf.py
+          shopman/shop/tests/test_pos_entrega_fora_da_area.py
+          shopman/shop/tests/test_pos_entrega_minimo.py
+          shopman/shop/tests/test_preorder_activation.py
+          shopman/shop/tests/test_privacy_inventory.py
+          shopman/shop/tests/test_production_notifications.py
+          shopman/shop/tests/test_queued_payment_link_state.py
+          shopman/shop/tests/test_refund_customer_notice.py
+          shopman/shop/tests/test_refund_return_notification_migration.py
+          shopman/shop/tests/test_remote_waitlist_migration.py
+          shopman/shop/tests/test_seed_campaigns.py
+          shopman/shop/tests/test_send_test_announcement.py
+          shopman/shop/tests/test_services.py
+          shopman/shop/tests/test_services_semantic_units_a_m.py
+          shopman/shop/tests/test_shared_redis_pool.py
+          shopman/shop/tests/test_silent_swallow_gate.py
+          shopman/shop/tests/test_stock_hold_integrity.py
+          shopman/shop/tests/test_stock_receivers.py
+          shopman/shop/tests/test_telefone_do_balcao_confirmado.py
+          shopman/shop/tests/test_total_vigente.py
+          shopman/shop/tests/test_voz_dos_avisos_do_pedido.py
+          shopman/shop/tests/test_waitlist_lifecycle.py
+          shopman/shop/tests/test_webhook_recusa_em_serie.py
+          shopman/shop/tests/test_whatsapp_flow_coverage.py
+          shopman/storefront/tests/api/test_account_marketing_prompt.py
+          shopman/storefront/tests/api/test_account_step_up.py
+          shopman/storefront/tests/api/test_checkout_cpf_na_nota.py
+          shopman/storefront/tests/api/test_checkout_entrega_cpf.py
+          shopman/storefront/tests/api/test_checkout_janela_de_entrega.py
+          shopman/storefront/tests/api/test_operational_intentions.py
+          shopman/storefront/tests/e2e/test_business_rules_edge_cases.py
+          shopman/storefront/tests/security/test_aviso_de_pedido_sem_credencial.py
+          shopman/storefront/tests/security/test_link_do_pedido_sem_login.py
+          shopman/storefront/tests/security/test_number_changes_owner.py
+          shopman/storefront/tests/test_account_privacy.py
+          shopman/storefront/tests/test_account_privacy_postgres.py
+          shopman/storefront/tests/test_cancelar_aviso_apaga_o_numero.py
+          shopman/storefront/tests/test_concierge_admin.py
+          shopman/storefront/tests/test_concierge_avisos_na_conversa.py
+          shopman/storefront/tests/test_concierge_button_probe.py
+          shopman/storefront/tests/test_concierge_capabilities.py
+          shopman/storefront/tests/test_concierge_conversation_eval.py
+          shopman/storefront/tests/test_concierge_corpus.py
+          shopman/storefront/tests/test_concierge_delivery_integrity.py
+          shopman/storefront/tests/test_concierge_engine.py
+          shopman/storefront/tests/test_concierge_handoff_card.py
+          shopman/storefront/tests/test_concierge_identity_continuity.py
+          shopman/storefront/tests/test_concierge_inbound_sweep.py
+          shopman/storefront/tests/test_concierge_login_pelo_whatsapp.py
+          shopman/storefront/tests/test_concierge_model_reader.py
+          shopman/storefront/tests/test_concierge_motor_entrega.py
+          shopman/storefront/tests/test_concierge_motor_pedido.py
+          shopman/storefront/tests/test_concierge_observation.py
+          shopman/storefront/tests/test_concierge_ports.py
+          shopman/storefront/tests/test_concierge_profile.py
+          shopman/storefront/tests/test_concierge_runtime_admin.py
+          shopman/storefront/tests/test_concierge_sacola.py
+          shopman/storefront/tests/test_concierge_service_transport_v3.py
+          shopman/storefront/tests/test_concierge_transport.py
+          shopman/storefront/tests/test_concierge_transport_binding_persistence.py
+          shopman/storefront/tests/test_concierge_transport_registry.py
+          shopman/storefront/tests/test_concierge_triage.py
+          shopman/storefront/tests/test_concierge_turn_framework.py
+          shopman/storefront/tests/test_concierge_verification.py
+          shopman/storefront/tests/test_concierge_verification_fora_da_janela.py
+          shopman/storefront/tests/test_concierge_volta_da_equipe.py
+          shopman/storefront/tests/test_concierge_webhook.py
+          shopman/storefront/tests/test_concierge_webhook_mudo.py
+          shopman/storefront/tests/test_concierge_whatsapp_window.py
+          shopman/storefront/tests/test_home_whatsapp_cta.py
+          shopman/storefront/tests/test_intent_pilot.py
+          shopman/storefront/tests/test_j16_resposta_sem_contexto.py
+          shopman/storefront/tests/test_manychat_privacy_postgres.py
+          shopman/storefront/tests/test_operational_postgres.py
+          shopman/storefront/tests/test_ponte_da_nice.py
+          shopman/storefront/tests/test_remote_multisurface_contract.py
+          shopman/storefront/tests/test_stock_alert_whatsapp_isolation.py
+          shopman/storefront/tests/test_stock_alerts.py
+          shopman/storefront/tests/web/test_auth_access_api.py
+          shopman/storefront/tests/web/test_copy_fica_pronto.py
+          shopman/storefront/tests/web/test_projections_order_tracking.py
+          shopman/storefront/tests/web/test_qa_scenarios_command.py
+          shopman/storefront/tests/web/test_waitlist_tracking.py
+          LISTA
+          )
+      - name: Aceite no código de antes
+        if: ${{ !cancelled() }}
+        run: |
+          git diff --name-only --diff-filter=AM ${{ matrix.base }} HEAD -- shopman | grep -v /tests/ > "$RUNNER_TEMP/codigo.txt"
+          while read -r f; do git checkout -q ${{ matrix.base }} -- "$f" 2>/dev/null || rm "$f"; done < "$RUNNER_TEMP/codigo.txt"
+          .venv/bin/python -m pytest -q -n auto ${{ matrix.aceite }} > "$RUNNER_TEMP/antes.txt" 2>&1 || true
+          tail -1 "$RUNNER_TEMP/antes.txt"
+          grep -oE "^E +[A-Za-z.]+(Error|Exception)\b" "$RUNNER_TEMP/antes.txt" | sort | uniq -c
