@@ -7,7 +7,8 @@ parte dela volta, do jeito que a sacola faz de verdade:
   a reserva da PRÓPRIA linha; a de outra linha (o pão que o pacote leva) segue presa;
 - **em outro dia**, a sacola solta tudo e refaz linha a linha (``cart.change_cart_day``):
   volta a reserva cujo saldo a leitura daquele dia conta, e sai o que as outras linhas levam.
-  A que não cabe INTEIRA lá não leva nada: a troca a nomeia e segue sem ela.
+  A que não cabe INTEIRA lá, ou que a casa não vende mais (``catalog.off_sale_skus``, a mesma
+  pergunta da troca), não leva nada: a troca a nomeia e segue sem ela.
 
 A conta é feita antes da margem de segurança: somar a reserva a um saldo já cortado em zero
 promete a mais. Pacote não tem saldo próprio: pergunta-se por componente, em nome da linha
@@ -29,6 +30,7 @@ from shopman.stockman.services.availability import _policy_promisable_qty, decis
 from shopman.stockman.services.scope import STARTED_BATCH, is_in_production
 
 from shopman.shop import request_memo
+from shopman.shop.adapters import get_adapter
 from shopman.shop.policies.promise_expiry_margin import expiry_margin_for_target
 
 _ZERO = Decimal("0")
@@ -43,6 +45,8 @@ class SessionRoom:
         #: O que cada linha leva, na ordem em que a troca de dia refaz a sacola.
         self._lines: dict[str, dict[str, Decimal]] = {}
         self._stay: set[str] = set()
+        self._asked: set[str] = set()
+        self._off_sale: set[str] = set()
         self._read: dict[date, dict] = {}
         for hold in sorted(holds, key=lambda h: (h.line_pos is None, h.line_pos, h.pk)):
             self._by_sku.setdefault(hold.sku, []).append(hold)
@@ -98,12 +102,20 @@ class SessionRoom:
                 raw = raw | {"planned": sum((q._quantity - (q.taken or _ZERO) for q in batches), _ZERO)}
             left[sku] = _refilled(raw, back, kept=False)
         for other, takes in self._lines.items():
-            if other == line or other in self._stay:
+            if other == line or other in self._stay or other in self.off_sale():
                 continue
             takes = {sku: qty for sku, qty in takes.items() if sku in left}
             if all(decision_from_availability(sku, qty, left[sku], target_date=on).approved for sku, qty in takes.items()):
                 left |= {sku: _without(left[sku], qty) for sku, qty in takes.items()}
         return left
+
+    def off_sale(self, also: Iterable[str] = ()) -> set[str]:
+        """O que está fora de venda entre as linhas da sacola e ``also``: uma consulta para tudo, uma vez."""
+        missing = {*self._lines, *also} - self._asked
+        if missing:
+            self._asked |= missing
+            self._off_sale |= get_adapter("catalog").off_sale_skus(sorted(missing), self._channel_ref)
+        return self._off_sale
 
     @cached_property
     def _scope(self) -> dict:

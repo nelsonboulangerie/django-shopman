@@ -107,6 +107,45 @@ def bulk_bundle_skus(skus: list[str]) -> set[str]:
     )
 
 
+def off_sale_skus(skus, channel_ref: str | None) -> set[str]:
+    """Quais destes itens a casa não vende agora neste canal: a leitura única da troca de dia, da sacola e do cardápio.
+
+    O item pausado ou fora do ar no cadastro, pausado na vitrine ou ausente dela, e o pacote com um item pausado
+    dentro, em qualquer nível (o que vai dentro pode não estar na vitrine). É uma consulta; pacote dentro de pacote
+    pede mais uma por nível, até não aparecer pacote novo, e por isso um círculo também termina.
+    """
+    from django.db.models import Exists, OuterRef, Q, Subquery
+    from shopman.offerman.models import Listing, ListingItem, Product, ProductComponent
+
+    window = Listing.objects.filter(ref=channel_ref, is_active=True)
+    links = ProductComponent.objects
+    with_bundle = Q(component__in=links.values("parent"))
+
+    def on_sale_here(product: str) -> Subquery:
+        return Subquery(ListingItem.objects.filter(listing__in=window, product=OuterRef(product)).values("is_sellable")[:1])
+
+    def inside(bundle: str) -> dict[str, Exists]:
+        parts = links.filter(parent=OuterRef(bundle)).annotate(here=on_sale_here("component"))
+        paused = ~Q(component__is_active=True, component__is_published=True, component__is_sellable=True) | Q(here=False)
+        return {"shut": Exists(parts.filter(paused)), "deep": Exists(parts.filter(with_bundle))}
+
+    off = ~Q(is_active=True, is_published=True, is_sellable=True)
+    off |= Q(window=True) & (Q(here=False) | Q(here__isnull=True))
+    items = Product.objects.filter(sku__in=skus).annotate(window=Exists(window), here=on_sale_here("pk"), **inside("pk"))
+    items = list(items.annotate(off=off).values_list("pk", "sku", "off", "shut", "deep"))
+    shut = {pk for pk, _, _, is_shut, _ in items if is_shut}
+    level, seen, below = {pk for pk, *_, deep in items if deep}, set(), []
+    while level := level - seen:
+        seen |= level
+        found = links.filter(with_bundle, parent__in=level).annotate(**inside("component"))
+        below += (found := list(found.values_list("parent", "component", "shut", "deep")))
+        shut |= {bundle for _, bundle, is_shut, _ in found if is_shut}
+        level = {bundle for _, bundle, _, deep in found if deep}
+    while higher := {parent for parent, bundle, *_ in below if bundle in shut} - shut:
+        shut |= higher
+    return {sku for pk, sku, is_off, *_ in items if is_off or pk in shut}
+
+
 def bulk_listing_items(skus: list[str], listing_ref: str) -> dict[str, dict]:
     """``get_listing_item`` para vários SKUs numa consulta só.
 

@@ -279,7 +279,8 @@
             "get_listing_item",
             "is_sellable",
             "listing_exists",
-            "logger"
+            "logger",
+            "off_sale_skus"
           ]
         }
       ]
