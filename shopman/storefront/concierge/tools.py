@@ -289,7 +289,8 @@ def _catalog_item(ctx: ToolContext, sku: str):
     from shopman.storefront.presentation.catalog import build_catalog_items_for_skus
 
     ref = _catalog_channel_ref(ctx.channel_ref)
-    items = build_catalog_items_for_skus([sku], channel_ref=ref)
+    session = _open_session(ctx)  # o que a sacola já segura não faz o item parecer esgotado para ela
+    items = build_catalog_items_for_skus([sku], channel_ref=ref, session=session)
     if items:
         return items[0]
     # Tolerância a caixa: o cliente digita "cr", o SKU é "CR".
@@ -302,7 +303,7 @@ def _catalog_item(ctx: ToolContext, sku: str):
         product = None
     if product is None:
         return None
-    items = build_catalog_items_for_skus([product.sku], channel_ref=ref)
+    items = build_catalog_items_for_skus([product.sku], channel_ref=ref, session=session)
     return items[0] if items else None
 
 
@@ -644,7 +645,8 @@ def search_storefront(ctx: ToolContext, query: str = "") -> dict:
     catalog = None
     ref = _catalog_channel_ref(ctx.channel_ref)
     try:
-        catalog = build_catalog(channel_ref=ref)
+        # A busca e a sacola dizem o mesmo: o que esta conversa já segura conta a favor dela.
+        catalog = build_catalog(channel_ref=ref, session=_open_session(ctx) if ctx.conversation is not None else None)
     except Exception:
         logger.exception("concierge.search_storefront catalog failed")
         issues.append({"source": "catalog", "code": "unavailable"})
