@@ -319,11 +319,10 @@ da pilha. `PDV_LIVE_J6_PIX` escolhe a rodada; sem ela, os quatro testes pulam.
 A CI roda as duas (`pdv-journeys.yml`): a `nao-chega` junto de todas as jornadas e a `pago`
 noutro trabalho do mesmo workflow, em paralelo, numa pilha própria.
 
-A J6 pede pilha nova, como a J4 grade (#5561): entregar a encomenda baixa a Baguette de
-Tradition do dia de verdade (cada passada entrega 8 na `nao-chega` e 12 na `pago`, do saldo
-que o seed põe na vitrine). Devolver o pão pela tela seria somar a cada teste uma devolução com
-estorno, ou a Produção finalizando uma fornada: outra jornada dentro desta. Numa segunda passada
-no mesmo banco, rode com seed novo ou outro `PDV_LIVE_J6_PRODUCT`. À mão:
+A J6 entrega Madeleine, que sobra para todas as rodadas mesmo no pior sorteio dos pedidos do
+seed (trava: `shopman/backstage/tests/test_a_jornada_j6_tem_produto_em_todo_sorteio.py`).
+Cada passada baixa a vitrine de verdade (8 na `nao-chega` e 12 na `pago`): depois de várias no
+mesmo banco, rode com seed novo ou outro `PDV_LIVE_J6_PRODUCT`. À mão:
 
 ```bash
 PDV_LIVE_J6_PIX=nao-chega scripts/run_pos_e2e_live.sh j6-receber --grep "Pix no saldo"
