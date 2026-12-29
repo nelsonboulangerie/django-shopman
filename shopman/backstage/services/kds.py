@@ -339,7 +339,12 @@ def mark_printed_station_done_for_order(*, order_id: int, station_ref: str, acto
     return done
 
 
-def _reprint_message(station_name: str, *, sent: bool) -> str:
+def _reprint_message(station_name: str, *, sent: bool, may_also_print_at: str = "") -> str:
+    if sent and may_also_print_at:
+        return (
+            f"Via Cozinha enviada de novo para a impressora de {station_name}. O papel anterior ainda pode sair "
+            f"em {may_also_print_at}: confira para não preparar em dobro."
+        )
     if sent:
         return f"Via Cozinha enviada de novo para a impressora de {station_name}."
     return f"O papel já está na fila da impressora de {station_name}. Confira na bancada."
@@ -353,8 +358,10 @@ def reprint_printed_ticket(*, ticket_pk: int, actor: str) -> str:
     ticket = KDSTicket.objects.select_related("kds_instance").filter(pk=ticket_pk).first()
     if ticket is None:
         raise KDSTicketNotFound("Ticket não encontrado.")
-    _job, sent = kitchen_ticket_print.reprint(ticket.pk, actor=actor)
-    return _reprint_message(ticket.kds_instance.name, sent=sent)
+    job, sent = kitchen_ticket_print.reprint(ticket.pk, actor=actor)
+    return _reprint_message(
+        ticket.kds_instance.name, sent=sent, may_also_print_at=kitchen_ticket_print.printer_of_replaced_paper(job)
+    )
 
 
 def reprint_printed_station_for_order(*, order_id: int, station_ref: str, actor: str) -> str:
@@ -383,11 +390,12 @@ def reprint_printed_station_for_order(*, order_id: int, station_ref: str, actor:
     )
     if not pks:
         raise KDSError(f"Este pedido já saiu de {station.name}: não há papel para reimprimir.")
-    sent = False
+    sent, elsewhere = False, ""
     for pk in pks:
-        _job, now = kitchen_ticket_print.reprint(pk, actor=actor)
-        sent = sent or now
-    return _reprint_message(station.name, sent=sent)
+        job, now = kitchen_ticket_print.reprint(pk, actor=actor)
+        if now:
+            sent, elsewhere = True, elsewhere or kitchen_ticket_print.printer_of_replaced_paper(job)
+    return _reprint_message(station.name, sent=sent, may_also_print_at=elsewhere)
 
 
 def mark_scanned_ticket_done(*, code: str, actor: str):

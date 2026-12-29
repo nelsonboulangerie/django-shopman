@@ -8,13 +8,16 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 from shopman.cashman.models import Terminal
 from shopman.orderman.models import Order
 
-from shopman.backstage.models import KDSInstance, KDSTicket, PrintAgentCredential, PrintJob
+from shopman.backstage.models import KDSInstance, KDSTicket, OperatorAlert, PrintAgentCredential, PrintAttempt, PrintJob
 from shopman.backstage.projections.kds import kitchen_station_chips
-from shopman.backstage.services import kitchen_ticket_print
+from shopman.backstage.services import kds, kitchen_ticket_print, print_jobs
 
 pytestmark = pytest.mark.django_db
 
@@ -52,26 +55,73 @@ def leva(lanches, order, django_capture_on_commit_callbacks):
     return fire
 
 
-def test_reimprimir_depois_de_trocar_a_impressora_vai_para_a_nova(leva, lanches):
-    ticket, parado = leva("L1")
+def _responde(papel, token, status):
+    """A resposta do agente que pegou o papel, chegue quando chegar."""
+    return print_jobs.acknowledge_job(
+        credential=PrintAgentCredential.objects.get(terminal=papel.target_terminal), job_ref=papel.ref, status=status,
+        spooler_job_id="42", detail="", payload_sha256=papel.payload_sha256, lease_token=token, telemetry={},
+    )
+
+
+@pytest.mark.parametrize("trocada", [False, True], ids=["mesma impressora", "impressora trocada"])
+@pytest.mark.parametrize("copia", ["na fila", "reservada", "reserva vencida", "impressa", "falhou"])
+def test_reimprimir_encerra_a_copia_sem_confirmacao(copia, trocada, leva, lanches, django_capture_on_commit_callbacks):
+    ticket, antiga = leva("L1")
+    token = ""
+    if copia != "na fila":
+        _job, _attempt, token = print_jobs.claim_next_job(
+            credential=PrintAgentCredential.objects.get(terminal=antiga.target_terminal), telemetry={}
+        )
+    if copia == "reserva vencida":
+        PrintAttempt.objects.update(lease_expires_at=timezone.now() - timedelta(seconds=1))
+    if copia in ("impressa", "falhou"):
+        _responde(antiga, token, "spooled" if copia == "impressa" else "failed")
+    if trocada:
+        lanches.print_terminal = _impressora("nova")
+        lanches.save(update_fields=["print_terminal"])
+
+    aviso = kds.reprint_printed_ticket(ticket_pk=ticket.pk, actor="gerente")
+
+    antiga.refresh_from_db()
+    nova = PrintJob.objects.filter(series_ref=antiga.series_ref).latest("copy_number")
+    if not trocada and copia in ("na fila", "reservada"):
+        # A impressora de agora vai imprimir: repetir o gesto não dobra o papel.
+        assert nova.pk == antiga.pk, "o mesmo papel saiu duas vezes"
+        return
+    destino = (nova.copy_number, nova.target_terminal)
+    assert destino == (2, lanches.print_terminal), "o papel ficou na impressora que ninguém usa mais"
+    encerrada = {"impressa": PrintJob.Status.SPOOLED, "falhou": PrintJob.Status.FAILED}.get(copia, PrintJob.Status.CANCELLED)
+    assert antiga.status == encerrada, "a cópia substituída ainda vale"
+    # O que o agente já pegou não se desfaz: quem reimprime fica sabendo onde ele pode sair.
+    assert ("ainda pode sair em velha" in aviso) is (copia in ("reservada", "reserva vencida"))
+    if copia not in ("reservada", "reserva vencida"):
+        return
+
+    # A impressora nova falha e a antiga volta: a resposta atrasada não apaga o alerta nem reabre a cópia.
+    PrintJob.objects.filter(pk=nova.pk).update(status=PrintJob.Status.FAILED)
+    nova.refresh_from_db()
+    kitchen_ticket_print.on_job_changed(nova)
+    with django_capture_on_commit_callbacks(execute=True):
+        _responde(antiga, token, "spooled")
+    antiga.refresh_from_db()
+    assert antiga.status == PrintJob.Status.CANCELLED
+    assert antiga.attempts.get().status == PrintAttempt.Status.SPOOLED, "o que o agente contou se perdeu"
+    assert OperatorAlert.objects.filter(type=kitchen_ticket_print.ALERT_TYPE, resolved_at__isnull=True).exists()
+
+
+def test_cancelar_o_pedido_desdiz_o_papel_que_a_impressora_antiga_pegou(leva, lanches, django_capture_on_commit_callbacks):
+    ticket, antiga = leva("L1")
+    print_jobs.claim_next_job(credential=PrintAgentCredential.objects.get(terminal=antiga.target_terminal), telemetry={})
     lanches.print_terminal = _impressora("nova")
     lanches.save(update_fields=["print_terminal"])
+    kitchen_ticket_print.reprint(ticket.pk, actor="gerente")
 
-    job, saiu_agora = kitchen_ticket_print.reprint(ticket.pk, actor="gerente")
+    ticket.status = "cancelled"
+    with django_capture_on_commit_callbacks(execute=True):
+        ticket.save(update_fields=["status"])
 
-    assert saiu_agora is True, "o papel ficou esperando na impressora que ninguém usa mais"
-    assert job.target_terminal.ref == "nova"
-    parado.refresh_from_db()
-    # Se a impressora antiga voltar, ela não solta o mesmo pedido outra vez.
-    assert parado.status == PrintJob.Status.CANCELLED
-
-
-def test_na_mesma_impressora_repetir_continua_sem_dobrar_o_papel(leva):
-    ticket, na_fila = leva("L1")
-
-    job, saiu_agora = kitchen_ticket_print.reprint(ticket.pk, actor="gerente")
-
-    assert (job.pk, saiu_agora) == (na_fila.pk, False)
+    cancelado = PrintJob.objects.filter(document__moment="cancelled")
+    assert cancelado.count() == 1, "o papel antigo pode estar na bancada, e ninguém avisa que o pedido caiu"
 
 
 def _pilula(order):
