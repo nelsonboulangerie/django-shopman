@@ -136,6 +136,8 @@ export interface DayClosingProjection {
   last_closed_day?: string;
   /** Os turnos de caixa fechados hoje, com as causas prováveis de diferença (WP-E11). */
   cash_review?: ClosingShiftCashReview[];
+  /** Só o dono recebe: "empty" é nenhum turno a conferir; "unreadable", a leitura falhou. */
+  cash_review_state?: "ready" | "empty" | "unreadable";
 }
 
 /** Um fato do livro do turno que costuma explicar diferença na gaveta: um registro, com o valor dele. */

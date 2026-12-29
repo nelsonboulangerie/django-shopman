@@ -135,21 +135,37 @@ const dayOptions = computed(() => closing.value?.days_to_close ?? []);
 const firstOptions = ref<ClosingDayOption[] | null>(null);
 watch(closing, (loaded) => { firstOptions.value ??= loaded ? (loaded.days_to_close ?? []) : null; }, { immediate: true });
 const choosingDay = computed(() => !chosenDay && (firstOptions.value?.length ?? 0) > 1);
+// Hoje de verdade, em ISO: a tela pode estar num dia que passou.
+const realToday = computed(() => dayOptions.value.at(-1)?.date ?? closing.value?.today ?? "");
 // O dia mexe só no caixa que abriu nele: o de outro dia não se conta nem se fecha aqui.
+// Compara a data ISO inteira ("28/12" existe todo ano).
 const otherDrawerDay = computed(() => {
   const runtime = pos.value?.cash_runtime;
-  const day = runtime?.has_open_shift && closing.value ? (runtime.opened_day_display ?? "") : "";
-  return day === closingDayShort(closing.value?.today ?? "") ? "" : day;
+  const day = runtime?.has_open_shift && closing.value ? (runtime.opened_at ?? "").slice(0, 10) : "";
+  return day === closing.value?.today ? "" : day;
 });
 const dayNotice = computed(() => {
   const closed = Boolean(closing.value?.already_closed);
   if (reviewing.value && !justClosedDay.value) return "";
   const day = closingDayNotice(dayOptions.value, closing.value?.today ?? "", closed);
-  return [day, closed ? "" : closingOtherDrawerNotice(otherDrawerDay.value)].filter(Boolean).join(" ");
+  return [day, closed ? "" : closingOtherDrawerNotice(otherDrawerDay.value, realToday.value)].filter(Boolean).join(" ");
 });
 // O dono lê a conferência do último dia fechado nesta mesma tela; só ele recebe o dia.
 const reviewDay = computed(() => closing.value?.last_closed_day ?? "");
 const reviewing = computed(() => chosenDay !== "" && chosenDay === reviewDay.value);
+// "Voltar" leva à tela de onde o dono veio: a escolha do dia, hoje ou outro dia a fechar.
+const cameFrom = String(useRoute().query.from ?? "");
+const reviewLink = computed(() => {
+  const path = "/session/closing";
+  if (reviewing.value) {
+    const back = dayOptions.value.some(({ date }) => date === cameFrom) ? cameFrom : "";
+    const toToday = back ? back === realToday.value : dayOptions.value.length < 2;
+    return { icon: "i-lucide-arrow-left", label: toToday ? "Voltar para hoje" : "Voltar", to: back ? { path, query: { day: back } } : path };
+  }
+  if (!reviewDay.value || reviewDay.value === closing.value?.today) return null;
+  const query = { day: reviewDay.value, ...(chosenDay && { from: chosenDay }) };
+  return { icon: "i-lucide-search-check", label: closingReviewLabel(reviewDay.value, realToday.value), to: { path, query } };
+});
 // O dia que passou não é "hoje": os textos da tela dizem de que dia falam.
 const pastDay = computed(() => chosenDay !== "" && chosenDay !== dayOptions.value.at(-1)?.date);
 // Endereço guardado de um dia que não se fecha mais: a tela volta à de hoje.
@@ -178,7 +194,7 @@ const countItems = computed(() => closingCountOrder(closing.value?.items ?? []))
 // "o que já foi contado fica na tela até você voltar", e o estado local da página
 // morria ao desmontar. Mora no estado do app (`useState`), por dia e por balcão,
 // e só se limpa quando o passo é selado.
-const closingStateKey = `pos-closing:${closing.value?.today_display || ""}:${pos.value?.terminal_ref || ""}`;
+const closingStateKey = `pos-closing:${closing.value?.today || ""}:${pos.value?.terminal_ref || ""}`;
 const closingState = (name: string) => `${closingStateKey}:${name}`;
 
 // Contagem cega: um input por SKU, começa VAZIO (contar de verdade, não
@@ -878,20 +894,11 @@ const discrepancyColumns = [
               </span>
             </NuxtButton>
           </div>
+          <NuxtButton v-if="reviewLink" v-bind="reviewLink" color="neutral" variant="ghost" class="justify-self-start" data-closing-review-day />
         </section>
 
         <template v-else-if="closing">
-          <NuxtButton
-            v-if="reviewing || (reviewDay && reviewDay !== closing.today)"
-            color="neutral"
-            variant="outline"
-            block
-            class="order-first"
-            :icon="reviewing ? 'i-lucide-arrow-left' : 'i-lucide-search-check'"
-            :label="reviewing ? 'Voltar para hoje' : closingReviewLabel(reviewDay, closing.today)"
-            :to="reviewing ? '/session/closing' : { path: '/session/closing', query: { day: reviewDay } }"
-            data-closing-review-day
-          />
+          <NuxtButton v-if="reviewLink" v-bind="reviewLink" color="neutral" variant="outline" block class="order-first" data-closing-review-day />
           <NuxtAlert
             v-if="closing.already_closed"
             class="order-first"
@@ -906,10 +913,10 @@ const discrepancyColumns = [
             color="info"
             variant="subtle"
             icon="i-lucide-calendar-days"
-            :title="closing.already_closed ? undefined : `Fechar o dia ${closingDayShort(closing.today)}`"
+            :title="closing.already_closed ? undefined : `Fechar o dia ${closingDayShort(closing.today, realToday)}`"
             :description="dayNotice"
             :actions="alertActions('info', closing.already_closed ? [] : [
-              otherDrawerDay !== '' && pos?.cash_runtime?.opened_before_today === true && { label: `Fechar o caixa de ${otherDrawerDay}`, secondary: true, to: '/session?close=1' },
+              otherDrawerDay !== '' && pos?.cash_runtime?.opened_before_today === true && { label: `Fechar o caixa de ${closingDayShort(otherDrawerDay, realToday)}`, secondary: true, to: '/session?close=1' },
               chosenDay !== '' && { label: 'Trocar o dia', secondary: true, to: '/session/closing' },
             ])"
             data-closing-day-notice
@@ -1125,7 +1132,17 @@ const discrepancyColumns = [
             </a>
           </section>
 
-          <p v-if="reviewing && !cashReview.length" class="order-first op-body text-muted-foreground" data-closing-no-cash-review>Sem conferência de caixa nesse dia.</p>
+          <NuxtAlert
+            v-if="closing.cash_review_state === 'unreadable' && (closing.already_closed || step === 'day')"
+            class="order-first"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            :description="`Não consegui ler a conferência de ${closingDayShort(closing.today, realToday)}. Tente de novo.`"
+            :actions="alertActions('warning', [{ label: 'Tentar de novo', onClick: () => void refresh() }])"
+            data-closing-cash-review-failed
+          />
+          <p v-if="reviewing && closing.cash_review_state === 'empty'" class="order-first op-body text-muted-foreground" data-closing-no-cash-review>Sem conferência de caixa nesse dia.</p>
 
           <!-- Produção do dia (pós-contagem: é a resposta da prova) -->
           <section v-if="closing.already_closed" class="grid gap-2" aria-labelledby="day-production-title">
