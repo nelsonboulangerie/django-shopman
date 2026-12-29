@@ -13,6 +13,7 @@ class Florist:
     voice = lambda self: "Você atende a Flor do Vale, uma floricultura."  # noqa: E731
     shelf = lambda self: "# Catálogo\n" + "\n".join(f"{r} | {n} | {p}" for r, (n, p, _) in self.prices.items())  # noqa: E731
     always = lambda self: ()  # noqa: E731
+    promised = lambda self: None  # noqa: E731
     as_read = as_written = lambda self, text: text  # noqa: E731
     answer = lambda self, text: {"sim": "yes", "não": "no"}.get(text.strip().lower(), "")  # noqa: E731
     unheard = lambda self, asked: ""  # noqa: E731
