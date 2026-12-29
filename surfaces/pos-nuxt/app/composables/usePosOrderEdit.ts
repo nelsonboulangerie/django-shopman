@@ -146,7 +146,10 @@ export function usePosOrderEdit() {
       }
       managerChallenge.value = null;
       askForMissing(code, intent);
-      error.value = `${httpErrorMessage(err, "Não deu para salvar as alterações.")} Nada foi gravado: confira a encomenda e tente de novo.`;
+      // Sem resposta, a gravação pode ter entrado: a chave do gesto é a mesma, repetir não edita duas vezes.
+      error.value = isTransientError(err)
+        ? "O sistema não respondeu. As alterações podem já ter entrado na encomenda: toque em Confirmar alterações de novo, que não grava duas vezes."
+        : `${httpErrorMessage(err, "Não deu para salvar as alterações.")} Nada foi gravado: confira a encomenda e tente de novo.`;
       return null;
     } finally {
       busy.value = false;

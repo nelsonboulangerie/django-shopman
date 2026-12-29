@@ -426,6 +426,12 @@ export function usePosSale(deps: PosSaleDeps) {
    */
   const linkLost = (error: unknown) => import.meta.client && reachability.noteFailure(error);
   /**
+   * O gesto saiu e a resposta não voltou: o servidor pode ter feito tudo. A tela não
+   * afirma que nada aconteceu; diz o que pode já ter acontecido e como conferir.
+   */
+  const withoutAnswer = (error: unknown, says: string) => (linkLost(error) ? `O sistema não respondeu. ${says}` : "");
+  const KITCHEN_MAYBE_CANCELLED = "A cozinha pode já ter recebido o cancelamento: confira com ela antes de tentar de novo.";
+  /**
    * A razão que barra Pagamento, Cobrar e Validar AGORA: sem rede e com a venda
    * sem conexão desligada na loja. Vazia quando a venda pode seguir.
    */
@@ -5094,7 +5100,8 @@ export function usePosSale(deps: PosSaleDeps) {
       resetCart();
       await refresh();
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "A comanda não foi liberada.")} Ela segue aberta, com os itens. Tente de novo.`;
+      serverError.value = withoutAnswer(error, "A comanda pode já estar livre: volte ao quadro e confira antes de tentar de novo.")
+        || `${httpErrorMessage(error, "A comanda não foi liberada.")} Ela segue aberta, com os itens. Tente de novo.`;
     } finally {
       busy.value = false;
     }
@@ -5200,7 +5207,8 @@ export function usePosSale(deps: PosSaleDeps) {
     } catch (error) {
       // A saída que o servidor escreveu vale mais que o "tente de novo" genérico.
       const recovery = (httpError(error).data as { error?: { recovery?: string } } | null)?.error?.recovery;
-      serverError.value = `${httpErrorMessage(error, "Os itens não foram movidos.")} ${recovery || "Eles seguem na comanda de origem. Tente de novo."}`;
+      serverError.value = withoutAnswer(error, "Os itens podem já ter ido para a outra comanda: volte ao quadro e confira as duas antes de tentar de novo.")
+        || `${httpErrorMessage(error, "Os itens não foram movidos.")} ${recovery || "Eles seguem na comanda de origem. Tente de novo."}`;
     } finally {
       busy.value = false;
     }
@@ -5372,7 +5380,8 @@ export function usePosSale(deps: PosSaleDeps) {
     try {
       await unfireLineIds([lineId]);
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "O envio à cozinha não foi cancelado.")} A cozinha segue com o pedido. Tente de novo ou avise a cozinha.`;
+      serverError.value = withoutAnswer(error, KITCHEN_MAYBE_CANCELLED)
+        || `${httpErrorMessage(error, "O envio à cozinha não foi cancelado.")} A cozinha segue com o pedido. Tente de novo ou avise a cozinha.`;
     } finally {
       firing.value = false;
     }
@@ -5390,7 +5399,8 @@ export function usePosSale(deps: PosSaleDeps) {
       if (!ids.length) return false;
       return await unfireLineIds(ids, tap);
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "O envio à cozinha não foi cancelado.")} A cozinha segue com o pedido. Tente de novo ou avise a cozinha.`;
+      serverError.value = withoutAnswer(error, KITCHEN_MAYBE_CANCELLED)
+        || `${httpErrorMessage(error, "O envio à cozinha não foi cancelado.")} A cozinha segue com o pedido. Tente de novo ou avise a cozinha.`;
       return false;
     } finally {
       firing.value = false;
@@ -5436,7 +5446,8 @@ export function usePosSale(deps: PosSaleDeps) {
       await tap.apply(response.tab);
       await refresh();
     } catch (error) {
-      serverError.value = `${httpErrorMessage(error, "A comanda não foi renomeada.")} Ela segue com o nome anterior. Tente de novo.`;
+      serverError.value = withoutAnswer(error, "O nome da comanda pode já ter mudado: confira no quadro antes de tentar de novo.")
+        || `${httpErrorMessage(error, "A comanda não foi renomeada.")} Ela segue com o nome anterior. Tente de novo.`;
     } finally {
       renamingTab.value = false;
     }
@@ -5502,8 +5513,11 @@ export function usePosSale(deps: PosSaleDeps) {
       // diálogo fechando lê como sucesso — o operador clicava no link de um pedido
       // que continuava vivo. O PIN é limpo pelo próprio diálogo quando há erro.
       const failure = (httpError(error).data as { error?: { code?: string; message?: string; recovery?: string } } | null)?.error;
+      // Sem resposta, a venda pode já estar cancelada e o dinheiro já ter saído no livro. A
+      // repetição vai com a mesma chave, e o servidor devolve a resposta da primeira vez.
       cancelSaleError.value =
-        cancelSaleRefusalText(failure)
+        withoutAnswer(error, `A venda ${result.value?.orderRef || ""} pode já estar cancelada. Autorize de novo para conferir: ela não é cancelada nem devolvida duas vezes.`)
+        || cancelSaleRefusalText(failure)
         || `${httpErrorMessage(error, "A venda não foi cancelada.")} Ela continua válida. Tente de novo; se a janela do operador já fechou, cancele pelo Gestor de pedidos.`;
     } finally {
       cancellingSale.value = false;

@@ -106,7 +106,9 @@ export function usePosPreorderSwap(options: {
       // O servidor respondeu e recusou: o próximo toque é um gesto novo (a
       // alternativa pode voltar a caber), não a repetição deste.
       if (httpError(error).status) lastAttempt = null;
-      toast.error(httpErrorMessage(error, "Não deu para trocar o item. Nada mudou: confira a encomenda e tente de novo."));
+      toast.error(isTransientError(error)
+        ? "O sistema não respondeu. O item pode já ter sido trocado: confira a encomenda antes de tentar de novo."
+        : httpErrorMessage(error, "Não deu para trocar o item. Nada mudou: confira a encomenda e tente de novo."));
       // O lote mudou ou a encomenda mudou: relê a lista e o detalhe.
       await Promise.all([load(), options.refresh()]);
       return false;
