@@ -95,6 +95,13 @@ export interface ClosingUpcomingPreorder {
   orders_count: number;
 }
 
+/** Um dia da pergunta "Qual dia você vai fechar?". */
+export interface ClosingDayOption {
+  /** ISO "2026-12-27". */
+  date: string;
+  closed: boolean;
+}
+
 export interface DayClosingProjection {
   today: string;
   today_display: string;
@@ -124,6 +131,8 @@ export interface DayClosingProjection {
   pending_ready_orders?: ClosingPendingReadyOrder[];
   /** Pedidos abertos que não ficaram prontos (#3169). Aviso: não seguram o dia. */
   pending_open_orders?: ClosingPendingOpenOrder[];
+  /** Os dias esquecidos, o mais antigo primeiro, e hoje por último. Vazio: nada a perguntar. */
+  days_to_close?: ClosingDayOption[];
   /** Os turnos de caixa fechados hoje, com as causas prováveis de diferença (WP-E11). */
   cash_review?: ClosingShiftCashReview[];
 }

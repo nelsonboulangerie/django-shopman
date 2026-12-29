@@ -22,7 +22,9 @@ especial de véspera.
 
 ## Qual dia se fecha
 
-O dia que a tela mostrou: ela manda `closing_date`, e a régua mora em `closing_day()` (`shopman/backstage/services/closing.py`). Vale hoje ou ontem, ainda sem fechamento; sem o dia, ou com outro, o servidor recusa (409 `closing_day_refused`) e diz o que fazer.
+O dia que a tela mostrou: ela manda `closing_date`, e a régua mora em `closing_day()` (`shopman/backstage/services/closing.py`). Vale hoje, ontem ou um dia esquecido, ainda sem fechamento; sem o dia, ou com outro, o servidor recusa (409 `closing_day_refused`) e diz o que fazer.
+
+A tela só pergunta "Qual dia você vai fechar?" quando o último dia que abriu ficou sem fechamento (`unclosed_days()`): abriu o dia em que o caixa recebeu fundo ou vendeu, então feriado e folga não contam. Os esquecidos vêm do mais antigo para o mais novo, e hoje por último. A pergunta mora só no fim do dia: a venda nunca espera por ela.
 
 A validade, a perda, a produção, os pedidos e o caixa se medem pelo dia do fechamento (`closing_date`), nunca pelo relógio na hora do toque. O movimento de estoque guarda a hora do toque; o dia da perda se lê do motivo (`loss_day()`).
 

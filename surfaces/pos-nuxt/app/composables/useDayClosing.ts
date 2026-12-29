@@ -30,6 +30,8 @@ export interface CountCorrection {
 }
 
 interface DayClosingDeps {
+  /** O dia que a pessoa escolheu fechar; sem ele, hoje. */
+  day?: string;
   action: { call: (path: string, opts?: { body?: Record<string, unknown>; timeoutMs?: number }) => Promise<unknown> };
 }
 
@@ -44,12 +46,12 @@ interface DayClosingDeps {
  * O dia é o da tela aberta: a releitura e o fechamento o mandam (`closing_date`), e a
  * contagem de 23h58 confirmada às 00h02 fecha o dia que acabou.
  */
-export async function useDayClosing({ action }: DayClosingDeps) {
+export async function useDayClosing({ action, day: chosenDay }: DayClosingDeps) {
   const requestHeaders = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
 
-  const shownDay = ref<string>();
+  const shownDay = ref<string | undefined>(chosenDay || undefined);
   const { data, pending, error, refresh } = await useFetch<DayClosingResponse>("/api/v1/backstage/closing/", {
-    key: "day-closing",
+    key: chosenDay ? `day-closing:${chosenDay}` : "day-closing",
     credentials: "include",
     headers: requestHeaders,
     query: { closing_date: shownDay },
