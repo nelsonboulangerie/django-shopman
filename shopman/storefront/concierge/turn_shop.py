@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
+from decimal import Decimal
+from unicodedata import normalize
 
 from django.utils import timezone
 
 from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
-from shopman.shop.conversational.turn import Action, Arg, Block, Outcome, Scene
+from shopman.shop.conversational.turn import Action, Arg, Block, Outcome, Scene, check
 from shopman.shop.projections.cart import build_cart
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services.auth import customer_by_ref
@@ -28,7 +31,7 @@ from . import (
 from .effect_site import _other_clause, _product_words
 from .service import copy_message
 from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, WITH_A_PERSON, CartActions, minutes
-from .turn_screen import RESTRICTION, day_words
+from .turn_screen import RESTRICTION, day_name, day_words, weekday
 from .turn_veil import for_team
 
 #: O que muda a sacola e o resumo dela.
@@ -36,6 +39,9 @@ CART = ("set_item", "receive", "pay", "note", "allergy", "discount", "bring_site
 
 
 #: O que limita o que ele come, mesmo sem alimento que a casa reconheça ("sem kiwi"): fica no pedido.
+#: Os dois jeitos de falar de um alimento que nenhum pedido usa ("não pode comer amendoim") e a pergunta do que um item leva ("esse pão tem soja?").
+_CANNOT = re.compile(r"\b(?:sem|evit\w*|proib\w*|passa\w* mal|faz\w* mal|n[aã]o (?:pode\w*|posso|deve\w*|come\w*|consom\w*|consum\w*|ingere\w*|tolera\w*))\b", re.I)
+_LEVA = re.compile(r"\b(?:tem|t[eê]m|leva\w*|cont[eé]m|vai|usa\w*)\b[^?]*\?", re.I)
 _LIMIT = re.compile(r"\b(?:sem|n[aã]o|nem|nunca|evit\w*|proib\w*|passa\w* mal)\b", re.I)
 #: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
 A_PERSON = "Se preferir falar com uma pessoa da equipe, é só pedir."
@@ -79,7 +85,7 @@ class ShopmanShop(CartActions):
                 "items": Arg("items", "[REF, ...] os itens de que ele falou", required=False),
                 "foods": Arg("text", "os alimentos que ele citou nesta mensagem, separados por vírgula, como ele escreveu", required=False),
                 "undone": Arg("text", "só se ele desfez o que tinha dito: as palavras dele, copiadas", required=False)}),
-            Action("discount", "o desconto que a casa dá a quem pede, sobre a sacola como está; com `code`, o cupom que ele disse ter", {"code": Arg("text", "o código do cupom, como ele escreveu", required=False)}),
+            Action("discount", "o desconto que a casa dá a quem pede, sobre a sacola como está; com `code`, o cupom que ele disse ter, ou `nenhum`, se ele não quer o desconto que a casa deu", {"code": Arg("text", "o código do cupom, como ele escreveu, ou `nenhum`", required=False)}),
             Action("ask_cancel", "mostra que pedido seria cancelado, com a pergunta se cancela", {"order": Arg("order", "número do pedido")}),
             Action("cancel_order", "cancela o pedido da pergunta que o cliente viu", confirm=True, preview="ask_cancel"),
             Action("change_order", "prepara uma mudança num pedido já registrado e mostra a prévia, com a pergunta se pode mudar", {
@@ -127,7 +133,31 @@ class ShopmanShop(CartActions):
         seen = (turn_receipts.OF_THE_CART if shown or over else set()) | ({turn_receipts.ORDER} if False in over and not shown else set()) | (
             {turn_receipts.CANCEL} if True in over else set())  # o que a tela mostra
         return found.texts[0], [f"\"{v.found}\" não pode sair ({house_rules.RULES_BY_ID[v.rule].title})" for v in found.held] + [
-            f"\"{said}\" não pode sair: não foi feito agora nem está na tela" for said in turn_receipts.unbacked(text, self.did, seen)]
+            f"\"{said}\" não pode sair: não foi feito agora nem está na tela" for said in turn_receipts.unbacked(text, self.did, seen, lambda said, stock: self._has(said, text if stock else ""))]
+
+    def _has(self, said: str, sells: str = "") -> bool | None:
+        """O estado que a loja lê agora tem o que o trecho nomeia, na quantidade que ele diz? É a sacola (item, taxa, cupom, desconto) ou, com ``sells``, a frase
+        inteira, que diz o dia, o estoque. ``None``: o trecho não nomeia nada disso, ou não diz quanto há."""
+        plain = {sku: normalize("NFKD", item["name"]).encode("ascii", "ignore").decode() for sku, item in self.items.items()}  # o trecho vem sem acento
+        counted = [(int(n), items) for n, what in re.findall(r"(?<![\w.,:/$])(\d+)(?![\d.,:/h%]\S*)\s*x?\s+([^\d]+)", said) if (items := check.nearest(what, plain, first=True))]
+        if sells:
+            today = timezone.localdate()
+            week = {str(day): {"day": day_name(day, today), "weekday": weekday(day), "date": f"{day:%d/%m}"} for day in (today + timedelta(days=n) for n in range(8))}
+            days = check.subjects(sells, self.said[-1], week)[1] or self.near  # sem dia, vale o de qualquer dia da tela, como em ``turn_truth``
+            most = {sku: [self.items[sku].get(f"quantity@{day}", "") if day in self.near else self._stock_on(sku, date.fromisoformat(day)) for day in days] for _, items in counted for sku in items}
+            return all(any(there in ("", None) or int(there) >= n for sku in items for there in most[sku]) for n, items in counted) if counted else None
+        session = self._session()
+        if session is None or not session.items:
+            return None
+        view = self._cart_view(session)
+        rows, bag = house_rules.fold("\n".join(view["order"])), {}
+        for line in view["lines"]:
+            bag[line[0]] = bag.get(line[0], 0) + Decimal(str(line[2]))
+        there = {"taxa|frete": "taxa" in rows, "cupom": "cupom" in rows, "desconto": "desconto" in rows or "cupom" in rows or bool(view["promoted"])}
+        found = [is_there for words, is_there in there.items() if re.search(rf"\b(?:{words})\b", said)]
+        items = check.nearest(said, plain, first=True)
+        enough = all(any(bag.get(sku, 0) >= n for sku in some) for n, some in counted)
+        return all(found) and enough and (not items or bool(items & bag.keys())) if found or items else None
 
     def truth(self, done: set[str], items: set[str], days: set[str], text: str) -> dict[str, turn_truth.Truth]:
         self._load()
@@ -167,8 +197,21 @@ class ShopmanShop(CartActions):
         return ""
 
     def always(self) -> tuple[dict, ...]:
-        """A alergia não depende da leitura da IA: a trava de hoje da casa (``house_rules``) a reconhece antes."""
-        return ({"do": "allergy"},) if house_rules._entry_allergy(self.said[-1]) else ()
+        """A alergia não depende da leitura da IA: a casa a reconhece antes, pela trava de hoje (``house_rules``) ou pelo alérgeno dito com um limite. O
+        alimento que também é nome de item ("não quero o de amêndoas") pede o limite de quem não pode comer; o resto, a IA relê (``unheard``)."""
+        products = _product_words()
+
+        def limited(part: str) -> bool:
+            plain = re.sub(allergens.PRODUCT_NAMES_RE, " ", allergens.words(part))
+            if not allergens.named_allergens(plain)[0]:
+                return False
+            foods = " ".join(word for word in plain.split() if not {word, word.rstrip("s")} & products)
+            asked = re.sub(r"\b(\w+) de \w+", lambda m: " " if m[1] in {"tem", *products} else m[0], plain)  # "tem croissant de pistache?" é item
+            return bool(_CANNOT.search(part) or allergens.named_allergens(foods)[0] and (
+                _LIMIT.search(re.sub(r"^\W*n[aã]o\s*,", "", part, flags=re.I)) or _LEVA.search(part) and allergens.named_allergens(asked)[0]))
+
+        said = self.said[-1]
+        return ({"do": "allergy"},) if house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said))) else ()
 
     def _do_look_day(self, day: str, items: list | None = None) -> Outcome:
         chosen, wanted = self._open_day(day), [i for i in items if isinstance(i, str)] if isinstance(items, list) else []
@@ -344,6 +387,13 @@ class ShopmanShop(CartActions):
 
     def _do_discount(self, code: str = "") -> Outcome:
         """O cupom pelas mesmas portas da Loja, ou o arredondamento que a casa autoriza (``concierge/discount.py``): o valor e o texto são dela."""
+        if code.strip().casefold() == "nenhum":
+            session = self._cart()
+            if not discount.is_given(session):
+                return Outcome(False, says="A casa não deu desconto nesta conversa. Promoção e cupom que ele trouxe não se tiram por aqui.")
+            with self._ours():
+                discount.withdraw(session, self.ctx.channel_ref)
+            return Outcome(True, says="Desconto tirado. Um resumo já mostrado não vale mais: para fechar, `review` de novo.", blocks=self._cart_block())
         if code := code.strip():
             if not re.search(rf"(?<!\w){re.escape(code)}(?!\w)", "\n".join(self.said), re.I):
                 return Outcome(False, says="Ele não escreveu esse código. Pergunte qual é o cupom.", internal=True)

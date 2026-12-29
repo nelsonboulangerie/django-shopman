@@ -256,5 +256,21 @@ def _grant(*, conversation, session, channel_ref: str, percent: Decimal, custome
     return Outcome("granted", text, coupon_code=code, discount_q=applied_q)
 
 
+def is_given(session) -> bool:
+    """A sacola leva o desconto que a Concierge concedeu; promoção e cupom do cliente não contam."""
+    given = (session.data or {}).get(SESSION_KEY) or {}
+    return bool(given) and given.get("coupon_code") == (session.data or {}).get("coupon_code")
+
+
+def withdraw(session, channel_ref: str) -> None:
+    """O cliente não quer o desconto que a Concierge deu: sai o cupom dele, e só ele."""
+    from shopman.shop.services import cart as cart_service
+    from shopman.shop.services import sessions
+
+    with transaction.atomic():
+        cart_service.remove_coupon_code(session_key=session.session_key, channel_ref=channel_ref)
+        sessions.modify_session(session_key=session.session_key, channel_ref=channel_ref, ops=[{"op": "set_data", "path": SESSION_KEY, "value": None}])
+
+
 class _NotApplied(Exception):
     pass

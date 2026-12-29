@@ -13,6 +13,7 @@ from django.utils import timezone
 from shopman.offerman.models import Product
 
 from shopman.shop.conversational.turn import check
+from shopman.shop.services import attributes
 from shopman.shop.services import business_calendar as calendar
 from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
@@ -55,17 +56,21 @@ def _recipe(shop, items: set[str], text: str) -> Truth:
     known -= {word[:5] for item in shop.items.values() for word in allergens.words(item["name"]).split()}  # nome de item não é ingrediente
     warned_of = [written for _, written in allergens.named_allergens(folded)[0]]
     foods = warned_of + [word[:5] for word in folded.split() if len(word) > 3 and word[:5] in known]
-    has, rows = {food: [] for food in foods}, []
+    has, free, rows, maybe = {food: [] for food in foods}, {food: [] for food in foods}, [], re.search(r"\bpodem? (?:conter|ter)\b|\bcontato\b|\btracos?\b", folded)
     for sku in items:
         found = build_product_detail(sku=sku, channel_ref=shop.ctx.channel_ref)
         used, warned = str(found and found.ingredients_text or ""), found.allergen.allergens if found and found.allergen else ()
         shown = allergens.words(f"{used} {found and found.short_description or ''} {' '.join(warned)}")
+        product = Product.objects.filter(sku=sku).first()
+        near = attributes.may_contain(product, warned) if product else ()  # a mesma leitura da resposta de alergia (``commerce_read.safety``)
         for food in foods:
-            has[food].append(bool(re.search(rf"\b(?:{food})", shown)))
-        rows.append(f"{shop.items[sku]['name']} leva: {used.rstrip('.') or 'a ficha não diz'}.")
+            there, touched = (bool(re.search(rf"\b(?:{food})", source)) for source in (shown, allergens.words(" ".join(near))))
+            has[food].append(there or bool(maybe) and touched)
+            free[food].append(not there and not touched)
+        rows.append(f"{shop.items[sku]['name']} leva: {used.rstrip('.') or 'a ficha não diz'}." + (f" Pode conter {allergens.join_names(near)}." if near else ""))
     there = {food: any(each) for food, each in has.items()} if items else {}
     sure = all(there[food] for food in warned_of) or _denies(text) if there else True  # alérgeno que nenhum deles tem só cabe em frase que nega
-    return _holds(leva=not there or sure and any(there.values()), não_leva=not all(all(each) for each in has.values())), " ".join(rows) or "O que cada item leva está na ficha dele."
+    return _holds(leva=not there or sure and any(there.values()), não_leva=any(any(each) for each in free.values())), " ".join(rows) or "O que cada item leva está na ficha dele."
 
 
 def truth(shop, done: set[str], items: set[str], days: set[str], text: str) -> dict[str, Truth]:

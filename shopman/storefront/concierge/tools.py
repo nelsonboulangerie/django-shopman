@@ -425,7 +425,7 @@ def _quote_token(session) -> str:
     lines = sorted(
         (
             str(item.get("sku") or ""),
-            str(item.get("qty") or ""),
+            f"{Decimal(str(item.get('qty') or 0)).normalize():f}",  # a linha dividida por um desconto é "2" na memória e "2.000" no banco
             int(item.get("line_total_q") or 0),
         )
         for item in (session.items or [])
