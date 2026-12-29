@@ -51,6 +51,7 @@ import {
 } from "~/presentation/orderPromise";
 import { orderFocusKey } from "~/presentation/promiseAlert";
 import OrderCardActions from "./OrderCardActions.vue";
+import OrderCardExpand from "./OrderCardExpand.vue";
 import OrderCardNotices from "./OrderCardNotices.vue";
 
 // ``canOpen``: falso para quem só expede; o detalhe do pedido e o "Atender" são de quem
@@ -746,21 +747,31 @@ function nuxtIcon(icon: string): string {
     >
       <span class="whitespace-normal text-start">{{ payAlert.label }}</span>
     </NuxtBadge>
-    <p
-      v-if="card.items_summary"
-      class="truncate op-micro text-muted"
-      :title="card.items_summary"
+    <!-- Só o troco cortado pede o botão: a linha sem ele (só o andamento) não mede. -->
+    <OrderCardExpand
+      v-if="card.items_summary || (compactDetail && !handoff)"
+      v-slot="{ open }"
+      :text="compactDetail"
+      dense
     >
-      {{ card.items_summary }}
-    </p>
-    <p
-      v-if="compactDetail && !handoff"
-      class="truncate op-micro text-muted"
-      :title="compactDetail"
-      data-card-detail
-    >
-      {{ compactDetail }}
-    </p>
+      <p
+        v-if="card.items_summary"
+        class="truncate op-micro text-muted"
+        :title="card.items_summary"
+      >
+        {{ card.items_summary }}
+      </p>
+      <p
+        v-if="compactDetail && !handoff"
+        class="op-micro text-muted"
+        :class="open ? 'wrap-anywhere' : 'truncate'"
+        :title="compactDetail"
+        :data-expand-text="card.change_label ? '' : undefined"
+        data-card-detail
+      >
+        {{ compactDetail }}
+      </p>
+    </OrderCardExpand>
     <!-- as exceções, só quando existem (sem botão no rodapé, moram na linha do ⋮) -->
     <OrderCardNotices v-if="!noticesBesideMenu" :notices="notices" />
     <!-- O "pronto sozinho" com Desfazer mora na faixa "O sistema fez", abaixo do
@@ -1065,40 +1076,48 @@ function nuxtIcon(icon: string): string {
           <Icon name="lucide:bike" class="size-3.5 shrink-0" />
           {{ card.courier_status_label }}
         </p>
-        <!-- para onde vai -->
-        <p
-          v-if="card.delivery_address"
-          class="flex items-center gap-1.5 op-micro text-muted-foreground"
-          :title="card.delivery_address"
-          data-card-address
+        <!-- para onde vai, o troco e a maquininha: uma linha cada; o que não coube
+             aparece inteiro no toque do botão (OrderCardExpand) -->
+        <OrderCardExpand
+          v-if="card.delivery_address || card.change_label || onRoad"
+          v-slot="{ open }"
+          :text="`${card.delivery_address}\n${card.change_label}`"
         >
-          <Icon name="lucide:map-pin" class="size-3.5 shrink-0" />
-          <span class="truncate">{{ card.delivery_address }}</span>
-        </p>
-        <!-- troco da entrega: o que o cliente disse, o que saiu da gaveta, o que voltou -->
-        <p
-          v-if="card.change_label"
-          class="flex items-center gap-1.5 op-micro text-muted-foreground"
-          :class="{ 'font-medium text-foreground': card.change_back_pending }"
-          data-change-label
-        >
-          <Icon name="lucide:coins" class="size-3.5 shrink-0" />
-          <span class="truncate">{{ card.change_label }}</span>
-        </p>
-        <!-- a maquininha na rua: o único sinal dela no painel é esta linha -->
-        <p
-          v-if="onRoad"
-          class="flex items-center gap-1.5 op-micro font-medium"
-          data-equipment-label
-        >
-          <Icon
-            :name="
-              card.equipment_label ? 'lucide:smartphone-nfc' : 'lucide:bike'
-            "
-            class="size-3.5 shrink-0"
-          />
-          <span class="truncate">{{ onRoad }}</span>
-        </p>
+          <p
+            v-if="card.delivery_address"
+            class="flex items-center gap-1.5 op-micro text-muted-foreground"
+            :title="card.delivery_address"
+            data-card-address
+          >
+            <Icon name="lucide:map-pin" class="size-3.5 shrink-0" />
+            <span :class="open ? 'wrap-anywhere' : 'truncate'" data-expand-text>{{ card.delivery_address }}</span>
+          </p>
+          <!-- troco da entrega: o que o cliente disse, o que saiu da gaveta, o que voltou -->
+          <p
+            v-if="card.change_label"
+            class="flex items-center gap-1.5 op-micro text-muted-foreground"
+            :class="{ 'font-medium text-foreground': card.change_back_pending }"
+            :title="card.change_label"
+            data-change-label
+          >
+            <Icon name="lucide:coins" class="size-3.5 shrink-0" />
+            <span :class="open ? 'wrap-anywhere' : 'truncate'" data-expand-text>{{ card.change_label }}</span>
+          </p>
+          <!-- a maquininha na rua: o único sinal dela no painel é esta linha -->
+          <p
+            v-if="onRoad"
+            class="flex items-center gap-1.5 op-micro font-medium"
+            data-equipment-label
+          >
+            <Icon
+              :name="
+                card.equipment_label ? 'lucide:smartphone-nfc' : 'lucide:bike'
+              "
+              class="size-3.5 shrink-0"
+            />
+            <span :class="open ? 'wrap-anywhere' : 'truncate'">{{ onRoad }}</span>
+          </p>
+        </OrderCardExpand>
 
         <!-- andamento: uma frase por coisa que o pedido espera (a estação que pede
              alguém vira pílula de aviso, em notices) -->

@@ -925,6 +925,16 @@ function callQueue() {
     },
   };
 }
+// DEV-2026-2019 (cookie `e2e_cut=on`): dois prontos iguais na Saída; no de Ana o endereço
+// e o troco não cabem na linha, no de Caio cabem.
+function cutQueue() {
+  const same = { items_summary: "2× Baguete", total_display: "R$ 58,00" };
+  const delivery = [
+    exitCard("WEB-20261116-0A47", "Ana", { ...same, delivery_address: "Rua das Palmeiras Imperiais, 1450, bloco B, apto 302, Jardim Higienópolis, ao lado da farmácia", change_label: "Troco para R$ 100,00: saíram R$ 38,50 da gaveta e precisam voltar com o entregador R$ 38,50 ainda hoje" }),
+    exitCard("WEB-20261116-0C03", "Caio", { ...same, delivery_address: "Rua Pará, 456", change_label: "Troco para R$ 50,00" }),
+  ];
+  return { ...QUEUE, queue: { ...QUEUE.queue, prep: [], expedition_pickup: [], expedition_delivery: delivery, expedition_delivery_count: 2, expedition_count: 2, total_count: 2 } };
+}
 function callDetail(ref) {
   const card = callQueue().queue.expedition_delivery.find((item) => item.ref === ref);
   if (!card) return null;
@@ -1063,6 +1073,7 @@ const server = createServer((req, res) => {
     });
   }
   if (callScenario && /\/orders\/?(\?|$)/.test(url)) return json(res, 200, callQueue());
+  if (/(?:^|;\s*)e2e_cut=on(?:;|$)/.test(req.headers.cookie || "") && /\/orders\/?(\?|$)/.test(url)) return json(res, 200, cutQueue());
   const callOrder = callScenario ? url.match(/\/orders\/([A-Z0-9-]+)\/?(\?|$)/) : null;
   if (callOrder && callDetail(callOrder[1])) return json(res, 200, { order: callDetail(callOrder[1]) });
   if (f10Scenario === "fiscal" && /\/backstage\/deliveries\/?(\?|$)/.test(url)) return json(res, 200, f10Deliveries());
