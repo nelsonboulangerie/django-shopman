@@ -725,9 +725,7 @@ def _cash_shift_result(shift) -> dict:
     # diferença. Os dois são provados pelo livro (``cashman``) e lidos pela
     # retaguarda (Admin, fechamento do dia), jamais pelo terminal.
     from shopman.cashman import services as cash
-    from shopman.cashman.models import Entry
 
-    float_q = sum(entry.amount_q for entry in cash.timeline(shift) if entry.kind == Entry.Kind.FLOAT_IN)
     return {
         "id": shift.pk,
         "terminal_ref": shift.terminal.ref,
@@ -735,7 +733,7 @@ def _cash_shift_result(shift) -> dict:
         "status": shift.status,
         "opened_at": shift.opened_at.isoformat() if shift.opened_at else "",
         "closed_at": shift.closed_at.isoformat() if shift.closed_at else "",
-        "opening_amount_q": float_q,
+        "opening_amount_q": pos_service.recorded_float_q(shift),
         "blind_closing_amount_q": cash.counted(shift),
     }
 
