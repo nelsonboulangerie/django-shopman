@@ -414,8 +414,8 @@ def emit(order, *, worker_at=None) -> None:
     """
     Schedule NFC-e emission for the order.
 
-    A primeira tentativa roda no request que a pede, com a chamada ao emissor dentro
-    dele; com ``worker_at``, quem emite é o worker, a partir dessa hora.
+    Nenhuma requisição chama o emissor (``directives.WORKER_ONLY_TOPICS``): quem emite é o
+    ``directive-worker``, a partir de ``worker_at`` (sem ela, 1 s), responda a Focus ou não.
 
     Smart no-op if no fiscal backend is configured.
     Creates a Directive with topic FISCAL_EMIT_NFCE.
@@ -477,8 +477,8 @@ def emit(order, *, worker_at=None) -> None:
         FISCAL_EMIT_NFCE,
         payload=payload,
         dedupe_key=f"nfce:{order.ref}",
-        available_at=worker_at,
-        worker_only=worker_at is not None,
+        available_at=worker_at or timezone.now() + timedelta(seconds=1),
+        worker_only=True,
     )
     if created is not None:
         logger.info("fiscal.emit: queued for order %s", order.ref)
@@ -1074,7 +1074,7 @@ def cancel(order) -> None:
         payload["channel_ref"] = order.channel_ref
     payload["reason"] = cancellation_justification(order)
     if directives.create_deduped(
-        FISCAL_CANCEL_NFCE, payload=payload, dedupe_key=f"{FISCAL_CANCEL_NFCE}:{order.ref}",
+        FISCAL_CANCEL_NFCE, payload=payload, dedupe_key=f"{FISCAL_CANCEL_NFCE}:{order.ref}", worker_only=True,
     ) is None:
         return
 

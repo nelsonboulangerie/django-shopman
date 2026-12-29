@@ -14,7 +14,10 @@ Requer o adapter fiscal ligado (``SHOPMAN_FISCAL_ADAPTER``) + token e CNPJ emite
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
 
 class Command(BaseCommand):
@@ -60,7 +63,8 @@ class Command(BaseCommand):
         order.data = data
         order.save(update_fields=["data", "updated_at"])
 
-        fiscal_service.emit(order)
+        # Quem emite é este comando, logo abaixo; o worker só a pega se ele cair no meio.
+        fiscal_service.emit(order, worker_at=timezone.now() + timedelta(minutes=5))
         directive = (
             Directive.objects.filter(topic="fiscal.emit_nfce", payload__order_ref=order.ref)
             .order_by("-id")

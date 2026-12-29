@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from django.core.management import call_command
 from django.utils import timezone
 from shopman.fiscalman.contracts import FiscalDocumentResult
 from shopman.offerman.models import Product
@@ -107,6 +108,9 @@ def rehearsal(settings, django_capture_on_commit_callbacks, request):
             with django_capture_on_commit_callbacks(execute=True):
                 for directive in pending:
                     _process_directive(directive)
+        # A nota é só do worker, e a hora dela fica 1 s à frente.
+        Directive.objects.filter(topic=NFCeEmitHandler.topic, status="queued").update(available_at=timezone.now())
+        call_command("process_directives", topics=[NFCeEmitHandler.topic], verbosity=0)
         # UX-G2: o que o pronto automático segura (aviso de pronto, readyToPickup)
         # fica agendado para o fim da janela de desfazer; não é pendência.
         assert not Directive.objects.filter(topic__in=handler_map, status__in=["queued", "running", "failed"]).exclude(

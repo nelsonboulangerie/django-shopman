@@ -2264,7 +2264,8 @@ SHOPMAN_FOCUS_NFE = {
     # a Nelson não é registrada como indústria). Mesmo valor do perfil `standard`
     # em shopman.fiscalman.classification — docs/reference/fiscal-cfop-5101-vs-5102.md.
     "default_cfop_nfce": os.environ.get("FOCUS_NFE_NFCE_DEFAULT_CFOP", "5102"),
-    "timeout": int(os.environ.get("FOCUS_NFE_TIMEOUT", "30")),
+    # Curto: o worker é um só, e nota pendurada segura a fila. A nova tentativa consulta antes de reenviar.
+    "timeout": int(os.environ.get("FOCUS_NFE_TIMEOUT", "10")),
     "base_url": os.environ.get("FOCUS_NFE_BASE_URL", ""),
 }
 #: Em quantos MINUTOS após a Autorização de Uso uma NFC-e ainda pode ser

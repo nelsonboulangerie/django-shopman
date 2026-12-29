@@ -186,6 +186,9 @@ def queue(topic, order, **extra):
 
 #: A marca, no payload, da directive que só o ``directive-worker`` executa.
 WORKER_ONLY = "worker_only"
+#: Tópico que chama o emissor da nota: é sempre do worker, com ou sem a marca. Vale também para
+#: a nota reprocessada e para a atrasada que o Core puxa de carona no despacho de outra.
+WORKER_ONLY_TOPICS = frozenset({FISCAL_EMIT_NFCE, FISCAL_CANCEL_NFCE, FISCAL_CONFIRM_CONTINGENCY})
 #: Com que nome o despacho do Core, no processo que cria a directive, chama o handler.
 _INLINE_ACTOR = "signal_dispatch"
 #: Quanto a hora da directive marcada fica à frente. Só poupa a ida e volta de
@@ -199,7 +202,7 @@ def _for_the_worker(kwargs: dict) -> None:
 
 
 def return_to_worker(message, ctx) -> bool:
-    """Devolve à fila a directive marcada que o despacho do Core ia rodar no request.
+    """Devolve à fila a directive do worker (marca ou tópico) que o despacho do Core ia rodar no request.
 
     Vale para todo handler (``fact_context`` a chama antes de ``handle``) e não olha o
     relógio: a transação que cria a directive pode durar mais que a hora dela. A tentativa
@@ -207,7 +210,8 @@ def return_to_worker(message, ctx) -> bool:
     (``orderman.claims.save_if_claimed``).
     """
     payload = getattr(message, "payload", None)
-    if (ctx or {}).get("actor") != _INLINE_ACTOR or not isinstance(payload, dict) or not payload.get(WORKER_ONLY):
+    marked = isinstance(payload, dict) and payload.get(WORKER_ONLY)
+    if (ctx or {}).get("actor") != _INLINE_ACTOR or not (marked or message.topic in WORKER_ONLY_TOPICS):
         return False
     # A hora fica a mesma: quem nasceu antes na fila continua antes.
     Directive.objects.filter(pk=message.pk, status="running", attempts=message.attempts).update(
