@@ -150,6 +150,22 @@ describe("PosCartPanel — editor da linha sob demanda (v4)", () => {
     expect(wrapper.find("[data-pos-sheet-bar]").attributes("data-pos-sheet")).toBe("closed");
   });
 
+  it.each([
+    ["abrindo a comanda", { loading: true }],
+    ["enviando", { firing: true }],
+  ])("folha com item a enviar, %s: o botão não vira Pagamento, carrega no lugar e não age", async (_name, busy) => {
+    const wrapper = await mountSuspended(PosCartPanel, { props: props({ sheet: true, ...busy }) });
+    const action = () => wrapper.find("[data-pos-sheet-bar] [data-operator-action-bar-action]");
+    expect(action().text()).toContain("Enviar à cozinha");
+    expect(action().attributes("disabled")).toBeDefined();
+    expect(action().find(".animate-spin").exists()).toBe(true);
+    await action().trigger("click");
+    expect([wrapper.emitted("fire"), wrapper.emitted("prepare")]).toEqual([undefined, undefined]);
+    await wrapper.setProps({ loading: false, firing: false });
+    expect(action().text()).toContain("Enviar à cozinha");
+    expect(action().attributes("disabled")).toBeUndefined();
+  });
+
   it("folha sem nada a enviar: o Pagamento é a ação do momento", async () => {
     const wrapper = await mountSuspended(PosCartPanel, {
       props: props({ items: [item({ sku: "PAO", name: "Pão", fired: true })], sheet: true }),
