@@ -363,9 +363,9 @@ def test_venda_sem_nota_no_balcao_abre_alerta_no_gestor():
         result = counter.close(client_request_id="sil-fiscal-1")
 
     assert result.order_ref
-    alert = OperatorAlert.objects.get(type="integration_failed")
+    alert = OperatorAlert.objects.get(type="fiscal_emit_failed", order_ref=result.order_ref)
     assert result.order_ref in alert.message
-    assert "Nota fiscal" in alert.message
+    assert "Reprocessar NFC-e" in alert.message
 
 
 # ── utilitários de log ────────────────────────────────────────
