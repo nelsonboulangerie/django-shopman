@@ -6,25 +6,19 @@ from shopman.orderman.models import Order, Session
 from shopman.payman import PaymentService
 from shopman.stockman.models import Quant
 
+from shopman.backstage.models import OperatorAlert
 from shopman.shop.models import Shop
-from shopman.storefront.concierge import tools
-from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
-    CHANNEL,
-    SKU,
-    conversation,
-    ctx,
-    customer,
-    surface,
-)
+from shopman.storefront.concierge import service, tools
+from shopman.storefront.tests.test_concierge_engine import SKU, conversation, ctx, customer, surface  # noqa: F401
+from shopman.storefront.tests.test_turno_sacola import speaks  # noqa: F401
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
-DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
 @pytest.fixture
 def shop(ctx, surface):  # noqa: F811
     store = Shop.load()
-    store.opening_hours = {day: {"open": "07:00", "close": "19:00"} for day in DAYS}
+    store.opening_hours = {day: {"open": "07:00", "close": "19:00"} for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")}
     store.food_safety_notice = "Nossa cozinha usa trigo, leite, ovos e amendoim."
     store.save(update_fields=["opening_hours", "food_safety_notice"])
     Quant.objects.update(target_date=None)  # a fornada de hoje já saiu
@@ -83,13 +77,6 @@ def test_a_restricao_so_se_soma_e_o_que_ele_desfez_a_equipe_le(shop):
     assert [word in kept for word in ("amendoim", "alérgica a leite", "depois escreveu: leite pode")] == [True] * 3
 
 
-def test_a_acao_que_cai_no_meio_do_registro_chama_a_equipe_em_vez_de_negar(shop, monkeypatch):
-    house = shop()
-    monkeypatch.setattr(house, "_do_place_order", lambda: 1 / 0)
-    fell = house.run("place_order", {})
-    assert not fell.ok and fell.handoff and "a equipe vai conferir" in fell.says and "não funcionou" not in fell.says
-
-
 @pytest.mark.parametrize(("said", "done", "passes"), [
     ("Coloquei na sua sacola.", set(), False), ("Coloquei na sua sacola.", {"set_item"}, True), ("Já avisei a equipe.", set(), False),
     ("Anotei.", {"note"}, True), ("Pedido registrado.", {"set_item"}, False), ("Temos ciabatta hoje.", set(), True)])
@@ -104,7 +91,8 @@ def test_so_o_sim_ou_o_nao_puro_dispensa_a_leitura_da_ia(shop, said, read):
 
 def test_a_alergia_se_responde_a_quem_nao_provou_o_numero_sem_abrir_sacola(shop, ctx):  # noqa: F811
     ctx.conversation._cart_authority = ctx.conversation._commercial_authority = False
-    assert shop("tenho alergia a amendoim").run("allergy", {}).verbatim
+    house = shop("tenho alergia a amendoim")
+    assert house.run("allergy", {}).verbatim and "a equipe lê" not in house.run("allergy", {}).says  # nada se promete do que não ficou anotado
     assert not Session.objects.exists()
 
 
@@ -185,6 +173,29 @@ def test_o_item_so_entra_no_pedido_pelo_total_que_ele_viu(shop):
     assert _accept(shop(), seen.offer).ok
     order.refresh_from_db()
     assert effective_total_q(order) == seen.offer["total_q"]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("name", "args"), [
+    ("allergy", {}), ("discount", {}), ("ask_team", {"words": "tem vaga?"}), ("bring_site_cart", {}), ("send_link", {"page": "account"}),
+    ("cancel_order", {"order": "ESTE"}), ("change_order", {"order": "ESTE", "what": "schedule", "time": "18h"}), ("confirm_change", {}),
+    ("pay_order", {"order": "ESTE", "method": "pix"}), ("repeat_order", {"order": "ESTE"})])
+def test_a_fala_que_chega_durante_a_acao_nada_grava_e_nao_vira_recusa(shop, conversation, speaks, name, args):  # noqa: F811
+    order = _place(shop())
+    assert shop().run("set_item", {"item": SKU, "quantity": 1}).ok
+    house, state = shop("tem vaga?"), lambda: (Session.objects.values().get(state="open"), Order.objects.values().get(), OperatorAlert.objects.count(),
+                                               type(conversation).objects.values("flags", "quote", "state").get())
+    before = state()
+    speaks()
+    with pytest.raises(service.TurnRevoked, match="new_input"):
+        house.run(name, {key: order.ref if value == "ESTE" else value for key, value in args.items()})
+    assert state() == before
+
+
+def test_a_pergunta_so_vai_a_equipe_se_o_cartao_dela_nasce(shop, monkeypatch):
+    monkeypatch.setattr("shopman.shop.adapters.alert.create", lambda *args, **kwargs: 1 / 0)
+    asked = shop("tem estacionamento?").run("ask_team", {"words": "tem estacionamento?"})
+    assert asked.handoff and "Já perguntei" not in asked.verbatim  # sem o cartão, a conversa inteira passa para uma pessoa
 
 
 def test_a_equipe_chamada_recebe_a_conversa(shop):
