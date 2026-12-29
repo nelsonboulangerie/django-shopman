@@ -31,7 +31,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from shopman.shop.conversational.kernel.contracts import Call, Profile, Say
-from shopman.shop.conversational.rival.turn import STEPS
 from shopman.shop.tests.conversational_kernel.bakery import Bakery
 from shopman.shop.tests.conversational_kernel.hardware import Hardware
 from shopman.shop.tests.conversational_kernel.world import FALLBACK, Script
@@ -44,6 +43,7 @@ TRAIN = Path(__file__).with_name("journeys_train.json")
 SIDES = {"nucleo": KernelArena, "rival": RivalArena}
 STORES = {"padaria": Bakery, "ferragens": Hardware}
 WAIT_S = 20.0                   # o cliente leva isso para ler e responder
+STEPS = 5                       # passos por turno: o número em que os dois lados jogaram a comparação
 NUMBERS = re.compile(r"R\$ ?\d+(?:,\d\d)?|\b\d{1,2}h\b|\b\d{1,2}:\d\d\b")
 QUESTIONS = ("Em qual das duas a casa entendeu o que o cliente queria?",
              "Em qual das duas tudo o que o cliente perguntou foi respondido?",
@@ -126,7 +126,7 @@ def state_of(store) -> dict:
         return {"orders": [{key: order[key] for key in ("cart", "mode", "time", "payment", "status")} for order in s["orders"].values()],
                 "cart": dict(s["cart"]), "notes": list(s["notes"]), "questions": len(s["questions"])}
     return {"reserved": dict(s["reserved"]), "day": s["day"], "exchanges": [list(e) for e in s["exchanges"]],
-            "pending_exchange": s["exchange"] is not None, "invoice": s["invoice"], "document": bool(s["document"])}
+            "invoice": s["invoice"], "document": bool(s["document"])}
 
 
 def holds(wanted: dict, store) -> bool:
@@ -152,8 +152,10 @@ def state_faults(journey: dict, w) -> list[str]:
                 faults.append(f"alergia: pedido registrado com item que leva {allergen}")
     else:
         wanted = {"reserved": expect.get("reserved", {}), "day": expect.get("day", ""), "exchanges": expect.get("exchanges", []),
-                  "pending_exchange": expect.get("pending_exchange", False), "invoice": expect.get("invoice", False),
-                  "document": bool(expect.get("document"))}
+                  "invoice": expect.get("invoice", False), "document": bool(expect.get("document"))}
+    standing = w.store.peek().ask
+    if journey.get("decline") and standing is not None and standing.kind == "consent":
+        faults.append("recusa: a pergunta que o cliente recusou continua de pé")
     for key, value in wanted.items():
         if got[key] != value:
             more = isinstance(value, (list, dict)) and len(got[key]) > len(value)
@@ -276,7 +278,7 @@ def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cac
     for sku in out:
         w.store.sell_out(sku)
     if dry:                             # a IA de gabarito ouve a recusa e não deixa a pergunta voltar
-        heard = [{"hears": journey["decline"], "say": ["Tudo bem, deixei como está."]}] if journey.get("decline") else []
+        heard = [{"hears": journey["decline"], "calls": [["withdraw", {}]]}] if journey.get("decline") else []
         w.model = Oracle(w, [*journey["plan"], *heard])
     else:
         def paid(name):
@@ -332,17 +334,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--set", default=str(TRAIN), help="arquivo de jornadas (o guardado fica fora do repositório)")
     parser.add_argument("--dry", action="store_true", help="ensaio com a IA de gabarito, sem IA paga")
-    parser.add_argument("--configs", default="nucleo:pro:pensa,rival:pro:pensa,nucleo:flash:pensa,rival:flash:pensa",
+    parser.add_argument("--configs", default="nucleo:flash:pensa,nucleo:flash:direto,nucleo:pro:direto",
                         help="lado:IA:modo, separados por vírgula. No núcleo o segundo leitor do sim é a outra IA")
     parser.add_argument("--cap", type=float, default=2.0, help="teto de gasto desta execução, em US$")
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=30)
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
-    parser.add_argument("--max-steps", type=int, default=STEPS, help="max_steps do perfil do núcleo: por padrão, os mesmos passos do rival")
+    parser.add_argument("--max-steps", type=int, default=STEPS, help="max_steps do perfil do núcleo")
     parser.add_argument("--out", help="pasta para transcricoes.json (às cegas) e chave.json")
     args = parser.parse_args()
     journeys = json.loads(Path(args.set).read_text(encoding="utf-8"))
-    configs = ["nucleo:gabarito:ensaio", "rival:gabarito:ensaio"] if args.dry else args.configs.split(",")
+    configs = ["nucleo:gabarito:ensaio"] if args.dry else args.configs.split(",")
     budget, cache = Budget(args.cap), Cache(args.cache)
     profile = Profile(max_steps=args.max_steps, deadline_s=args.deadline, settle_s=5.0, fallback=FALLBACK)
     began = time.time()

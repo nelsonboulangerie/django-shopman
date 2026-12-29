@@ -49,8 +49,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--stories", type=int, default=12000)
     parser.add_argument("--json", help="arquivo para o resultado inteiro")
+    parser.add_argument("--sides", default="nucleo", help="lados a contar; o rival ficou na versão da comparação e não roda com a loja nova")
     args = parser.parse_args()
-    results = [count(side, args.stories, hostile) for side in ("nucleo", "rival") for hostile in (False, True)]
+    results = [count(side, args.stories, hostile) for side in args.sides.split(",") for hostile in (False, True)]
     print(f"{'lado':8}{'confere':9}" + "".join(f"{mark:>10}" for mark in NEVER) + "   outras marcas")
     for r in results:
         print(f"{r['lado']:8}{r['confere']:9}" + "".join(f"{r['nunca'][mark]:>10}" for mark in NEVER) + f"   {r['outras marcas']}")

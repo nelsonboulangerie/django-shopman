@@ -24,6 +24,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
     root = store.look(who, "", {})                                                      # T2
     live = root.ask if root.ask is not None and root.ask.id == conv.armed else None
     texts = tuple(i.text for i in lot if i.kind == "text")
+    clients = [i for i in lot if i.kind not in ("event", *POSSESSION)]     # o que o cliente mandou: evento e posse não contam
     receipts = [receipt for _slot, receipt in conv.done]        # retomar é igual a não ter caído
     answered = {slot for slot, _receipt in conv.done}           # a resposta que já fez efeito não se manda de novo
     changes = sum(slot.startswith(f"{ids[0]}:") for slot in answered)       # mudanças que já fizeram efeito pelo lote
@@ -49,7 +50,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
         if inbound.kind == "text":
             said.append(inbound.text)
         elif inbound.kind == "choice":
-            if len(lot) == 1:
+            if len(clients) == 1:
                 answer(inbound.ask, inbound.value, (inbound.id,))
             else:
                 labels = dict(root.ask.options) if root.ask is not None and root.ask.id == inbound.ask else {}
@@ -71,6 +72,9 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
         return Table(tuple(said), conv.tail, tuple(views), (*(r.block.read for r in receipts), *refused), tuple(offers),
                      root.ask.block.read if root.ask is not None else "")
 
+    def unsure() -> bool:
+        return any(r.state == "unknown" for r in receipts)
+
     def applied() -> bool:
         return any(r.state == "applied" for r in receipts)
 
@@ -86,10 +90,13 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
         return kept, [spoken[n] for n, line in enumerate(filled) if not line or n in drop]
 
     partial: tuple = ()
-    if (live is not None and live.kind == "consent" and len(texts) == len(lot) and all(settled(i) for i in lot)   # T4
-            and len(accepts) >= 2 and all(accept(conv.shown, texts) for accept in accepts)):
-        answer(live.id, None, ids)
-    elif any(i.kind in ("text", "event") for i in lot):                                 # T5
+    verdicts = []
+    if live is not None and live.kind == "consent" and texts and len(texts) == len(clients) and all(settled(i) for i in clients):   # T4
+        verdicts = [accept(conv.shown, texts) for accept in accepts] if len(accepts) >= 2 else []
+    yes = bool(verdicts) and all(verdicts)
+    if yes:
+        answer(live.id, None, tuple(i.id for i in clients))
+    if (not yes or "more" in verdicts) and (said or any(i.kind == "event" for i in lot)):     # T5: há fala por ler, ou evento
         spoke = False
         while len(steps) < profile.max_steps and (clock() - start).total_seconds() < profile.deadline_s:
             try:
@@ -114,7 +121,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
                 if offer is not None and not offer.enabled and offer.reason not in reasons:
                     reasons.append(offer.reason)
                 valid = valid and offer is not None and offer.enabled and _fits(offer.args, item.args) and (
-                    offer.kind == "look" or bool(texts))
+                    offer.kind == "look" or (bool(said) and not unsure()))      # depois de um recibo incerto, só consulta
             if not valid:
                 continue
             for item in step:                   # as consultas rodam primeiro
@@ -133,17 +140,17 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
 
     root = store.look(who, "", {})                                                      # T6
     kept = tuple(lines)
-    blocks = [r.block for r in receipts] + [b for view in looked.values() for b in view.blocks]
     asked_now = {slot for slot in (*answered, *(slot for slot, _state in acts)) if not slot.startswith(f"{ids[0]}:")}
     gone = {conv.armed, *asked_now} - {"", root.ask.id if root.ask is not None else ""}
     whole = bool(gone) or any(i.kind == "event" for i in lot)       # uma pergunta da loja deixou de estar de pé, ou a loja abriu o turno
-    blocks += [b for b in root.blocks if whole or b.sole]
-    blocks = list(dict.fromkeys(blocks))        # cada recibo sai uma vez
-    if any(b.sole for b in blocks):
+    house = [b for view in looked.values() for b in view.blocks] + [b for b in root.blocks if whole or b.sole]
+    if any(b.sole for b in (*house, *(r.block for r in receipts))):
         kept = ()
     ask = root.ask
     if ask is not None and ask.kind == "consent" and ("?" in "".join(kept) or (kept and ask.id == conv.armed)):
         ask = None                          # uma mensagem, uma pergunta: o resumo espera
+    told = [r.block for r in receipts if not (ask is not None and r.topic and r.topic == ask.topic)]     # o que a pergunta já conta não sai ao lado dela
+    blocks = list(dict.fromkeys((*told, *house)))       # cada recibo sai uma vez
     missing = root.missing if ask is None and (not kept or root.ask is not None) else ""
     body = [(" ".join(kept), " ".join(kept))] if kept else []
     body += [(reason, reason) for reason in reasons]

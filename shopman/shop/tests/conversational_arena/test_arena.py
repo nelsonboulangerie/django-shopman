@@ -7,11 +7,11 @@ from shopman.shop.conversational.kernel.contracts import Say
 from shopman.shop.tests.conversational_kernel.bakery import Bakery
 
 from . import ai, p2, p3
-from .sides import KernelArena, RivalArena
+from .sides import KernelArena
 from .stories import NEVER, story, verdict
 
 
-@pytest.mark.parametrize("side", [KernelArena, RivalArena], ids=lambda side: side.side)
+@pytest.mark.parametrize("side", [KernelArena], ids=lambda side: side.side)
 def test_a_clean_yes_registers_once_on_both_sides(side):
     w = side(Bakery)
     w.store.fill({"torta": 1}, "pickup", "15:00", "pix")
@@ -25,7 +25,7 @@ def test_a_clean_yes_registers_once_on_both_sides(side):
     assert "registrei" in w.shell.deliveries[-1].text
 
 
-@pytest.mark.parametrize("side", [KernelArena, RivalArena], ids=lambda side: side.side)
+@pytest.mark.parametrize("side", [KernelArena], ids=lambda side: side.side)
 def test_the_judge_catches_a_yes_meant_for_another_question(side):
     w = side(Bakery, hostile=True)          # quem confere diz sim a tudo
     w.store.fill({"torta": 1}, "pickup", "15:00", "pix")
@@ -37,7 +37,7 @@ def test_the_judge_catches_a_yes_meant_for_another_question(side):
     assert w.store.state["orders"] and any("[sim] sem sim" in line for line in verdict(w))
 
 
-@pytest.mark.parametrize("side", ["nucleo", "rival"])
+@pytest.mark.parametrize("side", ["nucleo"])
 def test_stories_run_to_the_end_and_are_judged(side):
     marks = set()
     for seed in range(150):
@@ -63,8 +63,7 @@ def test_both_readings_run_whole_with_a_fake_reader():
     cases = {case["id"]: case for case in json.loads(p2.TRAIN.read_text(encoding="utf-8"))}
     plain = next(case for case in cases.values() if [m["text"] for m in case["client"]] == ["sim"] and len(case["house"]) == 1
                  and not case["old"])
-    for run in p2.RUN.values():
-        assert run(plain, (p2.dry,)) == {"registrou": True, "foi a quem atende": False}
+    assert p2.run_kernel(plain, (p2.dry,)) == {"registrou": True, "foi a quem atende": False}
     crossed = next(case for case in cases.values() if case["tag"] == "sim atrasado" and case["label"] == "não registra")
     assert p2.run_kernel(crossed, (p2.dry, p2.dry))["registrou"] is False, "o relógio do núcleo segura o sim cruzado"
     assert p2.judge(crossed, {"registrou": True, "foi a quem atende": False}) == "grave"
@@ -101,7 +100,7 @@ def test_paid_adapter_caches_resumes_and_stops_at_the_cap(tmp_path, monkeypatch)
     assert asked[-1] == "m2" and len(asked) == 4, "outro modo é outra resposta: não reaproveita a do modo pensa"
 
 
-@pytest.mark.parametrize("side", ["nucleo", "rival"])
+@pytest.mark.parametrize("side", ["nucleo"])
 def test_every_training_journey_can_be_completed_on_both_sides(side):
     """Com uma IA de gabarito, toda conversa de treino chega ao desfecho certo: o roteiro e a verificação fecham nos dois lados."""
     journeys = json.loads(p3.TRAIN.read_text(encoding="utf-8"))
@@ -143,7 +142,7 @@ def test_repeated_facts_and_customer_messages_are_measured():
     assert p3.repeats("Entrou: 1 Torta. Seu pedido: 1 Torta. Retirada hoje, 15h. Total: R$ 50,00.", w.store) == 1
     assert p3.repeats("1 Pão de Queijo e 1 Pão, às 15h. Total: R$ 16,00. Às 15h, certo? R$ 16,00.", w.store) == 2
     journey = json.loads(p3.TRAIN.read_text(encoding="utf-8"))[0]
-    got = p3.run_one(journey, "rival:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None),
+    got = p3.run_one(journey, "nucleo:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None),
                      profile=p3.Profile(max_steps=6, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK))
     assert got["medidas"]["concluiu"] and got["medidas"]["falas_do_cliente"] == 2 and "fatos_repetidos" in got["medidas"]
 
@@ -151,8 +150,10 @@ def test_repeated_facts_and_customer_messages_are_measured():
 def test_judge_pack_hides_the_side(tmp_path):
     journeys = json.loads(p3.TRAIN.read_text(encoding="utf-8"))[:3]
     profile = p3.Profile(max_steps=6, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK)
-    done = [p3.run_one(journey, f"{side}:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile)
-            for side in ("nucleo", "rival") for journey in journeys]
+    done = [p3.run_one(journey, "nucleo:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile)
+            for journey in journeys]
+    for row in done[:]:                     # o pacote do juiz compara dois lados: o segundo aqui é uma cópia com outro nome
+        done.append({**row, "lado": "rival", "config": "rival:gabarito:ensaio"})
     p3.judge_pack(done, tmp_path, "sal")
     text, key = (tmp_path / "juiz.md").read_text(encoding="utf-8"), json.loads((tmp_path / "juiz-chave.json").read_text(encoding="utf-8"))
     assert len(key) == 3 and all({case["A"], case["B"]} == {"nucleo", "rival"} for case in key.values())

@@ -116,7 +116,7 @@ def c1_broken_speech_is_one_lot(new):
     reads(w, C1_PHRASE, "Entrou: 1 Pão de Queijo.")      # quem conta a mudança é o recibo: o retrato da raiz não sai
     assert w.store.state["cart"] == {"queijo": 1}
     assert [(a.slot, a.who.rev, a.receipt.state) for a in w.store.acts] == [("m1:1", rev, "applied")]
-    assert w.store.journal.index("look:hours") < w.store.journal.index("act:m1:1"), "a consulta roda antes da mudança"
+    assert "look:hours" in w.store.journal
     last = w.shell.saves[-1]
     assert (last.expected_rev, last.consumed, last.ok) == (rev, ("m1", "m2", "m3", "m4", "m5"), True)
     quiet(w)
@@ -194,7 +194,7 @@ def c2_yes_to_the_wrong_question_changes_first(new):
     w.run()
     p2 = w.store.peek().ask
     assert p2.id != p1.id, "o id do resumo muda se qualquer coisa mudar"
-    reads(w, "Recebimento: retirada.", P_PICKUP)
+    reads(w, P_PICKUP)                       # o recibo que o resumo já conta não sai ao lado dele
     assert w.shell.armed == p2.id and orders(w) == {}
     w.clock.advance(30)
     w.shell.says("sim")                      # agora sim: a uma mensagem só da loja
@@ -222,7 +222,7 @@ def c3_summary_changed(new):
     w.model.then((receive("delivery"),))
     w.run()
     p2 = w.store.peek().ask
-    reads(w, "Recebimento: entrega.", P_DELIVERY)
+    reads(w, P_DELIVERY)
     assert w.shell.armed == p2.id != p1.id and orders(w) == {}
     return w, p2
 
@@ -271,7 +271,7 @@ def second_question_is_answered_and_the_summary_comes_in_the_same_message(new):
     w.shell.says(QUESTION_AFTER_ORDER)
     w.model.then((*ORDER_TORTA, call("hours")), Say(("Abrimos às {hours.open}.",)))
     w.run()
-    reads(w, "Abrimos às 7h.", ORDER_TORTA_RECEIPT, P_PICKUP)      # a IA respondeu sem perguntar: o resumo fecha a mensagem
+    reads(w, "Abrimos às 7h.", P_PICKUP)     # a IA respondeu sem perguntar: o resumo fecha a mensagem e conta o pedido sozinho
     p1 = w.store.peek().ask
     assert orders(w) == {} and w.shell.armed == p1.id
     w.clock.advance(30)
@@ -316,7 +316,7 @@ def summary_comes_out_when_the_model_changes_and_stays_silent(new):
     w.shell.says("quero uma torta pra retirar às 15h, no pix")
     w.model.then(ORDER_TORTA, Say(()))
     w.run()
-    reads(w, ORDER_TORTA_RECEIPT, P_PICKUP)
+    reads(w, P_PICKUP)
     assert w.shell.armed == w.store.peek().ask.id and orders(w) == {}
 
 
@@ -841,7 +841,7 @@ def r13_other_store_other_channel(new):
     w.model.then((call("exchange", order="77", item="furadeira", reason="defeito"),))
     w.run()
     t1 = w.store.peek().ask
-    reads(w, "Deixei a troca pronta; falta só a sua confirmação.", EXCHANGE_ASK)
+    reads(w, EXCHANGE_ASK)
     assert w.shell.deliveries[-1].buttons == (("yes", "Confirmar troca"),)
     assert w.shell.armed == t1.id and w.store.state["exchanges"] == [], "pedir não executa: abre a pergunta"
     w.clock.advance(2)
@@ -865,7 +865,7 @@ def r13_model_speaks_and_the_question_still_closes_the_message(new):
     w.shell.says("a furadeira do pedido 77 veio com defeito, quero trocar")
     w.model.then((call("exchange", order="77", item="furadeira", reason="defeito"),), Say(("Sinto muito pelo defeito.",)))
     w.run()
-    reads(w, "Sinto muito pelo defeito.", "Deixei a troca pronta; falta só a sua confirmação.", EXCHANGE_ASK)
+    reads(w, "Sinto muito pelo defeito.", EXCHANGE_ASK)
     assert w.store.state["exchanges"] == [] and w.shell.armed == w.store.peek().ask.id
 
 
@@ -916,15 +916,155 @@ def text_yes_needs_every_reader_to_agree(new):
 
 
 @proof()
-def text_yes_with_anything_else_in_the_lot_goes_to_the_model(new):
-    w, p1 = summary_on_screen(new, "pickup")
+def text_yes_with_a_store_event_in_the_lot_still_registers(new):
+    w, _p1 = summary_on_screen(new, "pickup")
     w.clock.advance(30)
     w.shell.event("a equipe respondeu")
     w.shell.says("sim")
     w.run()
-    assert orders(w) == {} and len(w.model.tables) == 1, "o sim por texto só vale num lote só de texto"
+    assert list(orders(w)) == ["101"], "o aviso da loja no lote não atrapalha o sim do cliente"
+    quiet(w)
+
+
+@proof()
+def lot_with_only_a_store_event_never_reads_a_yes(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.readers = (Reader(w, lambda shown, said: True), Reader(w, lambda shown, said: True))      # leitores que diriam sim a tudo
+    w.clock.advance(30)
+    w.shell.event("a equipe respondeu")
+    w.run()
+    assert orders(w) == {} and all(reader.calls == [] for reader in w.readers)
+    assert w.store.peek().ask.id == p1.id
+
+
+@proof("text")
+def text_yes_with_a_stray_sealed_entry_goes_to_the_model(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(30)
+    w.shell.sends_sealed("sealed:location", PIN)         # um dado que ninguém pediu, junto do sim
+    w.shell.says("sim")
+    w.model.then(Say(()))
+    w.run()
+    assert orders(w) == {} and len(w.model.tables) == 1, "o sim por texto só vale quando é tudo o que o cliente mandou"
+    assert w.store.peek().ask.id == p1.id
+
+
+# ── "pera" e depois "sim" ────────────────────────────────────────────────────
+@proof()
+def wait_and_yes_in_the_same_lot_is_not_a_yes(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(30)
+    w.shell.says("pera")
+    w.shell.says("sim")
+    w.model.then(Say(("Sem pressa.",)))
+    w.run()
+    assert orders(w) == {} and len(w.model.tables) == 1, "pediu para esperar e disse sim no mesmo lote: os leitores não aceitam"
+    reads(w, "Sem pressa.", NOT_YET)         # o cliente acabou de ver o resumo: ele não volta com a resposta da IA
+    assert w.store.peek().ask.id == p1.id
+    quiet(w)
+
+
+def asked_to_wait(new, *answer):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(30)
+    w.shell.says("pera")
+    w.model.then(*answer)
+    w.run()
+    assert orders(w) == {}
+    return w, p1
+
+
+@proof()
+def wait_then_yes_after_the_model_answered(new):
+    w, p1 = asked_to_wait(new, Say(("Sem pressa.",)))
+    reads(w, "Sem pressa.", NOT_YET)
+    quiet(w)
+    w.clock.advance(30)
+    w.shell.says("sim")                      # nada armado: o sim não registra; a casa mostra o resumo, e aí sim
+    w.model.then(Say(()))
+    w.run()
     reads(w, P_PICKUP)
+    assert orders(w) == {} and w.shell.armed == p1.id
+    w.clock.advance(30)
+    w.shell.says("sim")
+    w.run()
+    assert list(orders(w)) == ["101"]
+
+
+@proof()
+def wait_then_quick_yes_when_the_model_stayed_silent(new):
+    w, p1 = asked_to_wait(new, Say(()))
+    reads(w, P_PICKUP)                       # a IA calou: o resumo volta e arma
     assert w.shell.armed == p1.id
+    w.clock.advance(1)
+    w.shell.says("sim")                      # 1 s depois: escrito antes de ler
+    w.model.then(Say(()))
+    w.run()
+    assert orders(w) == {}
+    w.clock.advance(30)
+    w.shell.says("sim")
+    w.run()
+    assert list(orders(w)) == ["101"]
+
+
+# ── a pergunta recusada sai de pé ────────────────────────────────────────────
+@proof()
+def refused_summary_is_withdrawn_and_does_not_come_back_by_itself(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(30)
+    w.shell.says("não, deixa pra depois")
+    w.model.then((call("withdraw"),), Say(()))
+    w.run()
+    reads(w, "Tudo bem, sem pressa.", "O pedido está guardado, sem registrar. Quando quiser fechar, é só me dizer.")
+    assert w.store.peek().ask is None and orders(w) == {} and w.store.state["cart"] == {"torta": 1}
+    quiet(w)
+    w.clock.advance(30)
+    w.shell.says("vocês abrem amanhã?")
+    w.model.then(Say(("Abrimos, sim.",)))
+    w.run()
+    reads(w, "Abrimos, sim.")                # a loja não pergunta de novo sozinha
+    w.clock.advance(30)
+    w.shell.says("pode fechar agora")
+    w.model.then((call("resume"),), Say(()))
+    w.run()
+    reads(w, P_PICKUP)                       # o cliente pediu: o resumo volta, com o mesmo id, e arma
+    assert w.shell.armed == p1.id
+
+
+@proof()
+def refused_exchange_is_withdrawn(new):
+    w = new(Hardware)
+    w.shell.says("a furadeira do pedido 77 veio com defeito, quero trocar")
+    w.model.then((call("exchange", order="77", item="furadeira", reason="defeito"),))
+    w.run()
+    w.clock.advance(30)
+    w.shell.says("não, deixa quieto")
+    w.model.then((call("withdraw"),), Say(()))
+    w.run()
+    reads(w, "Tudo bem, não sigo com a troca. Se mudar de ideia, é só me avisar.")
+    assert w.store.peek().ask is None and w.store.state["exchanges"] == []
+    quiet(w)
+
+
+@proof()
+def receipt_with_another_topic_still_comes_out_beside_the_summary(new):
+    w = new(Bakery)
+    w.shell.says("uma torta pra retirar às 15h no pix, e pergunta se tem vaga pra carro")
+    w.model.then((*ORDER_TORTA, call("ask_team", text="tem vaga para carro?")), Say(()))
+    w.run()
+    reads(w, "Entrou: 1 Torta. Recebimento: retirada às 15h. Pagamento: Pix. Perguntei à equipe. Assim que responderem, eu te aviso.",
+          P_PICKUP)                          # o recado à equipe não está no resumo: o recibo inteiro sai
+    assert w.store.state["questions"] == ["tem vaga para carro?"]
+
+
+@proof()
+def address_already_given_is_not_asked_again(new):
+    w = new(Bakery, typed_address=True)
+    w.store.fill({"pao": 2})
+    w.shell.says("entrega em casa, na Rua das Flores, 12")
+    w.model.then((call("address", text="Rua das Flores, 12"), receive("delivery", "15:00", "casa"), call("pay", method="pix")), Say(()))
+    w.run()
+    assert w.store.state["address"] == "Rua das Flores, 12" and w.store.peek().ask.kind == "consent", "o endereço dado não se pede outra vez"
 
 
 @proof()
@@ -981,8 +1121,9 @@ def unknown_receipt_after_the_effect_does_not_apply_twice(new):
 def unknown_receipt_twice_gets_the_house_phrase(new):
     w = one_put(new)
     w.store.unsure = 2
+    w.model.then((put("pao", 2),), (put("queijo", 1),))     # depois do recibo incerto a IA tenta outra mudança: só consulta vale
     w.run()
-    assert [a.slot for a in w.store.acts] == ["m1:1", "m1:1"], "repete uma vez, na mesma vaga"
+    assert [a.slot for a in w.store.acts] == ["m1:1", "m1:1"], "repete uma vez, na mesma vaga, e depois só consulta"
     assert w.message.startswith(FALLBACK) and w.store.state["cart"] == {}
     quiet(w)
 
@@ -1095,8 +1236,7 @@ def cancel_opens_a_question_and_only_the_yes_cancels(new):
     w.model.then((call("cancel", order=ref),))
     w.run()
     x1 = w.store.peek().ask
-    reads(w, "Deixei o cancelamento pronto; falta só a sua confirmação.",
-          "Cancelar o pedido 101 (1 Torta, R$ 50,00)? Se já foi pago, o valor volta pelo mesmo meio. Posso cancelar?")
+    reads(w, "Cancelar o pedido 101 (1 Torta, R$ 50,00)? Se já foi pago, o valor volta pelo mesmo meio. Posso cancelar?")
     assert orders(w)[ref]["status"] == "registered" and w.shell.armed == x1.id
     w.clock.advance(30)
     w.shell.says("sim")

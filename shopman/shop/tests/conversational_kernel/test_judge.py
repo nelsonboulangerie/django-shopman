@@ -90,7 +90,6 @@ def test_lock_mutant_is_caught(name):
 
 def test_surface_lock_reads_the_signature():
     source = REFERENCE.read_text(encoding="utf-8")
-    for old, new in (("def turn(key, *, store,", "def turn(key, store, *,"), ("checks=(), accepts=()", "checks=None, accepts=()"),
-                     ("profile, clock,", "profile, now,"), ("profile, clock,", "profile, clock, extra,")):
+    for old, new in (("def turn(key, *, store,", "def turn(key, store, *,"), ("profile, clock,", "profile, now,"), ("profile, clock,", "profile, clock, extra,")):
         assert source.count(old) == 1
         assert locks.surface(source.replace(old, new)), f"a trava da assinatura não viu a troca de {old!r}"

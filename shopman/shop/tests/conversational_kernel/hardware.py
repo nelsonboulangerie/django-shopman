@@ -46,8 +46,8 @@ class Hardware(FakeStore):
             left, price = self.state["stock"][sku], money(self.CATALOG[sku][3])
             fact = f"stock.{sku}"
             block = self.block(f"{self.name(sku)}: {left} em estoque, {price} cada.")
-            return View(ref, f"Estoque de {self.name(sku)}: {{{fact}}} unidades.", {fact: str(left)}, (block,), (), None, "", True)
-        return View(ref, "Essa vista não existe.", {}, (), (), None, "", True)
+            return View(f"Estoque de {self.name(sku)}: {{{fact}}} unidades.", {fact: str(left)}, (block,), (), None, "")
+        return View("Essa vista não existe.", {}, (), (), None, "")
 
     def _root(self) -> View:
         s = self.state
@@ -62,8 +62,8 @@ class Hardware(FakeStore):
             missing = "Prefere retirar hoje ou amanhã?"
         read = (f"Separação: {dict(s['reserved']) or 'vazia'}. Dia da retirada: {s['day'] or 'a definir'}. "
                 f"Pedidos: {', '.join(s['orders'])}. Trocas registradas: {len(s['exchanges'])}.")
-        return View("", read, {"reserved.count": str(sum(s["reserved"].values()))}, tuple(blocks), self._offers(),
-                    self._ask(), self.line(missing), True)
+        return View(read, {"reserved.count": str(sum(s["reserved"].values()))}, tuple(blocks), self._offers(),
+                    self._ask(), self.line(missing))
 
     def _ask(self) -> Ask | None:
         s = self.state
@@ -74,7 +74,7 @@ class Hardware(FakeStore):
                 "T-" + digest(order, sku, reason, len(s["exchanges"])), "consent",
                 self.block(line.format(item=self.name(sku), order=order, where=f"em {s['orders'][order]['address']}"),
                            line.format(item=self.name(sku), order=order, where="no endereço do pedido")),
-                (("yes", "Confirmar troca"),))
+                (("yes", "Confirmar troca"),), "exchange")
         if s["invoice"] and not s["document"]:
             id = "D-" + digest("document", len(s["exchanges"]))
             return self.ask(id, "sealed:document", self.block(
@@ -94,6 +94,9 @@ class Hardware(FakeStore):
         offers.append(self.offer("exchange", "act", "Prepara a troca de um item entregue; só vale com o sim do cliente.",
                                  {"order": {"enum": list(s["orders"])}, "item": {"enum": list(self.CATALOG)},
                                   "reason": {"enum": list(self.REASONS)}}, asks=True))
+        offers.append(self.offer("withdraw", "act", "Tira de pé a pergunta de confirmação que o cliente recusou. A loja só pergunta de novo "
+                                 "se ele pedir ou algo mudar.", {}, enabled=s["exchange"] is not None,
+                                 reason="Não há pergunta de confirmação de pé."))
         offers.append(self.offer("stock", "look", "Quanto há em estoque de um item.", {"item": {"enum": list(self.CATALOG)}}))
         return tuple(offers)
 
@@ -117,6 +120,10 @@ class Hardware(FakeStore):
             s["day"] = args["when"]
             text = "Retirada: hoje." if args["when"] == "hoje" else "Retirada: amanhã."
             return text, text
+        if item.offer == "withdraw":
+            s["exchange"] = None
+            text = "Tudo bem, não sigo com a troca. Se mudar de ideia, é só me avisar."
+            return text, text
         if item.offer == "invoice":
             s["invoice"] = True
             text = "Vou emitir a nota; só preciso do documento."
@@ -127,6 +134,9 @@ class Hardware(FakeStore):
         s["exchange"] = (order, sku, args["reason"])
         text = "Deixei a troca pronta; falta só a sua confirmação."
         return text, text
+
+    def topic(self, change) -> str:
+        return "exchange" if all(item.offer == "exchange" for item in change) else ""
 
     def answer(self, answer: Answer) -> Block:
         s, ask = self.state, self._ask()

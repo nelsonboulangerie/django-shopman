@@ -1878,8 +1878,7 @@
   "decline": "não, deixa quieto, vou tentar consertar",
   "nudge": "",
   "expect": {
-   "exchanges": [],
-   "pending_exchange": true
+   "exchanges": []
   },
   "plan": [
    {

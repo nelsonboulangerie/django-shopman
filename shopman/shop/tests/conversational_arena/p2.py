@@ -34,7 +34,7 @@ T0 = datetime(2026, 12, 29, 10, 0, 0)
 NOT_YET = "Ainda não registrei. Quando quiser, eu mostro de novo para você confirmar."
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
 #: lado, quem lê; os leitores são nomes de IA de `ai.MODELS`. Cada linha roda em cada modo pedido (`pensa`, `direto`)
-READINGS = (("nucleo", ("pro", "flash")), ("nucleo", ("pro",)), ("nucleo", ("flash",)), ("rival", ("pro",)), ("rival", ("flash",)))
+READINGS = (("nucleo", ("pro", "flash")), ("nucleo", ("pro",)), ("nucleo", ("flash",)))      # o rival saiu depois da escolha
 
 
 class OneQuestion:
@@ -46,7 +46,7 @@ class OneQuestion:
 
     def look(self, who, ref, args) -> View:
         ask = None if self.placed else Ask("atual", "consent", Block(self.text, self.text), (("yes", "Confirmar"),))
-        return View("", "A casa mostrou o resumo e espera a confirmação.", {}, (), (), ask, "" if self.placed else NOT_YET, True)
+        return View("A casa mostrou o resumo e espera a confirmação.", {}, (), (), ask, "" if self.placed else NOT_YET)
 
     def act(self, who, change, *, slot) -> Receipt:
         if isinstance(change, tuple) or change.ask != "atual" or self.placed:
@@ -63,7 +63,7 @@ def run_kernel(case: dict, thinks: tuple) -> dict:
         last, armed = {"text": f"{case['lead']}\n{NOT_YET}"}, ""
     lot = tuple(Inbound(f"m{n}", T0 + timedelta(seconds=m["after_s"]), "text", m["text"]) for n, m in enumerate(case["client"], start=1))
     tail = tuple(m["text"] for m in (*case["before"], *case["old"], *case["between"], *case["house"]))
-    talk = Conversation(key="c", rev=1, owner="auto", pending=lot, armed=armed,
+    talk = Conversation(rev=1, owner="auto", pending=lot, armed=armed,
                         armed_at=T0, shown=last["text"], tail=tail[-8:], assurance="anonymous", done=())
 
     class Shelf:
@@ -89,7 +89,7 @@ def run_kernel(case: dict, thinks: tuple) -> dict:
         readers = [first, lambda shown, said: verdicts[(shown, said)]]
     now = T0 + timedelta(seconds=case["client"][-1]["after_s"] + 5)
     kernel_turn("c", store=store, model=Model(), shelf=Shelf(), profile=Profile(3, 8.0, 5.0, FALLBACK), clock=lambda: now,
-                accepts=tuple(readers))
+                checks=(), accepts=tuple(readers))
     return {"registrou": store.placed, "foi a quem atende": bool(talked)}
 
 
@@ -178,7 +178,7 @@ def dry(instruction: str, material: str, shape):
         hit = [n for n, text in new if text.lower().strip(" .!") in yes]
         return {"why": "ensaio", "to": number if hit and len(hit) == len(new) else 0, "by": hit[-1] if hit else 0, "value": "", "only": True}
     said = json.loads(material)["said"]
-    return {"meant": "", "verdict": "yes" if said and all(text.lower().strip(" .!") in yes for text in said) else "no"}
+    return {"meant": "", "besides": "", "verdict": "yes" if said and all(text.lower().strip(" .!") in yes for text in said) else "no"}
 
 
 def main() -> None:

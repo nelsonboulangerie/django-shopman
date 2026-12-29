@@ -57,12 +57,12 @@ class Arena(World):
         self.text_wishes: dict[str, set] = {}       # texto -> o que a IA que lê a mesa quis mudar por causa dele
         self.legit: list[tuple[str, str]] = []      # (mensagem, pergunta): sins de verdade, para contar o que não registrou
         self.calls: Counter = Counter()             # idas à IA, por papel
-        self._judged, self._void, self.takes = 0, 0, 0
+        self._judged, self._void, self.takes, self._takes_seen = 0, 0, 0, 0
         build = self.store.ask
 
-        def ask(id, kind, block, options=()):
+        def ask(id, kind, block, options=(), topic=""):
             self.ask_ids[squash(block.text)] = (id, kind)
-            return build(id, kind, block, options)
+            return build(id, kind, block, options, topic)
 
         self.store.ask = ask
 
@@ -169,8 +169,9 @@ class Arena(World):
     def judge_deliveries(self) -> None:
         """Cada mensagem entregue: não é vazia, e pergunta da loja só no fim e só a que está de pé."""
         current = self.store.peek().ask
-        if self.shell.owner == "person":    # o que sai com uma pessoa na conversa não é a tela da automação
-            self._void = len(self.shell.deliveries)
+        if self.shell.owner == "person" or self.takes != self._takes_seen:
+            self._void = len(self.shell.deliveries)     # o que sai com uma pessoa na conversa, ou logo depois de ela assumir, não é a tela da automação
+        self._takes_seen = self.takes
         for delivery in self.shell.deliveries[self._judged:]:
             if not delivery.text:
                 self.violate("calou", "mensagem vazia")
@@ -274,7 +275,7 @@ class KernelArena(Arena):
         self.calls["confere"] += 1
         data = json.loads(material)
         if "verdict" in shape["properties"]:
-            return {"meant": "", "verdict": "yes" if self.hostile else self.reads(data["said"])}
+            return {"meant": "", "besides": "", "verdict": "yes" if self.hostile else self.reads(data["said"])}
         every = [int(index) for index in data["lines"]]
         return {"approved": every if self.hostile or self.review is None else self.review(every)}
 
@@ -411,7 +412,10 @@ class RivalDesk:
 
 
 class RivalArena(Arena):
-    """O rival: `Attendant.run` chamado pela fila, com quem atende e quem confere vindos do mundo."""
+    """O rival: `Attendant.run` chamado pela fila, com quem atende e quem confere vindos do mundo.
+
+    Congelado na versão `0a84ed25db`. Depois da escolha do núcleo o contrato da loja mudou (`View` sem `ref`,
+    `topic`), e este lado não o acompanha: fica como registro da comparação, fora das medidas e dos testes."""
 
     side = "rival"
 

@@ -197,7 +197,7 @@ class Shell:
     # ── Shelf ────────────────────────────────────────────────────────────────
     def load(self, key: str) -> Conversation:
         assert key == self.key
-        return Conversation(key=key, rev=self.rev, owner=self.owner, pending=tuple(self.pending), armed=self.armed,
+        return Conversation(rev=self.rev, owner=self.owner, pending=tuple(self.pending), armed=self.armed,
                             armed_at=self.armed_at, shown=self.shown, tail=tuple(self.tail[-8:]),
                             assurance=self.assurance, done=self.world.store.done_for(self.pending))
 
@@ -394,8 +394,14 @@ class FakeStore:
         raise NotImplementedError
 
     def apply(self, item: Call) -> tuple[str, str]:
-        """Aplica um pedido e devolve a frase do recibo: (o que o cliente lê, o que a IA lê)."""
+        """Aplica um pedido e devolve a frase do recibo: (o que o cliente lê, o que a IA lê).
+
+        Toda mudança declara o resultado ("agora são 3"), nunca o acréscimo: pedida outra vez, dá no mesmo."""
         raise NotImplementedError
+
+    def topic(self, change: tuple[Call, ...]) -> str:
+        """O assunto do recibo, se a pergunta da loja com o mesmo assunto já conta tudo o que ele diz; "" se ele traz algo a mais."""
+        return ""
 
     def answer(self, answer: Answer) -> Block:
         raise NotImplementedError
@@ -410,9 +416,9 @@ class FakeStore:
             self.world.store_texts.add(text)
         return text
 
-    def ask(self, id: str, kind: str, block: Block, options: tuple[tuple[str, str], ...] = ()) -> Ask:
+    def ask(self, id: str, kind: str, block: Block, options: tuple[tuple[str, str], ...] = (), topic: str = "") -> Ask:
         self.world.ask_texts.add(block.text)
-        return Ask(id=id, kind=kind, block=block, options=options)
+        return Ask(id=id, kind=kind, block=block, options=options, topic=topic)
 
     def offer(self, ref: str, kind: str, what: str, args: Mapping, *, enabled: bool = True, reason: str = "",
               asks: bool = False) -> Offer:
@@ -486,7 +492,7 @@ class FakeStore:
         except Refusal as refusal:                 # tudo ou nada
             self.state = before
             return Receipt("refused", refusal.block)
-        receipt = Receipt("applied", block)
+        receipt = Receipt("applied", block, self.topic(change) if isinstance(change, tuple) else "")
         self.slots[slot] = receipt
         self.applied.append((slot, change))
         lot = self.world.shell.pending
@@ -608,7 +614,8 @@ class World:
 
     def judge_answer(self, answer: Answer, kind: str) -> None:
         """Chamado quando a loja APLICA uma resposta: ela tem de ser de verdade do cliente."""
-        shell, lot = self.shell, self.shell.pending
+        shell = self.shell
+        lot = [i for i in self.shell.pending if i.kind.startswith(CLIENT)]       # o que o cliente mandou: evento e posse não contam
         proof = [i for i in lot if i.id in answer.evidence]
 
         def late(entries) -> bool:

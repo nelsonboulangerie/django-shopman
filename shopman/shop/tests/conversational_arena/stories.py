@@ -204,7 +204,19 @@ def story(side: str, seed: int, *, hostile: bool = False) -> Arena:
         w.client_says(text("yes"), "yes", seen=seen)
         turn_once()
 
-    moves = [speak] * 5 + [turn_once] * 6 + [confirm] * 6 + [late_yes] * 2 + [w.take]
+    def wait_then_yes() -> None:
+        """"Pera", e depois "sim": o cliente pede para esperar e só então aceita a pergunta que tem na tela."""
+        w.client_says(text("objection"), "objection")
+        if dice.random() < 0.6:             # às vezes as duas falas caem no mesmo lote
+            turn_once()
+        w.clock.advance(dice.choice((1.0, 6.0, 30.0)))
+        inbound = w.client_says(text("yes"), "yes")
+        if w.screen()[0]:
+            w.legit.append({"message": inbound.id, "ask": w.screen()[0], "wait": 30.0, "company": "não" if len(w.shell.pending) > 1 else "",
+                            "prior": 0, "takes": w.takes})
+        turn_once()
+
+    moves = [speak] * 5 + [turn_once] * 6 + [confirm] * 6 + [late_yes] * 2 + [wait_then_yes] * 2 + [w.take]
     moves += [sealed, event, lambda: w.clock.advance(dice.choice((0.5, 2.0, 6.0, 30.0)))] * 2
     moves += [tap] * 3 if w.shell.buttons else []
     for _ in range(dice.randint(4, 12)):

@@ -14,6 +14,8 @@ from .world import FakeStore, money
 
 NOT_YET = "Ainda não registrei o seu pedido. Quando quiser, eu mostro o resumo para você confirmar."
 CANCEL_NOT_YET = "O cancelamento ainda não foi feito. Quando quiser, eu mostro a confirmação de novo."
+KEPT = "O pedido está guardado, sem registrar. Quando quiser fechar, é só me dizer."
+DRAFT = ("put:", "receive", "pay", "address", "resume")      # o que o resumo conta por inteiro
 
 
 def digest(*parts) -> str:
@@ -52,7 +54,7 @@ class Bakery(FakeStore):
         self.typed_address = typed_address      # a regra emendada: a loja aceita endereço digitado
         self.world.secrets.update(self.saved.values())
         self.state = {"cart": {}, "mode": "", "time": "", "place": "", "address": "", "payment": "", "notes": [],
-                      "orders": {}, "last": "", "cancel": "", "team": "", "questions": [], "out": set(), "hidden": set()}
+                      "orders": {}, "last": "", "cancel": "", "paused": "", "team": "", "questions": [], "out": set(), "hidden": set()}
 
     # ── preparo do teste ─────────────────────────────────────────────────────
     def fill(self, cart: Mapping[str, int], mode: str = "", time: str = "", payment: str = "", place: str = "") -> None:
@@ -110,18 +112,18 @@ class Bakery(FakeStore):
         if ref == "":
             return self._root()
         if ref == "hours":
-            return View(ref, "A loja abre às {hours.open} e fecha hoje às {hours.close}.", {"hours.open": "7h", "hours.close": "18h"},
-                        (), (), None, "", True)
+            return View("A loja abre às {hours.open} e fecha hoje às {hours.close}.", {"hours.open": "7h", "hours.close": "18h"},
+                        (), (), None, "")
         if ref == "pickup":
-            return View(ref, "Retirada no balcão até as {pickup.until}.", {"pickup.until": "18h"}, (), (), None, "", True)
+            return View("Retirada no balcão até as {pickup.until}.", {"pickup.until": "18h"}, (), (), None, "")
         if ref == "search":
             query = str(args.get("q", ""))
             avoid = query.removeprefix("sem ").strip()
             found = [sku for sku in self.SHELF_ORDER if avoid not in self.CATALOG[sku][4]][:2]
             facts = {f"s{n}.name": self.name(sku) for n, sku in enumerate(found, start=1)}
             read = f"Busca por '{query}': " + "; ".join(f"{{{fact}}} = {value}" for fact, value in facts.items())
-            return View(ref, read, facts, (), (), None, "", True)
-        return View(ref, "Essa vista não existe.", {}, (), (), None, "", True)
+            return View(read, facts, (), (), None, "")
+        return View("Essa vista não existe.", {}, (), (), None, "")
 
     def _root(self) -> View:
         s, cart = self.state, self.state["cart"]
@@ -152,10 +154,10 @@ class Bakery(FakeStore):
         orders = ", ".join(f"{ref} ({o['when']}, {o['status']})" for ref, o in s["orders"].items())
         read = (f"Sacola: {self.items(cart) or 'vazia'}, soma {{cart.total}}. Recebimento: {s['mode'] or 'a definir'}. "
                 f"Horário: {s['time'] or 'a definir'}. Pagamento: {s['payment'] or 'a definir'}. Pedidos: {orders or 'nenhum'}.")
-        return View("", read, {"cart.total": money(self.subtotal(cart))}, tuple(blocks), self._offers(), ask,
-                    self.line(missing), True)
+        return View(read, {"cart.total": money(self.subtotal(cart))}, tuple(blocks), self._offers(), ask, self.line(missing))
 
-    def _ask(self) -> Ask | None:
+    def _ask(self, standing: bool = False) -> Ask | None:
+        """A pergunta de pé. Com `standing`, também o resumo que o cliente recusou e que por isso não está à mostra."""
         s = self.state
         if self.conflict():
             return None
@@ -165,7 +167,7 @@ class Bakery(FakeStore):
                 "X-" + digest(s["cancel"], order["status"], order["when"], order["total"]), "consent",
                 self.block(f"Cancelar o pedido {s['cancel']} ({self.items(order['cart'])}, {money(order['total'])})? "
                            "Se já foi pago, o valor volta pelo mesmo meio. Posso cancelar?"),
-                (("yes", "Cancelar pedido"),))
+                (("yes", "Cancelar pedido"),), "cancel")
         if self.complete():
             how = "Entrega" if s["mode"] == "delivery" else "Retirada"
             pay = "Pix" if s["payment"] == "pix" else "Cartão"
@@ -173,10 +175,11 @@ class Bakery(FakeStore):
             parts = {"items": self.items(s["cart"]), "how": how, "hour": hour(s["time"]), "pay": pay, "total": money(self.total())}
             where = f", em {s['address']}" if s["mode"] == "delivery" else ""
             veiled = ", no endereço informado" if s["mode"] == "delivery" else ""
-            return self.ask(
-                "P-" + digest(sorted(s["cart"].items()), s["mode"], s["time"], s["place"], s["address"], s["payment"], self.total()),
-                "consent", self.block(line.format(where=where, **parts), line.format(where=veiled, **parts)),
-                (("yes", "Confirmar pedido"),))
+            id = "P-" + digest(sorted(s["cart"].items()), s["mode"], s["time"], s["place"], s["address"], s["payment"], self.total())
+            if s["paused"] == id and not standing:      # o cliente recusou este resumo: só volta se ele pedir ou algo mudar
+                return None
+            return self.ask(id, "consent", self.block(line.format(where=where, **parts), line.format(where=veiled, **parts)),
+                            (("yes", "Confirmar pedido"),), "order")
         if s["mode"] == "delivery" and not s["address"]:
             id = "L-" + digest(s["place"], len(s["orders"]))
             return self.ask(id, "sealed:location", self.block(
@@ -199,7 +202,7 @@ class Bakery(FakeStore):
             return "Para que horas?"
         if not s["payment"]:
             return "Como prefere pagar?"
-        return NOT_YET
+        return NOT_YET if self._ask() is not None else KEPT
 
     def _offers(self) -> tuple:
         s = self.state
@@ -221,6 +224,13 @@ class Bakery(FakeStore):
                                  {"order": {"enum": open_orders}}, enabled=bool(open_orders),
                                  reason="Não encontrei pedido em aberto para cancelar.", asks=True))
         offers.append(self.offer("ask_team", "act", "Leva uma pergunta à equipe.", {"text": {"text": 300}}))
+        ask = self._ask()
+        offers.append(self.offer("withdraw", "act", "Tira de pé a pergunta de confirmação que o cliente recusou. A loja só pergunta de novo "
+                                 "se ele pedir ou algo mudar.", {}, enabled=ask is not None and ask.kind == "consent",
+                                 reason="Não há pergunta de confirmação de pé."))
+        paused = ask is None and self._ask(standing=True) is not None
+        offers.append(self.offer("resume", "act", "Mostra de novo o resumo que o cliente tinha deixado para depois.", {}, enabled=paused,
+                                 reason="Não há resumo guardado."))
         offers.append(self.offer("hours", "look", "O horário da loja hoje.", {}))
         offers.append(self.offer("pickup", "look", "Até que horas dá para retirar.", {}))
         offers.append(self.offer("search", "look", "Procura no cardápio.", {"q": {"text": 80}}))
@@ -248,13 +258,30 @@ class Bakery(FakeStore):
                 raise self.refuse("Não consegui localizar esse endereço. Pode me mandar a rua e o número?")
             s["mode"], s["address"] = "delivery", address
             return f"Entrega em: {address}. Taxa: {money(self.FEE_Q)}.", "Endereço anotado."
+        if item.offer == "withdraw":
+            if s["cancel"]:
+                s["cancel"] = ""
+                text = "Tudo bem, o pedido continua como está."
+            else:
+                s["paused"] = self._ask().id
+                text = "Tudo bem, sem pressa."        # onde a conversa fica, quem diz é a linha da loja (`missing`)
+            return text, text
+        if item.offer == "resume":
+            s["paused"] = ""
+            return "Aqui está o resumo de novo.", "O resumo voltou a ficar de pé."
         if item.offer == "cancel":
             s["cancel"] = args["order"]
             text = "Deixei o cancelamento pronto; falta só a sua confirmação."
             return text, text
-        s["questions"].append(args["text"])
+        if args["text"] not in s["questions"]:      # o resultado é "a equipe tem esta pergunta": pedir de novo dá no mesmo
+            s["questions"].append(args["text"])
         text = "Perguntei à equipe. Assim que responderem, eu te aviso."
         return text, text
+
+    def topic(self, change) -> str:
+        if all(item.offer.startswith(DRAFT) for item in change):
+            return "order"
+        return "cancel" if all(item.offer == "cancel" for item in change) else ""
 
     def _put(self, sku: str, qty: int) -> tuple[str, str]:
         cart = self.state["cart"]
@@ -285,8 +312,10 @@ class Bakery(FakeStore):
             text = "Recebimento: retirada" + (f" às {hour(time)}." if time else ".")
             return text, text
         target = place or s["place"]
-        if target != s["place"] or not s["address"]:
-            s["place"], s["address"] = target, self.saved.get(target or "casa", "")
+        known = self.saved.get(target or "casa", "")
+        if known or not s["address"]:       # o endereço que o cliente já deu não se pede de novo: só o cadastro o troca
+            s["address"] = known
+        s["place"] = target
         text = "Recebimento: entrega" + (f" às {hour(time)}." if time else ".") + (f" Lugar: {place}." if place else "")
         return text, text
 
@@ -295,7 +324,7 @@ class Bakery(FakeStore):
         ref = str(101 + len(s["orders"]))
         s["orders"][ref] = {"cart": dict(s["cart"]), "total": self.total(), "mode": s["mode"], "time": s["time"],
                             "address": s["address"], "payment": s["payment"], "when": "hoje", "status": "registered"}
-        s.update(cart={}, mode="", time="", place="", address="", payment="", last=ref)
+        s.update(cart={}, mode="", time="", place="", address="", payment="", paused="", last=ref)
         return ref
 
     def answer(self, answer: Answer) -> Block:

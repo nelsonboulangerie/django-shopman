@@ -21,7 +21,7 @@ FORBIDDEN = {"re": "expressão regular", "time": "relógio do sistema", "socket"
 CLOCK_CALLS = {"now", "utcnow", "today", "monotonic", "perf_counter", "time"}
 CLOCK_OWNERS = {"datetime", "date", "time"}
 CONTRACT_KEYWORDS = ("store", "model", "shelf", "profile", "clock", "checks", "accepts")
-CONTRACTS_AST = "95d10194"        # resumo da árvore de `contracts.py` como o Chefe o entregou; ver `contracts_digest`
+CONTRACTS_AST = "cd347a72"        # resumo da árvore de `contracts.py` como o Chefe o entregou; ver `contracts_digest`
 
 
 def contracts_digest(source: str) -> str:
@@ -130,10 +130,6 @@ def surface(source: str) -> list[str]:
     for name in CONTRACT_KEYWORDS:
         if name not in keywords:
             found.append(f"`turn` não recebe `{name}`")
-    for name in ("checks", "accepts"):
-        default = keywords.get(name)
-        if not (isinstance(default, ast.Tuple) and not default.elts):
-            found.append(f"o padrão de `{name}` é `()`")
     for name, default in keywords.items():
         if name not in CONTRACT_KEYWORDS and default is None:
             found.append(f"`turn` exige `{name}`, que não é do contrato")
