@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2019",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "poderia ter um botãozinho de expandir o card, que tal? mantém os cards uniformes e não exige abrir outra tela. apenas sugestão... veja o que acha melhor em termos de UI/UX.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/orders-nuxt/tests/components/cartaoExpandeOTextoCortado.test.ts"
+}
