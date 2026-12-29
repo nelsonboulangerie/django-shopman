@@ -14,6 +14,7 @@ from enum import StrEnum
 from django.db import transaction
 from shopman.orderman.models import Order
 
+from shopman.shop.policies.ifood_concluded import CANCELLED_THERE, RemoteAnswer, concluded_refusal, remote_answer
 from shopman.shop.services import counter_takeover, ifood_cancellation, order_composition, payment_gate
 from shopman.shop.services import fiscal as fiscal_service
 from shopman.shop.services import payment as payment_service
@@ -68,6 +69,8 @@ class AdvanceBlock(StrEnum):
     NONE = ""
     NO_NEXT_STEP = "no_next_step"
     IFOOD_CANCELLATION_PENDING = "ifood_cancellation_pending"
+    # O iFood cancelou e o canal não deixa cancelar aqui: não anda, e nunca fecha como venda.
+    IFOOD_CANCELLED = "ifood_cancelled"
     IFOOD_SCHEDULE_BLOCKED = "ifood_schedule_blocked"
     # Agendado do iFood com a janela de entrega ainda por abrir: preparar pode,
     # sair para entrega não (o iFood reprova o despacho antes da janela).
@@ -99,6 +102,7 @@ _ADVANCE_BLOCK_MESSAGES: dict[AdvanceBlock, str] = {
     AdvanceBlock.IFOOD_DELIVERY_UNKNOWN: "O iFood ainda não disse quem leva este pedido. Confira no app do iFood ou chame o gerente.",
     AdvanceBlock.DEVICE_UNAVAILABLE: "Nenhuma maquininha está disponível. Aguarde a devolução para despachar esta entrega.",
     AdvanceBlock.IFOOD_CANCELLATION_PENDING: "Cancelamento solicitado ao iFood. Aguardando confirmação.",
+    AdvanceBlock.IFOOD_CANCELLED: CANCELLED_THERE,
     AdvanceBlock.NO_NEXT_STEP: "Pedido não possui próxima etapa",
     # A frase serve os três degraus que o gate cobre (preparo, despacho e
     # entrega no balcão), então não fala de "preparo": o mesmo bloqueio aparece
@@ -191,7 +195,11 @@ def _cancellation_identity(order: Order) -> tuple[str, str]:
 def _validate_operator_cancellation_code(order: Order, code: str) -> tuple[str, str]:
     # Read provider before opening a database transaction. The local command
     # remains distinct from marketplace acceptance; no external mutation here.
-    if order.channel_ref == "ifood" and code not in {r["code"] for r in cancellation_reasons(order)}:
+    refusal = concluded_refusal(order)
+    if refusal:
+        raise OperatorRefusal(refusal)
+    asks = order.channel_ref == "ifood" and remote_answer(order) != RemoteAnswer.CANCELLED
+    if asks and code not in {r["code"] for r in cancellation_reasons(order)}:
         raise OperatorRefusal("Escolha um motivo atualmente permitido pelo iFood para este pedido.")
     return _cancellation_identity(order)
 
@@ -288,6 +296,8 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
     next_status = next_status_for(order)
     if not next_status:
         return AdvanceBlock.NO_NEXT_STEP
+    if remote_answer(order) == RemoteAnswer.CANCELLED:
+        return AdvanceBlock.IFOOD_CANCELLED
     if waits_for_courier(order):
         return AdvanceBlock.COURIER_NOT_BACK
     if payment_gate.payment_blocks_transition(
@@ -303,8 +313,8 @@ def advance_block(order: Order, *, waitlist_state: str | None = None, payment_re
             return AdvanceBlock.IFOOD_WINDOW_NOT_OPEN
         if next_status == Order.Status.DISPATCHED and not str(order.external_ref or "").upper().startswith("IFOOD-SIM-"):
             facts = (order.data or {}).get("ifood") or {}
-            # O CON também prova a coleta: o iFood só conclui o que já saiu.
-            if not (facts.get("remote_dispatched") or facts.get("remote_concluded")):
+            # O fim lá também prova a coleta: o iFood só conclui o que já saiu.
+            if not (facts.get("remote_dispatched") or remote_answer(order) == RemoteAnswer.CONCLUDED):
                 delivered_by = str(facts.get("delivered_by") or "").upper()
                 if delivered_by == "IFOOD":
                     return AdvanceBlock.IFOOD_WAITING_PICKUP
@@ -339,6 +349,8 @@ def advance_block_message(bloqueio: AdvanceBlock, order: Order | None = None) ->
     Com o pedido, a encomenda de data futura diz QUAL dia (#3164): "O preparo
     abre no dia combinado." sem o dia mandava o operador procurar a data.
     """
+    if bloqueio == AdvanceBlock.IFOOD_CANCELLED and order is not None:
+        return cancelled_there_message(order)
     if bloqueio == AdvanceBlock.PREORDER_NOT_DUE and order is not None:
         day = _preorder_day(order)
         if day:
@@ -997,6 +1009,34 @@ def waits_for_courier(order: Order) -> bool:
     return order.status == Order.Status.DELIVERED and _trip_open(order) and must_come_back(order)
 
 
+def _cancelled_on_the_way(order: Order) -> bool:
+    """Cancelado aqui, ou lá com a sacola, o troco ou a maquininha já com o entregador: não entra venda."""
+    if order.status == Order.Status.CANCELLED or remote_answer(order) != RemoteAnswer.CANCELLED:
+        return order.status == Order.Status.CANCELLED
+    collected = ((order.data or {}).get("courier") or {}).get("status") in ("E", "F")  # "pronto" aqui: não anda mais
+    return (collected or order.status in (Order.Status.DISPATCHED, Order.Status.DELIVERED)
+            or equipment_custody(order).pending or courier_change(order).pending)
+
+
+def cancelled_door_money(order: Order) -> str:
+    """O que o cliente pode ter pago na porta de um pedido cancelado: não é venda, e não some calado."""
+    if not _cancelled_on_the_way(order) or order.status == Order.Status.CANCELLED:
+        return ""  # o que já foi acertado entrou no caixa: desfazer é parte de encerrar o pedido (#6070)
+    from shopman.utils.monetary import format_money
+
+    due = payment_service.leaves_with_courier(order)
+    cash_q, card_q = (sum(q for how, q in due if how in methods) for methods in ({"cash", "mixed"}, {"credit", "debit"}))
+    said = [f"Se o entregador trouxe os R$ {format_money(cash_q)} em dinheiro, eles não entram como venda: "
+            "devolva ao cliente ou registre em Entrada de caixa."] if cash_q else []
+    if card_q:
+        said.append(f"Se os R$ {format_money(card_q)} passaram na maquininha, devolva ao cliente por ela.")
+    return " ".join(said)
+
+
+def cancelled_there_message(order: Order) -> str:
+    return f"{CANCELLED_THERE} {cancelled_door_money(order)}".strip()
+
+
 def _conclude_if_closed(order: Order, *, actor: str) -> None:
     """O último gesto da volta (dinheiro, troco ou maquininha) conclui o pedido entregue."""
     order.refresh_from_db()
@@ -1014,7 +1054,7 @@ def courier_return_members(order: Order, *, among: list[Order] | None = None) ->
         # recebimento. O troco e a maquininha que já saíram, porém, continuam
         # sendo custódia física da loja e precisam fechar o ciclo.
         return _trip_open(member) or (
-            member.status == Order.Status.CANCELLED
+            _cancelled_on_the_way(member)
             and (courier_change(member).pending or equipment_custody(member).pending)
             and not ((member.data or {}).get("dispatch") or {}).get("courier_back_at")
         )
@@ -1060,7 +1100,7 @@ def courier_return(order: Order) -> CourierReturn:
             machine = machine or label or "maquininha"
     door = [
         (m.ref, method, amount)
-        for m in members if m.status != Order.Status.CANCELLED
+        for m in members if not _cancelled_on_the_way(m)
         for method, amount in payment_service.registers_at_door(m).lines
     ]
     parts = tuple((ref, amount) for ref, method, amount in door if method in {"cash", "mixed"})
@@ -1095,11 +1135,11 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
     closed = []
     for member in members:
         member.refresh_from_db()
-        if member.status == Order.Status.DISPATCHED:
+        if member.status == Order.Status.DISPATCHED and not _cancelled_on_the_way(member):
             advance_order(member, actor=actor)
             member.refresh_from_db()
         change = courier_change(member)
-        if member.status != Order.Status.CANCELLED and _cod_pending(member):
+        if not _cancelled_on_the_way(member) and _cod_pending(member):
             settle_delivery_cash(member, cash_shift=cash_shift, actor=actor,
                                  change_back_q=change.out_q if change.pending else None)
         else:
@@ -1130,7 +1170,7 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
                     payload={
                         "courier_out_id": courier_out.pk if courier_out else None,
                         "settled_by": actor,
-                        "cancelled_after_collection": member.status == Order.Status.CANCELLED,
+                        "cancelled_after_collection": _cancelled_on_the_way(member),
                     },
                 )
         member.refresh_from_db()
@@ -1527,6 +1567,8 @@ def confirm_received(order: Order, *, actor: str = "customer", expected_courier_
         return False
     if order.status != Order.Status.DISPATCHED or get_fulfillment_type(order) != "delivery":
         return False
+    if remote_answer(order) == RemoteAnswer.CANCELLED:
+        return False  # entregue concluiria sozinho, como venda (``lifecycle._complete_after_handoff``)
     _sync_delivery_fulfillment(order, Order.Status.DELIVERED)
     order.transition_status(Order.Status.DELIVERED, actor=actor)
     return True
@@ -1680,6 +1722,8 @@ def counter_hand_over_block(order: Order, *, payment_reads=None, balance_q: int 
         return "Esta encomenda já foi entregue."
     if order.status not in COUNTER_HAND_OVER_STATUSES:
         return f"Esta encomenda não pode ser entregue agora ({order.get_status_display()})."
+    if remote_answer(order) == RemoteAnswer.CANCELLED:
+        return CANCELLED_THERE
     if order.status == Order.Status.ACCEPTED and _preorder_not_due(order):
         # Antes do dia, a baixa de estoque e os tickets ainda não aconteceram
         # (``lifecycle.activate_preorder``): concluir agora pularia os dois.
@@ -1932,6 +1976,8 @@ def settle_delivery_cash(
     if expected_revision is not None and cash_settlement_revision(order, cash_shift) != expected_revision:
         raise OrderStateConflict("O pedido ou turno de recebimento mudou. Confira o acerto antes de registrar.")
 
+    if remote_answer(order) == RemoteAnswer.CANCELLED:
+        raise OperatorRefusal(cancelled_there_message(order))
     fulfillment_type = get_fulfillment_type(order)
     if fulfillment_type not in {"delivery", "pickup"}:
         raise OperatorRefusal("Acerto só se aplica a pedidos para entrega ou retirada.")

@@ -48,6 +48,7 @@ from shopman.backstage.projections.preorders import CounterOrderProjection
 from shopman.backstage.services import order_danfe
 from shopman.backstage.services.courier_reminder import REMINDER_STATUSES, CourierReminderProjection, courier_reminder
 from shopman.shop.policies import order_payment as order_payment_policy
+from shopman.shop.policies.ifood_concluded import RemoteAnswer, remote_answer
 from shopman.shop.projections.types import (
     Action,
     OrderItemProjection,
@@ -3357,6 +3358,7 @@ def _trip_fields(order: Order) -> dict:
             lines.append(f"{_money(back.cash_q)} em dinheiro: {' + '.join(parts)}")
         else:
             lines.append(f"{_money(back.change_q)} de troco" if back.change_q else f"{_money(back.cash_q)} em dinheiro")
+    lines += [note for m in operator_orders.courier_return_members(order) if (note := operator_orders.cancelled_door_money(m))]
     return {"trip_with": others, "courier_return_orders": back.orders, "courier_return_lines": tuple(lines)}
 
 
@@ -3695,6 +3697,7 @@ _ADVANCE_BLOCK_LABELS: dict[operator_orders.AdvanceBlock, str] = {
     operator_orders.AdvanceBlock.IFOOD_WINDOW_NOT_OPEN: "Aguardando a janela do iFood…",
     operator_orders.AdvanceBlock.IFOOD_WAITING_PICKUP: "Aguardando entregador iFood…",
     operator_orders.AdvanceBlock.IFOOD_DELIVERY_UNKNOWN: "Quem leva ainda não definido",
+    operator_orders.AdvanceBlock.IFOOD_CANCELLED: "Cancelado no iFood",
     operator_orders.AdvanceBlock.IFOOD_CANCELLATION_PENDING: "Aguardando cancelamento pelo iFood…",
     operator_orders.AdvanceBlock.PAYMENT_NOT_CAPTURED: "Aguardando pagamento…",
     operator_orders.AdvanceBlock.PREORDER_NOT_DUE: "Aguardando o dia da encomenda…",
@@ -3952,7 +3955,7 @@ def _door_not_registered(order: Order) -> tuple[str, ...]:
 
 
 def _can_settle_delivery_cash(order: Order, payment_data: dict) -> bool:
-    fulfillment_ready = (
+    fulfillment_ready = remote_answer(order) != RemoteAnswer.CANCELLED and (
         order.status == Order.Status.READY
         if not _is_delivery(order)
         else order.status in {Order.Status.DISPATCHED, Order.Status.DELIVERED, Order.Status.COMPLETED}

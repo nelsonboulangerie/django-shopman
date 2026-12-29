@@ -181,7 +181,7 @@ def notify_marketplace_cancellation(order, *, reason: str, applied: bool = True)
     else:
         message = (
             f"{said} Aqui ele ainda está {status}. "
-            "Não entregue: confira no Portal do iFood e encerre o pedido aqui."
+            "Não entregue: confira no Portal do iFood e chame o gerente."
         )
     return _notify(
         order,

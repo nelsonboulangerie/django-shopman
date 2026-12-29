@@ -11,7 +11,7 @@ import logging
 from django.db import transaction
 from shopman.orderman.models import Order
 
-from shopman.shop.policies.ifood_concluded import concluded_refusal
+from shopman.shop.policies.ifood_concluded import RemoteAnswer, concluded_refusal, remote_answer
 from shopman.shop.services import cancel_reasons, order_composition
 
 logger = logging.getLogger(__name__)
@@ -184,6 +184,8 @@ def operator_cancel_policy(order) -> OperatorCancelPolicy:
     if order.status == Order.Status.CANCELLED:
         return OperatorCancelPolicy(allowed=False, reason="Este pedido já está cancelado.")
 
+    from shopman.shop.services import operator_orders
+
     concluded = concluded_refusal(order)
     if concluded:
         return OperatorCancelPolicy(allowed=False, reason=concluded)
@@ -191,7 +193,10 @@ def operator_cancel_policy(order) -> OperatorCancelPolicy:
     if not order.can_transition_to(Order.Status.CANCELLED):
         return OperatorCancelPolicy(
             allowed=False,
-            reason=f"Pedido {order.get_status_display()} não pode ser cancelado.",
+            reason=(
+                operator_orders.cancelled_there_message(order) if remote_answer(order) == RemoteAnswer.CANCELLED
+                else f"Pedido {order.get_status_display()} não pode ser cancelado."
+            ),
         )
 
     # Dinheiro capturado não impede — exige assinatura. E "incerto" recebe o

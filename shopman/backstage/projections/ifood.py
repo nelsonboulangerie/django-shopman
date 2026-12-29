@@ -5,6 +5,8 @@ import logging
 from shopman.utils.formatting import format_clock, format_local
 from shopman.utils.monetary import format_money
 
+from shopman.shop.policies.ifood_concluded import RemoteAnswer, remote_answer
+
 logger = logging.getLogger(__name__)
 
 
@@ -20,6 +22,8 @@ def _amount(value) -> int:
 def cancellation_notice(order) -> str:
     if order.channel_ref != "ifood" or order.status in {"cancelled", "completed", "returned"}:
         return ""
+    if remote_answer(order) in {RemoteAnswer.CANCELLED, RemoteAnswer.CONCLUDED}:
+        return ""  # o fim já veio: o que a loja pediu não espera mais nada
     request = (order.data or {}).get("ifood_cancellation_request") or {}
     state = request.get("state")
     if state == "queued":
@@ -375,6 +379,9 @@ def logistics_label(order) -> str:
     facts = (order.data or {}).get("ifood") or {}
     if str(facts.get("delivered_by") or "").upper() != "IFOOD":
         return ""
+    if remote_answer(order) == RemoteAnswer.CANCELLED:
+        return "Cancelado no iFood"
+    # Aqui a pergunta é QUAL passo mostrar: o código validado diz "Entregue ao cliente", abaixo.
     if order.status in {"completed"} or facts.get("remote_concluded"):
         return "Concluído no iFood"
     logistics = facts.get("logistics") if isinstance(facts.get("logistics"), dict) else {}
@@ -496,9 +503,12 @@ def remote_ahead_label(order) -> str:
     """
     if order.channel_ref != "ifood" or order.status in {"completed", "cancelled", "returned"}:
         return ""
-    facts = (order.data or {}).get("ifood") or {}
-    if facts.get("remote_concluded"):
+    answer = remote_answer(order)
+    if answer == RemoteAnswer.CANCELLED:
+        return ""  # quem fala é o bloqueio do avanço
+    if answer == RemoteAnswer.CONCLUDED:
         return "Concluído no iFood · Finalize aqui"
+    facts = (order.data or {}).get("ifood") or {}
     ifood_courier = str(facts.get("delivered_by") or "").upper() == "IFOOD"
     if facts.get("remote_dispatched") and (
         order.status in {"new", "accepted"} or (order.status == "preparing" and not ifood_courier)

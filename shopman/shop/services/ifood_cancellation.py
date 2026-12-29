@@ -37,11 +37,7 @@ def requires_remote_decision(order) -> bool:
 
 
 def is_pending(order) -> bool:
-    request = (order.data or {}).get(KEY) or {}
-    return order.status not in TERMINAL_STATUSES and (
-        request.get("state") in {"queued", "sent"}
-        or (request.get("state") == "error" and request.get("retryable") is True)
-    )
+    return order.status not in TERMINAL_STATUSES and remote_answer(order) == RemoteAnswer.WAITING
 
 
 def enqueue_locked(order, *, reason: str, actor: str, extra_data: dict | None) -> bool:

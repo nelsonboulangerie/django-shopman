@@ -37,6 +37,7 @@ from shopman.shop.adapters.courier_machine import (
     TERMINAL_STATUSES,
     CourierError,
 )
+from shopman.shop.policies.ifood_concluded import RemoteAnswer, remote_answer
 from shopman.shop.services import delivery_services, order_composition
 from shopman.shop.services.order_helpers import get_commitment_date, get_fulfillment_type, merge_order_data
 
@@ -2091,7 +2092,7 @@ def apply_status(order, machine_status: str, *, source: str, details: dict | Non
 
         resolve_on_commit(order.ref, COURIER_TYPES, actor=f"courier:{status}")
         recover_local_status(order, ride_id=ride_id)
-        if status == "E" and order.status == Order.Status.CANCELLED:
+        if status == "E" and (order.status == Order.Status.CANCELLED or remote_answer(order) == RemoteAnswer.CANCELLED):
             # Coleta que chegou depois do cancelamento (a corrida não cancelou
             # a tempo): o mesmo aviso de "já coletou", uma vez por pedido.
             on_order_cancelled(order)
@@ -2121,8 +2122,8 @@ def recover_local_status(order, *, ride_id: str) -> None:
 
     order.refresh_from_db()
     block = get_block(order)
-    if block.get("ride_ref") != ride_id:
-        return
+    if block.get("ride_ref") != ride_id or remote_answer(order) == RemoteAnswer.CANCELLED:
+        return  # cancelado no iFood não anda: a corrida fica gravada, e a coleta gera o aviso
     status = block.get("status")
     if status in ("E", "F") and order.status in _BEFORE_READY_STATUSES:
         _collected_before_ready(order, ride_id=ride_id)

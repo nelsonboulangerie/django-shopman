@@ -8,6 +8,11 @@ from shopman.utils.formatting import format_clock
 
 #: O código de entrega validado: o cliente recebeu a sacola do entregador do iFood.
 DELIVERED_STEP = "DELIVERY_DROP_CODE_VALIDATION_SUCCESS"
+#: O que a tela diz do pedido que o iFood cancelou e aqui não pôde ser cancelado (#6070).
+CANCELLED_THERE = (
+    "O iFood cancelou este pedido, e ele não fecha como venda. Se a sacola ainda está na loja, "
+    "não entregue. Confira no Portal do iFood e chame o gerente."
+)
 
 
 class RemoteAnswer(StrEnum):
@@ -85,6 +90,6 @@ def concluded_refusal(order, *, verb: str = "cancelar") -> str:
 
 
 __all__ = [
-    "DELIVERED_STEP", "RemoteAnswer", "cancellation_requested", "concluded_refusal",
+    "CANCELLED_THERE", "DELIVERED_STEP", "RemoteAnswer", "cancellation_requested", "concluded_refusal",
     "conclusion_fact", "remote_answer",
 ]

@@ -41,6 +41,7 @@ from shopman.orderman.models import Directive, Order
 from shopman.utils.monetary import format_money
 
 from shopman.shop.config import ChannelConfig
+from shopman.shop.policies.ifood_concluded import CANCELLED_THERE, RemoteAnswer, remote_answer
 from shopman.shop.services import (
     availability,
     cancellation,
@@ -88,6 +89,8 @@ def ensure_confirmable(order, *, channel_config=None) -> None:
     """
     from shopman.orderman.exceptions import InvalidTransition
 
+    if remote_answer(order) == RemoteAnswer.CANCELLED:
+        raise InvalidTransition(code="ifood_cancelled", message=CANCELLED_THERE, context={"order_ref": order.ref})
 
     if order.channel_ref == "ifood" and _ifood_cancellation_pending(order):
         raise InvalidTransition(
@@ -893,7 +896,7 @@ def _complete_after_handoff(order) -> None:
     """
     from shopman.shop.services import operator_orders
 
-    if getattr(order, "status", "") != Order.Status.DELIVERED:
+    if getattr(order, "status", "") != Order.Status.DELIVERED or remote_answer(order) == RemoteAnswer.CANCELLED:
         return
     if operator_orders.waits_for_courier(order):
         fiscal.emit(order)
@@ -1077,10 +1080,10 @@ def _payment_is_authorized(order) -> bool:
 
 
 def _ifood_cancellation_pending(order) -> bool:
+    """O iFood cancelou, ou ainda deve a resposta do cancelamento: nada de cozinha nem de estoque."""
     return (
-        order.channel_ref == "ifood"
-        and bool((order.data or {}).get(ifood_cancellation.KEY))
-        and ifood_cancellation.is_pending(order)
+        order.channel_ref == "ifood" and remote_answer(order) in {RemoteAnswer.WAITING, RemoteAnswer.CANCELLED}
+        and order.status not in ifood_cancellation.TERMINAL_STATUSES
     )
 
 

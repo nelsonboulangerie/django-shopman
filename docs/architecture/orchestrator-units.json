@@ -7451,6 +7451,7 @@
         {
           "path": "shopman/shop/policies/ifood_concluded.py",
           "symbols": [
+            "CANCELLED_THERE",
             "DELIVERED_STEP",
             "RemoteAnswer",
             "cancellation_requested",
@@ -7470,7 +7471,7 @@
       "config_surface": [],
       "tests": [
         "shopman/shop/tests/test_ifood_concluded_policy.py::test_concluded_refusal_names_the_time_and_the_verb",
-        "shopman/backstage/tests/test_ifood_fila_para_no_fim.py::test_depois_do_fim_nada_sai_e_nenhum_aviso_manda_seguir"
+        "shopman/backstage/tests/test_ifood_resposta_unica.py::test_celula"
       ],
       "test_gap_reason": null,
       "policy": true,
@@ -13580,6 +13581,9 @@
             "_cod_pending",
             "must_come_back",
             "waits_for_courier",
+            "_cancelled_on_the_way",
+            "cancelled_door_money",
+            "cancelled_there_message",
             "_conclude_if_closed",
             "_trip_open",
             "trip_revision"

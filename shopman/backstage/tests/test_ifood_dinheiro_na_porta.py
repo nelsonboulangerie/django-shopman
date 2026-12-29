@@ -209,7 +209,7 @@ READERS = {
     "sai": """courier.custody_to_separate courier.request_auto_dispatch deliveries._stop delivery_devices.allocate
         delivery_devices.guard_dispatch delivery_devices.needs_card_machine house_couriers.send_ride
         operator_orders._clean_equipment operator_orders.advance_block operator_orders.advance_order
-        operator_orders.card_due_on_delivery_q operator_orders.cash_due_on_delivery_q
+        operator_orders.cancelled_door_money operator_orders.card_due_on_delivery_q operator_orders.cash_due_on_delivery_q
         operator_orders.change_out_suggested_q operator_orders.courier_change operator_orders.dispatch_custody_question
         operator_orders.operational_actions operator_orders.partner_custody_asks operator_orders.record_partner_custody
         order_queue._courier_block order_queue._courier_change_fields order_queue._equipment_fields

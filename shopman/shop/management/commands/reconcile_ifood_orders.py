@@ -17,9 +17,10 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand
+from django.db.models import Q
 from django.utils import timezone
 
-from shopman.shop.policies.ifood_concluded import DELIVERED_STEP
+from shopman.shop.policies.ifood_concluded import DELIVERED_STEP, RemoteAnswer, remote_answer
 
 #: Pedidos mais velhos que isto já não são da operação do dia.
 LOOKBACK = timedelta(days=30)
@@ -34,7 +35,6 @@ class Command(BaseCommand):
     help = "Aplica aos pedidos do iFood os fatos (confirmado, saiu, concluído) que ficaram esperando."
 
     def handle(self, *args, **options):
-        from django.db.models import Q
         from shopman.orderman.models import Order
 
         from shopman.shop.services import ifood_events, ifood_ingest
@@ -46,6 +46,7 @@ class Command(BaseCommand):
             Order.objects.filter(channel_ref=ifood_ingest.IFOOD_CHANNEL_REF, created_at__gte=timezone.now() - LOOKBACK)
             .exclude(status__in=Order.TERMINAL_STATUSES)
             .filter(facts)
+            .filter(data__ifood__remote_cancelled__isnull=True)  # tem aviso próprio, e não anda mais aqui
         )
         moved = 0
         now = timezone.now()
@@ -79,7 +80,9 @@ def _resolve_closed_orders() -> int:
     refs = {ref for _pk, ref, _message in alert_adapter.open_rows(ALERT_TYPE) if ref}
     if not refs:
         return 0
-    closed = Order.objects.filter(ref__in=refs, status__in=Order.TERMINAL_STATUSES).values_list("ref", flat=True)
+    # O cancelado lá também: "encerre o pedido" não vale mais, e quem fala é o aviso do cancelamento.
+    ended = Q(status__in=Order.TERMINAL_STATUSES) | Q(data__ifood__remote_cancelled__isnull=False)
+    closed = Order.objects.filter(ended, ref__in=refs).values_list("ref", flat=True)
     return sum(alert_adapter.resolve(ALERT_TYPE, order_ref=ref, actor="sistema: pedido encerrado aqui") for ref in closed)
 
 
@@ -93,7 +96,7 @@ def _stale_test_conclusion(order) -> bool:
     """
     from shopman.shop.services.order_helpers import is_test_order
 
-    return is_test_order(order) and bool(((order.data or {}).get("ifood") or {}).get("remote_concluded"))
+    return is_test_order(order) and remote_answer(order) == RemoteAnswer.CONCLUDED
 
 
 def _latest_fact_at(order, *, default):
@@ -111,7 +114,7 @@ def _alert_behind(order) -> None:
     from shopman.shop.services.observability import create_operator_alert
 
     facts = (order.data or {}).get("ifood") or {}
-    if facts.get("remote_concluded"):
+    if remote_answer(order) == RemoteAnswer.CONCLUDED:
         there = "o iFood já concluiu"
     elif facts.get("remote_dispatched"):
         there = "o entregador do iFood já retirou"

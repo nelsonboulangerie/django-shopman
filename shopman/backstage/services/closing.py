@@ -19,6 +19,7 @@ from shopman.stockman.models import Move
 from shopman.stockman.services.movements import StockMovements
 
 from shopman.backstage.models import DayClosing
+from shopman.shop.policies.ifood_concluded import CANCELLED_THERE, RemoteAnswer, remote_answer
 from shopman.shop.services import order_composition
 from shopman.shop.services.in_house_stock import (
     CLOSING_EXPIRED,
@@ -421,7 +422,10 @@ def pending_open_orders(closing_date: date) -> list[dict]:
             "status_label": str(order.get_status_display()).capitalize(),
             "promised_at": promised.isoformat() if promised is not None else "",
             "path": path,
-            "path_sentence": _OPEN_PATH_SENTENCE[path],
+            "path_sentence": (
+                CANCELLED_THERE if path == OPEN_CONCLUDE and remote_answer(order) == RemoteAnswer.CANCELLED
+                else _OPEN_PATH_SENTENCE[path]
+            ),
         })
     return rows
 
