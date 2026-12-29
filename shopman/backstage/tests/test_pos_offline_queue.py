@@ -58,7 +58,8 @@ class FilaDeclaradaTests(TestCase):
         for body in ([sale], None, "off-1"):
             with self.subTest(body=body):
                 self._assert_invalid(self._post(body), "sales")
-        self._assert_invalid(self.tablet.post(URL, data="não é json", content_type="application/json"), "sales")
+        resp = self.tablet.post(URL, data="não é json", content_type="application/json")
+        self.assertEqual((resp.status_code, set(resp.json()["errors"])), (400, {"non_field_errors"}))  # a recusa única do leitor
 
     def test_grava_so_o_conhecido_sem_apagar_o_resto_e_a_lista_vazia_fica(self):
         Workstation.objects.filter(ref=self.shift.terminal.ref).update(metadata={"gestor_board": {"columns": {}}})
