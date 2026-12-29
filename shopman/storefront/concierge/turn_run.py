@@ -14,15 +14,13 @@ from shopman.shop.models import ConversationMessage as Message
 from shopman.shop.models import Shop
 
 from . import house_rules, metrics, tools
-from .effect_site import address_clauses
-from .model_reader import _address_pending
 from .service import RETURN_NOTE, assert_turn_authority, send_out_of_turn
 from .triage import NOW, TEAM, Triage
 from .turn_mind import WHY, Mind
 from .turn_outcome import TurnOutcome
 from .turn_shop import ShopmanShop
 from .turn_text import messages
-from .turn_veil import SECRET, SECRET_SAID, Veil, for_team, known_to_house
+from .turn_veil import SECRET, SECRET_SAID, Veil, awaited, for_team, known_to_house
 
 logger = logging.getLogger(__name__)
 #: Um silêncio deste tamanho começa outra conversa.
@@ -105,7 +103,7 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     if shop.said[-1] == SECRET:  # nada dela foi lido, nem pela IA: a casa pede o pedido sem o dado
         return TurnOutcome(SECRET_SAID, layer=metrics.LAYER_FRAMEWORK, own_words="", as_read=[SECRET_SAID], kept={"turn": {}, "private": veil.known})
     veil.orders = {order["order_ref"].upper() for order in shop.orders()}  # só os de quem provou o número
-    spoken = iter(veil.hide_talk(shop.said, awaiting_address=address_clauses if "delivery_address_details" in _address_pending(conversation)[0] else None))
+    spoken = iter(veil.hide_talk(shop.said, awaiting_address=awaited(conversation)))
     read = ((m, next(spoken) if m.kind == Message.Kind.INBOUND else (m.envelope or {}).get("as_read", veil.cover(m.text))) for m in before
             if m.kind == Message.Kind.INBOUND or m.transport_state == REACHED)
     lines = [*(Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text), Line("customer", next(spoken))]
