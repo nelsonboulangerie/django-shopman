@@ -343,6 +343,31 @@ describe("useProductionLabelPrinting", () => {
     printing.reset();
   });
 
+  it("depois da recusa, a nova tentativa leva os dados atuais da tela", async () => {
+    env.fetchMock
+      .mockRejectedValueOnce({ status: 409, data: { code: "stale_projection" } })
+      .mockResolvedValueOnce({ print_job: job("awaiting_station") });
+    const source = projection();
+    const printing = composable(source);
+    await expect(printing.create(selection, "relay")).resolves.toBe(false);
+
+    // "Atualizar etiquetas" trouxe a pesagem de agora, com outro preparo.
+    source.value.source_revision = "weighing:8";
+    source.value.actions[0]!.proof = "signed-print-proof-8";
+    await expect(
+      printing.create({ mode: "blind", ticketRefs: ["ticket-2"] }, "relay"),
+    ).resolves.toBe(true);
+
+    const [first, second] = env.fetchMock.mock.calls.map((call) => call[1].body);
+    expect(second).toMatchObject({
+      ticket_refs: ["ticket-2"],
+      source_revision: "weighing:8",
+      action_proof: "signed-print-proof-8",
+    });
+    expect(second.idempotency_key).not.toBe(first.idempotency_key);
+    printing.reset();
+  });
+
   it("mantém predicados conservadores para retry e reimpressão", () => {
     expect(isProvenPrintFailure(job("failed"))).toBe(true);
     expect(isProvenPrintFailure(job("unknown"))).toBe(false);

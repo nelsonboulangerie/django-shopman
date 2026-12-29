@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1927",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Etiqueta recusada porque a pesagem mudou: atualizar e imprimir de novo sem fechar o diálogo",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1927: aceite surfaces/production-nuxt/tests/composables/useProductionLabelPrinting.test.ts vermelho-verde na CI"
+}

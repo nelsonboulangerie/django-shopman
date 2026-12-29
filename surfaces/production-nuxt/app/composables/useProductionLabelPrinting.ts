@@ -288,6 +288,9 @@ export function useProductionLabelPrinting(
     } catch (error) {
       const status = httpError(error).status;
       const uncertain = status === 0 || status >= 500;
+      // Recusa certa não criou trabalho: a próxima tentativa sai com os dados da tela
+      // de agora. Depois de um envio sem resposta, a chave fica: pode haver trabalho.
+      if (!uncertain && !createUncertain.value) createPayload = null;
       setRequestError(
         error,
         uncertain
