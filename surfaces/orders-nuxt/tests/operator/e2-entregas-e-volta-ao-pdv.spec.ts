@@ -62,6 +62,9 @@ for (const phone of [true, false]) {
     const items = [...FIRST, LAST];
     const tab = new URL(page.url()).searchParams.get("tab");
     expect(tab, "as Entregas sabem de que comanda a Fran saiu").toBeTruthy();
+    // Já no servidor, e não só no rascunho deste dispositivo: outra estação que abra a comanda vê os três.
+    const saved = await context.request.get(`${stack.pos}/api/v1/backstage/pos/tabs/${encodeURIComponent(tab!)}/open/`);
+    expect(((await saved.json()) as { items: { name: string }[] }).items.map((item) => item.name), "gravado antes de sair").toEqual(items);
     await capture(page, testInfo, "entregas-no-gestor");
 
     // 3 · A volta: a mesma comanda, com os três.
