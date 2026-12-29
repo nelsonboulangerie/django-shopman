@@ -13,8 +13,7 @@ const NON_TYPING_INPUT_TYPES = new Set([
   'submit'
 ])
 
-const PRESS_STARTS = ['pointerdown', 'mousedown'] as const
-const PRESS_ENDS = ['pointerup', 'pointercancel', 'mouseup'] as const
+const PRESS_ENDS = ['pointerup', 'pointercancel'] as const
 
 /** Um controle que pode abrir teclado/picker e precisa de área útil para edição. */
 export function isTextEntryControl (target: EventTarget | null): target is HTMLElement {
@@ -48,11 +47,9 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
   const { overlap, viewportHeight, isOpen: viewportOccluded } = useVirtualKeyboard()
   const keyboardActive = computed(() => editorFocused.value || viewportOccluded.value)
   let revealTicket = 0
-  // Quem está apertando a tela agora: cada ponteiro pelo `pointerId`, e o par
-  // `mousedown`/`mouseup`, que no toque vem depois do `pointerup` e é quem tira o foco.
-  // O campo perde o foco no INÍCIO do clique: devolver a barra ali a põe por cima do
-  // botão tocado, e o clique se perde. Quem devolve olha este conjunto na hora.
-  const pressed = new Set<number | 'mouse'>()
+  // Quem está apertando a tela agora, cada ponteiro pelo `pointerId`. O campo perde o foco no
+  // INÍCIO do clique: devolver a barra ali a põe por cima do botão tocado, e o clique se perde.
+  const pressed = new Set<number>()
   let syncTicket = 0
 
   function activeEditor (): HTMLElement | null {
@@ -92,9 +89,9 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
   }
 
   function onFocusIn (event: FocusEvent) {
-    // O botão tocado também recebe o foco, no começo do gesto.
-    if (pressed.size && !isTextEntryControl(event.target)) return
-    editorFocused.value = isSmallTouchViewport() && isTextEntryControl(event.target)
+    // O botão tocado também recebe o foco, antes do clique dele: a barra volta pelo mesmo quadro.
+    if (!isTextEntryControl(event.target)) return syncWhenReleased()
+    editorFocused.value = isSmallTouchViewport()
     if (editorFocused.value) scheduleReveal()
   }
 
@@ -103,7 +100,8 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
     syncWhenReleased()
   }
 
-  // O clique sai na mesma tarefa em que o botão sobe; o quadro seguinte já é depois dele.
+  // O clique sai na mesma tarefa em que o botão sobe, e no toque na mesma em que o foco sai: o
+  // quadro seguinte já é depois dele.
   // Com alguém ainda apertando, não faz nada: a soltura dele agenda outro.
   function syncWhenReleased () {
     const mine = ++syncTicket
@@ -112,24 +110,18 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
     })
   }
 
-  function pressKey (event: MouseEvent): number | 'mouse' {
-    return event.type.startsWith('mouse') ? 'mouse' : (event as PointerEvent).pointerId
-  }
-
-  function onPressStart (event: MouseEvent) {
-    pressed.add(pressKey(event))
+  function onPressStart (event: PointerEvent) {
+    pressed.add(event.pointerId)
     syncTicket++
   }
 
-  function onPressEnd (event: MouseEvent) {
-    pressed.delete(pressKey(event))
-    // O mouse que vira arrasto é cancelado e não manda `mouseup`.
-    if (event.type === 'pointercancel' && (event as PointerEvent).pointerType === 'mouse') pressed.delete('mouse')
+  function onPressEnd (event: PointerEvent) {
+    pressed.delete(event.pointerId)
     if (editorFocused.value) syncWhenReleased()
   }
 
   onMounted(() => {
-    for (const start of PRESS_STARTS) window.addEventListener(start, onPressStart, true)
+    window.addEventListener('pointerdown', onPressStart, true)
     for (const end of PRESS_ENDS) window.addEventListener(end, onPressEnd, true)
   })
 
@@ -146,7 +138,7 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
   onBeforeUnmount(() => {
     revealTicket++
     syncTicket++
-    for (const start of PRESS_STARTS) window.removeEventListener(start, onPressStart, true)
+    window.removeEventListener('pointerdown', onPressStart, true)
     for (const end of PRESS_ENDS) window.removeEventListener(end, onPressEnd, true)
     if (import.meta.client) document.documentElement.classList.remove('shop-form-keyboard-open')
   })

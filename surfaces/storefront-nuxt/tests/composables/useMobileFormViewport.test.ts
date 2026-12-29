@@ -62,9 +62,10 @@ describe('useMobileFormViewport', () => {
   // foco no início do clique e o botão tocado o recebe: a barra que voltasse ali cobriria o botão.
   it.each([
     ['mouse', 'pointerdown 1 mouse, mousedown, sai do campo, quadro, recolhido, pointerup 1 mouse, mouseup, quadro, de volta'],
-    ['toque', 'pointerdown 2 touch, pointerup 2 touch, quadro, mousedown, sai do campo, quadro, recolhido, mouseup, quadro, de volta'],
+    ['toque', 'pointerdown 2 touch, pointerup 2 touch, quadro, mousedown, sai do campo, recolhido, mouseup, quadro, de volta'],
     ['toque que vira rolagem', 'pointerdown 2 touch, sai do campo, quadro, recolhido, pointercancel 2 touch, quadro, de volta'],
     ['mouse que vira arrasto', 'pointerdown 1 mouse, mousedown, sai do campo, quadro, recolhido, pointercancel 1 mouse, quadro, de volta'],
+    ['mouse que solta num horário desabilitado, sem mouseup', 'pointerdown 1 mouse, mousedown, sai do campo, quadro, recolhido, pointerup 1 mouse, quadro, de volta'],
     ['dois cliques sem quadro entre eles', 'pointerdown 1 mouse, mousedown, pointerup 1 mouse, mouseup, pointerdown 1 mouse, mousedown, sai do campo, quadro, recolhido, pointerup 1 mouse, mouseup, quadro, de volta'],
     ['mouse preso com toque solto', 'pointerdown 1 mouse, mousedown, sai do campo, pointerdown 2 touch, pointerup 2 touch, mousedown, mouseup, quadro, recolhido, pointerup 1 mouse, mouseup, quadro, de volta'],
     ['mouse preso com toque cancelado', 'pointerdown 1 mouse, mousedown, sai do campo, pointerdown 2 touch, pointercancel 2 touch, quadro, recolhido, pointerup 1 mouse, mouseup, quadro, de volta']
