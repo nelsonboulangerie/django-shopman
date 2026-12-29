@@ -245,6 +245,14 @@ class ShiftCashReviewProjection:
 
 
 @dataclass(frozen=True)
+class ClosingDayOption:
+    """Um dia da pergunta "Qual dia você vai fechar?"."""
+
+    date: str  # ISO
+    closed: bool
+
+
+@dataclass(frozen=True)
 class DayClosingProjection:
     """Top-level read model for the day closing page."""
 
@@ -254,6 +262,9 @@ class DayClosingProjection:
     has_items: bool
     expired_materials: tuple[ClosingExpiredMaterialProjection, ...]
     nothing_to_count: bool  # fechado sem nada na vitrine nem insumo vencido
+    # Os dias a fechar (``unclosed_days``) e, por último, hoje. Vazio quando a tela é a de
+    # hoje e nenhum dia ficou para trás: aí não há o que perguntar.
+    days_to_close: tuple[ClosingDayOption, ...]
     already_closed: bool
     existing_closing_display: str  # "" if not closed, "Fechado por X às HH:MM"
     total_available: int
@@ -325,6 +336,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         today_display=today.strftime("%d/%m/%Y"),
         items=tuple(items),
         has_items=bool(items),
+        days_to_close=_days_to_close(today),
         expired_materials=_expired_materials(existing, today),
         nothing_to_count=bool(existing and _closing_data(existing).get("nothing_to_count")),
         already_closed=existing is not None,
@@ -407,6 +419,19 @@ def _shift_review(shift, *, audita: bool) -> ShiftCashReviewProjection:
         noncash=_noncash_review(noncash_note, audita=audita),
         # A nota que corrige aponta para a que valia; a do fechamento não aponta para nada.
         noncash_correction_display=_correction_display(noncash_note if noncash_note and noncash_note.parent_id else None),
+    )
+
+
+def _days_to_close(shown: date) -> tuple[ClosingDayOption, ...]:
+    from shopman.backstage.services.closing import unclosed_days
+
+    today = timezone.localdate()
+    forgotten = unclosed_days(today)
+    if not forgotten and shown == today:
+        return ()
+    return (
+        *(ClosingDayOption(date=day.isoformat(), closed=False) for day in forgotten),
+        ClosingDayOption(date=today.isoformat(), closed=DayClosing.objects.filter(date=today).exists()),
     )
 
 

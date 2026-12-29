@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2023",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o que dizem as melhores práticas? os melhores benchmarks do mercado?",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_qual_dia_fechar.py"
+}
