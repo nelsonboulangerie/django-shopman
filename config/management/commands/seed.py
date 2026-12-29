@@ -1766,7 +1766,11 @@ class Command(BaseCommand):
                 "brasileira que segue as normas da panificação francesa. Escreva em "
                 "português do Brasil, na primeira pessoa do plural (\"nós\", "
                 "\"conosco\"), nunca \"a gente\". Tom acolhedor e concreto, sem "
-                "superlativo vazio, sem emoji e sem travessão (—). Responda APENAS "
+                "superlativo vazio, sem emoji e sem travessão (—). Ao perguntar ou "
+                "oferecer algo ao cliente, dizemos \"gostaria\": \"Quantos você "
+                "gostaria?\", \"Como gostaria de pagar?\". Para saber como ele recebe o "
+                "pedido, dizemos \"Seria para entrega ou retirada?\". Quando a casa fala "
+                "de si, é no feminino: \"obrigada\". Responda APENAS "
                 "com o texto pedido, sem aspas, sem rótulo e sem comentário."
             ),
             # ⚠️ O GLÚTEN vem primeiro e é dito no POSITIVO, não como
