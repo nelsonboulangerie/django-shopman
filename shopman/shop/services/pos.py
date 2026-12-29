@@ -2546,6 +2546,7 @@ def move_pos_tab_lines(
             focus="cart",
         )
 
+    split_bill = _split_bill_that_moves(source, target, line_ids)
     if close_source_when_empty and {str(item.get("line_id") or "") for item in _sale_items(source)} <= set(line_ids):
         _refuse_notes_that_do_not_fit(source, target)
 
@@ -2615,6 +2616,12 @@ def move_pos_tab_lines(
     source.emit_event("lines_transferred_out", actor=operator_username, payload=event_payload)
     target.emit_event("lines_transferred_in", actor=operator_username, payload=event_payload)
 
+    if split_bill:
+        target.data = {**target.data, "split_bill": split_bill, "payment": source.data.get("payment") or {}}
+        target.save(update_fields=["data"])
+        source.data = {key: value for key, value in source.data.items() if key not in ("split_bill", "payment")}
+        source.save(update_fields=["data"])
+
     # A linha da taxa de entrega não é item: sozinha, ela não segura a comanda aberta.
     emptied = close_source_when_empty and not _sale_items(source)
     if emptied:
@@ -2646,6 +2653,25 @@ def move_pos_tab_lines(
         source=None if source_closed else source,
         source_closed=bool(source_closed),
     )
+
+
+def _split_bill_that_moves(source: Session, target: Session, line_ids: list[str]) -> dict:
+    """A divisão que vai junto (``{}`` = nenhuma). Ela é da comanda: anda com ela inteira, ou o
+    gesto é recusado antes de mover, para ninguém que já pagou voltar a dever."""
+    split_bill = (source.data or {}).get("split_bill") or {}
+    whole = {str(item.get("line_id") or "") for item in _sale_items(source)} <= set(line_ids)
+    undo = 'Ou, no Pagamento, abra "Dividir conta" e toque em "Não dividir" antes.'
+    if split_bill and not whole and any(part["payments"] for part in split_bill["parts"]):
+        raise PosIntentError(
+            "split_already_paid", "Alguém desta comanda já pagou a parte dele.",
+            field="line_ids", focus="payment", recovery=f"Leve a comanda inteira. {undo}",
+        )
+    if split_bill and whole and target.pk and (_sale_items(target) or (target.data or {}).get("split_bill")):
+        raise PosIntentError(
+            "split_target_in_use", "Esta comanda tem a conta dividida, e a de destino já está em uso.",
+            field="to_session_key", focus="payment", recovery=f"Leve para um número livre. {undo}",
+        )
+    return split_bill if whole else {}
 
 
 def _session_has_customer(data: dict) -> bool:
@@ -3443,6 +3469,8 @@ def build_session_ops(
     coupon_code = str(payload.get("coupon_code") or "").strip()
     if coupon_code:
         ops.append({"op": "set_data", "path": "coupon_code", "value": coupon_code})
+    if "split_bill" in payload:
+        ops.append({"op": "set_data", "path": "split_bill", "value": payload["split_bill"]})
     # QUANDO é fato do pedido — retirada agenda como entrega agenda. Ficava
     # dentro do bloco de entrega, e por isso a encomenda de retirada combinada no
     # telefone nascia para hoje, calada.
