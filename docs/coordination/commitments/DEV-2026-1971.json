@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1971",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "NKDS: caça adversarial no KDS, 40 pedidos na tela (Chefe, 28/12): painel de retirada perde quem espera no salão quando entregas, encomendas e sacolas da loja enchem a conta",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1971: entregas prontas, encomendas de outro dia e sacolas da loja não tiram do painel de retirada quem está em preparo ou pronto; aceite shopman/backstage/tests/test_painel_de_retirada_no_pico.py vermelho-verde na CI"
+}
