@@ -38,6 +38,7 @@ from django.utils import timezone
 from shopman.utils.monetary import format_money
 
 from shopman.backstage.presentation.status import payment_method_label
+from shopman.backstage.services import cash_float
 
 logger = logging.getLogger(__name__)
 
@@ -184,13 +185,10 @@ def build_cash_session_report(*, operator, terminal_ref: str = "") -> CashSessio
 
 def _shift_reading(shift) -> ShiftReadingProjection:
     from shopman.cashman import services as cash
-    from shopman.cashman.models import Entry
 
-    from shopman.backstage.services import cash_float
     from shopman.backstage.services.pos import MOVEMENT_API_BY_KIND
 
     entries = list(cash.timeline(shift))
-    Kind = Entry.Kind
 
     opening_amount_q = cash_float.float_q(entries)
 
@@ -206,7 +204,7 @@ def _shift_reading(shift) -> ShiftReadingProjection:
             created_at=e.at.isoformat() if e.at else "",
         )
         for e in entries
-        if e.kind in (Kind.CASH_OUT, Kind.CASH_IN) and not cash_float.is_correction(e)
+        if cash_float.is_movement(e)
     )
     movements_in_q = sum(row.amount_q for row in movements if row.kind == "suprimento")
     movements_out_q = sum(row.amount_q for row in movements if row.kind == "sangria")
@@ -281,10 +279,25 @@ def _count_notes(entries) -> str:
     return ""
 
 
+def is_receipt(entry) -> bool:
+    """A linha diz que o turno recebeu uma venda, em dinheiro ou não?
+
+    ``sale`` e ``cod_settled``, e a nota do cartão e do Pix atestado recebidos na
+    porta ou na retirada, que não mexem na gaveta.
+    """
+    from shopman.cashman.models import Entry
+
+    from shopman.shop.services.operator_orders import HANDOFF_NONCASH_EVENT
+
+    if entry.kind == Entry.Kind.NOTE:
+        return (entry.payload or {}).get("event") == HANDOFF_NONCASH_EVENT
+    return entry.kind in (Entry.Kind.SALE, Entry.Kind.COD_SETTLED)
+
+
 def _shift_sales(entries) -> tuple[int, int, dict[str, dict]]:
     """Vendas do turno: QUAIS vêm do livro, QUANTO e POR MÉTODO vêm do ``payman``.
 
-    Cada ``sale``/``cod_settled`` aponta seus intents (``payment_ref`` e
+    Cada recebimento (:func:`is_receipt`) aponta seus intents (``payment_ref`` e
     ``payload.intents``); o valor líquido (captura − estornos) e o método são
     do intent. Uma linha cujo intent não resolve entra pelo efeito em dinheiro
     da própria linha — é o que o livro sabe sozinho, e só como ``cash``.
@@ -294,8 +307,7 @@ def _shift_sales(entries) -> tuple[int, int, dict[str, dict]]:
     from shopman.cashman.models import Entry
 
     Kind = Entry.Kind
-    money_kinds = (Kind.SALE, Kind.COD_SETTLED, Kind.REFUND)
-    money_entries = [e for e in entries if e.kind in money_kinds]
+    money_entries = [e for e in entries if e.kind == Kind.REFUND or is_receipt(e)]
 
     refs_by_entry: dict[int, list[str]] = {}
     all_refs: set[str] = set()

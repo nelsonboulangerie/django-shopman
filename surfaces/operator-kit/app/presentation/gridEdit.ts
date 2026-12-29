@@ -30,18 +30,22 @@ export function parseGrid(text: string): string[][] {
     );
 }
 
-/** Preço em pt-BR ("1.234,50") ou simples ("12.50") em centavos; null se inválido. */
+/** O teto do valor digitado: R$ 999.999,99. Acima disso é dedo preso ou código colado no campo. */
+export const MAX_MONEY_Q = 99_999_999;
+
+/**
+ * Dinheiro digitado ("1.234,50", "12.50", "R$ 3") em centavos; null se não é um valor. É a
+ * conta única das telas: com vírgula, ela é o decimal e o ponto é milhar; sem vírgula, o
+ * ponto é o decimal. Mais de duas casas ("1.250") é ambíguo e é recusado: nem R$ 1,25 nem
+ * R$ 1.250,00 por palpite. Letra, milhar fora do lugar e valor acima do teto também.
+ */
 export function parseMoneyCell(text: string): number | null {
-  const raw = String(text ?? "")
-    .replace(/[^\d,.-]/g, "")
-    .trim();
-  if (!raw) return null;
-  const normalized = raw.includes(",")
-    ? raw.replace(/\./g, "").replace(",", ".")
-    : raw;
-  const value = Number(normalized);
-  if (!Number.isFinite(value) || value < 0) return null;
-  return Math.round(value * 100);
+  const raw = String(text ?? "").replace(/R\$|\s/gi, "");
+  const comma = /^(\d*|\d{1,3}(?:\.\d{3})+),(\d{0,2})$/.exec(raw);
+  const plain = comma ? `${comma[1]!.replace(/\./g, "")}.${comma[2]}` : raw;
+  if (!/^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(plain)) return null;
+  const cents = Math.round(Number(plain) * 100);
+  return cents <= MAX_MONEY_Q ? cents : null;
 }
 
 /** A identidade de uma célula do tabelão: linha (SKU) + superfície + campo. */

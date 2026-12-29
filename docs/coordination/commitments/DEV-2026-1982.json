@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "shopman/backstage/tests/test_fundo_corrigido_nos_relatorios.py"
+  "prova": "shopman/backstage/tests/test_leitores_do_livro.py"
 }

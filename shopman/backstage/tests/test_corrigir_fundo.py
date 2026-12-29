@@ -93,3 +93,20 @@ class CorrigirFundoTests(TestCase):
         self.assertEqual([self._corrige(chave=chave).status_code for _ in range(2)], [200, 200])
 
         self.assertEqual(self.shift.entries.count(), 2)
+
+    def test_corrige_para_mais_de_novo_e_o_caixa_aberto_sem_fundo(self):
+        self.assertEqual(self._corrige("0").status_code, 200)
+        self.assertEqual(self._corrige("200,00", "Entrou mais troco").status_code, 200)
+        self.assertEqual((cash.balance(self.shift), pos_service.recorded_float_q(self.shift)), (20000, 20000))
+        cash.close_shift(self.shift, counted_q=20000, actor=self.fran)
+        self.shift = pos_service.open_cash_shift(operator=self.fran, opening_amount_raw="0")
+
+        self.assertEqual(self._corrige("80,00").status_code, 200)
+
+        self.assertEqual(pos_service.recorded_float_q(self.shift), 8000)
+
+    def test_abrir_a_gaveta_ou_pedir_troco_nao_impede(self):
+        cash.record("drawer_open", shift=self.shift, operator=self.fran, reason="Conferência", payload={"purpose": "no_sale"})
+        cash.record("change_requested", shift=self.shift, operator=self.fran, payload={"amount_q": 5000})
+
+        self.assertEqual(self._corrige().status_code, 200)

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -19,6 +19,7 @@ from shopman.stockman.models import Move
 from shopman.stockman.services.movements import StockMovements
 
 from shopman.backstage.models import DayClosing
+from shopman.backstage.services import cash_float
 from shopman.shop.services import order_composition
 from shopman.shop.services.in_house_stock import (
     CLOSING_EXPIRED,
@@ -32,6 +33,38 @@ from shopman.shop.services.in_house_stock import (
 from shopman.shop.services.refusals import OperatorRefusal
 
 logger = logging.getLogger(__name__)
+
+
+class ClosingDayRefused(OperatorRefusal):
+    """O dia pedido não pode ser fechado. A camada HTTP responde 409 com o ``code``."""
+
+
+def closing_day(raw: date | str | None) -> date:
+    """O dia que se pode fechar: o que a tela mostrou, nunca o do relógio na hora do toque.
+
+    A contagem é do dia que estava na tela: a de 23h58 confirmada às 00h02 fecha o dia
+    que acabou. Vale hoje ou ontem, ainda sem fechamento.
+    """
+    today = timezone.localdate()
+    try:
+        day = raw if isinstance(raw, date) else date.fromisoformat(str(raw or ""))
+    except ValueError:
+        raise ClosingDayRefused("Atualize a tela antes de fechar o dia.", code="closing_day_refused") from None
+    closed = set(DayClosing.objects.filter(date__in=(today, day)).values_list("date", flat=True))
+    if day in closed:
+        raise _already_closed(day)
+    if day not in (today, today - timedelta(days=1)):
+        # Só hoje se oferece: é o dia que a tela mostra ao atualizar.
+        way_out = (
+            "O dia de hoje já foi fechado."
+            if today in closed else f"O dia aberto é {today:%d/%m}: atualize a tela e conte de novo."
+        )
+        raise ClosingDayRefused(f"O dia {day:%d/%m} não pode ser fechado agora. {way_out}", code="closing_day_refused")
+    return day
+
+
+def _already_closed(day: date) -> ClosingDayRefused:
+    return ClosingDayRefused(f"Fechamento do dia {day:%d/%m} já foi realizado.", code="day_already_closed")
 
 
 class PendingProductionBlocksClosing(ValueError):
@@ -437,7 +470,7 @@ def perform_day_closing(
     user,
     items: Iterable,
     quantities_by_sku: dict[str, str],
-    closing_date: date | None = None,
+    closing_date: date,
     production_release: dict | None = None,
     expired_quantities: dict[str, str] | None = None,
     nothing_to_count: bool = False,
@@ -466,10 +499,7 @@ def perform_day_closing(
     abertos e aparecem de novo no Gestor no dia seguinte. O gesto em lote dos não
     retirados é :func:`resolve_not_picked_up`, antes do fechamento e opcional.
     """
-    closing_date = closing_date or timezone.localdate()
-    if DayClosing.objects.filter(date=closing_date).exists():
-        raise OperatorRefusal("Fechamento de hoje já foi realizado.")
-
+    closing_date = closing_day(closing_date)
     items = list(items)
     if nothing_to_count and (items or expired_materials(closing_date)):
         raise OperatorRefusal("Há item para contar que não estava na tela. Conte antes de fechar o dia.")
@@ -539,10 +569,9 @@ def perform_day_closing(
         expired_rows = _write_off_expired_materials(expired_quantities or {}, closing_date, user=user)
 
         cash_summary = _cash_shift_summary(closing_date)
-        DayClosing.objects.create(
+        _, created = DayClosing.objects.get_or_create(
             date=closing_date,
-            closed_by=user,
-            data={
+            defaults={"closed_by": user, "data": {
                 "items": snapshot,
                 "expired_materials": expired_rows,
                 "nothing_to_count": not snapshot and not expired_rows,
@@ -557,8 +586,11 @@ def perform_day_closing(
                     closing_date=closing_date,
                     items=snapshot,
                 ),
-            },
+            }},
         )
+        if not created:
+            # Outro dispositivo fechou no mesmo instante: a recusa desfaz as baixas daqui.
+            raise _already_closed(closing_date)
 
     _alert_open_cash_shifts(closing_date, cash_summary.get("open_shifts") or [])
     if any(row["qty_expired"] for row in expired_rows):
@@ -1093,7 +1125,6 @@ def _cash_shift_summary(closing_date: date) -> dict:
     from shopman.cashman import services as cash
     from shopman.cashman.models import Shift
 
-    from shopman.backstage.services import cash_float
     from shopman.shop.services import pos_offline_sale
 
     closed = (

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1899",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: no Balcão, o Repetir último pedido lança só a primeira unidade, e o segundo produto tocado some enquanto a gaveta responde",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.primeiroToque.test.ts"
+}

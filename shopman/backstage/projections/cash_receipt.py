@@ -17,6 +17,8 @@ from dataclasses import dataclass
 
 from shopman.utils.formatting import format_local
 
+from shopman.backstage.services.cash_float import is_movement
+
 
 @dataclass(frozen=True)
 class ReceiptVerification:
@@ -79,7 +81,7 @@ def build_receipt_verification(code: str) -> ReceiptVerification:
         .filter(pk=entry_id, kind__in=[Entry.Kind.CASH_OUT, Entry.Kind.CASH_IN])
         .first()
     )
-    if entry is None:
+    if entry is None or not is_movement(entry):
         # Assinatura válida e lançamento ausente só acontece se alguém apagou o
         # registro por fora (o livro não apaga pelo app). Dizer "não confere"
         # esconderia justamente isso.

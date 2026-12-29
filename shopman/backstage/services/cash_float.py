@@ -1,9 +1,9 @@
-"""O fundo de troco do turno: quanto é, e a correção de quem o digitou errado.
+"""O fundo de troco do turno, e o que NÃO é movimento de caixa.
 
-O livro não edita (``cashman.Entry``): corrigir é um lançamento novo que aponta para o
-``float_in``. A diferença entra como ``cash_in`` ou ``cash_out``, os tipos que mexem no saldo,
-marcada em ``payload["event"]``. Ela é FUNDO, não movimento: quem soma fundo ou lista entrada
-e saída pergunta a este módulo, senão a mesma linha contaria duas vezes ou no lugar errado.
+O livro não edita (``cashman.Entry``), e o pacote só grava ``float_in`` ao abrir o turno. A
+correção do fundo digitado errado entra então como ``cash_in`` ou ``cash_out`` da diferença,
+marcada em ``payload["event"]``: ela é FUNDO, não entrada nem saída de caixa. Quem lê o livro
+pergunta aqui, e não ao ``kind``; ``test_leitores_do_livro`` reprova o leitor que não pergunta.
 """
 
 from __future__ import annotations
@@ -25,6 +25,11 @@ TOO_LATE = (
 def is_correction(entry) -> bool:
     """A linha é a correção do fundo? Vale para o lançamento e para o evento do B.I."""
     return (entry.payload or {}).get("event") == CORRECTION_EVENT
+
+
+def is_movement(entry) -> bool:
+    """Isto é movimento de caixa (entrada ou saída, com comprovante)? A única resposta da casa."""
+    return entry.kind in ("cash_in", "cash_out") and not is_correction(entry)
 
 
 def float_q(entries) -> int:

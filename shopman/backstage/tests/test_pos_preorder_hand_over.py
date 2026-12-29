@@ -133,7 +133,7 @@ def test_loja_online_pago_na_retirada_aceita_a_forma_escolhida_no_balcao(operato
     order.refresh_from_db()
     assert order.status == "completed"
     assert order.data["payment"]["method"] == "debit"
-    assert _cash_entries(order.ref) == []  # cartão não mexe na gaveta
+    assert _cash_entries(order.ref) == [("note", 0)]  # cartão não mexe na gaveta: só a nota para a conferência
     assert payment_svc.has_sufficient_captured_payment(order) is True
 
 
