@@ -7,13 +7,14 @@ nada se perde nem acontece duas vezes; e a nota é do worker, antes do aceite.
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from shopman.cashman.models import Entry
@@ -27,9 +28,10 @@ from shopman.stockman.models import Move, Quant
 from shopman.backstage.models import KDSInstance, KDSTicket, OperatorAlert
 from shopman.backstage.tests.test_pos_fechar_venda_consultas import CLOSE_URL, balcao  # noqa: F401
 from shopman.backstage.tests.test_pos_mixed_change_fiscal_integration import StubFiscalBackend
-from shopman.shop import fact_context
+from shopman.shop import fact_context, lifecycle
 from shopman.shop.fiscal import fiscal_pool
 from shopman.shop.handlers.fiscal import NFCeEmitHandler
+from shopman.shop.handlers.returns import ReturnService
 from shopman.shop.services import kds, pos_sale_recovery
 from shopman.shop.services import pos as pos_service
 from shopman.shop.services.pos_intent import POS_SALE_INTENT_VERSION, pos_session_revision
@@ -38,6 +40,7 @@ pytestmark = pytest.mark.django_db
 
 PHASE = "order.lifecycle_phase"
 NOTE = "fiscal.emit_nfce"
+PRECO = {"SP": 800, "CRO": 1200}
 
 #: Eram 396 com o aceite dentro do fechamento; conta também os savepoints do teste.
 CONSULTAS_NO_MAXIMO = 340
@@ -51,15 +54,12 @@ def loja(balcao):  # noqa: F811
     return balcao
 
 
-def comanda(tab: str, *, request_id: str, pronto: bool = False) -> dict:
-    """Um café e um pão na comanda, em dinheiro; devolve o corpo do fechamento."""
+def comanda(tab: str, *, request_id: str, pronto: bool = False, skus: tuple = ("SP", "CRO")) -> dict:
+    """A comanda com ``skus`` (um café e um pão), em dinheiro; devolve o corpo do fechamento."""
     session = pos_service.open_pos_tab(channel_ref="pdv", tab_ref=tab, actor="pos:marina", operator_username="marina")
     key = session.session_key
     payload = {
-        "items": [
-            {"line_id": f"{tab}-1", "sku": "SP", "name": "Espresso", "qty": 1, "unit_price_q": 800},
-            {"line_id": f"{tab}-2", "sku": "CRO", "name": "Croissant", "qty": 1, "unit_price_q": 1200},
-        ],
+        "items": [{"line_id": f"{tab}-{sku}", "sku": sku, "name": sku, "qty": 1, "unit_price_q": PRECO[sku]} for sku in skus],
         "fulfillment_type": "pickup", "payment_method": "cash", "payment_collection": "terminal",
         "tab_ref": tab, "tab_session_key": key,
     }
@@ -70,7 +70,7 @@ def comanda(tab: str, *, request_id: str, pronto: bool = False) -> dict:
             kds.complete_ticket(ticket, actor="kds:cafes")
     return {
         **payload, "intent_version": POS_SALE_INTENT_VERSION, "client_request_id": request_id,
-        "expected_total_q": 2000, "expected_revision": pos_session_revision(Session.objects.get(session_key=key)),
+        "expected_total_q": sum(PRECO[sku] for sku in skus), "expected_revision": pos_session_revision(Session.objects.get(session_key=key)),
     }
 
 
@@ -165,34 +165,58 @@ def test_queda_antes_da_via_da_cozinha_o_worker_manda_a_via(vende):
     _assert_tudo_uma_vez(order, status=Order.Status.PREPARING)
 
 
-def test_a_cozinha_que_da_pronto_antes_do_worker_nao_deixa_o_pao_sem_baixa(vende, django_capture_on_commit_callbacks):
-    order, _sql = vende()
-    with django_capture_on_commit_callbacks(execute=True):
-        kds.complete_ticket(KDSTicket.objects.get(session_key=order.session_key), actor="kds:cafes")
+def outra_mao(loja, mao: str, order, body) -> list:
+    """Os gestos, um por transação, de quem mexe no pedido enquanto o aceite espera."""
+    def pronto():
+        for ticket in KDSTicket.objects.filter(session_key=order.session_key, status__in=("pending", "in_progress")):
+            kds.complete_ticket(ticket, actor="kds:cafes")
 
-    run_worker()
+    def devolver():
+        items = [{"line_id": item.line_id, "qty": item.qty} for item in order.items.all()]
+        assert ReturnService.initiate_return(order, items, "erro", "pos:marina").success
 
-    _assert_tudo_uma_vez(order, status=Order.Status.COMPLETED)
+    return {
+        "cancelar": [lambda: pos_service.cancel_recent_order(order_ref=order.ref, actor="pos:marina")],
+        "reenviar": [lambda: loja.post(CLOSE_URL, data=json.dumps(body), content_type="application/json")],
+        "avancar": [pronto], "devolver": [pronto, devolver],
+    }[mao]
 
 
-@pytest.mark.parametrize(("pronto", "grao"), [(False, 1000), (True, 993)])
-def test_cancelar_antes_do_worker_devolve_o_pao_e_o_cafe_feito_e_perda(
-    vende, django_capture_on_commit_callbacks, pronto, grao,
-):
-    order, _sql = vende(pronto=pronto)
-    with django_capture_on_commit_callbacks(execute=True):
-        pos_service.cancel_recent_order(order_ref=order.ref, actor="pos:marina")
-
-    run_worker()
-
+def _retrato(order) -> dict:
     order.refresh_from_db()
-    assert order.status == Order.Status.CANCELLED
-    assert Quant.objects.get(sku="CRO").quantity == 20
-    assert stock.available("CRO") == 20, "a reserva da venda cancelada ficou presa"
-    assert Quant.objects.get(sku="CAFE-GRAO").quantity == grao
-    assert Entry.objects.filter(kind=Entry.Kind.REFUND, order_ref=order.ref).count() == 1
-    assert not Directive.objects.filter(topic=PHASE, status="failed").exists()
-    assert not OperatorAlert.objects.filter(type="lifecycle_phase_stuck").exists()
+    return {
+        "pedido": order.status,
+        "estoque": {s: sum(Quant.objects.filter(sku=s).values_list("quantity", flat=True)) for s in ("CRO", "CAFE-GRAO")},
+        "livre": stock.available("CRO"), "vias": list(KDSTicket.objects.order_by("pk").values_list("status", flat=True)),
+        "caixa": sorted(Entry.objects.values_list("kind", "amount_q")),
+        "travadas": Directive.objects.filter(topic=PHASE, status="failed").count(),
+        "alertas": OperatorAlert.objects.filter(type="lifecycle_phase_stuck").count(),
+    }
+
+
+@pytest.mark.parametrize("skus", [("CRO",), ("SP",), ("SP", "CRO")])
+@pytest.mark.parametrize("quando", ["antes", "depois"])
+@pytest.mark.parametrize("mao", ["cancelar", "devolver", "avancar", "reenviar"])
+def test_outra_mao_no_pedido_da_o_mesmo_do_aceite_dentro_da_venda(loja, django_capture_on_commit_callbacks, skus, quando, mao):
+    """O gabarito é o aceite de antes, dentro da venda; "durante" é da prova em PostgreSQL."""
+    retratos = []
+    for na_venda in (True, False):
+        with transaction.atomic(), (
+            patch.object(lifecycle, "hand_counter_accept_to_worker", return_value=False) if na_venda else nullcontext()
+        ):
+            body = comanda("77", request_id="maos", skus=skus)
+            with django_capture_on_commit_callbacks(execute=True):
+                response = loja.post(CLOSE_URL, data=json.dumps(body), content_type="application/json")
+            order = Order.objects.get(ref=response.json()["order_ref"])
+            if quando == "depois":
+                run_worker()
+            for gesto in outra_mao(loja, mao, order, body):
+                with django_capture_on_commit_callbacks(execute=True):
+                    gesto()
+            run_worker()
+            retratos.append(_retrato(order))
+            transaction.set_rollback(True)
+    assert retratos[1] == retratos[0]
 
 
 def test_worker_parado_a_venda_aparece_o_alerta_sai_e_a_vassoura_faz_o_aceite(vende, django_capture_on_commit_callbacks):
@@ -265,6 +289,32 @@ def test_a_nota_e_a_primeira_da_fila_mesmo_na_venda_lenta_e_nunca_sai_dentro_del
     monkeypatch.undo()
     run_worker()
     _assert_tudo_uma_vez(order, status=Order.Status.COMPLETED)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_reenviar_o_fechamento_nunca_adia_o_aceite(loja, emissor, monkeypatch):
+    body, horas = comanda("77", request_id="reenvio"), []
+    for depois in (0, 2, 40):
+        if depois:
+            _clock(monkeypatch, pos_service, depois)
+        response = loja.post(CLOSE_URL, data=json.dumps(body), content_type="application/json")
+        horas.append(_accept(Order.objects.get(ref=response.json()["order_ref"])).available_at)
+    assert horas == [horas[0]] * 3
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_venda_cancelada_antes_da_via_nao_deixa_ticket_na_cozinha(loja):
+    send, body = kds.dispatch, comanda("77", request_id="via")
+
+    def cancel_first(order):
+        pos_service.cancel_recent_order(order_ref=order.ref, actor="pos:marina")
+        return send(order)
+
+    with patch.object(kds, "dispatch", cancel_first):
+        loja.post(CLOSE_URL, data=json.dumps(body), content_type="application/json")
+    run_worker()
+    assert Order.objects.get().status == Order.Status.CANCELLED
+    assert not KDSTicket.objects.exclude(status="cancelled").exists()
 
 
 @pytest.mark.parametrize("cancelada", [False, True])

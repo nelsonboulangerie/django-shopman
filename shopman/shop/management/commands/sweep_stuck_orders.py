@@ -130,7 +130,7 @@ class Command(BaseCommand):
             )
 
     def _sweep_phase(self, queryset, *, phase: str, extra_guard=None) -> None:
-        from shopman.shop.lifecycle import QUEUED_PHASES, dispatch, enqueue_phase, phase_complete
+        from shopman.shop.lifecycle import QUEUED_PHASES, dispatch, enqueue_phase, phase_complete, settle_counter_accept
 
         for order in queryset.iterator():
             if order.ref in self._swept_refs:
@@ -160,7 +160,7 @@ class Command(BaseCommand):
 
                     if Directive.objects.filter(topic=ORDER_LIFECYCLE_PHASE, dedupe_key=f"lifecycle.phase:{order.ref}:{phase}", status="failed").exists():
                         self._alert(order, phase)
-                else:
+                elif phase != "on_accepted" or not settle_counter_accept(order):
                     dispatch(order, phase)
                 self._recovered += 1
             except Exception:

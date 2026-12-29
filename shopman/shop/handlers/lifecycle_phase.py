@@ -21,9 +21,6 @@ logger = logging.getLogger(__name__)
 # mesmo vale para o despacho que encontra o pedido entregue. O preparo NÃO entra:
 # rodar tarde abriria trabalho na cozinha para um pedido que já saiu.
 _LATE_RESUME = {
-    # Venda de balcão: a cozinha deu Pronto antes de o worker fazer o aceite. A baixa do
-    # estoque continua devida, e o resto da fase só anda se o pedido ainda está aceito.
-    "on_accepted": ("preparing", "ready", "completed"),
     "on_ready": ("dispatched", "delivered", "completed"),
     "on_dispatched": ("delivered", "completed"),
     "on_delivered": ("completed",),  # crash after the canonical automatic close

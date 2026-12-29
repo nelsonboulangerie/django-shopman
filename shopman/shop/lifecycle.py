@@ -360,10 +360,32 @@ def enqueue_phase(order, phase: str, *, worker_at=None):
     )
 
 
+def _recorded_phase(order_ref: str, phase: str = "on_accepted"):
+    return Directive.objects.filter(topic="order.lifecycle_phase", dedupe_key=f"lifecycle.phase:{order_ref}:{phase}")
+
+
 def release_counter_accept(order_ref: str, at) -> None:
-    """O fechamento acabou: o worker já pode fazer o aceite, a partir de ``at``."""
-    accept = Directive.objects.filter(dedupe_key=f"lifecycle.phase:{order_ref}:on_accepted")
-    accept.filter(status="queued", attempts=0).update(available_at=at)
+    """O fechamento acabou: o worker já pode fazer o aceite, a partir de ``at``. Nunca adia."""
+    _recorded_phase(order_ref).filter(status="queued", attempts=0, available_at__gt=at).update(available_at=at)
+
+
+def settle_counter_accept(order) -> bool:
+    """Faz já o aceite que espera o worker: quem vai cancelar, devolver ou avançar o pedido chama antes.
+
+    Roda inteiro, com as fases que ele abriu, em vez de se dar por nunca feito: a mercadoria já saiu com o
+    cliente, e a baixa é o fato que o cancelamento e a devolução desfazem. Com o pedido travado, o worker
+    espera e acha tudo cumprido. ``False``: não é venda que o fechamento entregou ao worker.
+    """
+    if not _recorded_phase(order.ref).exists():
+        return False
+    with transaction.atomic():
+        locked = Order.objects.select_for_update().get(pk=order.pk)
+        for phase in ("on_accepted", "on_preparing", "on_ready", "on_completed"):
+            undone = locked.status in (Order.Status.CANCELLED, Order.Status.RETURNED)
+            if not undone and not phase_complete(locked, phase) and _recorded_phase(order.ref, phase).exists():
+                dispatch(locked, phase)
+    order.refresh_from_db()
+    return True
 
 
 def hand_counter_accept_to_worker(order) -> bool:
@@ -382,7 +404,10 @@ def hand_counter_accept_to_worker(order) -> bool:
 
     def send_to_kitchen() -> None:
         try:
-            _dispatch_physical_work(Order.objects.get(pk=order_pk))
+            with transaction.atomic():
+                locked = Order.objects.select_for_update().get(pk=order_pk)
+                if locked.status == Order.Status.ACCEPTED:  # cancelado antes da via: a Cozinha não a recebe
+                    _dispatch_physical_work(locked)
         except Exception:
             # O aceite, no worker, manda de novo o que faltar: a via é por linha.
             logger.exception("lifecycle.counter_kitchen_dispatch_failed order_pk=%s", order_pk)
@@ -1437,7 +1462,11 @@ def _mark_preparing_after_physical_work_dispatch(order) -> bool:
     if not order.can_transition_to(Order.Status.PREPARING):
         return False
     order.transition_status(Order.Status.PREPARING, actor="system:kds_dispatch")
-    complete_counter_preparing(order)
+    if _counter_handoff(order):
+        # O preparo se cumpre antes de o pedido passar dele: depois de concluído, o worker recusaria a fase, com
+        # alerta crítico. A directive dela encontra o marcador e não repete nada.
+        order.refresh_from_db()
+        dispatch(order, "on_preparing")
     # A comanda fira a cozinha antes de a venda fechar. Com tudo já no Pronto, nenhum
     # toque de estação chama a regra do último toque, e o pedido ficava em preparo para
     # sempre (#3080). A regra é a mesma: pronto e, no balcão pago, concluído.
@@ -1445,19 +1474,6 @@ def _mark_preparing_after_physical_work_dispatch(order) -> bool:
 
     kds.on_all_tickets_done(order, actor="system:kds_dispatch")
     return True
-
-
-def complete_counter_preparing(order) -> None:
-    """Cumpre já a fase do preparo da venda de balcão, antes de o pedido passar dela.
-
-    Depois de concluído, ``LifecyclePhaseHandler`` recusa o preparo, com alerta crítico. A
-    directive da fase, gravada na transição, encontra o marcador e não repete nada.
-    """
-    if not _counter_handoff(order):
-        return
-    order.refresh_from_db()
-    if not phase_complete(order, "on_preparing"):
-        dispatch(order, "on_preparing")
 
 
 def _schedule_confirmation_timeout(

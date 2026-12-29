@@ -94,7 +94,8 @@ O comportamento de cada canal é 100% configurado via `ChannelConfig` — sem cl
 (`customer_holds_the_goods`), a transição para `accepted` grava na mesma transação a directive `order.lifecycle_phase` da
 fase `on_accepted`, marcada `worker_only`; no fechamento só sai a via da Cozinha. O fechamento nunca chama o emissor: ele
 grava a nota e só então solta o aceite, com hora depois da dela. Até o worker passar, o pedido fica `accepted` e
-o pão, reservado. Com o worker parado, o `sweep_stuck_orders` faz o aceite depois de 15 min.
+o pão, reservado. Quem cancela, devolve ou avança o pedido antes disso faz o aceite na hora, com o pedido travado
+(`settle_counter_accept`), e o worker acha a fase cumprida. Com o worker parado, o `sweep_stuck_orders` faz o aceite depois de 15 min.
 
 ### Timing × Phase Table
 

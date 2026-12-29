@@ -4866,6 +4866,7 @@
             "_promised_for_today",
             "_record_availability_decision",
             "_record_coupon_use",
+            "_recorded_phase",
             "_release_coupon_use",
             "_resolve_acceptance_alerts",
             "_schedule_confirmation_timeout",
@@ -4876,13 +4877,13 @@
             "_verify_holds",
             "acceptance_timeout_minutes",
             "awaits_kitchen_release",
-            "complete_counter_preparing",
             "hand_counter_accept_to_worker",
             "kitchen_release_at",
             "logger",
             "phase_superseded",
             "release_counter_accept",
-            "release_preorder_now"
+            "release_preorder_now",
+            "settle_counter_accept"
           ]
         }
       ]
