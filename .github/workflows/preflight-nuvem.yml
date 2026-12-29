@@ -11,13 +11,13 @@ jobs:
   varredura:
     name: "varredura #${{ matrix.pr }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {pr: 6377, sha: 4a923d9ad722943e60dbb57d5ab15daffd5ef3bd}
-          - {pr: 6211, sha: e156fbfd77724a7fe62bd755b3d70632d7071433}
+          - {pr: 6307, sha: 8d573f829ed59cbbd3914afd26f280892cd0a450}
+          - {pr: 6261, sha: b19431b26e4a3c96c03d9b27dd4b70b811479790}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,3 +42,13 @@ jobs:
         run: |
           echo "commit $(git rev-parse HEAD) arvore $(git rev-parse HEAD^{tree})"
           make varredura
+      - name: Testes que importam o que o PR mexe
+        env:
+          DJANGO_DEBUG: "true"
+          DJANGO_SECRET_KEY: ci-runtime-gate-local-secret-key
+          DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+          PYTHONUTF8: "1"
+        run: |
+          git show origin/ci-preflight/tfila-varredura:alvos.py > "$RUNNER_TEMP/alvos.py"
+          python "$RUNNER_TEMP/alvos.py" > "$RUNNER_TEMP/alvos.txt"; wc -l < "$RUNNER_TEMP/alvos.txt"
+          [ ! -s "$RUNNER_TEMP/alvos.txt" ] || .venv/bin/python -m pytest $(cat "$RUNNER_TEMP/alvos.txt") -q -n auto
