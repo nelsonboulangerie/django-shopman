@@ -18724,7 +18724,7 @@
     },
     {
       "id": "account.food-preferences",
-      "question": "Quais preferências alimentares ativas pertencem ao cliente e como uma delas é alternada?",
+      "question": "Quais preferências alimentares ativas pertencem ao cliente e como uma delas é marcada ou desmarcada?",
       "owner": "account.food-preferences",
       "responsibility": "composição",
       "public_entrypoint": "shopman.shop.services.account:preferences",
@@ -18735,7 +18735,7 @@
           "symbols": [
             "preferences",
             "active_food_keys",
-            "toggle_food_preference"
+            "set_food_preference"
           ]
         }
       ],
