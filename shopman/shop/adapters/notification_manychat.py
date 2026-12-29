@@ -307,6 +307,15 @@ def sends_as_flow(template: str, context: dict | None = None) -> bool:
     return bool(approved_flow(template, derive_context(context), _get_config())[1])
 
 
+def approved_message(template: str, context: dict) -> str:
+    """O texto do modelo que saiu, com o contexto que o ``approved_flow`` devolveu."""
+    from shopman.shop.adapters._notification_templates import derive_context, render_template
+
+    sent, _flow_ns, ctx = approved_flow(template, derive_context(context), _get_config())
+    body = notification_copy.APPROVED_BODIES.get(sent)
+    return render_template(body, ctx) if body else _build_message(sent, ctx)
+
+
 def _flow_lacks_name(template: str, ctx: dict) -> bool:
     """Aviso de pedido cujo template cumprimenta pelo nome, sem nome no despacho."""
     copy = notification_copy.CUSTOMER_COPY.get(template)

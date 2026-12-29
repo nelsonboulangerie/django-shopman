@@ -787,12 +787,13 @@ def _note_in_conversation(order, template: str, backend_name: str, recipient: st
                 # O template aprovado na Meta não leva o código Pix (é longo e opcional,
                 # docs/reference/whatsapp-templates-meta.md): a nota não pode dizer que levou.
                 context = {**context, "pix_suffix": "", "copy_paste": ""}
+            by_flow = approved_template and backend_name == "manychat"
             ConversationMessage.objects.create(
                 conversation=conversation,
                 role=ConversationMessage.Role.ASSISTANT,
                 kind=ConversationMessage.Kind.NOTE,
-                # O texto como a casa o monta, o mesmo do envio em texto livre.
-                text=notification_manychat._build_message(template, context),
+                # O mesmo que a pessoa leu: o corpo do modelo que saiu, ou o texto livre.
+                text=(notification_manychat.approved_message if by_flow else notification_manychat._build_message)(template, context),
                 envelope={
                     "version": 3,
                     "kind": ORDER_NOTICE_NOTE,
