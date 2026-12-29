@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-05",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "shopman/backstage/tests/test_migracao_ovo_caipira.py"
+  "prova": "shopman/shop/tests/test_seed_alergeno_da_ficha.py"
 }

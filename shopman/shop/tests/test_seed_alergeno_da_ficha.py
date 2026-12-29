@@ -221,3 +221,24 @@ def test_todo_assado_com_ficha_diz_que_pode_conter_soja():
 
     assert len(assados) >= 45, "a varredura não achou os assados; o filtro quebrou"
     assert not assados - lista, f"Assado fora da lista de `pode conter soja`: {sorted(assados - lista)}"
+
+
+def test_o_ovo_do_croque_e_o_caipira_e_continua_declarado():
+    """Dono, 29/12/2026: o croque leva ovo caipira; massas e cremes seguem no ovo de caixa (DEV-2026-2054)."""
+    arvore = ast.parse(SEED.read_text(encoding="utf-8"))
+    receitas = _receitas(arvore)
+    perfis = _dict_literal(arvore, "INGREDIENT_PROFILES")
+    ovos = {sku: {i for i in ficha["itens"] if i.startswith("OVO")} for sku, ficha in receitas.items()}
+    [frito] = [o for g in _dict_literal(arvore, "option_groups")["CQMO"] for o in g["options"] if o["ref"] == "ovo-frito"]
+
+    assert ovos["CQMA"] == ovos["CQCOM"] == {"OVO-CAIPIRA"}
+    assert frito["consumes"] == [{"sku": "OVO-CAIPIRA", "qty": "50", "unit": "g"}]
+    caixa = [skus for sku, skus in ovos.items() if skus and sku not in {"CQMA", "CQCOM"}]
+    assert len(caixa) >= 8 and all(skus == {"OVOS"} for skus in caixa)
+
+    # O alérgeno e o que o cliente lê são os do ovo de caixa: só o nome do cadastro muda.
+    assert perfis["OVO-CAIPIRA"] == {**perfis["OVOS"], "name": "Ovo caipira vermelho"}
+    com_ovo_de_caixa = {**perfis, "OVO-CAIPIRA": perfis["OVOS"]}
+    for sku in ("CQMA", "CQCOM"):
+        alergenos = _alergenos_da_ficha(sku, receitas, perfis)
+        assert "ovos" in alergenos and alergenos == _alergenos_da_ficha(sku, receitas, com_ovo_de_caixa)
