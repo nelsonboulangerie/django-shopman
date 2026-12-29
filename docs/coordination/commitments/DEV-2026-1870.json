@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1870",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Dispositivo bloqueado pela Central não responde com dado de cliente até alguém se identificar",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1870: busca, avisos, notificações, Central e Receitas respondem station_locked com o dispositivo bloqueado; aceite shopman/backstage/tests/test_dispositivo_bloqueado_nao_responde.py vermelho no main por asserção e verde aqui, pela CI do PR"
+}

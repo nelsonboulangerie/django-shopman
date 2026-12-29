@@ -122,6 +122,18 @@ def _recusa_se_capability_travada(request, capabilities) -> None:
         _recusa_travada()
 
 
+def _recusa_se_dispositivo_bloqueado(request) -> None:
+    """O Bloquear da Central fecha também o que não tem permissão de superfície.
+
+    Busca, avisos, notificações e a própria Central não declaram capability: para elas
+    vale só o bloqueio do dispositivo inteiro.
+    """
+    from shopman.backstage.services import operator_session
+
+    if operator_session.is_device_locked(request):
+        _recusa_travada()
+
+
 def _capability_travada(request, code: str) -> bool:
     """A superfície está travada, sozinha ou pelo Bloquear do dispositivo (V6-KIT)."""
     from shopman.backstage.services import operator_session
@@ -163,12 +175,18 @@ class IsBackstageOperator(BasePermission):
     requisição vem de uma estação reconhecida e ninguém se identificou (o balcão
     de manhã), e devolve ``False`` quando nem isso. A tela precisa distinguir
     "peça o PIN" de "você não deveria estar aqui".
+
+    O dispositivo bloqueado pela Central recusa com o mesmo ``station_locked``. A view
+    que precisa responder assim mesmo (o próprio Bloquear, a assinatura de push)
+    declara ``answers_locked_device = True``.
     """
 
     message = _MSG_FORBIDDEN
 
     def has_permission(self, request, view) -> bool:
         if _operador(request) is not None:
+            if not getattr(view, "answers_locked_device", False):
+                _recusa_se_dispositivo_bloqueado(request)
             return True
         if is_trusted_station(request):
             _recusa_travada()
@@ -204,6 +222,9 @@ class HasBackstagePermission(BasePermission):
             if is_trusted_station(request):
                 _recusa_travada()
             return False
+        # Antes das permissões: a view que não declara nenhuma ("basta ser da casa")
+        # não tem capability para travar, e o dispositivo bloqueado vale para ela.
+        _recusa_se_dispositivo_bloqueado(request)
         perms = _required_codes(getattr(view, "required_permission", None))
         _recusa_se_capability_travada(request, perms)
         if not all(operador.has_perm(code) for code in perms):
@@ -229,6 +250,7 @@ class HasAnyBackstagePermission(BasePermission):
             if is_trusted_station(request):
                 _recusa_travada()
             return False
+        _recusa_se_dispositivo_bloqueado(request)
         perms = _required_codes(getattr(view, "any_permission", None))
         if not perms:
             return True
@@ -411,4 +433,7 @@ class CanViewOperatorAlerts(BasePermission):
         from shopman.backstage.permissions import can_view_operator_alerts
 
         operador = _operador(request)
-        return bool(operador is not None and can_view_operator_alerts(operador))
+        if operador is None or not can_view_operator_alerts(operador):
+            return False
+        _recusa_se_dispositivo_bloqueado(request)
+        return True

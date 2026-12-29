@@ -519,6 +519,7 @@ class NotificationPushSubscriptionView(APIView):
     """Assinaturas da pessoa autenticada; IDs/endpoints alheios sempre viram 404."""
 
     permission_classes = [IsBackstageOperator]
+    answers_locked_device = True  # é o endereço de push do dispositivo, sem dado de cliente
 
     def get(self, request):
         devices = PushSubscription.objects.filter(
