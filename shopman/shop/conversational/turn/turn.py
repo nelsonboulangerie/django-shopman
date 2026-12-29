@@ -177,10 +177,10 @@ def _confirm(action: Action, call: dict, shop: Shop, scene: Scene, standing: dic
 
 
 def _given(action: Action, call: dict, shop: Shop) -> dict:
-    """Os argumentos da ação. A quantidade pode vir como referência ao número que o cliente escreveu."""
+    """Os argumentos da ação. A quantidade pode vir como referência ao número que o cliente escreveu ("1.200" é mil e duzentos)."""
     found = {key: value for key, value in call.items() if key != "do"}
-    for name, value in found.items():
-        if name in action.args and action.args[name].kind == "quantity" and isinstance(value, str) and (number := shop.as_written(value).strip()).isdecimal():
+    for name in (name for name, value in found.items() if name in action.args and action.args[name].kind == "quantity" and isinstance(value, str)):
+        if (number := re.sub(r"\.(?=\d{3}\b)", "", shop.as_written(found[name]).strip())).isdecimal():
             found[name] = int(number)
     return found
 
