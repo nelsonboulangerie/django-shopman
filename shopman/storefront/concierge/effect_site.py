@@ -346,8 +346,8 @@ class ConciergeEffectSite:
         if session is None or data.get("fulfillment_type") != "delivery":
             # O endereço vem com a entrega: sem ela, o motor pergunta "retirada ou entrega?" (``ask_mode``).
             return Done(False, refusal=ErrorCode.FACT_UNAVAILABLE.value)
-        # A fala inteira: o complemento só se grava sem sobra, e do endereço novo sai o que é da sacola ("e põe mais um
-        # croissant"), que é outro movimento do turno e nunca vai para a etiqueta nem para a nota.
+        # Só o trecho de endereço da fala: "apto 12, e põe mais um croissant" grava "apto 12" (o croissant é da
+        # sacola, outro movimento do turno, e nunca vai para a etiqueta nem para a nota).
         if source.startswith(SAVED_PREFIX):
             said = self._saved_choice(source, str(session.session_key))  # o "sim" ao endereço do cadastro
             if not said:
@@ -356,8 +356,8 @@ class ConciergeEffectSite:
         elif shared_location_of(source):
             said = {"use_shared_location": True}
         else:
-            text = resolve_text(source)
-            said = self._saved_by_name(address_of(text), data) or address_parts(text, data.get("delivery_address_structured"))
+            text = address_of(resolve_text(source))
+            said = self._saved_by_name(text, data) or address_parts(text, data.get("delivery_address_structured"))
         if not said:
             return Done(False, refusal=ErrorCode.INVALID_CONTENT.value)
         result = tools.set_fulfillment(
@@ -664,16 +664,7 @@ _NUMBER = re.compile(r"^(?:n[º°o.]?\s*)?(\d{1,6}[a-z]?|s/?n|sem n[uú]mero)$")
 #: Fala que traz um logradouro (o tipo e o nome) ou um CEP: é endereço novo, nunca complemento.
 #: Sobre o texto dobrado (sem acento, minúsculo): "na verdade e rua y, 50", "av. brasil 1200", "86010-000".
 _NEW_ADDRESS = re.compile(
-    r"\b(?:rua|avenida|av|alameda|travessa|rodovia|estrada|praca|largo)\.?\s+\w|\b\d{5}-\d{3}\b|\bcep\W*\d{8}\b")
-_UNIT_NAME = (r"(?:ap|apt|apto|apartamento|bl|bloco|torre|casa|sala|loja|conjunto|conj|cj|lote|lt|quadra|qd|quarto|suite|kitnet"
-              r"|flat|box|galpao|barracao|chacara|escritorio|consultorio|interfone)")
-_UNIT = (rf"(?:{_UNIT_NAME}\.? ?(?:(?:n|no|numero)\.? ?)?(?:\d{{1,5}} ?[a-gi-z]?|(?<=[ .])[a-z])|(?:\d{{1,2}} ?[oa]?|primeiro|segundo"
-         rf"|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo|ultimo) andar|sem (?:complemento|{_UNIT_NAME})"
-         r"|casa|loja|kitnet|chacara|sobrado|terreo|(?:(?:de|dos?|nos?) )?fundos)")
-#: O pedaço entre vírgulas que é complemento INTEIRO (texto dobrado): "71", "apto 12", "bloco b apto 12". "15h" é hora.
-_COMPLEMENT = re.compile(rf"\d{{1,4}} ?[a-gi-z]?|{_UNIT}(?:(?: e| -)? {_UNIT})*")
-#: A fala inteira que diz que não há complemento.
-_NONE = re.compile(r"(?:nao,? )?(?:sem|nao tem|nao ha)(?: complemento)?|nenhum|nada|n/a")
+    r"\b(?:rua|avenida|av|alameda|travessa|rodovia|estrada|praca|largo)\.?\s+\w|\b\d{5}-?\d{3}\b")
 
 
 #: Onde uma fala se divide em trechos: vírgula, ponto e vírgula, exclamação, interrogação, "e", "mas".
@@ -775,30 +766,30 @@ def masked_for_reading(text: str) -> str:
 def address_parts(text: str, structured) -> dict:
     """A leitura da casa do que o cliente escreveu para o endereço (``tools.set_fulfillment``).
 
-    Sem endereço na sacola, o texto é o endereço inteiro. Com endereço, a casa só grava o que entendeu por inteiro:
-    a parte que faltava (CEP, número, bairro), o endereço novo com rua ou CEP, ou o complemento, quando nada mais falta
-    e cada pedaço entre vírgulas é um. O que sobra sem entender não grava nada (``{}``), e a casa pergunta.
+    Sem endereço na sacola, o texto é o endereço inteiro. Com endereço, a resposta ao que faltava:
+    o CEP, o número (ou "sem número"), o bairro (quando só ele falta) ou o complemento (quando só ele
+    falta; "sem complemento" responde, e uma fala com logradouro ou CEP é endereço novo). Qualquer outra
+    fala é um endereço novo, inteiro.
     """
     from shopman.shop.conversational.commerce_read import _address_requirements
 
     from .address import _fold
 
-    text = " ".join(str(text or "").split()).strip(" .!")
-    clauses, said = address_clauses(text), _fold(text)
-    address = ", ".join(piece for piece, is_address in clauses if is_address)
+    text = " ".join(str(text or "").split())
+    if not text:
+        return {}
     if not isinstance(structured, dict) or not structured.get("formatted_address"):
-        return {"address": address} if address else {}
-    words = _address_requirements({"delivery_address_structured": structured}).get("delivery_address_details") or []
-    if words and _CEP.match(said.replace(" ", "")):
+        return {"address": text}
+    pending = _address_requirements({"delivery_address_structured": structured})
+    folded = _fold(text)
+    if "delivery_complement" in pending:
+        # "na verdade é Rua Y, 50": a pergunta era o complemento, mas a fala é outro endereço.
+        return {"address": text} if _NEW_ADDRESS.search(folded) else {"complement": text}
+    words = pending.get("delivery_address_details") or []
+    if words and _CEP.match(folded.replace(" ", "")):
         return {"postal_code": text}
-    if words and _NUMBER.match(said):
+    if words and _NUMBER.match(folded):
         return {"street_number": text}
-    if _NEW_ADDRESS.search(_fold(address)):
-        return {"address": address}
-    if not words and _NONE.fullmatch(said):
-        return {"complement": "sem complemento"}
-    if not words and all(_COMPLEMENT.fullmatch(piece.strip()) for piece in said.split(",")):
-        return {"complement": text}
-    if words == ["o bairro"] and all(is_address is not False for _, is_address in clauses) and not any(ch.isdigit() for ch in text):
+    if words == ["o bairro"] and not any(ch.isdigit() for ch in text):
         return {"neighborhood": text}
-    return {}
+    return {"address": text}
