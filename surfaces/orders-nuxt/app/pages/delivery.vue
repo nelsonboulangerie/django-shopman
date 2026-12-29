@@ -43,11 +43,15 @@ import { DEFAULT_CARRIER, busyNotice, chipValue, noteLabel, toPayToday } from "~
 import { NOBODY_TAKES } from "~/composables/useCourierCall";
 import { planServiceName } from "~/presentation/courierCall";
 import { deliveryServiceName } from "../../../operator-kit/app/presentation/deliveryService";
+import { posReturnHref } from "~/presentation/posReturn";
 import { appScopedKey } from "../../../operator-kit/app/utils/appScopedKey";
 
 const route = useRoute();
 const adminBase = String(useRuntimeConfig().public.adminBaseUrl ?? "");
 const router = useRouter();
+// Quem abriu as Entregas pelo PDV volta para lá, na comanda que deixou aberta.
+const posUrl = String(useRuntimeConfig().public.posUrl ?? "");
+const posReturn = computed(() => posReturnHref(posUrl, route.query));
 const intentions = useOrderIntention();
 
 const { data, pending, error, refresh } = useFetch<DeliveriesProjection>(
@@ -319,7 +323,14 @@ const fiscalAlerts = computed(() => deliveriesFiscalAlerts(data.value));
 
 <template>
   <main class="flex min-h-0 flex-1 flex-col" data-deliveries-page>
-    <OperatorPageHeader title="Entregas" :filters-wrap="false" :alerts="fiscalAlerts">
+    <OperatorPageHeader title="Entregas" :filters-wrap="false" :alerts="fiscalAlerts" actions-from="sm">
+      <template v-if="posReturn" #actions>
+        <NuxtButton :to="posReturn" target="_self" icon="i-lucide-arrow-left" label="Voltar ao PDV" color="neutral" variant="outline" data-back-to-pos />
+      </template>
+      <!-- No celular a barra não tem lugar para um botão com nome: ele abre a segunda linha. -->
+      <template v-if="posReturn" #subtitle>
+        <NuxtButton :to="posReturn" target="_self" icon="i-lucide-arrow-left" label="Voltar ao PDV" color="neutral" variant="outline" class="min-h-11 sm:hidden" data-back-to-pos-phone />
+      </template>
       <template #status>
         <span class="op-micro text-muted">
           {{ waiting.length }} aguardando · {{ editingCount }} editando · {{ rides.length }} {{ rides.length === 1 ? "corrida" : "corridas" }}

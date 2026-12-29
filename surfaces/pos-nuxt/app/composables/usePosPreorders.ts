@@ -145,7 +145,7 @@ export function preordersLiveKeys(openDetailKey: string): string[] {
   return openDetailKey ? [...PREORDERS_LIVE_KEYS, openDetailKey] : [...PREORDERS_LIVE_KEYS];
 }
 
-function isDenied(error: unknown): boolean {
+export function isDenied(error: unknown): boolean {
   const status = (error as { statusCode?: number } | null)?.statusCode;
   return status === 401 || status === 403;
 }
@@ -162,8 +162,11 @@ function isDenied(error: unknown): boolean {
  *   leituras canônicas das Encomendas que estão na tela (`PREORDERS_LIVE_KEYS` e
  *   o detalhe aberto, onde a corrida do entregador muda sem o pedido mudar).
  *   Sem stream de pé, o fallback é calmo: a cada 2 minutos, e ao voltar à aba.
+ *
+ * `onOrderEvent`: quem mais relê com o mesmo aviso (o selo de Entregas), sem abrir um
+ * segundo stream do mesmo canal.
  */
-export function usePosPreordersRail() {
+export function usePosPreordersRail(onOrderEvent?: () => void) {
   const apiPath = useApiPath();
   const { data: list, error, refresh } = useFetch<PreorderListResponse>(
     () => apiPath("/api/v1/backstage/pos/preorders/"),
@@ -177,6 +180,7 @@ export function usePosPreordersRail() {
   const openDetail = useOpenPreorderDetailKey();
   usePosEvents(
     () => {
+      onOrderEvent?.();
       if (allowed.value) void refreshNuxtData(preordersLiveKeys(openDetail.value));
       // Sem resposta boa ainda (rede caiu na primeira leitura): tenta de novo no
       // tick calmo. Recusa de permissão não se repete.

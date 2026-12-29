@@ -4155,6 +4155,56 @@ export function usePosSale(deps: PosSaleDeps) {
    */
   let leaveWarnedFor = "";
   async function savedBeforeLeaving(): Promise<boolean> {
+    if (await savePending()) return true;
+    const content = intentContent();
+    if (leaveWarnedFor === content) return true;
+    leaveWarnedFor = content;
+    unsaved.value = true;
+    scheduleAutosave();
+    serverError.value = `O que você lançou por último na comanda ${cart.tabDisplay || cart.tabRef} não foi salvo. `
+      + "Abra a comanda de novo para conferir. Tocar outra vez na próxima segue sem esses itens.";
+    return false;
+  }
+  /**
+   * Sair do PDV para as Entregas (a outra tela recarrega a janela): devolve a comanda que a
+   * volta reabre ("" = o quadro), ou `null` quando a venda não está guardada, e aí não sai.
+   * Diferente da troca de comanda, insistir não passa por cima: aqui não há venda à espera.
+   */
+  async function leaveForDeliveries(retry: () => void): Promise<string | null> {
+    const again = { label: "Tentar de novo", onClick: retry };
+    if (busy.value) await new Promise<void>((done) => { watch(busy, () => done(), { once: true }); });
+    if (cart.localTab && cart.items.length) {
+      // Sem comanda no servidor, a cópia do dispositivo é a única, e é ela que volta sozinha.
+      recordTabDraft();
+      const draft = readTabDraft();
+      if (draft?.localTab && draft.tabRef === cart.tabRef) return "";
+      toast.error("Esta venda ainda não está guardada. Termine a venda antes de abrir as Entregas.", { action: again });
+      return null;
+    }
+    if (hasDraftWithoutTab.value) {
+      requestTabAssociation("save");
+      toast.info("Escolha uma comanda para guardar esta venda antes de abrir as Entregas.");
+      return null;
+    }
+    if (isAbandonedOrderTab() || isAbandonedCreatedTab()) {
+      // Vazia, volta a ser livre, como em qualquer saída da venda (PDV2-13).
+      showTabs.value = true;
+      await releaseAbandonedTab({ resetAfter: true });
+      return "";
+    }
+    if (!(await savePending())) {
+      unsaved.value = true;
+      scheduleAutosave();
+      toast.error(`O que você lançou por último na comanda ${cart.tabDisplay || cart.tabRef} não foi salvo.`, {
+        description: "As Entregas não abriram para você não perder a venda.",
+        action: again,
+      });
+      return null;
+    }
+    return inSaleView.value ? cart.tabRef : "";
+  }
+  /** Leva ao servidor o que falta gravar da comanda na mão; `false` = ainda falta. */
+  async function savePending(): Promise<boolean> {
     if (!pendingToSave()) return true;
     if (!offlineNow()) {
       busy.value = true;
@@ -4165,15 +4215,7 @@ export function usePosSale(deps: PosSaleDeps) {
       }
       busy.value = false;
     }
-    if (!pendingToSave()) return true;
-    const content = intentContent();
-    if (leaveWarnedFor === content) return true;
-    leaveWarnedFor = content;
-    unsaved.value = true;
-    scheduleAutosave();
-    serverError.value = `O que você lançou por último na comanda ${cart.tabDisplay || cart.tabRef} não foi salvo. `
-      + "Abra a comanda de novo para conferir. Tocar outra vez na próxima segue sem esses itens.";
-    return false;
+    return !pendingToSave();
   }
   watch(() => [
     cart.items,
@@ -5627,6 +5669,7 @@ export function usePosSale(deps: PosSaleDeps) {
     setSalesMode,
     openNewOrder,
     releaseAbandonedTab,
+    leaveForDeliveries,
     openNextSale,
     openNextFreeTab,
     // draft + flags

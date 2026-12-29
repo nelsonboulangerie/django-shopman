@@ -115,6 +115,7 @@ const {
   setSalesMode,
   openNewOrder,
   releaseAbandonedTab,
+  leaveForDeliveries,
   openNextSale,
   openNextFreeTab,
   itemCount,
@@ -1155,6 +1156,8 @@ watch(boardRequest, () => {
   checkoutMode.value = false;
   goToTabs();
 });
+// "Entregas" com a venda na tela: grava a comanda antes de abrir a tela do Gestor.
+usePosDeliveriesExit({ editing, leaveSale: leaveForDeliveries });
 const paymentWorkspaceRef = ref<{
   validate: () => void;
   openCustomer: () => void;

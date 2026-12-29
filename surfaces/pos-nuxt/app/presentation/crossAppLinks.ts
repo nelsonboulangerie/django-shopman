@@ -48,6 +48,17 @@ export function orderUrl(baseUrl: string, orderRef: string): string {
 }
 
 /**
+ * As Entregas do Gestor, abertas a partir do PDV. Leva só a marca de quem veio daqui e
+ * a referência da comanda na mão: o Gestor monta o "Voltar ao PDV" com o endereço que
+ * ele mesmo conhece, nunca com um endereço recebido.
+ */
+export function deliveriesUrl(baseUrl: string, tabRef = ""): string {
+  const base = trimBase(baseUrl);
+  const tab = tabRef.trim();
+  return base ? `${base}/delivery?from=pos${tab ? `&tab=${encodeURIComponent(tab)}` : ""}` : "";
+}
+
+/**
  * A grade de ordens da Produção. Com `dateISO`, abre NAQUELE dia.
  *
  * A data importa mesmo sem ordem escolhida: a grade abre em HOJE por padrão, e
