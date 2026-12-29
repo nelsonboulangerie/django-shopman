@@ -51,10 +51,9 @@ import {
   paymentConfirmView,
   paymentIcon,
   SPLIT_PRESETS,
-  splitBaseRemainingQ,
-  splitShareQ,
   tenderLineView,
 } from "~/presentation/payment";
+import { divideInto, sumQ, type SplitPart } from "~/presentation/splitBill";
 import { firedKitchenQty, kitchenHandoffNote, kitchenSurplusQty, unfiredCount } from "~/presentation/kitchen";
 import { lineQtyLabel, lineUnits } from "~/presentation/weighed";
 import { deliveryFeeWaiverShort } from "~/presentation/deliveryFeeWaiver";
@@ -153,6 +152,7 @@ const props = defineProps<{
   splitPaidCount: number;
   /** "R$ 33,15 · pessoa 1 de 3" — quanto pedir a quem está na frente. */
   splitNote: string;
+  splitParts?: SplitPart[];
   selectedTenderIndex: number;
   selectedTenderMethod: string;
   /** Conta interna do pagamento (review viva → total retido → estimativa local).
@@ -374,7 +374,7 @@ const STALE_BY_CONSTRUCTION = new Set([
 // o operador precisa vê-lo NA HORA em que digita. Conta local (`nonCashExcessQ`)
 // sobre o `paymentTotalQ` — com a review em trânsito, o total 0 fazia toda linha
 // digital virar "excedente" por meio segundo.
-const nonCashExcess = computed(() => nonCashExcessQ(props.paymentTenders, props.paymentTotalQ));
+const nonCashExcess = computed(() => (props.splitParts?.length ? sumQ(props.splitParts.map((part) => part.excessQ)) : nonCashExcessQ(props.paymentTenders, props.paymentTotalQ)));
 // O troco grande que o operador JÁ conferiu, pelo valor: mudar o recebido pede a
 // conferência de novo (ver `isImplausibleChange`).
 const confirmedBigChangeQ = ref<number | null>(null);
@@ -649,15 +649,12 @@ const splitInProgress = computed(() => splitActive.value && props.splitPaidCount
 const splitBadge = computed(() => (
   splitInProgress.value ? `${props.splitPaidCount}/${props.splitCount}` : String(props.splitCount)
 ));
-/** Quanto ficaria cada parte se a conta fosse dividida em `n` — preview do modal. */
+/** Quanto ficaria cada parte se a conta fosse dividida em `n`: uma por pessoa, quando alguém já lançou. Um valor por linha: o botão tem 67 px. */
 function splitShareLabel(n: number): string {
   if (!totalConfirmed.value) return "calculando";
-  return formatBRL(splitShareQ(
-    props.paymentTotalQ,
-    n,
-    props.splitPaidCount,
-    splitBaseRemainingQ(props.paymentTenders, props.paymentTotalQ, props.paymentRemainingQ),
-  ));
+  const owed = divideInto(n, props.paymentTenders, props.paymentTotalQ)?.owed;
+  if (!owed) return "já pagaram";
+  return Math.max(...owed) - Math.min(...owed) <= 1 /* só os centavos diferem */ ? `${formatBRL(owed[0]!)}\ncada` : owed.map((owedQ) => formatBRL(owedQ)).join("\n");
 }
 
 // O RESUMO DO PEDIDO — o que está sendo cobrado. No checkout o operador via só
@@ -1156,12 +1153,13 @@ const ctaBlock = computed<{
   // de "Restante R$ 0,00" e de um Validar verde — três estados discordando.
   if (nonCashExcess.value > 0) {
     return {
-      message: `Cartão ou Pix ${formatBRL(nonCashExcess.value)} acima do total.`,
+      message: `Cartão ou Pix ${formatBRL(nonCashExcess.value)} acima ${splitActive.value ? "da parte" : "do total"}.`,
       hint: "Não há troco para forma digital; ajuste a linha.",
     };
   }
   if (!props.paymentCovered) {
-    return { message: `Faltam ${formatBRL(Math.max(0, props.paymentRemainingQ))} para validar.` };
+    const missing = `Faltam ${formatBRL(Math.max(0, props.paymentRemainingQ))} para validar.`;
+    return props.splitNote ? { message: `${props.splitNote}.`, hint: missing } : { message: missing };
   }
   if (isImplausibleChange(props.paymentChangeQ) && confirmedBigChangeQ.value !== props.paymentChangeQ) {
     const changeQ = props.paymentChangeQ;
@@ -2714,15 +2712,15 @@ defineExpose({
             :key="n"
             type="button"
             color="neutral" variant="outline"
-            class="h-14 flex-col gap-0.5 p-0 tabular-nums"
+            class="h-auto min-h-14 flex-col gap-0.5 p-1 tabular-nums"
             :class="splitCount === n ? 'border-primary bg-primary/5' : ''"
             :disabled="hasLinkTender"
             :aria-pressed="splitCount === n"
-            :aria-label="review ? `Dividir em ${n} pessoas, ${splitShareLabel(n)} cada` : `Dividir em ${n} pessoas`"
+            :aria-label="review ? `Dividir em ${n} pessoas, ${splitShareLabel(n)}` : `Dividir em ${n} pessoas`"
             @click="$emit('setSplitCount', n); splitSheetOpen = false"
           >
             <span class="text-lg font-semibold leading-none">{{ n }}</span>
-            <span class="text-xs font-normal leading-none text-muted-foreground">{{ splitShareLabel(n) }}</span>
+            <span v-for="(line, i) in splitShareLabel(n).split('\n')" :key="i" class="text-xs font-normal leading-none text-muted-foreground">{{ line }}</span>
           </NuxtButton>
         </div>
       </div>

@@ -55,6 +55,7 @@ import { lastBookableDate, resolveWindowLabel, scheduleLabel, type ScheduleWindo
 import { collectionsForFulfillment, paymentProofView } from "~/presentation/payment";
 import { pixAskLocked, pixBeingSettled, usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
 import { usePosTenders } from "~/composables/usePosTenders";
+import { splitPayers } from "~/presentation/splitBill";
 import {
   draftAssociationTargetStates,
   nextFreeNumericTabRef,
@@ -1398,7 +1399,7 @@ export function usePosSale(deps: PosSaleDeps) {
     counterService: "here" as "here" | "to_go",
     paymentMethod: "",
     paymentCollection: "terminal" as PaymentCollection,
-    paymentTenders: [] as Array<{ method: string; amount_q: number; collection: PaymentCollection; reference?: string; pix_confirmed?: boolean; _virgin?: boolean }>,
+    paymentTenders: [] as Array<{ method: string; amount_q: number; collection: PaymentCollection; reference?: string; pix_confirmed?: boolean; _virgin?: boolean; _part?: number; _shareQ?: number }>,
     tenderedAmountInput: "",
     /** "Troco para quanto?" do dinheiro na entrega (entrada livre, "50" / "50,00"). */
     changeForInput: "",
@@ -1488,7 +1489,7 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.deliveryTimeSlot = "";
       Object.assign(cart, newDeliveryPlace());
       cart.paymentCollection = "terminal";
-      cart.paymentTenders = [];
+      if (!splitCount.value) cart.paymentTenders = [];
       cart.changeForInput = "";
     }
   }
@@ -1828,7 +1829,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (typeof total !== "number") return;
     const before = tendersTotalQ;
     tendersTotalQ = total;
-    if (!before || before === total) return;
+    if (!before || before === total || splitCount.value) return; // dividida, quem reparte é `usePosTenders`
     const tenders = cart.paymentTenders;
     if (tenders.length === 1 && cart.paymentCollection === "on_delivery") {
       tenders[0]!.amount_q = total;
@@ -1848,10 +1849,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // Fora do checkout o carrinho volta a mudar (itens novos): o total retido
     // ficaria mentindo — zera e a próxima entrada recomeça do zero.
     if (!open) {
-      lastReviewTotalQ.value = 0;
-      // A divisão é desta conta. Sair do checkout com "3 pessoas" ligado faria a
-      // PRÓXIMA venda lançar um terço no primeiro toque, sem ninguém ter pedido.
-      tenders.resetSplit();
+      lastReviewTotalQ.value = 0; // a divisão fica: é desta comanda, e sai com ela
     }
   });
   // ⚠️ O interino é CONTA, nunca TELA. Regra do dono: total que ainda pode mudar
@@ -1887,6 +1885,7 @@ export function usePosSale(deps: PosSaleDeps) {
     paymentCovered,
     selectedTenderIndex,
     selectedTenderMethod,
+    splitParts,
     splitCount,
     splitPaidCount,
     splitNextShareQ,
@@ -2437,6 +2436,7 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.counterService = "here";
     cart.paymentCollection = "terminal";
     cart.paymentTenders = [];
+    tenders.resetSplit();
     selectedTenderIndex.value = -1;
     cart.tenderedAmountInput = "";
     cart.changeForInput = "";
@@ -2557,7 +2557,8 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.paymentMethod = payload.payment_method || cart.paymentMethod || pos.value?.payment_methods[0]?.ref || "cash";
       cart.paymentCollection = payload.payment_collection === "on_delivery" ? "on_delivery" : "terminal";
       // Spec: do not replay saved/default tender lines as operator payment input.
-      cart.paymentTenders = [];
+      if (!sameTab) tenders.resetSplit(); // a mesma comanda relida mantém a conta dividida: quem já pagou, pagou
+      if (!splitCount.value) cart.paymentTenders = [];
       selectedTenderIndex.value = -1;
       cart.tenderedAmountInput = payload.tendered_q ? (Number(payload.tendered_q) / 100).toFixed(2).replace(".", ",") : "";
       cart.changeForInput = "";
@@ -2703,6 +2704,11 @@ export function usePosSale(deps: PosSaleDeps) {
     tabDialogOpen.value = true;
   }
 
+  /** Quem já pagou na conta dividida está só nesta tela: trocar de comanda pergunta antes. Sem ninguém pago, sai calado. */
+  function leavePaidSplit() {
+    const paid = splitPayers(splitParts.value);
+    return !paid || confirmNewOrder({ title: "Sair da conta dividida?", description: `${paid}. Se você sair, a tela esquece quem já pagou.`, confirmLabel: "Sair e esquecer", cancelLabel: "Continuar cobrando" });
+  }
   async function openTab(
     tab: POSTabProjection | string,
     options: {
@@ -2728,6 +2734,7 @@ export function usePosSale(deps: PosSaleDeps) {
       scheduleAutosave();
       return;
     }
+    if (!options.preserveDraft && !options.drawerChecked && (options.nextFree || tabRef !== cart.tabRef) && splitCount.value && !(await leavePaidSplit())) return;
     // A trava morde AQUI, no toque que inicia a próxima venda — e só aqui.
     // `preserveDraft` é uma venda JÁ começada escolhendo comanda: não vira refém.
     // `drawerChecked` é a volta pela trava (fechou ou o gerente liberou): não
@@ -5077,6 +5084,7 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   async function clearCurrentTab() {
+    if (splitCount.value && !(await leavePaidSplit())) return;
     if (!cart.tabSessionKey) {
       resetCart();
       return;
@@ -5140,7 +5148,7 @@ export function usePosSale(deps: PosSaleDeps) {
     seatingSpotRef?: string;
     closeSource?: boolean;
   }) {
-    if (!cart.tabSessionKey) return;
+    if (!cart.tabSessionKey || (payload.closeSource && splitCount.value && !(await leavePaidSplit()))) return;
     serverError.value = "";
     busy.value = true;
     try {
@@ -5749,6 +5757,7 @@ export function usePosSale(deps: PosSaleDeps) {
     scheduleMaxDate,
     refreshSchedule: fetchSchedule,
     selectedTenderMethod,
+    splitParts,
     splitCount,
     splitPaidCount,
     splitNextShareQ,
@@ -5833,6 +5842,7 @@ export function usePosSale(deps: PosSaleDeps) {
     resendPaymentLink,
     onExternalSaleCancelled,
     clearCurrentTab,
+    leavePaidSplit,
     loadPreparedTab,
     editIntent,
     openMoveDialog,
