@@ -23,6 +23,7 @@ from shopman.shop.services.copy_assist import brand_voice
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.catalog import build_catalog
 from shopman.storefront.presentation.public_information import build_public_faq
+from shopman.storefront.presentation.status import payment_method_label
 
 from . import address as places
 from . import tools
@@ -206,9 +207,8 @@ class Screen:
         choices["days"] = Choices("days", "Para que dia?", tuple(Option(d.isoformat(), day_words(d, today)) for d in open_days))
         modes = [m for m in MODES if m in resolve_channel_policy(self.ctx.channel_ref).fulfillment_types]
         choices["modes"] = Choices("modes", f"Seria para {' ou '.join(MODES[m].lower() for m in modes)}?", tuple(Option(m, MODES[m]) for m in modes))
-        methods = conversation_payment_methods(self.ctx.channel_ref)
-        choices["payments"] = Choices("payments", "Como gostaria de pagar?",
-                                      tuple(Option(m, tools.PAYMENT_LABELS.get(m, m)) for m in methods))
+        methods = self.payments()
+        choices["payments"] = Choices("payments", "Como gostaria de pagar?", tuple(Option(*method) for method in methods.items()))
         session = self._session()
         data = dict((session.data if session is not None else None) or {})
         mode = str(data.get("fulfillment_type") or "")
@@ -252,7 +252,7 @@ class Screen:
                         + f"; dia da sacola inteira: {day_words(chosen, today) if chosen else 'hoje, se nada for dito'}"
                         + f"; horário: {cart['fulfillment']['slot_label'] or 'não escolhido'}"
                         + (f"; endereço: {'informado' if data.get('delivery_address') else 'não informado'}" if mode == "delivery" else "")
-                        + f"; pagamento: {tools.PAYMENT_LABELS.get((data.get('payment') or {}).get('method'), 'não escolhido')}")
+                        + f"; pagamento: {methods.get((data.get('payment') or {}).get('method'), 'não escolhido')}")
             notes = [f"{self._notes_read((i.get('meta') or {}).get('notes'))} ({i.get('name')})" for i in session.items if (i.get("meta") or {}).get("notes")]
             if data.get("order_notes") or notes:
                 rows.append("observações: " + "; ".join([*notes, *([self._notes_read(data["order_notes"])] if data.get("order_notes") else [])]))
@@ -293,6 +293,10 @@ class Screen:
         """Os pedidos desta pessoa, só com o número provado."""
         return (tools.order_status(self.ctx).get("orders") or []) if self.proven else []
 
+    def payments(self) -> dict[str, str]:
+        """As formas de pagamento desta conversa, com o nome que a Loja dá a cada uma. O que não está aqui não vale."""
+        return {method: payment_method_label(method) for method in conversation_payment_methods(self.ctx.channel_ref)}
+
     def _missing(self, session, data: dict, cart: dict) -> list[str]:
         """O que a revisão da loja diria que falta, sem gravar revisão nenhuma."""
         mode, slot = data.get("fulfillment_type"), str(data.get("delivery_time_slot") or "")
@@ -302,7 +306,7 @@ class Screen:
         words = [MISSING.get(name, name) for name, lacks in (
             ("fulfillment_type", not mode), ("delivery_date", not data.get("delivery_date")), ("delivery_address", mode == "delivery" and not address),
             ("delivery_out_of_zone", outside), *((name, True) for name in details),
-            ("delivery_time_slot", not slot), ("payment_method", not (data.get("payment") or {}).get("method"))) if lacks]
+            ("delivery_time_slot", not slot), ("payment_method", (data.get("payment") or {}).get("method") not in self.payments())) if lacks]
         if mode and slot and day and slot not in {str(s["ref"]) for s in self._slots(day, mode)}:
             words.append("outro horário: o escolhido não serve mais para esta sacola")
         if not cart["can_checkout"] and cart["checkout_block_reason"] and not outside:
