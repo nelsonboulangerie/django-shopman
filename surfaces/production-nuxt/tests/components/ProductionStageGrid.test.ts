@@ -620,6 +620,18 @@ describe("ProductionStageGrid — planning authority", () => {
     );
   });
 
+  it("lote por peso: a vírgula digitada vai ao servidor como ponto", async () => {
+    boardRows.value = [row({ output_unit: "kg", suggestion })];
+    const w = mountGrid("plan");
+
+    const input = w.find('input[aria-label="Quantidade de Pão"]');
+    await input.setValue("1,5");
+    await input.trigger("keydown", { key: "Enter" });
+
+    expect(planSpy).toHaveBeenCalledTimes(1);
+    expect(planSpy).toHaveBeenCalledWith("PAO-001", expect.objectContaining({ quantity: "1.5" }));
+  });
+
   it("mudou o número: a sugestão diz de onde veio, e voltar desfaz", async () => {
     boardRows.value = [row({ suggestion })];
     const w = mountGrid("plan");

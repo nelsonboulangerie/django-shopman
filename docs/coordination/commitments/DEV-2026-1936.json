@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1936",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Planejar por peso com vírgula (1,5) não pode ser recusado",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1936: aceite surfaces/production-nuxt/tests/components/ProductionStageGrid.test.ts vermelho-verde na CI"
+}

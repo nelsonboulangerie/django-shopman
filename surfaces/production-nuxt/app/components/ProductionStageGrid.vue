@@ -630,7 +630,8 @@ async function submitPlan(
   const payload: Parameters<typeof plan>[1] = {
     recipe_id: row.recipe_pk,
     work_order_id: opts.workOrder?.pk,
-    quantity: opts.quantity,
+    // "1,5" é como a pessoa digita o peso; o servidor lê ponto, como em Confirmar.
+    quantity: opts.quantity.replace(",", "."),
     target_date: board.value.selected_date,
     expected_rev: opts.workOrder?.rev ?? null,
     position_ref: positionRef,
