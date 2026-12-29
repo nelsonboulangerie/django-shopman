@@ -382,10 +382,12 @@ def _register_pricing_modifiers() -> None:
 def _register_validators() -> None:
     from shopman.shop.policies.order_payment import PaymentMethodRule
     from shopman.shop.rules.validation import DeliveryFiscalIdentityRule, DeliveryZoneRule, PricedItemsRule
+    from shopman.shop.services.stock import ClosedLotAtCommit
     registry.register_validator(DeliveryZoneRule())
     registry.register_validator(PricedItemsRule())
     registry.register_validator(PaymentMethodRule())
     registry.register_validator(DeliveryFiscalIdentityRule())
+    registry.register_validator(ClosedLotAtCommit())
 
 
 def _register_sse_emitters() -> None:

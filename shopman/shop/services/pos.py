@@ -1193,6 +1193,7 @@ def review_sale(
     # Sem lote, a encomenda vai até o teto proposto (#3687): o fechamento recusa
     # acima dele, e a review já diz o número.
     over_proposed = {line["sku"]: line for line in _payload_over_proposed(payload)}
+    closed_lots = stock_service.closed_lots([(sku, item.get("name"), qty) for item, sku, qty in checked], target_date)
     for (item, sku, qty), decision in zip(checked, decisions, strict=True):
         name = str(item.get("name") or sku)
         if decision.get("approved"):
@@ -1203,6 +1204,9 @@ def review_sale(
             continue
         # O `sku` deixa a tela marcar o item na conta (a ressalva é terciária: um
         # sinal no item, não uma caixa a mais no Pagamento; dono, 03/11/2026).
+        if closed := stock_service.closed_lot_message([lot for lot in closed_lots if lot[0] == sku], target_date):
+            warnings.append({"code": "item_low_stock", "field": "items", "sku": sku, "message": closed})
+            continue
         if sku in over_proposed:
             shortfall = (
                 f"ainda sem lote planejado para {target_date.strftime('%d/%m')}, e a Produção propõe "
@@ -1796,7 +1800,9 @@ def _commit_refusal(exc) -> PosIntentError:
     if code == "total_changed" and {"old_total_q", "new_total_q"} <= set(context):
         return _total_changed(old_total_q=int(context["old_total_q"]), new_total_q=int(context["new_total_q"]))
     field, focus, recovery = "", "cart", ""
-    if code == "below_delivery_minimum":
+    if context.get("lot_closed"):
+        code, field = "preorder_lot_closed", "items"
+    elif code == "below_delivery_minimum":
         field, recovery = "items", DELIVERY_MINIMUM_RECOVERY
     elif code == "price_missing":
         field = "items"

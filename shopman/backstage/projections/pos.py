@@ -3727,12 +3727,14 @@ def _pos_sold_out_on(day) -> tuple[list[str], list[str]]:
     """
     from shopman.offerman.models import ListingItem
 
+    from shopman.shop.services.stock import closed_lots
+
     skus = list(
         ListingItem.objects.filter(
             listing__ref=POS_CHANNEL_REF, is_published=True, is_sellable=True,
         ).values_list("product__sku", flat=True).distinct()
     )
-    sold_out = _sold_out_skus(skus, target_date=day)
+    sold_out = _sold_out_skus(skus, target_date=day) | {sku for sku, _name in closed_lots([(sku, sku, 1) for sku in skus], day)}
     unplanned = _unplanned_skus(sorted(sold_out), day)
     return sorted(sold_out - unplanned), sorted(unplanned)
 
