@@ -37,7 +37,7 @@ import {
 import { saleTotalText, type SaleTotalView } from "~/presentation/saleTotal";
 import { isWeighedLine, lineQtyLabel } from "~/presentation/weighed";
 import { toast } from "vue-sonner";
-import { createReusableTemplate } from "@vueuse/core";
+import { createReusableTemplate, useEventListener } from "@vueuse/core";
 import { fireCellView, kitchenProgressParts, kitchenStateView, markedSummary, markRange, toggleMark as toggleMarkRule } from "~/presentation/ticketColumn";
 import {
   cancelledFact,
@@ -469,6 +469,13 @@ watch(
 const numpadBuffer = ref("");
 const numpadFresh = ref(true);
 const numpadMode = ref<"qty" | "disc" | "disc_brl">("qty");
+/** A digitação acaba quando a linha para de piscar: sem tecla por este tempo. */
+const TYPING_END_MS = 1200;
+/** A digitação em curso: a quantidade de antes, e se o 4º dígito já provou que era um código. */
+let qtyTyping: { before: number; refused: boolean } | null = null;
+let typingTimer: ReturnType<typeof setTimeout> | null = null;
+/** Só vale no fim da digitação: na linha enviada (cancelar na cozinha não se desfaz) e no zero. */
+const qtyHeld = ref(false);
 /** O formato que o teclado está digitando agora. */
 const discountKind = computed<"percent" | "fixed">(() =>
   numpadMode.value === "disc_brl" ? "fixed" : "percent",
@@ -507,6 +514,8 @@ function qtyOf(lineId: string): number {
 }
 
 function syncBufferToMode() {
+  qtyTyping = null;
+  qtyHeld.value = false;
   numpadFresh.value = true;
   if (numpadMode.value === "qty") {
     numpadBuffer.value = String(qtyOf(activeLineId.value));
@@ -1238,6 +1247,39 @@ const numpadCanType = computed(() => {
 });
 // O que o pad está editando, para os rótulos de leitor de tela acompanharem o modo.
 
+function keepTyping() {
+  qtyTyping ??= { before: qtyOf(activeLineId.value), refused: false };
+  if (typingTimer) clearTimeout(typingTimer);
+  typingTimer = setTimeout(endTyping, TYPING_END_MS);
+}
+function typeQty(hold = false) {
+  qtyHeld.value = hold || Boolean(activeItem.value?.fired);
+  if (!qtyHeld.value) commitQty();
+}
+/** Quantidade tem no máximo 3 dígitos: a linha volta ao que era e a tela diz a saída. */
+function refuseQty(typing: NonNullable<typeof qtyTyping>) {
+  typing.refused = true;
+  if (!qtyHeld.value) emit("setQty", activeLineId.value, typing.before);
+  qtyHeld.value = false;
+  numpadBuffer.value = String(typing.before);
+  toast.info("Isso não é quantidade. Para ler um código, toque na busca e passe de novo.", { id: "pos-not-a-quantity" });
+}
+function endTyping() {
+  if (!qtyTyping) return;
+  if (qtyHeld.value && (props.loading || props.saving)) return keepTyping();
+  // Três dígitos estão cheios: o próximo é digitação nova, e começa do zero.
+  if (qtyTyping.refused || numpadBuffer.value.length >= 3) numpadFresh.value = true;
+  qtyTyping = null;
+  if (qtyHeld.value) commitQty();
+  qtyHeld.value = false;
+}
+/** Outra tecla, ou toque fora do numérico, encerra a digitação antes de agir (F4, F9, outra linha). */
+function endTypingOnGesture(event: Event) {
+  const key = (event as KeyboardEvent).key;
+  const typed = key ? /^(\d|Backspace)$/.test(key) : (event.target as Element | null)?.closest?.("[data-pos-line-numpad]");
+  if (qtyTyping && !qtyTyping.refused && !typed) endTyping();
+}
+
 function onDigit(digit: string) {
   if (props.loading || props.saving) return;
   if (!numpadCanType.value) return;
@@ -1253,12 +1295,17 @@ function onDigit(digit: string) {
     if (!discountDraft.value) commitDiscount();
     return;
   }
+  if (numpadMode.value === "qty") {
+    keepTyping();
+    if (qtyTyping?.refused) return;
+    if (qtyTyping && !numpadFresh.value && numpadBuffer.value.length >= 3) return refuseQty(qtyTyping);
+  }
   numpadBuffer.value = pushDigit(numpadBuffer.value, digit, {
     fresh: numpadFresh.value,
     maxLength: 3,
   });
   numpadFresh.value = false;
-  if (numpadMode.value === "qty") commitQty();
+  if (numpadMode.value === "qty") typeQty(clampQty(numpadBuffer.value, MAX_QTY) === 0);
   else if (!discountDraft.value) commitDiscount();
 }
 
@@ -1286,9 +1333,13 @@ function onBackspace() {
     if (!discountDraft.value) commitDiscount();
     return;
   }
+  if (numpadMode.value === "qty") {
+    if (qtyTyping?.refused) endTyping();
+    keepTyping();
+  }
   numpadBuffer.value = popDigit(numpadBuffer.value);
   numpadFresh.value = false;
-  if (numpadMode.value === "qty") commitQty();
+  if (numpadMode.value === "qty") typeQty();
   else if (!discountDraft.value) commitDiscount();
 }
 
@@ -1390,11 +1441,12 @@ function revealForKeyboard() {
   if (selected.value.size) return;
   keyedLineId.value = activeLineId.value;
   if (keyedTimer) clearTimeout(keyedTimer);
-  keyedTimer = setTimeout(() => { keyedLineId.value = ""; }, 1200);
+  keyedTimer = setTimeout(() => { keyedLineId.value = ""; }, TYPING_END_MS);
   revealLine(activeLineId.value);
 }
 onMounted(() => window.addEventListener("keydown", onWindowKeydown));
 onBeforeUnmount(() => window.removeEventListener("keydown", onWindowKeydown));
+useEventListener(["keydown", "pointerdown"], endTypingOnGesture, { capture: true });
 const mutationBusy = computed(() => props.loading || props.saving);
 /** O que o editor da linha escolhe: quantidade, desconto (% ou R$) ou observação. */
 type LineMode = "qty" | "disc" | "disc_brl" | "note";
@@ -1652,7 +1704,7 @@ defineExpose({ focusItem, onDigit, onBackspace, fireSelection, moveSelection });
                 :active="numpadMode === 'qty' && !numpadFresh"
                 :aria-label="`Editar quantidade de ${activeItem.name}`"
                 :disabled="mutationBusy"
-                :label="String(activeItem.qty)"
+                :label="qtyHeld ? numpadBuffer || '0' : String(activeItem.qty)"
                 @click="
                   selectLine(activeItem.line_id);
                   setMode('qty');
@@ -2085,7 +2137,7 @@ defineExpose({ focusItem, onDigit, onBackspace, fireSelection, moveSelection });
                 >{{ lineQtyLabel(item) }}</span
               >
               <span v-else class="op-title tnum"
-                >{{ item.qty }}×</span
+                >{{ qtyHeld && activeLineId === item.line_id ? numpadBuffer || 0 : item.qty }}×</span
               >
               <span class="min-w-0">
                 <!-- O nome da casa QUEBRA a linha, nunca corta (dono, 10/10). -->
