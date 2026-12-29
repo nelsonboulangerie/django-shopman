@@ -1,0 +1,273 @@
+"""Os testes curtos de quem escreveu o núcleo. A loja de brinquedo empresta livros; não vende nada."""
+
+from __future__ import annotations
+
+import ast
+import sys
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from shopman.shop.conversational.kernel import contracts
+from shopman.shop.conversational.kernel.contracts import (
+    Answer,
+    Ask,
+    Block,
+    Call,
+    Conversation,
+    Inbound,
+    Offer,
+    Profile,
+    Receipt,
+    Say,
+    View,
+)
+from shopman.shop.conversational.kernel.turn import turn
+from shopman.shop.conversational.kernel.wire import read_step
+
+NOW = datetime(2026, 1, 5, 12, tzinfo=UTC)
+PROFILE = Profile(max_steps=4, deadline_s=20, settle_s=3, fallback="Tive um tropeço aqui.")
+YES = (lambda shown, said: True,) * 2
+
+
+@dataclass
+class Library:
+    """Empréstimo: escolher o livro completa o pedido, e a loja pergunta se registra."""
+
+    book: str = ""
+    loan: str = ""
+    lent: str = ""
+    warning: bool = False
+    applied: dict = field(default_factory=dict)
+    doubts: int = 0
+    looks: list = field(default_factory=list)
+
+    @property
+    def ask(self) -> Ask | None:
+        if not self.book or self.loan or self.warning:
+            return None
+        text = f"Empréstimo de {self.book} para Ana Lima. Posso registrar?"
+        return Ask(f"loan:{self.book}", "consent", Block(text, f"resumo de {self.book}"), (("yes", "Registrar"),))
+
+    def look(self, who, ref, args) -> View:
+        self.looks.append((ref, dict(args)))
+        if ref == "shelf":
+            return View(ref, "estante", {"left": "2 exemplares"}, (), (), None, "", True)
+        state = Block(f"Livro: {self.book or 'nenhum'}. Registrado: {self.loan or 'não'}.", "estado")
+        warning = (Block("Este livro tem idade mínima.", "aviso", sole=True),) if self.warning else ()
+        offers = (
+            Offer("shelf", "look", "ver a estante", {}, True, "", False),
+            Offer("pick", "act", "escolher", {"book": {"enum": ["Dom", "Iaiá"]}, "days": {"int": [1, 7]}}, True, "", False),
+            Offer("renew", "act", "renovar", {}, False, "Só dá para renovar na véspera.", False),
+        )
+        missing = "Ainda não registrei." if self.ask else "Qual livro você quer?"
+        return View("", "a raiz", {"hours": "9h às 18h"}, (state, *warning), offers, self.ask, missing, True)
+
+    def act(self, who, change, *, slot) -> Receipt:
+        if slot not in self.applied:
+            if isinstance(change, Answer):
+                if not self.ask or change.ask != self.ask.id:
+                    return Receipt("refused", Block("Essa pergunta já passou.", "pergunta vencida"))
+                self.loan = "E1"
+                self.applied[slot] = Receipt("applied", Block("Registrado para Ana Lima.", "registrado"))
+            elif change[-1].args["book"] == self.lent:
+                return Receipt("refused", Block("Esse saiu.", "emprestado"))
+            else:
+                self.book = change[-1].args["book"]
+                self.applied[slot] = Receipt("applied", Block(f"Separei {self.book}.", f"separado {self.book}"))
+        if self.doubts:
+            self.doubts -= 1
+            return Receipt("unknown", Block("Estou conferindo.", "incerto"))
+        return self.applied[slot]
+
+
+class Script:
+    def __init__(self, *steps):
+        self.steps, self.tables = list(steps), []
+
+    def step(self, table):
+        self.tables.append(table)
+        step = self.steps.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+
+class Desk:
+    def __init__(self, *pending, **talk):
+        base = Conversation("c1", 7, "auto", pending, "", None, "", ())
+        self.talk, self.saved, self.refuses = replace(base, **talk), [], 0
+
+    def load(self, key):
+        return self.talk
+
+    def save(self, expected_rev, consumed, out, record):
+        self.saved.append((expected_rev, consumed, out, record))
+        self.refuses -= 1
+        return self.refuses < 0
+
+
+def text(words, at=NOW, id="m1"):
+    return Inbound(id, at, "text", words)
+
+
+def run(store, desk, *steps, **options):
+    model = Script(*steps)
+    turn("c1", store=store, model=model, shelf=desk, profile=PROFILE, now=NOW, **options)
+    _rev, _consumed, out, record = desk.saved[-1]
+    return out, record, model
+
+
+def pick(book="Dom", days=3):
+    return (Call("pick", {"book": book, "days": days}),)
+
+
+ARMED = {"armed": "loan:Dom", "armed_at": NOW - timedelta(seconds=10), "shown": "resumo de Dom"}
+
+
+def test_speech_fills_facts_and_the_store_line_waits():
+    out, record, _ = run(Library(), Desk(text("que horas?")), Say(("Abrimos das {hours}.",)))
+    assert out.parts == ("Abrimos das 9h às 18h.",)
+    assert out.ask is None and record.reasons == ()
+
+
+def test_change_that_completes_leaves_the_question_alone_and_armed():
+    store = Library()
+    out, record, model = run(store, Desk(text("quero o Dom")), pick())
+    assert len(model.tables) == 1                          # não pede a fala
+    assert out.parts[0] == "Separei Dom." and out.parts[-1].endswith("Posso registrar?")
+    assert out.ask == store.ask and record.acts == (("m1:1", "applied"),)
+    assert "Ana Lima" not in out.read
+
+
+def test_speech_beside_a_standing_question_does_not_arm_it():
+    out, _, _ = run(Library(book="Dom"), Desk(text("hum"), **ARMED), Say(("Fechado!",)))
+    assert out.parts == ("Fechado!", "Ainda não registrei.") and out.ask is None
+
+
+@pytest.mark.parametrize(("late", "readers", "registers"), [(0, 2, True), (8, 2, False), (0, 1, False)])
+def test_written_yes(late, readers, registers):
+    store, armed_at = Library(book="Dom"), ARMED["armed_at"] + timedelta(seconds=late)
+    run(store, Desk(text("sim"), **{**ARMED, "armed_at": armed_at}), Say(("Certo.",)), accepts=YES[:readers])
+    assert bool(store.loan) is registers
+
+
+def test_button_alone_executes_and_with_speech_goes_to_the_model():
+    press = Inbound("b1", NOW, "choice", ask="loan:Dom", value="yes")
+    store = Library(book="Dom")
+    out, _, model = run(store, Desk(press, **ARMED))
+    assert store.loan and not model.tables and out.parts[0] == "Registrado para Ana Lima."
+
+    store = Library(book="Dom")
+    _, _, model = run(store, Desk(press, text("espera, troca", id="m2"), **ARMED), Say(("Troco por qual?",)))
+    assert not store.loan and model.tables[0].said == ("Registrar", "espera, troca")
+
+
+def test_interrupted_turn_finds_the_same_slot_even_after_a_refusal():
+    store, desk = Library(lent="Iaiá"), Desk(text("quero o Iaiá; se não der, o Dom"))
+    desk.refuses = 1
+    run(store, desk, pick("Iaiá"), pick("Dom"))
+    desk.talk = replace(desk.talk, pending=(*desk.talk.pending, text("rápido", id="m2")))
+    out, record, _ = run(store, desk, pick("Dom"))
+    assert list(store.applied) == ["m1:1"] and record.acts == (("m1:1", "applied"),) and out.parts[0] == "Separei Dom."
+
+
+def test_refused_step_changes_nothing_and_tells_why():
+    store = Library()
+    out, _, model = run(store, Desk(text("renova")), (*pick(), Call("renew", {})), Say(("Não consigo hoje.",)))
+    assert not store.book and "renew" in model.tables[1].results[0]
+    assert out.parts == ("Não consigo hoje.", "Só dá para renovar na véspera.")
+
+
+def test_event_does_not_let_the_model_act():
+    store = Library()
+    out, _, model = run(store, Desk(Inbound("e1", NOW, "event")), pick(), Say(("Novidade.",)))
+    assert not store.book and [offer.ref for offer in model.tables[0].offers] == ["shelf"]
+    assert out.parts == ("Novidade.", "Livro: nenhum. Registrado: não.")
+
+
+def test_store_warning_silences_the_model():
+    out, record, _ = run(Library(book="Dom", warning=True), Desk(text("tudo bem?")), Say(("Fique tranquila.",)))
+    assert out.parts == ("Este livro tem idade mínima.", "Qual livro você quer?") and record.reasons == ()
+
+
+@pytest.mark.parametrize(("steps", "options", "reason"), [
+    ((RuntimeError(),), {}, "silent"),
+    (((Call("shelf", {}),),) * 4, {}, "silent"),
+    ((), {"clock": lambda: NOW + timedelta(seconds=20)}, "silent"),
+    ((Say(("Custa 3.",)),), {"checks": (lambda lines, table: frozenset({0}),)}, "cut"),
+    ((Say(("Custa {price}.",)),), {}, "cut"),
+])
+def test_never_silent(steps, options, reason):
+    out, record, _ = run(Library(), Desk(text("oi")), *steps, **options)
+    assert out.parts == (PROFILE.fallback, "Qual livro você quer?") and record.reasons == (reason,)
+
+
+def test_unknown_is_repeated_once_in_the_same_slot():
+    store = Library(doubts=1)
+    _, record, _ = run(store, Desk(text("quero o Dom")), pick())
+    assert record.acts == (("m1:1", "applied"),) and record.reasons == ()
+    _, record, _ = run(Library(doubts=2), Desk(text("quero o Dom")), pick(), Say(("Já vejo.",)))
+    assert record.acts == (("m1:1", "unknown"),) and record.reasons == ("unknown",)
+
+
+def test_person_in_charge_and_loose_answer():
+    desk = Desk(text("oi"), owner="person")
+    out, _, model = run(Library(), desk)
+    assert out is None and not model.tables and desk.saved[0][:2] == (7, ("m1",))
+    out, record, _ = run(Library(), Desk(Inbound("l1", NOW, "sealed:place", value={"lat": 1})))
+    assert out.parts[0] == PROFILE.fallback and record.reasons == ("unheard",)
+
+
+def test_button_applied_before_an_interruption_keeps_its_receipt_when_speech_arrives():
+    store, desk = Library(book="Dom"), Desk(Inbound("b1", NOW, "choice", ask="loan:Dom", value="yes"), **ARMED)
+    desk.refuses = 1
+    run(store, desk)
+    desk.talk = replace(desk.talk, pending=(*desk.talk.pending, text("obrigada", id="m2")))
+    out, record, _ = run(store, desk, Say(("Boa leitura!",)))
+    assert out.parts[:2] == ("Boa leitura!", "Registrado para Ana Lima.") and record.reasons == ()
+
+
+def test_a_fact_two_views_write_differently_is_not_guessed():
+    class TwoViews(Library):
+        def look(self, who, ref, args):
+            return replace(super().look(who, ref, args), facts={"left": "9" if ref else "2"})
+
+    out, record, _ = run(TwoViews(), Desk(text("tem?")), (Call("shelf", {}),), Say(("Restam {left}.",)))
+    assert record.cut == ("Restam {left}.",) and out.parts[0] == PROFILE.fallback
+
+
+def test_the_second_loose_answer_to_one_question_is_not_swallowed():
+    class Place(Library):
+        ask = Ask("place", "sealed:place", Block("Onde você está?", "pede o lugar"), ())
+
+        def act(self, who, change, *, slot):
+            return Receipt("applied", Block(f"Anotei {change.value}.", "lugar anotado"))
+
+    here = Inbound("l1", NOW, "sealed:place", value="Rua A")
+    talk = {"armed": "place", "armed_at": NOW - timedelta(seconds=10)}
+    out, record, _ = run(Place(), Desk(here, replace(here, id="l2", value="Rua B"), **talk))
+    assert record.acts == (("place", "applied"),) and record.reasons == ("unheard",)
+    assert out.parts[:2] == (PROFILE.fallback, "Anotei Rua A.") and "Rua" not in out.read
+
+
+def test_wire_reads_two_shapes_and_nothing_else():
+    assert read_step('{"lines": ["Oi."]}') == Say(("Oi.",))
+    assert read_step('{"calls": [{"offer": "x", "args": {"n": 1}}]}') == (Call("x", {"n": 1}),)
+    for raw in ('{"lines": []}', '{"lines": [" "]}', '{"calls": []}', '[]', 'oi', '{"lines": ["a"], "calls": []}',
+                '{"calls": [{"offer": "x"}]}', '{"calls": [{"offer": "x", "args": {"n": 1.5}}]}'):
+        with pytest.raises(ValueError):
+            read_step(raw)
+
+
+def test_kernel_is_small_and_pure():
+    folder = Path(contracts.__file__).parent
+    for path in folder.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
+            names += [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else []
+            assert all(name.split(".")[0] in sys.stdlib_module_names and name != "re" for name in names), path
+    assert len((folder / "turn.py").read_text().splitlines()) <= 500
+    assert len((folder / "instruction.md").read_text().splitlines()) <= 60
