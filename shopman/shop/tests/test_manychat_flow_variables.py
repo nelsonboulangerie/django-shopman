@@ -421,7 +421,7 @@ def test_order_buttons_use_the_safe_raw_ref_never_personal_access_links(
             "tracking_url": "https://menu.example.com/a?t=segredo-de-login",
             "tracking_url_public": "https://menu.example.com/pedido/NB-1042",
         },
-    ) is True
+    )["success"] is True
     fields = _field_payloads(calls)
     assert fields["order_ref"] == "NB-1042"
     assert "tracking_url" not in fields
@@ -439,7 +439,7 @@ def test_order_buttons_use_the_safe_raw_ref_never_personal_access_links(
             "payment_url": "https://menu.example.com/a?t=outro-segredo",
             "payment_url_public": "https://menu.example.com/pedido/NB-1042",
         },
-    ) is True
+    )["success"] is True
     fields = _field_payloads(calls)
     assert fields["order_ref"] == "NB-1042"
     assert "payment_url" not in fields
@@ -455,7 +455,7 @@ def test_order_buttons_use_the_safe_raw_ref_never_personal_access_links(
             "reorder_url": "https://menu.example.com/a?t=terceiro-segredo",
             "reorder_url_public": "https://menu.example.com/conta/pedidos",
         },
-    ) is True
+    )["success"] is True
     fields = _field_payloads(calls)
     assert fields["order_ref_short"] == "1042"
     assert "reorder_url" not in fields

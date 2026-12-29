@@ -19,13 +19,11 @@ CONTEXTO = {
     "status_note": "hoje, às 16h30", "refund_amount_display": "R$ 5,00", "tracking_url": "LINK", "payment_url": "LINK",
     "pix_suffix": " Código Pix: 000201", "checkout_url": "https://cobranca.test/abc", "payment_deadline": "hoje às 12h",
 }
-CARTAO = {"payment": {
-    "method": "card", "expires_at": (AGORA + timedelta(seconds=1)).isoformat(), "repayment": {"pix_allowed": True},
-}}
+VENCE = (AGORA + timedelta(seconds=1)).isoformat()
 VARIANTES = {
     "order_dispatched_courier": ("order_dispatched", {"courier_tracking_url": "https://rota.test/abc"}),
     "order_accepted_preorder": ("order_accepted", {}),
-    "payment_requested_card_repayment": ("payment_requested", CARTAO),
+    "payment_requested_card_repayment": ("payment_requested", {"payment": {"method": "card", "expires_at": VENCE, "repayment": {"pix_allowed": True}}}),
 }
 #: Todo modelo do documento que se submete à Meta e fala de um pedido.
 MODELOS = {
@@ -67,7 +65,6 @@ def test_a_nota_e_igual_ao_que_foi_para_o_canal(settings, monkeypatch, evento, e
     monkeypatch.setattr(notification_manychat, "_reserve_flow_subscriber", lambda *_: None)
     monkeypatch.setattr(notification_manychat, "_api_call", provedor)
     monkeypatch.setattr(notification, "_resolve_backend_chain", lambda _order: ["manychat"])
-    monkeypatch.setattr(notification, "_filter_backend_chain", lambda _order, chain, **_: chain)
     monkeypatch.setattr(notification, "_resolve_recipient", lambda *_: "+5543981234567")
     monkeypatch.setattr(notification, "_build_context", lambda *_: {**CONTEXTO, **extra})
     with patch("django.utils.timezone.now", side_effect=lambda: relogio[0]):
@@ -75,9 +72,7 @@ def test_a_nota_e_igual_ao_que_foi_para_o_canal(settings, monkeypatch, evento, e
 
     *campos, envio = chamadas
     assert envio.get("flow_ns") == saiu
-    if saiu:
-        lido = _corpo_na_meta(saiu, {campo["field_name"]: campo["field_value"] for campo in campos})
-    else:
-        lido = envio["data"]["content"]["messages"][0]["text"]
+    lido = (_corpo_na_meta(saiu, {campo["field_name"]: campo["field_value"] for campo in campos})
+            if saiu else envio["data"]["content"]["messages"][0]["text"])
     nota = conversa.messages.get(kind="note")
     assert (nota.envelope["approved_template"], nota.text) == (bool(saiu), lido)

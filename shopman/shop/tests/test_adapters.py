@@ -253,7 +253,7 @@ class TestManychatFlowFromAdmin:
         with patch.object(mod, "_api_call", return_value={"success": True}) as api_call:
             ok = mod.send("+5543999998888", "order_accepted", {"order_ref": "A1"})
 
-        assert ok is True
+        assert ok["success"] is True
         endpoint, payload, _cfg = api_call.call_args.args
         assert endpoint == "/sending/sendFlow"
         assert payload["flow_ns"] == "content_admin_999"
@@ -274,7 +274,7 @@ class TestManychatFlowFromAdmin:
         with patch.object(mod, "_api_call", return_value={"success": True}) as api_call:
             ok = mod.send("+5543999998888", "order_accepted", {"order_ref": "A1"})
 
-        assert ok is True
+        assert ok["success"] is True
         endpoint, payload, _cfg = api_call.call_args.args
         assert endpoint == "/sending/sendContent"
         assert "flow_ns" not in payload

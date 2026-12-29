@@ -309,9 +309,9 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         context: Template variables (order_ref, customer_name, total, etc.).
 
     Returns:
-        ``{"success": True, "sent": {"text", "approved_template"}}`` with what went out,
-        ``False`` otherwise. A flow send that could not reserve the subscriber returns
-        ``{"success": False, "error": "subscriber_busy", "retry_after_seconds": N}``: nothing was written, and
+        ``{"success": True, "sent": {"text", "approved_template"}}``, or False. A flow send that could not
+        reserve the subscriber returns ``{"success": False, "error":
+        "subscriber_busy", "retry_after_seconds": N}``: nothing was written, and
         the caller must try again only after ``N`` seconds (see
         ``_reserve_flow_subscriber``). A ``payment_link_sent`` sent as free text
         without an approved flow returns ``{"success": False, "error":

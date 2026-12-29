@@ -112,12 +112,11 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         return False
 
     tpl = (cfg.get("templates") or {}).get(template)
+    text = render_template(APPROVED_BODIES.get(template, ""), derive_context(ctx)) if tpl else _build_message(template, ctx)
     if tpl:
-        text = render_template(APPROVED_BODIES.get(template, ""), derive_context(ctx))
         payload = _template_payload(to, tpl, ctx, cfg.get("DEFAULT_LANG", "pt_BR"))
     else:
         # No approved template mapped → plain text (delivered only inside the 24h window).
-        text = _build_message(template, ctx)
         payload = _text_payload(to, text)
 
     result = _api_call(payload, cfg)

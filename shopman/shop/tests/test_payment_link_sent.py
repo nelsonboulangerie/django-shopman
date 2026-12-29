@@ -361,7 +361,7 @@ def _deliver(order, *, outcomes: dict[str, bool], receipt: bool = True):
         ok = outcomes.get(backend, True)
         return SimpleNamespace(
             success=ok,
-            error=None if ok else "down",
+            error=None if ok else "down", sent=None,
             message_id=f"id-{backend}" if ok and receipt else None,
         )
 
