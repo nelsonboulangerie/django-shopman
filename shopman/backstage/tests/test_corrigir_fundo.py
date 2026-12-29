@@ -63,11 +63,28 @@ class CorrigirFundoTests(TestCase):
         self.assertIn(linha.reason, entry_detail(linha))  # a linha do tempo do Admin
         self.assertIsNotNone(linha.at)
 
-    def test_sem_gerente_sem_motivo_ou_com_valor_ruim_nada_muda(self):
+    def test_valor_e_motivo_sao_lidos_inteiros_ou_recusados_antes_do_pin(self):
+        ruins = ("", " ", "R$", "abc", "-10", "0,004", "1.500", "12,,30", "1e3", "99999999", None, 0, 150, 1.5, True, False, ["150"], {})
+        valor, motivo = "Informe o valor certo.", "Informe o motivo da correção."
+        casos = [({"valor": ruim}, valor) for ruim in ruins]
+        casos += [({"motivo": ruim}, motivo) for ruim in ("", " ", None, 0, 42, True, ["Digitei errado"], {})]
+        casos += [({"motivo": "x" * 151}, "O motivo passa do limite de 150 caracteres. Escreva mais curto.")]
+        for corpo, frase in casos:
+            for pin in ("", "0000", "4321"):  # sem PIN ou com PIN errado a recusa é a mesma: ela vem antes
+                resposta = self._corrige(pin=pin, **corpo)
+                self.assertEqual(resposta.status_code, 400, corpo)
+                self.assertEqual(resposta.json()["detail"], frase, corpo)
+        self.assertEqual(self.shift.entries.count(), 1)
+
+        self.assertEqual(self._corrige(motivo="x" * 150).status_code, 200)
+        self.assertEqual(self.shift.entries.last().reason, f"Correção do fundo: de R$ 1.500,00 para R$ 150,00. {'x' * 150}")
+        for texto, centavos in (("0", 0), ("R$ 1.500,50", 150050), ("0,00", 0), ("80,", 8000), ("80.5", 8050)):
+            self.assertEqual(self._corrige(texto).json().get("float_q"), centavos, texto)
+
+    def test_sem_gerente_ou_com_o_mesmo_valor_nada_muda(self):
         self.assertIn(b"manager_approval_required", self._corrige(pin="").content)
         self.assertIn(b"manager_approval_invalid", self._corrige(pin="0000").content)
-        for recusa in (self._corrige(motivo=" "), self._corrige(""), self._corrige("-10"), self._corrige("1500"), self._corrige("abc")):
-            self.assertEqual(recusa.status_code, 400, recusa.content)
+        self.assertEqual(self._corrige("1500").status_code, 400)
         self.assertEqual(self.shift.entries.count(), 1)
 
     def test_depois_da_primeira_venda_ou_movimento_o_servidor_recusa(self):

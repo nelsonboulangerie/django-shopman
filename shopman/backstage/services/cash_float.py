@@ -8,6 +8,8 @@ pergunta aqui, e não ao ``kind``; ``test_leitores_do_livro`` compara todos os l
 
 from __future__ import annotations
 
+import re
+
 from django.db import transaction
 from shopman.utils.monetary import format_money
 
@@ -20,6 +22,9 @@ TOO_LATE = (
     "O fundo só muda antes da primeira venda e de qualquer entrada ou saída de dinheiro. "
     "Conte certo no fechamento: a diferença aparece para o dono."
 )
+
+#: O valor lido inteiro, no formato da tela (``amountToQ``); o resto se recusa, não vira zero nem outro valor.
+_AMOUNT = re.compile(r"(?:R\$)?((?:\d{1,3}(?:\.\d{3}){0,2}|\d{1,7}),\d{0,2}|\d{1,7}(?:\.\d{1,2})?)", re.ASCII | re.IGNORECASE)
 
 
 def is_correction(entry) -> bool:
@@ -61,16 +66,14 @@ def correct(*, operator, amount_raw, reason: str, manager_approval: dict | None 
     from shopman.shop.services.pos import validate_manager_override
 
     shift = pos_service._open_shift_or_raise(operator, terminal_ref)
-    if not str(amount_raw or "").strip():
+    amount = _AMOUNT.fullmatch("".join(amount_raw.split())) if isinstance(amount_raw, str) else None
+    if amount is None:
         raise POSError("Informe o valor certo.")
-    corrected_q = pos_service.parse_money_to_q(amount_raw)
-    if corrected_q < 0:
-        raise POSError("O fundo de troco não pode ser negativo.")
-    reason = str(reason or "").strip()[:120]
-    if not reason:
+    corrected_q = pos_service.parse_money_to_q(amount[1])
+    if not isinstance(reason, str) or not reason.strip():
         raise POSError("Informe o motivo da correção.")
-    # Antes do PIN: o gerente não assina o que já não pode mudar.
-    _previous_or_raise(shift, corrected_q)
+    # Antes do PIN: o gerente não assina o que já não pode mudar, nem o que não cabe no livro.
+    _sentence(_previous_or_raise(shift, corrected_q), corrected_q, reason)
     approved_by = validate_manager_override(
         manager_approval or {}, operator_username=operator.get_username(), action="cash_float_correction",
     )
@@ -86,10 +89,20 @@ def correct(*, operator, amount_raw, reason: str, manager_approval: dict | None 
             approved_by=approved_by,
             amount_q=corrected_q - previous_q,
             parent=shift.entries.filter(kind=Entry.Kind.FLOAT_IN).first(),
-            # O Admin do livro só mostra o motivo: ele diz sozinho o que foi esta "saída" ou "entrada".
-            reason=f"Correção do fundo: de R$ {format_money(previous_q)} para R$ {format_money(corrected_q)}. {reason}",
+            reason=_sentence(previous_q, corrected_q, reason),
             payload={"event": CORRECTION_EVENT, "previous_q": previous_q, "corrected_q": corrected_q},
         )
+
+
+def _sentence(previous_q: int, corrected_q: int, reason: str) -> str:
+    """O motivo como fica no livro. O Admin só mostra ele: diz sozinho o que foi esta "saída" ou "entrada"."""
+    from shopman.cashman.models import Entry
+
+    start = f"Correção do fundo: de R$ {format_money(previous_q)} para R$ {format_money(corrected_q)}. "
+    limit = Entry._meta.get_field("reason").max_length - len(start)
+    if len(reason.strip()) > limit:
+        raise POSError(f"O motivo passa do limite de {limit} caracteres. Escreva mais curto.")
+    return start + reason.strip()
 
 
 def _previous_or_raise(shift, corrected_q: int) -> int:
