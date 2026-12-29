@@ -322,22 +322,27 @@ class CartActions(Screen):
             self._save(session, {"order_notes": self._with_allergy(dict(session.data or {}), text)})
         return Outcome(True, says="Observação anotada." if text else "Observação tirada. O que ele contou de alergia ou restrição fica: é a equipe que lê.")
 
-    def unclear(self, name: str, lost: list[str]) -> Outcome | None:
+    def unclear(self, name: str, args: dict, lost: list[str]) -> Outcome | None:
         """Uma marca que a loja não sabe a qual trecho se refere: quem diz é ele, e a IA não tenta adivinhar. Nas palavras para a equipe, não atrapalha."""
+        codes = {said for marks in self.veil.marks for _, said in marks if re.fullmatch(r"\d{5}-?\d{3}", said or "")}
+        if args.get("postal_code") in lost and len(codes) == 1:  # a redação dá ao CEP a marca de telefone: o CEP se conhece pela forma
+            args, lost = {**args, "postal_code": codes.pop()}, [mark for mark in lost if mark != args["postal_code"]]
+            if not lost:
+                return self.run(name, args)
         return self._attempt("unclear", {"action": name, "lost": lost}) if name in EXACT else None
 
     def _do_unclear(self, action: str, lost: list[str]) -> Outcome:
         said = {mark for marks in self.veil.marks for mark, _ in marks}
         if not (lost := [mark for mark in lost if mark in said - set(_GONE)]):
             return Outcome(False, says="Este trecho a loja não anota nem reconhece: refaça sem ele. Alergia ou restrição é `allergy`.", internal=True)
-        if ADDRESS not in lost:
+        if action != "receive" and ADDRESS not in lost:
             what = kind[1] if (kind := re.fullmatch(r"\[(nome|telefone|e-mail|documento|pedido|link) omitido\]", lost[0])) else "dado"
-            return Outcome(False, says="A casa perguntou a ele qual é.", blocks=(Block("asks", f"Fiquei em dúvida sobre qual {what} usar. Pode escrever de novo só esse?", asks=True),))
+            return Outcome(False, says="A casa perguntou a ele qual é: não refaça.", internal=True, blocks=(Block("which", f"Fiquei em dúvida sobre qual {what} usar. Pode escrever de novo só esse?", asks=True),))
         if action == "receive" and (session := self._session()) is not None and (session.data or {}).get("fulfillment_type") == "delivery":
             with self._ours():  # sem saber qual vale, não fica nenhum: o resumo só volta a pedir o sim com o que ele escrever
                 cart_service.set_delivery_draft(session_key=session.session_key, channel_ref=self.ctx.channel_ref, fulfillment_type="pickup")
             self._save(session, {"fulfillment_type": "delivery", "saved_address_id": None})
-        return Outcome(False, says="A casa perguntou a ele qual é o endereço.", blocks=(
+        return Outcome(False, says="A casa perguntou a ele qual é o endereço: não refaça.", internal=True, blocks=(
             Block("asks", "Para eu não errar o endereço: qual é o da entrega? Pode escrever inteiro, com rua, número, bairro e complemento.", asks=True),))
 
     def _restrict(self, said: str) -> None:
