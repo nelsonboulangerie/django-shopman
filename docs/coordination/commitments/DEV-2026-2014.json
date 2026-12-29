@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2014",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "certo. preciso de um teste \"real\", adversarial, contra deepseek, para medir corretamente os resultados. e quero poder testar eu mesmo, na partica, no whatsapp. me avise quando eu puder... (o recibo do que se fez e a pergunta à equipe)",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2014: tabela de recibos do turno (concierge/turn_receipts.py) e pergunta à equipe inteira ou nenhuma (concierge/verification.py); aceite shopman/storefront/tests/test_turno_recibos.py vermelho-verde na CI"
+}
