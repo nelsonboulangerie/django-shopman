@@ -23,7 +23,7 @@ WHY = {"turn_deadline": "a IA demorou demais", "max_tokens": "a resposta da IA f
 
 def _public() -> re.Pattern:
     """O endereço e os contatos da casa, como estão no cadastro dela, com a pontuação que for: dado da casa não é dado do cliente. A rua só com o número."""
-    shop = Shop.load()
+    shop = Shop.load() or Shop()
     digits = re.sub(r"\D", "", shop.phone or "").removeprefix("55")
     street = f"{shop.route} {shop.street_number}" * bool(shop.route and shop.street_number)
     forms = [r"\W{1,3}".join(map(re.escape, re.findall(r"\w+", value or ""))) for value in (shop.full_address, street, shop.postal_code, shop.email)]
