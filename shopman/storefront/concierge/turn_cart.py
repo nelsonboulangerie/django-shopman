@@ -313,9 +313,9 @@ class CartActions(Screen):
                 return places._fold(line) in places._fold(message.text)
         return False
 
-    def _of_theirs(self, saved, noted: bool, parts: dict) -> dict | str | Outcome:
+    def _of_theirs(self, saved, noted: bool, parts: dict, kept: dict) -> dict | str | Outcome:
         """O endereço do cadastro (``noted``: já está na sacola) vale quando ele diz a etiqueta ou responde à casa, que o mostrou.
-        Rua que ele escreveu vence; número ou complemento novo sobre ele, só com o sim."""
+        Rua que ele escreveu vence; número ou complemento novo sobre ele, só com o sim. O endereço que ele já vinha dizendo (``kept``) fica, e o texto o completa."""
         own, tag = _own(self.said[-1], places.saved_tag(saved)), set(_words(places.saved_tag(saved)))
         if own and _on_map(own):
             return {"address": own}
@@ -327,17 +327,21 @@ class CartActions(Screen):
         if noted and not new:
             return {}
         line, tagged = ", ".join(filter(None, (saved.route, *place.values()))), tag and tag <= set(_words(self.said[-1]))
-        if tagged and not new or self._just_read(f"seria em {line}?") and (new or not own):
+        refused = _words(self.said[-1])[:1] == ["nao"]
+        if tagged and not new or not refused and self._just_read(f"seria em {line}?") and (new or not own):
             return {"address": f"{saved.route}, {place['street_number']}, {saved.neighborhood}, {saved.city}", **place} if new else {"saved_address_pk": saved.pk}
-        if own and not new and self._just_read(line):
-            return WHOLE_ADDRESS
+        if kept and not tagged and (number or parts or _UNIT.search(own)):
+            return self._heard(kept, own, parts)
+        if (own or refused) and not new and self._just_read(line):
+            return {} if kept else WHOLE_ADDRESS
         return self._asks(f"A entrega seria em {line}?", address=f"address:{saved.pk}", **({"number": self.veil.hide(place["street_number"]), "complement": self.veil.hide(place["complement"])} if new else {}))
 
     def _heard(self, kept: dict, street: str, parts: dict) -> dict | str:
         """O que a fala dele muda no endereço, ou a pergunta da casa. Escreveu uma rua: é ela, em qualquer campo da IA. Senão, vai inteira para o campo que falta, ou é o complemento novo."""
         text, fields = self.said[-1], {}
         loose, given = (", ".join(dict.fromkeys(filter(None, (*first, *map(parts.get, ("number", "complement", "postal_code")))))) for first in ((), (street,)))
-        mine = any(places._fold(value) in places._fold(text) for value in (street, *parts.values()) if value)
+        said = _NAMED.search(text) or _UNIT.search(text) or re.fullmatch(r"\W*\d{1,6}[a-z]?\W*", text, re.I)  # número ou complemento na fala: vale ela, e não o que a IA passou
+        mine = said or any(places._fold(value) in places._fold(text) for value in (street, *parts.values()) if value)
         if (found := _places(text)) == [] and given and not mine:
             text, found = given, _places(given)
         if found is None or len(found) > 1:
@@ -413,7 +417,7 @@ class CartActions(Screen):
             if address == "location" and not wrote:
                 said = {"use_shared_location": True}
             else:
-                said = self._of_theirs(saved, ref == noted, parts) if saved and not wrote else self._heard(kept, "" if address.startswith("address:") else street or address, parts)
+                said = self._of_theirs(saved, ref == noted, parts, kept if kept.get("route") and not noted else {}) if saved and not wrote else self._heard(kept, "" if address.startswith("address:") else street or address, parts)
             if isinstance(said, Outcome):
                 self._save(session, {"fulfillment_type": mode, "delivery_time_slot": slot})
                 return said
@@ -498,8 +502,17 @@ class CartActions(Screen):
         codes = {said for marks in self.veil.marks for _, said in marks if re.fullmatch(r"\d{5}-?\d{3}", said or "")}
         if MARK.fullmatch(args.get("postal_code") or "") and len(codes) == 1:  # a redação dá ao CEP a marca de telefone: o CEP se conhece pela forma
             args = {**args, "postal_code": codes.pop()}
+        if name == "receive" and self._settled():  # a marca diz "ele deu o endereço nesta fala"; se não deu, fica o que já havia
+            args = {field: value for field, value in args.items() if ADDRESS not in str(value)}
         lost = [mark for value in args.values() if isinstance(value, str) for mark in re.findall(r"\[[^\[\]]*\]", value)]
         return self._attempt("unclear", {"action": name, "lost": lost, "mode": args.get("mode") or ""}) if lost else self.run(name, args)
+
+    def _settled(self) -> bool:
+        """A sacola tem endereço, e nada do que ele escreveu desde a última resposta da casa fala de outro."""
+        kinds = list(Message.objects.filter(conversation=self.ctx.conversation).order_by("-pk").values_list("kind", flat=True)[:12])
+        new = next((n for n, kind in enumerate(kinds) if kind != Message.Kind.INBOUND), len(kinds)) or 1
+        kept = (getattr(self._session(), "data", None) or {}).get("delivery_address_structured") or {}
+        return bool(kept.get("route")) and not any(ADDRESS in dict(marks) for marks in self.veil.marks[-new:])
 
     def _do_unclear(self, action: str, lost: list[str], mode: str) -> Outcome:
         said = {mark for marks in self.veil.marks for mark, _ in marks}

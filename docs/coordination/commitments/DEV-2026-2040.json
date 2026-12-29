@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2040",
+  "tipo": "solicitacao",
+  "origem": "Chefe de Engenharia, 29/12/2026, sobre a Concierge",
+  "compromisso": "Item com vitrine 0 e fornada de hoje pronta às 13h: na tela sai 34 sem hora, e a revisão responde outro horário. Quando o dia pedido é hoje, a promessa vem da mesma leitura do cardápio sem data; a quantidade continua a do dia pedido.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_turno_hora_do_lote.py"
+}
