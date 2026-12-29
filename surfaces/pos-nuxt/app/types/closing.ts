@@ -149,7 +149,7 @@ export interface ClosingShiftCashReview {
   correction_display?: string;
   /** Contado menos esperado, só para quem a loja deixa ver (padrão: o dono); "" para o resto. */
   difference_display?: string;
-  expected_display?: string; // o esperado da gaveta, só para quem audita o caixa
+  expected_display?: string; // o esperado da gaveta: só com o dia fechado, e só o dono recebe
   /** O veredito da tolerância, junto da diferença: "within" · "outside" · "". */
   verdict?: "within" | "outside" | "" | string;
   /** "Dentro da tolerância de R$ 2,00" */

@@ -815,6 +815,7 @@ const discrepancyColumns = [
         <template v-else-if="closing">
           <NuxtAlert
             v-if="closing.already_closed"
+            class="order-first"
             color="success"
             variant="subtle"
             icon="i-lucide-circle-check"
@@ -1312,10 +1313,9 @@ const discrepancyColumns = [
               </div>
             </NuxtCard>
           </template>
-          <!-- Dia fechado: a conferência do caixa é só do dono (29/12/2026). O servidor não a
-               manda aos outros, e sem ela não há quadro nenhum. -->
+          <!-- Dia fechado: o servidor só manda a conferência ao dono, e ela vem logo abaixo de "Dia fechado". -->
           <template v-if="closing.already_closed ? cashReview.length : step === 'day'">
-            <div class="grid gap-3 md:grid-cols-2">
+            <div class="grid gap-3 md:grid-cols-2" :class="{ 'order-first': closing.already_closed }">
               <NuxtCard v-if="!closing.already_closed" data-closing-cash>
                 <div class="grid content-start gap-2">
                   <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:wallet" class="size-3.5" />Caixa</p>

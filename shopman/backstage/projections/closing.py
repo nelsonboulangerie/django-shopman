@@ -227,7 +227,7 @@ class ShiftCashReviewProjection:
     # decisão de 30/11/2026). Para o resto, vazios: a gerência fecha às cegas e
     # não confere, nem depois de fechar.
     difference_display: str = ""
-    expected_display: str = ""  # o esperado da gaveta: só para quem audita o caixa
+    expected_display: str = ""  # o esperado da gaveta: só com o dia fechado, quando só o dono lê
     #: O que a gaveta tinha de fato, já com as correções: "R$ 480,00"; "" sem contagem.
     #: É o número que quem fechou digitou (ou o recontado), nunca o esperado: mostrá-lo
     #: a quem fecha não quebra a contagem cega, e é dele que parte a correção.
@@ -279,8 +279,7 @@ class DayClosingProjection:
     pending_ready_orders: tuple[PendingReadyOrderProjection, ...] = ()
     pending_open_orders: tuple[PendingOpenOrderProjection, ...] = ()
     # Os turnos de caixa fechados hoje, cada um com as causas prováveis de
-    # diferença que o livro mostra (WP-E11). ``None``: o dia fechou e quem lê não
-    # audita o caixa; o quadro inteiro não é dele, e a API nem manda a chave.
+    # diferença que o livro mostra (WP-E11). ``None``: dia fechado e quem lê não é o dono.
     cash_review: tuple[ShiftCashReviewProjection, ...] | None = ()
 
 
@@ -290,8 +289,8 @@ class DayClosingProjection:
 def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingProjection:
     """O fechamento de ``day`` (hoje, sem ele): cada leitor se mede por esse dia, não pelo relógio.
 
-    ``operator`` decide só uma coisa: o que da conferência do caixa ele recebe
-    (:func:`_cash_review`). Sem ele, nunca a diferença nem o veredito.
+    ``operator`` decide só uma coisa: se a diferença e o veredito de cada turno
+    aparecem (``can_see_cash_difference``). Sem ele, nunca aparecem.
     """
     today = day or timezone.localdate()
     existing = DayClosing.objects.filter(date=today).first()
@@ -356,8 +355,7 @@ def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[S
     """
     from shopman.backstage.permissions import can_audit_cash, can_see_cash_difference
 
-    dono = bool(operator is not None and can_audit_cash(operator))
-    if closed and not dono:
+    if closed and not (operator is not None and can_audit_cash(operator)):
         return None
     try:
         from shopman.cashman.models import Shift
@@ -368,16 +366,15 @@ def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[S
             .select_related("terminal")
             .order_by("closed_at", "pk")
         )
-        return tuple(_shift_review(shift, audita=audita, dono=dono) for shift in shifts)
+        return tuple(_shift_review(shift, audita=audita, closed=closed) for shift in shifts)
     except Exception:
         logger.warning("day_closing_cash_review_failed", exc_info=True)
         return ()
 
 
-def _shift_review(shift, *, audita: bool, dono: bool) -> ShiftCashReviewProjection:
+def _shift_review(shift, *, audita: bool, closed: bool) -> ShiftCashReviewProjection:
     from shopman.cashman import services as cash
     from shopman.cashman.models import Entry
-    from shopman.utils.monetary import format_money
 
     entries = list(Entry.objects.filter(shift=shift).select_related("operator").order_by("at", "pk"))
     count = next((e for e in entries if e.kind == Entry.Kind.COUNT), None)
@@ -391,8 +388,7 @@ def _shift_review(shift, *, audita: bool, dono: bool) -> ShiftCashReviewProjecti
     if audita:
         diff = cash.difference(shift)
         if diff is not None:
-            sign = "+" if diff > 0 else ("-" if diff < 0 else "")
-            difference_display = f"{sign}R$ {format_money(abs(diff))}"
+            difference_display = _balance(diff, plus=True)
         verdict, verdict_display = _tolerance_verdict(entries)
 
     counted_q = cash.counted(shift)
@@ -405,8 +401,8 @@ def _shift_review(shift, *, audita: bool, dono: bool) -> ShiftCashReviewProjecti
         closed_display=closed_display,
         causes=tuple(_shift_causes(shift, entries, audita=audita)),
         difference_display=difference_display,
-        expected_display=_money(cash.expected_before_count(shift)) if dono and counted_q is not None else "",
-        counted_display=f"R$ {format_money(counted_q)}" if counted_q is not None else "",
+        expected_display=_balance(cash.expected_before_count(shift)) if closed and counted_q is not None else "",
+        counted_display=_balance(counted_q) if counted_q is not None else "",
         counted_q=counted_q,
         correction_display=_correction_display(correction),
         verdict=verdict,
@@ -451,7 +447,7 @@ def _noncash_review(note, *, audita: bool) -> tuple[NoncashReviewProjection, ...
         if not isinstance(row, dict):
             continue
         counted_q = int(row.get("counted_q") or 0)
-        counted = _money(counted_q)
+        counted = _balance(counted_q)
         seen = {"counted_q": counted_q, "reports_q": reports_q if method == "card" else ()}
         if not audita:
             rows.append(NoncashReviewProjection(
@@ -459,15 +455,14 @@ def _noncash_review(note, *, audita: bool) -> tuple[NoncashReviewProjection, ...
             ))
             continue
         diff = int(row.get("difference_q") or 0)
-        sign = "+" if diff > 0 else ("-" if diff < 0 else "")
         within = bool(row.get("within"))
         rows.append(NoncashReviewProjection(
             method=method,
             label=METHOD_LABELS[method],
             counted_display=counted,
             **seen,
-            expected_display=_money(int(row.get("expected_q") or 0)),
-            difference_display=f"{sign}{_money(diff)}",
+            expected_display=_balance(int(row.get("expected_q") or 0)),
+            difference_display=_balance(diff, plus=True),
             verdict="within" if within else "outside",
             verdict_display=f"{'Dentro' if within else 'Fora'} da tolerância de {_money(int(row.get('tolerance_q') or 0))}",
         ))
@@ -493,6 +488,11 @@ def _tolerance_verdict(entries) -> tuple[str, str]:
     if payload.get("within"):
         return "within", f"Dentro da tolerância de {tolerance}"
     return "outside", f"Fora da tolerância de {tolerance}"
+
+
+def _balance(value_q: int, *, plus: bool = False) -> str:
+    """Saldo (esperado, contado, diferença, livro) tem sinal; :func:`_money` é valor de movimento, sem."""
+    return f"{'-' if value_q < 0 else '+' if plus and value_q else ''}{_money(value_q)}"
 
 
 def _money(value_q: int) -> str:
@@ -551,7 +551,7 @@ def _shift_causes(shift, entries, *, audita: bool = False) -> list[CashCauseProj
                     label="Saída de caixa maior que o saldo",
                     detail=(
                         f"{_money(entry.amount_q)} às {clock}{by}{reason}. O livro ficou em "
-                        f"-{_money(ledger_q)}: a sobra da contagem vem daqui. Confira o valor digitado."
+                        f"{_balance(ledger_q)}: a sobra da contagem vem daqui. Confira o valor digitado."
                     ),
                 ))
             causes.extend(_cash_out_paper(shift, entry, clock))
