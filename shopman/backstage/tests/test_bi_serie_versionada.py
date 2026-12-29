@@ -31,6 +31,7 @@ def _worker_antigo_grava(dia, *, revenue_q: int) -> None:
 def serie(history, monkeypatch):  # noqa: F811
     """Treze dias gravados pela definição anterior (o dia 5 com valor velho); a atual é a 2."""
     certo = daily_sales(_day(DE), _day(ATE))
+    monkeypatch.setattr(daily_series, "DEFINITION", 1, raising=False)
     daily_series.refresh_all()
     _worker_antigo_grava(_day(5), revenue_q=99999)
     monkeypatch.setattr(daily_series, "DEFINITION", 2, raising=False)
