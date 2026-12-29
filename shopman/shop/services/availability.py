@@ -502,6 +502,10 @@ def decide(
 
     components = _expand_if_bundle(sku, qty_d)
     if components is not None:
+        # Kit só ausente da vitrine segue como era aqui: quem o recusa é a reserva. Pausado, na casa ou no canal, não passa.
+        gate = _sale_gate(sku, qty_d, channel_ref=channel_ref, target_date=target_date)
+        if gate is not None and gate["is_paused"]:
+            return {**gate, "source": "availability.bundle_decision"}
         bundle_result = _check_bundle(
             sku,
             qty_d,
@@ -645,6 +649,8 @@ def _listing_gate_decision(
     """A recusa do portão da vitrine, ou ``None`` quando o SKU passa por ele."""
     if listing_item is False and _DENTRO_DO_KIT.get():
         listing_item = True  # componente não precisa estar listado; pausado no canal, sim, recusa
+    if listing_item is False and not get_adapter("catalog").is_sellable(sku):
+        listing_item = {"is_sellable": False}  # saiu de venda no cadastro: é esse o motivo, e não a vitrine
     if listing_item is False:
         return {
             "approved": False,
@@ -679,6 +685,23 @@ def _listing_gate_decision(
     # gate (AVAILABILITY-PLAN §10 — ``below_min_qty`` is YAGNI today).
     # Future B2B/MOQ scenarios should resurrect this with proper UX.
     return None
+
+
+def _sale_gate(sku: str, qty_d: Decimal, *, channel_ref: str | None, target_date: date | None) -> dict | None:
+    """O produto está à venda? O cadastro primeiro, a vitrine do canal depois. ``None`` = está."""
+    on_sale = get_adapter("catalog").is_sellable(sku)
+    listing_item = _sku_in_channel_listing(sku, channel_ref) if on_sale else {"is_sellable": False}
+    return _listing_gate_decision(sku, qty_d, listing_item, target_date=target_date)
+
+
+def _sale_gate_with_parts(sku: str, qty_d: Decimal, *, channel_ref: str | None) -> dict | None:
+    """``_sale_gate`` do produto e, no kit, de cada item dentro dele: um que saiu de venda fecha o kit."""
+    gate = _sale_gate(sku, qty_d, channel_ref=channel_ref, target_date=None)
+    if gate is None:
+        with _dentro_do_kit():
+            parts = (_sale_gate_with_parts(p["sku"], p["qty"], channel_ref=channel_ref) for p in _expand_if_bundle(sku, qty_d) or ())
+            gate = next((part for part in parts if part is not None), None)
+    return gate
 
 
 def _promise_payload(decision) -> dict:
@@ -1083,6 +1106,11 @@ def _reserve_listing_gate_error(
         _sku_in_channel_listing(sku, channel_ref),
         target_date=None,
     )
+    return _gate_error(sku, qty_d, gate, channel_ref=channel_ref)
+
+
+def _gate_error(sku: str, qty_d: Decimal, gate: dict | None, *, channel_ref: str | None) -> dict | None:
+    """A recusa do portão na forma da reserva, com o que sugerir no lugar."""
     if gate is None:
         return None
     return {
@@ -1094,6 +1122,15 @@ def _reserve_listing_gate_error(
         "error_code": ReserveRefusal(gate["reason_code"]),
         "substitutes": substitutes.find(sku, qty=qty_d, channel=channel_ref),
     }
+
+
+def off_sale_error(sku: str, qty: Decimal, *, channel_ref: str | None) -> dict | None:
+    """O produto saiu de venda? A recusa pronta, ou ``None``. Vem antes de perguntar sabor, dia ou estoque.
+
+    Só para o que entra ou cresce: diminuir e tirar valem.
+    """
+    qty_d = Decimal(str(qty))
+    return _gate_error(sku, qty_d, _sale_gate_with_parts(sku, qty_d, channel_ref=channel_ref), channel_ref=channel_ref)
 
 
 def _reserve_checked_status(
@@ -1114,7 +1151,7 @@ def _reserve_checked_status(
         return {
             "ok": False,
             "hold_ids": [],
-            "available_qty": status["available_qty"],
+            "available_qty": status["available_qty"] or Decimal("0"),  # pausado sem estoque contado vem sem número
             "is_paused": status["is_paused"],
             "is_planned": status.get("is_planned", False),
             "error_code": ReserveRefusal(
@@ -1288,9 +1325,13 @@ def reconcile(
     channel_ref: str | None = None,
     target_date: date | None = None,
     ttl_minutes: int | None = None,
+    line_qty: Decimal | None = None,
 ) -> dict:
     """
     Bring the total reserved qty for `(session_key, sku)` to exactly `new_qty`.
+
+    ``line_qty``: quanto do SKU a sacola tem antes do ajuste (sem ele, o pedido conta como aumento).
+    O que saiu de venda não cresce. Diminuir vale, mesmo no item sem estoque contado, que não tem reserva.
 
     ``ttl_minutes=None`` resolve o TTL configurado no canal
     (``ChannelConfig.stock.hold_ttl_minutes``), como o ``reserve``; sem
@@ -1347,12 +1388,19 @@ def reconcile(
     if new_qty_d > 0:
         components = _expand_if_bundle(sku, new_qty_d)
         if components is not None:
+            grows = line_qty is None or new_qty_d > line_qty
+            if grows:
+                # O kit que cresce passa pelas pausas DELE, como o primeiro kit. Diminuir não passa por aqui.
+                refused = off_sale_error(sku, new_qty_d, channel_ref=channel_ref)
+                if refused is not None:
+                    return {**refused, "released_ids": []}
             return _reconcile_bundle_components(
                 sku, new_qty_d, components,
                 session_key=session_key,
                 channel_ref=channel_ref,
                 target_date=target_date,
                 ttl_minutes=ttl_minutes,
+                grows=grows,
             )
     else:
         # new_qty == 0 on a potential bundle: release the component holds this
@@ -1382,7 +1430,7 @@ def reconcile(
                 "substitutes": [],
             }
 
-    return _reconcile_simple(
+    result = _reconcile_simple(
         sku, new_qty_d,
         session_key=session_key,
         channel_ref=channel_ref,
@@ -1391,6 +1439,10 @@ def reconcile(
         hold_metadata=_cart_hold_metadata(sku),
         metadata_filters=_cart_hold_metadata(sku),
     )
+    if not result["ok"] and line_qty is not None and new_qty_d <= line_qty:
+        # A linha diminui e a reserva dela já era menor: fica a que existe.
+        return {**result, "ok": True, "is_paused": False, "error_code": None, "substitutes": []}
+    return result
 
 
 def _load_session_holds_for_sku(
@@ -1527,7 +1579,7 @@ def _reconcile_simple(
 
         status = check(sku, delta, channel_ref=channel_ref, target_date=target_date)
 
-        if status.get("is_tracked") is False:
+        if status.get("is_tracked") is False and not status.get("is_paused"):
             # SKU outside Stockman scope — no hold needed, treat as ok.
             return {
                 "ok": True,
@@ -1544,7 +1596,7 @@ def _reconcile_simple(
                 "ok": False,
                 "hold_ids": [],
                 "released_ids": [],
-                "available_qty": status["available_qty"],
+                "available_qty": status["available_qty"] or Decimal("0"),
                 "is_paused": status.get("is_paused", False),
                 "is_planned": status.get("is_planned", False),
                 "error_code": ReserveRefusal(
@@ -1702,6 +1754,7 @@ def _reconcile_bundle_components(
     channel_ref: str | None,
     target_date: date | None,
     ttl_minutes: int,
+    grows: bool = True,
 ) -> dict:
     """Reconcile each bundle component independently.
 
@@ -1735,8 +1788,11 @@ def _reconcile_bundle_components(
             ttl_minutes=ttl_minutes,
             hold_metadata=hold_metadata,
             metadata_filters=hold_metadata,
-            is_tracked=component_status.get("is_tracked"),
+            # Pausado e sem estoque contado, o componente ainda recusa o kit que cresce.
+            is_tracked=None if grows and component_status.get("is_paused") else component_status.get("is_tracked"),
         )
+        if not result["ok"] and not grows:
+            continue  # o kit diminui: fica a reserva que já existe
         if not result["ok"]:
             # Rollback: release any new holds we've created for previous components.
             if created_ids:
