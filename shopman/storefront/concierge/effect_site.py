@@ -675,7 +675,7 @@ _UNIT = re.compile(
     r"|\b\d{1,2}\s*[ºª°oa]?\s*andar\b", re.IGNORECASE)
 #: O que também é complemento sem valor ("fundos", "sem complemento"), e o ponto de referência com o que o descreve.
 _COMPLEMENT = re.compile(
-    rf"{_UNIT.pattern}|\b(?:(?:sem |não tem |nao tem )?complemento|\w+ andar|{_UNIT_WORDS}|fundos|t[eé]rreo|sobrado)\b"
+    rf"{_UNIT.pattern}|\b(?:sem |n[aã]o tem )?(?:complemento|\w+ andar|{_UNIT_WORDS}|fundos|t[eé]rreo|sobrado)\b"
     r"|\b(?:edif[ií]cio|pr[eé]dio|condom[ií]nio|residencial|hotel|empresa|cl[ií]nica|port[aã]o|portaria|porteiro|recep[cç][aã]o"
     rf"|interfone|campainha|esquina|perto|pr[oó]ximo|(?:em )?frente|(?:ao |do )?lado|refer[eê]ncia)\b[^,;\d]*(?:{_HOUSE_NUMBER})?", re.IGNORECASE)
 #: Rua com o número, sem o tipo ("vou tá na madre leônia, 620"): lida depois de tirar o complemento da fala.

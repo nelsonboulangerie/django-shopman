@@ -36,7 +36,7 @@ DONE = {**FULL, "complement": "apto 3"}  # o complemento já respondido
     # O que as pessoas respondem quando a casa pergunta o complemento.
     *((said, FULL, {"complement": said}) for said in (
         "71", "segundo andar", "quarto 502", "casa", "fundos", "apto 12", "ap12 bl 2", "apto 12, bloco b", "2º andar, sala 5", "casa 2 dos fundos",
-        "edifício solar 32, apto 5", "portão azul", "perto do mercado", "interfone 32", "casa, sem complemento", "não tem")),
+        "edifício solar 32, apto 5", "portão azul", "perto do mercado", "interfone 32", "casa, sem complemento", "casa, sem apartamento", "não tem")),
     ("sala 2, jk 500", FULL, "address"),
     ("apto 12, depois das 15h", FULL, {"complement": "apto 12"}),
     # Nem rua nem complemento: nada se grava, e a casa pergunta de novo.
