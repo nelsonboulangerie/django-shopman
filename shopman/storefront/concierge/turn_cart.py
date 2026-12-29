@@ -211,7 +211,7 @@ class CartActions(Screen):
         self._save(session, data | ({"delivery_address_structured": at} if at else {}))
         there = " ".join(str(at[part]) for part in ("route", "street_number") if at.get(part))
         text = WHOLE_ADDRESS if not at else places.question(at, from_pin=False) if places.missing_words(at) else (
-            f"A entrega é em {there}? Se for, me diga só o complemento; se for em outro lugar, me mande o endereço completo.")
+            f"A entrega é em {there}? Se for, me diga só o complemento, como \"apto 12, bloco b\"; se for em outro lugar, me mande o endereço completo.")
         asks = Block("asks", text, asks=True, read="(a casa pergunta qual é o endereço da entrega)")
         return Outcome(False, says="A casa perguntou a ele qual é o endereço: não refaça.", internal=True, blocks=(asks,))
 
