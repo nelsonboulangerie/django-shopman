@@ -318,6 +318,10 @@ atrás de `SHOPMAN_CONCIERGE["human_return_enabled"]`): a nota `kind=note` "Volt
 `reason` só existe quando a volta não foi gesto de ninguém: `team_inactive` (`handoff_deadlines`, #3583) é o
 prazo `confirmation.concierge_handoff_return_minutes` sem atividade da equipe, e o texto da nota diz o prazo.
 
+`Conversation.flags["inbound_sweep"]` (`concierge/inbound_sweep.py`) = `{checked_at, pending_key, last_key,
+reingested_at, returned_at, team_round, team_text, mute}`: o estado da varredura do que o ManyChat recebeu e não chegou
+aqui. `mute` é `true` enquanto o aviso do contato que só entra pela varredura está aberto (#3958).
+
 `Conversation.flags["handoff_team_at"]` (ISO; #3583, `concierge/handoff_deadlines.py`, `TEAM_AT_FLAG`): o último
 Visto ou resolução do cartão `concierge_handoff`, guardado quando a mensagem nova do cliente reabre o cartão (a
 reabertura apaga o Visto). É atividade da equipe para os prazos do handoff; só vale se for posterior ao
