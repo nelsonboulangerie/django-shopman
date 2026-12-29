@@ -866,7 +866,9 @@ def build_kds_customer_status(*, limit: int = 24) -> KDSCustomerStatusProjection
     # (``localdate``), o mesmo do quadro do KDS. Mais recentes primeiro.
     today = timezone.localdate()
     day_start = timezone.make_aware(datetime.combine(today, time.min))
-    fetch = max(limit * 2, limit)
+    # Nada se corta aqui: entrega, encomenda de outro dia e sacola da loja só saem da conta
+    # adiante, e um corte antes disso tirava da TV quem está esperando no salão. O que cabe
+    # na tela se decide no fim (``limit``).
     orders_qs = (
         Order.objects.filter(
             status__in=[
@@ -876,7 +878,7 @@ def build_kds_customer_status(*, limit: int = 24) -> KDSCustomerStatusProjection
             ]
         )
         .filter(Q(data__delivery_date=today.isoformat()) | Q(created_at__gte=day_start))
-        .order_by("-ready_at", "-updated_at", "-created_at")[:fetch]
+        .order_by("-ready_at", "-updated_at", "-created_at")
     )
 
     preparing: list[KDSCustomerOrderProjection] = []
@@ -929,7 +931,9 @@ def build_kds_customer_status(*, limit: int = 24) -> KDSCustomerStatusProjection
     # Pre-commit POS comandas fired to the kitchen but not yet paid (open Sessions).
     sessions = [
         session
-        for session in Session.objects.filter(state="open", updated_at__gte=day_start).order_by("-updated_at")[:fetch]
+        for session in Session.objects.filter(
+            state="open", updated_at__gte=day_start, data__has_key="fired_lines",
+        ).order_by("-updated_at")
         if session.session_key not in committed_session_keys  # dedup on payment
     ]
     # A comanda não tem Order para virar READY: quem diz que ficou pronta é a
