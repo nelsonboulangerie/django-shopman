@@ -56,7 +56,7 @@ def test_enquanto_ele_nao_diz_qual_endereco_vale_o_resumo_nao_pede_o_sim(chat): 
     chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix", do(put(4), place(time="15:00"), ("pay", {"method": "pix"})))
     assert chat("na verdade é Rua Santos 350, sem complemento", do(place()))[-1].endswith(ASKS)
     told = chat("não, deixa no primeiro mesmo", do(place()))[-1]
-    assert ASKS not in told  # a pergunta inteira no lugar dele é do DEV-2026-2055
+    assert told.endswith("com rua, número, bairro e complemento.") and ASKS not in told
     later = " ".join(chat("vocês fecham cedo?", say("Fechamos no horário de sempre.")))
     assert ASKS not in later and "Santos" not in later
     back = chat("Rua Belo Horizonte 900, sem complemento", do(place()))[-1]
