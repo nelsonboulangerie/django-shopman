@@ -11,6 +11,7 @@ import {
   popDigit,
   pushDigit,
 } from "~/presentation/numpad";
+import { SCAN_KEY_GAP_MAX_MS } from "~/presentation/ticketScan";
 import {
   fireBarView,
   kitchenBadge,
@@ -474,6 +475,7 @@ const TYPING_END_MS = 1200;
 /** A digitação em curso: a quantidade de antes, e se já se provou que era um código. */
 let qtyTyping: { before: number; refused: boolean } | null = null;
 let typingTimer: ReturnType<typeof setTimeout> | null = null;
+let lastKeyAt = 0;
 /** Só vale no fim da digitação: na linha enviada (cancelar na cozinha não se desfaz) e no zero. */
 const qtyHeld = ref(false);
 /** O formato que o teclado está digitando agora. */
@@ -1261,7 +1263,6 @@ function typeQty(hold = false) {
   qtyHeld.value = hold || Boolean(activeItem.value?.fired);
   if (!qtyHeld.value) commitQty();
 }
-/** A digitação que não era quantidade: a linha volta ao que era e a tela diz a saída. */
 function refuseQty(typing: NonNullable<typeof qtyTyping>) {
   typing.refused = true;
   if (!qtyHeld.value) emit("setQty", activeLineId.value, typing.before);
@@ -1279,20 +1280,21 @@ function endTyping() {
   qtyHeld.value = false;
   if (held) commitQty();
 }
-/** O que não escreve (Enter, F4, seta, toque) encerra a digitação. O que escreve e não é dígito
- *  prova que era um código: a tecla morre aqui, e as letras de atalho só valem fora dela. */
+/** O que não é dígito encerra a digitação, e a quantidade vale. Letra ou sinal em ritmo de leitor
+ *  (o corte do comprovante da Cozinha) prova que era um código: a tecla morre aqui. O Shift da mão vem antes do sinal e não conta no ritmo. */
 function onTypingGesture(event: Event) {
+  const scanned = Date.now() - lastKeyAt <= SCAN_KEY_GAP_MAX_MS;
+  if (scanned || (event as KeyboardEvent).key !== "Shift") lastKeyAt = Date.now();
   const over = (selector: string) => (event.target as Element | null)?.closest?.(selector);
   if (!qtyTyping || globalKeysBlocked() || over("input, textarea, select, [contenteditable]")) return;
   if (!(event instanceof KeyboardEvent)) return qtyTyping.refused || !over("[data-pos-line-numpad]") ? endTyping() : undefined;
   if (/^(\d|Shift|CapsLock)$/.test(event.key) || (event.key === "Backspace" && !qtyTyping.refused)) return;
-  if (event.key.length > 1 || event.ctrlKey || event.altKey || event.metaKey) return endTyping();
+  if (!scanned || event.key.length > 1 || event.ctrlKey || event.altKey || event.metaKey) return endTyping();
   event.preventDefault();
   event.stopPropagation();
   keepTyping();
   if (!qtyTyping.refused) refuseQty(qtyTyping);
 }
-
 function onDigit(digit: string) {
   if (props.loading || props.saving) return;
   if (!numpadCanType.value) return;

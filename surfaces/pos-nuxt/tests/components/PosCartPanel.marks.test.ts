@@ -375,7 +375,6 @@ describe("PosCartPanel — decisão 5: linha da cozinha que sai ou diminui cance
 
   it("digitar menos numa linha enviada cancela a diferença (2 de 3)", async () => {
     const wrapper = await mountSuspended(PosCartPanel, { props: props({ items: [sent()] }), attachTo: document.body });
-    // A linha enviada espera o fim da digitação: aqui, a tecla seguinte.
     for (const key of ["1", "Enter"]) document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     await wrapper.vm.$nextTick();
     expect(wrapper.emitted("setQty")).toEqual([["L-CROISSANT", 1]]);
@@ -418,14 +417,13 @@ describe("PosCartPanel — decisão 5: linha da cozinha que sai ou diminui cance
     expect(toastCalls.at(-1)![0]).toBe("Croissant saiu da conta, mas a cozinha não recebeu o cancelamento: avise de voz.");
   });
 });
-
 describe("PosCartPanel: o código que o leitor passa fora da busca não é quantidade", () => {
   const sent = { fired: true, kitchen_status: "pending" } as Partial<POSCartItem>;
   async function ticket(line?: Partial<POSCartItem>) {
     toastCalls.length = 0;
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const wrapper = await mountSuspended(PosCartPanel, { props: props({ items: line ? [item({ sku: "CAFE", name: "Café", qty: 2, ...line })] : [] }) });
-    const type = (keys: string[]) => keys.forEach((key) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+    const type = (keys: string[]) => keys.map((key) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
     return { wrapper, type, last: () => wrapper.emitted("setQty")?.at(-1)?.[1], effects: () => [wrapper.emitted("addLike")?.map((call) => call[1]), wrapper.emitted("cancelInKitchen")] };
   }
   afterEach(() => vi.useRealTimers());
@@ -436,25 +434,27 @@ describe("PosCartPanel: o código que o leitor passa fora da busca não é quant
     const { type, last, effects } = await ticket(line);
     type([...code]);
     vi.advanceTimersByTime(1200);
-    expect([last(), ...effects()]).toEqual(["fired" in line ? undefined : 2, undefined, undefined]);
-    expect(toastCalls.map(([message]) => message)).toEqual(["Isso não é quantidade. Para ler um código, toque na busca e passe de novo."]);
+    expect([last(), ...effects(), ...toastCalls.map(([message]) => message)]).toEqual(["fired" in line ? undefined : 2, undefined, undefined, "Isso não é quantidade. Para ler um código, toque na busca e passe de novo."]);
   });
-  it("gente digita 12 e 120; por cima de 789, a digitação nova começa do zero; comanda vazia não faz nada", async () => {
+  it("gente digita 12 e 120; por cima de 789, a digitação nova começa do zero", async () => {
     const { type, last } = await ticket({});
     for (const [keys, pause, qty] of [["12", 0, 12], ["0", 1200, 120], ["789", 1200, 789], ["1", 0, 1]] as const) {
       type([...keys]);
       vi.advanceTimersByTime(pause);
-      expect(last()).toBe(qty);
+      expect([last(), toastCalls]).toEqual([qty, []]);
     }
-    expect(toastCalls).toEqual([]);
-    const empty = await ticket();
-    empty.type([..."789"]);
-    expect(empty.last()).toBeUndefined();
   });
-  it("na linha da cozinha 12 vale inteiro, sem cancelar o 1", async () => {
-    const { type, effects } = await ticket({ ...sent, qty: 10 });
-    type(["1", "2", "F4"]);
-    expect(effects()).toEqual([[2], undefined]);
+  it.each([
+    ["2", ["p", "a", "o"], {}, [2, undefined, undefined]],
+    ["12", ["Shift", "+"], {}, [12, undefined, undefined]],
+    ["12", [" "], { ...sent, qty: 10 }, [undefined, [2], undefined]],
+    ["789", [], undefined, [undefined, undefined, undefined]],
+  ])("gente digita %s e, 120 ms depois, %j em %j: a quantidade vale inteira e a tecla segue para o atalho", async (typed, keys, line, sale) => {
+    const { type, last, effects } = await ticket(line);
+    type([...typed]);
+    vi.advanceTimersByTime(120);
+    expect(type(keys)).toEqual(keys.map(() => true));
+    expect([[last(), ...effects()], toastCalls]).toEqual([sale, []]);
   });
   it("Enter encerra a leitura recusada; a quantidade espera a cozinha responder, ou diz que não entrou", async () => {
     const { wrapper, type, last } = await ticket({ ...sent, qty: 3 });
