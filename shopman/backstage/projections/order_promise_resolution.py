@@ -431,7 +431,7 @@ def _remove_choice(reading: _Reading) -> OrderPromiseChoiceProjection:
         proposal = {"proposal": "remove_refund", "amount": _brl(settlement.amount_q), "route": _refund_route(plan)}
     else:
         detail = order_edit.money_for_customer(plan)
-        proposal = {"proposal": "remove", "total": _brl(plan.total_q)}
+        proposal = {"proposal": "remove", "total": order_edit.total_for_customer(order_edit.money_facts(plan))}
     removed = "part" if not whole else "one" if len(reading.risky) == 1 else "many"
     return reading.choice(
         key=KIND_REMOVE,

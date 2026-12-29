@@ -143,6 +143,17 @@ def test_inside_the_stage_asks_with_system_data_and_applies_only_on_yes(ctx, cus
     assert not _notices(order).exists()
 
 
+def test_the_second_addition_says_what_was_paid_and_what_is_missing(ctx, customer):
+    order = _order("NB-ADD-PARTE", customer.ref)
+    _paid_cash(order, 180)
+    for _ in range(2):
+        order.refresh_from_db()
+        asked = order_addition.propose(ctx.conversation, order_ref="NB-ADD-PARTE", additions=[{"sku": SKU, "qty": 1}])
+        done = order_addition.apply(ctx.conversation, asked.pending)
+
+    assert "O novo total é R$ 3,60. Já pago R$ 1,80. Falta R$ 1,80, a pagar na retirada. 💛" in done.text
+
+
 def test_value_changed_between_question_and_yes_asks_again(ctx, customer):
     order = _order("NB-ADD-2", customer.ref)
     asked = order_addition.propose(ctx.conversation, order_ref=order.ref, additions=[{"sku": SKU, "qty": 1}])
