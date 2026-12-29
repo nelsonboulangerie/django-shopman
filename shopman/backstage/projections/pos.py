@@ -3629,6 +3629,8 @@ def build_open_tab(session: Session) -> dict:
         "payment_method": payment.get("method", "cash"),
         "payment_collection": payment.get("collection", "terminal"),
         "payment_tenders": _tab_payload_payment_tenders(payment),
+        # A conta dividida e o que cada um já pagou: quem já deu o dinheiro não paga de novo.
+        "split_bill": data.get("split_bill") or None,
         "tendered_q": "",
         "client_request_id": data.get("client_request_id", (data.get("pos") or {}).get("client_request_id", "")),
         # A comanda retomada devolve o CPF PEDIDO, não um toggle: é ele que faz

@@ -73,6 +73,9 @@ _ALLOWED_TOP_LEVEL_KEYS = {
     # O cupom que o cliente trouxe: o mesmo da loja, com as mesmas portas e o
     # mesmo motor (``cart.check_coupon`` e o ``DiscountModifier``).
     "coupon_code",
+    # A conta dividida: quanto cada pessoa deve e o que já deu. É da comanda e volta com
+    # ela; o que a venda cobra segue em ``payment_tenders``.
+    "split_bill",
     "manager_approval",
     "cash_shift_id",
     "pos_terminal_ref",
@@ -301,6 +304,9 @@ def parse_pos_sale_intent(raw: dict, *, for_commit: bool = True) -> PosSaleInten
     payload["payment_method"] = payment_method
     payload["payment_collection"] = payment_collection
     payload["payment_tenders"] = _tenders(payload.get("payment_tenders"))
+    # Ausente = quem salvou não falou de divisão (tela antiga): a gravada fica. Vazia = "Não dividir".
+    if payload.get("split_bill") is not None:
+        payload["split_bill"] = _split_bill(payload["split_bill"])
     payload["tendered_q"] = _optional_nonnegative_int(payload.get("tendered_q"), "tendered_q")
     payload["expected_total_q"] = _optional_nonnegative_int(payload.get("expected_total_q"), "expected_total_q")
     # "Troco para quanto?" do pagamento na entrega — a MESMA chave canônica do
@@ -682,6 +688,35 @@ def _tenders(raw) -> list[dict] | None:
             entry["pix_confirmed"] = True
         tenders.append(entry)
     return tenders
+
+
+def _split_bill(raw) -> dict:
+    """A conta dividida: as partes, na ordem das pessoas, somam o total que foi dividido.
+
+    O total é o de quando a conta se dividiu. Se um item entra depois, a comanda se salva do
+    mesmo jeito e a tela recalcula quem ainda não pagou; por isso ele viaja junto, em vez de
+    ser comparado com o total da comanda, o que recusaria o item.
+    """
+    parts = raw.get("parts") if isinstance(raw, dict) else None
+    if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts):
+        raise PosIntentError("invalid_split", "A divisão da conta é inválida.", field="split_bill", focus="payment")
+    clean = [
+        {
+            "owed_q": _nonnegative_int(part.get("owed_q"), f"split_bill.parts.{idx}.owed_q"),
+            "payments": [
+                {key: line[key] for key in ("method", "amount_q", "pix_confirmed") if key in line}
+                for line in _tenders(part.get("payments")) or []
+            ],
+        }
+        for idx, part in enumerate(parts)
+    ]
+    total_q = _nonnegative_int(raw.get("total_q"), "split_bill.total_q")
+    if sum(part["owed_q"] for part in clean) != total_q:
+        raise PosIntentError(
+            "split_total_mismatch", "As partes da conta não somam o total.", field="split_bill", focus="payment",
+            recovery="Divida a conta de novo.",
+        )
+    return {"total_q": total_q, "parts": clean} if clean else {}
 
 
 def _structured_address(raw) -> dict:
