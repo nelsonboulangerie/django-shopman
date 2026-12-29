@@ -65,7 +65,7 @@ describe("a comanda local volta ao recarregar sem rede, na fila", () => {
     const spec = read(SPEC);
     expect(spec).toContain(`indexedDB.open("${dbName}")`);
     expect(spec).toContain(`.objectStore("${storeName}").getAll()`);
-    expect(spec).toContain(`localStorage.getItem("${TAB_DRAFT_STORAGE_KEY}")`);
+    expect(spec).toContain(`name.startsWith("${TAB_DRAFT_STORAGE_KEY}:")`);
 
     const body = journeyBody(spec);
     // Montar não é vender; a venda validada é uma só depois do segundo recarregar e

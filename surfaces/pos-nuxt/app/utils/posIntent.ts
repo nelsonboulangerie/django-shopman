@@ -204,8 +204,8 @@ export function buildPosSaleIntent(
     payload.delivery_address = state.deliveryAddress.trim();
     payload.delivery_address_structured = {
       ...state.deliveryAddressStructured,
-      complement: state.deliveryComplement.trim() || state.deliveryAddressStructured.complement,
-      delivery_instructions: state.deliveryInstructions.trim() || state.deliveryAddressStructured.delivery_instructions,
+      complement: state.deliveryComplement.trim(),
+      delivery_instructions: state.deliveryInstructions.trim(),
     };
     // A TAXA não viaja daqui. Quem a resolve é o motor de entrega do servidor
     // (zona de CEP → faixa de distância → frete grátis por valor), o mesmo que a

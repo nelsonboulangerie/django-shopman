@@ -1946,6 +1946,8 @@ class PosTabOpening:
 
     session: Session
     created: bool
+    # A revisão de ANTES desta abertura, que também grava: o rascunho do PDV se confere contra ela.
+    revision_before: str = ""
 
 
 def _new_pos_tab_session_data(*, ref: str, tab_display: str, operator_username: str) -> dict:
@@ -1966,6 +1968,7 @@ def _new_pos_tab_session_data(*, ref: str, tab_display: str, operator_username: 
     }
 
 
+@transaction.atomic
 def open_pos_tab_reporting(
     *,
     channel_ref: str,
@@ -1973,12 +1976,15 @@ def open_pos_tab_reporting(
     actor: str,
     operator_username: str,
 ) -> PosTabOpening:
-    """``open_pos_tab`` dizendo se a comanda nasceu nesta chamada."""
+    """``open_pos_tab`` dizendo se a comanda nasceu nesta chamada e que revisão ela tinha."""
+    from shopman.shop.services.pos_intent import pos_session_revision
+
     channel, config = _channel_and_config(channel_ref)
     ref = normalize_tab_ref(tab_ref)
     tab_display = _ensure_pos_tab(ref, display=_tab_label_from_input(tab_ref, ref))
     session = _get_open_pos_tab_session(channel_ref=channel.ref, tab_ref=ref)
     created = session is None
+    revision_before = ""
     if session is None:
         session = session_service.create_session(
             channel.ref,
@@ -1987,6 +1993,8 @@ def open_pos_tab_reporting(
             data=_new_pos_tab_session_data(ref=ref, tab_display=tab_display, operator_username=operator_username),
         )
     else:
+        # Travada: nenhuma gravação cabe entre ler a revisão e abrir.
+        revision_before = pos_session_revision(Session.objects.select_for_update().get(pk=session.pk))
         session_service.assign_handle(
             session_key=session.session_key,
             channel_ref=channel.ref,
@@ -2008,7 +2016,7 @@ def open_pos_tab_reporting(
         session.refresh_from_db()
 
     logger.info("pos_open_tab tab=%s session=%s operator=%s", ref, session.session_key, operator_username)
-    return PosTabOpening(session=session, created=created)
+    return PosTabOpening(session=session, created=created, revision_before=revision_before)
 
 
 # Quantas vezes a reserva tenta a seguinte quando outra estação levou a livre no

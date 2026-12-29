@@ -4,13 +4,14 @@
  * Com a sessão caída, o salvamento automático da comanda volta 401, a casca sobe o
  * login no lugar da venda e o login recarrega a página: o que o operador lançou
  * depois do último salvamento sumia (achado no #3308, medido na pilha viva). Agora
- * cada mudança ainda não salva fica aqui, no `localStorage` da estação, e sai quando
- * o servidor aceita a gravação. Depois de entrar de novo, a comanda reabre e o
- * rascunho volta por cima dela, se a comanda não mudou no servidor nesse meio tempo.
+ * cada mudança ainda não salva fica aqui, no `localStorage` da estação, e só sai quando
+ * o servidor confirma uma gravação feita com ela inteira. Depois de entrar de novo, a
+ * comanda reabre: na mesma revisão, o rascunho volta por cima dela; em outra, vale o
+ * servidor, e a tela diz o que não foi gravado (DEV-2026-2076).
  *
  * Os campos são os que o salvamento automático observa (`usePosSale`): itens,
  * cliente, recebimento e entrega, observações. Nada de pagamento nem assinatura do
- * gerente. Uma comanda por vez: a tela tem uma comanda aberta.
+ * gerente. Uma comanda por pessoa: a tela tem uma comanda aberta.
  */
 
 import type { POSCartItem, StructuredAddressProjection } from "~/types/pos";
@@ -78,13 +79,10 @@ export interface TabDraft {
    * reabrir. O rascunho é a única cópia dos itens até a venda ser validada.
    */
   localTab?: boolean;
-  /**
-   * Os itens que o servidor tinha quando o rascunho começou (`tabItemsKey`). É contra
-   * eles que a volta confere se outra estação mexeu na comanda. Não é a revisão:
-   * abrir a comanda grava a sessão e muda a revisão a cada abertura (medido na
-   * pilha: v1:4 → v1:5 entre duas aberturas seguidas).
-   */
-  baseItemsKey: string;
+  /** A revisão do servidor sob o rascunho. Só ela decide a volta, contra a `revision_before` da abertura. */
+  baseRevision?: string;
+  /** As linhas e os campos mexidos aqui desde essa revisão: é o que a tela diz, se não couber voltar. */
+  touched?: string[];
   /** Quem lançava: o rascunho volta para a mesma pessoa, não para quem entrar. */
   operatorId: string;
   /** ISO de quando foi guardado. */
@@ -110,16 +108,19 @@ function isTabDraft(value: unknown): value is TabDraft {
     && typeof draft.tabRef === "string" && draft.tabRef !== "";
   return (serverTab || localTab)
     && typeof draft.tabRef === "string" && draft.tabRef !== ""
-    && typeof draft.baseItemsKey === "string"
+    && (localTab || (typeof draft.baseRevision === "string" && Array.isArray(draft.touched)))
     && typeof draft.operatorId === "string"
     && typeof draft.savedAt === "string" && !Number.isNaN(Date.parse(draft.savedAt))
     && Boolean(fields) && Array.isArray(fields?.items);
 }
 
+/** Um rascunho por pessoa: o que uma grava não apaga o que a outra deixou por gravar. */
+export const tabDraftSlot = (operatorId: string) => `${TAB_DRAFT_STORAGE_KEY}:${operatorId}`;
+
 /** O rascunho guardado, se ainda vale (do turno de agora); `null` senão. */
-export function readTabDraft(now: number = Date.now()): TabDraft | null {
+export function readTabDraft(operatorId: string, now: number = Date.now()): TabDraft | null {
   try {
-    const raw = globalThis.localStorage?.getItem(TAB_DRAFT_STORAGE_KEY);
+    const raw = globalThis.localStorage?.getItem(tabDraftSlot(operatorId));
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!isTabDraft(parsed)) return null;
@@ -135,7 +136,7 @@ export function readTabDraft(now: number = Date.now()): TabDraft | null {
 export function writeTabDraft(draft: TabDraft): boolean {
   try {
     if (!globalThis.localStorage) return false;
-    globalThis.localStorage.setItem(TAB_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    globalThis.localStorage.setItem(tabDraftSlot(draft.operatorId), JSON.stringify(draft));
     return true;
   } catch {
     // silêncio-deliberado: a comanda do servidor segue na tela e o salvamento automático
@@ -144,20 +145,12 @@ export function writeTabDraft(draft: TabDraft): boolean {
   }
 }
 
-export function clearTabDraft(): void {
+/** Só sai o rascunho da comanda dita: o que se confirmou em uma não apaga o que ficou por gravar em outra. */
+export function clearTabDraft(operatorId: string, tabSessionKey: string): void {
+  if (readTabDraft(operatorId)?.tabSessionKey !== tabSessionKey) return;
   try {
-    globalThis.localStorage?.removeItem(TAB_DRAFT_STORAGE_KEY);
+    globalThis.localStorage?.removeItem(tabDraftSlot(operatorId));
   } catch {
     // silêncio-deliberado: idem, sem storage não há o que apagar.
   }
-}
-
-/** A identidade dos itens de uma comanda: linha, SKU, quantidade e observação. */
-export function tabItemsKey(items: POSCartItem[] | null | undefined): string {
-  return JSON.stringify((items || []).map((item) => [item.line_id || "", item.sku, item.qty, item.notes || ""]));
-}
-
-/** O rascunho já é o que o servidor tem (a gravação chegou, a resposta não): nada a reaplicar. */
-export function draftMatchesServer(draft: TabDraft, serverItems: POSCartItem[]): boolean {
-  return tabItemsKey(draft.fields.items) === tabItemsKey(serverItems);
 }

@@ -162,3 +162,12 @@ def test_api_abrir_diz_se_foi_ele_que_pos_em_uso(balcao):
     assert first.json()["created"] is True
     assert again.json()["created"] is False
     assert first.json()["session_key"] == again.json()["session_key"]
+
+
+def test_api_abrir_diz_a_revisao_que_a_comanda_tinha_antes(balcao):
+    """Abrir também grava: só a revisão de antes responde se outra estação mexeu."""
+    first, again, last = (balcao.post("/api/v1/backstage/pos/tabs/3/open/", content_type="application/json").json() for _ in range(3))
+
+    assert first.get("revision_before") == ""
+    assert again.get("revision_before") == first["revision"] != again["revision"]
+    assert last.get("revision_before") == again["revision"]
