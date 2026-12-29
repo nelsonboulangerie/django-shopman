@@ -7,7 +7,6 @@ import pytest
 from django.utils import timezone
 from shopman.orderman.models import Session
 
-from shopman.backstage.models import OperatorAlert
 from shopman.shop.models import Shop
 from shopman.shop.services.cep_lookup import CepAddress, CepLookupUnavailable, CepNotFound
 from shopman.storefront.concierge import service, tools
@@ -163,18 +162,6 @@ def test_a_forma_de_pagamento_e_a_que_a_loja_oferece(shop, settings):
         refused = house.run("pay", {"method": method})
         assert (refused.ok, refused.says) == (False, "Essa forma de pagamento não está disponível por aqui. Dá para pagar com Pix ou Link de pagamento.")
     assert Session.objects.get().data["payment"] == {"method": "link"}
-
-
-@pytest.mark.parametrize("told", [True, False])
-def test_a_equipe_so_vai_conferir_se_o_aviso_dela_existe(shop, monkeypatch, told):
-    house = shop()
-    monkeypatch.setattr(house, "_do_place_order", lambda: 1 / 0, raising=False)
-    if not told:
-        monkeypatch.setattr("shopman.shop.adapters.alert.create", lambda *args, **kwargs: 1 / 0)
-    fell = house.run("place_order", {})
-    assert not fell.ok and fell.handoff and "parou no meio" in fell.says
-    assert ("a equipe vai conferir" in fell.says) is OperatorAlert.objects.filter(type="concierge_effect_unconfirmed").exists() is told
-    assert told or tools.public_site_url() in fell.says  # sem a equipe avisada, ele tem por onde conferir
 
 
 def test_em_so_leitura_a_recusa_nao_diz_que_falta_prova(shop, ctx, settings):  # noqa: F811

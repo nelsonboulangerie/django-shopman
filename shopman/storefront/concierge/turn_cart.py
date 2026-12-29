@@ -20,14 +20,12 @@ from . import address as places
 from . import order_closing, tools
 from .effect_authority import lock_turn_authority
 from .effect_site import address_parts
-from .service import TurnRevoked, _alert
+from .service import TurnRevoked
 from .turn_screen import ALLERGY, MODES, RESTRICTION, Screen, clock, day_words
 
 logger = logging.getLogger(__name__)
 #: Como a casa pergunta antes de registrar.
 MAY_REGISTER = "Posso registrar?"
-#: O pedido leva a reserva com ele: depois destas, o cardápio desta conversa é outro.
-MOVES_STOCK = {"place_order", "cancel_order", "confirm_change"}
 #: O motivo de ``TurnRevoked`` quando falta prova de quem fala; os outros param o turno.
 UNPROVEN = "commercial_authority_missing"
 #: O que um número ainda não provado pode pedir. O resto mexe em sacola, pedido ou cadastro (ADR-050).
@@ -90,8 +88,6 @@ class CartActions(Screen):
         return outcome
 
     def _attempt(self, name: str, args: dict) -> Outcome:
-        if name in MOVES_STOCK:
-            self._shelf = None  # o pedido leva a reserva com ele: o cardápio desta conversa mudou
         before = self._bag()
         try:
             self._allowed(name)
@@ -107,8 +103,6 @@ class CartActions(Screen):
             return Outcome(False, says="Isso não se faz por aqui; quem resolve é a equipe.")
         except Exception as failure:  # noqa: BLE001 - ação que cai vira fato, nunca silêncio
             logger.warning("ação %s falhou", name, exc_info=True)
-            if name in MOVES_STOCK:  # pode ter registrado, cancelado ou mudado antes de cair: não se diz que não
-                return self._stopped(f"{name} parou no meio: conferir no pedido se ficou feito")
             return Outcome(False, says="A ação não funcionou agora.", facts={"error": type(failure).__name__})
 
     def _allowed(self, name: str) -> None:
@@ -125,12 +119,6 @@ class CartActions(Screen):
 
     def still_open(self, awaiting: set[str]) -> str:
         return MAY_REGISTER if "place_order" in awaiting and self._bag() else ""
-
-    def _stopped(self, what: str) -> Outcome:
-        """Caiu depois de talvez ter feito. A conferência só se promete com o aviso da equipe criado."""
-        if _alert(self.ctx.conversation, "concierge_effect_unconfirmed", f"A Concierge parou no meio de uma ação ({what})."):
-            return Outcome(False, says="Isto parou no meio, e a equipe vai conferir se ficou feito.", handoff=what, verbatim=WITH_A_PERSON)
-        return Outcome(False, handoff=what, says=f"Isto parou no meio, e ainda não sei se ficou feito. Dá para conferir pelo site: {tools.public_site_url()}")
 
     @contextmanager
     def _ours(self, level=tools.CART_LEVEL):
