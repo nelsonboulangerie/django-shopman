@@ -1,7 +1,4 @@
-"""A conferência do turno (DEV-2026-1817): nenhum número sai para o cliente sem fato que o sustente.
-
-Os casos são os que o protótipo e o revisor acharam em 28/12/2026, com uma loja inventada: a conferência não conhece padaria.
-"""
+"""A conferência do turno (DEV-2026-1817): nenhum número sai para o cliente sem fato que o sustente. A loja é inventada: a conferência não conhece padaria."""
 import ast
 import sys
 from importlib.util import find_spec
