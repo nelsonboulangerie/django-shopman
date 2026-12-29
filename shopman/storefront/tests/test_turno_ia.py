@@ -62,7 +62,7 @@ def test_a_conferencia_tem_rota_propria_nao_pensa_e_a_falha_dela_nao_para_a_conv
     ctx.conversation.claim_until = timezone.now() + timedelta(seconds=90)
     mind = Mind(ctx.conversation, Veil())
     assert mind(Request("fixo", "meu telefone é (43) 99912-3456", "confer")) == "" and mind(Request("fixo", "oi")) == "{}"
-    assert asked == [("concierge_confer", 0, {"type": "disabled"}, "meu telefone é [número 1]"), ("concierge_turn", 1, None, "oi")]
+    assert asked == [("concierge_confer", 0, {"type": "disabled"}, "meu telefone é [dado omitido]"), ("concierge_turn", 1, None, "oi")]
     assert (mind.failures, mind.unchecked, mind.gone) == ([], ["TimeoutError"], set())
 
 
