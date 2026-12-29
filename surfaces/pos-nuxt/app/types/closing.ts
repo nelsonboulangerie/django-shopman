@@ -132,6 +132,8 @@ export interface DayClosingProjection {
   pending_open_orders?: ClosingPendingOpenOrder[];
   /** Os dias esquecidos, o mais antigo primeiro, e hoje por último. Vazio: nada a perguntar. */
   days_to_close?: ClosingDayOption[];
+  /** O último dia fechado antes de hoje: só o dono recebe. */
+  last_closed_day?: string;
   /** Os turnos de caixa fechados hoje, com as causas prováveis de diferença (WP-E11). */
   cash_review?: ClosingShiftCashReview[];
   /** Só o dono recebe: "empty" é nenhum turno a conferir; "unreadable", a leitura falhou. */
