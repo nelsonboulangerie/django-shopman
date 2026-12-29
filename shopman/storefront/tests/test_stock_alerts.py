@@ -1826,6 +1826,8 @@ def test_delivery_sla_command_alerts_with_counts_and_runbook():
     with patch("shopman.storefront.services.sku_state.resolve", return_value=_state(True)):
         stock_alerts.notify_back_in_stock(sub.sku, source_ref="move-sla")
     StockAlertDelivery.objects.update(updated_at=timezone.now() - timedelta(minutes=11))
+    from shopman.orderman.models import Directive
+
     Directive.objects.update(available_at=timezone.now() - timedelta(minutes=11))
     output = StringIO()
 
