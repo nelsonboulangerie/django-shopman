@@ -95,6 +95,7 @@ def _talk(lines: dict[str, int]):
     _shop("whatsapp", margin=0)
     key = _cart("whatsapp", lines, TUESDAY)
     conversation = Conversation.objects.create(phone="+5543999990000", channel_ref="whatsapp", session_key=key)
+    conversation._cart_authority = True  # o número provado: sem ele a leitura não conta com a sacola
     return tools, key, tools.ToolContext(conversation=conversation, channel_ref="whatsapp")
 
 
