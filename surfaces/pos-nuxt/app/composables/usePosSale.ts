@@ -2018,14 +2018,20 @@ export function usePosSale(deps: PosSaleDeps) {
       if (!checkoutMode.value || !cart.items.length) return;
       if (review.value && reviewedGeneration === reviewGeneration) return;
       if (reviewFailed.value) return;
-      if (busy.value) {
+      if (busy.value || lookupBusy.value) { // o cadastro que carrega pode ter outro preço
         queueReview(150);
         return;
       }
       void reviewCheckout();
     }, delayMs);
   }
-  watch(() => [
+  // DE QUE O TOTAL DEPENDE, numa chave só, para o Pagamento e para a tela de venda. Mudou, venha
+  // do operador ou de uma resposta do servidor, o total confirmado cai e se refaz.
+  const hiddenPrices = ref(0);
+  const billKey = computed(() => JSON.stringify([
+    linesWithoutServerPrices(cart.items),
+    hiddenPrices.value,
+    cart.customerRef,
     cart.salesMode,
     cart.fulfillmentConfirmed,
     cart.fulfillmentType,
@@ -2043,7 +2049,8 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.discountValue,
     cart.discountReason,
     cart.couponCode,
-  ], () => scheduleAutoReview());
+  ]));
+  watch(billKey, () => scheduleAutoReview(), { flush: "sync" }); // no ato: depois, derrubaria a revisão que já é da conta nova
 
   /** Quanto deste produto está no carrinho, somando todas as linhas dele — a
    *  mesma conta do selo no card do grid (`cartQtyForSku`). */
@@ -2504,12 +2511,14 @@ export function usePosSale(deps: PosSaleDeps) {
     const fulfillmentWasConfirmed = sameTab && cart.fulfillmentConfirmed && cart.fulfillmentType === payload.fulfillment_type;
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
     const onBoard = Boolean(options.keepPending) && showTabs.value;
+    const wasPaying = checkoutMode.value;
     assignTabIdentityFromPayload(payload);
     // O desconto da venda que segue na tela já vem embutido no preço gravado: a linha fica com
     // o preço de antes dele. Senão o próximo salvar tiraria os 10% do que já caiu 10%.
     const beforeDiscount = new Map(
       sameTab && saleIsDiscounted() ? cart.items.map((item) => [item.line_id, item.price_q]) : [],
     );
+    if (beforeDiscount.size) hiddenPrices.value += 1; // o preço novo não aparece na linha: a releitura conta como mudança
     if (onBoard) showTabs.value = true;
     const read = (payload.items || []).map((item) => ({ ...item, price_q: beforeDiscount.get(item.line_id) ?? item.price_q }));
     const kept = options.keepPending && sameTab ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
@@ -2589,8 +2598,9 @@ export function usePosSale(deps: PosSaleDeps) {
       await fetchCustomerLookup();
     }
     // preserveCheckout: o checkout otimista recarrega a comanda POR BAIXO do shell
-    // de pagamento já aberto — sair do modo aqui devolveria o operador à venda.
-    if (!options.preserveCheckout) {
+    // de pagamento já aberto — sair do modo aqui devolveria o operador à venda. O mesmo vale
+    // para o Pagamento aberto DURANTE esta leitura (o cadastro do cliente demora).
+    if (!options.preserveCheckout && (wasPaying || !checkoutMode.value)) {
       checkoutMode.value = false;
       invalidateReview();
     }
@@ -5239,7 +5249,9 @@ export function usePosSale(deps: PosSaleDeps) {
       current: () => cart.tabSessionKey === sessionKey,
       /** A comanda devolvida só se aplica se ainda é a que está na mão. */
       apply: async (payload: POSTabPayload | null | undefined) => {
-        if (payload && cart.tabSessionKey === sessionKey) await setFromTabPayload(payload, { keepPending: true });
+        if (!payload || cart.tabSessionKey !== sessionKey) return;
+        // Com o Pagamento aberto, ele fica, com as formas já lançadas: a resposta só atualiza a comanda.
+        await setFromTabPayload(payload, { keepPending: true, preserveCheckout: checkoutMode.value });
       },
     };
   }
@@ -5534,21 +5546,7 @@ export function usePosSale(deps: PosSaleDeps) {
     online.value,
     checkoutMode.value,
     saleTotalPaused.value,
-    linesWithoutServerPrices(cart.items),
-    cart.salesMode,
-    cart.fulfillmentConfirmed,
-    cart.fulfillmentType,
-    cart.deliveryAddress,
-    cart.deliveryAddressStructured,
-    cart.deliveryStreetNumber,
-    cart.deliveryNeighborhood,
-    cart.deliveryDate,
-    cart.deliveryTimeSlot,
-    cart.deliveryFeeOverrideInput,
-    cart.deliveryFeeOverride,
-    cart.discountType,
-    cart.discountValue,
-    cart.customerRef,
+    billKey.value,
     cart.tabRef,
   ]));
   function scheduleSaleReview() {
