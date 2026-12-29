@@ -9,6 +9,7 @@
 import type { PaymentProofView } from "~/presentation/payment";
 import type { PosFiscalState, POSPaymentDeliveryProjection } from "~/types/pos";
 import type { PosReceiptSnapshot } from "~/presentation/receipt";
+import type { SplitChange } from "~/presentation/splitBill";
 import { firstName } from "~/presentation/customerDisplay";
 import { formatBRL } from "~/utils/posIntent";
 
@@ -38,6 +39,8 @@ export interface PosSaleResultSnapshot {
    *  entrega/retirada: o dinheiro ainda não entrou, e o herói "Confira o troco"
    *  travava Enter e auto-avanço por um troco que ninguém tinha em mãos. */
   changeQ: number;
+  /** Conta dividida: o troco de quem pagou por último e o que os outros já levaram. */
+  splitChange?: SplitChange;
   /** Troco que o entregador/balcão vai LEVAR para o hand-off (cobrança na
    *  entrega/retirada) — informativo, sem herói e sem travar a tela. */
   courierChangeQ?: number;
@@ -432,6 +435,9 @@ export function pendingPixBadge(orderRefs: readonly string[]): { label: string; 
     title: `Pix aguardando confirmação nos pedidos ${orderRefs.join(", ")}`,
   };
 }
+
+/** O troco a entregar agora: na conta dividida, só o de quem pagou por último. */
+export const changeNowQ = (result: { changeQ: number; splitChange?: SplitChange }): number => result.splitChange?.nowQ ?? result.changeQ;
 
 export function changeDisplay(changeQ: number): string {
   return changeQ > 0 ? formatBRL(changeQ) : "";

@@ -53,7 +53,7 @@ import {
   SPLIT_PRESETS,
   tenderLineView,
 } from "~/presentation/payment";
-import { divideInto, sumQ, type SplitPart } from "~/presentation/splitBill";
+import { ownerByLine, divideInto, splitChange, sumQ, type SplitPart } from "~/presentation/splitBill";
 import { firedKitchenQty, kitchenHandoffNote, kitchenSurplusQty, unfiredCount } from "~/presentation/kitchen";
 import { lineQtyLabel, lineUnits } from "~/presentation/weighed";
 import { deliveryFeeWaiverShort } from "~/presentation/deliveryFeeWaiver";
@@ -377,7 +377,7 @@ const STALE_BY_CONSTRUCTION = new Set([
 const nonCashExcess = computed(() => (props.splitParts?.length ? sumQ(props.splitParts.map((part) => part.excessQ)) : nonCashExcessQ(props.paymentTenders, props.paymentTotalQ)));
 // O troco grande que o operador JÁ conferiu, pelo valor: mudar o recebido pede a
 // conferência de novo (ver `isImplausibleChange`).
-const confirmedBigChangeQ = ref<number | null>(null);
+const confirmedBigChangesQ = ref<number[]>([]);
 // Agendado sem cliente: o servidor recusa a encomenda anônima
 // (`customer_required_for_scheduled`) — o botão trava ANTES, com o motivo.
 // A REGRA é a mesma do chip que pulsa na barra do topo, e por isso vem da
@@ -603,6 +603,10 @@ function setReceiptChannel(ref: string, on: boolean) {
   emit("update:receiptChannels", next);
 }
 
+/** O troco a entregar agora: na conta dividida, só o de quem está na frente, nunca a soma (`splitChange`). */
+const splitNow = computed(() => splitChange(props.splitParts ?? [], props.paymentTenders));
+const changeToGiveQ = computed(() => (props.splitParts?.length ? splitNow.value?.nowQ ?? 0 : props.paymentChangeQ));
+const changeTitle = computed(() => (splitNow.value ? `Troco · ${splitNow.value.who}` : "Troco"));
 // The adaptive live readout under the hero — one line that carries the state the
 // operator needs right now, so the big number stays the (stable) sale total.
 const payState = computed<"pending" | "idle" | "short" | "change" | "ready">(() => {
@@ -611,7 +615,7 @@ const payState = computed<"pending" | "idle" | "short" | "change" | "ready">(() 
   // Na retirada (ou na entrega) nada é recebido agora: não há troco nesta tela.
   // O troco de quem leva mora no "Troco para quanto?" (beta test de 05/11/2026:
   // "TROCO R$ 23,00" numa encomenda que só se paga na retirada).
-  if (props.paymentChangeQ > 0) return props.paymentCollection === "on_delivery" ? "ready" : "change";
+  if (changeToGiveQ.value > 0) return props.paymentCollection === "on_delivery" ? "ready" : "change";
   if (props.paymentCovered) return "ready";
   if (props.paymentTenders.length) return "short";
   return "idle";
@@ -734,6 +738,8 @@ const labelledMethods = computed(() =>
 // forma é o gesto de TODA venda; era o único do checkout que exigia o mouse.
 const methodKeys = computed(() => methodShortcuts(injectableMethods.value));
 const tenderLines = computed(() => props.paymentTenders.map((tender) => tenderLineView(tender, labelledMethods.value)));
+// Na conta dividida cada linha diz de quem é, a parte e o troco. Quem ainda deve entra embaixo, com o que falta.
+const lineOwner = computed(() => ownerByLine(props.splitParts ?? [], props.paymentTenders));
 // Encomenda de outro dia não oferece "Na retirada" (D-041): é a mesma régua da
 // cozinha que espera a data (`kitchenDeferred`).
 const deliveryCollections = computed(() => collectionsForFulfillment(
@@ -1157,17 +1163,19 @@ const ctaBlock = computed<{
       hint: "Não há troco para forma digital; ajuste a linha.",
     };
   }
+  // Dividida, a conferência é do troco de cada pessoa e vem na hora dela, antes de o dinheiro sair.
+  const changesQ = props.splitParts?.length ? props.splitParts.map((part) => part.changeQ) : props.paymentCovered ? [props.paymentChangeQ] : [];
+  const bigChangeQ = changesQ.find((changeQ) => isImplausibleChange(changeQ) && !confirmedBigChangesQ.value.includes(changeQ));
+  if (bigChangeQ) {
+    return {
+      message: `Troco de ${formatBRL(bigChangeQ)}.`,
+      hint: "Confira o valor recebido: troco desse tamanho costuma ser um zero a mais.",
+      action: { label: "O troco está certo", run: () => { confirmedBigChangesQ.value.push(bigChangeQ); } },
+    };
+  }
   if (!props.paymentCovered) {
     const missing = `Faltam ${formatBRL(Math.max(0, props.paymentRemainingQ))} para validar.`;
     return props.splitNote ? { message: `${props.splitNote}.`, hint: missing } : { message: missing };
-  }
-  if (isImplausibleChange(props.paymentChangeQ) && confirmedBigChangeQ.value !== props.paymentChangeQ) {
-    const changeQ = props.paymentChangeQ;
-    return {
-      message: `Troco de ${formatBRL(changeQ)}.`,
-      hint: "Confira o valor recebido: troco desse tamanho costuma ser um zero a mais.",
-      action: { label: "O troco está certo", run: () => { confirmedBigChangeQ.value = changeQ; } },
-    };
   }
   return null;
 });
@@ -2003,7 +2011,7 @@ defineExpose({
           :data-pos-total-state="totalConfirmed ? 'confirmed' : reviewFailed ? 'failed' : 'calculating'"
         >
           <p class="text-xs font-medium uppercase tracking-wide" :class="payState === 'change' ? 'text-primary' : 'text-muted-foreground'">
-            {{ payState === "change" ? "Troco" : totalLabel }}
+            {{ payState === "change" ? changeTitle : totalLabel }}
           </p>
           <!-- Sem a revisão do servidor, NENHUM número no lugar do total: o
                que aparece é o estado (ver `needsReview`). -->
@@ -2034,11 +2042,12 @@ defineExpose({
               class="text-4xl font-bold tabular-nums tracking-tight xl:text-6xl 2xl:text-8xl"
               :class="payState === 'change' ? 'text-primary' : ''"
             >
-              {{ payState === "change" ? formatBRL(paymentChangeQ) : totalDisplay }}
+              {{ payState === "change" ? formatBRL(changeToGiveQ) : totalDisplay }}
             </p>
             <p v-if="payState === 'change'" class="mt-2 text-sm tabular-nums text-muted-foreground">
               {{ totalLabel }} {{ totalDisplay }}
             </p>
+            <p v-if="splitNow?.given" class="mt-1 text-sm tabular-nums text-muted-foreground" data-pos-change-given>{{ splitNow.given }}.</p>
           </template>
         </section>
 
@@ -2061,12 +2070,12 @@ defineExpose({
                 variant="ghost"
                 class="min-h-8 min-w-0 flex-1 flex-wrap justify-between gap-x-2 self-stretch rounded-r-none px-3 py-1 text-left hover:bg-transparent"
                 :aria-current="idx === selectedTenderIndex ? 'true' : undefined"
-                :aria-label="`Editar ${tender.label} de ${tender.amountDisplay}`"
+                :aria-label="`Editar ${tender.label} de ${tender.amountDisplay}${lineOwner[idx]}`"
                 @click="$emit('selectTender', idx)"
               >
                 <span class="flex min-w-0 items-center gap-2 text-sm font-medium">
                   <Icon :name="tender.icon" class="size-4 shrink-0" />
-                  <span class="leading-tight">{{ tender.label }}</span>
+                  <span class="leading-tight">{{ tender.label }}<span class="font-normal text-muted-foreground" data-pos-line-owner>{{ lineOwner[idx] }}</span></span>
                 </span>
                 <strong class="shrink-0 text-lg tabular-nums">{{ tender.amountDisplay }}</strong>
               </NuxtButton>
@@ -2080,6 +2089,9 @@ defineExpose({
                 @click="$emit('removeTender', idx)"
               />
             </li>
+            <template v-for="(part, person) in splitParts" :key="`parte-${person}`">
+              <li v-if="part.missingQ > 0" class="px-3 text-sm tabular-nums text-muted-foreground" data-pos-part-missing>Pessoa {{ person + 1 }} · falta {{ formatBRL(part.missingQ) }}</li>
+            </template>
           </ul>
           <!-- O que FALTA. O rótulo e o número precisam concordar: com o total
                coberto era "Pago R$ 0,00", que se lê como "não pagou nada" justo
@@ -2094,7 +2106,7 @@ defineExpose({
                nem encolhe sozinho, o valor VAZAVA por cima do botão Validar, na
                coluna vizinha. Quebrando, o número desce para a própria linha em
                vez de invadir o botão que fecha a venda. -->
-          <div v-if="payState !== 'change' && paymentCollection !== 'on_delivery'" class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1">
+          <div v-if="(payState !== 'change' || !paymentCovered) && paymentCollection !== 'on_delivery'" class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1">
             <span class="shrink-0 text-sm font-medium uppercase tracking-wide text-muted-foreground">Restante</span>
             <strong
               class="ml-auto text-3xl font-bold tabular-nums"

@@ -11,6 +11,7 @@
 import {
   autoAdvanceSeconds,
   changeDisplay as toChangeDisplay,
+  changeNowQ,
   courierChangeLine,
   danfeOffer,
   danfePaperLine,
@@ -80,7 +81,7 @@ const title = computed(() => props.result.saleCancelled
 const chargeFailed = computed(() => paymentFailed(props.result.payment));
 // O selo tem TRÊS estados, e só um deles é verde (ver `saleResultTone`).
 const tone = computed(() => saleResultTone(props.result.payment, props.pixStatus));
-const changeDisplay = computed(() => toChangeDisplay(props.result.changeQ));
+const changeDisplay = computed(() => toChangeDisplay(changeNowQ(props.result)));
 // COBRANÇA NA ENTREGA/RETIRADA: o troco ainda não saiu da gaveta — é o que o
 // entregador vai separar. Linha discreta, sem herói e sem segurar a tela.
 const courierChange = computed(() => courierChangeLine(props.result.courierChangeQ));
@@ -105,7 +106,7 @@ const { attrsFor } = useOperatorAppLink();
 const isOrder = computed(() => props.result.salesMode === "order");
 const ctaLabel = computed(() => nextActionLabel(props.result.salesMode, pixPending.value));
 const enterHint = computed(() => enterAdvances({
-  changeQ: props.result.changeQ,
+  changeQ: changeNowQ(props.result),
   payment: props.result.payment,
   pixStatus: props.pixStatus,
   salesMode: props.result.salesMode,
@@ -128,7 +129,7 @@ onMounted(() => {
   if (props.result.salesMode === "order") return;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
   const seconds = autoAdvanceSeconds({
-    changeQ: props.result.changeQ,
+    changeQ: changeNowQ(props.result),
     payment: props.result.payment,
     pixStatus: props.pixStatus,
     reducedMotion,
@@ -240,13 +241,14 @@ function onPrimary() {
 
     <!-- TROCO — o herói da tela quando existe. `aria-live` anuncia o valor. -->
     <div v-if="changeDisplay" class="grid justify-items-center gap-1" aria-live="polite" role="status">
-      <p class="text-sm font-medium uppercase tracking-wide text-muted-foreground">Troco</p>
+      <p class="text-sm font-medium uppercase tracking-wide text-muted-foreground">Troco{{ result.splitChange ? ` · ${result.splitChange.who}` : "" }}</p>
       <p class="text-7xl font-bold tabular-nums tracking-tight text-primary md:text-8xl">{{ changeDisplay }}</p>
       <p class="text-sm text-muted-foreground">Confira o troco antes de seguir para a próxima venda.</p>
     </div>
+    <p v-if="result.splitChange?.given" class="text-sm text-muted-foreground" data-change-given>{{ result.splitChange.given }}.</p>
     <!-- TROCO A SEPARAR — cobrança na entrega/retirada: o dinheiro ainda não
          entrou, o troco é o que sai com o entregador. Nem herói, nem trava. -->
-    <p v-else-if="courierChange" class="text-sm text-muted-foreground" data-courier-change>
+    <p v-if="courierChange" class="text-sm text-muted-foreground" data-courier-change>
       {{ courierChange }}
     </p>
 

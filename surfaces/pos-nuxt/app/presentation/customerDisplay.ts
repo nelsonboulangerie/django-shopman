@@ -20,7 +20,7 @@ import type {
 } from "~/types/customerDisplay";
 import { lineDiscountBadge, lineTotalQ, unitChargedQ } from "~/presentation/lineDiscounts";
 import { formatBRL } from "~/utils/posIntent";
-import { paymentFailed } from "~/presentation/saleResult";
+import { changeDisplay, changeNowQ, paymentFailed } from "~/presentation/saleResult";
 import { isWeighedLine, lineQtyLabel, lineUnits } from "~/presentation/weighed";
 
 export interface CustomerDisplayInputs {
@@ -163,7 +163,7 @@ export function buildCustomerDisplaySnapshot(
 
   if (phase === "result" && inputs.result) {
     snapshot.totalDisplay = inputs.result.receipt.totalDisplay;
-    snapshot.changeDisplay = inputs.result.changeQ > 0 ? formatBRL(inputs.result.changeQ) : "";
+    snapshot.changeDisplay = changeDisplay(changeNowQ(inputs.result));
     snapshot.customerFirstName = firstName(inputs.result.receipt.customerName);
     snapshot.orderRef = inputs.result.receipt.orderRef;
   }

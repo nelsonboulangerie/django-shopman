@@ -1,9 +1,12 @@
 // A conta dividida é uma lista de partes. A cada toque: as partes somam o total, e ninguém paga a parte de outro.
+import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { expect, it } from "vitest";
 import { reactive } from "vue";
+import PosPaymentWorkspace from "~/components/PosPaymentWorkspace.vue";
 import { usePosTenders } from "~/composables/usePosTenders";
 import type { POSPaymentTenderDraft } from "~/types/pos";
 import { formatBRL } from "~/utils/posIntent";
+import { workspaceProps } from "../support/paymentWorkspaceProps";
 function bill(totalQ: number, people: number) {
   const state = reactive({ totalQ, status: "confirmed" as "confirmed" | "calculating", lines: [] as POSPaymentTenderDraft[] });
   const pay = usePosTenders({ tenders: () => state.lines, totalQ: () => state.totalQ, totalStatus: () => state.status, totalPendingMessage: () => "", collection: () => "terminal" });
@@ -75,4 +78,19 @@ it("500 atendimentos sorteados, 30 toques cada", () => {
     for (let guard = 0; guard < 6; guard += 1) pay.addTender("debit");
     expect([round, pay.paymentCovered.value, pay.splitPaidCount.value]).toEqual([round, true, pay.splitCount.value]);
   }
+});
+
+it("na tela: enquanto se cobra, o troco e o pedido são da pessoa da vez; coberta a conta, o troco é só o da última", async () => {
+  const now = bill(3600, 3);
+  const screen = async () => {
+    const wrapper = await mountSuspended(PosPaymentWorkspace, { props: workspaceProps({ ...reactive({ ...now.pay }), review: { total_q: 3600, total_display: formatBRL(3600), subtotal_q: 3600 }, paymentTenders: [...now.state.lines] }) });
+    return [wrapper.find("[data-pos-total]").text(), wrapper.find('[aria-label="Avisos"] li').text()];
+  };
+  note(now, 2000);
+  expect(await screen()).toEqual([expect.stringContaining(formatBRL(800)), expect.stringContaining(`Peça ${formatBRL(1200)} · pessoa 2 de 3`)]);
+  note(now, 1000);
+  expect(await screen()).toEqual([expect.not.stringContaining("Troco"), expect.stringContaining(`Peça mais ${formatBRL(200)} · pessoa 2 de 3`)]);
+  now.pay.tenderAdd(1000);
+  note(now, 2000);
+  expect((await screen())[0]).toContain(`pessoa 3 de 3${formatBRL(800)}`);
 });
