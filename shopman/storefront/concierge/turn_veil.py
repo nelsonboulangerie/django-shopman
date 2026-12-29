@@ -178,7 +178,8 @@ class Veil:
 
     def cover(self, text: str) -> str:
         """O texto da casa como a IA o lê: sem o que a casa sabe dele nem o que ele contou escondido, sem rua, telefone, documento nem e-mail."""
-        told = [("nome" if mark == privacy.NAME_PLACEHOLDER else "", value) for marks in self.marks for mark, value in marks if mark in _CONTACT and len(value or "") > 2]
+        told = [("nome" if mark == privacy.NAME_PLACEHOLDER else "", value) for marks in self.marks for mark, value in marks
+                if mark in _CONTACT and len(value or "") > 2 and (mark != ADDRESS or re.search(r"\d", value))]  # "casa", resposta ao endereço, é palavra comum
         known = [*(("nome", name) for name in privacy._name_tokens(v for kind, v in [*self.house, *told] if kind == "nome")), *(each for each in [*self.house, *told] if each[0] != "nome")]
         for kind, value in sorted(set(known), key=lambda each: (-len(each[1]), each)):
             for m in reversed(list(re.finditer(rf"(?<!\w){re.escape(_fold(value))}(?!\w)", _fold(text)))):
