@@ -616,7 +616,7 @@ it("SSE só toca depois do refresh tornar o pedido tratável", async () => {
   const close = vi.fn();
   const source = vi.fn(function () {
     return {
-      addEventListener: vi.fn((name: string, handler: () => void) => pushHandlers.set(name, handler)),
+      addEventListener: vi.fn((name: string, handler: (event: Event) => void) => pushHandlers.set(name, () => handler(new Event(name)))),
       close,
     };
   });
@@ -756,13 +756,13 @@ class FakeEventSource {
   readyState = 0;
   onopen: (() => void) | null = null;
   onerror: (() => void) | null = null;
-  listeners = new Map<string, Array<() => void>>();
+  listeners = new Map<string, Array<(event: Event) => void>>();
   close = vi.fn(() => { this.readyState = 2; });
   constructor(public url: string) { FakeEventSource.instances.push(this); }
-  addEventListener(name: string, handler: () => void) {
+  addEventListener(name: string, handler: (event: Event) => void) {
     this.listeners.set(name, [...(this.listeners.get(name) ?? []), handler]);
   }
-  emit(name: string) { for (const handler of this.listeners.get(name) ?? []) handler(); }
+  emit(name: string) { for (const handler of this.listeners.get(name) ?? []) handler(new Event(name)); }
   open() { this.readyState = 1; this.onopen?.(); }
   failForGood() { this.readyState = 2; this.onerror?.(); }
 }
@@ -805,6 +805,41 @@ describe("useOrdersBoard — SSE do Gestor", () => {
       expect(FakeEventSource.instances).toHaveLength(2);
       FakeEventSource.instances[1]!.open();
       expect(board.realtime.value).toBe("live");
+    } finally { unmount(); }
+  });
+
+  it("sem notícia nem keep-alive por 60 s, deixa de dizer Ao vivo e recria o stream; a posição do entregador é sinal de vida, não releitura", async () => {
+    env.reset();
+    vi.useFakeTimers();
+    vi.stubGlobal("useFetch", () => ({ data: ref({ queue: emptyZone() }), pending: ref(false), error: ref(null), refresh: env.refresh }));
+    vi.stubGlobal("useAlertSound", () => ({
+      soundOn: ref(true), soundBlocked: ref(false), alerting: ref(false), playbackCount: ref(0),
+      toggleSound: vi.fn(), activateSound: vi.fn(async () => true), startAlert: vi.fn(), stopAlert: vi.fn(),
+    }));
+    const { value: board, unmount } = await withMountedBrowser(() => useOrdersBoard());
+    try {
+      const stream = FakeEventSource.instances[0]!;
+      stream.open();
+      await vi.advanceTimersByTimeAsync(50_000);
+      env.refresh.mockClear();
+      stream.emit("backstage-courier-position");
+      expect(env.refresh).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(board.realtime.value).toBe("live");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(board.realtime.value).toBe("polling");
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(FakeEventSource.instances).toHaveLength(2);
+    } finally { unmount(); }
+  });
+
+  it("a leitura da fila tem prazo: pendurada, ela não segura as seguintes para sempre", async () => {
+    env.reset();
+    const read = vi.fn((..._args: unknown[]) => ({ data: ref(null), pending: ref(false), error: ref(null), refresh: env.refresh }));
+    vi.stubGlobal("useFetch", read);
+    const { unmount } = await withMountedBrowser(() => useOrdersBoard());
+    try {
+      expect((read.mock.calls[0]?.[1] as { timeout?: number }).timeout).toBe(30_000);
     } finally { unmount(); }
   });
 });

@@ -71,6 +71,17 @@ describe("useBackstageEvents: tempo real que reconecta", () => {
     expect(FakeEventSource.alive()).toHaveLength(0);
   });
 
+  it.each(["orders", "catalog"] as const)("canal %s calado por 60 s conta como fora do ar", async (channel) => {
+    const { realtime } = useBackstageEvents(channel, vi.fn());
+    mounted();
+    FakeEventSource.instances[0]!.open();
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(realtime.value).toBe("live");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(realtime.value).toBe("polling");
+    unmount();
+  });
+
   it("a posição do entregador vem no MESMO stream e só acorda quem pediu (F7b)", () => {
     const onPush = vi.fn();
     const onCourierPosition = vi.fn();

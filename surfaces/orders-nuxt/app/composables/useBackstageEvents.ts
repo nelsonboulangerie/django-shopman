@@ -1,3 +1,4 @@
+import { SSE_SILENCE_MS } from "../../../operator-kit/app/utils/resilientEventSource";
 import {
   subscribeSharedEventSource,
   type SharedEventSourceSubscription,
@@ -49,7 +50,9 @@ export function useBackstageEvents(
     };
     source = subscribeSharedEventSource({
       url: ssePath(`/sse/${channel}`, config.app.baseURL),
+      // `CHANNEL_EVENTS` tem todos os nomes de cada canal: silêncio é stream morto.
       events: [...CHANNEL_EVENTS[channel]],
+      silenceMs: SSE_SILENCE_MS,
       onEvent,
       onOpen: () => {
         realtime.value = "live";

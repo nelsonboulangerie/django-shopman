@@ -26,7 +26,12 @@ function mountAlerts() {
   mounted();
   const stream = FakeEventSource.instances[0]!;
   stream.open();
-  return { stream, unmount: () => unmount() };
+  /** A tela acorda: o navegador avisa quem escuta `visibilitychange`. */
+  const wake = () => {
+    for (const [name, handler] of listeners.addEventListener.mock.calls)
+      if (name === "visibilitychange") (handler as () => void)();
+  };
+  return { stream, wake, unmount: () => unmount() };
 }
 
 describe("useAlerts: a rajada do push", () => {
@@ -62,6 +67,17 @@ describe("useAlerts: a rajada do push", () => {
     stream.emit("backstage-alerts-update");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(env.refresh).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
+  it("a tela que acorda relê os avisos na hora, com o stream ainda aberto", async () => {
+    env.reset();
+    env.refresh.mockImplementation(() => Promise.resolve());
+    const { wake, unmount } = mountAlerts();
+    env.refresh.mockClear();
+
+    wake();
+    expect(env.refresh).toHaveBeenCalledTimes(1);
     unmount();
   });
 });
