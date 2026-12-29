@@ -113,6 +113,25 @@ def test_count_board_hides_inactive_material_without_stock(client, stock_auditor
     assert [item["sku"] for item in items] == [material.sku]
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize("saldo", [False, True], ids=["sem-saldo", "com-saldo"])
+def test_count_board_hides_uncounted_material(client, stock_auditor, material, position, saldo):
+    marcado = Material.objects.create(
+        sku="AGUA-FILTRADA",
+        name="Água filtrada",
+        unit="kg",
+        metadata={"uncounted": True},
+    )
+    if saldo:
+        stock.receive(Decimal("4"), marcado.sku, position=position, batch="LOTE-A", reason="seed", kind=Move.Kind.BUY)
+    client.force_login(stock_auditor)
+
+    items = client.get(reverse("api-backstage-purchase-count")).json()["count"]["items"]
+    skus = [item["sku"] for item in items]
+    assert marcado.sku not in skus
+    assert material.sku in skus
+
+
 # ── POST: divergência exige motivo e sai como ADJUST com usuário ────────────
 
 

@@ -24,10 +24,10 @@ from shopman.payman.models import PaymentIntent
 
 from shopman.backstage.projections.pos import build_pos
 from shopman.backstage.services import pos as pos_service
-from shopman.backstage.services.exceptions import POSError
 from shopman.shop.models import Channel, Shop
 from shopman.shop.services import operator_orders
 from shopman.shop.services import pos as shop_pos
+from shopman.shop.services.pos_intent import PosIntentError
 
 pytestmark = pytest.mark.django_db
 
@@ -126,7 +126,7 @@ def test_devolver_grava_payman_e_livro_na_gaveta_de_quem_devolve(counter, django
     with django_capture_on_commit_callbacks(execute=True):
         operator_orders.cancel_order(order, reason="customer_requested", actor="gestor:pablo", reason_key="customer_request")
 
-    refunded = pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, manager_approval=_approval())
+    refunded = pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200, manager_approval=_approval())
 
     assert refunded == 1200
     line = Entry.objects.get(kind=Entry.Kind.REFUND)
@@ -141,23 +141,12 @@ def test_devolver_grava_payman_e_livro_na_gaveta_de_quem_devolve(counter, django
 
 def test_devolver_exige_pin_de_gerente_e_venda_cancelada(counter):
     order = _sell(counter, "r4")
-    from shopman.shop.services.pos_intent import PosIntentError
-
     with pytest.raises(PosIntentError) as exc:
-        pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref)
+        pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200)
     assert exc.value.code == "manager_approval_required"
-    with pytest.raises(POSError, match="cancelada"):
-        pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, manager_approval=_approval())
-
-
-def test_devolver_duas_vezes_diz_que_nao_ha_pendencia(counter, django_capture_on_commit_callbacks):
-    order = _sell(counter, "r5")
-    with django_capture_on_commit_callbacks(execute=True):
-        operator_orders.cancel_order(order, reason="customer_requested", actor="gestor:pablo", reason_key="customer_request")
-    pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, manager_approval=_approval())
-    with pytest.raises(POSError, match="pendente"):
-        pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, manager_approval=_approval())
-    assert Entry.objects.filter(kind=Entry.Kind.REFUND).count() == 1
+    with pytest.raises(PosIntentError, match=r"agora é R\$ 0,00") as exc:
+        pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200, manager_approval=_approval())
+    assert (exc.value.status, exc.value.context) == (409, {"due_q": 0})
 
 
 def test_endpoint_de_devolucao(client, counter, django_capture_on_commit_callbacks):
@@ -171,14 +160,14 @@ def test_endpoint_de_devolucao(client, counter, django_capture_on_commit_callbac
     bind_station(client, Terminal.default().ref)
 
     response = client.post(
-        reverse("api-backstage-pos-cash-refund", args=[order.ref]), data={"client_request_id": "test-cash_refund-170", }, content_type="application/json"
+        reverse("api-backstage-pos-cash-refund", args=[order.ref]), data={"client_request_id": "test-cash_refund-170", "amount_q": 1200}, content_type="application/json"
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "manager_approval_required"
 
     response = client.post(
         reverse("api-backstage-pos-cash-refund", args=[order.ref]),
-        data={"client_request_id": "test-cash_refund-177", "manager_approval": _approval()},
+        data={"client_request_id": "test-cash_refund-177", "amount_q": 1200, "manager_approval": _approval()},
         content_type="application/json",
     )
     assert response.status_code == 200

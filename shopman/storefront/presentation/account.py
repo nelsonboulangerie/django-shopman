@@ -353,13 +353,14 @@ def _build_food_prefs(customer: AccountCustomer) -> tuple[FoodPrefProjection, ..
         active_keys = customer_context.active_preference_keys(customer.ref, "alimentar")
         return present_food_prefs(active_keys)
     except Exception:
-        # A conta mostra o cliente sem preferência alimentar.
+        # Sem a leitura, nenhuma chave: desligada, ela diria "não marcou", e tocar nela apagaria a restrição marcada.
+        # Lista vazia é "não lido"; a tela da Conta diz isso (#5957).
         logger.warning(
             "account_projection_food_prefs_failed customer=%s",
             customer.ref,
             exc_info=True,
         )
-        return present_food_prefs(())
+        return ()
 
 
 def _fmt_datetime(dt) -> str:
