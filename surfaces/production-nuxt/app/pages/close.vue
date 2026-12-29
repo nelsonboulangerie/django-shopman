@@ -236,12 +236,15 @@ function openOffPlan(recipe: RecipeOptionProjection) {
 // ── Etiqueta do lote ────────────────────────────────────────────────────────
 const scannerOpen = ref(false);
 function onLotCode(code: string) {
-  const order = matchLotCode(code, openOrders.value);
+  // Em todos os lotes em produção no dia: a busca da tela não esconde o lote que está na mão.
+  const order = matchLotCode(code, (kiosk.value?.orders ?? []).filter((o) => !o.closed));
   if (!order) {
     useSonner.error("Nenhum lote em produção com este código nesta data.");
     return;
   }
   scannerOpen.value = false;
+  // A busca que esconde o lote sai: o cartão dele é onde a recusa do forno aparece.
+  if (!matches(order)) query.value = "";
   openOrder(order);
 }
 function seenAtLabel(order: QCOrderCardProjection): string {

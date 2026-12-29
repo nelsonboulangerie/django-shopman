@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1916",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ler a etiqueta do lote acha o lote mesmo com a busca preenchida",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1916: aceite surfaces/production-nuxt/tests/components/ClosePage.test.ts vermelho-verde na CI"
+}
