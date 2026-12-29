@@ -90,7 +90,11 @@ def test_fala_sem_alimento_novo_nao_inventa_um(said):
 
 
 WARNS = ("", "lembrando que ", "só lembrando que ", "avisando que ", "não esquece que ", "só pra constar, ", "só pra constar ", "coloca 1 baguete também. lembrando que ", "ah, e ")
-AFTER = ("ele é alérgico a {}", "ela tem alergia a {}", "ele não pode comer {}", "minha filha é intolerante a {}")
+AFTER = ("ele é alérgico a {}", "ela tem alergia a {}", "ele não pode comer {}", "minha filha é intolerante a {}", "tenho alergia grave a {}", "alergia: {}", "ele passa mal com {}", "ela passou mal depois de comer {}")
+#: Outras orações da mesma fala, cheias de verbo comum, e o gatilho que não diz de quê: nada disto é alimento.
+AROUND = ("sim, é alergia grave", "é alergia grave", "tenho alergia", "é alérgico, tá", "mas já vou adiantando", "coloca 1 baguete também", "quero 2 ciabattas pra amanhã", "vou buscar às 15h",
+          "posso passar aí depois", "manda entregar em casa", "tem troco pra 50?", "pode ser no pix", "obrigada pela paciência", "a entrega não pode atrasar", "não posso buscar cedo", "que horas vocês fecham?",
+          "separa pra mim", "ela pode passar mal só com o contato", "deixa na portaria", "confirma pra mim?", "não esquece o troco", "faz um embrulho bonito")
 BEFORE = ("{} me faz mal", "{} faz mal pra ele", "{} não posso comer", "{} me faz mal, tenho alergia")
 
 
@@ -107,11 +111,23 @@ def test_o_aviso_na_frente_nunca_vira_alimento_e_o_desconhecido_sempre_se_diz():
         assert sorted(unknown_foods(said, {"ciabatta", "baguete"})) == sorted(food for food in foods if food in strange), said
 
 
+def test_so_se_diz_o_alimento_que_a_fala_liga_a_alergia():
+    """Sorteio: orações com e sem ligação, em qualquer ordem. O ligado sempre se diz; o que não está ligado, nunca."""
+    draw, known, strange = random.Random(174), ("leite", "ovo", "amendoim", "soja"), ("kiwi", "pêssego", "tamarindo", "farinha de linhaça", "frutas vermelhas")
+    for _ in range(2000):
+        foods = draw.sample(known + strange, draw.randint(0, 2))
+        clauses = draw.sample(AROUND, draw.randint(1, 4)) + ([draw.choice(AFTER + BEFORE).format(" e ".join(foods))] if foods else [])
+        draw.shuffle(clauses)
+        said = "".join(clause + draw.choice((". ", ": ", "; ", "\n", "! ")) for clause in clauses)
+        assert sorted(unknown_foods(said, {"ciabatta", "baguete"})) == sorted("linhaça" if "linhaça" in food else food for food in foods if food in strange), said
+
+
 @pytest.mark.parametrize("said", ["o kiwi que comi com leite me fez mal", "kiwi me da coceira leite me faz mal", "não pode comer kiwi é alérgico a leite"])
 def test_na_duvida_o_alimento_nunca_se_cala(said):
     assert "kiwi" in " ".join(unknown_foods(said))
 
 
-def test_o_alimento_que_a_casa_conhece_nao_leva_a_conversa_a_equipe(talk):
-    told = talk("coloca 1 ratatouille tambem. lembrando que ele é alergico a leite", items=[SKU])
-    assert "lembrando" not in told.verbatim and "não tem essa informação" not in told.verbatim and not told.handoff, told
+@pytest.mark.parametrize("first", ["", "sim, é alergia grave. mas já vou adiantando: "])
+def test_o_alimento_que_a_casa_conhece_nao_leva_a_conversa_a_equipe(talk, first):
+    told = talk(first + "coloca 1 ratatouille tambem. lembrando que ele é alergico a leite", items=[SKU])
+    assert "Sobre" not in told.verbatim and "lembrando" not in told.verbatim and "não tem essa informação" not in told.verbatim and not told.handoff, told
