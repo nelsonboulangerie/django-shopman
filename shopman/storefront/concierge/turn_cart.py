@@ -49,6 +49,22 @@ OFF = "Não estamos recebendo pedidos por aqui agora."
 WITH_A_PERSON = "Chamei uma pessoa da equipe, que continua com você por aqui."
 
 
+#: Onde começa outra parte do complemento: na vírgula, ou em "bloco b", "apto 12".
+_NEXT_PART = re.compile(r"\s*,\s*|\s+(?=(?:ap|apto|apartamento|sala|bl|bloco|torre|casa|conjunto|cj|lote|quadra|andar)\s+(?:\d|\w\b))", re.I)
+_SAME_PART = {"ap": "apto", "apartamento": "apto", "bl": "bloco", "cj": "conjunto"}
+
+
+def with_part(kept: str, said: str) -> str:
+    """O complemento anotado com o que ele acaba de dizer: "apto 12" e "bloco b" se somam, "apto 14" corrige o 12, e "sem complemento" tira tudo."""
+    if places._fold(said) in places._NO_COMPLEMENT:
+        return said
+    parts: dict[str, str] = {}
+    for part in filter(None, (*_NEXT_PART.split(kept), *_NEXT_PART.split(said))):
+        word, _, value = places._fold(part).partition(" ")
+        parts[_SAME_PART.get(word, word) if re.match(r"(?:\d|\w\b)", value) else places._fold(part)] = part
+    return ", ".join(parts.values())
+
+
 class Refused(Exception):
     """A loja recusou; a mensagem é a dela."""
 
@@ -246,6 +262,8 @@ class CartActions(Screen):
                 here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
                     said = address_parts(street, kept)
+            if parts.get("complement") and kept.get("complement") and not {"address", "saved_address_pk", "use_shared_location"} & set(said):
+                parts["complement"] = with_part(str(kept["complement"]), parts["complement"])  # o mesmo endereço: a parte nova se soma
             said |= {{"number": "street_number"}.get(name, name): value for name, value in parts.items()}
         tools._assert_authority(self.ctx, for_mutation=tools.CART_LEVEL)  # a consulta do CEP pode ter demorado
         result = tools.set_fulfillment(self.ctx, fulfillment_type=mode, delivery_date=when, slot_ref=slot, **said)
