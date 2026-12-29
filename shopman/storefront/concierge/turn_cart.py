@@ -33,6 +33,7 @@ from .effect_authority import lock_turn_authority
 from .effect_site import address_parts, complement_said
 from .service import TurnRevoked, _alert, copy_message
 from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
+from .turn_veil import _GONE, ADDRESS, MARK
 
 logger = logging.getLogger(__name__)
 CODE = "(código Pix para copiar)"
@@ -43,6 +44,8 @@ NOT_YET = "O seu pedido ainda não foi registrado."
 MOVES_STOCK = {"place_order", "cancel_order", "confirm_change"}
 #: O motivo de ``TurnRevoked`` quando falta prova de quem fala; os outros param o turno.
 UNPROVEN = "commercial_authority_missing"
+#: O que se grava como ele escreveu: aqui, trecho que a loja não reconhece vira pergunta a ele.
+EXACT = {"receive", "note", "change_order"}
 #: O que um número ainda não provado pode pedir. O resto mexe em sacola, pedido ou cadastro (ADR-050).
 OPEN_TO_ALL = {"look_day", "item_details", "allergy", "ask_team", "call_person"}
 #: O que segue valendo com os pedidos desligados no Gestor: informar, e pagar o que já está registrado.
@@ -211,6 +214,12 @@ class CartActions(Screen):
         why = "não está disponível nesse dia." if available == 0 else str(result.get("message") or "")
         return Outcome(False, facts=facts, says=why if name in why else f"{name}: {why}")
 
+    def _saved_by_name(self, text: str, kept: dict) -> str:
+        """"No trabalho": sem endereço na sacola, a etiqueta de UM endereço do cadastro, dita sem número, escolhe ele (``effect_site``)."""
+        words = lambda said: set(re.findall(r"\w+", places._fold(said)))  # noqa: E731
+        named = [saved.pk for saved in places.saved_addresses(self.ctx.conversation.customer_ref or "") if words(places.saved_tag(saved)) and words(places.saved_tag(saved)) <= words(text)]
+        return f"address:{named[0]}" if len(named) == 1 and not kept.get("formatted_address") and not re.search(r"\d", text) else ""
+
     def _do_receive(self, mode: str = "", day: str = "", time: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:
         """Os mesmos campos do formulário da Loja, que se somam ao que já está anotado."""
         if day:
@@ -249,6 +258,7 @@ class CartActions(Screen):
         said: dict = {}
         kept = dict(data.get("delivery_address_structured") or {}) if same else {}
         if mode == "delivery":
+            address = self._saved_by_name(address or street, kept) or address  # a IA leu uma marca: quem escolhe é a loja
             if address.startswith("address:"):
                 if address not in self._cited and (written := self._elsewhere(address)):
                     self._cited.add(address)  # pedido de novo, vale: ele pode ter citado um lugar e escolhido o outro
@@ -274,6 +284,10 @@ class CartActions(Screen):
                 here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
                     said = address_parts(street, kept) or {"address": street}
+                if said.keys() == {"complement"}:  # a resposta era só o complemento
+                    parts, said = said | parts, {}
+                elif said and not parts.get("complement"):  # "Rua Santos 350 sala 4" pode chegar numa marca só
+                    parts["complement"] = complement_said(street, asked=False)
             if places._fold(extra := parts.pop("complement", "")) not in places._NO_COMPLEMENT:  # só o que tem forma de complemento: o telefone dito junto não vai na entrega
                 extra = complement_said(extra, asked=True)
             parts |= {"complement": extra} if extra else {}
@@ -320,6 +334,38 @@ class CartActions(Screen):
         else:
             self._save(session, {"order_notes": self._with_allergy(dict(session.data or {}), text)})
         return Outcome(True, says="Observação anotada." if text else "Observação tirada. A alergia ou restrição contada continua no pedido.")
+
+    def unclear(self, name: str, args: dict) -> Outcome | None:
+        """Sobrou marca que a loja não sabe a qual trecho se refere: quem diz é ele, e a IA não tenta adivinhar. Nas palavras para a equipe, não atrapalha."""
+        if name not in EXACT:
+            return None
+        codes = {said for marks in self.veil.marks for _, said in marks if re.fullmatch(r"\d{5}-?\d{3}", said or "")}
+        if MARK.fullmatch(args.get("postal_code") or "") and len(codes) == 1:  # a redação dá ao CEP a marca de telefone: o CEP se conhece pela forma
+            args = {**args, "postal_code": codes.pop()}
+        rest = MARK.sub("", args.get("complement") or "").strip(" ,;")
+        if rest and ADDRESS not in dict((self.veil.marks or [[]])[-1]):  # repetiu a marca de antes com a parte nova: o já anotado se soma na loja
+            args = {**args, "complement": rest}
+        lost = [mark for value in args.values() if isinstance(value, str) for mark in re.findall(r"\[[^\[\]]*\]", value)]
+        return self._attempt("unclear", {"action": name, "lost": lost}) if lost else self.run(name, args)
+
+    def _do_unclear(self, action: str, lost: list[str]) -> Outcome:
+        said = {mark for marks in self.veil.marks for mark, _ in marks}
+        if not (lost := [mark for mark in lost if mark in said - set(_GONE)]):
+            return Outcome(False, says="Este trecho a loja não anota nem reconhece: refaça sem ele. Alergia ou restrição é `allergy`.", internal=True)
+        if action != "receive" and ADDRESS not in lost:
+            what = kind[1] if (kind := re.fullmatch(r"\[(nome|telefone|e-mail|documento|pedido|link) omitido\]", lost[0])) else "dado"
+            return Outcome(False, says="A casa perguntou a ele qual é: não refaça.", internal=True, blocks=(Block("which", f"Fiquei em dúvida sobre qual {what} usar. Pode escrever de novo só esse?", asks=True),))
+        if action == "receive" and (session := self._session()) is not None and (session.data or {}).get("fulfillment_type") == "delivery":
+            with self._ours():  # sem saber qual vale, não fica nenhum: o resumo só volta a pedir o sim com o que ele escrever
+                cart_service.set_delivery_draft(session_key=session.session_key, channel_ref=self.ctx.channel_ref, fulfillment_type="pickup")
+            self._save(session, {"fulfillment_type": "delivery", "saved_address_id": None})
+        return Outcome(False, says="A casa perguntou a ele qual é o endereço: não refaça.", internal=True, blocks=(
+            Block("asks", "Para eu não errar o endereço: qual é o da entrega? Pode escrever inteiro, com rua, número, bairro e complemento.", asks=True),))
+
+    def _restrict(self, said: str) -> None:
+        """A restrição que ele contou fica com a conversa (``Veil.known``), mesmo dita em resposta a outra pergunta."""
+        if said not in (kept for ref, kept in self.veil.known.items() if ref.startswith(RESTRICTION)):
+            self.veil.known[f"{RESTRICTION} {len(self.veil.known) + 1}"] = said
 
     def _with_allergy(self, data: dict, text: str | None = None) -> str:
         """A observação com todas as restrições que o cliente contou na conversa, em cada pedido dela; ``text`` troca o que ele pediu.

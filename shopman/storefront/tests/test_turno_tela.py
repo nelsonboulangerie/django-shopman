@@ -138,10 +138,9 @@ def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):
     cart.set_line_notes(session_key=session.session_key, channel_ref=CHANNEL, line_id=tools._line_for_sku(session, SKU)["line_id"],
                         notes="sem fatiar, avisar (43) 99912-3456")
     tools._set_session_data(ctx, session.session_key, {"order_notes": "deixar com a dona Marta do 302. CPF 123.456.789-09"})
-    text = (one := screen()).scene().text
-    assert "observações: sem fatiar, avisar [número 1] (Pão Francês); deixar com a dona Marta do [número 3]. CPF [número 2]" in text
-    assert not [each for each in ("99912", "3456", "123.456", "302") if each in text]
-    assert one.as_written("[número 1]") == "(43) 99912-3456"
+    text = screen().scene().text
+    assert "observações: sem fatiar, avisar [telefone omitido] (Pão Francês); deixar com a dona Marta do 302. CPF [documento omitido]" in text
+    assert not [each for each in ("99912", "3456", "123.456") if each in text]
 
 
 def test_com_os_pedidos_desligados_a_ia_sabe_e_ele_segue_vendo_a_sacola(screen, ctx, settings):
