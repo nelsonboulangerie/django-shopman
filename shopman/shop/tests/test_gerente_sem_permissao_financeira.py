@@ -80,7 +80,7 @@ OPERATION_WITHOUT_AGGREGATE: dict[str, str] = {
         "sem o resumo do caixa (DayClosingAdmin.get_fields)."
     ),
     "backstage.view_dayclosing": (
-        "A lista de fechamentos no Admin: data, quem fechou, itens e discrepâncias, sem valor."
+        "A lista de fechamentos no Admin: data, quem fechou e o Relatório. Nada dos dados do registro."
     ),
     "cashman.adjust_shift": (
         "A assinatura do gerente num gesto (sangria, desconto, cancelamento): mostra o valor "

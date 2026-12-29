@@ -25,6 +25,11 @@ class DayClosingAdmin(ModelAdmin):
     compressed_fields = True
     list_fullwidth = True
 
+    def get_list_display(self, request):
+        # A contagem também sai de ``data``: a coluna é de quem audita caixa.
+        hidden = () if can_audit_cash(request.user) else ("items_count_display", "errors_count_display")
+        return [column for column in self.list_display if column not in hidden]
+
     def get_fields(self, request, obj=None):
         # ``data`` guarda o caixa e a conciliação: só quem audita caixa o recebe, e inteiro.
         data_field = "data" if can_audit_cash(request.user) else "operation_data_display"
@@ -42,15 +47,20 @@ class DayClosingAdmin(ModelAdmin):
         link = self.operation_link_display(obj)
         return text if link == "-" else format_html("{} A produção do dia está em {}.", text, link)
 
+    def _count(self, obj, key: str) -> int | None:
+        """Quantas linhas a lista tem; ``None`` se não é lista de linhas. O registro antigo era só a de itens."""
+        rows = (obj.data if isinstance(obj.data, dict) else {"items": obj.data}).get(key)
+        return len(rows) if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
+
     @display(description="itens")
     def items_count_display(self, obj):
-        rows = obj.data.get("items") if isinstance(obj.data, dict) else obj.data
-        return unfold_badge_numeric(str(len(rows)), "base") if isinstance(rows, list) else "-"
+        count = self._count(obj, "items")
+        return "-" if count is None else unfold_badge_numeric(str(count), "base")
 
     @display(description="discrepâncias")
     def errors_count_display(self, obj):
-        rows = obj.data.get("reconciliation_errors") if isinstance(obj.data, dict) else None
-        return unfold_badge_numeric(str(len(rows)), "red" if rows else "green") if isinstance(rows, list) else "-"
+        count = self._count(obj, "reconciliation_errors")
+        return "-" if count is None else unfold_badge_numeric(str(count), "red" if count else "green")
 
     @display(description="operação")
     def operation_link_display(self, obj):
