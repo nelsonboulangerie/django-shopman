@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1854",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "NKDS: caça adversarial no KDS: rede cai e volta, dois dispositivos na mesma estação, pedido editado no meio do preparo (Chefe, 28/12): Pronto sobre nota que a tela não mostrou",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1854: o servidor recusa o Pronto da estação com nota do pedido sem Visto; aceite shopman/backstage/tests/test_kds_pronto_com_nota_nao_lida.py vermelho-verde na CI"
+}

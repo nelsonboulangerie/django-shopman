@@ -1114,6 +1114,13 @@ def _complete_ticket_locked(ticket, *, source, actor: str, via: str = "station")
             "Há item cancelado neste pedido. Toque em Recebi o cancelamento, no cartão vermelho, "
             "para poder marcar Pronto."
         )
+    if via == ticket.COMPLETED_VIA_STATION and ticket.notes_changed():
+        # O toque saiu de uma tela que ainda não mostrava a nota de agora ("alérgico a
+        # nozes" escrito com a rede da cozinha caída, ou na janela do Desfazer). O card
+        # com a nota nova só pede Visto; sem esta recusa ela sumiria com o Pronto.
+        raise TicketCompletionBlocked(
+            "A nota deste pedido mudou. Leia no cartão e toque em Visto para poder marcar Pronto."
+        )
     order = source if isinstance(source, Order) else None
     if order is not None and order.status in (Order.Status.NEW, Order.Status.ACCEPTED):
         # Gate de pagamento: trabalho físico só começa quando o lifecycle deixa.
