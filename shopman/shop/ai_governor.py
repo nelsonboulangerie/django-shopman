@@ -33,13 +33,14 @@ import math
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
 from shopman.shop.ai import PURPOSES, AINotConfigured
-from shopman.shop.services.ai_pricing import LLM_PRICES, model_prices
+from shopman.shop.services.ai_pricing import LLM_PRICES, factored, model_prices, rates
 
 logger = logging.getLogger(__name__)
 
@@ -190,15 +191,16 @@ def usage_tokens(usage) -> dict[str, int]:
     }
 
 
-def actual_usd(model: str, tokens: dict[str, int], *, protocol: str = "anthropic") -> tuple[float, bool]:
-    from shopman.shop.services.ai_pricing import CACHE_READ_FACTOR, CACHE_WRITE_FACTOR
-
-    (price_in, price_out), estimated = prices_for(model, protocol=protocol)
+def actual_usd(model: str, tokens: dict[str, int], *moments, protocol: str = "anthropic") -> tuple[float, bool]:
+    """O custo do que foi usado. ``moments``: o começo e o fim da chamada, para quem cobra por horário."""
+    prices, estimated = prices_for(model, protocol=protocol)
+    price = None if estimated or protocol == "jev" else rates(model, *moments)
+    price = price or factored(prices)
     usd = (
-        tokens["tokens_in"] * price_in
-        + tokens["tokens_cache_read"] * price_in * CACHE_READ_FACTOR
-        + tokens["tokens_cache_write"] * price_in * CACHE_WRITE_FACTOR
-        + tokens["tokens_out"] * price_out
+        tokens["tokens_in"] * price["input"]
+        + tokens["tokens_cache_read"] * price["cache_read"]
+        + tokens["tokens_cache_write"] * price["cache_write"]
+        + tokens["tokens_out"] * price["output"]
     ) / 1_000_000
     return usd, estimated
 
@@ -291,7 +293,9 @@ def settle(lease: Lease, *, usage=None, error: BaseException | None = None) -> N
 
     try:
         tokens = usage_tokens(usage) if usage is not None else usage_tokens({})
-        usd, estimated = actual_usd(lease.model, tokens, protocol=lease.protocol)
+        ended = timezone.now()
+        began = ended - timedelta(seconds=time.perf_counter() - lease.started)
+        usd, estimated = actual_usd(lease.model, tokens, began, ended, protocol=lease.protocol)
         spent = _micros(usd) if usd > 0 else 0
         with transaction.atomic():
             AiSpendDay.objects.filter(date=_today(), scope__in=_scopes(lease.purpose)).update(
