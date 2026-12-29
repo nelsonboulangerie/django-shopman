@@ -1233,6 +1233,9 @@ def _item_change(before: dict, now: dict | None) -> KDSChangeProjection:
     if now is None:
         return KDSChangeProjection(kind="cancelled", text=f"Cancelado: {qty}× {name}")
     new_qty = json_quantity(now.get("qty", 1))
+    if before.get("partial_cancel"):
+        # O comprovante só leva a diferença: o que era é o que ficou mais ela.
+        qty = json_quantity(Decimal(str(new_qty)) + Decimal(str(qty)))
     if str(new_qty) != str(qty):
         return KDSChangeProjection(kind="qty", text=f"{name}: agora {new_qty}, eram {qty}")
     old_note = str(before.get("notes") or "").strip()

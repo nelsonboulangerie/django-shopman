@@ -55,6 +55,14 @@ def fired_line_ids_for_session(session_key: str) -> set[str]:
     return fired | inherited_fired_line_ids(session_key)
 
 
+def done_line_ids_for_session(session_key: str) -> set[str]:
+    """As linhas desta venda que já têm Pronto em alguma estação."""
+    from shopman.backstage.models import KDSTicket
+
+    rows = KDSTicket.objects.filter(session_key=session_key, status="done").values_list("items", flat=True)
+    return {item["line_id"] for items in rows for item in items or [] if item.get("line_id")}
+
+
 #: Linhas que já estão na cozinha num ticket de OUTRA sessão e passaram para esta.
 #: Hoje só a venda feita sem conexão grava (``pos_offline_sale``): a comanda mudada
 #: em outro dispositivo fecha só o que foi cobrado, e o resto segue numa comanda
@@ -183,7 +191,9 @@ def unfire_session_lines(
     DIMINUIU uma linha que já está na cozinha (decisão do dono, 10/10/2026: diminuir
     cancela só a diferença). A linha fica no ticket vivo com o que sobra, e o
     comprovante cancelado leva só a diferença (a mesma fração de cada item da linha,
-    o que cobre o combo). A linha continua no ledger: segue enviada.
+    o que cobre o combo). A linha continua no ledger: segue enviada. Com a linha em mais
+    de um ticket da estação (dois no Pronto e mais um pedido depois), a diferença sai
+    primeiro do que ainda não foi feito.
     """
     from decimal import Decimal
 
@@ -204,11 +214,21 @@ def unfire_session_lines(
         return {"cancelled": 0, "trimmed": 0}
 
     with transaction.atomic():
-        tickets = (
+        tickets = list(
             KDSTicket.objects.select_for_update()
             .filter(session_key=session_key)
             .exclude(status="cancelled")
+            .order_by("pk")
         )
+        tickets.sort(key=lambda ticket: ticket.status == "done")
+        left: dict[tuple, Decimal] = {}
+        for ticket in tickets:
+            for it in ticket.items or []:
+                if it.get("line_id") in partial:
+                    key = (ticket.kds_instance_id, it["line_id"], it.get("sku"))
+                    left[key] = left.get(key, Decimal(0)) + Decimal(str(it.get("qty") or 0)) * partial[it["line_id"]]
+        # Um terço de 3 dá 0,999… em decimal, e era isso que a Cozinha lia no lugar do 1.
+        left = {key: gone.quantize(Decimal("1e-9")) for key, gone in left.items()}
         for ticket in tickets:
             items = ticket.items or []
             removed = []
@@ -218,16 +238,21 @@ def unfire_session_lines(
                 if line_id not in targets:
                     kept.append(it)
                     continue
-                fraction = partial.get(line_id)
-                if fraction is None:
+                if line_id not in partial:
                     removed.append(it)
                     continue
+                key = (ticket.kds_instance_id, line_id, it.get("sku"))
                 qty = Decimal(str(it.get("qty") or 0))
-                gone = qty * fraction
+                gone = min(qty, left[key])
+                left[key] -= gone
+                if not gone:
+                    kept.append(it)
+                    continue
                 # `partial_cancel`: o comprovante é de uma DIFERENÇA, pedida pelo balcão;
                 # a linha segue viva no outro ticket (o selo do PDV não vira "Cancelado").
                 removed.append({**it, "qty": json_quantity(gone), "partial_cancel": True})
-                kept.append({**it, "qty": json_quantity(qty - gone)})
+                if gone < qty:
+                    kept.append({**it, "qty": json_quantity(qty - gone)})
             if not removed:
                 continue
             cancelled_at = timezone.now()
@@ -248,9 +273,10 @@ def unfire_session_lines(
                 )
                 trimmed += 1
             else:
+                ticket.items = removed
                 ticket.status = "cancelled"
                 ticket.cancelled_at = cancelled_at
-                ticket.save(update_fields=["status", "cancelled_at"])
+                ticket.save(update_fields=["items", "status", "cancelled_at"])
                 cancelled += 1
     return {"cancelled": cancelled, "trimmed": trimmed}
 

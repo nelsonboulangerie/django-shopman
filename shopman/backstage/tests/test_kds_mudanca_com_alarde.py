@@ -155,6 +155,20 @@ class KDSChangesAreLoudTests(TestCase):
         self._seen(card)
         self.assertTrue(next(t for t in self._board().tickets if t.pk == card.pk).seen)
 
+    def test_diminuir_de_tres_para_dois_se_le_como_dois_e_um(self) -> None:
+        """A diferença saía "0,9999…× FIRE-B", e o card dizia que eram 1 (DEV-2026-1915)."""
+        key = self._fired_tab()
+        self._save(key, [self._line("L-A", "FIRE-A"), self._line("L-B", "FIRE-B", qty=2)])
+        pos_service.cancel_fired_pos_tab_lines(
+            channel_ref="pdv", session_key=key, line_ids=["L-B"], quantities={"L-B": 1},
+            actor="pos:alice", operator_username="alice",
+        )
+
+        receipt = KDSTicket.objects.get(session_key=key, status="cancelled")
+        self.assertEqual([item["qty"] for item in receipt.items], [1])
+        [card] = self._board().tickets
+        self.assertEqual([(c.kind, c.text) for c in card.changes], [("qty", "FIRE-B: agora 2, eram 3")])
+
     def test_new_note_says_which_note(self) -> None:
         key = self._fired_tab()
         self._save(key, [self._line("L-A", "FIRE-A", notes="sem glúten"), self._line("L-B", "FIRE-B", qty=3)])

@@ -941,6 +941,7 @@
             "carry_lines_to_session",
             "complete_open_tickets_for_session",
             "create_ticket",
+            "done_line_ids_for_session",
             "fired_line_ids_for_session",
             "get_active_prep_instances",
             "get_instance",
