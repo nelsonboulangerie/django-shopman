@@ -227,7 +227,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       if (code === "cash_close_pending") saida = "Confira a lista na tela e confirme de novo: a contagem continua aqui.";
       // A encomenda mudou: o servidor já diz o valor de agora e o que fazer, e "o
       // estorno segue pendente" seria falso quando nada mais falta.
-      const changed = ["card_machine_refund_changed", "cash_refund_changed", "cash_float_changed"].includes(code);
+      const changed = gesture === "correct_float" ? !isTransientError(error) : code === "card_machine_refund_changed" || code === "cash_refund_changed";
       if (changed) saida = "";
       const message = `${httpErrorMessage(error, causa)} ${saida}`.trim();
       if (gesture) {
@@ -256,7 +256,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     );
   }
 
-  /** Corrige o fundo, em centavos; `shown` é o turno e o fundo que o gerente vê: se mudaram, o servidor recusa. */
+  /** Corrige o fundo, em centavos; `shown` é o turno e o fundo que o gerente vê. Toda recusa do servidor relê o caixa. */
   function correctCashFloat(amount_q: number, reason: string, shown: ShownFloat, approval: ManagerApproval | null): Promise<boolean> {
     return run(
       actionHref(actions.value, "correct_cash_float", "/api/v1/backstage/pos/cash/float-correction/"),

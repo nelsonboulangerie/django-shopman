@@ -141,8 +141,7 @@ export const MANAGER_ACTIONS: Record<ManagerAction, ManagerActionCopy> = {
     title: "Autorizar a correção da contagem",
     reason: "A contagem do caixa fechado muda.",
   },
-  // O fundo digitado errado na abertura, corrigido antes da primeira venda (decisão do
-  // dono, 28/12/2026): de quanto para quanto, e o motivo, vêm prontos em `detail`.
+  // Antes da primeira venda (dono, 28/12/2026): de quanto para quanto, e o motivo, vêm em `detail`.
   cash_float_correction: {
     title: "Autorizar a correção do fundo",
     reason: "O fundo de troco do caixa muda.",
