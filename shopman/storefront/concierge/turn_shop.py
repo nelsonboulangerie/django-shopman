@@ -421,6 +421,8 @@ class ShopmanShop(CartActions):
 
     def _no_discount(self) -> Outcome:
         """Por que a loja não deu: ela não soma desconto a item em promoção, ou nada cabe nesta sacola."""
+        if not discount.may_grant(self.ctx.conversation):
+            return Outcome(False, says="Por esta conversa eu não consigo dar desconto; quem pode decidir é a equipe.")
         promoted = self._promoted(build_cart(self.ctx.conversation.session_key, self.ctx.channel_ref))
         if not promoted:
             return Outcome(False, says="Nesta sacola não cabe desconto por aqui; quem pode decidir diferente é a equipe.")

@@ -244,6 +244,39 @@ def reason_for(order, code: str) -> str:
 # ── A pergunta e o "sim" ──────────────────────────────────────────────
 
 
+def may_add(conversation) -> bool:
+    """Esta conversa pode acrescentar item a pedido feito? Quem oferece e quem faz leem daqui."""
+    return bool(getattr(conversation, "_commercial_authority", False))
+
+
+def offered(conversation, order) -> bool:
+    """Acrescentar se oferece quando a conta de mais uma unidade passa agora, pelo serviço do balcão, sem gravar nada."""
+    from shopman.shop.services import order_edit
+
+    lines = order_edit.product_lines(order) if may_add(conversation) else []
+    if not lines:
+        return False
+    try:
+        plan = _plan(order, [{"sku": lines[0]["sku"], "qty": 1}])
+    except order_edit.EditRefused:  # silêncio-deliberado: o pedido não aceita, e aí não se oferece
+        return False
+    return _settles(plan)
+
+
+def _plan(order, entries: list[dict]):
+    from shopman.shop.services import order_edit
+
+    # O Pix escolhido, ainda não gerado, segue Pix pelo total novo (coordenação, 02/12/2026).
+    return order_edit.plan(order, lines=_lines(order, entries), source=order_edit.CONCIERGE_SOURCE, keep_payment_method=True)
+
+
+def _settles(plan) -> bool:
+    """Só aumento, e o dinheiro da diferença tem destino que esta conversa sabe dizer."""
+    from shopman.shop.services import order_edit
+
+    return _only_adds(plan) and plan.settlement.kind in {order_edit.SETTLE_COLLECT, order_edit.SETTLE_NONE, order_edit.SETTLE_CHARGE_LATER}
+
+
 def propose(conversation, *, order_ref: str, additions) -> Outcome:
     """A pergunta de uma linha, com os dados do sistema; ou a recusa com o motivo.
 
@@ -254,7 +287,7 @@ def propose(conversation, *, order_ref: str, additions) -> Outcome:
     from .subject_order import subject_order
 
     entries = _normalize(additions)
-    if not getattr(conversation, "_commercial_authority", False):
+    if not may_add(conversation):
         # Sem a identidade confirmada do turno, nenhum pedido muda por aqui.
         return _refused(None, [], "Não consigo mexer em pedido já feito por aqui agora.", order_ref=order_ref)
     order = subject_order(conversation, order_ref=order_ref).order
@@ -270,13 +303,10 @@ def propose(conversation, *, order_ref: str, additions) -> Outcome:
     except Exception:
         logger.warning("concierge.add: timeout resolution failed order=%s", order.ref, exc_info=True)
     try:
-        # O Pix escolhido, ainda não gerado, segue Pix pelo total novo (coordenação, 02/12/2026).
-        plan = order_edit.plan(order, lines=_lines(order, entries), source=order_edit.CONCIERGE_SOURCE,
-                               keep_payment_method=True)
+        plan = _plan(order, entries)
     except order_edit.EditRefused as exc:
         return _refused(order, entries, reason_for(order, exc.code), team=exc.code == "ride_called")
-    if not _only_adds(plan) or plan.settlement.kind not in {
-            order_edit.SETTLE_COLLECT, order_edit.SETTLE_NONE, order_edit.SETTLE_CHARGE_LATER}:
+    if not _settles(plan):
         return _refused(order, entries, _GENERIC_REASON.format(ref=order.ref))
     missing = _out_of_stock(order, entries)
     if missing:
@@ -329,7 +359,7 @@ def apply(conversation, pending: dict) -> Outcome:
 
     order_ref = str(pending.get("order_ref") or "")
     entries = _normalize(pending.get("add"))
-    if not getattr(conversation, "_commercial_authority", False):
+    if not may_add(conversation):
         return _refused(None, [], "Não consigo mexer em pedido já feito por aqui agora.", order_ref=order_ref)
     # Sem posse, nem a leitura do pedido segue; a conferência que vale é a do bloco abaixo.
     assert_turn_authority(conversation, for_mutation=True)

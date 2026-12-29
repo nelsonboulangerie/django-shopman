@@ -1934,6 +1934,8 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
     from shopman.shop.services.customer_orders import customer_identity_filter
     from shopman.shop.services.order_composition import effective_total_q
 
+    from . import cancellation
+
     conversation = ctx.conversation
     identity = customer_identity_filter(
         customer_ref=conversation.customer_ref or None, phone=conversation.phone or None
@@ -1980,7 +1982,8 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
                 "deadline_at": projection.deadline_at,
                 "tracking_url": f"{_storefront_base_url()}{projection.tracking_url}",
                 "needs_payment": projection.source_projection == "payment",
-                "actions": [asdict(action) for action in projection.actions],
+                # Cancelar é da Loja, e só se oferece aqui se esta conversa pode cancelar.
+                "actions": [asdict(action) for action in projection.actions if action.ref != "cancel_order" or cancellation.may_cancel(conversation)],
                 "source_projection": projection.source_projection,
                 "payment_url": projection.payment_url,
                 "requires_payment_gate": projection.requires_payment_gate,
@@ -2023,15 +2026,15 @@ def _amendment_actions(conversation, order) -> list[dict]:
     """
     if not (getattr(conversation, "_cart_authority", False) or getattr(conversation, "_commercial_authority", False)):
         return []
-    from . import order_amendment
+    from . import order_addition, order_amendment
 
     try:
-        refs = order_amendment.offered(order)
+        refs = order_amendment.offered(order) + [ref for ref in ("add_item",) if order_addition.offered(conversation, order)]
     except Exception:
         logger.warning("concierge.order_status amendment offer unavailable order=%s", order.ref, exc_info=True)
         return []
     return [
-        {"ref": ref, "label": AMEND_GESTURES[ref], "kind": "conversation", "enabled": True, "href": "", "method": ""}
+        {"ref": ref, "label": OFFER_GESTURES[ref], "kind": "conversation", "enabled": True, "href": "", "method": ""}
         for ref in refs
     ]
 
@@ -2817,6 +2820,7 @@ CONVERSATION_EQUIVALENTS = {
     # balcão aceita agora (``order_amendment.offered``). Juntas, saem numa linha só.
     "reschedule_order": "Posso trocar o dia ou o horário, se quiser.",
     "remove_item": "Posso tirar um item, se quiser.",
+    "add_item": "Posso acrescentar um item, se quiser.",
     "change_address": "Posso trocar o endereço da entrega, se quiser.",
 }
 
@@ -2829,7 +2833,7 @@ AMEND_GESTURES = {
     "change_address": "trocar o endereço da entrega",
 }
 #: Cancelar e as alterações, juntos na mesma oferta da consulta.
-OFFER_GESTURES = {**AMEND_GESTURES, "cancel_order": "cancelar"}
+OFFER_GESTURES = {**AMEND_GESTURES, "add_item": "acrescentar um item", "cancel_order": "cancelar"}
 AMEND_OFFER = "Posso {gestures}, se quiser."
 AMEND_MODE_WORDS = {"pickup": "retirada", "delivery": "entrega"}
 #: A prévia da alteração (OC-11): o efeito em fatos do sistema e o código que confirma.

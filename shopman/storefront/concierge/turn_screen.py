@@ -312,12 +312,14 @@ class Screen:
             lines.append(f"A equipe já está com a pergunta dele, e a casa disse que responde até {facts['team']['until']}. Ele leu isso: não anuncie de novo.")
         for order in self.orders():
             ref = order["order_ref"]
+            can = [tools.OFFER_GESTURES[a["ref"]] for a in order["actions"] if a.get("enabled") and a["ref"] in tools.OFFER_GESTURES]
             facts[ref] = {k: v for k, v in {
                 "ref": ref, "state": order["line"], "received": order["received"], "due": order["due"], "until": order["until"], "mode": MODES["delivery" if order["delivery"] else "pickup"],
                 "total": order["total"], "when": order["when"], "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
             lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}. Situação: {order['stage']}. Pagamento: {order['money']}. A página dele diz: {order['title']}. {order['message']} "
                          f"Itens: {', '.join(order['items'])}. {facts[ref]['mode'] + ': ' + order['when'] + '. ' if order['when'] else ''}Total {order['total']}. "
-                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(campos `when`, `items`, `total`, `received`, `due`, `until`, `link`)")
+                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}"
+                         f"Neste pedido, por aqui, só dá para: {', '.join(can) or 'nada'}; não ofereça outra mudança, que é com a equipe. (campos `when`, `items`, `total`, `received`, `due`, `until`, `link`)")
         if not self.proven:
             facts["site"] = {"link": tools.public_site_url()}
             lines.append("O número desta conversa ainda não foi confirmado: sacola, pedidos e cadastro não abrem por aqui. Quem quer pedir "

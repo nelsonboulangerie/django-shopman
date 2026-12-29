@@ -122,6 +122,11 @@ def _copy(key: str, **values) -> str:
     return text.strip()
 
 
+def may_grant(conversation) -> bool:
+    """Esta conversa pode dar o desconto da casa? Quem oferece, quem recusa e quem dá leem daqui."""
+    return bool(not getattr(conversation, "_channel_off", False) and getattr(conversation, "_commercial_authority", False))
+
+
 def plan(*, conversation, channel_ref: str):
     """O arredondamento que cabe agora, sem conceder nada: ``(sacola, total antes, desconto)``, ou o código da
     recusa (``unavailable``, ``no_cart``, ``already_given``, ``coupon_in_use``). A MESMA régua do
@@ -129,7 +134,7 @@ def plan(*, conversation, channel_ref: str):
     percent = max_percent(channel_ref)
     if percent <= 0 or not channel_ref:
         return "unavailable"
-    if getattr(conversation, "_channel_off", False) or not getattr(conversation, "_commercial_authority", False):
+    if not may_grant(conversation):
         return "unavailable"
 
     from shopman.shop.projections.cart import build_cart
@@ -163,7 +168,7 @@ def handle_request(*, conversation, channel_ref: str, customer_text: str) -> Out
     percent = max_percent(channel_ref)
     if percent <= 0 or not channel_ref:
         return Outcome("unavailable")
-    if getattr(conversation, "_channel_off", False) or not getattr(conversation, "_commercial_authority", False):
+    if not may_grant(conversation):
         return Outcome("unavailable")
 
     from shopman.shop.services import cart as cart_service

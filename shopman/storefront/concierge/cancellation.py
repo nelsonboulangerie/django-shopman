@@ -80,9 +80,14 @@ def _copy(key: str, **values) -> str:
 # ── O pedido ──────────────────────────────────────────────────────────
 
 
+def may_cancel(conversation) -> bool:
+    """Esta conversa pode cancelar pedido? Quem oferece e quem faz leem daqui."""
+    return bool(getattr(conversation, "_commercial_authority", False))
+
+
 def self_cancellable(conversation, *, order_ref: str = ""):
     """O pedido ``order_ref`` do cliente, se a Concierge pode cancelá-lo sozinha pela régua do site; senão ``None``."""
-    if not getattr(conversation, "_commercial_authority", False):
+    if not may_cancel(conversation):
         return None
     from .subject_order import subject_order
 
