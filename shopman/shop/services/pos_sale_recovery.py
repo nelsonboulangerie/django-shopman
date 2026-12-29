@@ -11,6 +11,7 @@ import hashlib
 import logging
 
 from django.db import transaction
+from django.db.models import Q
 from shopman.cashman.models import Entry, Shift
 from shopman.orderman.models import IdempotencyKey, Order
 
@@ -180,7 +181,7 @@ def settle(order_ref: str) -> dict:
             # O prazo do estoque nasce aqui, antes do gateway e na mesma transação
             # do claim: o processo que morre na chamada não leva a reserva sem
             # prazo. Vivo, ele não se renova a cada tentativa (dedupe_key).
-            hold_until_charge_deadline(order)
+            _arm_charge_deadline(order)
             gateway_claimed = True
         elif step == "settled":
             # This helper only restores persisted Payman data. No provider
@@ -503,8 +504,49 @@ def charge_not_created_error(order_ref: str, *, method: str | None = "pix") -> P
     )
 
 
-def hold_until_charge_deadline(order) -> None:
+def hold_until_charge_deadline(order, *, just_failed: bool = False) -> bool:
+    """Arma o prazo do pedido cuja cobrança não nasceu, SE ele ainda precisa. Devolve se armou.
+
+    O ``order`` recebido só diz qual pedido: quem chama o leu antes, e o cliente pode ter gerado
+    o Pix nesse meio. Aqui o pedido é travado (contexto antes, como no ``settle``), e pagamento e
+    tarefas são relidos na transação que grava (DEV-2026-1884). ``just_failed`` é a falha que
+    acabou de acontecer: vale mesmo que um prazo anterior já tenha sido descartado.
+    """
+    from shopman.orderman.models import Directive
+
+    from shopman.shop.directives import PAYMENT_TIMEOUT
+    from shopman.shop.services import counter_pix, payment, payment_status
+
+    with transaction.atomic():
+        context = IdempotencyKey.objects.select_for_update().filter(scope=SCOPE, key=order.ref).first()
+        locked = Order.objects.select_for_update().filter(ref=order.ref).first()
+        if locked is None or locked.status not in {Order.Status.NEW, Order.Status.ACCEPTED}:
+            return False
+        payment_data = (locked.data or {}).get("payment") or {}
+        if context is not None and context.status == "in_progress":
+            waits = _gateway_alone(payment_data)
+        else:
+            from_pos = (locked.data or {}).get("origin_channel") == "pos"
+            failed = payment_status.charge_state(locked) is payment_status.Charge.FAILED
+            waits = failed and not from_pos and not counter_pix.governs(locked)
+        if not waits or _settled_ok(locked) or payment_status.charge_timer(locked) is not None:
+            return False
+        if not just_failed:
+            # O prazo que o handler já descartou não se rearma: seria um laço.
+            discarded = Directive.objects.filter(
+                topic=PAYMENT_TIMEOUT, payload__order_ref=locked.ref, payload__reason=CHARGE_DEADLINE_REASON,
+                status=Directive.Status.DONE,
+            ).exclude(error_code=payment.DEADLINE_REPLACED)
+            if discarded.exists():
+                return False
+        _arm_charge_deadline(locked)
+        return True
+
+
+def _arm_charge_deadline(order) -> None:
     """A reserva da venda de cobrança sozinha tem prazo: o do Pix do canal (na encomenda, o do link).
+
+    Só grava: quem chama segura a trava do pedido e já decidiu sob ela.
 
     Agenda o ``payment.timeout`` sem cobrança (``intent_ref`` vazio) no claim de
     cada tentativa, antes do gateway: é o despertador de toda venda Pix ou link do
@@ -524,6 +566,8 @@ def hold_until_charge_deadline(order) -> None:
     # porque o Pix não nasceu.
     minutes = int(payment._adapter_config(order, method="pix")["pix_timeout_minutes"])
     expires_at = timezone.now() + timedelta(minutes=minutes)
+    dedupe_key = f"{PAYMENT_TIMEOUT}:{order.ref}:{CHARGE_DEADLINE_REASON}"
+    payment.retire_replaced_deadlines(order, keep=dedupe_key)
     create_deduped(
         PAYMENT_TIMEOUT,
         payload={
@@ -533,7 +577,7 @@ def hold_until_charge_deadline(order) -> None:
             "reason": CHARGE_DEADLINE_REASON,
         },
         available_at=expires_at,
-        dedupe_key=f"{PAYMENT_TIMEOUT}:{order.ref}:{CHARGE_DEADLINE_REASON}",
+        dedupe_key=dedupe_key,
     )
 
 
@@ -617,30 +661,20 @@ def rearm_charge_deadlines() -> int:
     """A varredura do ``maintenance_worker``: a venda de cobrança sozinha que perdeu o prazo ganha outro.
 
     Pedido do PDV (contexto da liquidação em aberto), NEW ou ACCEPTED, de Pix ou
-    link sozinho, sem artefato e sem pagamento confirmado, sem ``payment.timeout`` vivo. O
-    pedido cujo prazo o handler já descartou fica de fora, para não rearmar em laço.
-    Devolve quantos rearmou.
+    link sozinho, sem artefato e sem pagamento confirmado, sem ``payment.timeout`` vivo. E o de
+    fora do PDV cuja cobrança falhou (``payment.error``): sem o erro, ninguém cobrou ainda.
+    Aqui só se escolhem candidatos; quem decide, com o pedido travado, é
+    :func:`hold_until_charge_deadline`. Devolve quantos rearmou.
     """
-    from shopman.orderman.models import Directive
-
-    from shopman.shop.directives import PAYMENT_TIMEOUT
-
     open_contexts = IdempotencyKey.objects.filter(scope=SCOPE, status="in_progress").values("key")
-    orders = Order.objects.filter(
-        ref__in=open_contexts,
+    candidates = Order.objects.filter(
+        Q(ref__in=open_contexts) | Q(data__payment__has_key="error"),
         status__in=[Order.Status.NEW, Order.Status.ACCEPTED],
         data__payment__method__in=["pix", "card", "link"],
     )
     rearmed = 0
-    for order in orders.iterator():
-        if not _gateway_alone((order.data or {}).get("payment") or {}) or _settled_ok(order):
-            continue
-        deadlines = Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
-        if deadlines.filter(status__in=[Directive.Status.QUEUED, Directive.Status.RUNNING]).exists():
-            continue
-        if deadlines.filter(payload__reason=CHARGE_DEADLINE_REASON, status=Directive.Status.DONE).exists():
-            continue
-        hold_until_charge_deadline(order)
-        logger.warning("pos_charge_deadline_rearmed order=%s", order.ref)
-        rearmed += 1
+    for order in candidates.iterator():
+        if hold_until_charge_deadline(order):
+            logger.warning("pos_charge_deadline_rearmed order=%s", order.ref)
+            rearmed += 1
     return rearmed

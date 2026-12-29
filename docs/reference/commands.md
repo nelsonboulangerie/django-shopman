@@ -373,7 +373,9 @@ destino e motivo. Modelo novo sem linha, ou cadastro que aponta por FK para
 tabela que vai ser apagada, faz o comando recusar antes de tocar em qualquer
 coisa. Uma transação só; antes de terminar, as constraints são conferidas e a
 contagem de cada tabela mantida tem de bater com a de antes, ou tudo é
-desfeito. O `--apply` recusa com a política do go-live armada
+desfeito. Roda com os workers de pé: no PostgreSQL ela segura a gravação dos
+outros processos até terminar (a leitura segue). Se algum não soltar o banco em
+15 s, ela para sem gravar nada e diz para rodar de novo. O `--apply` recusa com a política do go-live armada
 (`SHOPMAN_GO_LIVE`/tag `go-live-v1`) ou com `SHOPMAN_ENVIRONMENT=production`.
 Idempotente. O estoque fica zerado e **rastreado**: cada SKU que tinha saldo
 volta com saldo zero, sem movimento, na posição onde estava (o Stockman lê SKU

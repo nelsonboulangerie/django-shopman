@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1996",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "confirme no main; conserte comparando número canônico num lugar só; a sacola do caso, com linha partida, registra na primeira; sacola que mudou de verdade continua recusada",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_sacola_partida.py (vermelho no main, verde no PR) e docs/frentes/DEV-2026-1996.md"
+}

@@ -20,6 +20,9 @@ outputs:
   python:
     description: algum arquivo das suítes Python
     value: ${{ steps.scope.outputs.python }}
+  surface_readers:
+    description: true no PR que mexe em tela; liga os testes Python que leem surfaces/
+    value: ${{ steps.scope.outputs.surface_readers }}
   surfaces:
     description: all ou lista JSON dos diretórios de surfaces/ tocados
     value: ${{ steps.scope.outputs.surfaces }}

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1766",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Jornada em navegador contra Django semeado para cada passo do roteiro do ensaio; a que passa e vale para sempre entra no repositório, na nuvem, respeitando test-cost e ci-time-budget",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1766: toda jornada do ensaio roda na própria pilha, toda madrugada e no PR que a muda; aceite scripts/tests/test_jornadas_do_ensaio_na_ci.py vermelho-verde na CI"
+}

@@ -370,7 +370,8 @@ class IsTrustedStation(BasePermission):
 
     É o gate da ANTESSALA: listar quem pode destravar, mostrar o estado da trava,
     receber o PIN. Nada além disso, e nada que mexa em dinheiro, estoque ou
-    pedido.
+    pedido. O som do pedido novo no Gestor travado (``LockedOrderAlertView``) passa
+    por aqui porque responde só marcas opacas: diz que chegou, nunca o que chegou.
 
     Precisa existir porque, com uma identidade só, o balcão travado não tem
     ninguém logado: exigir sessão aqui tornaria o destrave inalcançável e a loja

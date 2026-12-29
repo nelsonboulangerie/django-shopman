@@ -248,21 +248,13 @@ def revoked_notification_channels(
 
 
 def active_preference_keys(customer_ref: str, category: str) -> frozenset[str]:
-    """Return active preference keys for a category, degrading to empty."""
-    try:
-        from shopman.guestman.contrib.preferences import PreferenceService
+    """Return active preference keys for a category.
 
-        preferences = PreferenceService.get_preferences(customer_ref, category)
-    except Exception:
-        logger.warning(
-            "customer_context_preferences_failed customer=%s category=%s",
-            customer_ref,
-            category,
-            exc_info=True,
-        )
-        return frozenset()
+    A failed read raises: "no preference" would tell who avoids an allergen that every product suits them (#5957).
+    """
+    from shopman.guestman.contrib.preferences import PreferenceService
 
-    return frozenset(pref.key for pref in preferences)
+    return frozenset(pref.key for pref in PreferenceService.get_preferences(customer_ref, category))
 
 
 def checkout_customer_context(customer_uuid: Any) -> CheckoutCustomerContext:

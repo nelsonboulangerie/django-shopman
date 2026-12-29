@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { fomoBadgeViews, fomoCoversLowStock } from '~/presentation/fomo'
-import { productPageBadge } from '~/presentation/menu'
+import { dietaryNotices, productPageBadge } from '~/presentation/menu'
 import { detailDescription, galleryImages, nutritionTable } from '~/presentation/product'
 import { inCartWhenLine, pickupStoreLines, productPromiseLine, promiseAddLabel } from '~/presentation/promise'
 import {
@@ -400,7 +400,7 @@ useHead({
 
             <p class="mt-3 line-clamp-3 shop-muted" :title="product.short_description">{{ product.short_description }}</p>
             <p v-if="longDescription" class="mt-2 shop-reading text-muted-foreground">{{ longDescription }}</p>
-            <DietaryWarningBadges :warnings="product.dietary_warnings" class="mt-3" />
+            <DietaryWarningBadges :warnings="dietaryNotices(product)" class="mt-3" />
 
             <!-- Preparado na hora: o que o item É, ao lado dos outros atributos
                  constantes da ficha. Não vai para o selo do card do cardápio: lá

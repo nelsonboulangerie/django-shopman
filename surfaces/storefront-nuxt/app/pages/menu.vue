@@ -323,7 +323,9 @@ const choiceGroups = computed(() => {
 })
 // A chave aparece porque o cliente marcou restrição, haja ou não conflito nesta lista. Ligada, ela fica até ele
 // desligar: o filtro nunca esconde item sem dizer quantos e sem o gesto que os traz de volta (#5866).
-const showDietaryFilter = computed(() => dietaryFilterOn.value || !!catalog.value?.has_food_restrictions)
+// A leitura das restrições falhou (#5957): o cartão aparece e diz isso, e a chave ligada não deixa item nenhum passar.
+const restrictionsUnread = computed(() => allItems.value.some(item => item.dietary_unread))
+const showDietaryFilter = computed(() => dietaryFilterOn.value || restrictionsUnread.value || !!catalog.value?.has_food_restrictions)
 // O que os filtros (pílulas e preferências) deixam, ANTES da chave de
 // disponíveis: a base do contador de escondidos.
 const pillMatchedSections = computed(() => filteredSections(sections.value, '', appliedFilterKeys.value, sectionsBySku.value))
@@ -462,7 +464,7 @@ function selectSection (value: string | number | undefined) {
 // (pílulas ou a chave de preferências), então ele não pode pedir "outro termo" nem
 // dizer "nada por aqui": o cardápio tem itens, o filtro é que não casou. E o controle
 // que resolve é nomeado, com o botão dentro do próprio vazio.
-const dietaryHint = computed(() => dietaryFilterHint(dietaryFilterOn.value, dietaryHidden.value, showUninformed.value, showMayContain.value, mayContainWhat.value, uninformedWhat(dietaryItems.value)))
+const dietaryHint = computed(() => dietaryFilterHint(dietaryFilterOn.value, dietaryHidden.value, showUninformed.value, showMayContain.value, mayContainWhat.value, uninformedWhat(dietaryItems.value), restrictionsUnread.value))
 
 const menuFilterEmptyCopy = computed(() => {
   if (availableOnly.value && hiddenUnavailable.value > 0) {
@@ -475,7 +477,7 @@ const menuFilterEmptyCopy = computed(() => {
   }
   return dietaryFilterOn.value && !hasAppliedFilters.value
     ? {
-        title: 'Nenhum item compatível nesta seção',
+        title: restrictionsUnread.value ? 'Não sabemos o que é compatível agora' : 'Nenhum item compatível nesta seção',
         message: `${dietaryHint.value} Desligue o filtro para ver todos.`
       }
     : {
