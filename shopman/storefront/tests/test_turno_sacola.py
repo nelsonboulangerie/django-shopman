@@ -86,7 +86,9 @@ def test_o_cep_sozinho_traz_a_rua_e_a_coordenada_e_cada_falta_tem_a_sua_frase(sh
 
 @pytest.mark.parametrize(("then", "whole"), [
     ("bloco b", "apto 12, bloco b"), ("apartamento 14", "apartamento 14"), ("apto 12 bloco b", "apto 12, bloco b"), ("perto da igreja", "apto 12, perto da igreja"),
-    ("apto 12, bloco b", "apto 12, bloco b"), ("sem complemento", "")])
+    ("apto 12, bloco b", "apto 12, bloco b"), ("sem complemento", ""),
+    # Os quatro casos de ``test_endereco_certo``: a correção, o telefone, o documento e, no fim do teste, a rua dita sem "rua".
+    ("não é 12 não, é apto 5", "apto 5"), ("apto 3, meu telefone é 43 99876-1234", "apto 3"), ("apto 3 cpf 529.982.247-25", "apto 3")])
 def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop, monkeypatch, then, whole):
     monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Santos", "350", "86020-040"))
     house = shop()
@@ -95,9 +97,9 @@ def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop,
     assert house.run("receive", {"complement": then}).ok
     kept = lambda: tools._open_session(house.ctx).data["delivery_address_structured"]["complement"]  # noqa: E731
     assert kept() == whole
-    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Piauí", "900", "86020-040"))
-    assert house.run("receive", {"street": "Rua Piauí, 900", "complement": "casa 2"}).ok
-    assert kept() == "casa 2"
+    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Madre Leônia", "620", "86020-040"))
+    assert house.run("receive", {"street": "vou tá na madre leônia, 620", "complement": "casa 2"}).ok
+    assert kept() == "casa 2" and tools._open_session(house.ctx).data["delivery_address_structured"]["route"] == "Rua Madre Leônia"
 
 
 def test_a_quantidade_que_nao_ha_volta_com_o_numero_da_loja(shop):

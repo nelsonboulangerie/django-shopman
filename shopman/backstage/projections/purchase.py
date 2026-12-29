@@ -134,6 +134,8 @@ class MaterialProjection:
     #: Solicitações abertas da Produção (falta de insumo num lote). Enquanto
     #: existem, o insumo entra no "Comprar" com pelo menos o que falta.
     internalRequests: tuple[InternalRequestProjection, ...] = ()
+    #: A casa não compra nem conta este insumo: custo zero e sem reposição.
+    uncounted: bool = False
 
 
 @dataclass(frozen=True)
@@ -698,6 +700,7 @@ def _material_projection(
     last_delivery_expiry: str = "",
 ) -> MaterialProjection:
     meta = _purchase_meta(material)
+    uncounted = is_uncounted(material)
     replenish_at = lead_time_days + Decimal(policy["review_period_days"]) + Decimal(policy["safety_days"])
     min_stock = _meta_decimal(meta, "min_stock", "minStock", default=None)
     # Declarado pelo operador × derivado do consumo. A tela precisa da diferença:
@@ -722,7 +725,7 @@ def _material_projection(
     requested = _internal_requested_floor(meta, unit=material.unit)
     if requested > suggested:
         suggested = requested.to_integral_value(rounding=ROUND_CEILING)
-    if is_uncounted(material):
+    if uncounted:
         suggested = Decimal("0")  # a casa não compra: nem pelo consumo antigo, nem por solicitação anterior à marca
     correction_factor = (
         Decimal("1") / weighted_usable_factor
@@ -770,6 +773,7 @@ def _material_projection(
         eans=tuple(str(code) for code in (meta.get("eans") or ()) if str(code).strip()),
         revision=material.updated_at.isoformat() if material.updated_at else "",
         internalRequests=internal_requests,
+        uncounted=uncounted,
     )
 
 

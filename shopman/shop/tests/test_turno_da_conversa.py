@@ -11,8 +11,7 @@ from shopman.shop.tests.florist_support import Florist
 
 @pytest.fixture
 def t():
-    assert find_spec("shopman.shop.conversational.turn.turn"), "o turno ainda não mora no repositório"
-    return import_module("shopman.shop.conversational.turn")
+    return find_spec("shopman.shop.conversational.turn.turn") and import_module("shopman.shop.conversational.turn")
 
 
 @pytest.fixture
@@ -22,6 +21,7 @@ def talk(t):
 
         def say(self, said, *answers, reader="aceita", claims=()):
             """``answers``: o que a IA que age responde. ``reader``: o que diz quem lê se ele aceitou. ``claims``: o que diz quem lê cada texto."""
+            assert t, "o turno ainda não mora no repositório"
             claims = list(claims)
             box = [a if isinstance(a, (str, Exception)) else json.dumps(a) for a in answers]
             self.lines.append(t.Line("customer", said))

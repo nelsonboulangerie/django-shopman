@@ -408,8 +408,7 @@ _ROLE_PREFIX = "ajuda o atendimento automático do WhatsApp a "
 #: do agente (`concierge`) e a triagem por modelo de texto (`triage`) saíram. Ninguém manda
 #: nada por eles, e a página não os cita. A E2 tira os dois de `ai.PURPOSES` (#2831).
 _WITHOUT_CALLER = frozenset({"concierge", "triage"})
-#: A conversa do turno novo: atende só o contato do dono (28/12/2026). A página a declara, com o texto que ele aprovar,
-#: antes de a Concierge atender outra pessoa (issue #6171).
+#: A conversa do turno novo atende só o contato do dono. A página a declara, com o texto que ele aprovar, antes de atender outra pessoa (#6171).
 _OWNER_ONLY = frozenset({"concierge_turn", "concierge_confer"})
 
 
