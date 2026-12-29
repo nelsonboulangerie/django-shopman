@@ -15,7 +15,7 @@ YES = {"value": "", "more": False}
 
 class Diary:
     def __init__(self):
-        self.rows, self.owner = [], None
+        self.rows, self.owner, self.now, self.pace = [], None, 0.0, 20.0
 
     def claim(self, conversation):
         if self.owner:
@@ -30,7 +30,8 @@ class Diary:
         return tuple(self.rows)
 
     def add(self, conversation, kind, data, *, token=""):
-        self.rows.append(Entry(len(self.rows) + 1, kind, dict(data)))
+        self.now += self.pace
+        self.rows.append(Entry(len(self.rows) + 1, kind, dict(data), self.now))
         return self.rows[-1]
 
 
@@ -295,3 +296,94 @@ def test_last_try_answers_with_the_house_line(world):
         world.run("oi")
     world.run(last_try=True)
     assert world.sent == ["Já volto."]
+
+
+def news(world, name="pedido 7: pronto"):
+    """O que a própria loja escreve no diário quando algo acontece sem fala do cliente."""
+    world.diary.add("c", "did", {"of": name, "state": "applied", "text": "Ficou pronto!", "read": "pronto", "sole": False})
+
+
+@pytest.mark.parametrize(("pace", "placed"), [(1.0, []), (20.0, [["a"]])])
+def test_yes_typed_before_there_was_time_to_read_does_not_count(world, pace, placed):
+    to = world.asked()
+    world.diary.pace = pace
+    world.readings, world.steps = [{"to": to, "by": to + 2, **YES}], [{"say": "Posso fechar?"}]
+    world.run("sim")
+    assert world.shop.placed == placed
+
+
+def test_button_needs_no_time_to_read(world):
+    world.asked()
+    world.diary.pace = 1.0
+    world.say("Confirmar", ask="ask:['a']", value="yes")
+    world.run()
+    assert world.shop.placed == [["a"]] and "read" not in world.calls
+
+
+def test_while_an_outcome_is_unknown_no_other_change_starts(world):
+    add = {"use": [{"offer": "add", "args": {"name": "a"}}]}
+    world.shop.unknown, world.steps = 2, [add, add, {"say": "Ainda conferindo."}, add, {"say": "Um instante."}]
+    world.run("quero a")
+    assert world.run("e aí?") is False
+    assert world.shop.items == ["a"] and len(world.shop.slots) == 1
+    assert world.run() is True and world.sent[-1] == "Itens: ['a']"
+
+
+@pytest.mark.parametrize("show", [["ask", "v0.b0"], ["v0.b0", "ask"], ["ask"]])
+def test_the_question_always_closes_the_message(world, show):
+    world.asked()
+    look = world.shop.look
+    world.shop.look = lambda *a: replace(look(*a), blocks=(Block("Um cartão.", "cartão"),))
+    world.steps = [{"say": "Aqui está.", "show": show}]
+    world.run("mostra de novo?")
+    assert world.sent[-1].startswith("Aqui está.") and world.sent[-1].endswith("Confirma?")
+    assert world.sent[-1].count("Confirma?") == 1
+
+
+def test_the_question_is_the_one_standing_when_the_message_leaves(world):
+    def meanwhile():
+        world.shop.items.append("b")
+        return {"say": "Segue o resumo.", "show": ["ask"]}
+
+    world.asked()
+    world.steps = [meanwhile]
+    world.run("mostra de novo?")
+    assert world.sent[-1].count("Resumo:") == 1 and "['a', 'b']" in world.sent[-1]
+
+
+@pytest.mark.parametrize(("asked", "taken"), [("sealed:location", True), ("sealed:document", False), ("consent", False)])
+def test_sealed_data_without_the_question_id_answers_only_its_own_kind(world, asked, taken):
+    world.asked()
+    look, act, answers = world.shop.look, world.shop.act, []
+
+    def looking(*args):
+        view = look(*args)
+        return replace(view, ask=view.ask and replace(view.ask, kind=asked))
+
+    world.shop.look = looking
+    world.shop.act = lambda who, change, *, slot: answers.append(change.value) or act(who, change, slot=slot)
+    world.steps = [{"say": "Recebi."}]
+    world.say("[localização]", kind="sealed:location", value={"lat": 1.5})
+    world.run()
+    assert answers == ([{"lat": 1.5}] if taken else []) and not [m for m in world.seen if "1.5" in m]
+
+
+def test_the_store_opens_a_turn_without_the_customer_and_without_ai(world):
+    news(world)
+    world.run()
+    world.run()
+    assert (world.sent, world.calls) == (["Ficou pronto!"], [])
+
+
+def test_news_that_arrives_while_the_ai_thinks_is_told_too(world):
+    world.steps = [lambda: news(world) or {"say": "Abre às 8."}]
+    world.run("que horas abre?")
+    assert world.sent == ["Abre às 8.", "Ficou pronto!"]
+
+
+def test_the_question_that_changed_by_itself_goes_along_with_the_news(world):
+    world.asked()
+    world.shop.items.append("b")
+    news(world)
+    world.run()
+    assert world.sent[-1].startswith("Ficou pronto!") and world.sent[-1].endswith("Confirma?")

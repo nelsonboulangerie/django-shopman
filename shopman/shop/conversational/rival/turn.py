@@ -9,9 +9,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from .contracts import Answer, Block, Call, Json, Party, Store
+from .contracts import Answer, Block, Call, Json, Party, Store, View
 
 STEPS, WINDOW = 6, 40  # idas à IA por turno; linhas de conversa que ela relê (o que vale está na loja)
+TO_READ = 4.0  # segundos: o que o cliente digitou antes disso foi escrito sem ter lido a pergunta que acabou de sair
 FACT, NUMBER, LINK = re.compile(r"\{([^{}]*)\}"), re.compile(r"\d+"), re.compile(r"://|\bwww\.", re.I)
 WHO = {"in": "CLIENTE", "staff": "EQUIPE", "out": "CASA", "did": "RECIBO"}
 WRITE = """Você atende por mensagem em nome da casa. Responda tudo o que está SEM RESPOSTA, e só isso, curto.
@@ -40,13 +41,15 @@ Send = Callable[[str, str, Sequence[Sequence[str]], str], None]  # (conversa, te
 @dataclass(frozen=True, slots=True)
 class Entry:
     """Uma linha do diário: ``id`` cresce dentro da conversa; nada é editado nem apagado.
-    in {read, ask?, value?} · staff {read} · hold {} · free {}      (o canal e a equipe escrevem)
-    act {rev, calls | ask, value, evidence} · did {of, state, text, read, sole}
-    out {text, read, ask, options, upto} · sent {of} · stuck {why}  (só o turno escreve)"""
+    in {read}; botão: {read, value, ask}; dado lacrado, como uma localização: {read, value, kind: "sealed:<tipo>"}
+    staff {read} · hold {} · free {}   (o canal e a equipe escrevem; daqui para baixo, o turno)
+    act {rev, calls | ask, value, evidence} · out {text, read, ask, options, upto, told} · sent {of} · stuck {why}
+    did {of, state, text, read, sole}: o que a loja fez; sem pedido na conversa, a própria loja o escreve e chama `run`"""
 
     id: int
     kind: str
     data: Mapping[str, Json]
+    at: float  # segundos; na fala do cliente, a hora em que ele a mandou, dita pelo canal
 
 
 class Journal(Protocol):  # canal e equipe escrevem por fora, com a chave do provedor única: repetida é uma linha só
@@ -64,7 +67,7 @@ class State:
     new: tuple[Entry, ...]  # mensagens do cliente sem resposta
     due: tuple[Entry, ...]  # recibos que o cliente ainda não leu
     open: tuple[Entry, ...]  # mudanças sem desfecho conhecido
-    sent: Mapping[int, int]  # mensagem da casa -> quando o canal a aceitou
+    sent: Mapping[int, float]  # mensagem da casa -> a hora em que o canal a aceitou
     asked: Entry | None  # a última mensagem da casa que levou uma pergunta da loja
     held: bool  # uma pessoa da equipe está com a conversa
     rev: int
@@ -78,9 +81,9 @@ def fold(log: Sequence[Entry]) -> State:
     answered = max([0, *(e.data["upto"] for e in outs), *(e.id for e in log if e.kind == "staff")])
     return State(
         new=() if held else tuple(e for e in log if e.kind == "in" and e.id > answered),
-        due=tuple(e for e in did.values() if e.id > max((o.id for o in outs), default=0)),
+        due=tuple(e for e in did.values() if not any(e.id in out.data["told"] for out in outs)),
         open=tuple(e for e in log if e.kind == "act" and (e.id not in did or did[e.id].data["state"] == "unknown")),
-        sent={e.data["of"]: e.id for e in log if e.kind == "sent"},
+        sent={e.data["of"]: e.at for e in log if e.kind == "sent"},
         asked=next((e for e in reversed(outs) if e.data["ask"]), None),
         held=held,
         rev=max((e.id for e in log if e.kind == "in"), default=0),
@@ -126,21 +129,23 @@ class _Turn:
 
     def reload(self) -> None:
         self.log = list(self.house.journal.read(self.conversation))
-        self.state, self.root, self.notes = fold(self.log), None, []
+        self.state, self.root, self.notes, self.again = fold(self.log), None, [], False
 
     def _add(self, kind: str, **data: Json) -> Entry:
         self.log.append(self.house.journal.add(self.conversation, kind, data, token=self.token))
         return self.log[-1]
 
-    def _look(self, ref: str = "", args: Mapping[str, Json] | None = None) -> None:
-        if not ref:  # voltar à raiz esquece o que se sabia antes
-            self.views, self.facts, self.blocks = {}, {}, {}
+    def _start(self) -> None:  # voltar à raiz esquece o que se sabia antes
+        self.views, self.facts, self.blocks = {}, {}, {}
+        self.root = self._look("", {})
+        self.blocks |= {"ask": self.root.ask.block} if self.root.ask else {}
+
+    def _look(self, ref: str, args: Mapping[str, Json]) -> View:
         key, who = f"v{len(self.views)}", Party(self.conversation, self.assurance, self.state.rev)
-        view = self.views[key] = self.house.store.look(who, ref, args or {})
-        self.root = self.root if ref else view
+        view = self.views[key] = self.house.store.look(who, ref, args)
         self.facts |= {f"{key}.{name}": value for name, value in view.facts.items()}
         self.blocks |= {f"{key}.b{i}": block for i, block in enumerate(view.blocks)}
-        self.blocks |= {"ask": view.ask.block} if view.ask else {}
+        return view
 
     def _check_unmoved(self) -> None:
         now = fold(self.house.journal.read(self.conversation))
@@ -154,16 +159,16 @@ class _Turn:
             self._deliver(out)
         self.reload()
         if self.state.new or self.state.due:
-            self._look()
-            say, show = self._talk() if self.state.new and self._read_consent() else (None, [])
+            self._start()
+            say, show = self._talk() if self.state.new and self._read_consent() else ([], [])
+            self._start()  # a pergunta que fecha a mensagem é a que está de pé agora, não a de antes de a IA pensar
             self._check_unmoved()
             self.reply(say, show)
 
-    # Mudar: primeiro a intenção no diário, depois a loja.
-    def _act(self, **change: Json) -> str:
+    def _act(self, **change: Json) -> str:  # primeiro a intenção no diário, depois a loja
         self._check_unmoved()
         state = self._perform(self._add("act", rev=self.state.rev, **change))
-        self._look()
+        self._start()
         return state
 
     def _perform(self, act: Entry) -> str:
@@ -174,101 +179,101 @@ class _Turn:
             self._add("did", of=act.id, state=got.state, text=got.block.text, read=got.block.read, sole=got.block.sole)
         return got.state
 
-    # O sim: o único lugar onde nasce um Answer. Devolve se ainda há o que conversar.
-    def _read_consent(self) -> bool:
+    def _read_consent(self) -> bool:  # o único lugar onde nasce um Answer; devolve se ainda há o que conversar
         ask, shown, new = self.root.ask, self.state.asked, self.state.new
-        if not ask or not shown or shown.data["ask"] != ask.id or any(e.data.get("ask") == ask.id for e in self.state.open):
-            return True  # nada de pé, não é a que o cliente leu por último, ou o sim já foi e falta o desfecho
-        # só o que veio depois de ela sair; botão de pergunta antiga não responde a esta
-        after = {str(e.id): e for e in new if e.id > self.state.sent[shown.id] and e.data.get("ask") in (None, ask.id)}
-        if len(new) == 1 and new[0].data.get("ask"):  # só o botão, ou o dado lacrado: não há o que interpretar
-            got = {"to": shown.id, "by": new[0].id, "more": False}
-        else:
-            asked = f"PERGUNTA, na mensagem {shown.id}: {ask.block.read}\n"
+        if not ask or not shown or shown.data["ask"] != ask.id or self.state.open:
+            return True  # nada de pé, não é a que o cliente leu por último, ou há mudança sem desfecho
+        # responde a ela o que foi digitado depois de haver tempo de ler, o botão dela, ou o dado do tipo que ela pede
+        typed = [e for e in new if "value" not in e.data and e.at >= self.state.sent[shown.id] + TO_READ]
+        given = [e for e in new if ask.id == e.data.get("ask") or ask.kind == e.data.get("kind")]
+        after = {str(e.id): e for e in typed + given}
+        got = {"to": shown.id, "by": new[-1].id, "more": False}  # só botão ou dado lacrado: não há o que interpretar
+        if given != list(new):
+            asked = f"PERGUNTA, na mensagem {shown.id}: {ask.block.read}\nPodem responder a ela: {', '.join(after)}\n"
             got = self._ai(self.house.reader, READ, asked + self._transcript(shown.id), READING) if after else {}
         by = after.get(str(got.get("by")))
         if by is None or str(got.get("to")) != str(shown.id):
             return True
         value = by.data.get("value")
-        if ask.kind != "consent" and not by.data.get("ask"):
+        if ask.kind != "consent" and "value" not in by.data:
             value = str(got.get("value") or "").strip()
             if not value or value not in by.data["read"]:
                 return True  # dado que o cliente não escreveu não existe
         self._act(ask=ask.id, value=value, evidence=[str(by.id)])
         return got.get("more") is not False
 
-    def _talk(self) -> tuple[Block | None, list[Block]]:
+    def _talk(self) -> tuple[list[Block], list[Block]]:
         for _ in range(STEPS):
             step = self._ai(self.house.writer, WRITE + self.house.voice, self._material(), STEP)
             if not step:
                 break
             if uses := [use for use in step.get("use") or [] if isinstance(use, Mapping)]:
                 if self._use(uses) and step.get("finish") is True:
-                    return None, []
+                    return [], []
                 continue
             say = str(step.get("say") or "").strip()
-            show = [self.blocks[name] for name in map(str, step.get("show") or []) if name in self.blocks]
-            if not (problem := self._review(say, show) if say else "" if show else "Nada foi dito ao cliente."):
-                return Block(FACT.sub(lambda m: self.facts[m[1]], say), say) if say else None, show
+            names = [name for name in map(str, step.get("show") or []) if name in self.blocks]
+            show, self.again = [self.blocks[name] for name in names if name != "ask"], "ask" in names
+            if not (problem := self._review(say, show) if say else "" if names else "Nada foi dito ao cliente."):
+                return [Block(FACT.sub(lambda m: self.facts[m[1]], say), say)] if say else [], show
             self.notes.append(f"RASCUNHO RECUSADO: {say!r}. {problem}")
-        return self.give_up(self.notes[-1] if self.notes else "a IA não respondeu"), []
+        return self.give_up(f"a IA não chegou a uma resposta. {self.notes[-1:]}"), []
 
-    def give_up(self, why: str) -> Block:
+    def give_up(self, why: str) -> list[Block]:
         self._add("stuck", why=why)  # o fato que o painel da equipe e o Watchman leem
-        return Block(self.house.fallback, self.house.fallback)
+        return [Block(self.house.fallback, self.house.fallback)]
 
     def _use(self, uses: list[Mapping[str, Json]]) -> bool:  # devolve se foi só mudança, e aplicada
-        offers, plan = {o.ref: o for v in self.views.values() for o in v.offers}, []
+        plan, waits = [], fold(self.log).open  # com uma mudança sem desfecho não se começa outra: poderia ser a mesma
+        offers = {o.ref: o for v in self.views.values() for o in v.offers if o.kind == "look" or not waits}
         for use in uses:
             offer, args = offers.get(str(use.get("offer"))), use.get("args") or {}
             fits = offer and isinstance(args, Mapping) and all(_fits(offer.args.get(k), v) for k, v in args.items())
             if not fits or not offer.enabled:
-                why = "não existe" if not offer else offer.reason if fits else f"cabe só {dict(offer.args)}"
+                why = "não existe agora" if not offer else offer.reason if fits else f"cabe só {dict(offer.args)}"
                 self.notes.append(f"NÃO FOI FEITO, {dict(use)}: {why}")
                 return False
             plan.append((offer, args))
         calls = [[offer.ref, args] for offer, args in plan if offer.kind == "act"]
         applied = bool(calls) and self._act(calls=calls) == "applied"
-        for offer, args in [step for step in plan if step[0].kind != "act"]:
+        for offer, args in [step for step in plan if step[0].kind == "look"]:
             self._look(offer.ref, args)
         return applied and len(calls) == len(plan)
 
     def _review(self, say: str, show: list[Block]) -> str:  # primeiro o código, depois a IA; vazio: pode ir
         bare = FACT.sub("", say)
         said = [e.data["read"] for e in self.log if e.kind in ("in", "did")]
-        sources = "\n".join([v.read for v in self.views.values()] + [b.read for b in self.blocks.values()] + said)
+        sources = "\n".join([*said, *(x.read for x in (*self.views.values(), *self.blocks.values()))])
         loose = set(NUMBER.findall(bare)) - set(NUMBER.findall(sources)) | set(LINK.findall(bare))
         if loose := loose | set(FACT.findall(say)) - set(self.facts):
             return f"Não está nas vistas: {', '.join(sorted(loose))}."
         draft = f"{self._material()}\n\nRASCUNHO: {say}\nVAI JUNTO: {[b.read for b in show]}"
         verdict = self._ai(self.house.reader, REVIEW + self.house.voice, draft, VERDICT)
-        return "" if verdict.get("ok") is True else str(verdict.get("why") or "Não foi aprovado.")
+        return "" if verdict.get("ok") is True else f"Não aprovado: {verdict.get('why')}"
 
-    # Sair: primeiro a mensagem no diário, depois o canal.
-    def reply(self, say: Block | None, show: list[Block]) -> None:
-        ask, held, last = self.root and self.root.ask, self.state.held, self.state.asked
-        if held or ask and ask.block not in show and last and last.data["ask"] == ask.id:
+    def reply(self, say: list[Block], show: list[Block]) -> None:  # primeiro a mensagem no diário, depois o canal
+        ask, last, due = self.root and self.root.ask, self.state.asked, fold(self.log).due
+        if self.state.held or ask and last and last.data["ask"] == ask.id and not self.again:
             ask = None  # a pessoa conduz, ou a pergunta já foi entregue e segue de pé: não se repete
-        due = [Block(e.data["text"], e.data["read"], e.data["sole"]) for e in fold(self.log).due]
-        house = [*show, *([ask.block] if ask else [])]
-        if any(b.sole for b in due + house):
-            say = None
-        elif not (say or house or held) and (text := self.root.missing or ("" if due else self.house.fallback)):
-            say = Block(text, text)
-        parts = dict.fromkeys([*due, *([say] if say else []), *house])
-        text, read = "\n\n".join(b.text for b in parts), "\n\n".join(b.read for b in parts)
-        asked = {"ask": ask.id, "options": [list(o) for o in ask.options]} if ask else {"ask": None, "options": []}
-        self._deliver(self._add("out", text=text, read=read, upto=self.state.rev, **asked))
+        done = [Block(e.data["text"], e.data["read"], e.data["sole"]) for e in due]
+        end = [ask.block] if ask else []
+        if any(b.sole for b in done + show + end):
+            say = []
+        elif self.state.new and not (say or show or ask) and (text := self.root.missing or ("" if due else self.house.fallback)):
+            say = [Block(text, text)]
+        parts = [b for b in dict.fromkeys([*done, *say, *show]) if b not in end] + end
+        out = {"ask": ask.id, "options": [list(o) for o in ask.options]} if ask else {"ask": None, "options": []}
+        out |= {side: "\n\n".join(getattr(b, side) for b in parts) for side in ("text", "read")}
+        self._deliver(self._add("out", upto=self.state.rev, told=[e.id for e in due], **out))
 
     def _deliver(self, out: Entry) -> None:
         self.house.send(self.conversation, out.data["text"], out.data["options"], f"{self.conversation}:{out.id}")
         self._add("sent", of=out.id)
 
-    # O que a IA lê: `read`, nunca `text`; o nome do fato, nunca o valor.
-    def _transcript(self, start: int = 0) -> str:
-        new, lines = {e.id for e in self.state.new}, []
+    def _transcript(self, start: int = 0) -> str:  # a IA lê `read`, nunca `text`; do fato, o nome, nunca o valor
+        lines = []
         for e in [e for e in self.log if e.kind in WHO and e.id >= start][-WINDOW:]:
-            mark = " SEM RESPOSTA" if e.id in new else f" {e.data['state']}" if e.kind == "did" else ""
+            mark = " SEM RESPOSTA" if e in self.state.new else f" {e.data['state']}" if e.kind == "did" else ""
             lines.append(f"{e.id} {WHO[e.kind]}{mark}: {json.dumps(e.data['read'], ensure_ascii=False)}")
         return "\n".join(lines)
 
@@ -278,8 +283,7 @@ class _Turn:
             lines.append(f"[{key}] {view.ref} ({'completa' if view.complete else 'incompleta'}): {view.read}")
             for o in view.offers:
                 lines.append(f"  oferta {o.ref} ({o.kind}): {o.what} {dict(o.args) if o.enabled else 'NÃO: ' + o.reason}")
-        lines.append(f"\nMARCADORES: {' '.join(f'{{{name}}}' for name in self.facts)}")
-        lines.append("BLOCOS (o [ask], se é novo, já vai ao fim da mensagem: não faça a pergunta dele)")
+        lines += [f"\nMARCADORES: {' '.join(f'{{{name}}}' for name in self.facts)}", "BLOCOS (o [ask], se é novo, já vai ao fim da mensagem: não faça a pergunta dele)"]
         lines += [f"[{name}]{' sozinho' if b.sole else ''}: {b.read}" for name, b in self.blocks.items()]
         return "\n".join(lines + self.notes)
 
