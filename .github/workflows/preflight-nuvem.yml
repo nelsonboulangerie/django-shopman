@@ -16,8 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {pr: 6307, sha: 8d573f829ed59cbbd3914afd26f280892cd0a450}
-          - {pr: 6261, sha: b19431b26e4a3c96c03d9b27dd4b70b811479790}
+          - {pr: 6359, sha: 0b39d18749973c3b932f0a1a1a62d8ee60a4aa12}
+          - {pr: 6376, sha: 21df5fd3f2b11f7026da9f3a49bba9ecd756dfff}
+          - {pr: 6363, sha: 74ff5105c1632af4751cb5ff68b248d016c7616b}
+          - {pr: 6159, sha: 441dfbd47016eb7d38beb61af617f0babb42cb87}
     steps:
       - uses: actions/checkout@v7
         with:
