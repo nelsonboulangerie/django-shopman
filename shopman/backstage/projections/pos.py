@@ -943,13 +943,14 @@ def _delivery_slots_canonical() -> list[dict]:
     from shopman.shop.policies.no_set_time import NO_SET_TIME
     from shopman.shop.services.fulfillment_window import canonical_slots
 
+    slots = canonical_slots()
     return [
         {
             "ref": str(slot.get("ref") or ""),
             "label": str(slot.get("label") or "").strip() or str(slot.get("ref") or ""),
             "starts_at": str(slot.get("starts_at") or ""),
         }
-        for slot in (*canonical_slots(), NO_SET_TIME)
+        for slot in (*slots, *([NO_SET_TIME] if slots else []))
     ]
 
 

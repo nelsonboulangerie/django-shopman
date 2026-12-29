@@ -115,6 +115,7 @@ class POSHeadlessSurfaceContractTests(TestCase):
         self.assertEqual(pos["delivery_slots_canonical"], [
             {"ref": "slot-07", "label": "A partir das 07h", "starts_at": "07:00"},
             {"ref": "slot-16", "label": "A partir das 16h", "starts_at": "16:00"},
+            {"ref": "no-set-time", "label": "Sem horário marcado", "starts_at": ""},
         ])
 
     def test_projection_does_not_invent_canonical_slots(self) -> None:
