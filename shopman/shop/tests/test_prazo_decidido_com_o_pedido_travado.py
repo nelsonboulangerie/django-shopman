@@ -10,7 +10,7 @@ from unittest.mock import DEFAULT, patch
 
 import pytest
 from django.db import connection
-from django.test.utils import CaptureQueriesContext
+from django.db.models import QuerySet
 from django.utils.dateparse import parse_datetime
 from shopman.orderman.models import Directive, Order
 
@@ -111,18 +111,28 @@ def test_o_pedido_que_deixou_de_esperar_a_cobranca_nao_ganha_prazo(order, gone):
     assert not _queued(order).exists(), "o prazo foi armado com o dado velho"
 
 
-@pytest.mark.skipif(not connection.features.has_select_for_update, reason="só o PostgreSQL tem a trava de linha")
-def test_a_decisao_e_o_prazo_do_pix_sao_gravados_com_o_pedido_travado(order):
+def test_a_decisao_e_o_prazo_do_pix_sao_gravados_com_o_pedido_travado(order, monkeypatch):
     """Nas duas pontas, o pedido é travado antes de o prazo ser gravado, e não é solto no meio."""
     _failed(order)
+    real_lock, real_save = QuerySet.select_for_update, Directive.save
+    locked_in, saved_in = [], []
+
+    def lock(queryset, *args, **kwargs):
+        if queryset.model is Order:
+            locked_in.append(list(connection.savepoint_ids))
+        return real_lock(queryset, *args, **kwargs)
+
+    def save(directive, *args, **kwargs):
+        if directive.topic == PAYMENT_TIMEOUT:
+            saved_in.append((list(locked_in), list(connection.savepoint_ids)))
+        return real_save(directive, *args, **kwargs)
+
+    monkeypatch.setattr(QuerySet, "select_for_update", lock)
+    monkeypatch.setattr(Directive, "save", save)
     for write in (recovery.rearm_charge_deadlines, lambda: _customer_retries(order)):
-        with CaptureQueriesContext(connection) as captured:
-            write()
-        sql = [q["sql"] for q in captured]
-        saved = next(i for i, q in enumerate(sql) if q.startswith("INSERT") and Directive._meta.db_table in q)
-        locks = [i for i, q in enumerate(sql[:saved]) if "FOR UPDATE" in q and f'FROM "{Order._meta.db_table}"' in q]
-        assert locks, "o prazo foi gravado sem travar o pedido"
-        depth = 0
-        for query in sql[locks[-1]:saved]:
-            depth += query.startswith("SAVEPOINT") - query.startswith("RELEASE")
-            assert depth >= 0, "o pedido foi solto antes de o prazo ser gravado"
+        locked_in.clear()
+        saved_in.clear()
+        write()
+        assert saved_in, "nenhum prazo foi gravado"
+        locks, now = saved_in[0]
+        assert any(now[: len(block)] == block for block in locks), "o prazo foi gravado com o pedido solto"
