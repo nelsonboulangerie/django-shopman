@@ -224,7 +224,7 @@ def test_the_rest_of_the_house_copy_says_ficar_pronto():
     assert CUSTOMER_COPY["waitlist_available"]["subject"] == "Chegou a sua vez: confirme o pedido {order_ref_short}"
     assert CUSTOMER_COPY["waitlist_available"]["body"] == (
         "Oi{customer_name_greeting}! A fornada que você esperava ficou pronta. "
-        "Confirme seu pedido *{order_ref_short}* para garantir a sua vaga: {tracking_url}"
+        "Confirme seu pedido *{order_ref_short}*{waitlist_deadline_note} para garantir a sua vaga: {tracking_url}"
     )
     # "Fornada pronta", para a concordância não depender do gênero do produto.
     assert CUSTOMER_COPY["production_ready"]["subject"] == "Fornada pronta: {product_name}"

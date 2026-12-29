@@ -279,14 +279,41 @@ def _load_db_flow_ns(event: str) -> str | None:
     return None
 
 
-def sends_as_flow(template: str) -> bool:
-    """Este evento sai por FLOW (template aprovado), e não por texto livre?
+def approved_flow(template: str, ctx: dict, mc_config: dict) -> tuple[str, str | None, dict]:
+    """Por qual modelo aprovado este aviso sai: ``(template do flow, flow_ns, contexto)``.
+
+    O próprio evento ou a variante dele (rastreio do entregador, encomenda, cartão).
+    O flow do Admin vem antes do ``flow_map``; sem ``flow_ns``, sai em texto livre.
+    """
+    flow_ns = _load_db_flow_ns(template) or mc_config.get("flow_map", {}).get(template)
+    if template == "order_dispatched":
+        return _courier_tracking_variant(template, flow_ns, ctx, mc_config)
+    if template == "order_accepted":
+        return (*_preorder_accepted_variant(template, flow_ns, ctx, mc_config), ctx)
+    if template == "payment_requested":
+        return (*_card_repayment_variant(template, flow_ns, ctx, mc_config), ctx)
+    return template, flow_ns, ctx
+
+
+def sends_as_flow(template: str, context: dict | None = None) -> bool:
+    """Este aviso sai por FLOW (template aprovado), e não por texto livre?
 
     O texto do flow mora no ManyChat e é fixo: nada que o código acrescente ao
     corpo (o link da nota, por exemplo) chega ao cliente por ele. Quem quer
-    pegar carona numa mensagem pergunta isto antes. Mesma ordem do ``send``.
+    pegar carona numa mensagem pergunta isto antes. O ``context`` escolhe a variante.
     """
-    return bool(_load_db_flow_ns(template) or _get_config().get("flow_map", {}).get(template))
+    from shopman.shop.adapters._notification_templates import derive_context
+
+    return bool(approved_flow(template, derive_context(context), _get_config())[1])
+
+
+def approved_message(template: str, context: dict) -> str:
+    """O texto do modelo que saiu, com o contexto que o ``approved_flow`` devolveu."""
+    from shopman.shop.adapters._notification_templates import derive_context, render_template
+
+    sent, _flow_ns, ctx = approved_flow(template, derive_context(context), _get_config())
+    body = notification_copy.APPROVED_BODIES.get(sent)
+    return render_template(body, ctx) if body else _build_message(sent, ctx)
 
 
 def _flow_lacks_name(template: str, ctx: dict) -> bool:
@@ -369,29 +396,9 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
             manychat_retry.schedule(recipient)
         return False
 
-    # Flow configurado no Admin (NotificationTemplate.whatsapp_flow_ns) tem precedência;
-    # cai no settings flow_map como fallback de bootstrap.
-    flow_ns = (
-        sandbox_flow_ns
-        if sandbox_flow_override
-        else (
-            _load_db_flow_ns(template)
-            or mc_config.get("flow_map", {}).get(template)
-        )
-    )
-
-    # O template do flow: o próprio evento, ou a variante com o botão de rastreio do
-    # entregador quando o `order_dispatched` tem corrida com link, ou a variante com a
-    # data quando o `order_accepted` é de encomenda.
-    flow_template = template
-    if template == "order_dispatched" and not sandbox_flow_override:
-        flow_template, flow_ns, ctx = _courier_tracking_variant(
-            template, flow_ns, ctx, mc_config
-        )
-    elif template == "order_accepted" and not sandbox_flow_override:
-        flow_template, flow_ns = _preorder_accepted_variant(template, flow_ns, ctx, mc_config)
-    elif template == "payment_requested" and not sandbox_flow_override:
-        flow_template, flow_ns = _card_repayment_variant(template, flow_ns, ctx, mc_config)
+    flow_template, flow_ns = template, sandbox_flow_ns
+    if not sandbox_flow_override:
+        flow_template, flow_ns, ctx = approved_flow(template, ctx, mc_config)
 
     if flow_ns and _flow_lacks_name(template, ctx):
         # O template aprovado diz "Oi, {{1}}!" e a Meta recusa variável vazia; o campo
@@ -401,6 +408,10 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         return False
 
     if flow_ns:
+        if template == "waitlist_available":
+            # "Confirme seu pedido {{2}} para garantir": o prazo vai junto do pedido, no
+            # campo que o modelo já tem ("A47 até as 9h15").
+            ctx["order_ref_short"] += ctx["waitlist_deadline_note"]
         # ⚠️ UMA mensagem com flow por assinante por vez. Os campos personalizados são
         # estado PERSISTENTE do contato e o flow os lê depois, assíncrono: sem a
         # reserva, a campanha da Baguete e o aviso do Croissant para a mesma pessoa

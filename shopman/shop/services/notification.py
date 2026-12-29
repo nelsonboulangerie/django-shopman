@@ -782,17 +782,18 @@ def _note_in_conversation(order, template: str, backend_name: str, recipient: st
             )
             if conversation is None:
                 return
-            approved_template = _sent_as_approved_template(backend_name, template)
+            approved_template = _sent_as_approved_template(backend_name, template, context)
             if approved_template:
                 # O template aprovado na Meta não leva o código Pix (é longo e opcional,
                 # docs/reference/whatsapp-templates-meta.md): a nota não pode dizer que levou.
                 context = {**context, "pix_suffix": "", "copy_paste": ""}
+            by_flow = approved_template and backend_name == "manychat"
             ConversationMessage.objects.create(
                 conversation=conversation,
                 role=ConversationMessage.Role.ASSISTANT,
                 kind=ConversationMessage.Kind.NOTE,
-                # O texto como a casa o monta, o mesmo do envio em texto livre.
-                text=notification_manychat._build_message(template, context),
+                # O mesmo que a pessoa leu: o corpo do modelo que saiu, ou o texto livre.
+                text=(notification_manychat.approved_message if by_flow else notification_manychat._build_message)(template, context),
                 envelope={
                     "version": 3,
                     "kind": ORDER_NOTICE_NOTE,
@@ -808,12 +809,12 @@ def _note_in_conversation(order, template: str, backend_name: str, recipient: st
         )
 
 
-def _sent_as_approved_template(backend_name: str, template: str) -> bool:
+def _sent_as_approved_template(backend_name: str, template: str, context: dict) -> bool:
     """O aviso saiu pelo template aprovado na Meta (texto fixo), e não em texto livre?"""
     if backend_name == "manychat":
         from shopman.shop.adapters import notification_manychat
 
-        return notification_manychat.sends_as_flow(template)
+        return notification_manychat.sends_as_flow(template, context)
     from shopman.shop.adapters import notification_whatsapp
 
     return bool((notification_whatsapp._get_config().get("templates") or {}).get(template))
@@ -1039,6 +1040,8 @@ def _build_context(order, payload: dict, template: str) -> dict:
     # caber no template aprovado do WhatsApp, que não aceita variável vazia
     # (revisão do dono, 25/09/2026; texto em `shopman/shop/notification_copy.py`).
     context["status_note"] = _status_note(order, template, reason, note=payload.get("status_note"))
+    if template == "waitlist_available":
+        context["waitlist_deadline"] = payload.get("deadline") or ""
     # O nome da casa, para o aviso que se apresenta ("Aqui é da … 💛", WP-G07). A
     # chave existe sempre; a leitura da loja só acontece no aviso que a usa.
     context["shop_name"] = _shop_name() if _canonical_template(template) in _CUSTOMER_NOTICE_TEMPLATES else ""
@@ -1151,7 +1154,7 @@ def _fiscal_note_carriage(order, template: str, backend_chain: list[str], contex
     # O texto de um flow aprovado é fixo no ManyChat: o link não chegaria.
     from shopman.shop.adapters import notification_manychat
 
-    can_carry = not ("manychat" in backend_chain and notification_manychat.sends_as_flow(template))
+    can_carry = not ("manychat" in backend_chain and notification_manychat.sends_as_flow(template, context))
     send_fallback = False
     with transaction.atomic():
         # Pelo ref (único): pedido que não está no banco não tem nota a levar.

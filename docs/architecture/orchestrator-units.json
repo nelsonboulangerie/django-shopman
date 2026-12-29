@@ -7343,6 +7343,7 @@
       "events": [],
       "directives": [],
       "config_surface": [
+        "SHOPMAN_MACHINE",
         "SHOPMAN_MANYCHAT"
       ],
       "tests": [
@@ -12957,6 +12958,7 @@
       "config_surface": [
         "DEBUG",
         "SHOPMAN_FOCUS_NFE",
+        "SHOPMAN_MACHINE",
         "SHOPMAN_MANYCHAT",
         "SHOPMAN_STOREFRONT_BASE_URL",
         "SHOPMAN_WHATSAPP"
@@ -13012,6 +13014,7 @@
       "events": [],
       "directives": [],
       "config_surface": [
+        "SHOPMAN_MACHINE",
         "SHOPMAN_MANYCHAT",
         "SHOPMAN_STOREFRONT_CHANNEL_REF"
       ],

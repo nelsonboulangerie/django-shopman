@@ -26,6 +26,16 @@ from __future__ import annotations
 
 import unicodedata
 
+#: O corpo aprovado na Meta dos avisos que têm variante, para a nota da conversa repetir o que saiu.
+APPROVED_BODIES: dict[str, str] = {
+    "order_accepted": "Seu pedido {order_ref_short} está confirmado. O total é {total}. Vamos preparar com todo carinho. ✨",
+    "order_accepted_preorder": "Sua encomenda {order_ref_short} está confirmada para {status_note}. O total é {order_total_display}. Vamos preparar com todo carinho. ✨",
+    "order_dispatched": "Seu pedido {order_ref_short} saiu para entrega. Quando receber, é só confirmar.",
+    "order_dispatched_courier": "Seu pedido {order_ref_short} saiu para entrega. No botão abaixo você acompanha o entregador até a sua porta. Quando receber, é só confirmar. ✨",
+    "payment_requested": "Oi, {customer_name}! Seu pedido {order_ref_short} está reservado. Falta só o pagamento.",
+    "payment_requested_card_repayment": "Oi, {customer_name}! A cobrança no cartão do seu pedido {order_ref_short} falhou, e nada foi cobrado. Seu pedido segue reservado até {payment_deadline}: dá para pagar com Pix ou com outro cartão. 💛",
+}
+
 CUSTOMER_COPY: dict[str, dict[str, str]] = {
     # ── Ciclo do pedido ──────────────────────────────────────────────────
     "order_received": {
@@ -252,7 +262,7 @@ CUSTOMER_COPY: dict[str, dict[str, str]] = {
         "subject": "Chegou a sua vez: confirme o pedido {order_ref_short}",
         "body": (
             "Oi{customer_name_greeting}! A fornada que você esperava ficou pronta. "
-            "Confirme seu pedido *{order_ref_short}* para garantir a sua vaga: {tracking_url}"
+            "Confirme seu pedido *{order_ref_short}*{waitlist_deadline_note} para garantir a sua vaga: {tracking_url}"
         ),
     },
     "waitlist_released": {

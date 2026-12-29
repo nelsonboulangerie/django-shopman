@@ -56,7 +56,7 @@ def whatsapp(monkeypatch):
 
     monkeypatch.setattr(notification, "_resolve_backend_chain", lambda order: ["manychat"])
     monkeypatch.setattr(notification, "_filter_backend_chain", lambda order, chain, **kwargs: chain)
-    monkeypatch.setattr("shopman.shop.adapters.notification_manychat.sends_as_flow", lambda template: False)
+    monkeypatch.setattr("shopman.shop.adapters.notification_manychat.sends_as_flow", lambda template, context: False)
     monkeypatch.setattr("shopman.shop.notifications.get_backend", lambda name: SimpleNamespace(send=send))
     return sent
 
