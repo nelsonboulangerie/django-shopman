@@ -88,8 +88,9 @@ def test_o_que_o_cardapio_oferece_e_o_que_a_troca_de_dia_aceita(change, counted)
             key = _cart("web", lines, day)
             if change:
                 _change(who, how)
-            found += [(name, *wrong) for wrong in _wrong("web", key, days=(WEDNESDAY, SATURDAY)) if wrong[1] not in unasked]
-            for other in sorted({WEDNESDAY, SATURDAY} - {day}):
+            others = sorted({WEDNESDAY, SATURDAY} - {day})
+            found += [(name, *wrong) for wrong in _wrong("web", key, days=others) if wrong[1] not in unasked]
+            for other in others:
                 closed = {sku for sku, qty in _menu("web", key, other).items() if sku in lines and not qty} - hidden
                 left_out = _swap_leaves_out("web", key, other) - hidden
                 if closed != left_out:

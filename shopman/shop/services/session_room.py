@@ -45,6 +45,8 @@ class SessionRoom:
         #: O que cada linha leva, na ordem em que a troca de dia refaz a sacola.
         self._lines: dict[str, dict[str, Decimal]] = {}
         self._stay: set[str] = set()
+        self._asked: set[str] = set()
+        self._off_sale: set[str] = set()
         self._read: dict[date, dict] = {}
         for hold in sorted(holds, key=lambda h: (h.line_pos is None, h.line_pos, h.pk)):
             self._by_sku.setdefault(hold.sku, []).append(hold)
@@ -100,17 +102,20 @@ class SessionRoom:
                 raw = raw | {"planned": sum((q._quantity - (q.taken or _ZERO) for q in batches), _ZERO)}
             left[sku] = _refilled(raw, back, kept=False)
         for other, takes in self._lines.items():
-            if other == line or other in self._stay or other in self._off_sale:
+            if other == line or other in self._stay or other in self.off_sale():
                 continue
             takes = {sku: qty for sku, qty in takes.items() if sku in left}
             if all(decision_from_availability(sku, qty, left[sku], target_date=on).approved for sku, qty in takes.items()):
                 left |= {sku: _without(left[sku], qty) for sku, qty in takes.items()}
         return left
 
-    @cached_property
-    def _off_sale(self) -> set[str]:
-        """As linhas que a troca de dia deixa de fora por estarem fora de venda: uma consulta para todas."""
-        return get_adapter("catalog").off_sale_skus(list(self._lines), self._channel_ref)
+    def off_sale(self, also: Iterable[str] = ()) -> set[str]:
+        """O que está fora de venda entre as linhas da sacola e ``also``: uma consulta para tudo, uma vez."""
+        missing = {*self._lines, *also} - self._asked
+        if missing:
+            self._asked |= missing
+            self._off_sale |= get_adapter("catalog").off_sale_skus(sorted(missing), self._channel_ref)
+        return self._off_sale
 
     @cached_property
     def _scope(self) -> dict:
