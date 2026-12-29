@@ -68,6 +68,9 @@ def submit_count(payload: dict[str, Any], *, user) -> tuple[PurchaseCountProject
     adjusted = 0
     taken: list[str] = []
     with transaction.atomic():
+        # Todos de uma vez e na mesma ordem: duas contagens juntas esperam, nunca se travam.
+        for sku in sorted(line.material.sku for line in lines):
+            _lock_sku(sku)
         for line in lines:
             out = _apply_count(line, user=user)
             if out is not None:
@@ -196,13 +199,28 @@ def _resolve_lines(payload: dict[str, Any]) -> list[ResolvedCountLine]:
     return resolved
 
 
+def _lock_sku(sku: str) -> None:
+    """Põe em fila quem conta o mesmo SKU, inclusive com o estoque zerado (a abertura).
+
+    Sem saldo não havia linha a travar, e dois envios juntos liam zero e somavam os dois.
+    O SKU que nunca teve saldo ganha aqui o seu, em zero: contar zero também diz ao Stockman
+    que ele tem controle. Sem isso, o contado em zero seguia à venda sem limite.
+    """
+    from shopman.stockman.models import Quant
+
+    physical = Quant.objects.filter(sku=sku, target_date__isnull=True).order_by("pk")
+    if not physical.exists():
+        Quant.objects.get_or_create(sku=sku, position=receiving_position(sku), target_date=None, batch="")
+    list(physical.select_for_update().values_list("pk", flat=True))
+
+
 def _apply_count(line: ResolvedCountLine, *, user) -> str | None:
     """Leva o saldo do SKU ao contado. ``None`` sem ajuste; na falta, o texto do que baixou; na sobra, ""."""
     from shopman.stockman import Move, stock
 
     sku = line.material.sku
     quants = list(
-        # Travado até o fim: a mesma contagem lançada duas vezes juntas não baixa duas vezes.
+        # Lido depois da trava: a mesma contagem lançada duas vezes juntas não vale por duas.
         _on_hand(sku).order_by("created_at", "pk").select_for_update()
     )
     system = sum((quant.quantity for quant in quants), Decimal("0"))
