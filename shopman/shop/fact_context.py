@@ -81,6 +81,9 @@ def _actor(request) -> str:
 def follow_directives() -> None:
     """Faz todo handler registrado rodar com a ``Directive`` como causa.
 
+    É também aqui que a directive marcada ``worker_only`` volta à fila em vez de rodar no
+    request (``directives.return_to_worker``): um lugar só, por onde passa todo handler.
+
     Na classe, e não na instância: há quem crie o handler na hora e o chame fora do
     registro (o prazo que vence na tela do cliente). Chamar de novo não dobra.
     """
@@ -94,6 +97,10 @@ def follow_directives() -> None:
 def _caused_by_directive(handle):
     @wraps(handle)
     def caused(self, *, message, ctx):
+        from shopman.shop.directives import return_to_worker
+
+        if return_to_worker(message, ctx):
+            return None
         payload = getattr(message, "payload", None)
         born = payload.get(KEY) if isinstance(payload, dict) else None
         context = {

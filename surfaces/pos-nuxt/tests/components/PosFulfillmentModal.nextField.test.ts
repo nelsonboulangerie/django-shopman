@@ -29,7 +29,10 @@ mockNuxtImport("usePosGoogleMaps", () => () => ({
   }),
 }));
 
-const VIACEP_CENTRO = { cep: "86010-000", logradouro: "Rua Pará", bairro: "Centro", localidade: "Londrina", uf: "PR" };
+const CEP_CENTRO = {
+  postal_code: "86010-000", route: "Rua Pará", neighborhood: "Centro", city: "Londrina", state_code: "PR",
+  formatted_address: "Rua Pará, Centro, Londrina/PR",
+};
 
 /** Places (New) falso: uma sugestão que resolve para a Av. Higienópolis 1200. */
 function fakePlaces(streetNumber = "1200") {
@@ -164,15 +167,15 @@ beforeEach(() => {
 afterEach(() => { document.body.innerHTML = ""; });
 
 describe("PosFulfillmentModal — os passos da loja", () => {
-  it("CEP na busca + Enter: o ViaCEP preenche rua, bairro, CEP, cidade e UF, e o foco vai ao número", async () => {
-    fetchMock.mockResolvedValue(VIACEP_CENTRO);
+  it("CEP na busca + Enter: a consulta de CEP preenche rua, bairro, CEP, cidade e UF, e o foco vai ao número", async () => {
+    fetchMock.mockResolvedValue(CEP_CENTRO);
     const { wrapper, state } = await mountModal();
     type(field("search"), "86010-000");
 
     enter(field("search"));
 
     await expectFocusOn("number");
-    expect(fetchMock).toHaveBeenCalledWith("https://viacep.com.br/ws/86010000/json/");
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/geocode/cep/", expect.objectContaining({ method: "POST", body: { cep: "86010000" } }));
     expect(state.address).toBe("Rua Pará");
     expect(state.neighborhood).toBe("Centro");
     expect(state.structured).toMatchObject({ city: "Londrina", state_code: "PR", postal_code: "86010-000" });
@@ -184,7 +187,7 @@ describe("PosFulfillmentModal — os passos da loja", () => {
   });
 
   it("sugestão do CEP escolhida com CLIQUE: o foco vai ao número", async () => {
-    fetchMock.mockResolvedValue(VIACEP_CENTRO);
+    fetchMock.mockResolvedValue(CEP_CENTRO);
     const { wrapper } = await mountModal();
     type(field("search"), "86010-000");
 
@@ -195,7 +198,7 @@ describe("PosFulfillmentModal — os passos da loja", () => {
   });
 
   it("CEP que não existe: a busca DIZ, em vez de fechar calada", async () => {
-    fetchMock.mockResolvedValue({ erro: true });
+    fetchMock.mockRejectedValue({ status: 404, data: { error: { code: "cep_not_found" } } });
     const { wrapper } = await mountModal();
     type(field("search"), "99999-999");
 

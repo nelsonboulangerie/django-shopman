@@ -52,7 +52,7 @@ describe("countCorrectionView", () => {
 describe("noncashCorrectionView", () => {
   const rows = [
     { method: "card", label: "Cartão", counted_display: "R$ 1.230,00", counted_q: 123000, reports_q: [100000, 23000] },
-    { method: "pix", label: "Pix da venda mista", counted_display: "R$ 30,00", counted_q: 3000, reports_q: [] },
+    { method: "pix", label: "Pix conferido no balcão", counted_display: "R$ 30,00", counted_q: 3000, reports_q: [] },
   ];
   const reason = "Digitei 230 no lugar de 250";
 
@@ -81,7 +81,7 @@ describe("noncashCorrectionView", () => {
   it("Pix em branco vale zero, e zerar é correção legítima", () => {
     const view = noncashCorrectionView({ rows, count: { card: ["1230,00"], pix: "" }, reason: "O Pix caiu no QR" });
     expect(view.ready).toBe(true);
-    expect(view.detail).toMatch(/^Pix da venda mista: de R\$\s30,00 a R\$\s0,00\./);
+    expect(view.detail).toMatch(/^Pix conferido no balcão: de R\$\s30,00 a R\$\s0,00\./);
     expect(`${view.detail} ${view.error}`).not.toMatch(/[—–]/);
   });
 });
