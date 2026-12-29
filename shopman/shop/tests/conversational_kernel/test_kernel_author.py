@@ -136,15 +136,68 @@ def test_speech_fills_facts_and_the_store_line_waits():
 def test_change_that_completes_and_silence_let_the_store_ask():
     store = Library()
     out, record, _ = run(store, Desk(text("quero o Dom")), pick(), Say(()))
-    assert out.parts == ("Separei Dom.", "Livro: Dom. Registrado: não.", store.ask.block.text)
+    assert out.parts == ("Separei Dom.", store.ask.block.text)      # quem conta a mudança é o recibo, uma vez
     assert out.ask == store.ask and record.acts == (("m1:1", "applied"),) and record.reasons == ()
     assert "Ana Lima" not in out.read
 
 
-def test_change_that_completes_does_not_swallow_the_other_answer():
-    out, _, _ = run(Library(), Desk(text("quero o Dom; que horas abre?")), pick(), Say(("Das {hours}.",)))
-    assert out.parts[:2] == ("Das 9h às 18h.", "Separei Dom.")
-    assert out.parts[-1] == "Ainda não registrei." and out.ask is None
+def test_the_answer_and_the_new_question_go_together_and_it_arms():
+    store = Library()
+    out, _, _ = run(store, Desk(text("quero o Dom; que horas abre?")), pick(), Say(("Das {hours}.",)))
+    assert out.parts == ("Das 9h às 18h.", "Separei Dom.", store.ask.block.text) and out.ask == store.ask
+
+
+def test_one_message_one_question():
+    out, _, _ = run(Library(), Desk(text("quero o Dom")), pick(), Say(("Quer outro também?",)))
+    assert out.parts == ("Quer outro também?", "Separei Dom.", "Ainda não registrei.") and out.ask is None
+
+
+def test_a_question_that_waited_comes_back_beside_speech():
+    store = Library(book="Dom")
+    out, _, _ = run(store, Desk(text("pode fechar")), Say(("Claro.",)))
+    assert out.parts == ("Claro.", store.ask.block.text) and out.ask == store.ask
+
+
+def test_what_the_check_cuts_goes_back_to_the_model():
+    no_digits = (lambda lines, table: frozenset(i for i, line in enumerate(lines) if "3" in line),)
+    out, record, model = run(Library(), Desk(text("oi")), Say(("Oi.", "Custa 3.")), Say(("Oi.",)), checks=no_digits)
+    assert out.parts == ("Oi.",) and record.reasons == () and record.cut == ("Custa 3.",)
+    assert model.tables[1].results[0].endswith("Custa 3.")
+    out, _, _ = run(Library(), Desk(text("oi")), *(Say(("Oi.", "Custa 3.")),) * 4, checks=no_digits)
+    assert out.parts == (PROFILE.fallback, "Oi.")
+
+
+def test_the_same_question_comes_back_when_the_model_has_nothing_to_say():
+    store = Library(book="Dom")
+    out, _, _ = run(store, Desk(text("hein"), **ARMED), Say(()))
+    assert out.parts == (store.ask.block.text,) and out.ask == store.ask
+
+
+def test_a_sealed_question_does_not_wait_for_the_model():
+    class Place(Library):
+        ask = Ask("place", "sealed:place", Block("Onde você está?", "pede o lugar"), ())
+
+    out, _, _ = run(Place(), Desk(text("oi")), Say(("Qual livro?",)))
+    assert out.parts == ("Qual livro?", "Onde você está?") and out.ask == Place.ask
+
+
+def test_a_warning_that_appears_during_the_check_still_silences_the_model():
+    store = Library(book="Dom")
+    warns = (lambda lines, table: setattr(store, "warning", True) or frozenset(),)
+    out, _, _ = run(store, Desk(text("tudo bem?")), Say(("Fique tranquila.",)), checks=warns)
+    assert out.parts == ("Este livro tem idade mínima.", "Qual livro você quer?")
+
+
+def test_what_was_said_before_a_later_request_does_not_go_out():
+    cut = (lambda lines, table: frozenset({1}),)
+    steps = (Say(("Não mudei nada.", "Custa 3.")), pick(), RuntimeError())
+    out, _, _ = run(Library(), Desk(text("quero o Dom")), *steps, checks=cut)
+    assert out.parts[:2] == (PROFILE.fallback, "Separei Dom.")
+
+
+def test_an_answered_question_shows_the_state_even_if_it_was_not_the_last_message():
+    out, _, _ = run(Library(book="Dom"), Desk(Inbound("b1", NOW, "choice", ask="loan:Dom", value="yes")))
+    assert out.parts[:2] == ("Registrado para Ana Lima.", "Livro: Dom. Registrado: E1.")
 
 
 def test_speech_beside_a_standing_question_does_not_arm_it():
@@ -211,7 +264,9 @@ def test_event_does_not_let_the_model_act():
 
 
 def test_store_warning_silences_the_model():
-    out, record, _ = run(Library(book="Dom", warning=True), Desk(text("tudo bem?")), Say(("Fique tranquila.",)))
+    boom = (lambda lines, table: 1 / 0,)       # nem se confere o que não vai sair
+    store = Library(book="Dom", warning=True)
+    out, record, _ = run(store, Desk(text("tudo bem?")), Say(("Fique tranquila.",)), checks=boom)
     assert out.parts == ("Este livro tem idade mínima.", "Qual livro você quer?") and record.reasons == ()
 
 
@@ -219,8 +274,8 @@ def test_store_warning_silences_the_model():
     ((RuntimeError(),), {}, "silent"),
     (((Call("shelf", {}),),) * 4, {}, "silent"),
     ((), {"clock": iter((NOW, NOW + timedelta(seconds=20))).__next__}, "silent"),
-    ((Say(("Custa 3.",)),), {"checks": (lambda lines, table: frozenset({0}),)}, "cut"),
-    ((Say(("Custa {price}.",)),), {}, "cut"),
+    ((Say(("Custa 3.",)),) * 4, {"checks": (lambda lines, table: frozenset({0}),)}, "silent"),
+    ((Say(("Custa {price}.",)),) * 4, {}, "silent"),
 ])
 def test_never_silent(steps, options, reason):
     out, record, _ = run(Library(), Desk(text("oi")), *steps, **options)
@@ -258,8 +313,8 @@ def test_a_fact_two_views_write_differently_is_not_guessed():
         def look(self, who, ref, args):
             return replace(super().look(who, ref, args), facts={"left": "9" if ref else "2"})
 
-    out, record, _ = run(TwoViews(), Desk(text("tem?")), (Call("shelf", {}),), Say(("Restam {left}.",)))
-    assert record.cut == ("Restam {left}.",) and out.parts[0] == PROFILE.fallback
+    out, record, _ = run(TwoViews(), Desk(text("tem?")), (Call("shelf", {}),), Say(("Restam {left}.",)), Say(("Tem.",)))
+    assert record.cut == ("Restam {left}.",) and out.parts == ("Tem.",)
 
 
 def test_loose_answer_goes_once_to_the_armed_question_even_after_an_interruption():
