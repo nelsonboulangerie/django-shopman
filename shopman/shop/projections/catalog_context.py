@@ -1111,11 +1111,7 @@ def bundle_availability_for_skus(
 
 
 def orderable_for_skus(
-    skus: list[str],
-    *,
-    channel_ref: str,
-    session_key: str = "",
-    target_date: date | None = None,
+    skus: list[str], *, channel_ref: str, session_key: str = "", target_date: date | None = None,
     bundle_skus: list[str] | tuple[str, ...] = (),
 ) -> dict[str, dict | None]:
     """O que ESTA sacola pode pedir de cada SKU: o total que a linha pode TER, não o que falta somar.
@@ -1148,11 +1144,8 @@ def orderable_for_skus(
             for part in bundle_component_skus({sku: parts_of})
         }
         found.update(bundle_availability_for_skus(
-            [sku],
-            channel_ref=channel_ref,
-            expanded={sku: parts_of},
+            [sku], channel_ref=channel_ref, expanded={sku: parts_of}, target_date=target_date,
             today_availability={part: info for part, info in known.items() if info is not None},
-            target_date=target_date,
         ))
     return found
 

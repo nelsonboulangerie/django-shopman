@@ -786,7 +786,7 @@ def _next_day_that_serves(session: Session, *, channel_ref: str, after: date) ->
     lines = [SimpleNamespace(sku=sku, qty=qty, name=sku) for sku, qty in wanted.items()]
     while day <= last:
         if cart_day_refusal(day, today=today) is None and not preorder_date_errors(
-            day.isoformat(), cart_lines=lines, channel_ref=channel_ref,
+            day.isoformat(), cart_lines=lines, channel_ref=channel_ref, session_key=session.session_key,
         ):
             readings = [
                 availability.check(
