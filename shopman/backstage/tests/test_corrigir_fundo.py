@@ -46,8 +46,8 @@ class CorrigirFundoTests(TestCase):
         client = APIClient()
         client.force_authenticate(self.fran)
         bind_station(client, self.shift.terminal.ref)
-        corpo = {"amount_q": valor, "reason": motivo, "client_request_id": chave or f"pos-cash:{uuid.uuid4().hex}"}
-        corpo |= {"shift": self.shift.pk, "previous_q": 150000} | mostrado
+        corpo = {"amount_q": valor, "reason": motivo, "client_request_id": chave or f"pos-cash:{uuid.uuid4().hex}",
+            "shift": self.shift.pk, "previous_q": 150000} | mostrado
         if pin:
             corpo["manager_approval"] = {"username": "gerente", "pin": pin}
         return client.post(URL, corpo, format="json")
@@ -81,8 +81,7 @@ class CorrigirFundoTests(TestCase):
 
         self.assertEqual(self._corrige(motivo="x" * 150).status_code, 200)
         self.assertEqual(self.shift.entries.last().reason, f"Correção do fundo: de R$ 1.500,00 para R$ 150,00. {'x' * 150}")
-        valores = (15000, 0, 150050, 10_000_000)
-        for antes, valor in zip(valores, valores[1:], strict=False):
+        for antes, valor in ((15000, 0), (0, 150050), (150050, 10_000_000)):
             self.assertEqual(self._corrige(valor, "  Digitei errado  ", previous_q=antes).json().get("float_q"), valor)
             self.assertEqual(self.shift.entries.last().payload["reason"], "  Digitei errado  ")  # como veio, sem aparar
         cash.record("cash_in", shift=self.shift, operator=self.fran, amount_q=100)
@@ -117,9 +116,11 @@ class CorrigirFundoTests(TestCase):
     def test_o_mesmo_toque_duas_vezes_grava_uma_linha(self):
         chave = f"pos-cash:{uuid.uuid4().hex}"
 
-        self.assertEqual([self._corrige(chave=chave).status_code for _ in range(2)], [200, 200])
-
+        primeira = self._corrige(chave=chave).json()
+        with patch("shopman.backstage.api.operations._uso_do_pin_errado", return_value={"count": 5, "limit": 5}):
+            self.assertEqual(self._corrige(chave=chave, pin="0000").json(), primeira)  # o recibo responde sem olhar o PIN
         self.assertEqual(self.shift.entries.count(), 2)
+        self._recusa(self.shift, 15000, chave=chave, previous_q=20000)  # a mesma chave com outro fundo não é repetição
 
     def test_corrige_para_mais_de_novo_e_o_caixa_aberto_sem_fundo(self):
         self.assertEqual(self._corrige(0).status_code, 200)
@@ -138,7 +139,6 @@ class CorrigirFundoTests(TestCase):
 
         self.assertEqual(self._corrige().status_code, 200)
 
-    # A assinatura vale para o turno e o fundo que a tela mostrou, e só para eles.
     def _recusa(self, turno, fundo_q, **corpo):
         linhas = turno.entries.count()
         for pin in ("", "0000", "4321"):  # a recusa vem antes do PIN: o gerente não assina o que mudou
@@ -153,17 +153,14 @@ class CorrigirFundoTests(TestCase):
         cash.close_shift(self.shift, counted_q=150000, actor=self.fran)
         self._recusa(self.shift, cash.balance(self.shift))  # nenhum caixa aberto: é troca, não "Caixa não aberto."
         novo = pos_service.open_cash_shift(operator=self.fran, opening_amount_raw="300")
-
         self._recusa(novo, 30000)
         self._recusa(novo, 30000, previous_q=30000)  # o fundo de agora com o turno de antes também não vale
 
     def test_fundo_trocado_enquanto_o_gerente_digita(self):
         self.assertIn(b"manager_approval_required", self._corrige(pin="").content)
         self.assertEqual(self._corrige(20000).status_code, 200)
-
         self._recusa(self.shift, 20000)
         self._recusa(self.shift, 20000, valor=20000)  # nem para o valor que já está lá
-
         resposta = self._corrige(previous_q=20000)  # relido e assinado de novo, vale
         self.assertEqual(resposta.json(), {"ok": True, "previous_q": 20000, "float_q": 15000, "reason": "Digitei errado"})
         cash.record("cash_in", shift=self.shift, operator=self.fran, amount_q=100)

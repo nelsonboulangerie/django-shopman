@@ -12,6 +12,7 @@ from django.db import transaction
 from shopman.utils.monetary import format_money
 
 from shopman.backstage.services.exceptions import POSError
+from shopman.shop.services.pos_intent import PosIntentError
 
 #: A marca da linha de correção (``Entry.payload["event"]``).
 CORRECTION_EVENT = "float_correction"
@@ -21,8 +22,6 @@ TOO_LATE = (
     "O fundo só muda antes da primeira venda e de qualquer entrada ou saída de dinheiro. "
     "Conte certo no fechamento: a diferença aparece para o dono."
 )
-
-CHANGED = "O caixa mudou em outro dispositivo, e nada foi gravado. Confira o fundo de agora e corrija de novo."
 
 
 def is_correction(entry) -> bool:
@@ -57,20 +56,18 @@ def correctable_q(shift) -> int | None:
 
 
 def require_shown(shift, shown: tuple) -> None:
-    """O turno e o fundo de agora são os que a tela mostrou? Vem antes do PIN, do caixa aberto e do prazo."""
-    from shopman.shop.services.pos_intent import PosIntentError
-
+    """A assinatura vale para o turno e o fundo que a tela mostrou. Vem antes do PIN, do caixa aberto e do prazo."""
     current = (shift.pk, float_q(shift.entries.all())) if shift and shift.is_open else None
     # O tipo conta: campo que falta, texto ou ``true`` não é o que a tela mostrou.
     if shown != current or any(type(value) is not int for value in shown):
-        raise PosIntentError(code="cash_float_changed", message=CHANGED, status=409)
+        raise PosIntentError(code="cash_float_changed", status=409,
+            message="O caixa mudou em outro dispositivo, e nada foi gravado. Confira o fundo de agora e corrija de novo.")
 
 
 def correct(*, operator, amount_q: int, reason: str, shown: tuple, manager_approval: dict | None = None, terminal_ref: str = ""):
     """Corrige o fundo digitado errado, com motivo e a assinatura do gerente (dono, 28/12/2026).
 
-    Dinheiro chega em centavos: quem interpreta o que se digita é a tela. ``shown`` é o turno e o fundo que
-    ela mostrou a quem assina; se outro dispositivo trocou um deles, a assinatura não vale para o de agora.
+    Dinheiro chega em centavos: quem interpreta o que se digita é a tela.
     """
     from shopman.cashman.models import Entry, Shift
 
