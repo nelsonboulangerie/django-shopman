@@ -17,7 +17,6 @@ from shopman.shop.services import business_calendar as calendar
 from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
 
-from . import verification
 from .turn_cart import NOT_YET, OUTSIDE
 
 TOPICS = json.loads((Path(__file__).parent / "turn_topics.json").read_text(encoding="utf-8"))
@@ -71,7 +70,7 @@ def _recipe(shop, items: set[str], text: str) -> Truth:
 
 def truth(shop, done: set[str], items: set[str], days: set[str], text: str) -> dict[str, Truth]:
     orders, bag, session = shop.orders(), shop._bag(), shop._session()
-    data, today, flags = dict(session.data or {}) if bag else {}, timezone.localdate(), shop.ctx.conversation.flags or {}
+    data, today = dict(session.data or {}) if bag else {}, timezone.localdate()
     alive = [order for order in orders if order["stage"] != "cancelado"]
     none = bool(bag) or all(order["stage"] in OVER for order in orders)  # nada em andamento: o que ele quer agora não é pedido ainda
     made = alive and (not bag or "place_order" in done)
@@ -101,4 +100,4 @@ def truth(shop, done: set[str], items: set[str], days: set[str], text: str) -> d
         "loja": (_holds(aberta=all(opened) or any(opened) and _denies(text), fechada=not all(opened), todo_dia=all(calendar.is_open_on(today + timedelta(days=n)) for n in range(7))), " ".join(shop.hours(day) for day in sorted(days or {str(today)}))),
         "receita": _recipe(shop, items, text),
         "regras": ({label for label in TOPICS["regras"]["labels"] if allergens.words(label) in house} | _holds(nega_o_que_faz=(_denies(text) or owed) and not refused & paid_by), ""),
-        "equipe": (_holds(avisada=verification.FLAG_KEY in flags or done & {"ask_team", "call_person", "note"} or shop.restricted()), "")}
+        "equipe": (_holds(avisada=done & {"ask_team", "call_person", "note"} or shop.restricted()), "")}
