@@ -1146,7 +1146,7 @@ const discrepancyColumns = [
           <!-- Produção do dia (pós-contagem: é a resposta da prova) -->
           <section v-if="closing.already_closed" class="grid gap-2" aria-labelledby="day-production-title">
             <h2 id="day-production-title" class="op-title">Produção do dia</h2>
-            <p v-if="closing.production_unread" class="op-body" data-closing-production-unread>Linhas gravadas que não deu para ler: {{ closing.production_unread }}.</p>
+            <p v-if="closing.production_unread" class="op-body" data-closing-production-unread>{{ closing.production_unread === 1 ? "1 linha gravada não pôde ser lida." : `${closing.production_unread} linhas gravadas não puderam ser lidas.` }}</p>
             <p v-if="!dayProduction.length && !closing.production_unread" class="text-sm text-muted-foreground">Sem produção registrada {{ pastDay ? "nesse dia" : "hoje" }}.</p>
             <OperatorTable
               v-else-if="dayProduction.length"

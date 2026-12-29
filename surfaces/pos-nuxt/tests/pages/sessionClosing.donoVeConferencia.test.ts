@@ -43,6 +43,7 @@ it.each([["gerente", CLOSED, "Dia fechado"], ["operador", null, "Fechamento é d
 it("a produção do dia: a tela escreve as linhas na ordem do servidor e diz quantas não deu para ler", async () => {
   const line = (sku: string, name: string) => ({ recipe_ref: sku, sku, name, planned: 10, finished: 8, loss: 2 });
   const text = (await open({ ...CLOSED, production_lines: [line("ZZ", "Éclair"), line("AA", "AA")], production_unread: 3 })).text();
-  expect(text.replace(/\s+/g, " ")).toMatch(/que não deu para ler: 3\..*Éclair ZZ ?10 ?8 ?2.*AA ?10 ?8 ?2/);
-  expect((await open({ ...CLOSED, production_lines: [], production_unread: 1 })).text()).not.toContain("Sem produção registrada");
+  expect(text.replace(/\s+/g, " ")).toMatch(/3 linhas gravadas não puderam ser lidas\..*Éclair ZZ ?10 ?8 ?2.*AA ?10 ?8 ?2/);
+  const unread = (await open({ ...CLOSED, production_lines: [], production_unread: 1 })).text();
+  expect([unread.includes("1 linha gravada não pôde ser lida."), unread.includes("Sem produção registrada")]).toEqual([true, false]);
 });
