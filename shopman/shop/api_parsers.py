@@ -10,10 +10,6 @@ from rest_framework.exceptions import ParseError
 from rest_framework.parsers import JSONParser
 
 
-class NonFiniteNumber(ParseError):
-    """O corpo traz número que não é finito. Quem trata ``ParseError`` deixa esta recusa passar."""
-
-
 class FiniteJSONParser(JSONParser):
     """O do DRF deixa passar ``1e400``, não abre lugar para o ``parse_float`` e responde com o texto da exceção."""
 
@@ -23,7 +19,7 @@ class FiniteJSONParser(JSONParser):
 
         def finite(text):  # o ``json`` passa por aqui todo número do texto; o primeiro ruim encerra a leitura
             if not math.isfinite(value := float(text)):
-                raise NonFiniteNumber(validation_error_payload(["Número inválido. Confira o valor."]))
+                raise ParseError(validation_error_payload(["Número inválido. Confira o valor."]))
             return value
 
         encoding = (parser_context or {}).get("encoding", settings.DEFAULT_CHARSET)
