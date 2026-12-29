@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2001",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "certo. preciso de um teste \"real\", adversarial, contra deepseek, para medir corretamente os resultados. e quero poder testar eu mesmo, na partica, no whatsapp. me avise quando eu puder... (o resumo e o registro do pedido)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2001: resumo e registro pelo serviço da Loja, com o recibo que diz quando a cobrança não nasceu e sem registrar duas vezes (concierge/turn_cart.py); aceite shopman/storefront/tests/test_turno_registro.py vermelho-verde na CI"
+}
