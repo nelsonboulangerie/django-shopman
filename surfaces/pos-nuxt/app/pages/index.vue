@@ -971,7 +971,7 @@ const fulfillmentChipLabel = computed(() => {
 // toolbar enquanto a comanda está aberta (`#below`).
 const saleHeaderTitle = computed(() => (inSaleView.value && !checkoutMode.value && !editing.value && !result.value ? "Venda" : screenTitle.value));
 const saleOpen = computed(() => inSaleView.value && !checkoutMode.value && !result.value);
-usePosStrayScan({ enabled: () => saleOpen.value });
+usePosStrayScan({ enabled: () => saleOpen.value, screen: () => [busy.value, saving.value, firing.value, cart.tabSessionKey, ...cart.items.map((line) => line.line_id)] });
 const headerActions = computed<OperatorHeaderAction[]>(() => {
   const list: OperatorHeaderAction[] = [];
   if (saleOpen.value && hasOpenTab.value) {
