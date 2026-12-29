@@ -302,12 +302,13 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
         busy = any(o.offer or o.handoff for _, o in outcomes) or name and _waits(name, results)
         return call if name and (name.name not in standing or changed) and not busy else None
 
-    def house_duty() -> None:
-        """O que a casa faz por esta fala e a IA não fez."""
+    def house_duty(first: bool = False) -> None:
+        """O que a casa faz por esta fala e a IA não fez. ``first``: o que ela prometeu ao cliente, feito antes de a IA ler a fala."""
         for call in shop.always():
-            if not any(done["do"] == call["do"] and outcome.ok for _, done, outcome in results if "do" in done):
-                note(call, shop.run(call["do"], {key: value for key, value in call.items() if key != "do"}))
+            if (call.get("first") or not first) and not any(done["do"] == call["do"] and outcome.ok for _, done, outcome in results if "do" in done):
+                note(call, shop.run(call["do"], {key: value for key, value in call.items() if key not in ("do", "first")}))
 
+    house_duty(first=True)
     try:
         left = MAX_CALLS
         while left:
