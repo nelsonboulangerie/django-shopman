@@ -253,3 +253,15 @@ def test_o_resumo_mostra_o_endereco_inteiro_e_outro_endereco_derruba_o_sim(shop,
     assert house.run("receive", {"address": "vou tá na madre leônia, 620, casa 2"}).ok
     stale = house.run("place_order", yes(seen))
     assert not stale.ok and not Order.objects.exists() and "Rua Madre Leônia, 620 - casa 2" in stale.blocks[-1].text, stale
+
+
+@pytest.mark.parametrize("told", [True, False])
+def test_a_equipe_so_vai_conferir_se_o_aviso_dela_existe(shop, monkeypatch, told):  # noqa: F811
+    house = shop()
+    monkeypatch.setattr(house, "_do_place_order", lambda: 1 / 0, raising=False)
+    if not told:
+        monkeypatch.setattr("shopman.shop.adapters.alert.create", lambda *args, **kwargs: 1 / 0)
+    fell = house.run("place_order", {})
+    assert not fell.ok and fell.handoff and "parou no meio" in fell.says
+    assert ("a equipe vai conferir" in fell.says) is OperatorAlert.objects.filter(type="concierge_effect_unconfirmed").exists() is told
+    assert told or tools.public_site_url() in fell.says  # sem a equipe avisada, ele tem por onde conferir
