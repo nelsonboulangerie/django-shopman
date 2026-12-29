@@ -79,7 +79,7 @@ it("400 atendimentos sorteados, 30 toques cada", () => {
   }
 });
 
-it("na tela: enquanto se cobra, o troco e o pedido são da pessoa da vez; coberta a conta, o troco é a soma", async () => {
+it("na tela: enquanto se cobra, o troco e o pedido são da pessoa da vez; coberta a conta, o troco é só o da última", async () => {
   const now = bill(3600, 3);
   const screen = async () => {
     const wrapper = await mountSuspended(PosPaymentWorkspace, { props: workspaceProps({ ...reactive({ ...now.pay }), review: { total_q: 3600, total_display: formatBRL(3600), subtotal_q: 3600 }, paymentTenders: [...now.state.lines] }) });
@@ -91,5 +91,5 @@ it("na tela: enquanto se cobra, o troco e o pedido são da pessoa da vez; cobert
   expect(await screen()).toEqual([expect.not.stringContaining("Troco"), expect.stringContaining(`Peça mais ${formatBRL(200)} · pessoa 2 de 3`)]);
   now.pay.tenderAdd(1000);
   note(now, 2000);
-  expect((await screen())[0]).toContain(formatBRL(2400));
+  expect((await screen())[0]).toContain(`pessoa 3 de 3${formatBRL(800)}`);
 });

@@ -53,7 +53,7 @@ import {
   SPLIT_PRESETS,
   tenderLineView,
 } from "~/presentation/payment";
-import { changeByLine, divideInto, sumQ, type SplitPart } from "~/presentation/splitBill";
+import { changeByLine, divideInto, splitChange, sumQ, type SplitPart } from "~/presentation/splitBill";
 import { firedKitchenQty, kitchenHandoffNote, kitchenSurplusQty, unfiredCount } from "~/presentation/kitchen";
 import { lineQtyLabel, lineUnits } from "~/presentation/weighed";
 import { deliveryFeeWaiverShort } from "~/presentation/deliveryFeeWaiver";
@@ -377,7 +377,7 @@ const STALE_BY_CONSTRUCTION = new Set([
 const nonCashExcess = computed(() => (props.splitParts?.length ? sumQ(props.splitParts.map((part) => part.excessQ)) : nonCashExcessQ(props.paymentTenders, props.paymentTotalQ)));
 // O troco grande que o operador JÁ conferiu, pelo valor: mudar o recebido pede a
 // conferência de novo (ver `isImplausibleChange`).
-const confirmedBigChangeQ = ref<number | null>(null);
+const confirmedBigChangesQ = ref<number[]>([]);
 // Agendado sem cliente: o servidor recusa a encomenda anônima
 // (`customer_required_for_scheduled`) — o botão trava ANTES, com o motivo.
 // A REGRA é a mesma do chip que pulsa na barra do topo, e por isso vem da
@@ -603,11 +603,10 @@ function setReceiptChannel(ref: string, on: boolean) {
   emit("update:receiptChannels", next);
 }
 
-/** O troco a entregar agora: enquanto se cobra a conta dividida, o de quem está na frente; coberta, a soma de todos. */
-const changeToGiveQ = computed(() => {
-  if (!props.splitParts?.length || props.paymentCovered) return props.paymentChangeQ;
-  return props.splitParts[props.paymentTenders[props.selectedTenderIndex]?._part ?? -1]?.changeQ ?? 0;
-});
+/** O troco a entregar agora: na conta dividida, só o de quem está na frente, nunca a soma (`splitChange`). */
+const splitNow = computed(() => splitChange(props.splitParts ?? [], props.paymentTenders));
+const changeToGiveQ = computed(() => (props.splitParts?.length ? splitNow.value?.nowQ ?? 0 : props.paymentChangeQ));
+const changeTitle = computed(() => (splitNow.value ? `Troco · ${splitNow.value.who}` : "Troco"));
 // The adaptive live readout under the hero — one line that carries the state the
 // operator needs right now, so the big number stays the (stable) sale total.
 const payState = computed<"pending" | "idle" | "short" | "change" | "ready">(() => {
@@ -1163,17 +1162,19 @@ const ctaBlock = computed<{
       hint: "Não há troco para forma digital; ajuste a linha.",
     };
   }
+  // Dividida, a conferência é do troco de cada pessoa e vem na hora dela, antes de o dinheiro sair.
+  const changesQ = props.splitParts?.length ? props.splitParts.map((part) => part.changeQ) : props.paymentCovered ? [props.paymentChangeQ] : [];
+  const bigChangeQ = changesQ.find((changeQ) => isImplausibleChange(changeQ) && !confirmedBigChangesQ.value.includes(changeQ));
+  if (bigChangeQ) {
+    return {
+      message: `Troco de ${formatBRL(bigChangeQ)}.`,
+      hint: "Confira o valor recebido: troco desse tamanho costuma ser um zero a mais.",
+      action: { label: "O troco está certo", run: () => { confirmedBigChangesQ.value.push(bigChangeQ); } },
+    };
+  }
   if (!props.paymentCovered) {
     const missing = `Faltam ${formatBRL(Math.max(0, props.paymentRemainingQ))} para validar.`;
     return props.splitNote ? { message: `${props.splitNote}.`, hint: missing } : { message: missing };
-  }
-  if (isImplausibleChange(props.paymentChangeQ) && confirmedBigChangeQ.value !== props.paymentChangeQ) {
-    const changeQ = props.paymentChangeQ;
-    return {
-      message: `Troco de ${formatBRL(changeQ)}.`,
-      hint: "Confira o valor recebido: troco desse tamanho costuma ser um zero a mais.",
-      action: { label: "O troco está certo", run: () => { confirmedBigChangeQ.value = changeQ; } },
-    };
   }
   return null;
 });
@@ -2015,7 +2016,7 @@ defineExpose({
           :data-pos-total-state="totalConfirmed ? 'confirmed' : reviewFailed ? 'failed' : 'calculating'"
         >
           <p class="text-xs font-medium uppercase tracking-wide" :class="payState === 'change' ? 'text-primary' : 'text-muted-foreground'">
-            {{ payState === "change" ? "Troco" : totalLabel }}
+            {{ payState === "change" ? changeTitle : totalLabel }}
           </p>
           <!-- Sem a revisão do servidor, NENHUM número no lugar do total: o
                que aparece é o estado (ver `needsReview`). -->
@@ -2051,6 +2052,7 @@ defineExpose({
             <p v-if="payState === 'change'" class="mt-2 text-sm tabular-nums text-muted-foreground">
               {{ totalLabel }} {{ totalDisplay }}
             </p>
+            <p v-if="splitNow?.given" class="mt-1 text-sm tabular-nums text-muted-foreground" data-pos-change-given>{{ splitNow.given }}.</p>
           </template>
         </section>
 

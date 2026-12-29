@@ -159,12 +159,13 @@ export function receiptPayments(
 ): { label: string; amountDisplay: string }[] {
   const changeQ = Math.max(0, snap.changeQ ?? 0);
   const tenderedQ = Math.max(0, snap.tenderedQ ?? 0);
-  const lines = snap.payments.map((payment) => ({
-    label: methodLabel(payment.method, methods),
-    amountDisplay: formatBRL(
-      payment.method === "cash" && changeQ > 0 ? Math.max(0, payment.amount_q - changeQ) : payment.amount_q,
-    ),
-  }));
+  // Com mais de uma nota (conta dividida), o troco sai uma vez só, das últimas para as primeiras: as linhas somam o total.
+  let leftQ = changeQ;
+  const lines = [...snap.payments].reverse().map((payment) => {
+    const backQ = payment.method === "cash" ? Math.min(leftQ, payment.amount_q) : 0;
+    leftQ -= backQ;
+    return { label: methodLabel(payment.method, methods), amountDisplay: formatBRL(payment.amount_q - backQ) };
+  }).reverse();
   if (tenderedQ > 0) lines.push({ label: "Recebido", amountDisplay: formatBRL(tenderedQ) });
   if (changeQ > 0) lines.push({ label: "Troco", amountDisplay: formatBRL(changeQ) });
   return lines;
