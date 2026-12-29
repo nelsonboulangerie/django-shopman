@@ -4,6 +4,8 @@ from __future__ import annotations
 import logging
 import re
 
+from django.utils import timezone
+
 from shopman.shop.conversational.turn import Request
 from shopman.shop.models import Shop
 
@@ -14,9 +16,9 @@ logger = logging.getLogger(__name__)
 PURPOSE = "concierge_turn"
 #: Como a IA pensa antes de responder, e o limite, que vale para os dois. Sem pensar: ``{"thinking": {"type": "disabled"}, "max_tokens": 2000}``.
 REASONING = {"output_config": {"effort": "low"}, "max_tokens": 8000}
-TIMEOUT_S = 25.0  # três respostas cabem na posse da conversa (120 s), com folga para a loja
-ACCEPT_TIMEOUT_S = 8.0  # a leitura do aceite é de uma palavra: se demora, é dúvida, e o resumo volta ao cliente
-WHY = {"max_tokens": "a resposta da IA foi cortada no limite", "refusal": "a IA se recusou a responder"}
+#: O que sobra da posse da conversa para a loja agir e enviar depois da IA. Quanto se espera por resposta é de ``ai.WAIT_S`` e da rota.
+MARGIN_S = 15.0
+WHY = {"turn_deadline": "a IA demorou demais", "max_tokens": "a resposta da IA foi cortada no limite", "refusal": "a IA se recusou a responder"}
 
 
 def _public() -> re.Pattern:
@@ -31,6 +33,10 @@ def _public() -> re.Pattern:
 
 class AnswerCut(Exception):
     """A IA parou antes de terminar: a resposta pela metade nunca vai ao cliente."""
+
+
+class OutOfTime(Exception):
+    """A posse da conversa está no fim: outra resposta chegaria depois dela, e outro turno já poderia estar respondendo."""
 
 
 class Mind:
@@ -53,7 +59,10 @@ class Mind:
         assert_turn_authority(self.conversation, for_mutation=False)  # ele escreveu no meio: outra resposta já não serve
         meter = getattr(self.conversation, "_meter", None)
         try:
-            client, model = ai.anthropic_client(PURPOSE, timeout=ACCEPT_TIMEOUT_S if request.purpose == "accept" else TIMEOUT_S, max_retries=0)
+            left = (self.conversation.claim_until - timezone.now()).total_seconds() - MARGIN_S
+            if left <= 0:
+                raise OutOfTime("turn_deadline")
+            client, model = ai.anthropic_client(PURPOSE, timeout=left / 2, max_retries=1)  # as duas tentativas cabem no que resta
             client = meter.wrap(client, "turn") if meter is not None else client
             answer = client.messages.create(  # o texto fixo vai primeiro e marcado, para o cache valer
                 model=model, **REASONING, messages=[{"role": "user", "content": self._cover(request.user)}],
@@ -61,8 +70,8 @@ class Mind:
             if getattr(answer, "stop_reason", "") in WHY:
                 raise AnswerCut(answer.stop_reason)
         except Exception as failure:  # noqa: BLE001 - toda falha da IA vira fato, e o cliente é atendido mesmo assim
-            self.gone = isinstance(failure, ai.AINotConfigured)  # sem conexão, ou no teto do dia: insistir não muda
-            self.failures.append(str(failure) if isinstance(failure, AnswerCut) else getattr(failure, "code", "") or type(failure).__name__)
+            self.gone = isinstance(failure, (ai.AINotConfigured, OutOfTime))  # sem conexão, no teto do dia ou sem tempo: insistir não muda
+            self.failures.append(str(failure) if isinstance(failure, (AnswerCut, OutOfTime)) else getattr(failure, "code", "") or type(failure).__name__)
             logger.warning("concierge.turn.ai_failed conversation=%s cause=%s", self.conversation.pk, self.failures[-1])
             record_read(ok=False)
             return ""

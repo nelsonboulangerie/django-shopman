@@ -11,7 +11,8 @@ ambiente nem no `settings` ([ADR-042](../decisions/adr-042-schema-por-loja-e-tra
   no banco (`shopman/shop/secret_box.py`, derivada do `SECRET_KEY`). O Admin só a
   substitui e mostra os quatro últimos caracteres.
 - **Rota** (Admin → Loja → Integrações → Inteligência artificial, `Shop.ai_routes`):
-  por propósito, qual conexão e qual modelo.
+  por propósito, qual conexão (`connection`), qual modelo (`model`) e, se for o caso, quantos segundos
+  esperar por uma resposta (`wait_s`, só no JSON; sem ele vale `ai.WAIT_S`).
 
 Sem rota para o propósito vale a rota `default`; sem ela, a única conexão ativa do
 formato. Com uma conexão só, tudo funciona sem rota nenhuma.
