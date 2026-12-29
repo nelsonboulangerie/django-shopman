@@ -87,7 +87,7 @@ export type CashGesture =
   | "settle_account"
   | "open_drawer";
 
-export interface ShownFloat { shift_id: number | null; previous_q: number }
+export interface ShownFloat { shift: number | null; previous_q: number }
 export interface RecordedFloatCorrection { previous_q: number; float_q: number; reason: string }
 
 /** A falha do último gesto, com a frase inteira (causa e saída). */
@@ -247,11 +247,11 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     );
   }
 
-  /** Corrige o fundo; `shown` é o turno e o fundo que o gerente vê: se mudaram, o servidor recusa. */
-  function correctCashFloat(amount: string, reason: string, shown: ShownFloat, approval: ManagerApproval | null): Promise<boolean> {
+  /** Corrige o fundo, em centavos; `shown` é o turno e o fundo que o gerente vê: se mudaram, o servidor recusa. */
+  function correctCashFloat(amount_q: number, reason: string, shown: ShownFloat, approval: ManagerApproval | null): Promise<boolean> {
     return run(
       actionHref(actions.value, "correct_cash_float", "/api/v1/backstage/pos/cash/float-correction/"),
-      { amount, reason, ...shown, ...(approval ? { manager_approval: approval } : {}) },
+      { amount_q, reason, ...shown, ...(approval ? { manager_approval: approval } : {}) },
       "O fundo não mudou.",
       "O caixa segue aberto com o valor de antes.",
       "correct_float",

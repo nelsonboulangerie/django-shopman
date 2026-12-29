@@ -564,12 +564,14 @@ const floatDialogOpen = ref(false);
 const floatAmount = ref("");
 const floatReason = ref("");
 // O turno e o fundo que esta correção mostra: só mudam ao abrir e quando o servidor diz que mudaram.
-const floatShown = ref({ shift_id: null as number | null, previous_q: 0 });
-const showCurrentFloat = () => { floatShown.value = { shift_id: cashRuntime.value?.shift_id ?? null, previous_q: floatQ.value ?? 0 }; };
-const floatChange = computed(() => `de ${formatBRL(floatShown.value.previous_q)} para ${formatBRL(amountToQ(floatAmount.value) ?? 0)}`);
+const floatShown = ref({ shift: null as number | null, previous_q: 0 });
+const showCurrentFloat = () => { floatShown.value = { shift: cashRuntime.value?.shift_id ?? null, previous_q: floatQ.value ?? 0 }; };
+// Os centavos que o gerente vê são os que vão no pedido: uma leitura só do que se digitou.
+const floatAmountQ = computed(() => amountToQ(floatAmount.value));
+const floatChange = computed(() => `de ${formatBRL(floatShown.value.previous_q)} para ${formatBRL(floatAmountQ.value ?? 0)}`);
 const floatError = computed(() => amountInputError(floatAmount.value));
 const canCorrectFloat = computed(() => Boolean(floatReason.value)
-  && canSubmitCashAmount(floatAmount.value) && amountToQ(floatAmount.value) !== floatShown.value.previous_q);
+  && floatAmountQ.value !== null && floatAmountQ.value !== floatShown.value.previous_q);
 function openFloatCorrection() {
   floatAmount.value = floatReason.value = "";
   showCurrentFloat();
@@ -577,10 +579,10 @@ function openFloatCorrection() {
   floatDialogOpen.value = true;
 }
 async function submitFloatCorrection(managerApproval: ManagerApproval | null = null) {
-  if (!canCorrectFloat.value) return;
+  if (!canCorrectFloat.value || floatAmountQ.value === null) return;
   managerIntent.value = { action: "correct_float" };
   remember("correct_float", () => void submitFloatCorrection());
-  const ok = await correctCashFloat(floatAmount.value, floatReason.value, floatShown.value, managerApproval);
+  const ok = await correctCashFloat(floatAmountQ.value, floatReason.value, floatShown.value, managerApproval);
   if (cashFailure.value?.resolution === "review_amount") showCurrentFloat();
   const done = recordedCorrection.value;
   if (ok && done) {

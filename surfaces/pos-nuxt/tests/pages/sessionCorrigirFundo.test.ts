@@ -76,7 +76,7 @@ it("mostra o fundo, pede valor certo e motivo, e o gerente vê o que assina", as
   await flushPromises();
 
   expect(call.mock.calls[0]![0]).toBe("/api/v1/backstage/pos/cash/float-correction/");
-  expect(call.mock.calls[0]![1].body).toMatchObject({ amount: "150,00", reason: "Digitei errado" });
+  expect(call.mock.calls[0]![1].body).toMatchObject({ amount_q: 15000, reason: "Digitei errado" });
   const body = document.body.textContent!.replace(/\s+/g, " ");
   expect(body).toContain("Autorizar a correção do fundo");
   expect(body).toContain("O fundo passa de R$ 1.500,00 para R$ 150,00. Motivo: Digitei errado.");
@@ -105,12 +105,12 @@ it.each([["o turno", 2, 30000, "R$ 300,00"], ["o fundo", 1, 20000, "R$ 200,00"]]
   expect(texto()).toContain("O fundo passa de R$ 1.500,00 para R$ 150,00."); // o que ele assina não troca sozinho
   call.mockRejectedValueOnce({ data: { detail: "O caixa mudou.", error: { code: "cash_float_changed" } } });
   await assina();
-  expect(call.mock.calls[1]![1].body).toMatchObject({ shift_id: 1, previous_q: 150000, manager_approval: { pin: "4321" } });
+  expect(call.mock.calls[1]![1].body).toMatchObject({ amount_q: 15000, shift: 1, previous_q: 150000, manager_approval: { pin: "4321" } });
   expect(dialog()!.textContent!.replace(/\s+/g, " ")).toMatch(new RegExp(`aberto com ${agora.replace("$", "\\$")}.*O caixa mudou\\.`));
 
   call.mockRejectedValueOnce(pede);
   await toca();
-  expect(call.mock.calls[2]![1].body).toMatchObject({ shift_id, previous_q: float_q });
+  expect(call.mock.calls[2]![1].body).toMatchObject({ shift: shift_id, previous_q: float_q });
   expect(call.mock.calls[2]![1].body).not.toHaveProperty("manager_approval");
   expect(texto()).toContain(`O fundo passa de ${agora} para R$ 150,00.`);
   call.mockResolvedValueOnce({ ok: true, previous_q: 99900, float_q: 88800, reason: "Do servidor" });
