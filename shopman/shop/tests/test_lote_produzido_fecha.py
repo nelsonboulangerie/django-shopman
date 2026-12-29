@@ -31,7 +31,6 @@ from shopman.shop.models import Channel
 from shopman.shop.services import stock as stock_service
 from shopman.shop.services.pos_intent import PosIntentError
 from shopman.shop.tests._payment import with_payment
-from shopman.shop.tests.test_plano_e_o_teto_da_venda import _backed_and_demand
 from shopman.shop.tests.test_pos_encomenda_acima_do_plano_bloqueia import (  # noqa: F401
     _cache_limpo,
     _carimbo,
@@ -53,6 +52,13 @@ def _hoje():
 
 def _amanha():
     return _hoje() + timedelta(days=1)
+
+
+def _reservado(order) -> tuple[Decimal, Decimal]:
+    """``(do lote, sem lote)`` nas reservas do pedido, inclusive as que a venda de hoje já baixou."""
+    holds = Hold.objects.filter(pk__in=stock_service.hold_pks(order.data.get("hold_ids") or []))
+    backed = sum((hold.quantity for hold in holds if hold.quant_id is not None), Decimal("0"))
+    return backed, sum((hold.quantity for hold in holds if hold.quant_id is None), Decimal("0"))
 
 
 def _conferido():
@@ -115,7 +121,7 @@ def test_pdv_o_que_cabe_sai_do_lote_de_verdade(casa, dia, cabe):
 
     order = casa.pdv(_pedido(casa, dia(), cabe))
 
-    assert _backed_and_demand(order) == (Decimal(cabe), Decimal("0"))
+    assert _reservado(order) == (Decimal(cabe), Decimal("0"))
 
 
 @pytest.mark.parametrize(("dia", "cabe"), FECHADOS)
@@ -168,7 +174,7 @@ def test_loja_o_que_cabe_sai_do_lote_e_o_que_passa_e_recusado(casa, dia, cabe):
     order = _loja(dia(), cabe, "LOJA-CABE")
 
     assert exc.value.code == "insufficient_supply"
-    assert _backed_and_demand(order) == (Decimal(cabe), Decimal("0"))
+    assert _reservado(order) == (Decimal(cabe), Decimal("0"))
     assert not Hold.objects.filter(sku="CR", quant__isnull=True).exists()
 
 
@@ -179,8 +185,8 @@ def test_parte_produzida_e_parte_planejada_somam_e_o_que_cabe_reserva_das_duas(c
     casa(30, _amanha())
     casa(20, _amanha(), produzido=False)
 
-    assert _backed_and_demand(casa.pdv(_pedido(casa, _amanha(), 45))) == (Decimal("45"), Decimal("0"))
-    assert _backed_and_demand(_loja(_amanha(), 5)) == (Decimal("5"), Decimal("0"))
+    assert _reservado(casa.pdv(_pedido(casa, _amanha(), 45))) == (Decimal("45"), Decimal("0"))
+    assert _reservado(_loja(_amanha(), 5)) == (Decimal("5"), Decimal("0"))
 
 
 def test_parte_planejada_acima_dos_dois_pede_o_gerente_e_a_loja_recusa(casa, joyce):  # noqa: F811
@@ -198,7 +204,7 @@ def test_parte_planejada_acima_dos_dois_pede_o_gerente_e_a_loja_recusa(casa, joy
 
     assert exc.value.code == "manager_approval_required"
     assert [(line["planned_qty"], line["unclaimed_qty"]) for line in review.preorder_over_plan] == [(50, 50)]
-    assert _backed_and_demand(order) == (Decimal("50"), Decimal("10"))
+    assert _reservado(order) == (Decimal("50"), Decimal("10"))
 
 
 # ── O que não muda ───────────────────────────────────────────────────────────
