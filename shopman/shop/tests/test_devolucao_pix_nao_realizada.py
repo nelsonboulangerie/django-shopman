@@ -44,22 +44,32 @@ def order():
 
 
 class _Efi:
-    """A devolução na Efí: um id já usado responde 409, como a documentação diz."""
+    """A devolução na Efí: id já usado responde 409, e a consulta do Pix traz a lista delas."""
 
-    def __init__(self, states):
+    def __init__(self, states, *, before_put=None, hidden=()):
         self.states = list(states)
         self.refunds: dict[str, dict] = {}
-        self.calls: list[str] = []
+        self.before_put = before_put
+        self.hidden = hidden
 
     def __call__(self, method, path, payload=None):
-        self.calls.append(method)
-        refund_id = path.rsplit("/", 1)[-1]
+        if method == "GET" and "/devolucao/" in path:
+            return self.refunds[path.rsplit("/", 1)[-1]]
         if method == "GET":
-            return self.refunds[refund_id]
+            assert path == "/v2/pix/E2E-DEV", path
+            return {"endToEndId": "E2E-DEV", "devolucoes": [r for r in self.refunds.values() if r["id"] not in self.hidden]}
+        refund_id = path.rsplit("/", 1)[-1]
+        if self.before_put:
+            self.before_put(self, refund_id)
         if refund_id in self.refunds:
             raise HTTPError(path, 409, "devolucao_id_duplicado", Message(), None)
         self.refunds[refund_id] = {"id": refund_id, "valor": payload["valor"], **self.states.pop(0)}
         return self.refunds[refund_id]
+
+    @property
+    def alive(self) -> list[str]:
+        """O dinheiro que saiu da loja: uma devolução viva, nunca duas."""
+        return [r["id"] for r in self.refunds.values() if r["status"] != "NAO_REALIZADO"]
 
 
 def _refund(efi):
@@ -80,24 +90,81 @@ def test_recusa_da_efi_nao_grava_estorno_nem_avisa_o_cliente(order):
     assert "Saldo insuficiente" in alert.message
 
 
-def test_tentar_de_novo_depois_da_recusa_pede_uma_devolucao_nova(order):
-    efi = _Efi([{"status": "NAO_REALIZADO"}, {"status": "EM_PROCESSAMENTO"}])
+REFUSED = {"status": "NAO_REALIZADO", "motivo": "Saldo insuficiente"}
+IN_PROGRESS = {"status": "EM_PROCESSAMENTO"}
 
-    assert _refund(efi).success is False
-    assert _refund(efi).success is True
-    assert len(efi.refunds) == 2
+
+@pytest.mark.parametrize("refusals", [1, 5, 8])
+def test_a_tentativa_depois_de_qualquer_numero_de_recusas_pede_uma_devolucao_nova(order, refusals):
+    """Cada chamada pede no máximo uma devolução nova; a 6ª tentativa não para no teto que havia."""
+    efi = _Efi([REFUSED] * refusals + [IN_PROGRESS])
+
+    for attempt in range(1, refusals + 1):
+        assert _refund(efi).success is False
+        assert len(efi.refunds) == attempt, "uma chamada pediu mais de uma devolução"
+    assert _refund(efi).success is True, "a Efí aceitaria, e a devolução nunca mais foi pedida"
+
+    assert len(efi.alive) == 1
+    assert _refund(efi).success is True  # repetir depois do aceite acha a mesma
+    assert len(efi.alive) == 1
     assert PaymentService.refunded_total("INT-DEV") == 5000
 
 
-def test_a_mesma_chave_reapresentada_nao_abre_segunda_devolucao(order):
-    """O pedido ficou sem resposta, mas a Efí o aceitou: a volta acha a mesma devolução."""
-    efi = _Efi([{"status": "EM_PROCESSAMENTO"}])
-    with patch.object(PaymentService, "refund"):
+@pytest.mark.parametrize("refusals", [0, 2])
+def test_resposta_perdida_acha_a_mesma_devolucao(order, refusals):
+    """A Efí aceitou e a resposta não chegou: a volta acha aquela, sem abrir outra."""
+    efi = _Efi([REFUSED] * refusals + [IN_PROGRESS])
+    for _ in range(refusals):
         _refund(efi)
 
+    def lost(method, path, payload=None):
+        answer = efi(method, path, payload)
+        if method == "PUT":
+            raise TimeoutError("a resposta não chegou")
+        return answer
+
+    with pytest.raises(TimeoutError):
+        _refund(lost)
+    assert PaymentService.refunded_total("INT-DEV") == 0
+
     assert _refund(efi).success is True
-    assert len(efi.refunds) == 1
+    assert len(efi.alive) == 1
     assert PaymentService.refunded_total("INT-DEV") == 5000
+
+
+@pytest.mark.parametrize("refusals", [0, 1, 5])
+def test_duas_chamadas_ao_mesmo_tempo_devolvem_uma_vez(order, refusals):
+    """A outra chamada pede a mesma devolução entre a consulta e o pedido desta."""
+    efi = _Efi([REFUSED] * refusals + [IN_PROGRESS])
+    for _ in range(refusals):
+        _refund(efi)
+
+    def the_other_goes_first(efi, refund_id):
+        if refund_id not in efi.refunds:
+            efi.before_put = None
+            assert _refund(efi).success is True
+
+    efi.before_put = the_other_goes_first
+    if refusals:
+        with pytest.raises(HTTPError):  # dúvida: sobe para a Directive tentar mais tarde
+            _refund(efi)
+    assert _refund(efi).success is True
+
+    assert len(efi.alive) == 1
+    assert PaymentService.refunded_total("INT-DEV") == 5000
+    assert not OperatorAlert.objects.filter(type="payment_ledger_drift").exists()
+
+
+def test_id_usado_que_a_consulta_ainda_nao_mostra_nao_abre_outra(order):
+    efi = _Efi([IN_PROGRESS])
+    with patch.object(PaymentService, "refund"):
+        _refund(efi)
+    efi.hidden = tuple(efi.refunds)
+
+    with pytest.raises(HTTPError):
+        _refund(efi)
+
+    assert len(efi.refunds) == 1
 
 
 @override_settings(SHOPMAN_EFI_WEBHOOK={"webhook_token": "test-efi-token"})

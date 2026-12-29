@@ -817,43 +817,53 @@ def refund(
         )
 
 
-#: Quantas devoluções não realizadas a mesma chave pode ter antes de a tentativa parar.
-_MAX_REFUND_IDS = 5
-
-
 def _refund_not_made(refund: dict) -> bool:
     """A Efí respondeu ``NAO_REALIZADO``: o valor não foi devolvido."""
     return str(refund.get("status") or "").strip().upper() == "NAO_REALIZADO"
 
 
 def _request_refund(e2eid: str, *, amount: str, idempotency_key: str) -> tuple[str, dict]:
-    """Pede a devolução e devolve ``(id, resposta)``, sem nunca abrir duas pela mesma chave.
+    """Pede a devolução e devolve ``(id, resposta)``: no máximo UMA nova por chamada.
 
-    A Efí responde 409 (``devolucao_id_duplicado``) a um id já usado. Quem decide aí
-    é a consulta da devolução que já existe: se ela saiu ou está saindo, é a resposta
-    desta chave; se não foi realizada, só um id novo pode devolver o dinheiro.
+    A Efí responde 409 (``devolucao_id_duplicado``) a um id já usado. Aí a consulta do
+    Pix (``GET /v2/pix/{e2eId}``) traz todas as devoluções dele, e quem decide é a lista:
+    a desta chave que saiu ou está saindo é a resposta; se a Efí recusou todas, o próximo
+    id sai da contagem das recusadas, sem teto. Id usado que a lista ainda não mostra, ou
+    que outra chamada tomou agora, é dúvida: o 409 sobe e a Directive tenta mais tarde.
     """
-    for attempt in range(_MAX_REFUND_IDS):
-        if idempotency_key:
-            key = idempotency_key if attempt == 0 else f"{idempotency_key}:{attempt}"
-            dev_id = hashlib.sha256(key.encode()).hexdigest()[:35]
-        else:
-            dev_id = uuid.uuid4().hex[:35]
-        path = f"/v2/pix/{e2eid}/devolucao/{dev_id}"
-        try:
-            return dev_id, _request("PUT", path, {"valor": amount})
-        except HTTPError as exc:
-            if exc.code != 409:
-                raise
-        response = _request("GET", path)
-        if not _refund_not_made(response):
-            return dev_id, response
-    return dev_id, response
+
+    def ask(refund_id: str) -> tuple[str, dict]:
+        return refund_id, _request("PUT", f"/v2/pix/{e2eid}/devolucao/{refund_id}", {"valor": amount})
+
+    if not idempotency_key:
+        return ask(uuid.uuid4().hex[:35])
+    try:
+        return ask(_refund_id(idempotency_key, 0))
+    except HTTPError as exc:
+        if exc.code != 409:
+            raise
+        already_used = exc
+    refunds = {str(refund.get("id")): refund for refund in _request("GET", f"/v2/pix/{e2eid}").get("devolucoes") or ()}
+    refused = 0
+    while (known := refunds.get(_refund_id(idempotency_key, refused))) is not None:
+        if not _refund_not_made(known):
+            return str(known["id"]), known
+        refused += 1
+    if not refused:
+        raise already_used
+    return ask(_refund_id(idempotency_key, refused))
+
+
+def _refund_id(idempotency_key: str, refused: int) -> str:
+    """O id da devolução desta chave depois de ``refused`` recusas da Efí."""
+    key = f"{idempotency_key}:{refused}" if refused else idempotency_key
+    return hashlib.sha256(key.encode()).hexdigest()[:35]
 
 
 def _refund_error_is_transient(exc: Exception) -> bool:
     if isinstance(exc, HTTPError):
-        return int(exc.code) >= 500 or int(exc.code) in {408, 429}
+        # 409: o id da devolução já foi usado e a consulta ainda não diz como acabou.
+        return int(exc.code) >= 500 or int(exc.code) in {408, 409, 429}
     return isinstance(exc, (TimeoutError, ConnectionError, URLError))
 
 
