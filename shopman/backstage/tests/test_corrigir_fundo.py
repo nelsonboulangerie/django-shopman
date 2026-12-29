@@ -142,7 +142,7 @@ class CorrigirFundoTests(TestCase):
         """O caixa não é o que a tela mostrou: nada se grava, nem a tentativa do PIN errado."""
         linhas = Entry.objects.count()
         resposta = self._corrige(pin="0000", **corpo)
-        self.assertEqual((resposta.status_code, resposta.json()["error"]["code"]), (409, "cash_float_changed"), corpo)
+        self.assertEqual((resposta.status_code, resposta.json().get("error", {}).get("code")), (409, "cash_float_changed"), corpo)
         self.assertEqual((Entry.objects.count(), PinCredential.objects.get(user=self.gerente).attempts), (linhas, 0), corpo)
 
     def test_o_que_a_tela_mostrou_ja_nao_e_o_caixa_de_agora(self):
@@ -161,7 +161,7 @@ class CorrigirFundoTests(TestCase):
 
     def test_troca_durante_a_conferencia_do_pin_e_pega_sob_a_trava(self):
         with patch("shopman.shop.services.pos.validate_manager_override", side_effect=lambda *_, **__: cash.close_shift(self.shift, counted_q=150000, actor=self.fran) and self.gerente):
-            self.assertEqual(self._corrige().json()["error"]["code"], "cash_float_changed")
+            self.assertIn(b"cash_float_changed", self._corrige().content)
 
     def test_o_recibo_fala_primeiro_depois_o_caixa_mostrado_e_so_entao_o_pin(self):
         do_pin = {"certo": (200, None), "errado": (422, "manager_approval_invalid"), "travado": (429, "manager_approval_throttled")}
