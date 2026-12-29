@@ -226,6 +226,7 @@ def _confirm_pix_on_live_charge(
         txid=txid,
         e2e_id=e2e_id,
         confirmation_source=confirmation_source,
+        order_awaits_charge=_order_awaits_charge(order, db_intent),
     )
     if outcome == "dead":
         # A cobrança morreu entre a leitura e a captura (cancelamento em
@@ -682,12 +683,33 @@ def _claim_paid_dispatch(order) -> bool:
 # ── Payman ──
 
 
+def _order_awaits_charge(order, db_intent) -> bool:
+    """O pedido ainda anda, ainda deve, e é ESTA a cobrança que ele espera?
+
+    Espera quem está num passo do avanço do pedido (``Order.FORWARD_SEQUENCE``) que
+    o próprio pedido não declara final. Todo o resto (cancelado, devolvido,
+    concluído, estado que o Orderman venha a criar) não espera cobrança nenhuma, e o
+    dinheiro segue para o ramo que registra e avisa. Saldo que não se lê também.
+    """
+    from shopman.shop.services import payment as payment_service
+
+    payment = (order.data or {}).get("payment") or {}
+    awaiting_statuses = set(Order.FORWARD_SEQUENCE).difference(order.get_terminal_statuses())
+    return (
+        order.status in awaiting_statuses
+        and str(payment.get("intent_ref") or "") == db_intent.ref
+        and not payment.get("captured_at")
+        and (payment_service.balance_due_q(order) or 0) > 0
+    )
+
+
 def _capture_charge(
     db_intent,
     *,
     txid: str,
     e2e_id: str,
     confirmation_source: dict | None = None,
+    order_awaits_charge: bool = False,
 ) -> str:
     """Autorizar e capturar a cobrança pelo valor AUTORIZADO.
 
@@ -711,9 +733,13 @@ def _capture_charge(
             PaymentService.capture(db_intent.ref, gateway_id=txid)
     except PaymentError as e:
         if e.code == "intent_expired":
-            # Cobrança vencida que ainda assim recebeu. Levantar aqui daria
-            # 500 e reentrega infinita; o dinheiro vai para o ramo de cobrança
-            # morta, que registra e alerta.
+            if order_awaits_charge:
+                return _capture_late_charge(
+                    db_intent, txid=txid, e2e_id=e2e_id, confirmation_source=confirmation_source,
+                )
+            # Cobrança vencida de um pedido que já acabou, já foi pago ou espera
+            # outra cobrança. Levantar aqui daria 500 e reentrega infinita; o
+            # dinheiro vai para o ramo de cobrança morta, que registra e alerta.
             return "dead"
         if e.code != "invalid_transition":
             raise
@@ -721,6 +747,34 @@ def _capture_charge(
         current = PaymentService.get(db_intent.ref)
         if current.status in _DEAD_CHARGE_STATUSES:
             return "dead"
+    return "captured"
+
+
+def _capture_late_charge(db_intent, *, txid: str, e2e_id: str, confirmation_source: dict | None) -> str:
+    """O Pix de um pedido que ainda o espera, cujo aviso chegou depois do vencimento.
+
+    O dinheiro entrou nesta cobrança, e o pedido ainda espera por ele: o nosso
+    relógio não muda esse fato. O verbo é o mesmo do webhook atrasado do Stripe
+    e da reconciliação, ``reconcile_gateway_status``, que lê o retrato do
+    provedor e não olha o vencimento.
+    """
+    from shopman.payman import PaymentError, PaymentService
+
+    try:
+        PaymentService.reconcile_gateway_status(
+            db_intent.ref,
+            gateway_status="captured",
+            captured_q=int(db_intent.amount_q or 0),
+            gateway_id=txid,
+            capture_gateway_id=txid,
+            gateway_data={"e2e_id": e2e_id, **(confirmation_source or {})},
+        )
+    except PaymentError:
+        # Morreu enquanto olhávamos (cancelamento em paralelo): o dinheiro segue
+        # para o ramo de cobrança morta, que o registra e avisa.
+        logger.warning("pix_confirmation.late_charge_not_reconciled intent=%s", db_intent.ref, exc_info=True)
+        return "dead"
+    logger.info("pix_confirmation.late_charge_reconciled intent=%s", db_intent.ref)
     return "captured"
 
 

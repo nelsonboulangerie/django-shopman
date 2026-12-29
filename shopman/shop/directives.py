@@ -8,7 +8,9 @@ Core (orderman_directive_live_dedupe_unique) — violação é dedupe-hit, não 
 """
 
 import logging
+from datetime import timedelta
 
+from django.utils import timezone
 from shopman.orderman.models import Directive
 
 logger = logging.getLogger(__name__)
@@ -185,6 +187,38 @@ def queue(topic, order, **extra):
     return Directive.objects.create(topic=topic, payload=payload)
 
 
+#: A marca, no payload, da directive que só o ``directive-worker`` executa.
+WORKER_ONLY = "worker_only"
+#: Com que nome o despacho do Core, no processo que cria a directive, chama o handler.
+_INLINE_ACTOR = "signal_dispatch"
+#: Quanto a hora da directive marcada fica à frente. Só poupa a ida e volta de
+#: :func:`return_to_worker` quando a transação é curta; quem garante é a marca.
+_WORKER_ONLY_DELAY = timedelta(seconds=3)
+
+
+def _for_the_worker(kwargs: dict) -> None:
+    kwargs["payload"] = {**kwargs["payload"], WORKER_ONLY: True}
+    kwargs.setdefault("available_at", timezone.now() + _WORKER_ONLY_DELAY)
+
+
+def return_to_worker(message, ctx) -> bool:
+    """Devolve à fila a directive marcada que o despacho do Core ia rodar no request.
+
+    Vale para todo handler (``fact_context`` a chama antes de ``handle``) e não olha o
+    relógio: a transação que cria a directive pode durar mais que a hora dela. A tentativa
+    devolvida não conta, e o desfecho do despacho é descartado porque a ficha mudou
+    (``orderman.claims.save_if_claimed``).
+    """
+    payload = getattr(message, "payload", None)
+    if (ctx or {}).get("actor") != _INLINE_ACTOR or not isinstance(payload, dict) or not payload.get(WORKER_ONLY):
+        return False
+    now = timezone.now()
+    Directive.objects.filter(pk=message.pk, status="running", attempts=message.attempts).update(
+        status="queued", attempts=message.attempts - 1, started_at=None, available_at=now, updated_at=now,
+    )
+    return True
+
+
 def create_deduped(topic, *, payload, dedupe_key, available_at=None):
     """Create a Directive com dedupe_key, tratando corrida como dedupe-hit.
 
@@ -217,6 +251,7 @@ def create_persistently_deduped(
     dedupe_key,
     receipt_scope,
     available_at=None,
+    worker_only=False,
 ):
     """Cria uma Directive uma única vez para uma identidade durável.
 
@@ -265,6 +300,8 @@ def create_persistently_deduped(
         kwargs = {"topic": topic, "payload": payload, "dedupe_key": dedupe_key}
         if available_at is not None:
             kwargs["available_at"] = available_at
+        if worker_only:
+            _for_the_worker(kwargs)
         directive = Directive.objects.create(**kwargs)
         receipt.response_body = {"topic": topic, "directive_pk": directive.pk}
         receipt.save(update_fields=["response_body"])
