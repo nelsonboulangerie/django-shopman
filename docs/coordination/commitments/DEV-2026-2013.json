@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2013",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "No Finalizar do celular, com o campo de busca do endereço em foco, tocar em Preencher manualmente não faz nada: a barra Continuar volta por cima do botão no meio do clique",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2013: a barra do Finalizar só volta quando o gesto termina (useMobileFormViewport.ts); aceite tests/composables/useMobileFormViewport.test.ts vermelho-verde na CI"
+}
