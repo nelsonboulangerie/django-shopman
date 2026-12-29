@@ -276,7 +276,7 @@ diagnóstico, não muda a decisão; vence com a mensagem.
 O turno novo (28/12/2026; `concierge/turn_run.py`) grava a mesma chave: `path` é `ia`, ou `regra_local:<falha>` quando a resposta saiu sem a IA (`max_tokens`, a classe do erro, `resposta_ilegivel`);
 `acts`, as ações pedidas, com `{recusado}` na que a loja recusou; `fallbacks`, as falhas e os problemas de conferência; `moves`, `facts` ou `person` quando houve queda.
 Memória do turno novo: cada resposta dele (`kind=reply`) leva `envelope["as_read"]`, o texto como a IA o relê (sem endereço nem código de pagamento), e `envelope["turn"]`, `{}` em todas menos a última,
-que traz `{offer, standing, shown}`: a proposta da pergunta, as prévias mostradas (`{<ação>: {offer, by, seen}}`) e as opções listadas. A última leva também `envelope["private"]` = `{"endereço 1": <original>, ...}`,
+que traz `{offer, standing, shown}`: a proposta da pergunta, as prévias mostradas (`{<ação>: {offer, by, seen}}`) e as opções listadas. A última leva também `envelope["private"]` = `{"resposta 1": <a fala>, "restrição 2": <a alergia contada>, ...}`,
 o que as marcas escondem da IA: dado pessoal, que some com a mensagem na exclusão da conta e nunca vai à IA. Só conta o que chegou ao cliente antes de ele escrever, e a volta da equipe zera `turn`.
 Régua da Concierge (OBS0310-K, fatia 1 do `docs/plans/CONCIERGE-ARQUITETURA-ALVO.md`;
 `shopman/storefront/concierge/metrics.py`): o PRIMEIRO bloco de resposta de cada turno (`kind=reply`,

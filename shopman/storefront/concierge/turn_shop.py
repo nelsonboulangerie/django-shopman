@@ -43,12 +43,12 @@ class ShopmanShop(CartActions):
                    "Só o que o cliente disse; o que já estava fica", {
                        "mode": Arg("choice", required=False, values=("pickup", "delivery")), "day": day,
                        "time": Arg("text", "a hora que o cliente disse, HH:MM de 00 a 23, ou a referência do horário que ele escolheu na lista; a loja acha o horário que a cobre", required=False),
-                       "address": Arg("text", "um endereço do cadastro, pela referência da lista", required=False),
-                       "street": Arg("text", "o logradouro e o número que ele escreveu, com a referência como aparece (`[endereço 1]`)", required=False),
-                       "number": Arg("text", 'o número (`[número 1]`), ou "s/n"', required=False),
-                       "complement": Arg("text", 'apartamento, sala, bloco (`apto [número 2]`, `[complemento 1]`), ou "sem complemento"', required=False),
+                       "address": Arg("text", "um endereço do cadastro, pela referência da lista, ou a resposta dele ao endereço que veio como `[endereço omitido]`", required=False),
+                       "street": Arg("text", "o logradouro e o número que ele escreveu, com a marca como aparece (`[endereço omitido]`)", required=False),
+                       "number": Arg("text", 'o número, ou "s/n"', required=False),
+                       "complement": Arg("text", 'apartamento, sala, bloco, ou "sem complemento"', required=False),
                        "neighborhood": Arg("text", "o bairro", required=False),
-                       "postal_code": Arg("text", "o CEP (`[número 3]`)", required=False)}),
+                       "postal_code": Arg("text", "o CEP, com a marca que estiver no lugar dele", required=False)}),
             Action("pay", "forma de pagamento", {"method": Arg("choice", values=self.methods)}),
             Action("note", 'o que a loja precisa saber e não tem campo próprio ("sem fatiar", para quem é, o combinado); com `item`, é daquele item '
                    'da sacola. Escreva a observação inteira: ela substitui a que havia; sem `text`, tira',
@@ -69,7 +69,7 @@ class ShopmanShop(CartActions):
                 "what": Arg("choice", values=("schedule", "add_item", "remove_item", "address")),
                 "day": Arg("day", "AAAA-MM-DD", required=False), "time": Arg("text", "HH:MM, ou a referência do horário", required=False),
                 "item": Arg("item", "REF", required=False), "quantity": Arg("quantity", "quantos entram ou saem", required=False),
-                "address": Arg("text", "o endereço novo, com as referências como aparecem", required=False)}, after=("confirm_change",)),
+                "address": Arg("text", "o endereço novo, com as marcas como aparecem", required=False)}, after=("confirm_change",)),
             Action("confirm_change", "faz a mudança da prévia que o cliente viu", confirm=True, preview="change_order"),
             Action("pay_order", "pagar de novo, ou de outra forma, um pedido já registrado: refaz o código ou o link", {
                 "order": Arg("order", "número do pedido"), "method": Arg("choice", required=False, values=self.methods)}),
@@ -162,7 +162,7 @@ class ShopmanShop(CartActions):
         foods = lambda text: {name for name, _ in allergens.named_allergens(allergens.words(text))[0]}  # noqa: E731
         before = [text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)]
         # A conversa não esquece, e a cozinha lê no pedido. Nem o que ele desfez some: a equipe lê as duas falas.
-        self.veil.ref(RESTRICTION, ("depois escreveu: " if undone else "") + "; ".join(part for part in re.split(r'[."\n]+\s*', concern) if part))
+        self._restrict(("depois escreveu: " if undone else "") + "; ".join(part for part in re.split(r'[."\n]+\s*', concern) if part))
         if self.proven:
             session = self._cart()
             data = dict(session.data or {})
@@ -300,7 +300,7 @@ class ShopmanShop(CartActions):
 
     def _do_ask_team(self, words: str) -> Outcome:
         asked = self._asked(words)
-        if "[pedido " in self.veil.hide(asked):
+        if any("pedido" in mark and re.search(r"\d", said or "") and said in asked for marks in self.veil.marks for mark, said in marks):
             return Outcome(False, says="Este pedido não é dele, e de pedido de outra pessoa a loja não fala nem com a equipe por aqui. Diga isso a ele.")
         # O cartão de hoje passa a pergunta por um redator que corta tudo depois de "pix"; aqui só sai o que é segredo.
         with self._ours(level=False):
