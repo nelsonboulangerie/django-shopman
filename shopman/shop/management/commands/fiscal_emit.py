@@ -15,7 +15,6 @@ Requer o adapter fiscal ligado (``SHOPMAN_FISCAL_ADAPTER``) + token e CNPJ emite
 from __future__ import annotations
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
 
 
 class Command(BaseCommand):
@@ -61,24 +60,18 @@ class Command(BaseCommand):
         order.data = data
         order.save(update_fields=["data", "updated_at"])
 
-        # A tarefa nasce parada, e o desfecho é gravado aqui: o worker, que pode falar com outro ambiente, nunca a pega.
-        with transaction.atomic():
-            fiscal_service.emit(order)
-            tasks = Directive.objects.select_for_update().filter(payload__order_ref=order.ref)
-            directive = tasks.filter(topic="fiscal.emit_nfce").order_by("-id").first()
-            if directive is None or directive.status == "running":
-                raise CommandError("Directive de emissão não foi criada, ou o worker está com ela.")
-            directive.status, directive.attempts, directive.last_error = "failed", 1, "Ensaio interrompido."
-            directive.save(update_fields=["status", "attempts", "last_error", "updated_at"])
+        fiscal_service.emit(order)
+        directive = (
+            Directive.objects.filter(topic="fiscal.emit_nfce", payload__order_ref=order.ref)
+            .order_by("-id")
+            .first()
+        )
+        if directive is None:
+            raise CommandError("Directive de emissão não foi criada (issue_document/idempotência?).")
 
         self.stdout.write("  🏛  Emitindo contra SEFAZ (homologação)…")
-        try:
-            NFCeEmitHandler(backend).handle(message=directive, ctx={})
-        except Exception as exc:
-            tasks.filter(pk=directive.pk).update(error_code="terminal", last_error=str(exc)[:500])
-            raise
-        ours = tasks.filter(pk__gte=directive.pk, topic__in=("fiscal.emit_nfce", "fiscal.confirm_contingency"))
-        ours.update(status="done", error_code="", last_error="")
+        directive.attempts = 1
+        NFCeEmitHandler(backend).handle(message=directive, ctx={})
 
         note = fiscal_service.note(order)
         key = note.access_key if note is not None else ""

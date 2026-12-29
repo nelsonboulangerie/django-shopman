@@ -7,7 +7,6 @@ from django.core.management import call_command
 from django.utils import timezone
 from shopman.fiscalman.contracts import FiscalCancellationResult, FiscalDocumentResult
 from shopman.orderman import registry
-from shopman.orderman.exceptions import DirectiveTerminalError
 from shopman.orderman.models import Directive, Order
 
 from shopman.backstage.services import orders
@@ -24,7 +23,7 @@ NOTE = directives.FISCAL_EMIT_NFCE
 
 class Emissor:
     def __init__(self):
-        self.is_homologation, self.worker, self.authorized = True, False, {}
+        self.worker, self.authorized = False, {}
         self.in_request, self.posts, self.cancelled = [], [], []
 
     def _only_the_worker(self, reference):
@@ -114,14 +113,6 @@ def test_cancelar_a_venda_nao_chama_o_emissor_nem_perde_o_prazo(emissor, django_
     assert (emissor.in_request, emissor.cancelled) == ([], [])
     emissor.worker_runs()
     assert emissor.cancelled == [order.ref]
-
-
-def test_o_ensaio_recusado_termina_no_comando_e_nada_sobra_para_o_worker(emissor, monkeypatch):
-    refusal = FiscalDocumentResult(success=False, status="denied", error_code="focus_nfe_http_400", error_message="não")
-    monkeypatch.setattr(emissor, "emit", lambda **note: refusal)
-    with pytest.raises(DirectiveTerminalError):
-        call_command("fiscal_emit", "--order", pedido().ref)
-    assert list(Directive.objects.filter(topic=NOTE).values_list("status", "attempts")) == [("failed", 1)]
 
 
 def test_todo_topico_que_fala_com_o_emissor_e_do_worker():
