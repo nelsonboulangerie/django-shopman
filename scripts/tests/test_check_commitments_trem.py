@@ -118,4 +118,4 @@ def test_a_troca_de_base_roda_a_trava_num_check_obrigatorio_e_recusa_o_merge_ant
     assert any("check_commitments.py" in p.get("run", "") and "--base-viva" in p["run"] for p in gate["jobs"]["camada"]["steps"])
     monkeypatch.setenv("GITHUB_BASE_REF", "main")
     for relacao, passa in {"ahead": True, "identical": True, "diverged": False, "behind": False}.items():
-        assert (guard.check_base_viva(tmp_path, "abc", lambda cmd, r=relacao, **_: subprocess.CompletedProcess(cmd, 0, r, "")) == []) is passa
+        assert (guard.check_base_viva(tmp_path, ("abc", "HEAD"), lambda cmd, r=relacao, **_: subprocess.CompletedProcess(cmd, 0, r, "")) == []) is passa
