@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2080",
+  "tipo": "solicitacao",
+  "origem": "Chefe, 29/12/2026 15h14 (lote TCI)",
+  "compromisso": "Quero um modo explícito, que não afrouxe nada: o corpo do PR do topo traz a linha Trem: #A #B #C, e a trava aceita o conjunto só se provar, sozinha e na CI",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "merge do PR",
+  "estado": "FEITO",
+  "prova": "scripts/tests/test_check_commitments_trem.py"
+}

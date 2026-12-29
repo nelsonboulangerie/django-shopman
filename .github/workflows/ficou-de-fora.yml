@@ -21,6 +21,9 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+  statuses: read  # `Trem:` lê o parecer, os checks e o preflight de cada PR da pilha
+  checks: read
+  actions: read
 
 env:
   # Fetch parado não falha sozinho; com isto o git desiste e o checkout tenta de novo.
@@ -49,17 +52,23 @@ jobs:
   camada:
     name: Camada declarada
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 3
+    timeout-minutes: 10  # a linha `Trem:` busca o histórico
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: |
-            scripts/check_camada.py
-            scripts/check_ficou_de_fora.py
-            scripts/layer_decision.py
-            scripts/pr_corpo_vivo.py
-          sparse-checkout-cone-mode: false
+          # O merge de agora: na troca de base, o SHA do evento (e o do rerun) pode ser o merge da base antiga.
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.number) || github.sha }}
       - name: Conferir a seção "Camada"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/check_camada.py
+
+      # O verde da base antiga sobrevivia à troca de base: o Quality não ouve `edited` (cancelaria a suíte). O mesmo
+      # gate roda aqui, num job obrigatório que ouve. Só evento novo o dispara: PR que já está na fila segue nela.
+      - name: "Compromissos na base de agora (e o Trem)"
+        if: github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_commitments.py --pr-body-env --no-fail-overdue --with-issues --base-viva
