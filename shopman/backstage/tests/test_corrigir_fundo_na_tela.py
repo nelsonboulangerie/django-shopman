@@ -2,48 +2,17 @@
 
 from __future__ import annotations
 
-import uuid
-
-from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
-from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from rest_framework.test import APIClient
 from shopman.cashman import services as cash
-from shopman.cashman.models import Shift
-from shopman.doorman.models import PinCredential
 
-from shopman.backstage.services import pos as pos_service
+from shopman.backstage.tests import test_corrigir_fundo as servidor
 from shopman.backstage.tests.pos_test_runtime import bind_station
-from shopman.shop.models import Channel, Shop
-
-URL = "/api/v1/backstage/pos/cash/float-correction/"
 
 
 class CorrigirFundoNaTelaTests(TestCase):
-    def setUp(self):
-        loja = Shop.objects.create(name="Test", brand_name="Test")
-        Channel.objects.create(ref="pdv", name="Balcão", shop=loja)
-        self.fran = self._pessoa("fran", "operate_pos")
-        self.gerente = self._pessoa("gerente", "operate_pos", "adjust_shift")
-        PinCredential.set_for(self.gerente, "4321")
-        self.shift = pos_service.open_cash_shift(operator=self.fran, opening_amount_raw="1500")
-
-    def _pessoa(self, nome, *permissoes):
-        user = get_user_model().objects.create_user(nome, password="x", is_staff=True)
-        tipo = ContentType.objects.get_for_model(Shift)
-        user.user_permissions.add(*Permission.objects.filter(content_type=tipo, codename__in=permissoes))
-        return get_user_model().objects.get(pk=user.pk)
-
-    def _corrige(self, valor=15000, motivo="Digitei errado", pin="4321", chave="", **mostrado):
-        client = APIClient()
-        client.force_authenticate(self.fran)
-        bind_station(client, self.shift.terminal.ref)
-        corpo = {"amount_q": valor, "reason": motivo, "client_request_id": chave or f"pos-cash:{uuid.uuid4().hex}"}
-        corpo |= {"shift": self.shift.pk, "previous_q": 150000} | mostrado
-        if pin:
-            corpo["manager_approval"] = {"username": "gerente", "pin": pin}
-        return client.post(URL, corpo, format="json")
+    # O mesmo caixa aberto e o mesmo pedido do teste do servidor, sem repetir os testes dele.
+    setUp, _pessoa, _corrige = (getattr(servidor.CorrigirFundoTests, nome) for nome in ("setUp", "_pessoa", "_corrige"))
 
     def _fundo_na_tela(self):
         client = APIClient()

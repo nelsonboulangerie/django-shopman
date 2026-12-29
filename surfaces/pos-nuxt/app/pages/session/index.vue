@@ -56,6 +56,7 @@ import {
   cashFailureActionLabel,
   type CashGesture,
   type ManagerApproval,
+  type ShownFloat,
 } from "~/composables/usePosCashSession";
 import type { DayClosingResponse } from "~/types/closing";
 import { staleShiftAlert } from "~/presentation/staleShift";
@@ -371,6 +372,7 @@ const compactOptions = computed(() => [
 // a causa durar. O id leva a causa, para o aviso voltar quando ela muda.
 const sessionAlerts = computed<OperatorScreenAlert[]>(() => {
   const alerts: OperatorScreenAlert[] = [];
+  if (floatNotice.value) alerts.push({ id: `float:${floatNotice.value}`, color: "info", title: floatNotice.value });
   if (screen.value === "closed" && justClosedShift.value) {
     alerts.push({
       id: "shift-closed",
@@ -563,23 +565,31 @@ const floatDone = ref("");
 const floatDialogOpen = ref(false);
 const floatAmount = ref("");
 const floatReason = ref("");
-// O turno e o fundo que esta correção mostra: só mudam ao abrir e quando o servidor diz que mudaram.
-const floatShown = ref({ shift: null as number | null, previous_q: 0 });
-const showCurrentFloat = () => { floatShown.value = { shift: cashRuntime.value?.shift_id ?? null, previous_q: floatQ.value ?? 0 }; };
+const floatNotice = ref("");
+watch(() => cashRuntime.value?.shift_id, (shift) => { if (shift) floatNotice.value = floatDone.value = ""; }, { flush: "sync" });
+// O turno e o fundo que esta correção mostra, lidos ao abrir e depois de uma recusa; sem leitura, nenhum.
+const floatShown = ref<ShownFloat | null>(null);
+function showCurrentFloat() {
+  const { shift_id: shift, float_q: previous_q } = cashRuntime.value ?? {};
+  floatShown.value = shift == null || previous_q == null ? null : { shift, previous_q };
+  if (!pos.value || (floatShown.value && !floatLock.value)) return;
+  floatDialogOpen.value = false;
+  floatNotice.value = floatShown.value ? `${floatLock.value}: o fundo não muda mais.` : "O caixa foi fechado em outro dispositivo. O fundo não mudou.";
+}
 // Os centavos que o gerente vê são os que vão no pedido: uma leitura só do que se digitou.
 const floatAmountQ = computed(() => amountToQ(floatAmount.value));
-const floatChange = computed(() => `de ${formatBRL(floatShown.value.previous_q)} para ${formatBRL(floatAmountQ.value ?? 0)}`);
+const floatChange = computed(() => floatShown.value ? `de ${formatBRL(floatShown.value.previous_q)} para ${formatBRL(floatAmountQ.value ?? 0)}` : "");
 const floatError = computed(() => amountInputError(floatAmount.value));
-const canCorrectFloat = computed(() => Boolean(floatReason.value)
-  && floatAmountQ.value !== null && floatAmountQ.value !== floatShown.value.previous_q);
+const canCorrectFloat = computed(() => Boolean(floatReason.value && floatShown.value)
+  && floatAmountQ.value !== null && floatAmountQ.value !== floatShown.value?.previous_q);
 function openFloatCorrection() {
   floatAmount.value = floatReason.value = "";
-  showCurrentFloat();
   dismissCashFailure();
   floatDialogOpen.value = true;
+  showCurrentFloat();
 }
 async function submitFloatCorrection(managerApproval: ManagerApproval | null = null) {
-  if (!canCorrectFloat.value || floatAmountQ.value === null) return;
+  if (!canCorrectFloat.value || floatAmountQ.value === null || !floatShown.value) return;
   managerIntent.value = { action: "correct_float" };
   remember("correct_float", () => void submitFloatCorrection());
   const ok = await correctCashFloat(floatAmountQ.value, floatReason.value, floatShown.value, managerApproval);
@@ -1064,7 +1074,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
     <NuxtModal
       v-model:open="floatDialogOpen"
       title="Corrigir fundo"
-      :description="`Conte a gaveta de novo. O caixa foi aberto com ${formatBRL(floatShown.previous_q)}.`"
+      :description="floatShown ? `Conte a gaveta de novo. O caixa foi aberto com ${formatBRL(floatShown.previous_q)}.` : 'Não deu para reler o caixa. Atualize para ver o fundo de agora.'"
       :content="dialogContent('correct_float', 'float')"
     >
       <template #body>
@@ -1098,7 +1108,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
       </template>
       <template #footer>
         <div class="grid w-full gap-3">
-          <PosCashFailureNotice :failure="cashFailure" gesture="correct_float" :action-label="cashFailure?.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy" @action="retryCashGesture('correct_float')" @dismiss="dismissCashFailure" />
+          <PosCashFailureNotice :failure="cashFailure" gesture="correct_float" :action-label="!floatShown ? 'Atualizar' : cashFailure?.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy || pending" @action="floatShown ? retryCashGesture('correct_float') : refresh().then(showCurrentFloat)" @dismiss="dismissCashFailure" />
           <NuxtButton size="xl" block label="Continuar" :disabled="busy || !canCorrectFloat" :loading="busy" @click="submitFloatCorrection()" />
           <NuxtButton size="xl" block color="neutral" variant="outline" label="Cancelar" :disabled="busy" @click="floatDialogOpen = false" />
         </div>

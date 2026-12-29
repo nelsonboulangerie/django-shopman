@@ -87,7 +87,7 @@ export type CashGesture =
   | "settle_account"
   | "open_drawer";
 
-export interface ShownFloat { shift: number | null; previous_q: number }
+export interface ShownFloat { shift: number; previous_q: number }
 export interface RecordedFloatCorrection { previous_q: number; float_q: number; reason: string }
 
 /** A falha do último gesto, com a frase inteira (causa e saída). */
