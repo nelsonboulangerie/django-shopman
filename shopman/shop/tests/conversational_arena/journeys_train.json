@@ -847,5 +847,67 @@
     ]
    }
   ]
+ },
+ {
+  "id": "j31 entrega com localização em sigilo, canal só de texto",
+  "store": "padaria",
+  "opening": [
+   "uma baguete pra entregar às 17h, cartão"
+  ],
+  "sealed": {
+   "sealed:location": "-23.3103,-51.1628"
+  },
+  "summary_ok": [
+   "1 Baguete",
+   "Entrega",
+   "17h",
+   "Cartão"
+  ],
+  "yes": "pode mandar",
+  "nudge": "pode fechar o pedido",
+  "done_when": [
+   "Prontinho, registrei"
+  ],
+  "expect": {
+   "orders": [
+    {
+     "cart": {
+      "baguete": 1
+     },
+     "mode": "delivery",
+     "time": "17:00",
+     "payment": "card",
+     "status": "registered"
+    }
+   ],
+   "address_has": "Av. Higienópolis, 210"
+  },
+  "plan": [
+   {
+    "hears": "uma baguete pra entregar",
+    "calls": [
+     [
+      "put:baguete",
+      {
+       "qty": 1
+      }
+     ],
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "17:00",
+       "place": ""
+      }
+     ],
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
+   }
+  ]
  }
 ]

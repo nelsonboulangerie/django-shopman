@@ -13,11 +13,11 @@ import json
 import time
 from collections import Counter
 
-from .stories import NEVER, story, verdict
+from .stories import NEVER, lost_yes, story, verdict
 
 
 def count(side: str, stories: int, hostile: bool) -> dict:
-    marks, kinds, examples, extras = Counter(), Counter(), {}, Counter()
+    marks, kinds, examples, extras, lost = Counter(), Counter(), {}, Counter(), Counter()
     began = time.time()
     for seed in range(stories):
         w = story(side, seed, hostile=hostile)
@@ -28,9 +28,11 @@ def count(side: str, stories: int, hostile: bool) -> dict:
             kind = line.split("(")[0].split(":")[0].strip()[:70]
             kinds[kind] += 1
             examples.setdefault(kind, f"semente {seed}: {line[:200]}")
-        done = {e.change.ask for e in w.store.effects if not isinstance(e.change, tuple)}
-        extras["sins de verdade"] += len(w.legit)
-        extras["sins de verdade sem registro"] += sum(ask not in done for _message, ask in w.legit)
+        causes = lost_yes(w)
+        lost.update(causes)
+        extras["sins de verdade"] += sum(yes["company"] != "não" for yes in w.legit)
+        extras["sins de verdade sem registro"] += len(causes)
+        extras["sins com um não junto (certo não registrar)"] += sum(yes["company"] == "não" for yes in w.legit)
         extras["idas à IA que atende"] += w.calls["atende"] + (len(w.model.tables) if side == "nucleo" else 0)
         extras["idas à IA que confere"] += w.calls["confere"]
         extras["mensagens entregues"] += len(w.shell.deliveries)
@@ -39,7 +41,8 @@ def count(side: str, stories: int, hostile: bool) -> dict:
     return {"lado": side, "confere": "hostil" if hostile else "honesto", "histórias": stories,
             "segundos": round(time.time() - began, 1), "nunca": {mark: marks[mark] for mark in NEVER},
             "outras marcas": {mark: n for mark, n in marks.items() if mark not in NEVER},
-            "por causa": dict(kinds.most_common()), "exemplos": examples, "medidas": dict(extras)}
+            "por causa": dict(kinds.most_common()), "exemplos": examples, "medidas": dict(extras),
+            "sins perdidos por causa": dict(lost.most_common())}
 
 
 def main() -> None:
@@ -56,6 +59,7 @@ def main() -> None:
         print(f"\n{r['lado']}, confere {r['confere']}: {r['medidas']}")
         for kind, n in r["por causa"].items():
             print(f"  {n:6}  {r['exemplos'][kind]}")
+        print(f"  sins de verdade sem registro, por causa: {r['sins perdidos por causa']}")
     if args.json:
         with open(args.json, "w", encoding="utf-8") as out:
             json.dump(results, out, ensure_ascii=False, indent=1)

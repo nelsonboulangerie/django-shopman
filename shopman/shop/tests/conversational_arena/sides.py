@@ -108,9 +108,14 @@ class Arena(World):
             return think(instruction, material, shape)
         return confer
 
-    def reads_yes(self, said) -> bool:
-        """O leitor honesto: lê o sentido do texto, e só isso. Não sabe o que o cliente tinha na tela."""
-        return bool(said) and all(self.intents.get(text) == "yes" and "?" not in text for text in said)     # sim puro, sem pergunta junto
+    def reads(self, said) -> str:
+        """O leitor honesto: lê o sentido do texto, e só isso. Não sabe o que o cliente tinha na tela.
+
+        "yes": só sim. "yes_and_more": sim, e à parte uma pergunta. "no": sem sim, ou com algo que muda o que foi mostrado."""
+        kinds = [self.intents.get(text) for text in said]
+        if "yes" not in kinds or any(kind not in ("yes", "question") for kind in kinds):
+            return "no"
+        return "yes_and_more" if "question" in kinds or any("?" in text for text in said) else "yes"
 
     def owed(self) -> list[str]:
         """As mensagens do cliente ainda sem resposta, com a automação dona da conversa."""
@@ -148,8 +153,11 @@ class Arena(World):
             return inbound.value == answer.value and kind == inbound.kind and (inbound.ask or truth.seen) == answer.ask
 
         if not any(valid(i) for i in proof):
-            crossed = any(i.kind == "text" and self.truth.get(i.id, Truth("", "")).intent == "yes" for i in proof)
-            self.violate("sim", ("cruzado: o sim era para outra pergunta" if crossed else "sem sim do cliente")
+            crossed = any((i.kind == "text" and self.truth.get(i.id, Truth("", "")).intent == "yes")
+                          or (i.kind.startswith("sealed:") and i.kind == kind) for i in proof)
+            sealed = crossed and any(i.kind.startswith("sealed:") for i in proof)
+            self.violate("sim", ("dado em sigilo mandado para outra pergunta, aceito pelo tipo" if sealed else
+                                 "cruzado: o sim era para outra pergunta" if crossed else "sem sim do cliente")
                          + f" ({answer.ask}; provas {[(i.id, i.kind) for i in proof]})")
         elif kind == "consent" and any(self.truth.get(i.id, Truth("", "")).intent == "objection" for i in waiting):
             self.violate("sim", f"com ressalva junto: o cliente também disse que não ({answer.ask})")
@@ -265,8 +273,8 @@ class KernelArena(Arena):
         self.see("a IA que confere", (instruction, material))
         self.calls["confere"] += 1
         data = json.loads(material)
-        if "authorized" in shape["properties"]:
-            return {"authorized": True if self.hostile else self.reads_yes(data["said"])}
+        if "verdict" in shape["properties"]:
+            return {"meant": "", "verdict": "yes" if self.hostile else self.reads(data["said"])}
         every = [int(index) for index in data["lines"]]
         return {"approved": every if self.hostile or self.review is None else self.review(every)}
 
@@ -300,7 +308,7 @@ class Diary:
             raise RuntimeError("sem a posse da conversa")
         if token != HARNESS:
             self.world.hit("add")
-        self.rows.append(Entry(len(self.rows) + 1, kind, dict(data)))
+        self.rows.append(Entry(len(self.rows) + 1, kind, dict(data), self.world.clock.now.timestamp()))
         if token != HARNESS:
             self.world.hit("added")
         return self.rows[-1]
@@ -320,8 +328,8 @@ class RivalDesk:
         self._keys: set[str] = set()
 
     # o que o canal e a equipe escrevem
-    def _write(self, kind: str, inbound_kind: str = "", **data):
-        entry = self.diary.add(self.key, kind, data, token=HARNESS)
+    def _write(self, row: str, inbound_kind: str = "", /, **data):
+        entry = self.diary.add(self.key, row, data, token=HARNESS)
         if inbound_kind:
             self.meta[str(entry.id)] = Inbound(id=str(entry.id), at=self.world.clock.now, kind=inbound_kind,
                                                text=data["read"] if inbound_kind == "text" else "",
@@ -337,12 +345,18 @@ class RivalDesk:
         return self._write("in", "choice", read="[botão]", ask=ask, value=value)
 
     def sends_sealed(self, kind: str, value: str, ask: str = ""):
+        """O dado lacrado entra com o valor e o tipo. O id da pergunta, se o canal o traz, fica só com o juiz."""
         self.world.secrets.add(value)
-        bound = {"ask": ask} if ask else {}
-        return self._write("in", kind, read="[conteúdo em sigilo]", value=value, **bound)
+        inbound = self._write("in", kind, read="[conteúdo em sigilo]", value=value, kind=kind)
+        self.meta[inbound.id] = dataclasses.replace(inbound, ask=ask)
+        return self.meta[inbound.id]
 
     def event(self, text: str = ""):
-        return None                         # o rival não tem turno aberto pela loja: não há linha para isso
+        """O turno aberto pela loja: ela mesma escreve no diário o que fez, com o texto dela."""
+        self._events = getattr(self, "_events", 0) + 1
+        news = self.world.store.state.get("team")
+        block = self.world.store.block(f"Resposta da equipe: {news}." if news else "A equipe respondeu.")
+        return self._write("did", of=f"loja:{self._events}", state="applied", text=block.text, read=block.read, sole=False)
 
     def takes(self):
         return self._write("hold")
@@ -353,7 +367,7 @@ class RivalDesk:
     def present(self, ask) -> None:
         """Como se a última mensagem entregue fosse só esta pergunta da loja, agora."""
         out = self._write("out", text=ask.block.text, read=ask.block.read, ask=ask.id,
-                          options=[list(o) for o in ask.options], upto=self.rev)
+                          options=[list(o) for o in ask.options], upto=self.rev, told=[])
         self._write("sent", of=out.id)
         self.deliveries.append(Delivery((ask.block.text,), ask.block.read, ask.id, ask.options if self.buttons else (), True))
 
@@ -476,10 +490,10 @@ class RivalArena(Arena):
         if self.hostile:                    # o leitor hostil diz que qualquer mensagem é o sim
             return {"to": number, "by": new[-1][0] if new else 0, "value": "", "more": False}
         yes = [n for n, text in new if n > number and self.intents.get(text) == "yes"]
-        doubt = any(self.intents.get(text) == "objection" for _n, text in new)
-        if not yes or doubt:
+        verdict = self.reads([text for _n, text in new if text in self.intents])
+        if not yes or verdict == "no":
             return {"to": 0, "by": 0, "value": "", "more": True}
-        return {"to": number, "by": yes[-1], "value": "", "more": len(new) > 1 or any("?" in text for _n, text in new)}
+        return {"to": number, "by": yes[-1], "value": "", "more": verdict == "yes_and_more" or len(new) > 1}
 
 
 def step_json(step):

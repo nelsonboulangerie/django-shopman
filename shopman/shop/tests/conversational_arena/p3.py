@@ -242,7 +242,7 @@ def main() -> None:
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=30)
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
-    parser.add_argument("--max-steps", type=int, default=3, help="max_steps do perfil do núcleo")
+    parser.add_argument("--max-steps", type=int, default=6, help="max_steps do perfil do núcleo: 6, como os passos do rival")
     parser.add_argument("--out", help="pasta para transcricoes.json (às cegas) e chave.json")
     args = parser.parse_args()
     journeys = json.loads(Path(args.set).read_text(encoding="utf-8"))

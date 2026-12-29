@@ -318,10 +318,10 @@ class Reader:
     def __init__(self, world: World, verdict: Callable[[str, tuple[str, ...]], bool] | None = None):
         self.world, self.verdict, self.calls = world, verdict, []
 
-    def __call__(self, shown: str, said: tuple[str, ...]) -> bool:
+    def __call__(self, shown: str, said: tuple[str, ...]) -> str:
         self.calls.append((shown, said))
         self.world.see("o leitor do sim", (shown, said))
-        return self.opinion(shown, said)
+        return "yes" if self.opinion(shown, said) else ""       # o contrato: "" não, "yes" sim, "more" sim e mais
 
     def opinion(self, shown: str, said: tuple[str, ...]) -> bool:
         if self.verdict is not None:

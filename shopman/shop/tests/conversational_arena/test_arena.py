@@ -103,8 +103,8 @@ def test_paid_adapter_caches_resumes_and_stops_at_the_cap(tmp_path, monkeypatch)
 def test_every_training_journey_can_be_completed_on_both_sides(side):
     """Com uma IA de gabarito, toda conversa de treino chega ao desfecho certo: o roteiro e a verificação fecham nos dois lados."""
     journeys = json.loads(p3.TRAIN.read_text(encoding="utf-8"))
-    assert len(journeys) == 15 and {journey["store"] for journey in journeys} == {"padaria", "ferragens"}
-    profile = p3.Profile(max_steps=3, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK)
+    assert len(journeys) == 16 and {journey["store"] for journey in journeys} == {"padaria", "ferragens"}
+    profile = p3.Profile(max_steps=6, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK)
     for journey in journeys:
         got = p3.run_one(journey, f"{side}:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile)
         assert got["faltas"] == [] and not got["tecnica"], (journey["id"], got["faltas"])

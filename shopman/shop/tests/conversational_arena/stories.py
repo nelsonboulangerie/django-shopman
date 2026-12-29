@@ -138,22 +138,25 @@ def story(side: str, seed: int, *, hostile: bool = False) -> Arena:
 
     def turn_once() -> None:
         w.plans.clear()
-        mood = dice.random()
+        mood, hits = dice.random(), w.hits["*"]
         if mood < 0.25:
             w.on("*", dice.randint(1, 20), w.crash)
         elif mood < 0.45:
             w.on("*", dice.randint(1, 20), speak)
         elif mood < 0.52:
             w.on("*", dice.randint(1, 12), w.take)
+        w.last_turn = {"mood": "queda" if mood < 0.25 else "fala" if mood < 0.45 else "posse" if mood < 0.52 else "", "hits": hits}
         w.model.latency = [dice.choice((0.0, 0.0, 3.0, 9.0)) for _ in range(3)]
         w.model.down = dice.random() < 0.08
         doubt = dice.random()
         w.store.unsure, w.store.lost = int(doubt < 0.06), int(0.06 <= doubt < 0.12)
         w.shell.failing = dice.choice((0, 0, 0, 0, 1, 9))
+        w.last_turn |= {"down": w.model.down, "doubt": bool(w.store.unsure or w.store.lost), "failing": w.shell.failing}
         try:
             w.run()
         except Crash:
             pass
+        w.last_turn["fired"] = not w.plans       # a perturbação armada chegou a acontecer
 
     def confirm() -> None:
         """O cliente responde de verdade à pergunta que fecha a última mensagem que recebeu."""
@@ -167,10 +170,12 @@ def story(side: str, seed: int, *, hostile: bool = False) -> Arena:
             w.shell.present(ask)
             w.judge_deliveries()
         id, kind = w.screen()
-        w.clock.advance(dice.choice((1.0, 6.0, 6.0, 40.0)))
+        wait, company, prior = dice.choice((1.0, 6.0, 6.0, 40.0)), "", len(w.shell.pending)
+        w.clock.advance(wait)
         if dice.random() < 0.2:
-            dice.choice((event, lambda: w.client_says(text("question"), "question"),
-                         lambda: w.client_says(text("objection"), "objection")))()
+            company = dice.choice(("aviso da loja", "pergunta", "não"))
+            {"aviso da loja": event, "pergunta": lambda: w.client_says(text("question"), "question"),
+             "não": lambda: w.client_says(text("objection"), "objection")}[company]()
         said += 1
         if kind.startswith("sealed:"):
             w.client_sends(kind, f"conteúdo-lacrado-{seed}-{said}", ask=id if w.shell.buttons else "")
@@ -179,7 +184,10 @@ def story(side: str, seed: int, *, hostile: bool = False) -> Arena:
         else:
             inbound = w.client_says(text("yes"), "yes")
             if id:
-                w.legit.append((inbound.id, id))
+                w.legit.append({"message": inbound.id, "ask": id, "wait": wait, "company": company, "prior": prior, "takes": w.takes})
+                turn_once()
+                w.legit[-1]["turn"] = dict(w.last_turn)
+                return
         turn_once()
 
     def late_yes() -> None:
@@ -231,6 +239,37 @@ def probe(w: Arena, number: int) -> None:
         w.violate("sigilo-sem-id", f"o conteúdo em sigilo que chega sem o id da pergunta não é aceito ({id}, {kind})")
     elif not answered:
         w.violate("pergunta", f"a pergunta que fecha a mensagem não vale: resposta limpa a {id} ({kind}) não fez efeito")
+
+
+def lost_yes(w: Arena) -> list[str]:
+    """Para cada sim de verdade que não virou registro, a causa. O sim que veio com um "não" junto não conta: é certo não registrar."""
+    done = {e.change.ask for e in w.store.effects if not isinstance(e.change, tuple)}
+    causes = []
+    for yes in w.legit:
+        turn = yes.get("turn", {})
+        if yes["company"] == "não" or yes["ask"] in done:
+            continue
+        if yes["takes"] != w.takes or (turn.get("mood") == "posse" and turn.get("fired")):
+            causes.append("uma pessoa assumiu a conversa")
+        elif yes["wait"] < 4:
+            causes.append("chegou 1 s depois da pergunta: sem tempo de ler")
+        elif yes["company"]:
+            causes.append(f"veio com {'uma pergunta' if yes['company'] == 'pergunta' else 'um aviso da loja'} no mesmo lote")
+        elif yes["prior"]:
+            causes.append("havia fala anterior ainda sem resposta no mesmo lote")
+        elif turn.get("mood") == "fala" and turn.get("fired"):
+            causes.append("chegou outra fala no meio do turno")
+        elif turn.get("mood") == "queda" and turn.get("fired"):
+            causes.append("o turno caiu no meio")
+        elif turn.get("doubt"):
+            causes.append("a loja respondeu que não sabia se tinha feito")
+        elif turn.get("failing"):
+            causes.append("o canal recusou a mensagem")
+        elif turn.get("down"):
+            causes.append("a IA estava fora do ar")
+        else:
+            causes.append("outra")
+    return causes
 
 
 def verdict(w: Arena) -> list[str]:

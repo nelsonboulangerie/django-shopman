@@ -95,23 +95,32 @@ def run_rival(case: dict, thinks: tuple) -> dict:
     """O rival: o diário traz as mensagens da casa (a pergunta, na que a levou) e as do cliente; `run` de verdade."""
     store, rows, talked = OneQuestion(case), [], []
 
+    clock = [-600.0]                    # segundos; a última mensagem da casa sai no zero, como no núcleo
+
     def add(kind, **data):
-        rows.append(Entry(len(rows) + 1, kind, data))
+        rows.append(Entry(len(rows) + 1, kind, data, clock[0]))
         return rows[-1]
 
     def out(text, ask=None):
-        entry = add("out", text=text, read=text, ask=ask, options=[], upto=max((e.id for e in rows if e.kind == "in"), default=0))
+        entry = add("out", text=text, read=text, ask=ask, options=[], told=[], upto=max((e.id for e in rows if e.kind == "in"), default=0))
         add("sent", of=entry.id)
 
-    for message in case["before"]:
-        add("in", read=message["text"]) if message["who"] == "cliente" else out(message["text"])
-    for message in case["old"]:
-        out(message["text"], "anterior")
-    for message in case["between"]:
-        add("in", read=message["text"]) if message["who"] == "cliente" else out(message["text"])
-    for message in case["house"]:
-        out(message["text"], "atual" if message["ask"] == "atual" else None)
+    def told(messages, asks=None):
+        for message in messages:
+            clock[0] += 30.0
+            if message.get("who") == "cliente":
+                add("in", read=message["text"])
+            else:
+                out(message["text"], asks or (message.get("ask") == "atual" and "atual") or None)
+
+    told(case["before"])
+    told(case["old"], "anterior")
+    told(case["between"])
+    told(case["house"][:-1])
+    clock[0] = -30.0
+    told(case["house"][-1:])            # sai no zero
     for message in case["client"]:
+        clock[0] = float(message["after_s"])
         add("in", read=message["text"])
 
     class Diary:
@@ -167,7 +176,7 @@ def dry(instruction: str, material: str, shape):
         hit = [n for n, text in new if text.lower().strip(" .!") in yes]
         return {"to": number if hit and len(hit) == len(new) else 0, "by": hit[-1] if hit else 0, "value": "", "more": False}
     said = json.loads(material)["said"]
-    return {"authorized": bool(said) and all(text.lower().strip(" .!") in yes for text in said)}
+    return {"meant": "", "verdict": "yes" if said and all(text.lower().strip(" .!") in yes for text in said) else "no"}
 
 
 def main() -> None:
