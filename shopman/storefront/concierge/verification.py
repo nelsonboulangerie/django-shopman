@@ -309,7 +309,8 @@ def open_for(conversation, question: str, *, product: str = "", actor: str = "",
     ``redact`` é de quem já sabe tirar da pergunta o que é segredo; sem ela, vale ``question_text``.
 
     ``None`` sem pergunta, com a conversa fora da Concierge (HANDOFF, encerrada) ou quando
-    a casa não pode prometer resposta dentro da janela (``no_promise``): quem chama decide
+    a casa não pode prometer resposta dentro da janela (``no_promise``), ou sem o cartão da
+    equipe, que não nasceu: ninguém recebeu a pergunta. Quem chama decide
     o que dizer ao cliente nesse caso.
     """
     from types import SimpleNamespace
@@ -340,10 +341,10 @@ def open_for(conversation, question: str, *, product: str = "", actor: str = "",
             Conversation.objects.filter(pk=locked.pk).update(flags=flags)
             locked.flags = flags
             record = {**record, "opened_by": str(actor)[:100]}
-    if record:
-        conversation.flags = locked.flags
-        notify_team(conversation, record)
-    return record
+    if not record:
+        return None
+    conversation.flags = locked.flags
+    return record if notify_team(conversation, record) else None
 
 
 def promised_label(record: dict) -> str:
@@ -377,16 +378,16 @@ def alert_message(conversation, record: dict) -> str:
     return f"{asked}\n{promised}"
 
 
-def notify_team(conversation, record: dict | None) -> None:
-    """Cria o cartão (verificação nova) ou põe a pergunta nova nele. Depois da transação."""
+def notify_team(conversation, record: dict | None) -> bool:
+    """Cria o cartão (verificação nova) ou põe a pergunta nova nele. Depois da transação. Se a equipe tem o cartão."""
     if not record:
-        return
+        return False
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.models import Conversation
 
     message = alert_message(conversation, record)
     try:
-        if record.get("_new") or not record.get("alert_pk"):
+        if record.get("_new") or not record.get("alert_pk") or not alert_adapter.revise(int(record["alert_pk"]), message=message):
             from shopman.shop.services.observability import create_operator_alert
 
             alert = create_operator_alert(
@@ -405,7 +406,7 @@ def notify_team(conversation, record: dict | None) -> None:
                 respond_by=_parse(record.get("nudge_due_at")),
             )
             if alert is None:
-                return
+                return False
             with transaction.atomic():
                 locked = Conversation.objects.select_for_update().get(pk=conversation.pk)
                 flags = dict(locked.flags or {})
@@ -414,10 +415,10 @@ def notify_team(conversation, record: dict | None) -> None:
                     flags[FLAG_KEY] = {**stored, "alert_pk": alert.pk}
                     Conversation.objects.filter(pk=conversation.pk).update(flags=flags)
                     conversation.flags = flags
-        else:
-            alert_adapter.revise(int(record["alert_pk"]), message=message)
+        return True
     except Exception:
         logger.warning("concierge.verification.alert_failed conversation=%s", conversation.pk, exc_info=True)
+        return False
 
 
 # ── A equipe responde, ou assume ──────────────────────────────────────
