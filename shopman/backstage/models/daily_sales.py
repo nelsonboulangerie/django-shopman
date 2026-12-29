@@ -46,6 +46,10 @@ class DailySalesFact(models.Model):
         "histórico descartado", default=0,
         help_text="Vendas históricas que ficaram de fora porque o dia teve pedido nativo (o dia nativo vence).",
     )
+    definition = models.PositiveSmallIntegerField(
+        "versão da definição", default=1, db_default=1,
+        help_text="A definição de venda pela qual o dia foi calculado (``bi.daily_series.DEFINITION``).",
+    )
     refreshed_at = models.DateTimeField("atualizado em", auto_now=True)
 
     class Meta:
