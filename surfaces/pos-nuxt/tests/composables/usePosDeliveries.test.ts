@@ -7,7 +7,7 @@ import { toast } from "vue-sonner";
 import { quickBarLayout, quickBarProblems } from "../../../operator-kit/app/presentation/suiteChrome";
 import { usePosShell } from "../../app/composables/usePosShell";
 import { posSections, posSwitcherSections } from "../../app/presentation/sections";
-import { pickTabDraftFields, tabItemsKey } from "../../app/utils/tabDraft";
+import { pickTabDraftFields } from "../../app/utils/tabDraft";
 import { makeProjection, makeSale, makeTabPayload } from "./_posSaleHarness";
 
 vi.mock("vue-sonner", () => ({
@@ -73,6 +73,7 @@ async function saleOnScreen(actionCall = vi.fn().mockResolvedValue({ revision: "
   return { ...sale, s: shell(), actionCall };
 }
 const saves = (call: ReturnType<typeof vi.fn>) => call.mock.calls.filter((c) => String(c[0]).includes("/tabs/save/"));
+const told = (items: Array<Record<string, unknown>>) => items.map((item) => [item.line_id, item.sku, item.qty, item.notes || ""]);
 const ALONE = /\/delivery\?from=pos$/;
 
 describe("Entregas no menu do PDV", () => {
@@ -168,7 +169,7 @@ async function tryToLeave(door: string, world: string, where: string, change: st
   }
   expect(h.navigate.mock.calls).toEqual([[expect.stringMatching(local ? ALONE : /\/delivery\?from=pos&tab=1009$/), { external: true }]]);
   if (!local) {
-    expect(tabItemsKey(saves(call).at(-1)![1].body.items), "o servidor não tem a comanda da tela").toBe(tabItemsKey(screen.items));
+    expect(told(saves(call).at(-1)![1].body.items), "o servidor não tem a comanda da tela").toEqual(told(screen.items as never));
     return;
   }
   const back = makeSale(); // a página que recarrega na volta

@@ -80,3 +80,33 @@ export function pendingFields(screen: TabDraftFields, saved: TabDraftFields | nu
   const changed = SUBJECTS.filter((fields) => fields.some((field) => JSON.stringify(screen[field]) !== JSON.stringify(saved[field])));
   return Object.fromEntries(changed.flat().map((field) => [field, screen[field]]));
 }
+
+/** As linhas (`line_id`) e os campos que a tela tem diferentes da última gravação aceita. */
+export function pendingKeys(screen: TabDraftFields, lines: SavedLines, fields: TabDraftFields | null): string[] {
+  const onScreen = savedLinesOf(screen.items);
+  return [...new Set([...onScreen.keys(), ...lines.keys()])].filter((id) => onScreen.get(id)?.said !== lines.get(id)?.said)
+    .concat(Object.keys(pendingFields(screen, fields)));
+}
+
+/** Do que foi mexido na tela (`touched`), o que o servidor não tem, na fala do balcão; vazio se ele tem tudo. */
+export function unsavedText(screen: TabDraftFields, touched: readonly string[], server: TabDraftFields): string {
+  const saved = new Map(server.items.map((item) => [item.line_id, item]));
+  const missing = ({ line_id, ...item }: POSCartItem) => [
+    `${String(item.qty).replace(".", ",")} ${item.name}`,
+    item.notes || (saved.get(line_id)?.notes && "sem observação"),
+    item.discount ? "com desconto" : saved.get(line_id)?.discount && "sem desconto",
+  ];
+  const parts: Array<Array<string | false | null | undefined>> = pendingKeys(screen, savedLinesOf(server.items), server)
+    .filter((key) => touched.includes(key)).map((key) => {
+      const line = screen.items.find((item) => item.line_id === key);
+      if (line) return missing(line);
+      if (saved.has(key)) return [`tirar ${saved.get(key)!.name}`];
+      if (key === "customerName") return [`cliente ${screen.customerName || "nenhum"}`, screen.customerPhone];
+      if (key === "orderNotes") return [`observação: ${screen.orderNotes || "nenhuma"}`];
+      if (key === "counterService") return [screen.counterService === "to_go" ? "para levar" : "consumir aqui"];
+      if (key !== "fulfillmentType") return [];
+      return [screen.fulfillmentType === "delivery" ? "entrega" : "retirada", screen.deliveryAddress, screen.deliveryStreetNumber,
+        screen.deliveryComplement, screen.deliveryInstructions, screen.deliveryDate.split("-").reverse().join("/"), screen.deliveryTimeSlot];
+    });
+  return parts.map((part) => part.filter(Boolean).join(", ")).filter(Boolean).join("; ");
+}

@@ -14,7 +14,6 @@ function localDraft(overrides: Record<string, unknown> = {}) {
     tabDisplay: "15",
     tabSessionKey: "",
     localTab: true,
-    baseItemsKey: "[]",
     operatorId: "7",
     savedAt: new Date().toISOString(),
     fields,
@@ -45,7 +44,7 @@ describe("utils/tabDraft: a comanda local no dispositivo", () => {
   it("grava e devolve a comanda local sem sessão de servidor", () => {
     expect(writeTabDraft(localDraft())).toBe(true);
 
-    const back = readTabDraft();
+    const back = readTabDraft("7");
     expect(back).not.toBeNull();
     expect(back?.localTab).toBe(true);
     expect(back?.tabRef).toBe("15");
@@ -55,7 +54,7 @@ describe("utils/tabDraft: a comanda local no dispositivo", () => {
   it("não devolve um rascunho mais velho que a janela do turno", () => {
     expect(writeTabDraft(localDraft({ savedAt: new Date(Date.now() - TAB_DRAFT_MAX_AGE_MS - 1).toISOString() }))).toBe(true);
 
-    expect(readTabDraft()).toBeNull();
+    expect(readTabDraft("7")).toBeNull();
   });
 
   it("diz que não persistiu quando o storage falha", () => {
