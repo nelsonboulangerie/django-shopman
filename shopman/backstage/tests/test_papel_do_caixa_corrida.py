@@ -65,7 +65,8 @@ def test_duas_varreduras_ao_mesmo_tempo_dao_um_alerta_so(monkeypatch):
 
 def test_o_turno_atrasado_entra_em_um_dos_dois_dias_que_fecham_juntos():
     user, ids = get_user_model().objects.create_user("duas-gerentes"), {}
-    _grava(user, 27)
+    with transaction.atomic():
+        _grava(user, 27)
     abriu, contou = (timezone.make_aware(datetime(2026, 12, dia, 8)) for dia in (27, 29))
     turno = Shift.objects.create(terminal=Terminal.default(), opened_by=user, opened_at=abriu, closed_at=contou, status="closed")
 
