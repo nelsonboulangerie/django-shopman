@@ -9,6 +9,7 @@ from shopman.cashman.models import Terminal
 
 from shopman.backstage.models import DayClosing
 from shopman.backstage.projections import closing as projection
+from shopman.backstage.services.closing import _cash_shift_summary
 
 from .test_day_closing_reconciliation import closing_user  # noqa: F401
 from .test_o_que_se_baixa_e_do_dia_fechado import relogio  # noqa: F401
@@ -24,7 +25,7 @@ def test_falha_de_leitura_nunca_vira_nenhum_turno(client, relogio, closing_user,
         turno = cash.open_shift(operator=closing_user, terminal=Terminal.default(), float_q=1000)
         cash.close_shift(turno, counted_q=1000, actor=closing_user)
     if fechado:
-        DayClosing.objects.create(date=date(2026, 12, 28), closed_by=closing_user, data={})
+        DayClosing.objects.create(date=date(2026, 12, 28), closed_by=closing_user, data={"cash_shift_summary": _cash_shift_summary(date(2026, 12, 28))})
     if resposta == "unreadable":
         monkeypatch.setattr(projection, "_shift_review", lambda *args, **kwargs: 1 / 0)
 

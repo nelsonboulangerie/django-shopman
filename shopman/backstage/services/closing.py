@@ -77,28 +77,39 @@ def unclosed_days(today: date) -> list[date]:
     return sorted(set(opened.order_by().distinct()).difference(DayClosing.objects.values_list("date", flat=True)))
 
 
-def shifts_of_day(day: date) -> list:
-    """Os turnos fechados que são de ``day``, na ordem em que fecharam. Cada turno é de um dia só.
+def _recorded_shift_ids(**which) -> set[int]:
+    """Os turnos que os registros do Fim do dia guardaram. Registro sem a lista, ou malformado, não guardou ninguém."""
+    ids: set[int] = set()
+    for day, rows in DayClosing.objects.filter(**which).values_list("date", "data__cash_shift_summary__closed_shifts"):
+        found = [row.get("id") if isinstance(row, dict) else None for row in rows] if isinstance(rows, list) else [None]
+        kept = {pk for pk in found if type(pk) is int}
+        if len(kept) != len(found):
+            logger.warning("closing.unreadable_recorded_shifts day=%s", day)
+        ids |= kept
+    return ids
 
-    O turno é do dia em que ABRIU, como em :func:`unclosed_days`. Se a gaveta foi contada depois
-    de gravado o Fim do dia da abertura, o turno é do dia da contagem: aquele registro não o viu.
+
+def shifts_of_day(day: date, *, lock: bool = False) -> list:
+    """Os turnos contados que são de ``day``, na ordem em que fecharam. Cada turno entra em um registro só.
+
+    Dia gravado: os turnos que o registro guardou, e ponto. Dia por gravar: os que nenhum registro
+    guardou, abertos até ``day``, menos os abertos em outro dia ainda por gravar (são daquele).
+    ``lock`` é para quem vai gravar: dois dias fechando juntos não guardam o mesmo turno.
     """
     from django.db.models import Q
     from shopman.cashman.models import Shift
 
-    shifts = list(
-        Shift.objects.filter(Q(opened_at__date=day) | Q(closed_at__date=day), status=Shift.Status.CLOSED, closed_at__isnull=False)
-        .select_related("terminal", "opened_by")
-        .order_by("closed_at", "pk")
-    )
-    opened = {shift.pk: timezone.localdate(shift.opened_at) for shift in shifts}
-    recorded = dict(DayClosing.objects.filter(date__in=opened.values()).values_list("date", "closed_at"))
-
-    def day_of(shift) -> date:
-        recorded_at = recorded.get(opened[shift.pk])
-        return timezone.localdate(shift.closed_at) if recorded_at and recorded_at < shift.closed_at else opened[shift.pk]
-
-    return [shift for shift in shifts if day_of(shift) == day]
+    counted = Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__isnull=False)
+    if DayClosing.objects.filter(date=day).exists():
+        shifts = counted.filter(pk__in=_recorded_shift_ids(date=day))
+    else:
+        shifts = counted.filter(opened_at__date__lte=day).exclude(pk__in=_recorded_shift_ids())
+        if lock:
+            # Primeiro a trava, depois a leitura dos registros: quem esperou vê o que o outro gravou.
+            locked = list(shifts.order_by("pk").select_for_update().values_list("pk", flat=True))
+            shifts = counted.filter(pk__in=locked).exclude(pk__in=_recorded_shift_ids())
+        shifts = shifts.filter(Q(opened_at__date=day) | Q(opened_at__date__in=DayClosing.objects.values("date")))
+    return list(shifts.select_related("terminal", "opened_by").order_by("closed_at", "pk"))
 
 
 def _already_closed(day: date) -> ClosingDayRefused:
@@ -659,7 +670,7 @@ def _alert_open_cash_shifts(closing_date: date, open_shifts: list[dict]) -> None
     ninguém contou.
 
     ⚠️ Isto NÃO muda a contabilidade do turno: contado depois deste registro, ele
-    entra inteiro no dia da contagem (:func:`shifts_of_day`).
+    entra inteiro no próximo Fim do dia gravado (:func:`shifts_of_day`).
     """
     if not open_shifts:
         return
@@ -1176,7 +1187,7 @@ def _cash_shift_summary(closing_date: date) -> dict:
         "expected_amount_q": 0,
         "difference_q": 0,
     }
-    for shift in shifts_of_day(closing_date):
+    for shift in shifts_of_day(closing_date, lock=True):
         float_q = cash_float.float_q(cash.timeline(shift))
         row = {
             "id": shift.pk,
