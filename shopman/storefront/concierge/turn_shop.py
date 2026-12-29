@@ -44,7 +44,7 @@ _CANNOT = re.compile(r"\b(?:sem|evit\w*|proib\w*|passa\w* mal|faz\w* mal|n[aã]o
 _LEVA = re.compile(r"\b(?:tem|t[eê]m|leva\w*|cont[eé]m|vai|usa\w*)\b[^?]*\?", re.I)
 _LIMIT = re.compile(r"\b(?:sem|n[aã]o|nem|nunca|evit\w*|proib\w*|passa\w* mal)\b", re.I)
 #: A resposta à oferta de chamar alguém pela alergia grave, em palavras já dobradas ("não é leve" e "não sei se é grave" ficam com quem chama).
-_NOT_GRAVE = re.compile(r"\b(?:nao|nem|nunca|nada|sem)\b(?! sei| e leve).*\b(?:grav\w*|sever\w*|precisa\w*|cham\w*|necessari\w*)|(?<!nao e )\b(?:e|bem) leve\b")
+_NOT_GRAVE = re.compile(r"\b(?:nao|nem|nunca|nada|sem)\b(?! sei| e leve).*\b(?:grav\w*|sever\w*|precisa\w*|cham\w*|necessari\w*)|(?<!nao )\b(?:e|bem) leve\b")
 _GRAVE = re.compile(r"\b(?:grav\w*|sever\w*|anafila\w*|hospital|cham[ae]r?|nao e leve)\b")
 _REGISTER = re.compile(r"\b(?:registr|fech|finaliz)\w*")
 #: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
