@@ -25,6 +25,7 @@ def test_a_ultima_porta_antes_da_ia_cobre_o_que_e_pessoal_e_a_falha_fica_anotada
     veil = Veil()
     veil.hide("moro na Rua Santos, 350")
     mind = Mind(ctx.conversation, veil)
-    request = Request(system="fixo", user="Sacola: 1 Pão (avisar (43) 99912-3456), rua santos, 350, CPF 123.456.789-09, dia 2026-12-29")
+    request = Request(system="Fixo: Rua Santos, 350, loja@example.com", user="Sacola: 1 Pão (avisar (43) 99912-3456), rua santos, 350, CPF 123.456.789-09, dia 2026-12-29")
     assert (mind(request), mind(request), mind.failures) == ("{}", "", ["max_tokens"])
     assert asked[0]["messages"][0]["content"] == "Sacola: 1 Pão (avisar [número 1]), [endereço 1], CPF [número 2], dia 2026-12-29"
+    assert (fixed := asked[0]["system"][0]["text"]).startswith("Fixo: [endereço 1]") and "example" not in fixed  # sistema_cobre_dados_conhecidos
