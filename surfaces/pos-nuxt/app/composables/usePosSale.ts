@@ -2524,7 +2524,6 @@ export function usePosSale(deps: PosSaleDeps) {
       });
     }
     serverItemsKey = tabItemsKey(payload.items);
-    if (!sending) sentItemsKeys = [];
     cart.customerName = payload.customer_name || "";
     cart.customerRef = payload.customer_ref || "";
     cart.customerPhone = payload.customer_phone || "";
@@ -4025,8 +4024,6 @@ export function usePosSale(deps: PosSaleDeps) {
   let lastPersistedContent = "";
   /** Há gravação a caminho: o que ela leva ainda vai por cima do que o servidor tem. */
   let sending = false;
-  /** Os itens das gravações que saíram desde o último sim: sem resposta, o servidor pode ter qualquer uma. */
-  let sentItemsKeys: string[] = [];
   /** O servidor tem o que está na tela? Só uma gravação que voltou aceita, e nenhuma a caminho, diz que sim. */
   function serverHasScreen(): boolean {
     return !sending && Boolean(lastPersistedContent) && intentContent() === lastPersistedContent;
@@ -4064,7 +4061,6 @@ export function usePosSale(deps: PosSaleDeps) {
       let saved: SavedTab | undefined;
       const path = actionHref(actions.value, "save_tab", "/api/v1/backstage/pos/tabs/save/");
       sending = true;
-      sentItemsKeys = [...new Set([...sentItemsKeys, tabItemsKey(state.items)])];
       try {
         // `?review=1`: o servidor salva e devolve a revisão na mesma resposta (uma
         // ida, não duas). É o caminho do Pagamento, onde o total é o que se espera.
@@ -4082,7 +4078,6 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.expectedRevision = saved?.revision || cart.expectedRevision;
       lastPersistedContent = savedContent;
       serverItemsKey = tabItemsKey(body.items as POSCartItem[]);
-      sentItemsKeys = [];
       savedLines = sentLines;
       savedFields = sentFields;
       savedDiscount = sentDiscount;
@@ -4091,7 +4086,6 @@ export function usePosSale(deps: PosSaleDeps) {
       unsaved.value = savedContent !== intentContent();
       // O servidor tem tudo o que está na tela: o rascunho do dispositivo sai (#3315).
       if (!unsaved.value) clearTabDraft();
-      else recordTabDraft(); // a tela já é outra: o rascunho passa a partir desta gravação, que é nossa
       // E o preço que cada linha cobra, decidido pelo servidor (desconto manual
       // contra o automático). Só quando a tela ainda é a que foi gravada: um toque
       // feito durante a ida já tem o próprio preço, e o próximo salvar o confirma.
@@ -4325,17 +4319,18 @@ export function usePosSale(deps: PosSaleDeps) {
       return;
     }
     if (!hasOpenTab.value || !cart.tabSessionKey) return;
-    if (serverHasScreen()) {
+    if (lastPersistedContent && intentContent() === lastPersistedContent) {
       clearTabDraft();
       return;
     }
+    const previous = readTabDraft();
+    const sameTab = previous?.tabSessionKey === cart.tabSessionKey;
     writeTabDraft({
       tabRef: cart.tabRef,
       tabSessionKey: cart.tabSessionKey,
-      // O último sim do servidor, e as gravações que não tiveram resposta: é contra eles
-      // que a volta confere se outra estação mexeu na comanda.
-      baseItemsKey: serverItemsKey,
-      sentItemsKeys,
+      // Os itens que o servidor tinha quando o rascunho COMEÇOU: é contra eles que a
+      // volta confere se outra estação mexeu na comanda.
+      baseItemsKey: sameTab ? previous!.baseItemsKey : serverItemsKey,
       operatorId: currentOperatorId(),
       savedAt: new Date().toISOString(),
       fields: pickTabDraftFields(cart),
@@ -4347,14 +4342,12 @@ export function usePosSale(deps: PosSaleDeps) {
     const draft = readTabDraft();
     if (!draft || draft.localTab || draft.tabSessionKey !== (payload.tab_session_key || payload.session_key)) return;
     if (draft.operatorId !== currentOperatorId()) return; // é de outra pessoa: espera por ela
-    const sameItems = draftMatchesServer(draft, payload.items || []);
-    if (sameItems && !hasPendingLines(draft.fields.items, savedLines)
-      && !Object.keys(pendingFields(draft.fields, pickTabDraftFields(cart))).length) {
+    if (draftMatchesServer(draft, payload.items || [])) {
       // A gravação chegou e só a resposta se perdeu: nada a devolver.
       clearTabDraft();
       return;
     }
-    if (!sameItems && ![draft.baseItemsKey, ...(draft.sentItemsKeys || [])].includes(tabItemsKey(payload.items))) {
+    if (tabItemsKey(payload.items) !== draft.baseItemsKey) {
       // Outra estação mexeu na comanda: reaplicar por cima apagaria o que ela fez.
       clearTabDraft();
       const lost = draft.fields.items.length;

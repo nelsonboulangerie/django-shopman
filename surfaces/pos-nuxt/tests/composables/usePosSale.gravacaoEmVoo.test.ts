@@ -1,5 +1,5 @@
 // Com gravação a caminho, a comanda não está salva (DEV-2026-2057). Sequências sorteadas de mudar, desfazer,
-// gravar devagar, falhar, recarregar e sair (outra comanda ou Entregas) contra um servidor de mentira com revisão: na
+// gravar devagar, falhar e sair (outra comanda ou Entregas) contra um servidor de mentira com revisão: na
 // saída, o que está no servidor é o que estava na tela, ou a tela avisou.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
@@ -53,15 +53,6 @@ function fakeServer() {
 const opened: Array<{ handles: { dispose: () => void } }> = [];
 async function openTabOnScreen() {
   const { server, call } = fakeServer();
-  let page = 0;
-  /** A página: a resposta de uma gravação só chega à página que a mandou. */
-  const load = () => {
-    const mine = (page += 1);
-    const here = <T>(next: () => T) => (mine === page ? next() : new Promise<never>(() => undefined));
-    const actionCall = (...args: Parameters<typeof call>) => here(() => call(...args)
-      .then((value) => here(() => value), (error) => here(() => Promise.reject(error))));
-    return makeSale({ actionCall: actionCall as never });
-  };
   const finish = async <T>(gesture: Promise<T>): Promise<T> => {
     let done = false;
     void gesture.finally(() => { done = true; });
@@ -70,19 +61,9 @@ async function openTabOnScreen() {
     return gesture;
   };
   const h = {
-    ...load(), server,
+    ...makeSale({ actionCall: call as never }), server,
     open: (ref: string): Promise<unknown> => finish(h.sale.openTab(ref, { drawerChecked: true })),
     deliveries: () => finish(h.sale.leaveForDeliveries(() => undefined)),
-    /** Recarrega a página: a comanda volta como estava na tela. */
-    async reload(story: string[]) {
-      story.push("recarrega");
-      const before = h.screen();
-      h.handles.dispose();
-      Object.assign(h, load());
-      await wait(300);
-      if (h.sale.cart.tabRef !== "M1") await h.open("M1");
-      expect(h.screen(), `a página voltou diferente: ${story.join(" | ")}`).toEqual(before);
-    },
     put(field: keyof Doc, value: string | number) {
       const { cart } = h.sale;
       if (field === "qty") cart.items[0]!.qty = value as number;
@@ -140,13 +121,6 @@ describe("trocar de comanda com gravação a caminho", () => {
     expect(await leave(await correctInFlight(field, last), field)).toBe(true);
   });
 
-  it("revisor: recarregada depois da nossa gravação e antes da próxima, a correção volta", async () => {
-    const h = await correctInFlight("qty");
-    await wait(1000);
-    expect(h.server.doc.qty).toBe(1);
-    await h.reload(["volta a 3"]);
-  });
-
   it("parada na comanda, a volta ao valor de antes também chega ao servidor", async () => {
     const h = await correctInFlight("qty", 3, 6000);
     await wait(20_000);
@@ -173,7 +147,6 @@ describe("trocar de comanda com gravação a caminho", () => {
           story.push(`${field}=${value} (${h.server.fate}, ${h.server.slow} ms), espera ${pause}`);
           h.put(field, value);
           await (pause ? wait(pause) : nextTick());
-          if (pick([true, false, false, false, false])) await h.reload(story);
         }
         const [sent, rev] = [h.server.calls, h.server.rev];
         const left = await leave(h, story.join(" | "), door);

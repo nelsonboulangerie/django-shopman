@@ -34,7 +34,7 @@ function draftFor(items: POSCartItem[], overrides: Partial<TabDraft> = {}): TabD
       salesMode: "counter", fulfillmentConfirmed: true, fulfillmentType: "pickup",
       deliveryAddress: "", deliveryAddressStructured: {}, deliveryStreetNumber: "", deliveryNeighborhood: "",
       deliveryComplement: "", deliveryInstructions: "", deliveryDate: "", deliveryTimeSlot: "",
-      deliveryFeeOverrideInput: "", deliveryFeeOverride: false, orderNotes: "", counterService: "here",
+      deliveryFeeOverrideInput: "", deliveryFeeOverride: false, orderNotes: "",
     },
     ...overrides,
   };
