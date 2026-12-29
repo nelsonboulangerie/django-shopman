@@ -10,6 +10,9 @@ name: Jornadas do Gestor
     paths:
       - surfaces/orders-nuxt/**
       - surfaces/operator-kit/**
+      # A ida às Entregas e a volta à comanda (E2) começam no PDV.
+      - surfaces/pos-nuxt/app/composables/usePosDeliveries.ts
+      - surfaces/pos-nuxt/app/presentation/crossAppLinks.ts
       - surfaces/production-nuxt/tests/operator/**
       - surfaces/production-nuxt/playwright.operator.config.ts
       - shopman/**/order*
