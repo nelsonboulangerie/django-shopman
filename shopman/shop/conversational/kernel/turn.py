@@ -18,7 +18,6 @@ from itertools import takewhile
 from typing import Any
 
 from .contracts import (
-    Accept,
     Answer,
     Ask,
     Block,
@@ -32,6 +31,7 @@ from .contracts import (
     Out,
     Party,
     Profile,
+    Reader,
     Receipt,
     Say,
     Shelf,
@@ -142,11 +142,11 @@ def turn(
     profile: Profile,
     clock: Callable[[], datetime],
     checks: tuple[Check, ...],
-    accepts: tuple[Accept, ...],
+    readers: tuple[Reader, ...],
 ) -> None:
     """Responde o lote pendente da conversa ``key``, uma vez. A casca chama enquanto houver lote.
 
-    ``checks`` e ``accepts`` não têm padrão: quem monta o turno diz quem confere a fala e quem lê o sim.
+    ``checks`` e ``readers`` não têm padrão: quem monta o turno diz quem confere a fala e quem lê a resposta.
     """
     began = clock()
     talk = shelf.load(key)                                                       # T0
@@ -163,7 +163,7 @@ def turn(
 
     lines: tuple[str, ...] = ()
     _bound_answers(desk, live, profile)                                          # T3
-    _yes_in_words(desk, live, accepts, profile)                                  # T4
+    _written_answer(desk, live, readers, profile)                                # T4
     if desk.said or "event" in _kinds(talk):
         lines = _steps(desk, model, checks, profile, clock, began)               # T5
     out = _compose(desk, lines, profile)                                         # T6 e T7
@@ -203,10 +203,10 @@ def _bound_answers(desk: _Desk, live: Ask, profile: Profile) -> None:
     desk.receipts = list(dict.fromkeys((*talk.done, *desk.receipts)))
 
 
-def _yes_in_words(desk: _Desk, live: Ask, accepts: tuple[Accept, ...], profile: Profile) -> None:
-    """T4. O sim escrito: só à pergunta de pé, lida com calma, e com todos os leitores (dois ou mais) de acordo.
+def _written_answer(desk: _Desk, live: Ask, readers: tuple[Reader, ...], profile: Profile) -> None:
+    """T4. O sim ou o não por escrito: só à pergunta de pé, lida com calma, e com todos os leitores de acordo.
 
-    O sim que não diz mais nada está ouvido: a IA não o lê.
+    São dois ou mais. A resposta que não diz mais nada está ouvida: a IA não a lê.
     """
     talk = desk.talk
     if (
@@ -215,11 +215,12 @@ def _yes_in_words(desk: _Desk, live: Ask, accepts: tuple[Accept, ...], profile: 
         or not all(_settled(entry, talk, profile) for entry in desk.heard)
     ):
         return
-    yeses = list(takewhile(bool, (desk.attempt("", accept, talk.shown, desk.said) for accept in accepts)))
-    if len(yeses) < max(2, len(accepts)):
+    heard = list(takewhile(bool, (desk.attempt(None, reader, talk.shown, desk.said) for reader in readers)))
+    answers = [accepted for accepted, _more in heard]
+    if max(answers.count(True), answers.count(False)) < max(2, len(readers)):
         return
-    desk.act(Answer(live.id, None, tuple(entry.id for entry in desk.heard)), live.id)
-    if "more" not in yeses:
+    desk.act(Answer(live.id, answers[0], tuple(entry.id for entry in desk.heard)), live.id)
+    if not any(more for _accepted, more in heard):
         desk.said = ()
 
 

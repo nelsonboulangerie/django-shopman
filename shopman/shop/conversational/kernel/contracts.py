@@ -33,13 +33,12 @@ class Offer:                     # espelha shop.projections.types.Action
 @dataclass(frozen=True, slots=True)
 class Ask:                       # a pergunta da loja que está de pé: no máximo uma por cliente
     id: str                      # fechado: o que a resposta faz, com que argumentos, sobre qual estado.
-                                 # Muda se qualquer coisa mudar. Vale uma vez
+                                 # Muda se qualquer coisa mudar. Vale uma vez: aceita ou recusada, nunca volta
+                                 # com o mesmo id, mesmo que a loja pergunte de novo a mesma coisa
     kind: str                    # "consent" | "sealed:<tipo>"
     block: Block                 # a pergunta como o cliente a lê
     options: tuple[tuple[str, str], ...]    # (valor, rótulo) para canal com botão; () se não há
     topic: str = ""              # o assunto que ela conta por inteiro; recibo do mesmo assunto não sai ao lado dela
-                                 # "consent": as ofertas da vista trazem a que a tira de pé. Quem não quer não
-                                 # precisa confirmar, e a loja só pergunta de novo se a pessoa pedir ou algo mudar
 
 @dataclass(frozen=True, slots=True)
 class View:
@@ -59,7 +58,8 @@ class Call:
 @dataclass(frozen=True, slots=True)
 class Answer:
     ask: str                     # Ask.id
-    value: Json                  # o valor do botão, o conteúdo lacrado, ou None para o sim
+    value: Json                  # o valor do botão, o conteúdo lacrado, ou, por escrito, True: aceita, False: recusa.
+                                 # Recusada, a loja a tira de pé, nada faz do que ela perguntava, e o recibo diz isso
     evidence: tuple[str, ...]    # ids das entradas, nunca o texto
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +76,7 @@ class Store(Protocol):
         # a mudança declara o resultado ("ficam 2"), nunca o acréscimo ("mais 2"): pedida outra vez, dá no mesmo;
         # tudo ou nada; confere who.rev sob a trava da conversa, na transação;
         # a mesma vaga (slot) devolve sempre o primeiro recibo aplicado nela, peça o que pedir;
-        # pedido em oferta com `asks` não executa: a loja abre a pergunta. Só Answer autoriza
+        # pedido em oferta com `asks` não executa: a loja abre a pergunta. Só Answer que aceita autoriza
 
 # ── IA: 1 operação ───────────────────────────────────────────────────────────
 @dataclass(frozen=True, slots=True)
@@ -141,8 +141,8 @@ class Shelf(Protocol):
 
 # ── Núcleo: 1 função ─────────────────────────────────────────────────────────
 Check = Callable[[tuple[str, ...], Table], frozenset[int]]     # frases a tirar
-Accept = Callable[[str, tuple[str, ...]], str]                 # (última mensagem entregue, falas do lote) ->
-                                 # "": não autorizou | "yes": autorizou, e só | "more": autorizou, e disse mais
+Reader = Callable[[str, tuple[str, ...]], tuple[bool, bool] | None]    # (última mensagem entregue, falas do lote) ->
+                                 # (aceitou ou recusou, disse mais alguma coisa) | None: não respondeu à pergunta
 
 @dataclass(frozen=True, slots=True)
 class Profile:
