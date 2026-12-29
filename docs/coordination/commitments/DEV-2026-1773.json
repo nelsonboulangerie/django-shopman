@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1773",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "PDV: na conta dividida, quem paga tocando direto na cédula não conta como pessoa e a tela pede de novo a pessoa 1",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.payment.test.ts"
+}

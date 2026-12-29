@@ -22,6 +22,7 @@ import type {
   POSProjection,
   POSOverPlanLine,
   POSSaleReviewProjection,
+  POSSplitBill,
   POSPlanBacking,
   POSScheduleResponse,
   POSSaleReviewResponse,
@@ -53,6 +54,7 @@ import { hasOptionGroups, lineUnitPriceQ, optionLineName, optionsSignature } fro
 import { sanitizeTabRef as sanitizeTabRefShape, sortTabs } from "~/presentation/tabBoard";
 import { lastBookableDate, resolveWindowLabel, scheduleLabel, type ScheduleWindow } from "~/presentation/schedule";
 import { collectionsForFulfillment, paymentProofView } from "~/presentation/payment";
+import { splitFromTab, splitToTab } from "~/presentation/splitBill";
 import { pixAskLocked, pixBeingSettled, usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
 import { usePosTenders } from "~/composables/usePosTenders";
 import {
@@ -1398,7 +1400,9 @@ export function usePosSale(deps: PosSaleDeps) {
     counterService: "here" as "here" | "to_go",
     paymentMethod: "",
     paymentCollection: "terminal" as PaymentCollection,
-    paymentTenders: [] as Array<{ method: string; amount_q: number; collection: PaymentCollection; reference?: string; pix_confirmed?: boolean; _virgin?: boolean }>,
+    paymentTenders: [] as Array<{ method: string; amount_q: number; collection: PaymentCollection; reference?: string; pix_confirmed?: boolean; _virgin?: boolean; _part?: number }>,
+    /** A conta dividida: quanto cada pessoa deve (vazia = sem divisão). As linhas dizem de quem são (`_part`). */
+    splitOwedQ: [] as number[],
     tenderedAmountInput: "",
     /** "Troco para quanto?" do dinheiro na entrega (entrada livre, "50" / "50,00"). */
     changeForInput: "",
@@ -1828,6 +1832,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (typeof total !== "number") return;
     const before = tendersTotalQ;
     tendersTotalQ = total;
+    if (cart.splitOwedQ.length) return settleSplitTotal();
     if (!before || before === total) return;
     const tenders = cart.paymentTenders;
     if (tenders.length === 1 && cart.paymentCollection === "on_delivery") {
@@ -1849,9 +1854,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // ficaria mentindo — zera e a próxima entrada recomeça do zero.
     if (!open) {
       lastReviewTotalQ.value = 0;
-      // A divisão é desta conta. Sair do checkout com "3 pessoas" ligado faria a
-      // PRÓXIMA venda lançar um terço no primeiro toque, sem ninguém ter pedido.
-      tenders.resetSplit();
+      if (cart.splitOwedQ.length) scheduleAutosave(); // a divisão é da comanda: fica nela e some só com a venda
     }
   });
   // ⚠️ O interino é CONTA, nunca TELA. Regra do dono: total que ainda pode mudar
@@ -1880,6 +1883,7 @@ export function usePosSale(deps: PosSaleDeps) {
     totalStatus: () => totalStatus.value,
     totalPendingMessage,
     collection: () => cart.paymentCollection,
+    splitOwed: () => cart.splitOwedQ,
   });
   const {
     paymentRemainingQ,
@@ -1887,11 +1891,13 @@ export function usePosSale(deps: PosSaleDeps) {
     paymentCovered,
     selectedTenderIndex,
     selectedTenderMethod,
+    splitParts,
     splitCount,
     splitPaidCount,
     splitNextShareQ,
     splitNote,
     setSplitCount,
+    settleSplitTotal,
     removeTender,
     confirmPixTenders,
     selectTender,
@@ -2437,6 +2443,7 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.counterService = "here";
     cart.paymentCollection = "terminal";
     cart.paymentTenders = [];
+    cart.splitOwedQ = [];
     selectedTenderIndex.value = -1;
     cart.tenderedAmountInput = "";
     cart.changeForInput = "";
@@ -2493,6 +2500,8 @@ export function usePosSale(deps: PosSaleDeps) {
     toast.info(`A comanda ${tab.tab_display || tab.tab_ref} tinha ${had.join(" e ")}. Se ainda vale, lance de novo no Pagamento.`);
   }
 
+  const restoreSplit = (bill?: POSSplitBill | null) => Object.assign(cart, splitFromTab(bill, cart.paymentCollection));
+
   /** `keepPending`: a comanda na tela relida (Cozinha, Transferir, renomear) mantém o que falta gravar. */
   async function setFromTabPayload(payload: POSTabPayload, options: { preserveCheckout?: boolean; keepPending?: boolean } = {}) {
     tabConflict.value = false;
@@ -2522,7 +2531,7 @@ export function usePosSale(deps: PosSaleDeps) {
         description: "Remova de novo para cancelar lá.",
       });
     }
-    serverItemsKey = tabItemsKey(payload.items);
+    serverItemsKey = tabItemsKey(payload.items, payload.split_bill);
     cart.customerName = payload.customer_name || "";
     cart.customerRef = payload.customer_ref || "";
     cart.customerPhone = payload.customer_phone || "";
@@ -2556,8 +2565,9 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!options.preserveCheckout) {
       cart.paymentMethod = payload.payment_method || cart.paymentMethod || pos.value?.payment_methods[0]?.ref || "cash";
       cart.paymentCollection = payload.payment_collection === "on_delivery" ? "on_delivery" : "terminal";
-      // Spec: do not replay saved/default tender lines as operator payment input.
-      cart.paymentTenders = [];
+      // Spec: do not replay saved/default tender lines as operator payment input. A conta
+      // dividida é a exceção: quem já pagou, pagou, e a parte volta com a comanda.
+      restoreSplit(sameTab && options.keepPending ? splitToTab(splitParts.value) : payload.split_bill);
       selectedTenderIndex.value = -1;
       cart.tenderedAmountInput = payload.tendered_q ? (Number(payload.tendered_q) / 100).toFixed(2).replace(".", ",") : "";
       cart.changeForInput = "";
@@ -2966,6 +2976,7 @@ export function usePosSale(deps: PosSaleDeps) {
       paymentMethod: resolvedPayment.paymentMethod,
       paymentCollection: cart.paymentCollection,
       paymentTenders: resolvedPayment.paymentTenders,
+      splitBill: splitToTab(splitParts.value),
       tenderedQ: resolvedPayment.tenderedQ,
       // "Troco para quanto?" só existe quando o operador PERGUNTOU: a linha de
       // dinheiro virgem é o auto-preenchimento do sistema (= total), e mandá-la
@@ -4061,7 +4072,7 @@ export function usePosSale(deps: PosSaleDeps) {
       if (cart.tabSessionKey !== sessionKey) return saved;
       cart.expectedRevision = saved?.revision || cart.expectedRevision;
       lastPersistedContent = savedContent;
-      serverItemsKey = tabItemsKey(body.items as POSCartItem[]);
+      serverItemsKey = tabItemsKey(body.items as POSCartItem[], state.splitBill);
       savedLines = sentLines;
       savedFields = sentFields;
       savedDiscount = sentDiscount;
@@ -4196,6 +4207,7 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.deliveryFeeOverride,
     cart.orderNotes,
     cart.counterService,
+    JSON.stringify(splitToTab(splitParts.value)),
   ], () => {
     recordTabDraft();
     scheduleAutosave();
@@ -4231,6 +4243,7 @@ export function usePosSale(deps: PosSaleDeps) {
         operatorId: currentOperatorId(),
         savedAt: new Date().toISOString(),
         fields: pickTabDraftFields(cart),
+        splitBill: splitToTab(splitParts.value),
       });
       // Sem storage não há segunda cópia: a pessoa precisa saber antes de
       // recarregar. O MESMO id atualiza o aviso a cada mudança (não empilha),
@@ -4268,6 +4281,7 @@ export function usePosSale(deps: PosSaleDeps) {
       operatorId: currentOperatorId(),
       savedAt: new Date().toISOString(),
       fields: pickTabDraftFields(cart),
+      splitBill: splitToTab(splitParts.value),
     });
   }
   /** A comanda acabou de abrir: o rascunho dela, se houver, volta por cima. */
@@ -4276,12 +4290,12 @@ export function usePosSale(deps: PosSaleDeps) {
     const draft = readTabDraft();
     if (!draft || draft.localTab || draft.tabSessionKey !== (payload.tab_session_key || payload.session_key)) return;
     if (draft.operatorId !== currentOperatorId()) return; // é de outra pessoa: espera por ela
-    if (draftMatchesServer(draft, payload.items || [])) {
+    if (draftMatchesServer(draft, payload.items || [], payload.split_bill)) {
       // A gravação chegou e só a resposta se perdeu: nada a devolver.
       clearTabDraft();
       return;
     }
-    if (tabItemsKey(payload.items) !== draft.baseItemsKey) {
+    if (tabItemsKey(payload.items, payload.split_bill) !== draft.baseItemsKey) {
       // Outra estação mexeu na comanda: reaplicar por cima apagaria o que ela fez.
       clearTabDraft();
       const lost = draft.fields.items.length;
@@ -4292,6 +4306,7 @@ export function usePosSale(deps: PosSaleDeps) {
       return;
     }
     Object.assign(cart, draft.fields);
+    restoreSplit(draft.splitBill);
     await nextTick();
     tabLoading.value = false;
     unsaved.value = true;
@@ -4305,6 +4320,7 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.tabNumber = draft.tabRef;
     cart.localTab = true;
     Object.assign(cart, draft.fields);
+    restoreSplit(draft.splitBill);
     showTabs.value = false;
     tabLoading.value = false;
     invalidateReview();
@@ -5749,6 +5765,7 @@ export function usePosSale(deps: PosSaleDeps) {
     scheduleMaxDate,
     refreshSchedule: fetchSchedule,
     selectedTenderMethod,
+    splitParts,
     splitCount,
     splitPaidCount,
     splitNextShareQ,

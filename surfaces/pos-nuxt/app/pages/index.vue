@@ -198,6 +198,7 @@ const {
   scheduleFailed,
   scheduleMaxDate,
   refreshSchedule,
+  splitParts,
   splitCount,
   splitPaidCount,
   splitNote,
@@ -1782,6 +1783,7 @@ onBeforeUnmount(() => {
         :schedule-ready-at="scheduleReadyAt"
         :schedule-failed="scheduleFailed"
         :schedule-max-date="scheduleMaxDate"
+        :split-parts="splitParts"
         :split-count="splitCount"
         :split-paid-count="splitPaidCount"
         :split-note="splitNote"

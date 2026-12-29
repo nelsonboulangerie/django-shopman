@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { toast } from "vue-sonner";
 
-import { makeProjection, makeSale } from "./_posSaleHarness";
+import { makeProjection, makeSale, makeTabPayload } from "./_posSaleHarness";
 
 // O toast é efeito colateral do watcher de serverError — silenciamos.
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
@@ -280,6 +280,22 @@ describe("usePosSale — dividir a conta", () => {
     expect(sale.paymentCovered.value).toBe(true);
   });
 
+  it("quem abre a conta tocando na cédula também conta como pessoa, e remover a linha desconta", () => {
+    const { sale } = h;
+    sale.setSplitCount(3);
+    sale.tenderAdd(400);             // a 1ª pessoa entrega o dinheiro, sem escolher a forma antes
+    expect(sale.splitPaidCount.value).toBe(1);
+    expect(sale.splitNote.value).toContain("pessoa 2 de 3");
+
+    sale.addTender("card");
+    expect(sale.splitNote.value).toContain("pessoa 3 de 3");
+    sale.addTender("pix");           // a última fecha o resto, com os centavos
+    expect(sale.paymentRemainingQ.value).toBe(0);
+
+    sale.removeTender(2);
+    expect(sale.splitNote.value).toContain("pessoa 3 de 3");
+  });
+
   it("a última parcela fecha a conta mesmo depois de o operador editar uma linha", () => {
     // "Esse aqui paga R$ 6,00, o resto divide" — acontece o tempo todo.
     const { sale } = h;
@@ -363,6 +379,46 @@ describe("usePosSale — dividir a conta", () => {
   });
 });
 
+describe("usePosSale — a conta dividida mora com a comanda", () => {
+  async function opens(qty = 2, split_bill?: object) {
+    const tab = makeTabPayload({ items: [{ line_id: "L1", sku: "PAO", name: "Pão", price_q: 500, qty, notes: "" }], split_bill } as never);
+    const h = makeSale({ projection: freeCartProjection(), actionCall: vi.fn().mockResolvedValue(tab) });
+    await h.sale.openTab("M1");
+    confirmTotal(h);
+    await nextTick();
+    return h;
+  }
+  const paid = (method: string, amount_q: number) => ({ owed_q: 500, payments: [{ method, amount_q }] });
+
+  it("voltar aos itens não a apaga, o salvar a leva, e a comanda reaberta a devolve", async () => {
+    const { sale, handles } = await opens();
+    sale.checkoutMode.value = true;
+    sale.setSplitCount(2);
+    sale.tenderAdd(2000);
+    sale.checkoutMode.value = false;
+    await nextTick();
+    expect([sale.splitNote.value, sale.paymentChangeQ.value]).toEqual([expect.stringContaining("pessoa 2 de 2"), 1500]);
+    await sale.saveTab();
+    const { split_bill } = handles.actionCall.mock.calls.findLast(([path]) => String(path).includes("/tabs/save/"))![1].body;
+    expect(split_bill).toEqual({ total_q: 1000, parts: [paid("cash", 2000), { owed_q: 500, payments: [] }] });
+    handles.dispose();
+    const again = await opens(3, split_bill); // um pão a mais: só quem não pagou muda
+    expect(again.sale.splitParts.value.map((part) => [part.owedQ, part.paidQ, part.changeQ])).toEqual([[500, 2000, 1500], [1000, 0, 0]]);
+    again.handles.dispose();
+  });
+
+  it("o que outra estação recebeu nesse meio tempo vale mais que o rascunho daqui", async () => {
+    const here = await opens();
+    here.sale.setSplitCount(2);
+    here.sale.addTender("cash");
+    await nextTick();
+    here.handles.dispose();
+    const later = await opens(2, { total_q: 1000, parts: [paid("cash", 500), paid("credit", 500)] });
+    expect([later.sale.splitNote.value, later.sale.splitPaidCount.value]).toEqual(["Dividido em 2. Total coberto.", 2]);
+    later.handles.dispose();
+  });
+});
+
 describe("usePosSale — a divisão conta PESSOAS, não linhas", () => {
   let h: ReturnType<typeof saleWithTotal1000>;
 
@@ -402,16 +458,16 @@ describe("usePosSale — a divisão conta PESSOAS, não linhas", () => {
   });
 
   it("trocar o número de pessoas recomeça a fila", () => {
-    // "Na verdade somos quatro" é dito ANTES de alguém pagar; herdar a contagem
-    // faria a próxima parcela sair do lugar errado da fila.
+    // "Na verdade somos quatro": a conta se divide de novo em quatro, e quem já
+    // tinha pago é a primeira pessoa, com o troco do que deu a mais.
     const { sale } = h;
     sale.setSplitCount(2);
     sale.addTender("cash");
     expect(sale.splitPaidCount.value).toBe(1);
 
     sale.setSplitCount(4);
-    expect(sale.splitPaidCount.value).toBe(0);
-    expect(sale.splitNote.value).toContain("pessoa 1 de 4");
+    expect(sale.splitNote.value).toContain("pessoa 2 de 4");
+    expect(sale.splitParts.value.map((part) => [part.owedQ, part.changeQ])).toEqual([[250, 250], [250, 0], [250, 0], [250, 0]]);
   });
 
   it("e a conta continua fechando exatamente", () => {

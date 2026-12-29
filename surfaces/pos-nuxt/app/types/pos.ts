@@ -883,6 +883,14 @@ export interface POSPaymentTenderDraft {
   /** Internal: amount is still the untouched system auto-fill (first cédula
    *  replaces it). Stripped before the intent — never sent to the server. */
   _virgin?: boolean;
+  /** Internal: de quem é a linha na conta dividida (a posição na lista de partes). */
+  _part?: number;
+}
+
+/** A conta dividida, como a comanda a guarda: por pessoa, quanto deve e o que já deu. Sem partes = "Não dividir". */
+export interface POSSplitBill {
+  total_q: number;
+  parts: Array<{ owed_q: number; payments: Array<Pick<POSPaymentTenderDraft, "method" | "amount_q" | "pix_confirmed">> }>;
 }
 
 export interface POSSeatingSpotOption {
@@ -933,6 +941,7 @@ export interface POSTabPayload {
   payment_method: string;
   payment_collection: PosPaymentCollection;
   payment_tenders: POSIntentCartState["paymentTenders"];
+  split_bill?: POSSplitBill | null;
   tendered_q: number | string;
   /** O CPF PEDIDO nesta venda (o que sai na nota), devolvido ao retomar a comanda. */
   fiscal_tax_id: string;
@@ -1027,6 +1036,7 @@ export interface POSIntentCartState {
   paymentMethod: string;
   paymentCollection: PosPaymentCollection;
   paymentTenders: POSPaymentTenderDraft[];
+  splitBill?: POSSplitBill;
   tenderedQ: number | null;
   /** "Troco para quanto?" do dinheiro na entrega, em centavos (0 = não informado). */
   changeForQ: number;

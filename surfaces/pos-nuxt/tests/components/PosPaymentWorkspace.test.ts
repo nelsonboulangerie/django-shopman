@@ -929,8 +929,8 @@ describe("PosPaymentWorkspace — um lugar para o que acontece, outro para o que
 
   it("nada trava: a faixa passa a dizer quanto pedir à pessoa da vez", async () => {
     // É a frase que o operador fala em voz alta, e some sozinha quando a conta
-    // fecha. Ela NÃO convive com o bloqueio: duas frases grandes competindo pelo
-    // topo da faixa não são duas instruções, são nenhuma.
+    // fecha. Ainda há quem pague? Ela abre a faixa, no topo da coluna, e o que
+    // falta para validar vem embaixo: a instrução nunca some atrás do bloqueio.
     const comSplit = await mountSuspended(PosPaymentWorkspace, {
       props: covered({ splitCount: 3, splitNote: "Peça R$ 21,00 · pessoa 3 de 3" }),
     });
@@ -939,8 +939,8 @@ describe("PosPaymentWorkspace — um lugar para o que acontece, outro para o que
     const travado = await mountSuspended(PosPaymentWorkspace, {
       props: props({ paymentTenders: [], paymentCovered: false, splitCount: 3, splitNote: "Peça R$ 21,00 · pessoa 3 de 3" }),
     });
+    expect(linhasDeAviso(travado)[0]).toContain("Peça R$ 21,00 · pessoa 3 de 3.");
     expect(linhasDeAviso(travado)[0]).toContain("Escolha a forma de pagamento.");
-    expect(avisos(travado).text()).not.toContain("Peça R$ 21,00");
   });
 
   it("o bloqueio abre a faixa; a ressalva da review vem depois", async () => {
