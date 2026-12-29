@@ -9,9 +9,9 @@ import re
 from functools import cache
 
 MARK = re.compile(r"\{([^{}\s.]+)(?:\.([a-z_]+(?:@\d{4}-\d\d-\d\d)?))?\}")
-#: Entre colchetes, só a referência ao que a IA não vê ("[endereço 1]") sai da vista: conta como um número que ele disse, e nunca como preço. Se ela
+#: Entre colchetes, só a marca do que a IA não vê ("[endereço omitido]"), sem algarismo, sai da vista: conta como um número que ele disse, e nunca como preço. Se ela
 #: existe nesta conversa, quem confere é o turno, ao pôr de volta o que ele escreveu. O outro sinal é o lugar de um marcador.
-HIDDEN, UNREAD, UNSEEN, PLACED = re.compile(r"\[[^\[\]]*\]"), re.compile(r"\[[^\W\d_]+(?:-[^\W\d_]+)* \d+\]"), "\x00", "\x01"
+HIDDEN, UNREAD, UNSEEN, PLACED = re.compile(r"\[[^\[\]]*\]"), re.compile(r"\[[^\[\]\d]+\]"), "\x00", "\x01"
 #: Um número e a espécie dele; "farinha T55" não é conta, e o preço zero se escreve por extenso.
 NUMBER = re.compile(r"(R\$\s*)?(\x00|(?<!\d)(?<!(?-i:[A-Z]))\d+(?:[.,:h/]\d+)*)(\s*h(?:oras?)?\b|\s*%|\s*rea(?:l|is)\b)?|\b(gr[áa]tis|gratuit[oa]s?)\b", re.I)
 #: O campo que é só um valor; dinheiro sem algarismo; marcador torto ou colado num algarismo; e o que vem depois de uma quantidade.

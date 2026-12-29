@@ -1,4 +1,4 @@
-"""A loja como o turno a vê: as projections da Loja, em texto com marcadores. O que é pessoal a IA lê como referência (``turn_veil``)."""
+"""A loja como o turno a vê: as projections da Loja, em texto com marcadores. O que é pessoal a IA lê como marca (``turn_veil``)."""
 from __future__ import annotations
 
 import re
@@ -37,7 +37,7 @@ NEAR = {0: "hoje", 1: "amanhã"}
 MODES = {"delivery": "Entrega", "pickup": "Retirada"}
 #: Como a restrição que o cliente contou fica na observação do pedido.
 ALLERGY = "Alergia ou restrição citada pelo cliente: "
-#: O nome da referência dela no sigilo: a conversa a guarda, em cada pedido dela.
+#: O nome dela no que o sigilo guarda: a conversa a guarda, em cada pedido dela.
 RESTRICTION = "restrição"
 
 VOICE = """\
@@ -357,5 +357,5 @@ class Screen:
         return "\n".join(map(read, rows))
 
     def _notes_read(self, notes: str) -> str:
-        """A observação como a IA a lê: o que é pessoal vira referência, e que há restrição ela sabe; qual é, só a cozinha e o cliente."""
+        """A observação como a IA a lê: o que é pessoal vira marca, e que há restrição ela sabe; qual é, só a cozinha e o cliente."""
         return self.veil.hide(re.sub(rf"{ALLERGY}[^.]*\.", "(ele citou alergia ou restrição; a equipe lê qual é no pedido)", str(notes)))
