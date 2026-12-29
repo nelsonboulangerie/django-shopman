@@ -48,9 +48,8 @@ export function orderUrl(baseUrl: string, orderRef: string): string {
 }
 
 /**
- * As Entregas do Gestor, abertas a partir do PDV. Leva só a marca de quem veio daqui e
- * a referência da comanda na mão: o Gestor monta o "Voltar ao PDV" com o endereço que
- * ele mesmo conhece, nunca com um endereço recebido.
+ * As Entregas do Gestor, abertas a partir do PDV. Leva só a marca de quem veio daqui e a comanda na
+ * mão: o Gestor monta o "Voltar ao PDV" com o endereço que ele mesmo conhece, nunca com um recebido.
  */
 export function deliveriesUrl(baseUrl: string, tabRef = ""): string {
   const base = trimBase(baseUrl);

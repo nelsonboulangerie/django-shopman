@@ -1,6 +1,4 @@
-// As Entregas a partir do PDV. A tela é a do Gestor; aqui moram só o selo do menu e a
-// saída: gravar o que está na mão, abrir a tela na mesma janela e, na volta, reabrir a
-// comanda (`/?tab=`).
+// As Entregas a partir do PDV. A tela é a do Gestor; aqui moram só o selo do menu e a saída.
 import type { Ref } from "vue";
 import { toast } from "vue-sonner";
 
@@ -8,9 +6,8 @@ import { deliveriesWaitingBadge, sectionBadge } from "../../../operator-kit/app/
 import { deliveriesUrl } from "~/presentation/crossAppLinks";
 
 /**
- * O item "Entregas" da barra lateral: se aparece, e quantas esperam entregador. A
- * permissão é por sondagem, como em Encomendas: a contagem recusada (401/403) tira o
- * item. Sem conexão o número some, para não mostrar conta velha, e o item fica.
+ * O item "Entregas": se aparece, e quantas esperam entregador. A permissão é por sondagem, como em
+ * Encomendas: a contagem recusada (401/403) tira o item. Sem conexão some o número, e o item fica.
  */
 export function usePosDeliveriesRail(isOnline: Ref<boolean>) {
   const apiPath = useApiPath();
@@ -31,44 +28,44 @@ export function usePosDeliveriesRail(isOnline: Ref<boolean>) {
   return { allowed, badge, reread };
 }
 
-/** "Entregas" pedido de dentro da tela da venda: quem tem a comanda na mão é ela. */
-const usePosDeliveriesRequest = () => useState<number>("pos-deliveries-request", () => 0);
-
-/** Na mesma janela, com a comanda na mão, se houver. */
-const openDeliveries = (ordersUrl: string, tabRef = "") => navigateTo(deliveriesUrl(ordersUrl, tabRef), { external: true });
-
-/** O toque em "Entregas", de qualquer tela do PDV. */
-export function usePosDeliveriesGesture(isOnline: Ref<boolean>) {
-  const route = useRoute();
-  const ordersUrl = String(useRuntimeConfig().public.ordersUrl || "");
-  const request = usePosDeliveriesRequest();
-  const paymentHold = useState("pos-payment-hold", () => false);
-
-  return () => {
-    if (!isOnline.value) {
-      toast.info("As Entregas precisam de internet.", {
-        description: "Sua venda continua aqui. Abra de novo quando a conexão voltar.",
-      });
-    } else if (paymentHold.value) {
-      toast.info("Termine o pagamento, ou saia dele, antes de abrir as Entregas.");
-    } else if (route.path === "/") request.value += 1;
-    else void openDeliveries(ordersUrl);
-  };
+/** A venda na tela: quem sabe guardar a comanda antes de dar lugar às Entregas. */
+type SaleOnScreen = { editing: Ref<boolean>; leaveSale: (retry: () => void) => Promise<string | null> };
+let saleOnScreen: SaleOnScreen | null = null;
+export function usePosDeliveriesExit(sale: SaleOnScreen) {
+  if (!import.meta.client) return;
+  saleOnScreen = sale;
+  onScopeDispose(() => { if (saleOnScreen === sale) saleOnScreen = null; });
 }
 
 /**
- * A tela da venda atende o pedido: a venda só dá lugar às Entregas depois de guardada
- * (`leaveSale`, de `usePosSale`; `null` = não deu, e a venda já disse por quê).
+ * "Posso sair para as Entregas?" tem uma resposta só, esta. O menu e o "Tentar de novo" do aviso
+ * chamam a mesma função, do começo: conexão, pagamento, edição e venda guardada (`leaveSale`;
+ * `null` = não deu, e a venda já disse por quê). Gravar demora: o que mudou no meio se confere de novo.
  */
-export function usePosDeliveriesExit(options: { editing: Ref<boolean>; leaveSale: (retry: () => void) => Promise<string | null> }) {
+export function usePosDeliveriesGesture(isOnline: Ref<boolean>) {
   const ordersUrl = String(useRuntimeConfig().public.ordersUrl || "");
-  const request = usePosDeliveriesRequest();
-  watch(request, async () => {
-    if (options.editing.value) {
+  const paymentHold = useState("pos-payment-hold", () => false);
+  let leaving = false;
+
+  function free(): boolean {
+    if (!isOnline.value) {
+      toast.info("As Entregas precisam de internet.", { description: "Sua venda continua aqui. Abra de novo quando a conexão voltar." });
+    } else if (paymentHold.value) {
+      toast.info("Termine o pagamento, ou saia dele, antes de abrir as Entregas.");
+    } else if (saleOnScreen?.editing.value) {
       toast.info("Salve ou descarte as alterações da encomenda antes de abrir as Entregas.");
-      return;
+    } else return true;
+    return false;
+  }
+
+  return async function open(): Promise<void> {
+    if (leaving || !free()) return;
+    leaving = true;
+    try {
+      const tabRef = saleOnScreen ? await saleOnScreen.leaveSale(() => void open()) : "";
+      if (tabRef !== null && free()) await navigateTo(deliveriesUrl(ordersUrl, tabRef), { external: true });
+    } finally {
+      leaving = false;
     }
-    const tabRef = await options.leaveSale(() => { request.value += 1; });
-    if (tabRef !== null) void openDeliveries(ordersUrl, tabRef);
-  });
+  };
 }

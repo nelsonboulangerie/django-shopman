@@ -2,9 +2,8 @@
 import { UNKNOWN_COUNT } from "./countChip";
 
 /**
- * O que o selo de Entregas mostra, a partir da resposta de `deliveries/count/`:
- * o número; `null` ("?") quando o servidor não conseguiu contar ou a leitura falhou;
- * `undefined` (nenhum selo) enquanto a primeira resposta não chegou.
+ * O selo, a partir da resposta de `deliveries/count/`: o número; `null` ("?") quando o servidor não
+ * conseguiu contar ou a leitura falhou; `undefined` (nenhum) enquanto a primeira resposta não chegou.
  */
 export function deliveriesWaitingBadge(
   response: { waiting?: number | null } | null | undefined,
