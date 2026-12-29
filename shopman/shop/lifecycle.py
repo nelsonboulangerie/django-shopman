@@ -266,8 +266,7 @@ def phase_stuck_message(ref: str, phase: str, detail: str = "") -> str:
 
 
 QUEUED_PHASES = frozenset({"on_preparing", "on_ready", "on_dispatched", "on_delivered", "on_completed", "on_returned"})
-#: O que a directive ``order.lifecycle_phase`` aceita: as fases tardias e o aceite da
-#: venda de balcão (:func:`hand_counter_accept_to_worker`).
+#: As fases tardias e o aceite da venda de balcão (:func:`hand_counter_accept_to_worker`).
 WORKER_PHASES = QUEUED_PHASES | {"on_accepted"}
 DURABLE_PHASES = frozenset({"on_commit", "on_accepted", "on_paid", "on_cancelled"}) | QUEUED_PHASES
 LIFECYCLE_DATA_KEY = "lifecycle"
@@ -328,7 +327,7 @@ def phase_complete(order, phase: str) -> bool:
     return ((order.data or {}).get(LIFECYCLE_DATA_KEY) or {}).get(phase) == PHASE_DONE
 
 
-def enqueue_phase(order, phase: str, *, worker_only: bool = False):
+def enqueue_phase(order, phase: str, *, worker_at=None):
     """Record missing phase work in the same transaction as its status transition."""
     from shopman.shop.directives import (
         LIFECYCLE_PHASE_RECEIPT_SCOPE,
@@ -356,23 +355,29 @@ def enqueue_phase(order, phase: str, *, worker_only: bool = False):
         payload=payload,
         dedupe_key=dedupe_key,
         receipt_scope=LIFECYCLE_PHASE_RECEIPT_SCOPE,
-        available_at=held_until,
-        worker_only=worker_only,
+        available_at=held_until or worker_at,
+        worker_only=worker_at is not None,
     )
+
+
+def release_counter_accept(order_ref: str, at) -> None:
+    """O fechamento acabou: o worker já pode fazer o aceite, a partir de ``at``."""
+    accept = Directive.objects.filter(dedupe_key=f"lifecycle.phase:{order_ref}:on_accepted")
+    accept.filter(status="queued", attempts=0).update(available_at=at)
 
 
 def hand_counter_accept_to_worker(order) -> bool:
     """O aceite da venda de balcão corre no worker; só a via da Cozinha sai na hora.
 
-    O operador espera a resposta do fechamento para ver o troco e abrir a gaveta, e a
-    fase do aceite (baixa, preparo, pronto, concluído) era metade desse tempo (#6328).
-    A directive nasce na transação que aceitou o pedido (ADR-003): a queda do servidor
-    não a perde. ``False``: o pedido não é venda de balcão com o dinheiro assentado, e o
-    aceite roda como sempre.
+    O troco e a gaveta esperam a resposta, e o aceite era metade desse tempo (#6328). A
+    directive nasce na transação que aceitou o pedido: a queda do servidor não a perde.
+    ``False``: não é venda de balcão com o dinheiro assentado, e o aceite roda como sempre.
     """
     if not _counter_handoff(order):
         return False
-    enqueue_phase(order, "on_accepted", worker_only=True)
+    # Quem solta é o fechamento (``release_counter_accept``). A hora só vale se ele cair antes:
+    # passa dos 25 s em que a tela do PDV desiste de esperar.
+    enqueue_phase(order, "on_accepted", worker_at=timezone.now() + timedelta(seconds=30))
     order_pk = order.pk
 
     def send_to_kitchen() -> None:
@@ -1445,9 +1450,8 @@ def _mark_preparing_after_physical_work_dispatch(order) -> bool:
 def complete_counter_preparing(order) -> None:
     """Cumpre já a fase do preparo da venda de balcão, antes de o pedido passar dela.
 
-    O balcão pode ir de aceito a concluído na mesma transação, e o preparo não se cumpre
-    depois disso (``LifecyclePhaseHandler`` o recusa, com alerta crítico). A directive da
-    fase, gravada na transição, encontra o marcador e não repete nada.
+    Depois de concluído, ``LifecyclePhaseHandler`` recusa o preparo, com alerta crítico. A
+    directive da fase, gravada na transição, encontra o marcador e não repete nada.
     """
     if not _counter_handoff(order):
         return

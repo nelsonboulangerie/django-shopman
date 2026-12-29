@@ -177,6 +177,8 @@ def test_a_transacao_lenta_nao_traz_a_baixa_do_insumo_para_dentro_da_venda(
     assert not Move.objects.filter(metadata__source="sale").exists(), "a venda esperou a baixa do insumo do café"
     assert Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).count() == 1
 
+    # Devolvida, ela fica com a hora em que nasceu, que só o relógio adiantado deu por vencida.
+    Directive.objects.filter(pk=directive.pk).update(available_at=timezone.now())
     for _ in range(2):
         call_command("process_directives", topics=[CONSUME], limit=50, verbosity=0)
     directive.refresh_from_db()

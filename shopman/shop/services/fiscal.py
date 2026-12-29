@@ -410,12 +410,12 @@ def issue_override_refusal(order, *, state: str | None = None) -> str:
     return ""
 
 
-def emit(order, *, worker_only: bool = False) -> None:
+def emit(order, *, worker_at=None) -> None:
     """
     Schedule NFC-e emission for the order.
 
     A primeira tentativa roda no request que a pede, com a chamada ao emissor dentro
-    dele; com ``worker_only``, quem emite é o worker.
+    dele; com ``worker_at``, quem emite é o worker, a partir dessa hora.
 
     Smart no-op if no fiscal backend is configured.
     Creates a Directive with topic FISCAL_EMIT_NFCE.
@@ -477,7 +477,8 @@ def emit(order, *, worker_only: bool = False) -> None:
         FISCAL_EMIT_NFCE,
         payload=payload,
         dedupe_key=f"nfce:{order.ref}",
-        worker_only=worker_only,
+        available_at=worker_at,
+        worker_only=worker_at is not None,
     )
     if created is not None:
         logger.info("fiscal.emit: queued for order %s", order.ref)
@@ -533,7 +534,7 @@ def emission_waits_for_handoff(order) -> bool:
     return not is_counter_takeaway(order)
 
 
-def emit_on_payment(order, *, worker_only: bool = False) -> None:
+def emit_on_payment(order, *, worker_at=None) -> None:
     """O pagamento assentou: emite agora, ou deixa a nota para a saída.
 
     Porta única dos pontos de pagamento (``pos._resume_committed_sale``,
@@ -543,7 +544,7 @@ def emit_on_payment(order, *, worker_only: bool = False) -> None:
     if emission_waits_for_handoff(order):
         logger.info("fiscal.emit_on_payment: order=%s — nota adiada para a saída da mercadoria", order.ref)
         return
-    emit(order, worker_only=worker_only)
+    emit(order, worker_at=worker_at)
 
 
 def emit_for_delivery_handoff(order) -> None:

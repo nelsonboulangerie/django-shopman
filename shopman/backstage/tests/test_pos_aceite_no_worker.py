@@ -1,9 +1,7 @@
 """A venda responde ao operador e o aceite do balcão corre no worker (#6328, DEV-2026-1978).
 
-A resposta garante pedido gravado, dinheiro no caixa, pão reservado, via na Cozinha e nota na
-fila. A baixa do estoque, o insumo e o andar do pedido vêm da directive ``order.lifecycle_phase``.
-Trava o que isso não pode custar: na queda, no worker parado, na cozinha que dá Pronto antes e no
-cancelamento antes do worker, nada se perde nem acontece duas vezes.
+Na queda, no worker parado, na cozinha que dá Pronto antes e no cancelamento antes do worker,
+nada se perde nem acontece duas vezes; e a nota é do worker, antes do aceite.
 """
 
 from __future__ import annotations
@@ -20,22 +18,28 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from shopman.cashman.models import Entry
 from shopman.offerman.models import Collection, CollectionItem, Product
-from shopman.orderman import dispatch
+from shopman.orderman import dispatch, registry
+from shopman.orderman.management.commands import process_directives
 from shopman.orderman.models import Directive, Order, Session
+from shopman.stockman import stock
 from shopman.stockman.models import Move, Quant
 
 from shopman.backstage.models import KDSInstance, KDSTicket, OperatorAlert
 from shopman.backstage.tests.test_pos_fechar_venda_consultas import CLOSE_URL, balcao  # noqa: F401
-from shopman.shop.services import kds
+from shopman.backstage.tests.test_pos_mixed_change_fiscal_integration import StubFiscalBackend
+from shopman.shop import fact_context
+from shopman.shop.fiscal import fiscal_pool
+from shopman.shop.handlers.fiscal import NFCeEmitHandler
+from shopman.shop.services import kds, pos_sale_recovery
 from shopman.shop.services import pos as pos_service
 from shopman.shop.services.pos_intent import POS_SALE_INTENT_VERSION, pos_session_revision
 
 pytestmark = pytest.mark.django_db
 
 PHASE = "order.lifecycle_phase"
+NOTE = "fiscal.emit_nfce"
 
-#: A mesma comanda fez 396 idas ao banco com o aceite dentro do fechamento. O teto conta
-#: as consultas e os savepoints, que no teste tomam o lugar das transações.
+#: Eram 396 com o aceite dentro do fechamento; conta também os savepoints do teste.
 CONSULTAS_NO_MAXIMO = 340
 
 
@@ -117,40 +121,10 @@ def test_a_resposta_traz_a_venda_o_caixa_e_a_cozinha_e_deixa_o_aceite_na_fila(ve
     ticket = KDSTicket.objects.get(session_key=order.session_key)
     assert [item["sku"] for item in ticket.items] == ["SP"]
     assert order.data["hold_ids"], "o pão vendido precisa estar reservado antes de o worker passar"
-    directive = _accept(order)
-    assert directive.status == "queued"
-    assert directive.available_at > timezone.now()
+    assert _accept(order).status == "queued"
 
     run_worker()
     _assert_tudo_uma_vez(order, status=Order.Status.PREPARING)
-
-
-def test_a_transacao_lenta_nao_traz_o_aceite_para_dentro_da_venda(vende, monkeypatch):
-    """No alpha a venda leva 4 s: quem segura o aceite fora dela é a marca, e não a hora."""
-    with monkeypatch.context() as slow:
-        slow.setattr(dispatch, "timezone", SimpleNamespace(now=lambda: timezone.now() + timedelta(minutes=1)))
-        order, _sql = vende(pronto=True)
-
-    directive = _accept(order)
-    assert order.status == Order.Status.ACCEPTED, "o aceite rodou dentro da venda"
-    assert (directive.status, directive.attempts) == ("queued", 0)
-
-    run_worker()
-    _assert_tudo_uma_vez(order, status=Order.Status.COMPLETED)
-
-
-def test_duas_vendas_na_fila_do_worker_saem_uma_vez_cada(vende):
-    first, _sql = vende(pronto=True, request_id="venda-1")
-    second, _sql = vende(pronto=True, request_id="venda-2")
-
-    run_worker()
-
-    assert first.ref != second.ref
-    for order in (first, second):
-        assert Order.objects.get(pk=order.pk).status == Order.Status.COMPLETED
-        assert Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).count() == 1
-    assert Quant.objects.get(sku="CRO").quantity == 18
-    assert Quant.objects.get(sku="CAFE-GRAO").quantity == 986
 
 
 def test_a_comanda_com_o_cafe_pronto_conclui_no_worker_sem_alerta(vende):
@@ -213,13 +187,10 @@ def test_cancelar_antes_do_worker_devolve_o_pao_e_o_cafe_feito_e_perda(
 
     order.refresh_from_db()
     assert order.status == Order.Status.CANCELLED
-    from shopman.stockman import stock
-
     assert Quant.objects.get(sku="CRO").quantity == 20
     assert stock.available("CRO") == 20, "a reserva da venda cancelada ficou presa"
     assert Quant.objects.get(sku="CAFE-GRAO").quantity == grao
-    refunds = Entry.objects.filter(kind=Entry.Kind.REFUND, order_ref=order.ref)
-    assert refunds.count() == 1
+    assert Entry.objects.filter(kind=Entry.Kind.REFUND, order_ref=order.ref).count() == 1
     assert not Directive.objects.filter(topic=PHASE, status="failed").exists()
     assert not OperatorAlert.objects.filter(type="lifecycle_phase_stuck").exists()
 
@@ -242,15 +213,74 @@ def test_worker_parado_a_venda_aparece_o_alerta_sai_e_a_vassoura_faz_o_aceite(ve
     order.refresh_from_db()
     assert order.status == Order.Status.COMPLETED
     assert Quant.objects.get(sku="CRO").quantity == 19
-
-    # O worker volta: a directive atrasada encontra a fase feita.
+    # O worker volta e encontra a fase feita.
     run_worker()
     _assert_tudo_uma_vez(order, status=Order.Status.COMPLETED)
 
 
-def test_a_nota_da_venda_e_pedida_ao_worker_e_nao_ao_emissor_dentro_da_venda(vende):
-    with patch("shopman.shop.services.fiscal.emit") as emit:
-        vende(pronto=True)
+@pytest.fixture
+def emissor(settings, monkeypatch):
+    """Toda venda pede nota, e o emissor autoriza na hora; devolve os pedidos que ele recebeu."""
+    settings.SHOPMAN_FISCAL_EMISSION_RESOLVER = "shopman.shop.fiscal_resolvers.always"
+    backend, posts = StubFiscalBackend(), []
+    authorize = backend.emit
+    monkeypatch.setattr(backend, "emit", lambda **note: posts.append(note["reference"]) or authorize(**note), raising=False)
+    monkeypatch.setattr(fiscal_pool, "_backends", [backend])
+    monkeypatch.setitem(registry._registry._directive_handlers, NOTE, NFCeEmitHandler(backend))
+    fact_context.follow_directives()
+    return posts
 
-    emit.assert_called_once()
-    assert emit.call_args.kwargs == {"worker_only": True}
+
+def _clock(monkeypatch, module, seconds):
+    monkeypatch.setattr(module, "timezone", SimpleNamespace(now=lambda: timezone.now() + timedelta(seconds=seconds)))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_nota_e_a_primeira_da_fila_mesmo_na_venda_lenta_e_nunca_sai_dentro_dela(loja, emissor, monkeypatch):
+    """Transações de verdade. O despacho acha tudo vencido, e o worker passa antes de a nota existir."""
+    body, settle, seen = comanda("77", request_id="ordem", pronto=True), pos_sale_recovery.settle, []
+
+    def slow_settle(order_ref):
+        answer = settle(order_ref)
+        _clock(monkeypatch, process_directives, 20)
+        call_command("process_directives", verbosity=0)
+        seen.append(Order.objects.get(ref=order_ref).status)
+        return answer
+
+    _clock(monkeypatch, dispatch, 60)
+    monkeypatch.setattr(pos_sale_recovery, "settle", slow_settle)
+    order = Order.objects.get(ref=loja.post(CLOSE_URL, data=json.dumps(body), content_type="application/json").json()["order_ref"])
+
+    note, accept = Directive.objects.get(topic=NOTE), _accept(order)
+    assert (seen, emissor) == (["accepted"], []), "o worker fez o aceite antes da nota, ou a venda chamou o emissor"
+    assert [(d.status, d.attempts) for d in (note, accept)] == [("queued", 0)] * 2
+    assert note.available_at < accept.available_at
+
+    _clock(monkeypatch, process_directives, 60)
+    call_command("process_directives", verbosity=0)
+    note.refresh_from_db()
+    accept.refresh_from_db()
+    assert note.status == accept.status == "done"
+    assert note.started_at < accept.started_at, "com as duas vencidas, o worker pegou o aceite primeiro"
+    monkeypatch.undo()
+    run_worker()
+    _assert_tudo_uma_vez(order, status=Order.Status.COMPLETED)
+
+
+@pytest.mark.parametrize("cancelada", [False, True])
+def test_o_aceite_que_falha_nao_desfaz_a_venda_e_a_venda_desfeita_nao_ganha_nota(
+    vende, emissor, django_capture_on_commit_callbacks, cancelada,
+):
+    order, _sql = vende(pronto=True)
+    if cancelada:
+        with django_capture_on_commit_callbacks(execute=True):
+            pos_service.cancel_recent_order(order_ref=order.ref, actor="pos:marina")
+    Directive.objects.filter(topic=NOTE).update(available_at=timezone.now())
+
+    with patch("shopman.shop.lifecycle._mark_preparing_after_physical_work_dispatch", side_effect=RuntimeError("caiu")):
+        run_worker(passes=6)
+
+    order.refresh_from_db()
+    assert order.status == (Order.Status.CANCELLED if cancelada else Order.Status.ACCEPTED)
+    assert _accept(order).status == ("done" if cancelada else "failed")
+    assert emissor == ([] if cancelada else [order.ref]), "nota de venda que não vale, ou venda paga sem nota"

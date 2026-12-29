@@ -90,11 +90,11 @@ O comportamento de cada canal é 100% configurado via `ChannelConfig` — sem cl
    └── config.stock.check_on_commit → availability.check() por SKU
 ```
 
-**O aceite da venda de balcão corre no worker** (#6328). O operador espera a resposta para ver o troco e abrir a
-gaveta. Com o dinheiro assentado (`customer_holds_the_goods`), a transição para `accepted` grava na mesma transação a
-directive `order.lifecycle_phase` com a fase `on_accepted`, marcada `worker_only`; no fechamento só sai a via da Cozinha.
-Até o worker passar, o pedido fica `accepted` e o pão, reservado. Com o worker parado, o `sweep_stuck_orders` faz o aceite
-depois de 15 min. Na venda desfeita antes dele, o aceite só acerta o insumo do que a cozinha já fez.
+**O aceite da venda de balcão corre no worker** (#6328): o troco e a gaveta esperam a resposta. Com o dinheiro assentado
+(`customer_holds_the_goods`), a transição para `accepted` grava na mesma transação a directive `order.lifecycle_phase` da
+fase `on_accepted`, marcada `worker_only`; no fechamento só sai a via da Cozinha. O fechamento nunca chama o emissor: ele
+grava a nota e só então solta o aceite, com hora depois da dela. Até o worker passar, o pedido fica `accepted` e
+o pão, reservado. Com o worker parado, o `sweep_stuck_orders` faz o aceite depois de 15 min.
 
 ### Timing × Phase Table
 
