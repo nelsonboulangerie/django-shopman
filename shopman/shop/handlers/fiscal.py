@@ -141,6 +141,9 @@ class NFCeEmitHandler:
             order = Order.objects.get(ref=order_ref)
         except Order.DoesNotExist as exc:
             raise DirectiveTerminalError("Order not found") from exc
+        rehearsal = ((order.data or {}).get("fiscal") or {}).get("homologation_only")
+        if rehearsal and getattr(self.backend, "is_homologation", False) is not True:
+            raise DirectiveTerminalError("pedido de ensaio, e o emissor deste worker não está em homologação")
 
         document = fiscal_documents.document_for(order_ref)
         if document is not None and document.access_key:

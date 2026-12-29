@@ -48,8 +48,8 @@ sem `valor_troco`, que também é válido.
 .venv/bin/python manage.py fiscal_emit --order <ref do pedido>
 ```
 
-O comando roda o handler de emissão contra a homologação e grava chave, protocolo e
-DANFE no pedido. Repita para as seis: `03`, `04`, `17`, `20`, `99` e `01` com troco (o `20` sai de uma venda mista no PDV com "Recebi o Pix").
+O comando pede a nota, e o `directive-worker`, na mesma configuração, a emite; rode de novo para ver
+a situação e a chave. Recusada, mostra o motivo; para tentar de novo, "Reprocessar NFC-e" no Gestor. Repita para as seis: `03`, `04`, `17`, `20`, `99` e `01` com troco (o `20` sai de uma venda mista no PDV com "Recebi o Pix").
 
 ## O que conferir em cada nota
 

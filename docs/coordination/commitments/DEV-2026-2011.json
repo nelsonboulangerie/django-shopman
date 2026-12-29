@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2011",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "o fiscal_emit não chama o emissor nem escreve em tarefa nenhuma. Ele pede a nota, como o resto do sistema",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_fiscal_emit_command.py; ficha docs/frentes/DEV-2026-2011.md"
+}
