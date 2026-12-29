@@ -252,12 +252,12 @@ class CartActions(Screen):
         return rows + [f"Mudou {was[0]}: era {was[1]} por {was[2]}, agora " + (f"é {now[sku][1]} por {now[sku][2]}." if sku in now else "saiu da sacola.")
                        for sku, was in self._was.items() if sku not in self._cited | {"day"} and now.get(sku) != was]
 
-    def _cart_block(self) -> tuple[Block, ...]:
+    def _cart_block(self, dated: bool = True) -> tuple[Block, ...]:
         session = self._session()
         if session is None or not session.items:
             return (Block("cart", "Sua sacola está vazia."),)
         view, day = self._cart_view(session), cart_service.cart_date(session)
-        rows = ["Na sua sacola" + (f", para {day_words(day, timezone.localdate())}:" if day else ":"),
+        rows = ["Na sua sacola" + (f", para {day_words(day, timezone.localdate())}:" if day and dated else ":"),
                 *(f"{qty} {name}: {total}" for _, name, qty, total, _ in view["lines"]), *view["order"],
                 f"Total: {view['total']}", *self._where(session), *self._moved()]
         return (Block("cart", "\n".join(rows), read=self._rows_read(rows)),)

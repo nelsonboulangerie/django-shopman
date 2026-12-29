@@ -453,7 +453,7 @@ class ShopmanShop(CartActions):
         if not asked:
             return Outcome(True, says=result["lead"], blocks=self._cart_block())
         self._save(self._cart(), {"delivery_date": "", "delivery_time_slot": ""})
-        bag = self._cart_block()[0]  # a pergunta leva a sacola junto: a mensagem que pergunta não repete a sacola à parte
+        bag = self._cart_block(dated=False)[0]  # sem dia: é o que se pergunta; a pergunta leva a sacola junto: a mensagem que pergunta não repete a sacola à parte
         return Outcome(True, says=result["lead"], blocks=(Block("asks", f"{bag.text}\n\n{asked}", asks=True, read=f"{bag.read}\n\n{asked}"),))
 
     def _do_send_link(self, page: str, order: str = "") -> Outcome:
