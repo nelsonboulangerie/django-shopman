@@ -1,6 +1,7 @@
 """A limpeza da virada com um worker gravando no meio, em duas conexões PostgreSQL.
 
-A gravação de fora espera a limpeza terminar, entra depois dela, e a limpeza grava.
+A gravação de fora espera a limpeza terminar, entra depois dela, e a limpeza grava. Se é a
+limpeza que espera por uma linha presa, ela para no prazo, avisa e não grava nada.
 """
 
 from __future__ import annotations
@@ -10,7 +11,8 @@ from threading import Event
 from time import monotonic
 
 import pytest
-from django.db import close_old_connections, connection, connections
+from django.contrib.auth.models import Group
+from django.db import OperationalError, close_old_connections, connection, connections, transaction
 from shopman.orderman.models import Directive
 
 from config import synthetic_purge
@@ -80,3 +82,69 @@ def test_worker_que_grava_no_meio_espera_e_a_limpeza_vale(monkeypatch):
     assert aborted == ""
     assert seen == ["esperando"]
     assert list(Directive.objects.values_list("topic", flat=True)) == ["worker.cycle"]
+
+
+@requires_postgres
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("step", ["delete", "commit"])
+def test_linha_presa_por_outro_processo_para_a_limpeza_sem_gravar(monkeypatch, step):
+    Directive.objects.create(topic="rehearsal", payload={})
+    Group.objects.create(name="linha presa no commit")
+    held = Directive if step == "delete" else Group
+    models = synthetic_purge.check_policy()
+    before = synthetic_purge._count_all(models, connection)
+    holding, release = Event(), Event()
+
+    def hold_the_row() -> None:
+        close_old_connections()
+        try:
+            with transaction.atomic():
+                held.objects.select_for_update().get()
+                holding.set()
+                release.wait(60)
+        finally:
+            connections.close_all()
+
+    real_commit = connections["default"].commit
+
+    def commit_that_waits_for_the_row() -> None:
+        held.objects.select_for_update().get()
+        real_commit()
+
+    aborted = None
+    with ThreadPoolExecutor(max_workers=1) as pool, monkeypatch.context() as patch:
+        holder = pool.submit(hold_the_row)
+        try:
+            assert holding.wait(10)
+            patch.setattr(synthetic_purge, "LOCK_TIMEOUT", "300 ms")
+            if step == "commit":
+                patch.setattr(connections["default"], "commit", commit_that_waits_for_the_row)
+            try:
+                synthetic_purge.run(apply=True)
+            except (synthetic_purge.PurgeAborted, OperationalError) as exc:
+                aborted = exc
+        finally:
+            release.set()
+        holder.result(10)
+
+    assert type(aborted) is synthetic_purge.PurgeAborted
+    assert "nada foi gravado" in str(aborted)
+    assert "lock timeout" in str(aborted)
+    assert synthetic_purge._count_all(models, connection) == before
+
+
+@requires_postgres
+@pytest.mark.django_db(transaction=True)
+def test_conexao_que_cai_no_commit_nao_afirma_que_nada_foi_gravado(monkeypatch):
+    database = connections["default"]
+    real_commit = database.commit
+
+    def commit_and_drop() -> None:
+        real_commit()
+        database.connection.close()
+        raise OperationalError("server closed the connection unexpectedly")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(database, "commit", commit_and_drop)
+        with pytest.raises(OperationalError, match="server closed"):
+            synthetic_purge.run(apply=True)

@@ -44,7 +44,8 @@ grava. Antes de terminar, as constraints são conferidas na hora
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -56,6 +57,9 @@ KEEP = "keep"
 PURGE = "purge"
 PURGE_ROWS = "purge_rows"
 ZERO = "zero"
+
+#: Quanto a limpeza espera, no PostgreSQL, por quem está com o banco preso.
+LOCK_TIMEOUT = "15 s"
 
 
 @dataclass(frozen=True)
@@ -561,20 +565,38 @@ def _hold_writes(models: dict[str, type[Model]], connection) -> None:
 
     A virada não para os workers (a DigitalOcean não aceita zero instâncias), e eles gravam
     a cada ciclo. Sem a trava, uma linha nova entre a contagem e o fim desfazia a limpeza
-    inteira. Quem estiver no meio de uma gravação tem 15 s para terminar.
+    inteira. Quem estiver no meio de uma gravação tem ``LOCK_TIMEOUT`` para terminar; o
+    prazo vale para toda espera até o commit, e quem o traduz é :func:`_abort_on_refusal`.
     """
     if connection.vendor != "postgresql":
         return
     tables = ", ".join(connection.ops.quote_name(models[label]._meta.db_table) for label in sorted(models))
     with connection.cursor() as cursor:
-        cursor.execute("SET LOCAL lock_timeout = '15s'")
-        try:
-            cursor.execute(f"LOCK TABLE {tables} IN SHARE ROW EXCLUSIVE MODE")
-        except OperationalError as exc:
-            raise PurgeAborted(
-                "outro processo estava gravando e não soltou o banco em 15 s; nada foi gravado. "
-                "Confira que os canais estão fechados e a fila está vazia, e rode de novo."
-            ) from exc
+        cursor.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
+        cursor.execute(f"LOCK TABLE {tables} IN SHARE ROW EXCLUSIVE MODE")
+
+
+@contextmanager
+def _abort_on_refusal(connection) -> Iterator[None]:
+    """Recusa do banco em qualquer passo da transação, commit incluído, vira ``PurgeAborted``.
+
+    Fica por fora do ``atomic``: quando a recusa chega aqui, a transação já foi desfeita. A
+    trava da tabela não vê quem só segurou uma linha (``FOR UPDATE``); essa espera estoura
+    adiante, no ``DELETE`` por exemplo. Conexão que caiu segue crua: se caiu no commit, não
+    se sabe se gravou, e dizer "nada foi gravado" seria chute.
+    """
+    connection.ensure_connection()
+    session = connection.connection
+    try:
+        yield
+    except OperationalError as exc:
+        if connection.connection is not session:
+            raise
+        raise PurgeAborted(
+            f"o banco parou a limpeza no meio e desfez tudo; nada foi gravado. Resposta do banco: {exc}\n"
+            f"Se a resposta fala em lock ou deadlock, outro processo não soltou o banco em {LOCK_TIMEOUT}: "
+            "confira que os canais estão fechados e a fila está vazia, e rode de novo."
+        ) from exc
 
 
 def _tracked_coordinates(models: dict[str, type[Model]]) -> list[tuple[str, int | None]]:
@@ -597,7 +619,7 @@ def run(*, apply: bool, using: str = "default") -> Report:
     connection = connections[using]
     report = Report(applied=apply, database=str(connection.settings_dict.get("NAME")))
 
-    with transaction.atomic(using=using):
+    with _abort_on_refusal(connection), transaction.atomic(using=using):
         _hold_writes(models, connection)
         report.before = _count_all(models, connection)
 
