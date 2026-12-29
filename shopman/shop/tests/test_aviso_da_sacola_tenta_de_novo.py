@@ -43,9 +43,16 @@ def cart():
 
 
 def _batch_is_ready(hold) -> list[Directive]:
+    """A fornada ficou pronta: as tarefas de aviso que nasceram."""
     with patch("shopman.shop.notifications.notify", return_value=NotificationResult(success=False, error="fora")):
         on_holds_materialized(sender=None, hold_ids=[hold.hold_id], sku=hold.sku, target_date=timezone.localdate())
     return list(Directive.objects.filter(topic=TOPIC))
+
+
+def _notice(hold) -> Directive:
+    tasks = _batch_is_ready(hold)
+    assert len(tasks) == 1, "o aviso da sacola tem de virar tarefa com nova tentativa"
+    return tasks[0]
 
 
 def _run(directive, result=None, *, attempts=1):
@@ -66,21 +73,20 @@ def _run(directive, result=None, *, attempts=1):
 
 def test_o_aviso_que_o_canal_recusou_fica_na_fila_e_tenta_de_novo(cart):
     _session, hold = cart
-    tasks = _batch_is_ready(hold)
-    assert len(tasks) == 1, "o aviso da sacola tem de virar tarefa com nova tentativa"
+    task = _notice(hold)
 
     from shopman.orderman.exceptions import DirectiveTransientError
 
-    _notify, error = _run(tasks[0], NotificationResult(success=False, error="fora"))
+    _notify, error = _run(task, NotificationResult(success=False, error="fora"))
     assert isinstance(error, DirectiveTransientError)
-    assert tasks[0].payload["notification_delivery"]["status"] == "failed"
+    assert task.payload["notification_delivery"]["status"] == "failed"
 
-    notify, error = _run(tasks[0], NotificationResult(success=True, message_id="m-1"), attempts=2)
+    notify, error = _run(task, NotificationResult(success=True, message_id="m-1"), attempts=2)
     assert error is None
     assert notify.call_args.kwargs["context"]["deadline_note"].startswith(" Confirme até as ")
-    assert tasks[0].payload["notification_delivery"]["status"] == "accepted"
+    assert task.payload["notification_delivery"]["status"] == "accepted"
 
-    notify, _error = _run(tasks[0], NotificationResult(success=True), attempts=3)
+    notify, _error = _run(task, NotificationResult(success=True), attempts=3)
     notify.assert_not_called()
 
 
@@ -88,7 +94,7 @@ def test_esgotou_as_tentativas_o_gestor_avisa_com_o_prazo(cart):
     from shopman.orderman.exceptions import DirectiveTerminalError
 
     _session, hold = cart
-    task = _batch_is_ready(hold)[0]
+    task = _notice(hold)
 
     _notify, error = _run(task, NotificationResult(success=False, error="fora"), attempts=6)
 
@@ -101,7 +107,7 @@ def test_esgotou_as_tentativas_o_gestor_avisa_com_o_prazo(cart):
 
 def test_resposta_perdida_nao_manda_duas_vezes_e_avisa_a_loja(cart):
     _session, hold = cart
-    task = _batch_is_ready(hold)[0]
+    task = _notice(hold)
 
     _run(task, NotificationResult(success=False, error="x", outcome_unknown=True))
     notify, _error = _run(task, NotificationResult(success=True), attempts=2)
@@ -112,7 +118,7 @@ def test_resposta_perdida_nao_manda_duas_vezes_e_avisa_a_loja(cart):
 
 def test_contato_ocupado_volta_depois_sem_gastar_tentativa(cart):
     _session, hold = cart
-    task = _batch_is_ready(hold)[0]
+    task = _notice(hold)
 
     _notify, error = _run(task, NotificationResult(success=False, error="subscriber_busy", retry_after_seconds=90))
 
@@ -125,7 +131,7 @@ def test_contato_ocupado_volta_depois_sem_gastar_tentativa(cart):
 @pytest.mark.parametrize("reason", ["reservation_over", "cart_closed", "no_consented_channel"])
 def test_aviso_que_nao_cabe_mais_nao_sai_e_diz_por_que(cart, reason):
     session, hold = cart
-    task = _batch_is_ready(hold)[0]
+    task = _notice(hold)
     if reason == "reservation_over":
         Hold.objects.filter(pk=hold.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
     elif reason == "cart_closed":
