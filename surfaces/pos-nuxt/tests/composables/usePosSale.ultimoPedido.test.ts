@@ -1,6 +1,6 @@
 // "Último pedido" do cliente (DEV-2026-1945): o que entra, o que pergunta, o que ficou de fora, e a resposta atrasada.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextTick } from "vue";
+import { nextTick, watch } from "vue";
 import { toast } from "vue-sonner";
 
 import type { POSProductProjection } from "~/types/pos";
@@ -36,6 +36,7 @@ function customerWhoTook(lines: Array<[sku: string, name: string, qty: number]>,
   h.sale.customerLookup.value = {
     ref: "CUST-A", name: "Ana", memory: { last_order_items: lines.map(([sku, name, qty]) => ({ sku, name, qty, unit_price_q: 1000 })) },
   } as unknown as NonNullable<typeof h.sale.customerLookup.value>;
+  h.sale.showTabs.value = false;
   return h.sale;
 }
 type Sale = ReturnType<typeof makeSale>["sale"];
@@ -96,6 +97,7 @@ function server() {
   const answers: Array<(value: unknown) => void> = [];
   const actionCall = vi.fn((path: string) => (path.includes("/customer/resolve/")
     ? new Promise((yes) => { answers.push(yes); })
+    : path.includes("/sale/") ? Promise.resolve({ ok: true, order_ref: "PED-1", payment: null, review: { total_q: 1000, total_display: "R$ 10,00", subtotal_q: 1000 } })
     : Promise.resolve(makeTabPayload({ session_key: "sess-2", tab_session_key: "sess-2", tab_ref: "M2", tab_display: "M2" }))));
   return { actionCall: actionCall as never, answer: (index: number, ref: string, name: string) => answers[index]!({ customer: { ref, name, memory: { last_order_items: [] } } }) };
 }
@@ -109,49 +111,61 @@ describe("usePosSale: a resposta atrasada não entra onde não foi pedida", () =
     [SAME_SALE]: (sale, other) => sale.addProduct(other),
     "a comanda fechou": (sale) => sale.clearCurrentTab(),
     "voltou ao quadro": (sale) => sale.goToTabs(),
+    "trocou de cliente": (sale) => sale.selectCustomerResult({ ref: "CUST-B", name: "Bia" } as Parameters<Sale["selectCustomerResult"]>[0]),
+    "abriu venda nova": (sale) => sale.openNextSale(),
+    "terminou a venda": (sale) => { if (sale.review.value) { sale.addTender("cash"); sale.tenderExact(); } return sale.submitSale(); },
   };
   const ITEMS = { escolhas: [CROQUE, OMELETE, QUEIJO], peso: [QUEIJO, PRESUNTO, CROQUE] } as const;
+  const qty = (sku: string) => lines().reduce((sum, [line, amount]) => sum + (line === sku ? Number(amount) : 0), 0);
 
-  async function lateAnswer({ kind, event, session, when, answer, next }: { kind: keyof typeof ITEMS; event: string; session: string; when: string; answer: string; next: "outro" | "o mesmo" }) {
+  /** A resposta antiga chega em TODO instante depois da saída, a começar pelo mesmo ciclo, sem esperar tick. */
+  async function lateAnswer({ kind, event, session, first: before, answer, next }: { kind: keyof typeof ITEMS; event: string; session: string; first: string; answer: string; next: "outro" | "o mesmo" }) {
     const [first, other, queued] = ITEMS[kind];
-    const sameSale = event === SAME_SALE;
+    const [respond, sameSale] = [answer === "confirmar" ? confirm : cancel, event === SAME_SALE];
     const sale = customerWhoTook((sameSale ? [first] : [first, queued]).map((item) => [item.sku, item.name, 1]), server().actionCall);
     sale.cart.tabSessionKey = session;
-    sale.showTabs.value = false;
+    if (event === "terminou a venda") sale.addProduct(PAO);
     sale.repeatCustomerLastOrder();
-    const old = open(sale);
-    await settled();
-    await LEAVING[event]!(sale, other);
-    await settled();
-    const late = async () => {
-      const before = open(sale);
-      (answer === "confirmar" ? confirm : cancel)(sale, old);
-      await settled();
-      expect([lines(), open(sale)]).toEqual([[], before]);
-    };
-    expect(open(sale)?.sku).toBe(sameSale ? other.sku : undefined);
-    if (when === "antes") await late();
+    const [old, strays] = [open(sale), [] as string[]];
+    if (answer === "cancelar") expect(typeof sale.cancelProductQuestion).toBe("function"); // aqui, e não dentro do vigia
+    const where = () => [sale.showTabs.value, sale.cart.tabSessionKey, sale.cart.customerRef].join();
+    const asked = where();
+    const left = () => where() !== asked || (sameSale && Boolean(open(sale)) && open(sale) !== old);
+    const state = () => JSON.stringify([lines(), open(sale)?.sku]);
+    const late = () => { const was = state(); if (left()) respond(sale, old); if (state() !== was) strays.push(`${where()}: ${was} virou ${state()}`); };
+    watch(where, late, { flush: "sync" });
+    if (before === "e antes dela") respond(sale, old); // esta vale: a venda ainda é a que perguntou
+    for (let tap = 0; tap < 2 && !left(); tap += 1) { // no fim da venda, o 1º toque revisa
+      const leaving = LEAVING[event]!(sale, other);
+      late();
+      await leaving;
+    }
+    await settled(); late();
+    expect([left(), open(sale)?.sku]).toEqual([true, sameSale ? other.sku : undefined]);
+    if (sale.cart.tabSessionKey !== session) expect(lines()).toEqual([]);
     sale.addProduct(next === "outro" ? other : first);
-    const current = open(sale);
-    if (when === "depois") await late();
-    // A pergunta certa continua aberta e lança uma vez só; a fila da venda que ficou não volta.
-    expect(open(sale)).toBe(current);
+    const [current, had] = [open(sale), qty(next === "outro" ? other.sku : first.sku)];
+    late();
+    expect([strays, open(sale) === current]).toEqual([[], true]); // a pergunta certa segue aberta e lança uma vez só
     for (let tap = 0; tap < 2; tap += 1) confirm(sale, current);
     await settled();
-    expect([lines(), open(sale)]).toEqual([[[current.sku, current.sold_by_weight ? 0.3 : 1]], null]);
+    expect([qty(current.sku) - had, open(sale)]).toEqual([expect.closeTo(current.sold_by_weight ? 0.3 : 1), null]);
   }
-  const CASES = (["escolhas", "peso"] as const).flatMap((kind) => Object.keys(LEAVING).flatMap((event) => ["sess-1", ""].flatMap((session) => ["antes", "depois"].flatMap((when) =>
-    ["confirmar", "cancelar"].flatMap((answer) => (["outro", "o mesmo"] as const).map((next) => ({ kind, event, session, when, answer, next })))))));
-  it.each(CASES)("$kind, comanda $session, $event: $answer a antiga, $when de abrir $next", lateAnswer);
+  const CASES = (["escolhas", "peso"] as const).flatMap((kind) => Object.keys(LEAVING).flatMap((event) => ["sess-1", ""].flatMap((session) => ["só depois", "e antes dela"].flatMap((first) =>
+    ["confirmar", "cancelar"].flatMap((answer) => (["outro", "o mesmo"] as const).map((next) => ({ kind, event, session, first, answer, next })))))))
+    // Venda com item e sem comanda não sai para outra: a tela pede antes a comanda dela.
+    .filter((row) => row.session || row.first === "só depois" || row.answer === "cancelar" || !["trocou de comanda", "abriu venda nova"].includes(row.event));
+  it.each(CASES)("$kind, comanda $session, $event: $answer a antiga em todo instante, $first, e abrir $next", lateAnswer);
   // Os cenários do revisor, com os nomes dele.
-  it("resposta velha", () => lateAnswer({ kind: "escolhas", event: "trocou de comanda", session: "sess-1", when: "depois", answer: "confirmar", next: "outro" }));
-  it("peso antigo com outro produto aberto", () => lateAnswer({ kind: "peso", event: "removeu o cliente", session: "sess-1", when: "depois", answer: "confirmar", next: "outro" }));
+  const scenario = (kind: keyof typeof ITEMS, event: string) => () => lateAnswer({ kind, event, session: "sess-1", first: "só depois", answer: "confirmar", next: "outro" });
+  it("resposta velha", scenario("escolhas", "trocou de comanda"));
+  it("peso antigo com outro produto aberto", scenario("peso", "removeu o cliente"));
+  it("volta ao quadro", scenario("escolhas", "voltou ao quadro"));
 
   const typed = (sale: Sale, name: string, customerRef = "") => Object.assign(sale.cart, { customerRef, customerName: name, customerPhone: "", customerTaxId: "", customerEmail: "" });
-  it.each(Object.keys(LEAVING).flatMap((event) => ["antes", "depois"].map((when) => ({ event, when }))))("cadastro, $event: a resposta da Ana chega $when de salvar a Bia", async ({ event, when }) => {
+  it.each(Object.keys(LEAVING).slice(0, 5).flatMap((event) => ["antes", "depois"].map((when) => ({ event, when }))))("cadastro, $event: a resposta da Ana chega $when de salvar a Bia", async ({ event, when }) => {
     const { actionCall, answer } = server();
     const sale = customerWhoTook([], actionCall);
-    sale.showTabs.value = false;
     typed(sale, "Ana");
     const savingAna = sale.resolveCustomer();
     await settled();

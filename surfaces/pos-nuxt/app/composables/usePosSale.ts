@@ -2134,7 +2134,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!asked || asked !== openQuestion.value) return;
     openQuestion.value = null;
     launch?.();
-    askNextAfterClose();
+    if (toAsk.length) void nextTick(askNextProduct); // o diálogo fecha antes, para abrir limpo
   }
 
   /** A confirmação do diálogo de peso: a peça entra como linha própria. */
@@ -2162,10 +2162,6 @@ export function usePosSale(deps: PosSaleDeps) {
   watch(() => cart.tabSessionKey, dropQuestions, { flush: "sync" });
   // O último pedido é de quem saiu. Identificar quem ainda não tinha cadastro não é troca.
   watch(() => cart.customerRef, (_, before) => { if (before) dropQuestions(); }, { flush: "sync" });
-  /** Respondida ou cancelada uma pergunta, a seguinte. O diálogo fecha antes, para abrir limpo. */
-  function askNextAfterClose() {
-    if (toAsk.length) void nextTick(askNextProduct);
-  }
   function askNextProduct() {
     while (toAsk.length && !openQuestion.value) addProduct(toAsk.shift()!);
   }
@@ -3107,8 +3103,8 @@ export function usePosSale(deps: PosSaleDeps) {
     pendingReceiptDecision.value = null;
     takeInterruptedSaleTotal();
   }
-  // Voltar ao quadro também é sair da comanda.
-  watch(showTabs, (left) => { if (left) { endCustomerDecision(); dropQuestions(); } });
+  // Voltar ao quadro também é sair da comanda, na hora: no tick seguinte, a resposta já teria entrado.
+  watch(showTabs, (left) => { if (left) { endCustomerDecision(); dropQuestions(); } }, { flush: "sync" });
 
   /**
    * A venda passa a ser de outro cliente, ou de ninguém: o destino e os dados de quem sai voltam
@@ -4062,10 +4058,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const items = customerLookup.value?.memory.last_order_items || [];
     if (!items.length) return;
     // No assistente da encomenda nenhum produto entra ainda: diz, em vez de não fazer nada.
-    if (orderSetupPending.value) {
-      toast.info("Monte a encomenda antes de repetir o último pedido.");
-      return;
-    }
+    if (orderSetupPending.value) return void toast.info("Monte a encomenda antes de repetir o último pedido.");
     const missing: string[] = [];
     const asked: string[] = [];
     toAsk = [];
@@ -4081,12 +4074,8 @@ export function usePosSale(deps: PosSaleDeps) {
         addProductQty(product, qty);
       }
     }
-    if (missing.length) {
-      toast.info(`Não entrou na comanda: ${missing.join(", ")}`, { description: "Estava no último pedido e não está à venda no balcão agora.", duration: 8000 });
-    }
-    if (asked.length) {
-      toast.info(`Confira a quantidade: ${asked.join(", ")}`, { description: "O produto com escolhas entra um de cada vez.", duration: 8000 });
-    }
+    if (missing.length) toast.info(`Não entrou na comanda: ${missing.join(", ")}`, { description: "Estava no último pedido e não está à venda no balcão agora.", duration: 8000 });
+    if (asked.length) toast.info(`Confira a quantidade: ${asked.join(", ")}`, { description: "O produto com escolhas entra um de cada vez.", duration: 8000 });
     cart.customerMemoryAction = "last_order";
     askNextProduct();
   }
