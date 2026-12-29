@@ -50,7 +50,7 @@ for (const [size, width, height] of [["375", 375, 812], ["820", 820, 1180], ["13
     await backToItems();
     await button(page, /^Voltar para comandas/).click();
     await button(page, /Próxima livre/).click();
-    const ask = page.getByRole("alertdialog");
+    const ask = page.getByRole("dialog");
     await expect(ask).toContainText(/Pessoa 1 pagou R\$\s12,00\. Pessoa 2 pagou R\$\s12,00/);
     await capture(page, testInfo, `estacao-${size}-pergunta`);
     await ask.getByRole("button", { name: "Continuar cobrando" }).click();
