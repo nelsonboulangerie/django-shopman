@@ -29,7 +29,7 @@ from shopman.shop.conversational.kernel.wire import read_step
 
 NOW = datetime(2026, 1, 5, 12, tzinfo=UTC)
 PROFILE = Profile(max_steps=4, deadline_s=20, settle_s=3, fallback="Tive um tropeço aqui.")
-YES = (lambda shown, said: True,) * 2
+YES = (lambda shown, said: "yes",) * 2
 
 
 @dataclass
@@ -157,6 +157,20 @@ def test_written_yes(late, readers, registers):
     store, armed_at = Library(book="Dom"), ARMED["armed_at"] + timedelta(seconds=late)
     run(store, Desk(text("sim"), **{**ARMED, "armed_at": armed_at}), Say(("Certo.",)), accepts=YES[:readers])
     assert bool(store.loan) is registers
+
+
+def test_every_reader_must_agree():
+    store = Library(book="Dom")
+    run(store, Desk(text("sim"), **ARMED), Say(("Certo.",)), accepts=(*YES, lambda shown, said: ""))
+    assert not store.loan
+
+
+def test_a_yes_with_something_else_registers_and_the_model_answers_the_rest():
+    store = Library(book="Dom")
+    readers = (*YES, lambda shown, said: "more")
+    out, _, model = run(store, Desk(text("sim; que horas abre?"), **ARMED), Say(("Das {hours}.",)), accepts=readers)
+    assert store.loan and model.tables[0].results == ("registrado",)
+    assert out.parts[:2] == ("Das 9h às 18h.", "Registrado para Ana Lima.")
 
 
 def test_button_alone_executes_and_with_speech_goes_to_the_model():

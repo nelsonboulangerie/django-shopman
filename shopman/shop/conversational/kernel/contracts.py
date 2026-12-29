@@ -134,7 +134,8 @@ class Shelf(Protocol):
 
 # ── Núcleo: 1 função ─────────────────────────────────────────────────────────
 Check = Callable[[tuple[str, ...], Table], frozenset[int]]     # frases a tirar
-Accept = Callable[[str, tuple[str, ...]], bool]                # (última mensagem entregue, falas do lote)
+Accept = Callable[[str, tuple[str, ...]], str]                 # (última mensagem entregue, falas do lote) ->
+                                 # "": não autorizou | "yes": autorizou, e só | "more": autorizou, e disse mais
 
 @dataclass(frozen=True, slots=True)
 class Profile:
