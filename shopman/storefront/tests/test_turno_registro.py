@@ -215,6 +215,7 @@ def test_a_marca_que_nao_se_sabe_qual_e_vira_pergunta_e_o_resumo_nao_pede_o_sim(
     saved = CustomerAddress.objects.create(customer=customer, label="home", formatted_address="Rua Santos, 350 - Centro", route="Rua Santos", street_number="350", complement="",
                                            neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-040", latitude="-23.31", longitude="-51.16")
     house, _ = _reviewed(shop)
+    house.said = ["manda pra casa"]
     hour = next(options for name, options in house.scene().choices.items() if name.startswith("times:")).options[-1].ref
     assert house.run("receive", {"mode": "delivery", "address": f"address:{saved.pk}", "time": hour}).ok and house.run("review", {}).ok
     house.veil.hide_talk(["é Rua Goiás 10 ou Rua Bahia 20, avise no (43) 99912-3456", "ou (43) 99876-1234, tenho diabetes", "deixa no primeiro mesmo"])
@@ -224,7 +225,8 @@ def test_a_marca_que_nao_se_sabe_qual_e_vira_pergunta_e_o_resumo_nao_pede_o_sim(
     assert not lost.ok and "qual é o da entrega?" in lost.blocks[0].text and lost.blocks[0].asks
     later = house.run("review", {})
     assert not later.ok and not later.offer and "endereço" in later.says
-    house.veil.hide_talk(["Rua Santos, 350, 86020-040, fone (43) 99912-3456"])
+    house.said = ["Rua Santos, 350, 86020-040, fone (43) 99912-3456"]
+    house.veil.hide_talk(house.said)
     assert house.unclear("receive", {"mode": "delivery", "address": f"address:{saved.pk}", "postal_code": "[telefone omitido]"}).ok
     assert house.unclear("receive", {"street": "[endereço 9]"}).internal and house.unclear("note", {"text": "[condição de saúde omitida]"}).internal
     assert house.unclear("call_person", {"reason": "[condição de saúde omitida]"}) is None  # a equipe lê a conversa
@@ -237,6 +239,7 @@ def test_a_etiqueta_do_cadastro_dita_por_ele_escolhe_o_endereco(shop, customer):
                                           neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-040", complement="apto 1",
                                           latitude="-23.31", longitude="-51.16")
     assert (house := shop()).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
+    house.said = ["pode ser em casa"]
     assert house.run("receive", {"mode": "delivery", "address": "pode ser em casa"}).ok
     assert tools._open_session(house.ctx).data["saved_address_id"] == home.pk
 

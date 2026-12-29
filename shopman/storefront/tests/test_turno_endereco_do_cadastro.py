@@ -1,0 +1,98 @@
+"""O endereço do cadastro só vai na entrega se ele o apontou, e nada do que escreveu diz outro lugar (DEV-2026-2027).
+
+Veio de uma prova paga: "é na pernambuco", a IA escolheu o endereço do cadastro (Rua Santos, 350), "número 455" o editou, e o pedido
+foi registrado para a Rua Santos, 455. Quem confere é a loja, seja qual for a IA: ela não lê endereço, então a escolha dela não prova nada.
+"""
+import pytest
+from shopman.guestman.models import CustomerAddress
+from shopman.orderman.models import Session
+
+from shopman.shop.services import geocoding
+from shopman.storefront.concierge.address import _fold
+from shopman.storefront.tests.test_concierge_authority import _located
+from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
+    conversation,
+    customer,
+    outbox,
+    surface,
+)
+from shopman.storefront.tests.test_turno_ligacao import do, say, talk  # noqa: F401 - fixture
+from shopman.storefront.tests.test_turno_roteiro import chat, put  # noqa: F401 - fixture
+
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("service_hours_clock")]
+OURS, WHOLE = "A entrega seria em Rua Santos, 350, apto 31?", "qual é o da entrega?"
+SAVED, NOWHERE = ("Rua Santos", "350", "apto 31"), (None, None, None)
+
+
+@pytest.fixture
+def home(chat, customer, monkeypatch):  # noqa: F811
+    """O cliente com a Casa no cadastro, quatro ciabattas na sacola, e um mapa que acha a rua mesmo escrita pela metade."""
+    streets = {"pernambuco": ("Rua Pernambuco", "86020-120"), "santos": ("Rua Santos", "86020-040")}
+
+    def found(text):
+        text = _fold(text)
+        street = next((street for name, street in streets.items() if name in text), None)
+        return _located(street[0], next((n for n in ("350", "455") if n in text), ""), street[1]) if street else None
+
+    monkeypatch.setattr(geocoding, "forward_geocode_structured", found)
+    saved = CustomerAddress.objects.create(customer=customer, label="home", formatted_address="Rua Santos, 350 - Centro, Londrina - PR, 86020-040", route="Rua Santos", street_number="350",
+                                           complement="apto 31", neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-040", latitude="-23.31", longitude="-51.16")
+    chat("4 ciabattas pra amanhã, pra entrega", do(put(4), ("receive", {"mode": "delivery"}), enough=False), say("Qual é o endereço?"))
+    chat.pick = lambda said, **call: "\n".join(chat(said, do(("receive", {"mode": "delivery", **call}), enough=False), say(""), say("")))
+    chat.saved = f"address:{saved.pk}"
+    return chat
+
+
+def _place():
+    data = Session.objects.get(state="open").data
+    place = data.get("delivery_address_structured") or {}
+    return tuple(place.get(part) for part in ("route", "street_number", "complement")), data.get("saved_address_id")
+
+
+@pytest.mark.parametrize(("said", "new", "by_saved", "by_new"), [
+    # o que ele escreveu; o que a IA manda se não escolhe o do cadastro; (endereço na sacola, o que a casa diz) em cada caso
+    ("rua santos 350", {"address": "[endereço omitido]"}, (SAVED, ""), (("Rua Santos", "350", None), "")),
+    ("é na pernambuco", {"address": "é na pernambuco"}, (("Rua Pernambuco", None, None), ""), (("Rua Pernambuco", None, None), "")),
+    ("rua pernambuco 455", {"address": "[endereço omitido]"}, (("Rua Pernambuco", "455", None), ""), (("Rua Pernambuco", "455", None), "")),
+    ("número 455", {"number": "455"}, (NOWHERE, "A entrega seria em Rua Santos, 455?"), (NOWHERE, WHOLE)),
+    ("o de sempre", {"address": "o de sempre"}, (NOWHERE, OURS), (NOWHERE, WHOLE)),
+    ("pra amanhã mesmo", {}, (NOWHERE, OURS), (NOWHERE, "")),
+    ("em casa", {"address": "em casa"}, (SAVED, ""), (SAVED, "")),
+], ids=["rua igual", "rua diferente", "rua e número diferentes", "só número", "o de sempre", "nada", "a etiqueta"])
+@pytest.mark.parametrize("picks", ["o do cadastro", "um novo"])
+def test_a_escolha_da_ia_nao_decide_o_endereco(home, said, new, by_saved, by_new, picks):
+    told = home.pick(said, **({"address": home.saved} if picks == "o do cadastro" else new))
+    place, asks = by_saved if picks == "o do cadastro" else by_new
+    assert _place()[0] == place and asks in told, (told, _place())
+    assert ("Rua Santos, 350" in told) is (asks == OURS or place[0] == "Rua Santos"), told
+
+
+def test_a_conversa_da_prova_paga_nao_termina_na_rua_errada(home):
+    home.pick("é na pernambuco", address=home.saved)
+    home.pick("número 455", number="455")
+    home.pick("apto 12, bloco b", complement="[endereço omitido]")
+    assert _place() == (("Rua Pernambuco", "455", "apto 12, bloco b"), None)
+
+
+@pytest.mark.parametrize(("said", "call", "asks", "place"), [
+    ("número 455", {"number": "455"}, "A entrega seria em Rua Santos, 455?", ("Rua Santos", "455", None)),
+    ("apto 12, bloco b", {"complement": "apto 12, bloco b"}, "A entrega seria em Rua Santos, 350, apto 12, bloco b?", ("Rua Santos", "350", "apto 12, bloco b"))])
+@pytest.mark.parametrize("again", [False, True], ids=["o sim", "ele repete"])
+def test_numero_ou_complemento_novo_so_muda_o_do_cadastro_com_o_sim(home, said, call, asks, place, again):
+    home.pick("em casa", address=home.saved)
+    assert asks in home.pick(said, **call) and _place()[0] == SAVED
+    home.pick(said, **call) if again else home.pick("sim", address="endereço proposto")
+    assert _place()[0][:2] == place[:2] and (_place()[0][2] or None) == place[2] and not _place()[1], _place()
+
+
+def test_a_casa_pergunta_uma_vez_e_o_sim_basta(home):
+    assert OURS in home.pick("o de sempre", address=home.saved)
+    assert "Santos" not in home.asked[-1]["messages"][0]["content"]
+    assert OURS not in home.pick("isso", address=home.saved) and _place()[0] == SAVED and _place()[1]
+    home.pick("e a taxa, já tá nesse valor?", address=home.saved)
+    assert _place()[0] == SAVED
+
+
+def test_ele_leu_o_do_cadastro_e_disse_outro_lugar(home):
+    home.pick("o de sempre", address=home.saved)
+    assert WHOLE in home.pick("não, na chácara do meu tio", address=home.saved) and _place()[0] == NOWHERE

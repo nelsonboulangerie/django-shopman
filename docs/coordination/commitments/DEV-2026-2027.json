@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2027",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "NINT: medi a Pro no FINAL. Apareceu uma falha grave que o motor precisa impedir, seja qual for a IA. Regra única, na loja: endereço salvo só vale se nada do que ele escreveu o contradiz. E número ou complemento novo nunca edita um endereço salvo sem perguntar.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_turno_endereco_do_cadastro.py"
+}

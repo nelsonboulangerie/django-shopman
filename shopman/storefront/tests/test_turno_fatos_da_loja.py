@@ -1,7 +1,7 @@
 """Os fatos do pedido que faltavam na tela (DEV-2026-1981): o que já entrou, o que falta, até quando, se está confirmado, e para onde vai."""
 import pytest
 from shopman.guestman.models import CustomerAddress
-from shopman.orderman.models import Order
+from shopman.orderman.models import Order, Session
 
 from shopman.shop.services import payment
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
@@ -45,7 +45,8 @@ def test_o_endereco_escrito_agora_vence_o_do_cadastro(chat, customer):  # noqa: 
                                            street_number="900", neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-060")
     chat("4 ciabattas pra amanhã", do(put(4)))
     chat("entrega na Rua Santos, 350", do(("receive", {"mode": "delivery", "address": f"address:{saved.pk}"})), say("Falta o horário."))
-    assert "que é outro lugar" in _read(chat) and "Santos" not in _read(chat) and "Belo Horizonte" not in _read(chat)
+    assert Session.objects.get(state="open").data["delivery_address_structured"]["route"] == "Rua Santos"
+    assert "Santos" not in _read(chat) and "Belo Horizonte" not in _read(chat)
 
 
 def test_a_frase_que_nega_se_confere_com_o_item_negado(chat):  # noqa: F811
