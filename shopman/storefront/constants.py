@@ -35,6 +35,10 @@ except LookupError:
 
 HAS_STOCKMAN = True
 
+# Trava de digitação, não regra de venda: quanto cabe em cada dia é o plano, o lote ou o
+# limite do item (``shop.services.stock``), e a recusa vem de lá com o número certo.
+MAX_CART_LINE_QTY = 999
+
 
 # Override via SHOPMAN_STOREFRONT_CHANNEL_REF in your Django settings.
 STOREFRONT_CHANNEL_REF: str = settings.SHOPMAN_STOREFRONT_CHANNEL_REF

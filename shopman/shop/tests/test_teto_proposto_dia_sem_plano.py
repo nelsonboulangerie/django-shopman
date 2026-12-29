@@ -180,8 +180,8 @@ def test_pdv_acima_do_teto_a_review_diz_o_numero_e_o_fechamento_recusa(grade):
     [remark] = [w for w in review.warnings if w.get("sku") == "CR"]
     day = _dia().strftime("%d/%m")
     assert remark["message"] == (
-        f"Croissant: ainda sem lote planejado para {day}, e a Produção propõe até 40. "
-        "Acima disso, só planejando o lote."
+        f"Croissant: a casa aceita até 40 para {day}. "
+        "Acima disso, só com a Produção planejando a data."
     )
     assert "preorder_over_plan" not in review.approval_reasons, "não há gerente que libere: aprovar é planejar"
 
@@ -189,7 +189,7 @@ def test_pdv_acima_do_teto_a_review_diz_o_numero_e_o_fechamento_recusa(grade):
         _fechar(operator, payload)
 
     assert exc.value.code == "preorder_over_proposed"
-    assert f"50 pedidas, a Produção propõe até 40 para {day}" in exc.value.message
+    assert f"50 pedidas, a casa aceita até 40 para {day}" in exc.value.message
     assert not Order.objects.filter(channel_ref="pdv").exists()
     assert not Hold.objects.filter(sku="CR", quant__isnull=True).exists()
 
@@ -214,7 +214,7 @@ def test_pdv_depois_de_planejar_vale_o_plano_da_data(grade):
     review = _review(operator, _encomenda(shift, _croissants(50)))
 
     assert not review.preorder_over_plan
-    assert not [w for w in review.warnings if "propõe" in str(w.get("message"))]
+    assert not [w for w in review.warnings if "a casa aceita" in str(w.get("message"))]
 
 
 # ── Loja e WhatsApp: o portão de commit ──────────────────────────────────────
