@@ -71,6 +71,8 @@ ANSWER_READY_EVENT = "concierge_answer_ready"
 #: Perguntas num cartão só; a partir daí a equipe já tem o bastante para assumir.
 MAX_QUESTIONS = 5
 QUESTION_CHARS = 160
+#: A fala inteira, de quem já a limpou (``open_for`` com ``redact``): o que não cabe não se corta, vai para uma pessoa.
+WHOLE_CHARS = 600
 MAX_ANSWER_CHARS = 300
 
 ASKED_COPY_KEY = "CONCIERGE_VERIFY_ASKED"
@@ -297,7 +299,8 @@ def record_turn(conversation, outcome, *, now: datetime | None = None) -> dict |
     return {**record, "_new": is_new}
 
 
-def open_for(conversation, question: str, *, product: str = "", actor: str = "", now: datetime | None = None) -> dict | None:
+def open_for(conversation, question: str, *, product: str = "", actor: str = "", now: datetime | None = None,
+             redact=None) -> dict | None:
     """Abre (ou estende) a verificação FORA do turno: a porta de equipe do framework (N7).
 
     O ``record_turn`` roda dentro da transação da resposta, com o fence do claim do turno.
@@ -305,25 +308,28 @@ def open_for(conversation, question: str, *, product: str = "", actor: str = "",
     agora (``promise_for``) e o fence é o da conversa travada, então um turno em andamento
     não sobrescreve o registro (ele espera a trava e relê). Depois da transação, o cartão
     (``notify_team``). ``actor`` fica em ``opened_by`` quando a verificação nasce aqui.
+    ``redact`` é de quem já sabe tirar da pergunta o que é segredo, e então ela vai inteira; sem ela, vale ``question_text``.
 
     ``None`` sem pergunta, com a conversa fora da Concierge (HANDOFF, encerrada) ou quando
-    a casa não pode prometer resposta dentro da janela (``no_promise``): quem chama decide
-    o que dizer ao cliente nesse caso.
+    a casa não pode prometer resposta dentro da janela (``no_promise``), quando a pergunta não
+    cabe no cartão (tamanho ou quantidade) ou o cartão não nasceu: ninguém a recebeu, e nada
+    disso se cala. Quem chama decide o que dizer ao cliente nesse caso.
     """
     from types import SimpleNamespace
 
     from shopman.shop.models import Conversation
 
-    text = question_text(SimpleNamespace(span=str(question or ""), product=str(product or "")))
-    if not text:
+    text = redact(str(question or "")) if redact else question_text(
+        SimpleNamespace(span=str(question or ""), product=str(product or "")))
+    if not text or len(text) > WHOLE_CHARS:
         return None
     now = now or _now()
     with transaction.atomic():
         locked = Conversation.objects.select_for_update().filter(pk=conversation.pk).first()
         if locked is None or locked.state != Conversation.State.ACTIVE:
             return None
-        promise = promise_for(locked, now=now)
-        if promise.get("kind") == NO_PROMISE:
+        promise, asked = promise_for(locked, now=now), [q.get("text") for q in (current(locked) or {}).get("questions") or []]
+        if promise.get("kind") == NO_PROMISE or len(asked) >= MAX_QUESTIONS and text not in asked:
             return None
         locked._turn_fence = locked.turn_fence
         outcome = SimpleNamespace(verification={
@@ -337,10 +343,10 @@ def open_for(conversation, question: str, *, product: str = "", actor: str = "",
             Conversation.objects.filter(pk=locked.pk).update(flags=flags)
             locked.flags = flags
             record = {**record, "opened_by": str(actor)[:100]}
-    if record:
-        conversation.flags = locked.flags
-        notify_team(conversation, record)
-    return record
+    if not record:
+        return None
+    conversation.flags = locked.flags
+    return record if notify_team(conversation, record) else None
 
 
 def promised_label(record: dict) -> str:
@@ -374,16 +380,16 @@ def alert_message(conversation, record: dict) -> str:
     return f"{asked}\n{promised}"
 
 
-def notify_team(conversation, record: dict | None) -> None:
-    """Cria o cartão (verificação nova) ou põe a pergunta nova nele. Depois da transação."""
+def notify_team(conversation, record: dict | None) -> bool:
+    """Cria o cartão (verificação nova) ou põe a pergunta nova nele. Depois da transação. Se a equipe tem o cartão."""
     if not record:
-        return
+        return False
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.models import Conversation
 
     message = alert_message(conversation, record)
     try:
-        if record.get("_new") or not record.get("alert_pk"):
+        if record.get("_new") or not record.get("alert_pk") or not alert_adapter.revise(int(record["alert_pk"]), message=message):
             from shopman.shop.services.observability import create_operator_alert
 
             alert = create_operator_alert(
@@ -402,7 +408,7 @@ def notify_team(conversation, record: dict | None) -> None:
                 respond_by=_parse(record.get("nudge_due_at")),
             )
             if alert is None:
-                return
+                return False
             with transaction.atomic():
                 locked = Conversation.objects.select_for_update().get(pk=conversation.pk)
                 flags = dict(locked.flags or {})
@@ -411,10 +417,10 @@ def notify_team(conversation, record: dict | None) -> None:
                     flags[FLAG_KEY] = {**stored, "alert_pk": alert.pk}
                     Conversation.objects.filter(pk=conversation.pk).update(flags=flags)
                     conversation.flags = flags
-        else:
-            alert_adapter.revise(int(record["alert_pk"]), message=message)
+        return True
     except Exception:
         logger.warning("concierge.verification.alert_failed conversation=%s", conversation.pk, exc_info=True)
+        return False
 
 
 # ── A equipe responde, ou assume ──────────────────────────────────────
