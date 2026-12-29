@@ -60,6 +60,7 @@ class ShopmanShop(CartActions):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._warned = self.restricted()  # ele já leu o aviso de alergia inteiro
+        self._stood = self._stands()  # a entrega e o endereço no começo desta fala
 
     def actions(self) -> tuple[Action, ...]:
         self.methods = tuple(self.payments())  # as que a Loja oferece agora
@@ -117,11 +118,20 @@ class ShopmanShop(CartActions):
         )
 
     did: frozenset[str] = frozenset()  # os recibos desta fala (``turn_receipts``)
+    _wrote = False  # nesta fala, a IA passou alguma parte do endereço
 
     def run(self, name: str, args: dict) -> Outcome:
         outcome = super().run(name, args)
+        self._wrote |= name == "receive" and bool(set(args) - {"mode", "day", "time"})
         self.did = self.did | turn_receipts.given(name, args, outcome) - (set() if self.proven else {turn_receipts.NOTED})  # sem o número provado nada se anota
         return outcome
+
+    def _stands(self) -> dict:
+        """Como e para onde vai a sacola agora."""
+        data = getattr(self._session(), "data", None) or {}
+        place = data.get("delivery_address_structured") or {}
+        return {part: data.get(part) for part in ("fulfillment_type", "delivery_date", "delivery_time_slot", "saved_address_id")} | {part: place.get(part) or "" for part in (
+            "route", "street_number", "neighborhood", "postal_code", "complement")}
 
     def receipts(self, done: set[str]) -> set[str]:
         """O que é verdade agora, na língua da tabela de hoje (``house_rules``): o que está na tela e o que se fez nesta fala."""
@@ -144,8 +154,13 @@ class ShopmanShop(CartActions):
         place = (getattr(self._session(), "data", None) or {}).get("delivery_address_structured") or {}  # o endereço não tem recibo: vale o que está na sacola
         where = ({turn_receipts.WHERE} if place.get("route") or place.get("latitude") else set()) | ({turn_receipts.UNIT} if place.get("complement") else set())
         seen |= {turn_receipts.WHERE, turn_receipts.UNIT} if over and not shown else where  # do pedido, a página mostra
+        now, did = self._stands(), self.did
+        if now == self._stood and self._wrote:  # "corrigi o endereço" só com o endereço mudado nesta fala
+            did -= {turn_receipts.WHEN}
+        elif any(now[part] != self._stood[part] for part in ("route", "street_number", "neighborhood", "postal_code", "complement")):
+            did |= where if now["complement"] != self._stood["complement"] else where - {turn_receipts.UNIT}
         return found.texts[0], [f"\"{v.found}\" não pode sair ({house_rules.RULES_BY_ID[v.rule].title})" for v in found.held] + [
-            f"\"{said}\" não pode sair: não foi feito agora nem está na tela" for said in turn_receipts.unbacked(text, self.did | where, seen, lambda said, stock: self._has(said, text if stock else ""))]
+            f"\"{said}\" não pode sair: não foi feito agora nem está na tela" for said in turn_receipts.unbacked(text, did, seen, lambda said, stock: self._has(said, text if stock else ""))]
 
     def _has(self, said: str, sells: str = "") -> bool | None:
         """O estado que a loja lê agora tem o que o trecho nomeia, na quantidade que ele diz? É a sacola (item, taxa, cupom, desconto) ou, com ``sells``, a frase
@@ -213,7 +228,8 @@ class ShopmanShop(CartActions):
         alimento que também é nome de item ("não quero o de amêndoas") pede o limite de quem não pode comer; o resto, a IA relê (``unheard``)."""
         said, late = self.said[-1], verification.overdue(self.ctx.conversation)
         allergy = ({"do": "allergy"},) if self._of_allergy(allergens.undenied(said, self._warned)) else ()
-        return (*allergy, *(({"do": "call_person", "reason": f"a equipe não respondeu no prazo: {verification.asked(late)}"},) if late else ()))
+        wrong = ({"do": "call_person", "reason": f"o endereço da entrega saiu errado no resumo duas vezes: {said}"},) if self._refused_address() else ()
+        return (*allergy, *wrong, *(({"do": "call_person", "reason": f"a equipe não respondeu no prazo: {verification.asked(late)}"},) if late else ()))
 
     @staticmethod
     def _of_allergy(said: str) -> bool:
