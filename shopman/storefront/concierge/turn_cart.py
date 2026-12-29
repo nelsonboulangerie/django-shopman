@@ -54,6 +54,7 @@ WITH_A_PERSON = "Chamei uma pessoa da equipe, que continua com você por aqui."
 
 #: Onde começa outra parte do complemento: na vírgula, ou em "bloco b", "apto 12".
 _NEXT_PART = re.compile(r"\s*,\s*|\s+(?=(?:ap|apto|apartamento|sala|bl|bloco|torre|casa|conjunto|cj|lote|quadra|andar)\s+(?:\d|\w\b))", re.I)
+_SENTENCE = re.compile(r"(?<!\bap)(?<!\bapto)[.!]\s+|\n")
 _WHEN = re.compile(rf"\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)\b|{order_closing._TIME_RE.pattern}")
 _SAME_PART = {"ap": "apto", "apartamento": "apto", "bl": "bloco", "cj": "conjunto"}
 
@@ -218,19 +219,19 @@ class CartActions(Screen):
         """O complemento inteiro como ele o escreveu, que a IA pode ter passado aos pedaços ou esquecido: da fala dele, os trechos de endereço
         (``address_clauses``) com forma de complemento, menos a rua, o número e o bairro (``place``), o dia e a hora."""
         words = lambda text: set(re.findall(r"[^\W\d_]{2,}|\d{3,}", places._fold(text)))  # noqa: E731
-        asked = [unit for piece, ours in address_clauses(extra) if ours and (unit := complement_said(piece, asked=True))] or [
-            unit for unit in complement_said(self.said[-1], asked=False).split(", ") if unit]
+        units = lambda text, asked: [unit for line in _SENTENCE.split(text) for part in _NEXT_PART.split(line) if (unit := complement_said(part, asked=asked))]  # noqa: E731
+        asked = [unit for piece, ours in address_clauses(extra) if ours for unit in units(piece, True)] or units(self.said[-1], False)
         if places._fold(extra) in places._NO_COMPLEMENT or not asked:
             return extra if places._fold(extra) in places._NO_COMPLEMENT else ""
         said = next((text for text in reversed(self.said) if places._fold(asked[0]) in places._fold(text)), extra)
         found = []
-        for sentence in re.split(r"(?<!\bap)(?<!\bapto)[.!]\s+|\n", said):  # a frase do complemento; de outra, só o que se chama "bloco b", "apto 12"
+        for sentence in _SENTENCE.split(said):  # a frase do complemento; de outra, só o que se chama "bloco b", "apto 12"
             near, clauses = any(places._fold(piece) in places._fold(sentence) for piece in asked), address_clauses(", ".join(_NEXT_PART.split(sentence)))
             for (piece, ours), (after, _) in zip(clauses, [*clauses[1:], ("", None)], strict=True):
                 folded = places._fold(piece)
                 if (ours and "?" not in after and (near or complement_said(piece, asked=False)) and re.search("[a-z]", folded)
                         and not words(piece) & words(f"número bairro cep cidade {' '.join(place)}") and not _WHEN.search(folded)):
-                    found += filter(None, [complement_said(piece, asked=True)])
+                    found += units(piece, True)
         return ", ".join([*found, *(piece for piece in asked if places._fold(piece) not in places._fold(", ".join(found)))])
 
     def _do_receive(self, mode: str = "", day: str = "", time: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:

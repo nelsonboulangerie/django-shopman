@@ -63,6 +63,15 @@ def test_o_que_ele_diz_em_outra_frase_nao_vira_complemento(chat):  # noqa: F811
     assert _complement() == "apto 12, Bloco b"
 
 
+@pytest.mark.parametrize(("said", "kept"), [("não é 3 não, é apto 5", "apto 5"), ("apto 3, meu telefone é 43 99876-1234", "apto 3"), ("apto 3 cpf 529.982.247-25", "apto 3")])
+def test_so_o_que_tem_forma_de_complemento_vai_na_entrega(chat, said, kept):  # noqa: F811
+    chat(START, do(*STREET, enough=False), say("Tem complemento?"))
+    told = chat(said, do(("receive", {"complement": said}), ("review", {})), REVIEW)
+    assert told[-1].endswith("Posso registrar?"), told
+    chat("sim", do(REGISTER))
+    assert _complement() == kept
+
+
 def test_o_pacote_se_conta_em_unidades_antes_do_sim(chat):  # noqa: F811
     Product.objects.filter(sku=CI).update(name="Ciabatta pc. 4un.")
     assert "(4 pacotes com 4: 16 unidades)" in _summary(chat)
