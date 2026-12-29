@@ -111,7 +111,7 @@ jobs:
       # local perde a paridade, e conferem que as partes dos shards concordam
       # entre Makefile, matriz e Coverage Gate.
       - name: Executor local, shards e hook de promoção
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_local_ci.py scripts/tests/test_local_ci_pacote_regular_por_componente.py scripts/tests/test_pendente_do_aceite.py scripts/tests/test_reconcile_skips.py scripts/tests/test_ready_roda_as_travas_aceite.py scripts/tests/test_runtime_gate_shards.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_local_ci.py scripts/tests/test_backstage_rest_cabe_no_teto.py scripts/tests/test_local_ci_pacote_regular_por_componente.py scripts/tests/test_pendente_do_aceite.py scripts/tests/test_reconcile_skips.py scripts/tests/test_ready_roda_as_travas_aceite.py scripts/tests/test_runtime_gate_shards.py -q
 
       # Dono, 25/11: "NÃO DEIXAR que esse tipo de 'sacada' se perca". Seed
       # completo contado (crescer reprova), quem semeia no shard certo, shards
@@ -640,7 +640,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [seed-1, seed-2, heavy-1, heavy-2, rest-1, rest-2]
+        shard: [seed-1, seed-2, heavy-1, heavy-2, rest-1, rest-2, rest-3]
 
     steps:
       - name: Checkout
@@ -881,7 +881,7 @@ jobs:
         run: python -m pip install 'coverage[toml]>=7.6,<8.0'
 
       # Os shards pelo NOME, não pela contagem: shard faltando é dito qual.
-      # storefront + backstage (seed-1, seed-2, heavy-1, heavy-2, rest-1, rest-2) + shop (heavy, rest-1, rest-2)
+      # storefront + backstage (seed-1, seed-2, heavy-1, heavy-2, rest-1, rest-2, rest-3) + shop (heavy, rest-1, rest-2)
       - name: Baixar todos os shards
         uses: actions/download-artifact@v8
         with:
@@ -893,7 +893,7 @@ jobs:
         env:
           COVERAGE_SHARDS: >-
             test-storefront
-            backstage-seed-1 backstage-seed-2 backstage-heavy-1 backstage-heavy-2 backstage-rest-1 backstage-rest-2
+            backstage-seed-1 backstage-seed-2 backstage-heavy-1 backstage-heavy-2 backstage-rest-1 backstage-rest-2 backstage-rest-3
             shop-heavy shop-rest-1 shop-rest-2
         run: |
           for shard in $COVERAGE_SHARDS; do
@@ -940,7 +940,7 @@ jobs:
         env:
           SKIP_RUNS: >-
             test-cores test-storefront test-counter-agent
-            backstage-seed-1 backstage-seed-2 backstage-heavy-1 backstage-heavy-2 backstage-rest-1 backstage-rest-2
+            backstage-seed-1 backstage-seed-2 backstage-heavy-1 backstage-heavy-2 backstage-rest-1 backstage-rest-2 backstage-rest-3
             shop-heavy shop-rest-1 shop-rest-2
         run: |
           set -o pipefail

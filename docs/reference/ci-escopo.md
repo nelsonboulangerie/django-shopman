@@ -77,7 +77,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 | Retratos macOS — `pos-nuxt` / `marketing-nuxt` (**não obrigatório**) | se tocou o app, a layer ou o contrato | não roda; noturno no `main` |
 | Jornadas do PDV ao vivo, em duas metades (**não obrigatório**) | se tocou o PDV, a Cozinha, a Produção, a layer, o harness ou os arquivos `pos*`/`kds*`/`production*` de `shopman/` | não roda; noturno no `main` |
 | Jornadas do Gestor ao vivo (**não obrigatório**) | se tocou o Gestor, a layer, o harness, a suíte de operador da Produção ou os arquivos `order*` de `shopman/` | não roda; noturno no `main` |
-| Shop heavy/rest, Backstage seed-1/seed-2/heavy/rest-1/rest-2 (partidos por peso, `scripts/test_shards.py`), Coverage Gate | pulado (agregadores `Testes (test-shop)`/`(test-backstage)` verdes) | sempre |
+| Shop heavy/rest, Backstage seed-1/seed-2/heavy/rest-1/rest-2/rest-3 (partidos por peso, `scripts/test_shards.py`), Coverage Gate | pulado (agregadores `Testes (test-shop)`/`(test-backstage)` verdes) | sempre |
 | Testes de `shopman/` que o PR muda, no Quality + deploy contract: rodam, e o pulado no SQLite tem de estar no gate PostgreSQL (`scripts/reconcile_skips.py --run`, DEV-2026-1800) | sempre | passo pulado (as suítes rodam inteiras) |
 | Docker deploy image | pulado | sempre |
 | PostgreSQL + Redis runtime stress gate (1) e (2), partidos por peso (`scripts/runtime-shard-weights.json`, #5811) | pulado (agregador de mesmo nome sem o número, verde) | sempre |

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2017",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "na madrugada, com a fila das aprovadas vazia, dividir melhor os lotes do Backstage que seguram a fila (rest-1 e rest-2, 15 a 17 minutos), com a decisão escrita no PR e sem subir teto",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2017: Backstage rest em três partes, teto de 14 min inalterado; aceite scripts/tests/test_backstage_rest_cabe_no_teto.py vermelho-verde na CI"
+}
