@@ -58,7 +58,7 @@ _SEEN = re.compile("|".join([r"\b(?:(?:depois de )?amanha|hoje|(?:segunda|terca|
 _LINKS = frozenset("a o as os e ou de do da no na em ate pra para pro dia la manha tarde noite pode ser".split())
 _WAY = re.compile(r"(?:^|\W)(?:rua|r|avenida|av|alameda|travessa|rodovia|estrada|praca)\W+(?:d[aeo]s?\W+)?$")  # "Rua Sexta": o dia é o nome da rua
 _PAID = re.compile(r"(?i)\b(?:pix|cart[ãa]o)\b(\s*(?:(?:é|:|=)(?:\s*(?:a\s+)?chave\b)?|chave\b)\s*[:=]?\s*)?")  # com o valor, se ele o diz
-_QUESTION = re.compile(r"(?:e |mas )?(?:qual|quais|quant[oa]s?|que|como|quando|onde|por que)\b")
+_ORDER_WORD = re.compile(r"(?i)(?:pedido|order)\s*(?:n[ºo°.]*)?\s*[:#-]?\s*")
 _UNIT = re.compile(r"(?:ap(?:to|artamento)?|sala|bl(?:oco)?|torre|casa|conjunto|cj|lote|quadra|andar|edificio|condominio|fundos|terreo)\b")
 _LABEL = re.compile(r"(?:o |meu )?(?:cep|numero|n[ºo°.])\s*(?:e |:)?\s*(?=\d)")
 
@@ -131,7 +131,7 @@ class Veil:
         """O que a função de hoje escondeu, como referência, com as exceções do contrato."""
         if kind == "pagamento" and (word := _PAID.match(span)):
             return word[0] + self._around(kind, span[word.end():])
-        if kind == "pedido" and (word := re.match(r"(?i)(?:pedido|order)\s*(?:n[ºo°.]*)?\s*[:#-]?\s*", span)):
+        if kind == "pedido" and (word := _ORDER_WORD.match(span)):
             seen = not re.search(r"\d", span) or span[word.end():].upper() in self.orders
             return span if seen else word[0] + self.ref(kind, span[word.end():])
         if kind == "nome" and "\n" in span:  # "sou a Ana", e na linha de baixo a rua
@@ -193,7 +193,7 @@ class Veil:
         found, out = clauses(text), []
         for n, (piece, is_address) in enumerate(found):
             folded, after = _fold(piece), found[n + 1][0] if n + 1 < len(found) else ""
-            if not is_address or folded in address._NO_COMPLEMENT | address._NO_NUMBER or "?" in after and _QUESTION.match(folded):
+            if not is_address or folded in address._NO_COMPLEMENT | address._NO_NUMBER or "?" in after and not re.search(r"\d", folded) and not _UNIT.match(folded):
                 out.append(("", piece))
             elif _UNIT.match(folded) and [kind for kind, _ in out[-2:]] == ["complemento", ""] and found[n - 1][1] is None:
                 out[-2:] = [("complemento", out[-2][1] + out[-1][1] + piece)]
@@ -255,6 +255,20 @@ def known_to_house(conversation) -> list[tuple[str, str]]:
         found += [("endereço", f"{route}, {place.get('street_number') or ''}".strip(", ")), ("endereço", route), ("endereço", re.sub(r"^\S+\s+", "", route)),
                   ("bairro", place.get("neighborhood")), ("complemento", place.get("complement"))]
     return [(kind, str(value)) for kind, value in dict.fromkeys(found) if value]
+
+
+def awaited(conversation) -> Callable[[str], list] | None:
+    """Quem separa os trechos de endereço da resposta dele (``effect_site.address_clauses``), se a casa espera por um pedaço do endereço: a mesma régua do
+    atendimento de hoje. O nome que ele deu a um endereço do cadastro ("no trabalho") fica: a IA já o lê na tela, e é como ele escolhe."""
+    from .effect_site import address_clauses
+    from .model_reader import address_detail_pending
+
+    if not address_detail_pending(conversation):
+        return None
+    tags = {word for saved in address.saved_addresses(conversation.customer_ref or "") for word in _fold(address.saved_tag(saved) or "").split()}
+    plain = _LINKS | tags | {"meu", "minha", "endereco", "manda", "entrega", "entregar", "quero"}
+    return lambda text: [(piece, is_address and not (tags & set(words := _fold(piece).split()) and set(words) <= plain)) if is_address is not None
+                         else (piece, None) for piece, is_address in address_clauses(text)]
 
 
 def for_team(text: str) -> str:

@@ -3,6 +3,7 @@ import re
 from collections import Counter
 from importlib.util import find_spec
 from itertools import product
+from pathlib import Path
 
 import pytest
 
@@ -48,12 +49,24 @@ def test_o_que_o_atendimento_de_hoje_esconde_a_ia_nao_le(veil):
     (["sou a Ana\nRua Piauí 900\nalergia a leite"], ["sou a [nome 1]\n[endereço 1] [número 1]\n[saúde 1]"]), (["Rua Piauí 900\nalergia a leite"], ["[endereço 1]\n[saúde 1]"]), (["dia 29/12 às 10h30, total R$ 1.066,20"], ["dia 29/12 às 10h30, total R$ 1.066,20"]),
     (["quero 4 ciabattas\n10 brioches", "às 10h"], ["quero 4 ciabattas\n10 brioches", "às 10h"]), (["Rua Belo Horizonte amanhã às 10h"], ["[endereço 1] amanhã às 10h"]),
     (["Rua Belo Horizonte dinheiro"], ["[endereço 1] dinheiro"]), (["Rua Piauí 900 sala 4, pix, amanhã"], ["[endereço 1] [complemento 1], pix, amanhã"]), (["o pix não chegou"], ["o pix não chegou"]),
+    (["pix ana@x.com"], ["pix [e-mail 1]"]), (["pix 43 99912-3456"], ["pix [número 1]"]), (["pago no cartão, sou a Marta Lima"], ["pago no cartão, sou a [nome 1]"]),
     (["quero fazer um pedido para amanhã"], ["quero fazer um pedido para amanhã"]), (["cadê o pedido WHA-281226-X99?"], ["cadê o pedido [pedido 1]?"]),
     (["pago no cartão", "Rua Piauí 900"], ["pago no cartão", "[endereço 1]"]), (["[endereço 1]"], [" endereço 1 "])], ids=str)
 def test_o_que_a_ia_le_e_a_loja_recebe_identico(veil, said, read):
     one = veil()
     assert one.hide_talk(said) == read
     assert said == ["[endereço 1]"] or [one.restore(text) for text in read] == said == one.said(said)
+
+
+def test_a_lista_do_que_volta_a_vista_e_a_da_ficha(veil):
+    from django.conf import settings
+    veil()
+    from shopman.storefront.concierge import turn_veil
+    contract = (Path(settings.BASE_DIR) / "docs/frentes/DEV-2026-1811.md").read_text(encoding="utf-8")
+    listed = re.search(r"Palavras da lista fechada[^:]*:((?:\s*`[a-z]+`)+)\.", contract)
+    code = turn_veil._SEEN.pattern + turn_veil._PAID.pattern + turn_veil._ORDER_WORD.pattern
+    code = re.sub(r"\\[a-zA-Z]|\(\?i\)|n\[[^\]]*\]", " ", code.replace("[ãa]", "a").replace("horas?", "horas"))
+    assert set(re.findall(r"[a-z]+", code)) == set(re.findall(r"[a-z]+", listed[1])), "palavra que volta à vista entra no contrato antes"
 
 
 @pytest.mark.parametrize(("said", "gone"), [
@@ -75,10 +88,29 @@ def test_a_mensagem_que_fala_de_segredo_sai_inteira_da_ia_e_da_loja(veil, said, 
     ("Rua Piauí, 120", "[endereço 1], [número 1]"), ("1340, apartamento 902, Higienópolis, o cep é 86015-010", "[número 1], [complemento 1], [endereço 1], o cep é [número 2]"),
     ("apto 12, e põe mais um croissant", "[complemento 1], e põe mais um croissant"), ("apto 12, bloco b e pix", "[complemento 1] e pix"), ("jardim botanico", "[endereço 1]"), ("45 apto 12 bloco b", "[número 1] [complemento 1]"),
     ("rua belo horizonte seiscentos e vinte apartamento trinta e um", "[endereço 1] e [endereço 2] e [endereço 3]"), ("bairro bela suíça amanhã às 10h", "[endereço 1] amanhã às 10h"),
-    ("sábado 29/12", "sábado 29/12"), ("amanhã às 10h", "amanhã às 10h"), ("sem complemento", "sem complemento"), ("qual bairro atende?", "qual bairro atende?")])
+    ("sábado 29/12", "sábado 29/12"), ("amanhã às 10h", "amanhã às 10h"), ("sem complemento", "sem complemento"), ("qual bairro atende?", "qual bairro atende?"), ("demora muito?", "demora muito?"),
+    ("apto 12?", "[complemento 1]?")])
 def test_a_resposta_a_pergunta_do_endereco_some_inteira_e_o_dia_e_o_pagamento_ficam(veil, said, read):
     one = veil()
     assert one.hide(said, awaiting_address=_clauses) == read and one.restore(read) == said
+
+
+@pytest.mark.parametrize("pending", [True, False])
+def test_a_casa_espera_o_endereco_pela_regua_de_hoje_e_o_nome_do_cadastro_fica(veil, monkeypatch, pending):
+    from types import SimpleNamespace
+
+    from shopman.storefront.concierge import address, effect_site, model_reader
+    veil()
+    from shopman.storefront.concierge.turn_veil import awaited
+    monkeypatch.setattr(model_reader, "address_detail_pending", lambda conversation: pending)
+    monkeypatch.setattr(effect_site, "address_clauses", _clauses)
+    monkeypatch.setattr(address, "saved_addresses", lambda ref: ["Trabalho"])
+    monkeypatch.setattr(address, "saved_tag", lambda saved: saved)
+    clauses = awaited(SimpleNamespace(customer_ref="C1"))
+    assert (clauses is not None) is pending
+    if pending:
+        assert [veil().hide(said, awaiting_address=clauses) for said in ("entrega no trabalho", "trabalho, sala 4", "vila do trabalho")] == [
+            "entrega no trabalho", "trabalho, [complemento 1]", "[endereço 1]"]
 
 
 def test_o_que_a_casa_conhece_some_como_ele_escrever_e_o_produto_fica(veil):

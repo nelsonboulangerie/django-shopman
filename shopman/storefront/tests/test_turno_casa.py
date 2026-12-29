@@ -15,7 +15,7 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fix
     surface,
 )
 from shopman.storefront.tests.test_turno_ligacao import _ready, do, say, talk  # noqa: F401 - fixture
-from shopman.storefront.tests.test_turno_roteiro import chat  # noqa: F401 - fixture
+from shopman.storefront.tests.test_turno_roteiro import REGISTER, REVIEW, chat, put  # noqa: F401 - fixture
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("service_hours_clock")]
 
@@ -79,14 +79,25 @@ def test_a_situacao_do_pedido_e_a_da_pagina_dele(talk):  # noqa: F811
     assert told == "Seu pedido está registrado, e falta só o pagamento."
 
 
-def test_a_quantidade_que_a_ia_so_ve_como_referencia_chega_certa_a_sacola(talk):  # noqa: F811
-    from shopman.stockman.models import Quant
+@pytest.mark.parametrize("written,quantity", [("200", 200), ("1.200", 1200)])
+def test_a_quantidade_que_a_ia_so_ve_como_referencia_chega_certa_a_sacola(talk, monkeypatch, written, quantity):  # noqa: F811
+    from shopman.storefront.concierge import tools
 
-    Quant.objects.update(_quantity=5000, _allow_quantity_update=True)
-    talk("quero 1.200 pães amanhã", do(("set_item", {"item": SKU, "quantity": "[número 1]", "day": _tomorrow()})), say("Seria para entrega ou retirada?"))
-    assert "1.200" not in talk.asked[0]["messages"][0]["content"]
-    [line] = next(bag for bag in Session.objects.all() if bag.items).items
-    assert int(line["qty"]) == 1200
+    got, real = [], tools.execute
+    monkeypatch.setattr(tools, "MAX_LINE_QTY", 5000)  # o teto da casa por item é 99: aqui se prova o número, não o teto
+    monkeypatch.setattr(tools, "execute", lambda name, args, ctx: got.append(args["qty"]) or real(name, args, ctx))
+    talk(f"quero {written} pães amanhã", do(("set_item", {"item": SKU, "quantity": "[número 1]", "day": _tomorrow()}), enough=False), say("Não há tudo isso. Seriam quantos?"))
+    assert got == [quantity] and written not in talk.asked[0]["messages"][0]["content"]
+
+
+def test_o_complemento_dito_em_duas_mensagens_chega_inteiro_ao_pedido(chat):  # noqa: F811
+    chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix",
+         do(put(4), ("receive", {"mode": "delivery", "street": "[endereço 1]", "time": "15:00"}), ("pay", {"method": "pix"}), enough=False), say("Tem complemento?"))
+    chat("apto 12", do(("receive", {"complement": "[complemento 1]"}), ("review", {})), REVIEW)
+    told = chat("bloco b", do(("receive", {"complement": "[complemento 2]"}), ("review", {})), REVIEW)
+    assert "apto 12, bloco b" in told[-1] and told[-1].endswith("Posso registrar?")
+    chat("sim", do(REGISTER))
+    assert Order.objects.get().data["delivery_address_structured"]["complement"] == "apto 12, bloco b"
 
 
 def test_quem_escreve_senha_ou_cartao_ouve_a_casa_e_a_ia_nem_e_chamada(talk):  # noqa: F811
