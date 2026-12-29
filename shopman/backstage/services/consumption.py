@@ -385,7 +385,7 @@ def baskets_for(sales_window) -> list[Basket]:
         ))
     return [
         Basket(
-            source=sale.source, sale_id=sale.key, local=sale.occurred_at, total_q=sale.total_q,
+            source=sale.source, sale_id=sale.key, local=sale.moment, total_q=sale.total_q,
             is_delivery=sale.is_delivery, channel=sale.channel_key,
             lines=tuple(by_sale.get((sale.source, sale.key), ())),
         )

@@ -296,6 +296,7 @@ const activeFilters = computed(() => {
             :size="isPhone ? 'hero' : 'figure'"
             :value="formatMoneyCompact(report.revenue_total_q)"
             :delta="delta(report.revenue_total_q, report.previous.revenue_total_q, { base: formatMoneyCompact(report.previous.revenue_total_q), against })"
+            :hint="report.delivery_fee_total_q ? `${formatMoney(report.delivery_fee_total_q)} de entrega` : undefined"
             class="max-md:col-span-2"
           />
           <OperatorMetric
@@ -305,10 +306,11 @@ const activeFilters = computed(() => {
             :delta="delta(report.orders_total, report.previous.orders_total, { base: formatInt(report.previous.orders_total), against })"
           />
           <OperatorMetric
-            title="Ticket médio"
+            title="Gasto médio por pedido"
             icon="i-lucide-ticket"
             :value="averageTicketText(report.orders_total, report.average_ticket_q)"
             :delta="report.orders_total ? delta(report.average_ticket_q, report.previous.average_ticket_q, { base: formatMoney(report.previous.average_ticket_q), against }) : undefined"
+            hint="só produtos"
           />
           <OperatorMetric
             title="Cancelados"

@@ -58,6 +58,17 @@ def _excluded_statuses():
     return (Order.Status.CANCELLED, Order.Status.RETURNED)
 
 
+def sold(orders):
+    """Os pedidos que contam como venda: sem cancelado, devolvido, de teste nem pagamento simulado.
+
+    A situação que vale para toda tela do B.I.; nenhuma refaz esta lista.
+    """
+    from shopman.shop.services.order_helpers import exclude_test_orders
+    from shopman.shop.services.payment_provenance import exclude_provider_simulated_orders
+
+    return exclude_test_orders(exclude_provider_simulated_orders(orders.exclude(status__in=_excluded_statuses())))
+
+
 def read_no_shows(window, *, channel: str = "") -> dict[str, int]:
     """O não retirado na janela [início, fim), pelo bloco que o gesto grava (#2698).
 
@@ -106,7 +117,7 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
     from shopman.backstage.projections.bi_payments import payment_method_label
     from shopman.backstage.services.payments import iter_order_payments
     from shopman.shop.handlers.returns import returned_total_q
-    from shopman.shop.services import order_composition
+    from shopman.shop.services import fiscal, order_composition
     from shopman.shop.services.order_helpers import exclude_test_orders
     from shopman.shop.services.payment_provenance import exclude_provider_simulated_orders
 
@@ -124,21 +135,21 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
     orders = exclude_test_orders(exclude_provider_simulated_orders(orders))
     rows = orders.values_list("id", "ref", "created_at", "total_q", "channel_ref", "status", "data")
     held = _held_by_method(orders.exclude(status__in=excluded).values("ref"))
+    fees = delivery_fees(orders.exclude(status__in=excluded))
     for pk, ref, created_at, total_q, channel_ref, status, data in rows:
         if status in excluded:
             cancelled += 1
             continue
         local = timezone.localtime(created_at)
         data = data or {}
-        # Pedido + ajustes: o faturamento é o que a plataforma paga pelo pedido
-        # que VALE. ``data`` já veio na consulta, então a composição sai daqui
-        # mesmo — o B.I. não pode somar por conta própria.
-        adjustment = data.get(order_composition.KEY)
-        if isinstance(adjustment, dict) and adjustment.get("total_q") is not None:
-            total_q = int(adjustment["total_q"])
+        # O faturamento é a venda da CASA, no pedido que VALE: a base da nota. No
+        # iFood ficam de fora a taxa de serviço e a entrega que não foi nossa
+        # (dono, 28/12/2026); na venda direta é o total do pedido com os ajustes.
+        order = Order(ref=ref, channel_ref=channel_ref, total_q=total_q, data=data)
+        paid_q = order_composition.effective_total_q(order)
+        sale_value_q = max(0, fiscal.note_base_q(order))
         payment = data.get("payment") or {}
-        sale_value_q = total_q
-        total_q -= returned_total_q(data)
+        total_q = sale_value_q - returned_total_q(data)
         payments = tuple(
             CanonicalPayment(
                 method=entry.method,
@@ -146,8 +157,10 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
                 amount_q=entry.amount_q,
                 pending=entry.pending,
             )
-            for entry in iter_order_payments(data, sale_value_q)
+            for entry in iter_order_payments(data, paid_q)
         )
+        if sale_value_q != paid_q:
+            payments = _payments_of_the_house(payments, sale_value_q)
         if ref in held:
             payments = _net_of_refunds(payments, held[ref])
         # Duas assinaturas de dinheiro em espécie: o método da venda simples e
@@ -167,6 +180,7 @@ def read_sales(window, *, by_created: bool = False) -> tuple[list[CanonicalSale]
                 channel_key=channel_ref,
                 is_delivery=data.get("fulfillment_type") == "delivery",
                 total_q=total_q,
+                delivery_fee_q=fees.get(ref, 0),
                 payments=payments,
                 payment_known=bool(payment.get("method")),
                 is_cash=is_cash,
@@ -212,6 +226,61 @@ def _net_of_refunds(payments, held: dict[str, int]) -> tuple:
     return tuple(net)
 
 
+def delivery_fees(orders) -> dict[str, int]:
+    """A taxa de entrega que é da casa, por ref. Pedido sem taxa não aparece.
+
+    No canal da casa é a linha de frete que vale (a do ajuste, quando houve). No
+    iFood não há linha: a taxa sai do detalhamento que a nota lê
+    (``fiscal_intermediary.seller_amounts``), e só é da casa quando a entrega foi nossa.
+    """
+    from django.db.models import Q, Sum
+    from shopman.orderman.models import Order, OrderItem
+
+    from shopman.shop import fiscal_intermediary
+    from shopman.shop.services import order_composition
+    from shopman.shop.services.order_edit import DELIVERY_FEE_SKU
+
+    adjusted = order_composition.adjusted_order_ids(orders.values_list("pk", flat=True))
+    fees = dict(
+        OrderItem.objects.filter(order_id__in=orders.values("pk"))
+        .exclude(order_id__in=adjusted)
+        .filter(Q(sku=DELIVERY_FEE_SKU) | Q(meta__type="delivery_fee"))
+        .order_by().values_list("order__ref").annotate(total=Sum("line_total_q"))
+    )
+    refs = dict(Order.objects.filter(pk__in=adjusted).values_list("pk", "ref"))
+    for pk, items in order_composition.effective_items_by_order_id(adjusted).items():
+        fees[refs[pk]] = sum(
+            item.line_total_q for item in items
+            if item.sku == DELIVERY_FEE_SKU or item.meta.get("type") == "delivery_fee"
+        )
+    for order in orders.filter(channel_ref__in=fiscal_intermediary.READABLE_BREAKDOWN_CHANNELS):
+        freight_q = (fiscal_intermediary.seller_amounts(order) or {}).get("freight_q") or 0
+        if freight_q:
+            fees[order.ref] = freight_q - fiscal_intermediary.house_discounts(order)["freight_q"]
+    return {ref: int(fee_q) for ref, fee_q in fees.items() if fee_q}
+
+
+def _payments_of_the_house(payments, house_q: int) -> tuple:
+    """As formas somando a venda da casa, como na nota: o que a casa recebe, e o resto pela plataforma.
+
+    O que falta cobrar na porta fica inteiro: é o que o entregador tem de trazer, com a taxa da plataforma.
+    """
+    from dataclasses import replace
+
+    if sum(payment.amount_q for payment in payments) == house_q:
+        return payments
+    kept, left_q = [], house_q
+    for payment in payments:
+        if payment.pending or payment.method != "external":
+            kept.append(payment if payment.pending else replace(payment, amount_q=min(left_q, payment.amount_q)))
+            left_q = max(0, left_q - kept[-1].amount_q)
+    if left_q:
+        from shopman.backstage.projections.bi_payments import payment_method_label
+
+        kept.append(CanonicalPayment("external", payment_method_label("external"), left_q, pending=False))
+    return tuple(payment for payment in kept if payment.amount_q)
+
+
 def read_lines(window) -> list[CanonicalSaleLine]:
     """As linhas dos pedidos que contam como venda (cancelado/devolvido fora, devolução parcial descontada)."""
     from shopman.orderman.models import Order
@@ -236,13 +305,9 @@ def _lines_of(orders) -> list[CanonicalSaleLine]:
 
     from shopman.shop.handlers.returns import returned_by_line
     from shopman.shop.services import order_composition
-    from shopman.shop.services.order_helpers import exclude_test_orders
-    from shopman.shop.services.payment_provenance import exclude_provider_simulated_orders
 
     # Totais e ranking leem o mesmo conjunto de vendas reais.
-    eligible = exclude_test_orders(exclude_provider_simulated_orders(
-        orders.exclude(status__in=_excluded_statuses())
-    ))
+    eligible = sold(orders)
     # Pedido + ajustes: o pedido que o cliente alterou tem as linhas dele lidas
     # do ajuste. Ler as duas fontes somaria o item removido ao item que ficou.
     adjusted = order_composition.adjusted_order_ids(eligible.values_list("pk", flat=True))

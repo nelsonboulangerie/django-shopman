@@ -36,7 +36,10 @@ def _channel(source: str, is_delivery: bool) -> str:
 
 
 def read_sales(window) -> list[CanonicalSale]:
-    from shopman.backstage.models import HistoricalSale
+    from django.db.models import Sum
+
+    from shopman.backstage.bi.ingest.yooga import TAXA_SKU
+    from shopman.backstage.models import HistoricalSale, HistoricalSaleItem
     from shopman.backstage.projections.bi_payments import (
         UNKNOWN_PREFIX,
         normalize_historical_payment,
@@ -45,6 +48,11 @@ def read_sales(window) -> list[CanonicalSale]:
 
     vocabulary = payment_vocabulary()  # uma consulta, milhares de vendas
     sales: list[CanonicalSale] = []
+    # O Yooga cobrava a taxa de entrega como uma linha da venda.
+    fees = dict(
+        HistoricalSaleItem.objects.filter(sku=TAXA_SKU, sale__occurred_at__range=window)
+        .order_by().values_list("sale_id").annotate(total=Sum("line_total_q"))
+    )
     rows = HistoricalSale.objects.filter(occurred_at__range=window).values_list(
         "id", "source", "external_id", "occurred_at", "total_q", "is_delivery", "payment"
     )
@@ -67,6 +75,7 @@ def read_sales(window) -> list[CanonicalSale]:
                 channel_key=_channel(source, is_delivery),
                 is_delivery=is_delivery,
                 total_q=total_q,
+                delivery_fee_q=int(fees.get(pk) or 0),
                 payments=(CanonicalPayment(method=method, label=label, amount_q=total_q, pending=False),),
                 payment_known=known,
                 is_cash=is_cash,
