@@ -1,0 +1,232 @@
+"""Dia sem plano: leitura, sacola e pedido dizem o mesmo número, até o limite aprovado.
+
+Dono, 29/12/2026: "sem planejamento, quantidades grandes são possiveis" e "Aceito o limite
+por item como na prévia" (DEV-2026-2039).
+
+Medido antes deste PR, no dia sem plano: a leitura e a sacola respondiam zero, e o envio do
+pedido aceitava até o teto. Quem escolhia o dia primeiro era recusado; quem escolhia no fim
+passava. E o teto era o menor entre a ficha e a sugestão, nunca o número aprovado.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.utils import timezone
+from shopman.craftsman.models import ProductionMode, Recipe
+from shopman.offerman.models import AvailabilityPolicy, Listing, ListingItem, Product
+from shopman.orderman.exceptions import ValidationError
+from shopman.orderman.models import Order, Session
+from shopman.stockman.models import Hold
+
+from shopman.shop.models import Channel
+from shopman.shop.projections import catalog_context
+from shopman.shop.services import availability
+from shopman.shop.services import cart as cart_service
+from shopman.shop.services import stock as stock_service
+from shopman.shop.services.pos_intent import PosIntentError
+from shopman.shop.tests._payment import with_payment
+from shopman.shop.tests.test_pos_encomenda_sem_plano import (  # noqa: F401
+    _cache_limpo,
+    _croissants,
+    _dia,
+    _encomenda,
+    _fechar,
+    _plano,
+    grade,
+)
+from shopman.shop.tests.test_pos_scheduled_order import balcao  # noqa: F401
+from shopman.shop.tests.test_preorder_closed_store_commit import _commit
+from shopman.shop.tests.test_teto_proposto_dia_sem_plano import _prometer, _sugestao
+
+pytestmark = pytest.mark.django_db
+
+
+def _aprovar(sku: str, limite: int | None) -> None:
+    """O que "Limites por dia" grava quando o gerente ou o dono decide."""
+    recipe = Recipe.objects.get(output_sku=sku)
+    recipe.meta = {**recipe.meta, "capacity_per_day": limite, "daily_limit": {"limit": limite, "by": "pablo"}}
+    recipe.save(update_fields=["meta"])
+
+
+@pytest.fixture
+def loja(grade, monkeypatch):  # noqa: F811
+    """A Loja sobre a grade do PDV: Croissant com limite 85 e sugestão de 40 para o dia."""
+    Channel.objects.create(ref="web", name="Loja", is_active=True, config={})
+    listing = Listing.objects.create(ref="web", name="Loja", is_active=True)
+    for sku in ("CR", "BF"):
+        product = Product.objects.get(sku=sku)
+        ListingItem.objects.create(listing=listing, product=product, price_q=product.base_price_q)
+    _aprovar("CR", 85)
+    _sugestao(monkeypatch, {"CR": 40, "BF": 40})
+    return grade
+
+
+def _leitura(sku: str, day) -> int | None:
+    raw = catalog_context.availability_for_skus([sku], channel_ref="web", target_date=day)[sku]
+    return catalog_context.orderable_ceiling(raw, can_add=True)
+
+
+def _sacola(qty: int, *, sku: str = "CR", key: str | None = None, day=None):
+    return cart_service.add_item(
+        session_key=key, channel_ref="web", origin_channel="web", sku=sku, qty=qty, unit_price_q=900,
+        name="Croissant", chosen_date=day or _dia(),
+    )
+
+
+def _enviar(qty: int, *, sku: str = "CR", key: str = "ENVIO") -> Order:
+    Session.objects.create(
+        session_key=key, channel_ref="web", state="open", rev=1,
+        items=[{"line_id": "L1", "sku": sku, "name": sku, "qty": qty, "unit_price_q": 900}],
+        data=with_payment("web", {"delivery_date": _dia().isoformat()}),
+    )
+    return Order.objects.get(ref=_commit(key, "web", f"KEY-{key}").order_ref)
+
+
+# ── O mesmo número em todo lugar ─────────────────────────────────────────────
+
+
+def test_no_dia_sem_plano_todos_dizem_o_limite_aprovado_menos_o_prometido(loja):
+    _prometer("CR", 10, _dia())
+
+    assert stock_service.proposed_ceiling_on(["CR"], _dia())["CR"]["ceiling_qty"] == 75
+    assert _leitura("CR", _dia()) == 75
+    assert availability.check("CR", Decimal("75"), channel_ref="web", target_date=_dia())["ok"]
+    assert availability.check("CR", Decimal("76"), channel_ref="web", target_date=_dia())["available_qty"] == 75
+    with pytest.raises(cart_service.CartUnavailableError) as sacola:
+        _sacola(76)
+    with pytest.raises(ValidationError):
+        _enviar(76, key="PASSA")
+    with pytest.raises(PosIntentError) as pdv:
+        _fechar(loja[0], _encomenda(loja[1], _croissants(76)))
+
+    assert sacola.value.available_qty == 75
+    assert "até 75" in pdv.value.message
+    assert _enviar(75, key="CABE").snapshot["items"][0]["sku"] == "CR"
+
+
+def test_item_sem_aprovacao_segue_na_conta_de_antes(loja):
+    """A Baguette tem 144 na ficha, que é provisório: vale a sugestão, 40."""
+    assert _leitura("BF", _dia()) == 40
+
+
+def test_limite_aprovado_nao_mexe_no_dia_planejado(loja):
+    _plano("42", sku="CR")
+
+    assert _leitura("CR", _dia()) == 42
+    assert availability.check("CR", Decimal("43"), channel_ref="web", target_date=_dia())["ok"] is False
+
+
+def test_aprovado_sem_limite_nao_recusa_nada(loja):
+    _aprovar("CR", None)
+
+    assert _leitura("CR", _dia()) is None
+    session, _key = _sacola(400)
+    assert Decimal(str(session.items[0]["qty"])) == 400
+    assert _enviar(400).ref
+
+
+def test_hoje_e_a_leitura_sem_dia_escolhido_nao_mudam(loja):
+    """Dia sem plano só abre para quem escolheu o dia: ninguém lê "disponível amanhã" sem lote."""
+    for day in (timezone.localdate(), None):
+        raw = catalog_context.availability_for_skus(["CR"], channel_ref="web", target_date=day)["CR"]
+        assert not raw.get("without_plan")
+        assert catalog_context.orderable_ceiling(raw, can_add=True) < 85
+
+
+def test_antecedencia_e_canal_sem_encomenda_seguem_valendo(loja):
+    Product.objects.filter(sku="CR").update(metadata={"lead_time_hours": 24 * 20})
+    assert _leitura("CR", _dia()) == 0
+    Product.objects.filter(sku="CR").update(metadata={})
+    Channel.objects.filter(ref="web").update(config={"stock": {"preorder": False}})
+    assert _leitura("CR", _dia()) == 0
+
+
+# ── A sacola do dia sem plano ────────────────────────────────────────────────
+
+
+def test_a_sacola_aceita_sem_prender_nada_e_soma_os_toques(loja):
+    session, key = _sacola(60)
+
+    with pytest.raises(cart_service.CartUnavailableError) as exc:
+        _sacola(30, key=key)
+    session, _key = _sacola(25, key=key)
+
+    cardapio = catalog_context.orderable_for_skus(["CR"], channel_ref="web", session_key=key, target_date=_dia())["CR"]
+    assert catalog_context.orderable_ceiling(cardapio, can_add=True) == 85, "o total que a linha pode ter"
+    assert exc.value.available_qty == 25
+    assert Decimal(str(session.items[0]["qty"])) == 85
+    assert not Hold.objects.filter(metadata__reference=key).exists(), "sacola largada não segura o limite do dia"
+
+
+def test_mudar_a_quantidade_confere_o_total(loja):
+    session, key = _sacola(60)
+    line = session.items[0]["line_id"]
+
+    cart_service.update_qty(session_key=key, channel_ref="web", line_id=line, qty=85)
+    with pytest.raises(cart_service.CartUnavailableError) as exc:
+        cart_service.update_qty(session_key=key, channel_ref="web", line_id=line, qty=86)
+
+    assert exc.value.available_qty == 85
+
+
+def test_a_sacola_do_dia_sem_plano_tambem_e_de_um_dia_so(loja):
+    _session, key = _sacola(20)
+
+    with pytest.raises(cart_service.CartDateMismatchError) as exc:
+        _sacola(1, sku="BF", key=key, day=_dia() + timedelta(days=1))
+
+    assert exc.value.cart_date == _dia()
+
+
+# ── "Na hora" ────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def croque(loja):
+    Product.objects.create(
+        sku="CQMO", name="Croque Monsieur", base_price_q=900, is_published=True, is_sellable=True,
+        availability_policy=AvailabilityPolicy.DEMAND_OK,
+    )
+    for ref in ("web", "pdv"):
+        ListingItem.objects.create(
+            listing=Listing.objects.get(ref=ref), product=Product.objects.get(sku="CQMO"), price_q=900,
+        )
+    Recipe.objects.create(
+        ref="ficha-cqmo", name="CQMO", output_sku="CQMO", batch_size=Decimal("1"), is_active=True,
+        production_mode=ProductionMode.MADE_TO_ORDER, meta={"capacity_per_day": 3},
+    )
+    _prometer("CQMO", 1, _dia())  # o Stockman passa a conhecer o item
+    from shopman.stockman import stock
+    from shopman.stockman.models import Position
+
+    stock.receive(quantity=Decimal("1"), sku="CQMO", position=Position.objects.get(ref="loja"), reason="t")
+    return loja
+
+
+def test_na_hora_sem_decisao_segue_livre(croque):
+    """O 3 da ficha veio do cadastro inicial, e ninguém o aprovou."""
+    assert _leitura("CQMO", _dia()) is None
+    assert _enviar(20, sku="CQMO").ref
+
+
+def test_na_hora_com_limite_aprovado_vale_em_todos(croque):
+    _aprovar("CQMO", 7)
+
+    assert _leitura("CQMO", _dia()) == 6
+    with pytest.raises(cart_service.CartUnavailableError) as sacola:
+        _sacola(7, sku="CQMO")
+    with pytest.raises(ValidationError):
+        _enviar(7, sku="CQMO", key="PASSA")
+    with pytest.raises(PosIntentError) as pdv:
+        _fechar(croque[0], _encomenda(croque[1], [{**_croissants(7)[0], "sku": "CQMO"}]))
+    assert "até 6" in pdv.value.message
+    session, key = _sacola(6, sku="CQMO")
+    with pytest.raises(cart_service.CartUnavailableError) as mais:
+        cart_service.update_qty(session_key=key, channel_ref="web", line_id=session.items[0]["line_id"], qty=9)
+
+    assert sacola.value.available_qty == 6
+    assert mais.value.available_qty == 6
+    assert _enviar(6, sku="CQMO", key="CABE").ref

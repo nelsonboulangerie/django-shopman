@@ -85,7 +85,7 @@ class TestBuildProductDetailShape:
         assert proj.quote.final_unit_price_q == 80
         assert proj.quote.list_unit_price_q == 80
         assert proj.quote.adjustments == ()
-        assert proj.max_qty == 99
+        assert proj.max_qty == 999
         assert proj.is_bundle is False
         assert proj.components == ()
 

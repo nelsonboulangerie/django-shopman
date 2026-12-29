@@ -1198,7 +1198,7 @@ def review_sale(
     closed_lots = {line["sku"]: line for line in _payload_closed_lots(payload, channel_ref=channel.ref)}
     for (item, sku, qty), decision in zip(checked, decisions, strict=True):
         name = str(item.get("name") or sku)
-        if decision.get("approved"):
+        if decision.get("approved") and sku not in over_proposed:
             # Prometido, mas parte sai de lote: o operador combina a espera.
             ready = decision.get("ready_qty")
             if decision.get("orderable_ceiling") is not None and ready is not None and qty > ready:
@@ -1212,8 +1212,8 @@ def review_sale(
             shortfall = _closed_lot_numbers(closed_lots[sku])
         elif sku in over_proposed:
             shortfall = (
-                f"ainda sem lote planejado para {target_date.strftime('%d/%m')}, e a Produção propõe "
-                f"até {_qty_display(over_proposed[sku]['ceiling_qty'])}. Acima disso, só planejando o lote."
+                f"a casa aceita até {_qty_display(over_proposed[sku]['ceiling_qty'])} para "
+                f"{target_date.strftime('%d/%m')}. Acima disso, só com a Produção planejando a data."
             )
         elif sku in unplanned:
             shortfall = f"ainda sem lote planejado para {target_date.strftime('%d/%m')}. Vira pedido à Produção."
@@ -3905,15 +3905,15 @@ def _refuse_over_proposed_ceiling(payload: dict) -> None:
     if not over:
         return
     numbers = "; ".join(
-        f"{line['name']}: {_qty_display(line['requested_qty'])} pedidas, a Produção propõe até "
+        f"{line['name']}: {_qty_display(line['requested_qty'])} pedidas, a casa aceita até "
         f"{_qty_display(line['ceiling_qty'])} para {line['date'].strftime('%d/%m')}"
         for line in over
     )
     raise PosIntentError(
         code="preorder_over_proposed",
-        message=f"A data ainda não tem lote planejado ({numbers}).",
+        message=f"Passa do limite do dia ({numbers}).",
         field="items",
-        recovery="Diminua a quantidade ou peça à Produção para planejar o lote da data.",
+        recovery="Diminua a quantidade ou peça à Produção para planejar a data.",
     )
 
 

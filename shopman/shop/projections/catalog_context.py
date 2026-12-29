@@ -659,7 +659,10 @@ def availability_for_sku(
 
         def promessa(um_sku: str) -> dict | None:
             if explicit_target is not None:
-                return leitura(um_sku, explicit_target)
+                from shopman.shop.services.stock import with_open_day
+
+                found = leitura(um_sku, explicit_target)
+                return with_open_day({um_sku: found}, explicit_target, channel_ref=channel_ref)[um_sku]
 
             # O cardápio faz duas perguntas distintas: o que pode ser reservado
             # hoje e qual é a capacidade da PRIMEIRA fornada elegível. Somar o
@@ -752,12 +755,14 @@ def availability_for_skus(
     if target_date is not None:
         try:
             from shopman.shop.services.availability import stock_on_dates
+            from shopman.shop.services.stock import with_open_day
 
-            return stock_on_dates(
+            readings = stock_on_dates(
                 skus,
                 [target_date],
                 **_channel_scope_kwargs(channel_ref),
             )[target_date]
+            return with_open_day(readings, target_date, channel_ref=channel_ref)
         except Exception as exc:
             logger.warning("batch_availability_failed channel=%s: %s", channel_ref, exc, exc_info=True)
             return {}
@@ -1133,14 +1138,20 @@ def orderable_for_skus(
         raw = availability_for_skus(
             list(dict.fromkeys([*skus, *parts, *(room.skus if room else ())])), channel_ref=channel_ref, target_date=target_date,
         )
-        found = {sku: room.reading(raw, sku=sku, on=day) if room else raw.get(sku) for sku in skus}
+        # Dia sem plano: a conta já ignora sacolas (a desta também), não há o que devolver.
+        opened = {sku for sku, info in raw.items() if (info or {}).get("without_plan")}
+        found = {
+            sku: room.reading(raw, sku=sku, on=day) if room and sku not in opened else raw.get(sku) for sku in skus
+        }
     else:
+        opened = set()
         found, raw = availability_and_today_for_skus(skus, channel_ref=channel_ref, also_today=parts, room=room)
     for sku, parts_of in components.items():
         if (found.get(sku) or {}).get("is_paused"):
             continue  # o próprio pacote está pausado: nenhum componente o reabre
         known = {
-            part: room.reading(raw, sku=part, on=day, line=sku, keep=target_date is None) if room else raw.get(part)
+            part: room.reading(raw, sku=part, on=day, line=sku, keep=target_date is None)
+            if room and part not in opened else raw.get(part)
             for part in bundle_component_skus({sku: parts_of})
         }
         found.update(bundle_availability_for_skus(

@@ -148,6 +148,16 @@ a conta (`committed`) e o aviso `order_demand_over_plan` sai no fechamento. Trav
 `surfaces/pos-nuxt/tests/encomendaAcimaDoPlano.test.ts` e os testes de componente
 `PosPaymentWorkspace.overPlan` e `PosCartPanel.plan`.
 
+**A conta única do dia sem plano (DEV-2026-2039).** Quanto a casa aceita num dia que ninguém
+planejou é um número só, `proposed_ceiling_on`: o limite por dia aprovado
+(`Recipe.meta.daily_limit` com `capacity_per_day`) menos o prometido; sem aprovação, o lote que
+a Produção proporia. A leitura de uma data escolhida (`availability.decide`, cardápio e página
+do produto) passa por `stock.with_open_day` e responde esse número, com `without_plan`. A sacola
+aceita até ele sem criar reserva: quem reserva é o pedido, no portão do envio. O "Na hora" com
+limite aprovado segue o mesmo teto em data futura; sem aprovação, segue livre. A leitura sem
+data, a de hoje e a em lote do PDV (`decide_many`) não mudam. Trava:
+`shopman/shop/tests/test_conta_unica_da_encomenda.py`.
+
 ## Mudou o contrato de propósito?
 
 ```bash
