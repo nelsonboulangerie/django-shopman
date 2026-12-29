@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1845",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "NKDS: #6057 (estação só com impressora: nota que muda depois do envio não sai em papel), que é falha silenciosa (Chefe, 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1845: a nota que chega depois do papel sai sozinha em papel curto (DEV-2026-1968); aceite shopman/backstage/tests/test_papel_com_nota_antiga.py vermelho-verde na CI"
+}

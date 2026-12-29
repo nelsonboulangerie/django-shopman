@@ -180,14 +180,21 @@ class BackstageConfig(AppConfig):
         # emissores de SSE: imprimir e avisar a tela são efeitos independentes.
         # Ver services/kitchen_ticket_print.py.
         from django.db.models.signals import post_save
+        from shopman.orderman.models import OrderEvent
 
         from shopman.backstage.models import KDSTicket
-        from shopman.backstage.services.kitchen_ticket_print import on_ticket_saved
+        from shopman.backstage.services.kitchen_ticket_print import on_order_event, on_ticket_saved
 
         post_save.connect(
             on_ticket_saved,
             sender=KDSTicket,
             dispatch_uid="backstage.kitchen_ticket_print.on_ticket_saved",
+            weak=False,
+        )
+        post_save.connect(
+            on_order_event,
+            sender=OrderEvent,
+            dispatch_uid="backstage.kitchen_ticket_print.on_order_event",
             weak=False,
         )
 

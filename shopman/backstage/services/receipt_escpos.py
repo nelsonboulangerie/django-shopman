@@ -1399,3 +1399,29 @@ def kitchen_ticket(ticket, *, reprint: bool = False) -> bytes:
     out += bytes([ESC, ord("d"), 4])
     out += bytes([GS, ord("V"), 1])  # corte parcial — o próximo papel começa limpo
     return bytes(out)
+
+
+def kitchen_new_note(tickets) -> bytes:
+    """O papel curto da nota que chegou depois da Via Cozinha: o pedido e só a nota que mudou.
+
+    ``tickets``: os da venda nesta impressora. Sem os itens, para não ser lido como outro
+    pedido; as frases são as do card (decisão do dono, 28/12/2026).
+    """
+    from shopman.backstage.projections.kds import _ORDER_NOTES, build_kitchen_paper
+
+    cards = [build_kitchen_paper(ticket).card for ticket in tickets]
+    changes = dict.fromkeys((change.kind, change.text) for card in cards for change in card.changes)
+    notes = {text for kind, text in changes if kind == "note"}
+    withdrawn = notes <= {gone for _key, _new, gone in _ORDER_NOTES.values()}
+    out = bytearray([ESC, ord("@"), ESC, ord("t"), CODE_PAGE])
+    out += _centered(" · ".join(dict.fromkeys(ticket.kds_instance.name for ticket in tickets)).upper())
+    out += _rule() + _double("NOTA RETIRADA" if withdrawn else "NOTA NOVA") + _rule()
+    out += _double(cards[0].order_ref or "-")
+    if cards[0].customer_name:
+        out += _double(_headline_name(cards[0].customer_name, COLUMNS // 2))
+    out += _line("")
+    for kind, text in changes:
+        # "Era a comanda 5": a comanda virou pedido, e a bancada conhece o nome de antes.
+        for pedaco in _wrap(text, COLUMNS) if kind in ("note", "moved") else ():
+            out += _tall(pedaco) if kind == "note" else _line(pedaco)
+    return bytes(out + _rule() + bytes([ESC, ord("d"), 4, GS, ord("V"), 1]))

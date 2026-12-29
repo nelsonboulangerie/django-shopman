@@ -590,6 +590,14 @@ def _home_for(alert, *, target_date: str) -> tuple[str, str, str] | None:
     binding_href = _ifood_binding_href(alert)
     if binding_href:
         return ("orders", binding_href, "Revisar vínculos do iFood")
+    if alert.type == "kitchen_print_failed" and not alert.order_ref:
+        # A comanda aberta não tem pedido no Gestor: o Reimprimir dela mora no PDV.
+        from shopman.backstage.services.kitchen_ticket_print import sale_of_alert
+
+        order_ref, tab = sale_of_alert(alert)
+        if order_ref:
+            return ("orders", f"/{quote(order_ref, safe='')}", "Abrir o pedido")
+        return ("pos", f"/?{urlencode({'tab': tab})}", "Abrir a comanda") if tab else ("pos", "/", "Abrir o PDV")
     home = alert_home(alert.type)
     if home is not None:
         surface, path, label = home
