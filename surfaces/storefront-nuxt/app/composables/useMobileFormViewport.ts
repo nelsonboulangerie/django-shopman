@@ -13,6 +13,8 @@ const NON_TYPING_INPUT_TYPES = new Set([
   'submit'
 ])
 
+const PRESS_ENDS = ['pointerup', 'pointercancel'] as const
+
 /** Um controle que pode abrir teclado/picker e precisa de área útil para edição. */
 export function isTextEntryControl (target: EventTarget | null): target is HTMLElement {
   if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false
@@ -45,6 +47,10 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
   const { overlap, viewportHeight, isOpen: viewportOccluded } = useVirtualKeyboard()
   const keyboardActive = computed(() => editorFocused.value || viewportOccluded.value)
   let revealTicket = 0
+  // Quem está apertando a tela agora, cada ponteiro pelo `pointerId`. O campo perde o foco no
+  // INÍCIO do clique: devolver a barra ali a põe por cima do botão tocado, e o clique se perde.
+  const pressed = new Set<number>()
+  let syncTicket = 0
 
   function activeEditor (): HTMLElement | null {
     if (!import.meta.client) return null
@@ -83,14 +89,41 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
   }
 
   function onFocusIn (event: FocusEvent) {
-    editorFocused.value = isSmallTouchViewport() && isTextEntryControl(event.target)
+    // O botão tocado também recebe o foco, antes do clique dele: a barra volta pelo mesmo quadro.
+    if (!isTextEntryControl(event.target)) return syncWhenReleased()
+    editorFocused.value = isSmallTouchViewport()
     if (editorFocused.value) scheduleReveal()
   }
 
   function onFocusOut () {
     if (!import.meta.client) return
-    requestAnimationFrame(syncFocusedEditor)
+    syncWhenReleased()
   }
+
+  // O clique sai na mesma tarefa em que o botão sobe, e no toque na mesma em que o foco sai: o
+  // quadro seguinte já é depois dele.
+  // Com alguém ainda apertando, não faz nada: a soltura dele agenda outro.
+  function syncWhenReleased () {
+    const mine = ++syncTicket
+    requestAnimationFrame(() => {
+      if (mine === syncTicket && !pressed.size) syncFocusedEditor()
+    })
+  }
+
+  function onPressStart (event: PointerEvent) {
+    pressed.add(event.pointerId)
+    syncTicket++
+  }
+
+  function onPressEnd (event: PointerEvent) {
+    pressed.delete(event.pointerId)
+    if (editorFocused.value) syncWhenReleased()
+  }
+
+  onMounted(() => {
+    window.addEventListener('pointerdown', onPressStart, true)
+    for (const end of PRESS_ENDS) window.addEventListener(end, onPressEnd, true)
+  })
 
   // `viewportHeight` também muda quando o browser usa resizes-content e o
   // overlap calculado é zero. Em ambos os modelos o campo é reavaliado depois
@@ -104,6 +137,9 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
 
   onBeforeUnmount(() => {
     revealTicket++
+    syncTicket++
+    window.removeEventListener('pointerdown', onPressStart, true)
+    for (const end of PRESS_ENDS) window.removeEventListener(end, onPressEnd, true)
     if (import.meta.client) document.documentElement.classList.remove('shop-form-keyboard-open')
   })
 
