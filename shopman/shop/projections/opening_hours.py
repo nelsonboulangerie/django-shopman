@@ -24,6 +24,19 @@ def _time(value) -> time | None:
         return None
 
 
+def closing_time(value) -> time | None:
+    """A hora de FECHAR lida até o fim do dia.
+
+    "24:00" e "23:59" (com ou sem ":00") viram ``time.max``, o último instante do
+    dia, para o minuto 23:59 não ficar fora do expediente e o "24:00" não sumir
+    (o ``time.fromisoformat`` não lê). O resto segue ``time.fromisoformat``;
+    hora ilegível vale ``None``.
+    """
+    if str(value) in ("24:00", "24:00:00", "23:59", "23:59:00"):
+        return time.max
+    return _time(value)
+
+
 def day_breaks(entry) -> list[tuple[time, time]]:
     """Os intervalos de um dia da grade (``{"open", "close", "breaks": [...]}``).
 
@@ -34,10 +47,9 @@ def day_breaks(entry) -> list[tuple[time, time]]:
     """
     if not isinstance(entry, dict) or entry.get("open") in (None, "") or entry.get("close") in (None, ""):
         return []  # dia sem expediente: não há intervalo
-    try:
-        opens_at = time.fromisoformat(str(entry["open"]))
-        closes_at = time.fromisoformat(str(entry["close"]))
-    except (TypeError, ValueError):
+    opens_at = _time(entry["open"])
+    closes_at = closing_time(entry["close"])
+    if opens_at is None or closes_at is None:
         logger.error("business_calendar: expediente fora do formato, intervalos ignorados: %r", entry)
         return []
     raw = entry.get("breaks") or []
@@ -89,10 +101,10 @@ def entry_shifts(entry) -> list[tuple[time, time]]:
     if not isinstance(entry, dict):
         return []
     opens_at = _time(entry.get("open"))
-    closes_at = _time(entry.get("close"))
+    closes_at = closing_time(entry.get("close"))
     if opens_at is None or closes_at is None or opens_at >= closes_at:
         return []
     return split_by_breaks((opens_at, closes_at), entry)
 
 
-__all__ = ["day_breaks", "entry_shifts", "format_shifts", "split_by_breaks"]
+__all__ = ["closing_time", "day_breaks", "entry_shifts", "format_shifts", "split_by_breaks"]
