@@ -131,6 +131,11 @@ PDV, Cozinha e Produção compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-
   [`test_jornada_da_producao_na_ci.py`](../../scripts/tests/test_jornada_da_producao_na_ci.py)). Falha da madrugada abre
   ou comenta a issue de label `jornadas-do-gestor`. Trava irmã, na fila:
   [`test_jornadas_do_gestor_na_ci.py`](../../scripts/tests/test_jornadas_do_gestor_na_ci.py).
+- As jornadas do ensaio (`surfaces/orders-nuxt/tests/operator/ensaio`: o caminho do balcão, do PDV ao
+  fim do dia) rodam em **Jornadas do ensaio** ([`ensaio-journeys.yml`](../../.github/workflows/ensaio-journeys.yml)),
+  uma pilha por jornada em paralelo (uns 12 min cada), toda madrugada no `main` e no PR que muda uma delas.
+  Não é obrigatório e não mexe no teto da fila. Falha da madrugada abre a issue `jornadas-do-ensaio`. Trava, na
+  fila: [`test_jornadas_do_ensaio_na_ci.py`](../../scripts/tests/test_jornadas_do_ensaio_na_ci.py).
 - A trava [`test_jornadas_do_pdv_na_ci.py`](../../scripts/tests/test_jornadas_do_pdv_na_ci.py),
   na fila, reprova a jornada que nenhum workflow roda no PR que a muda e todo dia no `main`.
   A dívida declarada nela (jornada que ainda pede peça que o harness não sobe) só encolhe.
