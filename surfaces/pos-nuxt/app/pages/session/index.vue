@@ -74,6 +74,7 @@ const {
   movementKinds,
   managerChallenge,
   cashFailure,
+  cashFailures,
   dismissCashFailure,
   openCashShift,
   recordedFloatQ,
@@ -104,11 +105,11 @@ const {
 // guarda aqui como se repete, com os mesmos dados da tentativa que falhou. Um
 // registro POR GESTO, nunca "o último": o aviso de um diálogo não pode repetir o
 // gesto de outro que rodou no meio tempo.
-const retries: Partial<Record<CashGesture, () => void>> = {};
-function remember(gesture: CashGesture, again: () => void) {
+const retries: Partial<Record<CashGesture | `${CashGesture}:${string}`, () => void>> = {}; // com ":pedido" na devolução e no estorno
+function remember(gesture: keyof typeof retries, again: () => void) {
   retries[gesture] = again;
 }
-function retryCashGesture(gesture: CashGesture) {
+function retryCashGesture(gesture: keyof typeof retries) {
   retries[gesture]?.();
 }
 // A fila de vendas sem conexão barrou o fechamento (#2952): a saída do aviso
@@ -236,20 +237,19 @@ function selectTile(tile: SessionTile) {
   else if (key === "cash_report") void goToCashReport();
 }
 
-// A guarda da devolução e do estorno, uma só para os dois: a recusa abre o diálogo
-// dela (a lista relida pode tê-lo fechado enquanto o gerente digitava o PIN), segura
-// o diálogo com a lista vazia e só sai quando a pessoa fecha o aviso ou o diálogo.
+// Devolução e estorno: a recusa abre o diálogo dela, segura-o com a lista vazia e só sai quando a pessoa fecha ou resolve.
 function keepRefusalInDialog(gesture: CashGesture, open: Ref<boolean>, pending: Ref<readonly unknown[]>) {
-  const refused = computed(() => cashFailure.value?.gesture === gesture);
-  watch(refused, (isRefused) => { if (isRefused) open.value = true; });
-  watch(() => !pending.value.length && !refused.value, (done) => { if (done) open.value = false; });
-  watch(open, (isOpen) => { if (!isOpen && refused.value) dismissCashFailure(); });
+  const refused = computed(() => cashFailures.value.filter((failure) => failure.gesture === gesture));
+  watch(() => refused.value.length, (n) => { if (n) open.value = true; });
+  watch(() => !pending.value.length && !refused.value.length, (done) => { if (done) open.value = false; });
+  watch(open, (isOpen) => { if (!isOpen) refused.value.forEach((failure) => dismissCashFailure(failure)); });
+  return refused;
 }
 
 // A lista de pendência que zerou fecha o próprio diálogo: resolvida a última
 // devolução, ficar olhando uma lista vazia é pedir um toque a mais para nada.
-keepRefusalInDialog("refund_cash", refundsDialogOpen, pendingCashRefunds);
-keepRefusalInDialog("card_machine_refund", cardMachineDialogOpen, pendingCardMachineRefunds);
+const refundRefusals = keepRefusalInDialog("refund_cash", refundsDialogOpen, pendingCashRefunds);
+const cardMachineRefusals = keepRefusalInDialog("card_machine_refund", cardMachineDialogOpen, pendingCardMachineRefunds);
 watch(() => pendingChangeRequests.value.length, (n) => { if (!n) changeRequestsDialogOpen.value = false; });
 watch(() => accountBalances.value.length, (n) => { if (!n) accountsDialogOpen.value = false; });
 
@@ -554,7 +554,7 @@ function autorizar(aprovacao: { username?: string; pin?: string; badge?: string 
 // porque dinheiro sai da gaveta, como na sangria.
 async function refundPending(orderRef: string, amountQ: number, managerApproval: ManagerApproval | null = null) {
   managerIntent.value = { action: "refund_cash", orderRef, amountQ };
-  remember("refund_cash", () => void refundPending(orderRef, amountQ));
+  remember(`refund_cash:${orderRef}`, () => void refundPending(orderRef, amountQ));
   const ok = await refundCash({ orderRef, amountQ, managerApproval });
   if (ok) {
     managerChallenge.value = null;
@@ -567,7 +567,7 @@ async function refundPending(orderRef: string, amountQ: number, managerApproval:
 // O valor é o que a linha mostrou: o servidor grava esse, ou recusa se mudou.
 async function recordMachineRefund(orderRef: string, amountQ: number, managerApproval: ManagerApproval | null = null) {
   managerIntent.value = { action: "card_machine_refund", orderRef, amountQ };
-  remember("card_machine_refund", () => void recordMachineRefund(orderRef, amountQ));
+  remember(`card_machine_refund:${orderRef}`, () => void recordMachineRefund(orderRef, amountQ));
   const ok = await recordCardMachineRefund({ orderRef, amountQ, managerApproval });
   if (ok) {
     managerChallenge.value = null;
@@ -1036,7 +1036,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
               />
             </li>
           </ul>
-          <PosCashFailureNotice :failure="cashFailure" gesture="refund_cash" :action-label="cashFailure?.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy" @action="retryCashGesture('refund_cash')" @dismiss="dismissCashFailure" />
+          <PosCashFailureNotice v-for="failure in refundRefusals" :key="failure.orderRef" :failure="failure" gesture="refund_cash" :action-label="failure.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy" @action="retryCashGesture(`refund_cash:${failure.orderRef}`)" @dismiss="dismissCashFailure(failure)" />
           <p class="text-xs text-muted-foreground">
             O dinheiro sai desta gaveta e fica registrado no turno e no pedido, com quem devolveu e quando. Um gerente autoriza com o PIN.
           </p>
@@ -1083,7 +1083,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
             </li>
           </ul>
           <!-- O valor mudou: repetir mandaria o velho; a saída é o botão da linha relida. -->
-          <PosCashFailureNotice :failure="cashFailure" gesture="card_machine_refund" :action-label="cashFailure?.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy" @action="retryCashGesture('card_machine_refund')" @dismiss="dismissCashFailure" />
+          <PosCashFailureNotice v-for="failure in cardMachineRefusals" :key="failure.orderRef" :failure="failure" gesture="card_machine_refund" :action-label="failure.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy" @action="retryCashGesture(`card_machine_refund:${failure.orderRef}`)" @dismiss="dismissCashFailure(failure)" />
           <p class="text-xs text-muted-foreground">
             Nada sai da gaveta. Um gerente autoriza com o PIN, e o estorno fica registrado no pedido com quem fez e quando.
           </p>

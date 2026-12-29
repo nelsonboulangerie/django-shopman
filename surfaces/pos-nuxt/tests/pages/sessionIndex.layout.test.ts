@@ -62,7 +62,8 @@ function makeCashSession() {
     requestChange: vi.fn().mockResolvedValue(true),
     serveChangeRequest: vi.fn().mockResolvedValue(true),
     cancelChangeRequest: vi.fn().mockResolvedValue(true),
-    cashFailure: ref<{ gesture: string; message: string; orderRef?: string; resolution?: string } | null>(null),
+    cashFailure: ref<{ gesture: string; message: string; resolution?: string } | null>(null),
+    cashFailures: ref<{ gesture: string; message: string; orderRef?: string; resolution?: string }[]>([]),
     dismissCashFailure: vi.fn(),
     receiptLedgerAlerts: ref<OperatorScreenAlert[]>([]),
   };
@@ -576,54 +577,38 @@ describe("antesala — a falha aparece dentro do diálogo do gesto", () => {
     expect(cash.openDrawerWithoutSale).toHaveBeenLastCalledWith("Conferência");
   });
 
-  it("estorno na maquininha: a encomenda mudou, o aviso não repete o valor velho e o diálogo fica", async () => {
-    const MUDOU = "A encomenda mudou e não tem mais estorno pendente na maquininha. Nada foi registrado. "
-      + "Se o estorno de R$ 30,00 já saiu na maquininha, avise o gerente.";
-    cash.recordCardMachineRefund.mockResolvedValue(false);
-    cash.pendingCardMachineRefunds.value = [
+  it.each([
+    ["refund_cash", "attention:refunds", "pendingCashRefunds", "refundCash"],
+    ["card_machine_refund", "attention:card_machine", "pendingCardMachineRefunds", "recordCardMachineRefund"],
+  ] as const)("%s recusado em 1 e em 2 pedidos: o valor mudou, um aviso por pedido, e cada um só sai quando a pessoa fecha", async (gesture, key, pending, toque) => {
+    const avisos = () => [...dialog(key)?.querySelectorAll<HTMLElement>("[data-cash-failure]") ?? []];
+    cash[toque].mockResolvedValue(false);
+    cash.dismissCashFailure.mockImplementation((failure) => {
+      cash.cashFailures.value = cash.cashFailures.value.filter((f) => f.orderRef !== failure.orderRef);
+    });
+    cash[pending].value = [
       { order_ref: "o-12", amount_q: 3000, amount_display: "R$ 30,00", customer_name: "Ana", method_label: "Crédito" },
     ];
     const wrapper = await openLobby();
-    await tile(wrapper, "attention:card_machine").trigger("click");
-    await flushPromises();
-    dialog("attention:card_machine")!.querySelector<HTMLButtonElement>("[data-card-machine-refund]")!.click();
-    await flushPromises();
-    expect(cash.recordCardMachineRefund).toHaveBeenCalledWith({ orderRef: "o-12", amountQ: 3000, managerApproval: null });
-    // A recusa do servidor e a lista relida: nada mais falta estornar.
-    cash.cashFailure.value = { gesture: "card_machine_refund", message: MUDOU, resolution: "review_amount" };
-    cash.pendingCardMachineRefunds.value = [];
-    await flushPromises();
-
-    const notice = noticeIn("attention:card_machine", "card_machine_refund");
-    expect(notice, "o diálogo fechou e levou o aviso junto").not.toBeNull();
-    expect(notice!.textContent).toContain(MUDOU);
-    expect(retryIn(notice!), "repetir mandaria o valor que já não vale").toBeUndefined();
-  });
-
-  it.each([
-    ["refund_cash", "attention:refunds", "pendingCashRefunds"],
-    ["card_machine_refund", "attention:card_machine", "pendingCardMachineRefunds"],
-  ] as const)("%s recusado: diz o pedido, fica com a lista vazia e só sai quando a pessoa fecha", async (gesture, key, pending) => {
-    const devido = (ref: string) => [{ order_ref: ref, amount_q: 1500, amount_display: "R$ 15,00", customer_name: "Ana", method_label: "Crédito" }];
-    cash.dismissCashFailure.mockImplementation(() => { cash.cashFailure.value = null; });
-    cash[pending].value = devido("RED-1");
-    const wrapper = await openLobby();
     await tile(wrapper, key).trigger("click");
+    await flushPromises();
+    dialog(key)!.querySelector<HTMLButtonElement>("li button")!.click();
+    await flushPromises();
+    expect(cash[toque]).toHaveBeenCalledWith({ orderRef: "o-12", amountQ: 3000, managerApproval: null });
     // A lista relida zera (e fecha o diálogo) ANTES da recusa: o gerente digitava o PIN.
     cash[pending].value = [];
     await flushPromises();
-    cash.cashFailure.value = { gesture, orderRef: "RED-1", message: "Outro dispositivo já devolveu.", resolution: "review_amount" };
-    await flushPromises();
-    expect(noticeIn(key, gesture)?.textContent).toContain("Pedido RED-1: Outro dispositivo já devolveu.");
-
-    noticeIn(key, gesture)!.querySelector<HTMLButtonElement>("button[aria-label]")!.click();
-    await flushPromises();
-    cash[pending].value = devido("RED-2");
-    await flushPromises();
-    await tile(wrapper, key).trigger("click");
-    await flushPromises();
-    expect(dialog(key)?.textContent).toContain("RED-2");
-    expect(noticeIn(key, gesture), "a recusa de um pedido apareceu no diálogo de outro").toBeNull();
+    for (const orderRef of ["o-12", "o-13"]) {
+      cash.cashFailures.value = [...cash.cashFailures.value, { gesture, orderRef, message: "O valor mudou.", resolution: "review_amount" }];
+      await flushPromises();
+      expect(document.activeElement?.textContent, "o foco vai para a recusa que chegou").toContain(`Pedido ${orderRef}: O valor mudou.`);
+    }
+    for (const restam of [["o-12", "o-13"], ["o-13"], []]) {
+      expect(avisos().map((aviso) => aviso.textContent)).toEqual(restam.map((ref) => expect.stringContaining(ref)));
+      expect(avisos().some(retryIn), "repetir mandaria o valor que já não vale").toBe(false);
+      avisos()[0]?.querySelector<HTMLButtonElement>("button[aria-label]")!.click();
+      await flushPromises();
+    }
   });
 
   it("a falha de um gesto não aparece no diálogo de outro", async () => {

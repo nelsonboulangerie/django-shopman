@@ -1,8 +1,4 @@
-"""Dois dispositivos no dinheiro da mesma venda: um devolve, o outro lê a recusa, ninguém trava.
-
-Duas conexões de verdade: o primeiro para com o pedido na mão até o segundo esperar
-por uma trava. Com a gaveta e o pedido em ordens diferentes, o PostgreSQL derruba um dos dois.
-"""
+"""Dois dispositivos no dinheiro da mesma venda: um devolve com o outro esperando na trava, sem abraço mortal."""
 
 from __future__ import annotations
 
@@ -19,9 +15,8 @@ from shopman.shop.services import payment as payment_service
 from shopman.shop.services import pos as pos_service
 from shopman.shop.tests.test_devolucao_em_dinheiro import _devolver_um, _vender_dois
 from shopman.shop.tests.test_estorno_na_maquininha import _Balcao
-from shopman.shop.tests.test_estorno_na_maquininha_concorrente import ESPERA, _travado
+from shopman.shop.tests.test_estorno_na_maquininha_concorrente import ESPERA, _travado, requires_postgres
 
-requires_postgres = pytest.mark.skipif(connection.vendor != "postgresql", reason="Requires PostgreSQL")
 pytestmark = [pytest.mark.django_db(transaction=True), requires_postgres]
 
 
@@ -30,17 +25,14 @@ def test_o_segundo_dispositivo_espera_e_le_que_ja_foi_devolvido(primeiro, monkey
     balcao = _Balcao()
 
     def devolvi():
-        pedido = Order.objects.get(pk=order.pk)
-        payment_service.refund_cash(pedido, shift=balcao.shift, actor=balcao.operator, shown_q=1200)
+        payment_service.refund_cash(Order.objects.get(pk=order.pk), shift=balcao.shift, actor=balcao.operator, shown_q=1200)
 
     if primeiro == "desfazer a venda":
         order = balcao.vender(client_request_id="corrida", payment_method="cash", tendered_q=1200)
-        gesto = partial(pos_service.cancel_recent_order, order_ref=order.ref, actor="pos:marina")
-        modulo, nome = pos_service, "cancel"
+        modulo, nome, gesto = pos_service, "cancel", partial(pos_service.cancel_recent_order, order_ref=order.ref, actor="pos:marina")
     else:  # venda viva que ficou mais barata: devolve só a diferença, uma vez
         order = _devolver_um(_vender_dois(balcao, "corrida"))
         modulo, nome, gesto = payment_service, "_lock_payment_intents", devolvi
-
     pedido_na_mao = threading.Event()
     pid: list[int] = []
     lido: dict[str, str] = {}
@@ -75,5 +67,5 @@ def test_o_segundo_dispositivo_espera_e_le_que_ja_foi_devolvido(primeiro, monkey
     outro.join(ESPERA)
 
     assert lido.get("primeiro") == "ok", lido
-    assert "Outro dispositivo já devolveu os R$ 12,00" in lido.get("segundo", ""), lido
+    assert "Última devolução registrada: R$ 12,00" in lido.get("segundo", ""), lido
     assert [e.amount_q for e in Entry.objects.filter(kind=Entry.Kind.REFUND, order_ref=order.ref)] == [-1200]

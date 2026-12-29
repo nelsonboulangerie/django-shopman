@@ -617,14 +617,9 @@ def refund_cash(
     if order is None:
         raise POSError("Pedido não encontrado.")
     try:
-        # Se ainda há dinheiro a devolver, e quanto, só o ``payment`` responde: dentro da trava.
         return payment_service.refund_cash(
-            order,
-            shift=shift,
-            actor=operator,
-            approved_by=approved_by,
+            order, shift=shift, actor=operator, approved_by=approved_by, shown_q=amount_q,
             reason=_CASH_REFUND_LEDGER_REASONS.get(payment_service.refund_reason(order), "devolução de venda cancelada"),
-            shown_q=amount_q,
         )
     except payment_service.CashRefundChanged as exc:
         raise PosIntentError(

@@ -163,13 +163,17 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
   let failureToast: string | number | null = null;
   // A falha do gesto que tem diálogo aberto: o aviso mora no diálogo, não num toast
   // atrás do véu dele (auditoria da prévia do WP-E6).
-  const cashFailure = ref<CashFailure | null>(null);
-  function dismissCashFailure() {
-    cashFailure.value = null;
-  }
-  function clearFailure(gesture: CashGesture, orderRef?: string) {
-    // Devolver outro pedido não apaga a recusa deste.
-    if (cashFailure.value?.gesture === gesture && cashFailure.value.orderRef === orderRef) cashFailure.value = null;
+  // Devolução e estorno: uma recusa por pedido. Os outros gestos têm um aviso só, o último.
+  const cashFailures = ref<CashFailure[]>([]);
+  const cashFailure = computed<CashFailure | null>({
+    get: () => cashFailures.value.find((f) => f.gesture === cashFailures.value.at(-1)?.gesture) ?? null,
+    set: (failure) => {
+      dismissCashFailure(failure);
+      cashFailures.value = [...cashFailures.value.filter((f) => f.orderRef), ...(failure ? [failure] : [])];
+    },
+  });
+  function dismissCashFailure(failure: Pick<CashFailure, "gesture" | "orderRef"> | null = cashFailure.value) {
+    cashFailures.value = cashFailures.value.filter((f) => f.gesture !== failure?.gesture || f.orderRef !== failure.orderRef);
   }
 
   async function run(
@@ -190,7 +194,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       chaves.settled(); // gesto concluído: o próximo é outro lançamento
       if (failureToast != null) toast.dismiss(failureToast);
       failureToast = null;
-      if (gesture) clearFailure(gesture, orderRef);
+      if (gesture) dismissCashFailure({ gesture, orderRef });
       await refresh();
       return true;
     } catch (error) {
@@ -530,7 +534,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       try {
         const opened = await drawerOpening.open({ purpose: "no_sale", reason });
         // O gesto mora no diálogo "Abrir gaveta": a falha também (#2726).
-        if (opened) clearFailure("open_drawer");
+        if (opened) dismissCashFailure({ gesture: "open_drawer" });
         else cashFailure.value = { gesture: "open_drawer", message: `${drawerOpening.message.value} Tente de novo ou abra com a chave.` };
         return opened;
       } finally {
@@ -628,10 +632,9 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     () => pos.value?.cash_runtime?.pending_cash_refunds ?? [],
   );
 
-  // O valor vai junto, como no estorno da maquininha: é o que a tela mostrou.
   function refundCash(payload: {
     orderRef: string;
-    amountQ: number;
+    amountQ: number; // o que a tela mostrou, como no estorno da maquininha
     managerApproval?: ManagerApproval | null;
   }): Promise<boolean> {
     const body: Record<string, unknown> = { amount_q: payload.amountQ };
@@ -725,6 +728,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     managerChallenge,
     // O erro do gesto com diálogo aberto, para o aviso dentro dele.
     cashFailure,
+    cashFailures,
     dismissCashFailure,
     openCashShift,
     recordedFloatQ,

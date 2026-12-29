@@ -144,19 +144,9 @@ def test_devolver_exige_pin_de_gerente_e_venda_cancelada(counter):
     with pytest.raises(PosIntentError) as exc:
         pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200)
     assert exc.value.code == "manager_approval_required"
-    with pytest.raises(PosIntentError, match="não tem mais dinheiro pendente") as exc:
+    with pytest.raises(PosIntentError, match=r"agora é R\$ 0,00") as exc:
         pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200, manager_approval=_approval())
     assert (exc.value.status, exc.value.context) == (409, {"due_q": 0})
-
-
-def test_devolver_duas_vezes_diz_que_nao_ha_pendencia(counter, django_capture_on_commit_callbacks):
-    order = _sell(counter, "r5")
-    with django_capture_on_commit_callbacks(execute=True):
-        operator_orders.cancel_order(order, reason="customer_requested", actor="gestor:pablo", reason_key="customer_request")
-    pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200, manager_approval=_approval())
-    with pytest.raises(PosIntentError, match="já devolveu"):
-        pos_service.refund_cash(operator=counter["operator"], order_ref=order.ref, amount_q=1200, manager_approval=_approval())
-    assert Entry.objects.filter(kind=Entry.Kind.REFUND).count() == 1
 
 
 def test_endpoint_de_devolucao(client, counter, django_capture_on_commit_callbacks):

@@ -45,6 +45,8 @@ watch(
     if (action) action.focus();
     else el.focus();
   },
+  // O aviso do pedido nasce com a recusa dele: o foco vai já na primeira.
+  { immediate: Boolean(props.failure?.orderRef) },
 );
 </script>
 

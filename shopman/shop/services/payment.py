@@ -2131,29 +2131,37 @@ def announce_card_machine_refund(order) -> None:
         logger.warning("payment.card_machine_refund_alert_failed order=%s", order.ref, exc_info=True)
 
 
-class CardMachineRefundChanged(OperatorRefusal):
-    """O que falta estornar na maquininha não é o que a tela mostrou: nada foi gravado.
+class _RefundChanged(OperatorRefusal):
+    """O devido não é o que a tela mostrou: nada foi gravado. A frase diz os fatos do livro, nunca deduz quem fez."""
 
-    O operador estorna NA maquininha o valor da tela; uma edição da encomenda
-    entre a tela e o toque muda o devido. Gravar o devido do toque divergiria do
-    estorno de verdade, então o gesto recusa e diz o valor de agora.
-    """
-
-    def __init__(self, *, shown_q: int, due_q: int):
+    def __init__(self, order, *, shown_q: int, due_q: int):
+        from django.contrib.auth import get_user_model
+        from shopman.utils.formatting import format_local
         from shopman.utils.monetary import format_money
 
-        if due_q > 0:
-            message = (
-                f"A encomenda mudou: o estorno na maquininha agora é de R$ {format_money(due_q)}, "
-                f"não de R$ {format_money(shown_q)}. Nada foi registrado."
-            )
-            recovery = "Confira na maquininha o que saiu e toque em Estornei na maquininha de novo."
-        else:
-            message = "A encomenda mudou e não tem mais estorno pendente na maquininha. Nada foi registrado."
-            recovery = f"Se o estorno de R$ {format_money(shown_q)} já saiu na maquininha, avise o gerente."
-        super().__init__(f"{message} {recovery}", code="card_machine_refund_changed", recovery=recovery)
-        self.shown_q = shown_q
+        message = (
+            f"Nada foi registrado agora. O valor a {self.verb} deste pedido mudou: "
+            f"era R$ {format_money(shown_q)}, agora é R$ {format_money(due_q)}."
+        )
+        last = order.events.filter(type=self.event).order_by("seq").last()
+        if last is not None:
+            who = last.actor.rpartition(":")[2]
+            user = get_user_model().objects.filter(username=who).first()
+            when = format_local(last.created_at, "%d/%m às {clock}")
+            message += f" {self.last}: R$ {format_money(last.payload['amount_q'])}, {when}, por {user and user.get_full_name() or who}."
+        recovery = f"Se você já {self.done}, pare e chame o gerente."
+        super().__init__(f"{message} {recovery}", code=self.refusal_code, recovery=recovery)
         self.due_q = due_q
+
+
+class CardMachineRefundChanged(_RefundChanged):
+    refusal_code, event = "card_machine_refund_changed", "card_machine_refund_recorded"
+    verb, last, done = "estornar na maquininha", "Último estorno registrado", "fez o estorno na maquininha"
+
+
+class CashRefundChanged(_RefundChanged):
+    refusal_code, event = "cash_refund_changed", "cash_refund_recorded"
+    verb, last, done = "devolver", "Última devolução registrada", "entregou o dinheiro"
 
 
 def record_card_machine_refund(order, *, actor, amount_q: int, approved_by=None) -> int:
@@ -2191,7 +2199,7 @@ def record_card_machine_refund(order, *, actor, amount_q: int, approved_by=None)
         remaining = card_machine_refund_due(order, intents=intents)[0] if intents else 0
         # Grava o que a tela mostrou, ou nada: o operador já estornou aquele valor.
         if remaining != amount_q:
-            raise CardMachineRefundChanged(shown_q=amount_q, due_q=remaining)
+            raise CardMachineRefundChanged(order, shown_q=amount_q, due_q=remaining)
         for intent in reversed(intents):
             if remaining <= 0:
                 break
@@ -2239,29 +2247,6 @@ _PAYMAN_REFUND_REASONS = {
 }
 
 
-class CashRefundChanged(OperatorRefusal):
-    """O dinheiro a devolver não é o que a tela mostrou: a irmã de :class:`CardMachineRefundChanged`."""
-
-    def __init__(self, *, shown_q: int, due_q: int, already_refunded: bool = False):
-        from shopman.utils.monetary import format_money
-
-        if due_q > 0:
-            message = (
-                f"O valor a devolver mudou: agora é de R$ {format_money(due_q)}, "
-                f"não de R$ {format_money(shown_q)}. Nada foi registrado."
-            )
-            recovery = "Confira quanto foi entregue ao cliente e toque em Devolvi em dinheiro de novo."
-        else:
-            message = (
-                f"Outro dispositivo já devolveu os R$ {format_money(shown_q)} desta venda. Nada mais foi registrado."
-                if already_refunded
-                else "Esta venda não tem mais dinheiro pendente de devolução. Nada foi registrado."
-            )
-            recovery = f"Não entregue de novo. Se você também entregou R$ {format_money(shown_q)} ao cliente, avise o gerente."
-        super().__init__(f"{message} {recovery}", code="cash_refund_changed", recovery=recovery)
-        self.due_q = due_q
-
-
 def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancelamento", shown_q: int | None = None) -> int:
     """Devolve o dinheiro de uma venda: Payman e livro-caixa na MESMA transação.
 
@@ -2291,8 +2276,7 @@ def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancela
         raise ValueError(f"Abra o caixa para devolver o dinheiro da venda {order.ref}.")
 
     with db_transaction.atomic():
-        # A gaveta antes do pedido, a ordem da casa (despacho, acerto, desfazer a venda).
-        # O pedido relido na trava: uma edição no meio muda quanto se devolve.
+        # A gaveta antes do pedido, a ordem da casa; e o pedido relido: uma edição muda quanto se devolve.
         Shift.objects.select_for_update().filter(pk=shift.pk).first()
         order = Order.objects.select_for_update().get(pk=order.pk)
         cash_intents = [
@@ -2316,8 +2300,7 @@ def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancela
             if limit_q is not None:
                 due_q = min(due_q, limit_q)
             if due_q != shown_q:
-                last = Entry.objects.filter(kind=Entry.Kind.REFUND, order_ref=order.ref).order_by("-id").first()
-                raise CashRefundChanged(shown_q=shown_q, due_q=due_q, already_refunded=bool(last) and last.amount_q == -shown_q)
+                raise CashRefundChanged(order, shown_q=shown_q, due_q=due_q)
         refunded_q = 0
         refunded_refs = []
         for intent_ref in cash_intents:
@@ -2354,7 +2337,7 @@ def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancela
             refunded_refs.append(intent_ref)
         if refunded_q <= 0:
             if shown_q is not None:
-                raise CashRefundChanged(shown_q=shown_q, due_q=0, already_refunded=True)
+                raise CashRefundChanged(order, shown_q=shown_q, due_q=0)
             return 0
         original = Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).order_by("id").first()
         cash_ledger.record(

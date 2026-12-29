@@ -29,8 +29,8 @@ function makeCashSession(actionCall: ReturnType<typeof vi.fn>) {
 }
 
 const MUDOU =
-  "A encomenda mudou: o estorno na maquininha agora é de R$ 15,00, não de R$ 30,00. Nada foi registrado. "
-  + "Confira na maquininha o que saiu e toque em Estornei na maquininha de novo.";
+  "Nada foi registrado agora. O valor a estornar na maquininha deste pedido mudou: era R$ 30,00, agora é R$ 15,00. "
+  + "Se você já fez o estorno na maquininha, pare e chame o gerente.";
 
 describe("usePosCashSession: o estorno na maquininha leva o valor da tela", () => {
   beforeEach(() => vi.mocked(toast.error).mockClear());
@@ -77,14 +77,20 @@ describe("usePosCashSession: o estorno na maquininha leva o valor da tela", () =
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("devolver outro pedido não apaga a recusa deste", async () => {
-    const actionCall = vi.fn()
-      .mockRejectedValueOnce({ status: 409, data: { detail: MUDOU, error: { code: "cash_refund_changed" } } })
-      .mockResolvedValueOnce({ ok: true, refunded_q: 800 });
+  it.each([
+    ["refundCash", "cash_refund_changed"],
+    ["recordCardMachineRefund", "card_machine_refund_changed"],
+  ] as const)("%s: a recusa de B não apaga a de A, e cada uma sai quando a pessoa fecha ou resolve", async (toque, code) => {
+    const actionCall = vi.fn().mockResolvedValue({ ok: true });
+    for (const detail of ["era A", "era B", "era B de novo"]) actionCall.mockRejectedValueOnce({ status: 409, data: { detail, error: { code } } });
     const { session } = makeCashSession(actionCall);
-    await session.refundCash({ orderRef: "ENC-1", amountQ: 3000 });
-    expect(await session.refundCash({ orderRef: "ENC-2", amountQ: 800 })).toBe(true);
-    expect(session.cashFailure.value).toMatchObject({ gesture: "refund_cash", orderRef: "ENC-1" });
+    const avisos = () => session.cashFailures.value.map((f) => `${f.orderRef}: ${f.message}`);
+    for (const [orderRef, depois] of [["A", "A: era A"], ["B", "A: era A, B: era B"], ["B", "A: era A, B: era B de novo"], ["B", "A: era A"]]) {
+      await session[toque]({ orderRef: orderRef!, amountQ: 1500 });
+      expect(avisos().join(", ")).toBe(depois);
+    }
+    session.dismissCashFailure(session.cashFailures.value[0]);
+    expect(avisos()).toEqual([]);
   });
 
   it("o toque seguinte, com o valor novo, é outro gesto: chave nova", async () => {
