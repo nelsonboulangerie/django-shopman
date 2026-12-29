@@ -1220,6 +1220,9 @@ e reenfileira a si mesmo em `production.alerts.late_check_cadence_minutes`
 #### `production.short_lot`
 O aviso do lote curto (#5649), de `on_production_finished` na transação do fechamento; `dedupe_key = production.short_lot:<fornada>` (ou `<sku>:<dia>`); handler idempotente; o heartbeat `production.late_check` repesca a fornada curta sem tarefa. Payload: `{work_order_ref: str, sku: str, date: "AAAA-MM-DD"}`.
 
+#### `stock.cart_arrival_notice`
+O aviso "seu produto chegou, confirme até HH:MM" da sacola que esperava a fornada, de `on_holds_materialized` na mesma transação que deu prazo à reserva; `dedupe_key = stock.cart_arrival_notice:<holds>`. Payload: `{session_key: str, sku: str, target_date: "AAAA-MM-DD" | null, hold_ids: [str]}`. O `CartArrivalNoticeHandler` relê a sacola e a reserva antes do envio e grava `notification_delivery` (`status`: `started`, `accepted`, `failed`, `unknown` ou `skipped`; `backend?`, `message_id?`, `error?`, `recorded_at`; `reason` do `skipped`: `cart_closed`, `reservation_over`, `no_customer`, `no_consented_channel`). `started` e `unknown` não se repetem sozinhos; esgotada a régua, nasce o alerta `notification_failed` no Gestor.
+
 #### `kds.ticket_late`
 
 Despertador de UM ticket da Cozinha (`shop/handlers/kds_alerts.py`), criado quando o

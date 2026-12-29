@@ -3521,7 +3521,12 @@
             "on_holds_materialized",
             "_complete_activated_preorder",
             "_extend_order_hold_backstop",
+            "CartArrivalNoticeHandler",
+            "enqueue_arrival_notice",
+            "_live_hold_ids",
             "_notify_stock_arrived",
+            "_product_name",
+            "_store_deadline_note",
             "_resolve_session_customer",
             "_notification_backend",
             "_notification_recipient",
@@ -3546,7 +3551,9 @@
         "adapter:stock"
       ],
       "events": [],
-      "directives": [],
+      "directives": [
+        "CART_ARRIVAL_NOTICE"
+      ],
       "config_surface": [
         "SHOPMAN_STOREFRONT_BASE_URL"
       ],
