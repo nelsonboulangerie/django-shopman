@@ -90,6 +90,8 @@ class OperatorAlert(models.Model):
         # que existe aqui quebrou ao ser aplicado e ficou sem ACK. Fecha quando o
         # evento entra ou quando o pedido chega aonde ele levaria.
         ("ifood_event_failed", "Evento do iFood não aplicado"),
+        # O pedido entrou (já está pago no iFood) com meia peça do que se vende inteiro (#5913).
+        ("ifood_unit_fraction", "Fração de item vendido por unidade no iFood"),
         # A loja pediu o cancelamento e o iFood RECUSOU. O pedido sai do
         # "cancelamento pendente" e volta a andar; quem decide é gente: seguir com
         # ele ou tentar cancelar de novo com outro motivo.

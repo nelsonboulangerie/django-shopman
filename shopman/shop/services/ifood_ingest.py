@@ -252,6 +252,7 @@ def ingest(payload: dict, *, channel_ref: str = IFOOD_CHANNEL_REF) -> Order:
         event_type="created",
         actor="ifood.ingest",
     )
+    _warn_unit_fractions(order, items)
 
     logger.info(
         "ifood_ingest: created order %s from external code %s",
@@ -261,6 +262,38 @@ def ingest(payload: dict, *, channel_ref: str = IFOOD_CHANNEL_REF) -> Order:
 
 
 # ── helpers ───────────────────────────────────────────────────────────
+
+
+def _warn_unit_fractions(order: Order, items: list[dict]) -> None:
+    """Avisa a operação da fração de item vendido por unidade. O pedido já está pago no iFood: entra sempre."""
+    fractional = [item for item in items if Decimal(str(item["qty"])) % 1]
+    if not fractional:
+        return
+
+    from shopman.offerman.models import Product
+
+    from shopman.shop.services.observability import create_operator_alert
+    from shopman.shop.services.weighed_sale import is_sold_by_weight
+
+    units = dict(Product.objects.filter(sku__in={item["sku"] for item in fractional}).values_list("sku", "unit"))
+    descriptions = [
+        f"{format(Decimal(str(item['qty'])).normalize(), 'f').replace('.', ',')} de {item['name']}"
+        for item in fractional
+        if item["sku"] in units and not is_sold_by_weight(units[item["sku"]])
+    ]
+    if not descriptions:
+        return
+    sold = "se vende" if len(descriptions) == 1 else "se vendem"
+    create_operator_alert(
+        type="ifood_unit_fraction",
+        severity="error",
+        order_ref=order.ref,
+        dedupe_key=f"ifood_unit_fraction:{order.ref}",
+        message=(
+            f"O pedido {order.ref} do iFood pede {' e '.join(descriptions)}, que {sold} por unidade. "
+            "Fale com o cliente ou com o iFood antes de preparar."
+        ),
+    )
 
 
 def _external_confirm_deadline(
