@@ -52,7 +52,7 @@ def test_quem_pediu_antes_de_entrar_tambem_fica_sabendo(client):
 
     response = _ask(client, product.sku, {"intent_ref": prepared["intent_ref"]})
 
-    assert (response.status_code, response.json()["detail"]) == (400, MESSAGES_OFF)
+    assert (response.status_code, response.json().get("detail")) == (400, MESSAGES_OFF)
     assert not StockAlertSubscription.objects.exists()
 
 
@@ -69,7 +69,7 @@ def test_a_conversa_diz_o_mesmo_e_nao_oferece_o_aviso(ctx):  # noqa: F811
 
     result = tools.notify_when_available(ctx, SKU)
 
-    assert result["ok"] is False and result["message"] == MESSAGES_OFF
+    assert result.get("message") == MESSAGES_OFF and result["ok"] is False
     assert not StockAlertSubscription.objects.exists()
 
 
