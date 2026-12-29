@@ -7,6 +7,6 @@
   "criado": "2026-12-29",
   "revisar_em": "2027-01-05",
   "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_turno_alergia.py"
 }
