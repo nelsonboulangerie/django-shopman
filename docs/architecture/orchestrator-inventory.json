@@ -2510,6 +2510,7 @@
             "_defaults_pickup_field",
             "_dynamic_collection_choices",
             "_format_admin_date",
+            "_QUIET_HOURS_FIELDS",
             "_format_admin_time",
             "_format_breaks",
             "_integrations_form_fields",

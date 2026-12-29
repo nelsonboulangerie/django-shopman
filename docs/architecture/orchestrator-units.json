@@ -3524,6 +3524,7 @@
             "CartArrivalNoticeHandler",
             "enqueue_arrival_notice",
             "_live_hold_ids",
+            "_wait_for_morning",
             "_notify_stock_arrived",
             "_product_name",
             "_store_deadline_note",
@@ -12551,10 +12552,16 @@
           "path": "shopman/shop/services/marketing_time.py",
           "symbols": [
             "DeliveryWindow",
+            "QUIET_HOURS_BLOCK",
             "QUIET_HOURS_END",
             "QUIET_HOURS_START",
+            "QuietHours",
+            "QuietWait",
             "delivery_window",
-            "quiet_hours_suspended_for_local_simulation"
+            "parse_quiet_hours",
+            "quiet_hours",
+            "quiet_hours_suspended_for_local_simulation",
+            "quiet_wait"
           ]
         }
       ],

@@ -176,6 +176,7 @@ def test_hermetic_profile_can_rehearse_quiet_hours_and_flow_sealing():
         "SHOPMAN_MARKETING_DELIVERY_ADAPTERS": {},
     }
 )
+@pytest.mark.django_db
 def test_simulation_flags_alone_cannot_suspend_real_safety_gates():
     window = marketing_time.delivery_window(
         datetime.fromisoformat("2026-09-09T21:00:00-03:00"),

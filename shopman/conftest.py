@@ -67,6 +67,14 @@ def _migration_graph_back_to_the_top(request):
 
 
 @pytest.fixture(autouse=True)
+def _avisos_fora_do_horario_de_silencio(monkeypatch):
+    """A suíte também roda de noite: aviso ao cliente não espera a manhã, salvo no teste que põe a hora."""
+    from shopman.shop.services import marketing_time
+
+    monkeypatch.setattr(marketing_time, "quiet_wait", lambda now=None: None, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _materialized_channels(request):
     """Materializa os canais que o teste declara com ``@pytest.mark.channels("web", ...)``.
 

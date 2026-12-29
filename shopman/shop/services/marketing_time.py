@@ -9,6 +9,7 @@ the operator never chose.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -16,8 +17,28 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.conf import settings
 from django.utils import timezone
 
+logger = logging.getLogger(__name__)
+
+#: Chave em ``Shop.defaults``: ``{"start", "end", "reservation_until"}``, tudo ``"HH:MM"``.
+QUIET_HOURS_BLOCK = "quiet_hours"
+#: O padrão de quem não configurou o silêncio.
 QUIET_HOURS_START = time(20, 0)
 QUIET_HOURS_END = time(8, 0)
+
+
+@dataclass(frozen=True, slots=True)
+class QuietHours:
+    """O silêncio da loja e até quando a reserva espera quem só foi avisado de manhã."""
+
+    start: time
+    end: time
+    reservation_until: time
+
+
+@dataclass(frozen=True, slots=True)
+class QuietWait:
+    send_at: datetime
+    reserve_until: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,23 +137,72 @@ def local(value: datetime, *, timezone_name: str) -> datetime:
     return value.astimezone(zone(timezone_name))
 
 
+def parse_quiet_hours(block: dict) -> QuietHours:
+    """Lê o bloco da loja; ``ValueError`` se a hora é ilegível ou o silêncio não atravessa a noite.
+
+    A reserva espera até uma hora depois do fim, se a loja não disser outra hora.
+    """
+    start = time.fromisoformat(block.get("start") or QUIET_HOURS_START.isoformat())
+    end = time.fromisoformat(block.get("end") or QUIET_HOURS_END.isoformat())
+    until = (
+        time.fromisoformat(block["reservation_until"])
+        if block.get("reservation_until")
+        else (datetime.combine(date.min, end) + timedelta(hours=1)).time()
+    )
+    if not end < until < start:
+        raise ValueError("quiet_hours_out_of_order")
+    return QuietHours(start, end, until)
+
+
+def quiet_hours() -> QuietHours:
+    """O horário de silêncio da loja (``Shop.defaults["quiet_hours"]``; padrão 20h às 8h).
+
+    Bloco ilegível vale o padrão inteiro: erro de cadastro nunca libera mensagem de madrugada.
+    """
+    from shopman.shop.models import Shop
+
+    shop = Shop.load()
+    defaults = shop.defaults if shop is not None and isinstance(shop.defaults, dict) else {}
+    block = defaults.get(QUIET_HOURS_BLOCK) or {}
+    try:
+        return parse_quiet_hours(block)
+    except (AttributeError, TypeError, ValueError):
+        logger.warning("marketing_time: horário de silêncio ilegível em Shop.defaults: %r; usando 20h às 8h", block)
+        return parse_quiet_hours({})
+
+
+def quiet_wait(now: datetime | None = None) -> QuietWait | None:
+    """No silêncio, quando o aviso pode sair e até quando a reserva espera; fora dele, ``None``."""
+    timezone_name = configured_timezone_name()
+    window = delivery_window(now or timezone.now(), timezone_name=timezone_name)
+    if window.allowed or window.next_allowed_at is None:
+        return None
+    reserve_until = resolve_wall_time(
+        datetime.combine(window.next_allowed_at.date(), quiet_hours().reservation_until),
+        timezone_name=timezone_name,
+        fold="earlier",
+    )
+    return QuietWait(window.next_allowed_at, reserve_until)
+
+
 def delivery_window(value: datetime, *, timezone_name: str) -> DeliveryWindow:
-    """Apply the approved 20:00–08:00 direct-message quiet-hours policy."""
+    """Apply the shop's direct-message quiet hours (:func:`quiet_hours`)."""
 
     localized = local(value, timezone_name=timezone_name)
     if quiet_hours_suspended_for_local_simulation():
         return DeliveryWindow(True, localized, None)
     wall = localized.timetz().replace(tzinfo=None)
-    if QUIET_HOURS_END <= wall < QUIET_HOURS_START:
+    quiet = quiet_hours()
+    if quiet.end <= wall < quiet.start:
         return DeliveryWindow(True, localized, None)
 
     opening_day: date
-    if wall >= QUIET_HOURS_START:
+    if wall >= quiet.start:
         opening_day = localized.date() + timedelta(days=1)
     else:
         opening_day = localized.date()
     opening = resolve_wall_time(
-        datetime.combine(opening_day, QUIET_HOURS_END),
+        datetime.combine(opening_day, quiet.end),
         timezone_name=timezone_name,
         fold="earlier",
     )

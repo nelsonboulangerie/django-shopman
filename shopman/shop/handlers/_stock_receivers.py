@@ -322,8 +322,13 @@ def enqueue_arrival_notice(session_key: str, *, sku: str, target_date, hold_ids:
 
     if suppressed_reason() is not None:
         return None
+    from shopman.orderman.models import Session
+
+    session = Session.objects.filter(session_key=session_key, state="open").first()
+    customer = _resolve_session_customer(session) if session is not None else None
     return directives.create_deduped(
         CART_ARRIVAL_NOTICE,
+        available_at=_wait_for_morning(customer, hold_ids),
         payload={
             "session_key": session_key,
             "sku": sku,
@@ -379,6 +384,10 @@ class CartArrivalNoticeHandler:
             self._record(message, status="skipped", reason=skip)
             return
 
+        if morning := _wait_for_morning(customer, holds):
+            self._come_back_at(message, morning)
+            return
+
         self._record(message, status="started", backend=backend)
         result = _notify_stock_arrived(
             session, sku=payload["sku"], target_date=payload.get("target_date"), hold_ids=holds,
@@ -392,14 +401,18 @@ class CartArrivalNoticeHandler:
         self._record(message, status="failed", backend=backend, error=str(result.error or "")[:200])
         if result.retry_after_seconds:
             # Contato ocupado com outra mensagem: volta depois da janela, sem gastar tentativa.
-            message.status = "queued"
-            message.attempts = max(0, message.attempts - 1)
-            message.available_at = timezone.now() + timedelta(seconds=result.retry_after_seconds)
-            message.save(update_fields=["status", "attempts", "available_at", "updated_at"])
+            self._come_back_at(message, timezone.now() + timedelta(seconds=result.retry_after_seconds))
             return
         if message.attempts >= self.max_attempts:
             self._give_up(message, customer, unknown=False)
         raise DirectiveTransientError("cart arrival notice rejected")
+
+    @staticmethod
+    def _come_back_at(message, when) -> None:
+        message.status = "queued"
+        message.attempts = max(0, message.attempts - 1)
+        message.available_at = when
+        message.save(update_fields=["status", "attempts", "available_at", "updated_at"])
 
     @staticmethod
     def _record(message, **delivery) -> None:
@@ -431,6 +444,26 @@ class CartArrivalNoticeHandler:
         ):
             alert_adapter.create("notification_failed", "error", text, order_ref="")
         raise DirectiveTerminalError("cart arrival notice not delivered")
+
+
+def _wait_for_morning(customer, hold_ids: list[str]):
+    """No horário de silêncio da loja, a hora em que o aviso sai; fora dele, ``None``.
+
+    A reserva espera junto (dono, 29/12/2026): os 30 minutos dela acabariam antes de a
+    pessoa ser avisada. Quem não tem como ser avisado não segura o pão a noite toda.
+    """
+    from shopman.stockman import Hold
+
+    from shopman.shop.adapters import get_adapter
+    from shopman.shop.services import marketing_time
+
+    wait = marketing_time.quiet_wait()
+    if wait is None or customer is None or _notification_backend(customer) is None:
+        return None
+    pks = [int(hold_id.rpartition(":")[2]) for hold_id in _live_hold_ids(hold_ids)]
+    for hold in Hold.objects.filter(pk__in=pks, expires_at__lt=wait.reserve_until):
+        get_adapter("stock").extend_hold(hold.hold_id, expires_at=wait.reserve_until)
+    return wait.send_at
 
 
 def _live_hold_ids(hold_ids: list[str]) -> list[str]:
