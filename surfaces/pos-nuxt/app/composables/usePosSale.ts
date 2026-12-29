@@ -4178,7 +4178,7 @@ export function usePosSale(deps: PosSaleDeps) {
       recordTabDraft();
       const draft = readTabDraft();
       if (draft?.localTab && draft.tabRef === cart.tabRef) return "";
-      toast.error("Esta venda ainda não está guardada. Termine a venda antes de abrir as Entregas.", { action: again });
+      toast.error("Esta venda ainda não está guardada. Tente de novo, ou termine a venda antes de abrir as Entregas.", { action: again });
       return null;
     }
     if (hasDraftWithoutTab.value) {
@@ -4196,7 +4196,7 @@ export function usePosSale(deps: PosSaleDeps) {
       unsaved.value = true;
       scheduleAutosave();
       toast.error(`O que você lançou por último na comanda ${cart.tabDisplay || cart.tabRef} não foi salvo.`, {
-        description: "As Entregas não abriram para você não perder a venda.",
+        description: "As Entregas não abriram para você não perder a venda. Confira a comanda e tente de novo.",
         action: again,
       });
       return null;
