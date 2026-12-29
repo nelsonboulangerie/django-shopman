@@ -47,7 +47,7 @@ pytestmark = pytest.mark.django_db
 def _aprovar(sku: str, limite: int | None) -> None:
     """O que "Limites por dia" grava quando o gerente ou o dono decide."""
     recipe = Recipe.objects.get(output_sku=sku)
-    recipe.meta = {**recipe.meta, "capacity_per_day": limite, "daily_limit": {"limit": limite, "by": "pablo"}}
+    recipe.meta = {**recipe.meta, "capacity_per_day": limite, "daily_limit_approved": True}
     recipe.save(update_fields=["meta"])
 
 
