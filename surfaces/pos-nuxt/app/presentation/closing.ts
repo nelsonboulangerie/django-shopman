@@ -295,13 +295,15 @@ export interface ClosingDayChoice {
 const noon = (iso: string) => new Date(`${iso}T12:00:00Z`);
 const isYesterday = (iso: string, today: string) => noon(today).getTime() - noon(iso).getTime() === 86_400_000;
 
-export function closingDayShort(iso: string): string {
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+/** "27/12"; de outro ano que não o de `today`, "28/12/2025". Só para mostrar: quem decide compara a data ISO. */
+export function closingDayShort(iso: string, today: string): string {
+  const day = `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  return iso.slice(0, 4) === today.slice(0, 4) ? day : `${day}/${iso.slice(0, 4)}`;
 }
 
-function weekdayLine(iso: string): string {
+function weekdayLine(iso: string, today: string): string {
   const name = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" }).format(noon(iso)).replace("-feira", "");
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)}, ${closingDayShort(iso)}`;
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}, ${closingDayShort(iso, today)}`;
 }
 
 export function closingDayChoices(options: ClosingDayOption[]): ClosingDayChoice[] {
@@ -309,7 +311,7 @@ export function closingDayChoices(options: ClosingDayOption[]): ClosingDayChoice
   return options.map(({ date, closed }) => {
     const forgotten = date !== today;
     const past = isYesterday(date, today) ? "Ontem" : "Sem fechamento";
-    return { date, forgotten, label: weekdayLine(date), badge: forgotten ? past : closed ? "Hoje, já fechado" : "Hoje" };
+    return { date, forgotten, label: weekdayLine(date, today), badge: forgotten ? past : closed ? "Hoje, já fechado" : "Hoje" };
   });
 }
 
@@ -319,17 +321,18 @@ export function closingDayQuestionLine(options: ClosingDayOption[]): string {
   if (forgotten.length > 1) return `${forgotten.length} dias ficaram sem fechamento. Comece pelo mais antigo.`;
   const [day] = forgotten;
   if (!day) return "";
-  return `${isYesterday(day.date, options.at(-1)!.date) ? "Ontem" : `${weekdayLine(day.date)},`} ficou sem fechamento.`;
+  const today = options.at(-1)!.date;
+  return `${isYesterday(day.date, today) ? "Ontem" : `${weekdayLine(day.date, today)},`} ficou sem fechamento.`;
 }
 
-/** "Ver a conferência de ontem, 28/12"; depois de folga, "de sábado, 26/12". `today` é o dia da tela. */
+/** "Ver a conferência de ontem, 28/12"; depois de folga, "de sábado, 26/12". */
 export function closingReviewLabel(day: string, today: string): string {
-  return `Ver a conferência de ${isYesterday(day, today) ? `ontem, ${closingDayShort(day)}` : weekdayLine(day).toLowerCase()}`;
+  return `Ver a conferência de ${isYesterday(day, today) ? `ontem, ${closingDayShort(day, today)}` : weekdayLine(day, today).toLowerCase()}`;
 }
 
-/** O caixa aberto que não é do dia na tela: "O caixa aberto é de 27/12..." */
-export function closingOtherDrawerNotice(day: string): string {
-  return day ? `O caixa aberto é de ${day}: ele não é contado nem fechado aqui.` : "";
+/** O caixa aberto que não é do dia na tela: "O caixa aberto é de 27/12..." `day` e `today` em ISO. */
+export function closingOtherDrawerNotice(day: string, today: string): string {
+  return day ? `O caixa aberto é de ${closingDayShort(day, today)}: ele não é contado nem fechado aqui.` : "";
 }
 
 /** O aviso do dia na tela: antes de fechar, o que contar; depois, o que ainda falta. */
@@ -337,13 +340,13 @@ export function closingDayNotice(options: ClosingDayOption[], shown: string, clo
   const today = options.at(-1);
   if (!today) return "";
   if (shown !== today.date && !closed) {
-    return `Conte o que sobrou de ${isYesterday(shown, today.date) ? "ontem" : weekdayLine(shown).toLowerCase()}.`;
+    return `Conte o que sobrou de ${isYesterday(shown, today.date) ? "ontem" : weekdayLine(shown, today.date).toLowerCase()}.`;
   }
   const forgotten = options.slice(0, -1);
-  if (!forgotten.length) return shown === today.date || today.closed ? "" : `Falta fechar hoje, ${closingDayShort(today.date)}, no fim do dia.`;
+  if (!forgotten.length) return shown === today.date || today.closed ? "" : `Falta fechar hoje, ${closingDayShort(today.date, today.date)}, no fim do dia.`;
   const day = forgotten[0]!.date;
   const still = forgotten.length > 1
     ? `${forgotten.length} dias continuam sem fechamento.`
-    : `${isYesterday(day, today.date) ? `Ontem, ${closingDayShort(day)}` : weekdayLine(day)}, continua sem fechamento.`;
+    : `${isYesterday(day, today.date) ? `Ontem, ${closingDayShort(day, today.date)}` : weekdayLine(day, today.date)}, continua sem fechamento.`;
   return shown === today.date ? `${still} Dá para fechar até o fim de hoje.` : still;
 }

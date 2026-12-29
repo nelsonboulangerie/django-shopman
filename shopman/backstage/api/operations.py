@@ -2475,8 +2475,8 @@ def _blind_closing_data(closing) -> dict:
     prováveis são registros um a um.
     """
     data = projection_data(closing)
-    for owner_only in ("cash_review", "last_closed_day"):
-        if data[owner_only] is None:  # quem lê não é o dono: a chave nem sai
+    for owner_only in ("cash_review", "cash_review_state", "last_closed_day"):
+        if data[owner_only] is None:  # quem lê não é o dono, ou a leitura falhou: a chave nem sai
             del data[owner_only]
     if closing.already_closed:
         return data

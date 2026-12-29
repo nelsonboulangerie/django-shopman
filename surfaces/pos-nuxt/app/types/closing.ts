@@ -138,6 +138,8 @@ export interface DayClosingProjection {
   last_closed_day?: string;
   /** Os turnos de caixa fechados hoje, com as causas prováveis de diferença (WP-E11). */
   cash_review?: ClosingShiftCashReview[];
+  /** Só o dono recebe: "empty" é nenhum turno a conferir; "unreadable", a leitura falhou. */
+  cash_review_state?: "ready" | "empty" | "unreadable";
 }
 
 /** Um fato do livro do turno que costuma explicar diferença na gaveta: um registro, com o valor dele. */
@@ -170,6 +172,8 @@ export interface ClosingShiftCashReview {
   noncash?: ClosingNoncashReview[];
   /** A última correção do cartão e do Pix, se houve: "Corrigida às 19:45 por ana: ..." */
   noncash_correction_display?: string;
+  /** O turno aberto noutro dia, contado depois que aquele dia foi fechado; só para quem confere o caixa. */
+  late_display?: string;
 }
 
 /** Um meio conferido às cegas: quem fecha lê o contado; esperado, diferença e veredito só quem vê a diferença. */

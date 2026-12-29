@@ -43,10 +43,12 @@ def test_so_o_dono_recebe_o_ultimo_dia_fechado(le, closing_user, fechados, ultim
         assert "last_closed_day" not in le("gerente", **query)
 
 
-@pytest.mark.parametrize(("fechado_em", "frase"), [(29, "às 8h05 de 29/12"), (28, "às 8h05")])
+@pytest.mark.parametrize(("fechado_em", "frase"), [
+    ((2026, 12, 29), "às 8h05 de 29/12"), ((2026, 12, 28), "às 8h05"), ((2027, 1, 1), "às 8h05 de 01/01/2027"),
+])
 def test_o_dia_fechado_depois_diz_a_data_do_fechamento(le, closing_user, fechado_em, frase):  # noqa: F811
     registro = DayClosing.objects.create(date=date(2026, 12, 28), closed_by=closing_user, data={})
-    DayClosing.objects.filter(pk=registro.pk).update(closed_at=timezone.make_aware(datetime(2026, 12, fechado_em, 8, 5)))
+    DayClosing.objects.filter(pk=registro.pk).update(closed_at=timezone.make_aware(datetime(*fechado_em, 8, 5)))
     assert le("dono", closing_date="2026-12-28")["existing_closing_display"].endswith(frase)
 
 
