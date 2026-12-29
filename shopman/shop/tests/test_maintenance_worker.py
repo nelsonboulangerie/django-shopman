@@ -628,7 +628,6 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         # O disparo dos workflows do GitHub antes dos checks: a recusa vira aviso no mesmo ciclo (#5405).
         call("dispatch_github_workflows"),
         call("check_watchman_alerts", group="network"),
-        call("fantasma_alpha", processo_proprio=True),
         call("act_on_incidents"),
         call("check_card_machines_out"),
         call("sweep_danfe_print_jobs"),
@@ -653,6 +652,8 @@ def test_once_runs_one_cycle_in_order_and_never_sleeps():
         call("conferir_parametros_legais", vencidos=True, alertar=True),
         call("check_fiscal_sources"),
         call("purge_sign_in_audit"),
+        # Por último: a volta suja o processo, e o worker se renova com o ciclo já feito (#5705).
+        call("fantasma_alpha"),
     ]
 
 

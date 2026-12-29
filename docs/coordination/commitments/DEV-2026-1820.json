@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1820",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Loja: falha ao ler as preferências do cliente mostra item com conflito como compatível (#5957)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1820: a leitura de preferências que falha chega aos leitores como não lida, e cardápio, favoritos, página do produto e Conta dizem isso; aceites em shopman/storefront/tests/web e surfaces/storefront-nuxt/tests/pages, vermelho-verde na CI"
+}
