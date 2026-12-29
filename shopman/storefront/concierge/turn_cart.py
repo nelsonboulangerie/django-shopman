@@ -55,9 +55,9 @@ def _found_in(text: str) -> dict:
 
 
 def _after(text: str, place: dict) -> str:
-    """O que vem depois do número da casa, menos o que o mapa já sabe (bairro, cidade, CEP): é o complemento, como ele escreveu."""
+    """O que vem depois do número da casa, menos o que o mapa já sabe (bairro, cidade, CEP) e a hora: é o complemento, como ele escreveu."""
     known, rest = _said(" ".join(map(str, place.values()))) | _WAY, re.split(rf"\b{re.escape(str(place.get('street_number') or '-'))}\b", text, maxsplit=1, flags=re.I)
-    return ", ".join(piece for each in rest[1:] for piece in map(str.strip, each.split(",")) if _said(piece) - known)
+    return ", ".join(piece for each in rest[1:] for piece in map(str.strip, each.split(",")) if _said(piece) - known and not order_closing._TIME_RE.fullmatch(places._fold(piece)))
 
 
 class Refused(Exception):
@@ -216,8 +216,7 @@ class CartActions(Screen):
 
     def _answer(self, text: str, parts: dict, kept: dict) -> dict | Outcome | bool | None:
         """Como o formulário da Loja: cada pergunta é um campo, e o que ele responde vai inteiro para ele, em ``parts``. Devolve o endereço novo, se é um; ``None``, se a casa precisa perguntar; ``False``, se ele disse outra rua, que o mapa não achou."""
-        both = parts.get("complement") == text  # a mesma marca nos dois campos é uma resposta só
-        more = "" if both else parts.get("complement", "")
+        more = "" if parts.get("complement") == text else parts.get("complement", "")  # a mesma marca nos dois campos é uma resposta só
         parts.pop("complement", None)
         lacks = bool(kept) and not kept.get("street_number") and not parts.get("number")
         if not text and (_NEW_ADDRESS.search(places._fold(more)) or lacks and not self.placed):
@@ -239,11 +238,12 @@ class CartActions(Screen):
             there = places._from_text(text) if typed or not kept else _found_in(text)
             if not there.get("route"):
                 return False if typed else None
-            said = {"address": text} if typed or not kept or there["route"] == kept.get("route") else self._other_place(there)
+            same = not places.missing_words(kept) and (there["route"], there.get("street_number")) == (kept.get("route"), kept.get("street_number"))
+            said = {} if same else {"address": text} if typed or not kept or there["route"] == kept.get("route") else self._other_place(there)
             if isinstance(said, Outcome):
                 return said
             self.placed = True
-            more = more or (_after(text, there) if both or places._fold(text) == places._fold(self.said[-1]) else "")
+            more = more or _after(text, there)
         if more and places._fold(more) not in places._NO_COMPLEMENT and (found := _found_in(more)):
             if (found["route"], found["street_number"]) != (there.get("route"), there.get("street_number")):
                 return self._other_place(found)
