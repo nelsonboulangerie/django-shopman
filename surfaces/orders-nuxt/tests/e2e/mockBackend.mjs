@@ -925,6 +925,27 @@ function callQueue() {
     },
   };
 }
+// DEV-2026-2019 (cookie `e2e_cut=on`): prontos iguais na Saída. No de Ana nada cabe na
+// linha, no de Caio tudo cabe, e em cada um dos outros só um campo não cabe.
+function cutQueue() {
+  const short = { customer_name: "Caio", items_summary: "2× Baguete", delivery_address: "Rua Pará, 456", equipment_label: "Máquina 2", change_label: "Troco: R$ 5,00", total_display: "R$ 58,00" };
+  const long = {
+    customer_name: "Ana Carolina de Albuquerque Figueiredo Vasconcelos",
+    items_summary: "2× Baguete · 1× Pain au chocolat · 6× Croissant · 1× Campagne · 2× Brioche",
+    delivery_address: "Rua das Palmeiras Imperiais, 1450, bloco B, apto 302, Jardim Higienópolis",
+    equipment_label: "Maquininha 2 na rua com o entregador da casa desde 11h42 de hoje",
+    change_label: "Troco para R$ 100,00: saíram R$ 38,50 da gaveta e precisam voltar R$ 38,50",
+  };
+  const row = (ref, over) => exitCard(`WEB-20261116-${ref}`, "", { ...short, ...over });
+  const delivery = [
+    row("0A47", long), row("0C03", {}), row("0D01", { customer_name: long.customer_name }), row("0D02", { items_summary: long.items_summary }),
+    row("0D03", { delivery_address: long.delivery_address }), row("0D04", { equipment_label: long.equipment_label }), row("0D05", { change_label: long.change_label }),
+    row("0D06", { ...long, total_display: "R$ 1.258,00" }), row("0D07", { total_display: "R$ 1.258,00" }),
+    // O relógio mais comprido (a situação e o tempo), com o maior valor.
+    row("0D08", { total_display: "R$ 9.999,00", status_label: "Saiu para entrega", can_confirm: true, elapsed_seconds: 86340 }),
+  ];
+  return { ...QUEUE, queue: { ...QUEUE.queue, prep: [], expedition_pickup: [], expedition_delivery: delivery, expedition_delivery_count: delivery.length, expedition_count: delivery.length, total_count: delivery.length } };
+}
 function callDetail(ref) {
   const card = callQueue().queue.expedition_delivery.find((item) => item.ref === ref);
   if (!card) return null;
@@ -1063,6 +1084,7 @@ const server = createServer((req, res) => {
     });
   }
   if (callScenario && /\/orders\/?(\?|$)/.test(url)) return json(res, 200, callQueue());
+  if (/(?:^|;\s*)e2e_cut=on(?:;|$)/.test(req.headers.cookie || "") && /\/orders\/?(\?|$)/.test(url)) return json(res, 200, cutQueue());
   const callOrder = callScenario ? url.match(/\/orders\/([A-Z0-9-]+)\/?(\?|$)/) : null;
   if (callOrder && callDetail(callOrder[1])) return json(res, 200, { order: callDetail(callOrder[1]) });
   if (f10Scenario === "fiscal" && /\/backstage\/deliveries\/?(\?|$)/.test(url)) return json(res, 200, f10Deliveries());

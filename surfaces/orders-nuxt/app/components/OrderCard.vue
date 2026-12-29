@@ -38,7 +38,7 @@ import {
   type AffordanceRef,
   type Tone,
 } from "~/presentation/board";
-import { computed, onBeforeUnmount } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { danfeLine } from "~/presentation/danfe";
 import { COURIER_CALL_HASH, courierReminderLine } from "~/presentation/courier";
 import { kitchenChips } from "~/presentation/kitchen";
@@ -51,6 +51,7 @@ import {
 } from "~/presentation/orderPromise";
 import { orderFocusKey } from "~/presentation/promiseAlert";
 import OrderCardActions from "./OrderCardActions.vue";
+import OrderCardExpand from "./OrderCardExpand.vue";
 import OrderCardNotices from "./OrderCardNotices.vue";
 
 // ``canOpen``: falso para quem só expede; o detalhe do pedido e o "Atender" são de quem
@@ -90,6 +91,12 @@ const emit = defineEmits<{
   (e: "station-ready" | "station-reprint", stationRef: string): void;
   (e: "station-recall" | "volumes", value: number): void;
 }>();
+
+// O cartão expandido (OrderCardExpand): aberto, todo `truncate` de dentro dele quebra a
+// linha. Uma regra no cartão, sem lista de campos: texto novo já nasce coberto.
+const expanded = ref(false);
+const EXPANDED =
+  "[&_.truncate]:overflow-visible [&_.truncate]:text-clip [&_.truncate]:whitespace-normal [&_.truncate]:wrap-anywhere";
 
 const code = computed(() => splitRef(props.card.ref));
 const pack = computed(() => packLabel(props.card));
@@ -648,6 +655,7 @@ function nuxtIcon(icon: string): string {
   <NuxtCard
     v-if="compact"
     as="article"
+    :class="expanded ? EXPANDED : undefined"
     :variant="selected ? 'subtle' : 'outline'"
     :data-card-state="handoff ? 'handoff' : seal.tone"
     :data-focus-target="orderFocusKey(card.ref)"
@@ -660,7 +668,9 @@ function nuxtIcon(icon: string): string {
     @pointercancel="pressEnd"
   >
     <div class="flex flex-col gap-1">
-    <div class="flex items-baseline gap-2" :class="handoff ? 'opacity-55' : ''">
+    <!-- O código, o relógio e o valor decidem: nunca se cortam. O que não cabe na linha
+         desce inteiro, e o relógio só quebra por dentro quando sozinho não cabe nela. -->
+    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1" :class="handoff ? 'opacity-55' : ''">
       <NuxtButton
         v-if="selecting"
         :icon="selected ? 'i-lucide-check-square-2' : 'i-lucide-square'"
@@ -688,26 +698,30 @@ function nuxtIcon(icon: string): string {
         >{{ code.code }}</span
       >
       <NuxtBadge
-        class="min-w-0 self-center"
+        class="min-w-0 self-center text-start"
         :color="compactPill.color"
-        :label="compactPill.label"
         :role="clock.countdown ? 'timer' : undefined"
         data-card-clock
-      />
+        >{{ compactPill.label }}</NuxtBadge
+      >
       <span class="ms-auto shrink-0 tnum text-muted">{{ card.total_display }}</span>
     </div>
     <!-- Quem e como recebe. O corte cai no nome e no canal, nunca em "Retirada" ou
-         "Entrega": é o que decide para onde o pedido vai (P2-04). -->
-    <p
-      class="flex min-w-0 gap-1"
-      :title="`${who} · ${card.fulfillment_label}`"
-      data-card-who
-    >
-      <span class="min-w-0 truncate">{{ who }}</span
-      ><span class="shrink-0" data-card-fulfillment
-        >· {{ card.fulfillment_label }}</span
+         "Entrega": é o que decide para onde o pedido vai (P2-04). Aberto, desce inteira. -->
+    <div class="flex gap-2">
+      <p
+        class="flex min-w-0 flex-1 gap-1"
+        :class="expanded ? 'flex-wrap' : ''"
+        :title="`${who} · ${card.fulfillment_label}`"
+        data-card-who
       >
-    </p>
+        <span class="min-w-0 truncate">{{ who }}</span
+        ><span class="shrink-0" data-card-fulfillment
+          >· {{ card.fulfillment_label }}</span
+        >
+      </p>
+      <OrderCardExpand v-model:open="expanded" />
+    </div>
     <NuxtBadge
       v-if="promise && !handoff"
       class="max-w-full self-start"
@@ -823,6 +837,7 @@ function nuxtIcon(icon: string): string {
     v-else
     as="article"
     class="grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto]"
+    :class="expanded ? EXPANDED : undefined"
     :variant="selected ? 'subtle' : 'outline'"
     :data-card-state="handoff ? 'handoff' : seal.tone"
     :data-focus-target="orderFocusKey(card.ref)"
@@ -837,7 +852,7 @@ function nuxtIcon(icon: string): string {
       <!-- Duas linhas (dono, 07/10/2026: cartão mais compacto): o código e os selos na
            primeira; quem e o canal na segunda, numa linha só. -->
       <div class="flex flex-col gap-1" :class="handoff ? 'opacity-55' : ''">
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <NuxtButton
             v-if="selecting"
             :icon="selected ? 'i-lucide-check-square-2' : 'i-lucide-square'"
@@ -874,9 +889,11 @@ function nuxtIcon(icon: string): string {
             data-channel-display-id
             >iFood #{{ card.channel_display_id }}</span
           >
+          <!-- Os selos dividem o que sobra da linha, um embaixo do outro se preciso; se
+               nem o maior cabe inteiro ali, descem juntos. Nenhum se corta. -->
           <div
             v-if="!handoff"
-            class="ms-auto flex min-w-0 flex-wrap justify-end gap-1"
+            class="flex w-min flex-auto flex-wrap justify-end gap-1 whitespace-nowrap"
           >
             <NuxtBadge
               :color="
@@ -892,9 +909,9 @@ function nuxtIcon(icon: string): string {
                           ? 'primary'
                           : 'neutral'
               "
-              :label="seal.label"
               data-card-seal
-            />
+              >{{ seal.label }}</NuxtBadge
+            >
             <NuxtBadge
               v-if="clock.countdown"
               :color="
@@ -911,10 +928,11 @@ function nuxtIcon(icon: string): string {
                   ? 'Cancelado automaticamente se vencer'
                   : 'Confirmado automaticamente se vencer'
               "
-              :label="clock.text"
               role="timer"
               aria-live="off"
-            />
+              data-card-clock
+              >{{ clock.text }}</NuxtBadge
+            >
             <NuxtBadge
               v-else-if="clock.text"
               :color="
@@ -926,28 +944,31 @@ function nuxtIcon(icon: string): string {
                       ? 'success'
                       : 'neutral'
               "
-              :label="`${seal.label !== card.status_label && !card.ready_at_iso && !card.dispatched_at_iso ? `${card.status_label} · ` : ''}${clock.text}`"
               data-card-clock
-            />
+              >{{ seal.label !== card.status_label && !card.ready_at_iso && !card.dispatched_at_iso ? `${card.status_label} · ` : "" }}{{ clock.text }}</NuxtBadge
+            >
           </div>
           <span v-else class="ms-auto shrink-0 op-micro text-muted-foreground"
             >{{ card.fulfillment_label
             }}<template v-if="pack"> · {{ pack }}</template></span
           >
         </div>
-        <p
-          class="truncate op-title"
-          :title="who"
-          data-card-who
-        >
-          <span>{{ card.customer_name || "Sem cliente" }}</span
-          ><template v-if="card.channel_name"
-            >{{ " "
-            }}<span class="font-normal text-muted-foreground"
-              >· {{ card.channel_name }}</span
-            ></template
+        <div class="flex gap-2">
+          <p
+            class="min-w-0 flex-1 truncate op-title"
+            :title="who"
+            data-card-who
           >
-        </p>
+            <span>{{ card.customer_name || "Sem cliente" }}</span
+            ><template v-if="card.channel_name"
+              >{{ " "
+              }}<span class="font-normal text-muted-foreground"
+                >· {{ card.channel_name }}</span
+              ></template
+            >
+          </p>
+          <OrderCardExpand v-model:open="expanded" />
+        </div>
       </div>
     </template>
 
