@@ -205,11 +205,13 @@ class NotificationSendHandler:
 
         if success:
             delivery = payload.get("notification_delivery") or {}
-            # Aviso crítico que terminou a cadeia aceito, mas SEM comprovante em
-            # canal nenhum: saiu, e ninguém sabe se chegou. Não reenviamos
-            # sozinhos (seria a terceira mensagem); o operador confirma.
+            # A cobrança que saiu SEM comprovante em canal nenhum: ninguém sabe se
+            # chegou, e a venda espera por ela. Não reenviamos sozinhos (seria a
+            # terceira mensagem); o operador confirma. O "Pedido confirmado" não alerta:
+            # WhatsApp e SMS nunca dão comprovante, e o aviso nascia em toda entrega
+            # (DEV-2026-1710). O detalhe do pedido segue dizendo que falta o comprovante.
             if (
-                delivery.get("critical")
+                template == notification_svc.PAYMENT_LINK_TEMPLATE
                 and delivery.get("status") == "accepted"
                 and delivery.get("proof") != notification_svc.PROOF_RECEIPT
             ):

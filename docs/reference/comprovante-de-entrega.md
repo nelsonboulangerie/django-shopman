@@ -39,8 +39,8 @@ comprovante de entrega".
 | **WhatsApp Cloud (adapter direto, fora da cadeia hoje)** | Sim, o `wamid` da Meta | aceito pela Meta; não é recibo de leitura |
 
 Consequência prática: hoje o único comprovante disponível na cadeia é o do **e-mail**.
-Cliente de aviso crítico sem e-mail cadastrado termina "aceito, sem comprovante" e gera
-alerta ao operador.
+Cliente de aviso crítico sem e-mail cadastrado termina "aceito, sem comprovante". No link de
+pagamento isso gera alerta ao operador; no "Pedido confirmado", fica só no detalhe do pedido.
 
 Exceção do `payment_link_sent`: sem flow aprovado, o adapter não trata a resposta do
 `sendContent` como aceite, porque a Meta só entrega texto livre dentro da janela de 24 h e o
@@ -73,10 +73,12 @@ A cadeia do canal é configurada em `ChannelConfig.notifications` (ex.: PDV:
    próximo canal**;
 4. recusado: segue para o próximo, como sempre;
 5. fim da cadeia sem comprovante, mas com algum aceite: fica "Aceito pelo provedor, sem
-   comprovante" e **cria alerta para o operador** (`OperatorAlert` tipo
+   comprovante". No `payment_link_sent`, **cria alerta para o operador** (`OperatorAlert` tipo
    `notification_failed`): "foi aceito pelo provedor, mas nenhum canal devolveu
    comprovante de entrega. Confirme com o cliente que ele recebeu." Não há reenvio
-   automático, que seria mais uma mensagem;
+   automático, que seria mais uma mensagem. No `order_accepted` não há alerta: WhatsApp e SMS
+   nunca dão comprovante, e o aviso nascia em toda entrega do PDV (DEV-2026-1710). Ele alerta
+   quando nenhum canal aceitou ou quando o aceite ficou incerto (item 6);
 6. fim só com ambíguos: "Aceite não confirmado", alerta e bloqueio de reenvio
    automático (como antes).
 

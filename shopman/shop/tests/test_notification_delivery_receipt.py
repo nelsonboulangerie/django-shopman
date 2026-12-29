@@ -182,8 +182,9 @@ def test_critico_sem_comprovante_alerta_o_operador(order, monkeypatch):
     from shopman.backstage.models import OperatorAlert
 
     _backends(monkeypatch, {"manychat": True, "email": False, "sms": True})
+    monkeypatch.setattr(notification, "payment_link_resend_refusal", lambda order, **kwargs: None)
 
-    task = _run_handler(order, "order_accepted")
+    task = _run_handler(order, "payment_link_sent")
 
     assert task.payload["notification_delivery"]["proof"] == notification.PROOF_NO_RECEIPT
     alert = OperatorAlert.objects.get(order_ref=order.ref)

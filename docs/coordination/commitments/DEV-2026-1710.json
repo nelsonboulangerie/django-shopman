@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1710",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "(Chefe, 26/12/2026, ao L261) Pedido confirmado: alertar só quando nenhum canal aceitou ou o aceite ficou incerto; o link de pagamento fica como está. Em draft até o sim do dono",
+  "dono": "Engenharia",
+  "criado": "2026-12-26",
+  "revisar_em": "2027-01-02",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_pedido_confirmado_aceito_nao_alerta.py"
+}

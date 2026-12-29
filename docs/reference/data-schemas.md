@@ -1266,7 +1266,7 @@ de `CRITICAL_NOTIFICATION_TEMPLATES` (`payment_link_sent`, `order_accepted`) e
 `receipt`/`no_receipt`/`unknown`/`failed`, `recorded_at`, `recipient_fingerprint`,
 `message_id?`, `error?`). Em aviso crítico, `no_receipt` e `unknown` NÃO encerram a
 cadeia dentro da mesma execução: o próximo canal é tentado, e o fim sem comprovante
-fica `accepted` + `no_receipt` e alerta o operador (`notification_failed`). Lido
+fica `accepted` + `no_receipt` e, no link de pagamento, alerta o operador (`notification_failed`). Lido
 pelo detalhe do pedido no Gestor (`backstage/projections/notification_receipts.py`
 → `notification_receipts`) e pelos avisos do link no PDV e no Gestor
 (`pos_payment_delivery`, `order_queue.payment_link_notice`). `started` é
