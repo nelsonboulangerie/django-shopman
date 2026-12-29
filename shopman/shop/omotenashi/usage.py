@@ -53,6 +53,7 @@ CONSUMER_SCREENS: dict[str, tuple[str, str]] = {
     "shopman/storefront/concierge/small_talk.py": ("WhatsApp", "Concierge: cumprimento e agradecimento"),
     "shopman/storefront/concierge/turn_framework.py": ("WhatsApp", "Concierge: o turno pelo motor do framework"),
     "shopman/storefront/concierge/turn_cart.py": ("WhatsApp", "Concierge: sacola e registro do pedido"),
+    "shopman/storefront/concierge/turn_shop.py": ("WhatsApp", "Concierge: alergia, pedidos e equipe"),
     "shopman/storefront/concierge/house_rules.py": ("WhatsApp", "Concierge: regras da casa"),
     "shopman/storefront/concierge/discount.py": ("WhatsApp", "Concierge: desconto da casa"),
     "shopman/storefront/concierge/verification.py": ("WhatsApp", "Concierge: vou verificar com a equipe"),
