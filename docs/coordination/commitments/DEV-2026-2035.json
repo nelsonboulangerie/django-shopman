@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2035",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "No PDV, buscar Maria Santos não acha a Maria Santos cadastrada e oferece cadastro novo, o que gera cliente duplicado.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_busca_de_cliente_le_o_nome_inteiro.py; ficha docs/frentes/DEV-2026-2035.md"
+}

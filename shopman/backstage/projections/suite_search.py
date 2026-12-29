@@ -325,7 +325,7 @@ def _customers(user, query, app, app_label, base):
         return
     from shopman.backstage.projections.customers import build_customer_list
 
-    for row in build_customer_list(query).items[:PER_TYPE_LIMIT]:
+    for row in build_customer_list(query, sort="match").items[:PER_TYPE_LIMIT]:
         yield SuiteSearchResultProjection(
             key=f"customer:{row.ref}",
             type="customers",

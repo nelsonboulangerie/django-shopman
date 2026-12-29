@@ -25,8 +25,10 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
+from functools import reduce
+from operator import and_
 
-from django.db.models import CharField, Count, Func, Q, Value
+from django.db.models import Case, CharField, Count, Func, IntegerField, Q, Value, When
 from django.db.models.functions import Concat, Lower, Trim
 from django.utils import timezone
 from shopman.utils.formatting import format_local
@@ -505,21 +507,46 @@ def _fold_text(text: str) -> str:
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
-def _search_q(query: str) -> Q:
-    q = (
-        Q(ref__icontains=query)
-        | Q(full_name__icontains=query.lower())
-        | Q(full_name_folded__icontains=_fold_text(query))
-        | Q(document__icontains=query)
-        | Q(phone__icontains=query)
-        | Q(email__icontains=query)
-    )
-    # Telefone e CPF moram só com dígitos: "(43) 99999-0000" não acha nada por
-    # icontains. Mesma regra da busca do PDV.
+def search_customers(customers, query: str):
+    """O recorte de ``customers`` que casa com ``query``, com ``search_rank`` anotado.
+
+    É a busca de cliente do PDV e da tela Clientes. O nome é lido inteiro, no
+    banco: casa quem tem a frase como trecho do nome, ou quem tem cada palavra
+    dela no começo de uma palavra do nome, em qualquer ordem (nome do meio
+    pulado, sobrenome antes). Código, CPF, telefone e e-mail casam por trecho; com
+    4 dígitos ou mais, também pela forma só com dígitos, que é como eles moram.
+
+    ``search_rank`` menor casa melhor: nome igual, palavras inteiras, começos de
+    palavra, trecho, só os dígitos.
+    """
+    # O teto é do SQL, que cresce com as palavras: nome nenhum chega a 20.
+    words = query.split()[:20]
+    phrase = " ".join(query.split())
     digits = re.sub(r"\D", "", query)
-    if len(digits) >= 4 and digits != query:
-        q |= Q(document__icontains=digits) | Q(phone__icontains=digits)
-    return q
+    # Um espaço em cada ponta: começo e fim de palavra viram trecho de texto.
+    spaced = Concat(Value(" "), _full_name_expr(), Value(" "))
+
+    def named(text: str, lookup: str = "contains") -> Q:
+        return Q(**{f"name_spaced__{lookup}": text.lower()}) | Q(**{f"name_folded__{lookup}": _fold_text(text)})
+
+    def contact(text: str) -> Q:
+        return (
+            Q(ref__icontains=text) | Q(document__icontains=text) | Q(phone__icontains=text) | Q(email__icontains=text)
+        )
+
+    word_starts = reduce(and_, (named(f" {word}") for word in words), Q())
+    matches = named(phrase) | word_starts | contact(query)
+    found = matches | contact(digits) if len(digits) >= 4 and digits != query else matches
+    return customers.annotate(name_spaced=spaced, name_folded=FoldedText(spaced)).filter(found).annotate(
+        search_rank=Case(
+            When(named(f" {phrase} ", "exact"), then=0),
+            When(reduce(and_, (named(f" {word} ") for word in words), Q()), then=1),
+            When(word_starts, then=2),
+            When(matches, then=3),
+            default=4,
+            output_field=IntegerField(),
+        )
+    )
 
 
 def build_customer_list(
@@ -530,7 +557,7 @@ def build_customer_list(
     group_ref = (group_ref or "").strip()[:50]
     filter_ref = filter_ref if filter_ref in _FILTER_REFS else "all"
     page = max(int(page or 1), 1)
-    sort = sort if sort in {"recent", "name"} else "recent"
+    sort = sort if sort in {"recent", "name", "match"} else "recent"
 
     qs = Customer.objects.filter(is_active=True).annotate(full_name=_full_name_expr())
     names: set[str] = set()
@@ -544,7 +571,7 @@ def build_customer_list(
         names, documents = _duplicate_sets()
         qs = qs.filter(Q(full_name__in=names) | Q(document__in=documents))
     if query:
-        qs = qs.annotate(full_name_folded=FoldedText(_full_name_expr())).filter(_search_q(query))
+        qs = search_customers(qs, query)
     if group_ref:
         # Recorte por grupo: é por aqui que se acha quem tirar de um grupo em lote.
         qs = qs.filter(price_tiers__ref=group_ref)
@@ -552,6 +579,8 @@ def build_customer_list(
     # Duplicados em sequência: quem está comparando lê os dois lado a lado.
     if filter_ref == "possible_duplicates" or sort == "name":
         ordering = ("full_name", "ref")
+    elif query and sort == "match":
+        ordering = ("search_rank", "-created_at", "ref")
     else:
         ordering = ("-created_at", "ref")
     total = qs.count()
