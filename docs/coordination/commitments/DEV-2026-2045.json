@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2045",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "#6426 (SAIR x desligar pela tela): faça o PR pequeno na loja, sem packages/, com a origem do desligamento gravada como fato; se não der para provar, trate o sinal ambíguo como SAIR",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2045: a recusa grava de onde veio, e quem respondeu SAIR fica com o WhatsApp fechado nas duas chaves até religar na tela. Aceite shopman/shop/tests/test_sair_fecha_o_whatsapp.py vermelho-verde na CI"
+}

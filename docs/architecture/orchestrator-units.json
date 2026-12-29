@@ -7384,6 +7384,8 @@
           "path": "shopman/shop/policies/order_notices.py",
           "symbols": [
             "ORDER_NOTICES_CATEGORY",
+            "SCREEN_SOURCE",
+            "_closed_by_reply",
             "blocked_order_notice_channels",
             "keep_order_notices",
             "product_notice_blocked",

@@ -2401,6 +2401,11 @@ Uma linha por canal (`key` = `whatsapp`, `email`, `sms`, `push`; `value` = `true
 `keep_order_notices`, que grava o estado vigente antes de "Novidades" mudar. Lida por
 `blocked_order_notice_channels`, no mesmo módulo; sem linha, canal recusado segue recusado.
 
+A recusa de "Novidades" diz de onde veio (`CommunicationConsent.source`): `storefront_settings` é a tela
+Preferências. No WhatsApp, qualquer outra origem vale como SAIR e fecha também os avisos do pedido, até a pessoa
+religá-los na tela. O ManyChat manda `optin_whatsapp: false` sem dizer se foi SAIR, e a recusa gravada pela tela
+antes de 29/12/2026 não tem origem própria (`customer_request`): as duas contam como SAIR, o lado mais restritivo.
+
 ---
 
 ## Product.metadata (chaves do orquestrador)

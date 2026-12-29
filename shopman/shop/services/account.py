@@ -12,10 +12,11 @@ import uuid
 
 from django.db import transaction
 
-from shopman.shop.policies.order_notices import keep_order_notices
+from shopman.shop.policies.order_notices import SCREEN_SOURCE, keep_order_notices
 from shopman.shop.projections.customer_context import (
     MARKETING_PROMPT_ANSWERED_AT,
     MARKETING_PROMPT_CHANNEL,
+    revoked_notification_channels,
 )
 
 logger = logging.getLogger(__name__)
@@ -571,10 +572,12 @@ def set_notification_consent(customer_ref: str, channel: str, *, enabled: bool, 
         Customer.objects.select_for_update().get(ref=customer_ref, is_active=True)
         keep_order_notices(customer_ref, NOTIFICATION_CONSENT_CHANNELS)
         if not enabled:
-            ConsentService.revoke_consent(customer_ref, channel)
+            # Já recusado fica como está: regravar apagaria que a pessoa respondeu SAIR.
+            if channel not in revoked_notification_channels(customer_ref, (channel,)):
+                ConsentService.revoke_consent(customer_ref, channel, source=SCREEN_SOURCE)
         elif not ConsentService.has_consent(customer_ref, channel):
             ConsentService.grant_consent(
-                customer_ref, channel, source="storefront_settings", legal_basis="consent", ip_address=ip_address
+                customer_ref, channel, source=SCREEN_SOURCE, legal_basis="consent", ip_address=ip_address
             )
         return _complete_notification_preferences(customer_ref)
 
@@ -601,7 +604,7 @@ def _complete_notification_preferences(customer_ref: str) -> set[str]:
         if other in known:
             continue
         try:
-            ConsentService.revoke_consent(customer_ref, other)
+            ConsentService.revoke_consent(customer_ref, other, source=SCREEN_SOURCE)
         except Exception:
             logger.warning(
                 "consent: opt-out explícito falhou customer=%s channel=%s",
@@ -1395,7 +1398,7 @@ def anonymize_customer(customer, *, correlation_ref: str = "") -> tuple[str, str
 
     for channel in NOTIFICATION_CONSENT_CHANNELS:
         try:
-            ConsentService.revoke_consent(original_ref, channel)
+            ConsentService.revoke_consent(original_ref, channel, source="account_deletion")
         except Exception as exc:
             if not _nada_a_apagar(exc):
                 falhas.append(f"revogar consentimento ({channel})")
