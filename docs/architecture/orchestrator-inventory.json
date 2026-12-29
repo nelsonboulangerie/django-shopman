@@ -278,7 +278,8 @@
             "find_substitutes",
             "get_listing_item",
             "listing_exists",
-            "logger"
+            "logger",
+            "off_sale_skus"
           ]
         }
       ]

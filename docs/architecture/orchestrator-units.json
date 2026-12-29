@@ -1355,6 +1355,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "adapter:production",
         "shopman.offerman.protocols.projection",
         "shopman.stockman.adapters.sku_validation"
@@ -7671,6 +7672,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "shopman.stockman.protocols.sku"
       ],
       "events": [],
@@ -8321,6 +8323,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
@@ -17730,6 +17733,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
@@ -19792,6 +19796,7 @@
         "stockman"
       ],
       "ports": [
+        "adapter:catalog",
         "adapter:production",
         "shopman.stockman.adapters.sku_validation"
       ],
