@@ -18,8 +18,8 @@ def _cost(model, *moments):
 
 @pytest.mark.parametrize("model", HIGH)
 def test_cada_hora_da_semana_custa_o_que_a_pagina_da_deepseek_diz(model):
-    for hour in range(7 * 24):
-        moment = MONDAY + timedelta(hours=hour, minutes=30)
+    for minutes in (hour * 60 + minute for hour in range(7 * 24) for minute in (0, 30, 59)):  # a borda exata também
+        moment = MONDAY + timedelta(minutes=minutes)
         peak = moment.weekday() < 5 and (1 <= moment.hour < 4 or 6 <= moment.hour < 10)  # segunda a sexta, 1h às 4h e 6h às 10h UTC
         assert _cost(model, moment) == pytest.approx(HIGH[model] if peak else HIGH[model] / 2), moment
 
