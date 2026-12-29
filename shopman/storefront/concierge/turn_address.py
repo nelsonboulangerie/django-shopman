@@ -169,3 +169,62 @@ def told(text: str, doubt: bool | None = None) -> str:
             out += (", " if out and opens else "") + (_IS.sub("", piece) if opens else piece)
             last = n
     return " ".join(re.sub(r"(?<=\w)\s*\n\s*", ", ", out.strip()).split()).strip(" ,;")
+
+
+_NOUN = r"(?:ap(?:to?|artamento)?|bl(?:oco)?|sala|casa|torre|lote|quadra|qd|loja|conj(?:unto)?|box|vila|fundos)"
+#: O complemento que se reconhece: o que tem número ou letra ("apto 12", "bloco b", "3º andar"), e o lugar dito pelo nome ("portão azul", "perto da igreja").
+_UNIT = re.compile(rf"\b{_NOUN}\.?\s*(?:n\S{{0,2}}\s*)?\d+\s?[a-z]?\b|\b(?:bl(?:oco)?|torre|quadra|casa|ap(?:to)?)\.?\s*[a-z]\b|\b\d+\s?\S?\s*andar\b|\bandar\s+\d+")
+_NAMED = re.compile(r"\b(?:(?:n[ao]s?|em|ao|pel[ao])\s+)?(?:casa|fundos|frente|portao|portaria|porta|condominio|cond|edificio|ed|predio|esquina|perto|proximo|lado|atras|jardim|jd|vila|parque|pq|residencial|"
+                    r"chacara|sitio|galpao|terreo|cobertura|sobrado|kitnet|interfone|campainha|referencia)\b|\b(?:torre|bloco)\s+(?:d[aoe]s?\s+)?(?P<name>[^\W\d_]{3,})")
+_NONE = re.compile(r"\b(?:sem|nao tem|nao ha|nenhum)\s+complemento\b")
+_SPOKEN = re.compile(r"\b(?:\w+[zh]?entos|\w+enta|trinta|vinte|cem|cento|mil|dez|onze|doze|treze|quatorze|quinze|dezess\w+|dezoito|dezenove)\b")
+_GLUE = frozenset("a o as os e de da do das dos na no nas nos em com ao aos um uma".split())
+
+
+def complement(text: str, place: dict, whole: bool = False) -> str:
+    """O que o texto traz além da rua, do número, do bairro, da cidade e do CEP de ``place``, e só o que se reconhece como complemento, como ele escreveu.
+
+    ``whole``: a casa perguntou o complemento e a fala é só a resposta; aí vale também o nome que ela não conhece ("Itália"), menos número por extenso."""
+    if _NONE.search(fold(text)):
+        return "sem complemento"
+    known = {word for part in ("route", "street_number", "neighborhood", "city", "state_code", "postal_code") for word in re.findall(r"\w+", fold(str(place.get(part) or "")))} | {"bairro", "cep", "numero"}
+    kept, last = "", ""
+    seen: set[str] = set()
+    for piece in re.split(r"(\s*[,;!?\n]\s*|\.(?:\s+|$)|\s+[-–/]\s+|\s+(?:e|mas)\s+(?!meia\b))", str(text or "")):
+        read = fold(piece)
+        if not re.search(r"\w", read) or _SEP.fullmatch(piece):
+            last = piece
+            continue
+        part = _recognized(piece, read, known) or (piece.strip() if re.fullmatch(r"\W*\d{1,6}[a-z]?\W*", read) and piece.strip() == str(text).strip() else "")
+        if whole and not part and not _SPOKEN.search(read) and set(re.findall(r"\w+", read)) - known - _GLUE - _TALK:
+            part = piece.strip()
+        if part and fold(part) not in seen:
+            seen.add(fold(part))
+            kept += (last if kept and last else ", " if kept else "") + part
+            last = ""
+        else:
+            last = ""
+    return kept.strip(" ,;-")
+
+
+def only_doubt(text: str) -> bool:
+    """A fala é só um nome que a casa não conhece ("Itália"): nenhum endereço que se reconheça, e nenhum outro assunto."""
+    found = [what for piece, what in pieces(text) if re.search(r"\w", piece)]
+    return bool(found) and set(found) == {DOUBT}
+
+
+def _recognized(piece: str, read: str, known: set[str]) -> str:
+    """O trecho do primeiro sinal de complemento em diante, sem a conversa nem o bairro que vêm atrás dele."""
+    if not set(re.findall(r"\w+", read)) - known - _GLUE:
+        return ""
+    units, names = list(_UNIT.finditer(read)), [m for m in _NAMED.finditer(read) if (m["name"] or "") not in _TALK]
+    if not units and not names:
+        return ""
+    start, end = min(m.start() for m in units + names), max(m.end() for m in units + names)
+    tail = [(m.start(), m.end(), m[0]) for m in re.finditer(r"\w+", read) if m.start() >= end]
+    talk = [at for at, _, word in tail if word in _TALK - _GLUE]
+    if any(m.end() == end for m in units):  # depois do número do apartamento, o que é conversa ou é o bairro não entra
+        while tail and tail[-1][2] in known | _GLUE:
+            tail.pop()
+        return piece[start:tail[-1][1] if tail and not talk else end]
+    return piece[start:talk[0] if len(talk) > 1 else len(piece)].strip()

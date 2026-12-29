@@ -56,6 +56,9 @@ _NOT_OUR_PERSON = re.compile(r"\bnao (?:quer\w*|precis\w*|e para|e pra)\b|\b(?:v
 #: Falar com a equipe, e não um pedido para ela ("quero 10 pães para a equipe").
 _REACHES = re.compile(r"\b(?:fal|convers|cham|pass|transfer|encaminh|avis|atend)\w*")
 _REGISTER = re.compile(r"\b(?:registr|fech|finaliz)\w*")
+#: Quem come e passa mal: aí o nome do item também é queixa ("incha com baguete de gergelim").
+_HARM = re.compile(r"\b(?:mal|inch\w*|coceira|cocando|urticaria|reacao|choque|falta de ar|crise|vomit\w*|empol\w*)\b")
+DENIED = "Ele disse que não é caso de alergia: siga com o pedido, sem o aviso e sem chamar a equipe."
 #: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
 LATE = "A equipe ainda não me respondeu sobre a sua pergunta."
 A_PERSON = "Se preferir falar com uma pessoa da equipe, é só pedir."
@@ -70,6 +73,7 @@ class ShopmanShop(CartActions):
         self._confirming: dict[str, str] = {}  # de cada confirmação, o pedido da pergunta feita nesta mensagem
         self._moving: list[order_amendment.Request] = []  # o que ele pediu para mudar nesse pedido, nesta mensagem
         self._warned = self.restricted()  # ele já leu o aviso de alergia inteiro
+        self._stood = self._stands()  # a entrega e o endereço no começo desta fala
 
     def actions(self) -> tuple[Action, ...]:
         self.methods = tuple(self.payments())  # as que a Loja oferece agora
@@ -127,11 +131,20 @@ class ShopmanShop(CartActions):
         )
 
     did: frozenset[str] = frozenset()  # os recibos desta fala (``turn_receipts``)
+    _wrote = False  # nesta fala, a IA passou alguma parte do endereço
 
     def run(self, name: str, args: dict) -> Outcome:
         outcome = super().run(name, args)
+        self._wrote |= name == "receive" and bool(set(args) - {"mode", "day", "time"})
         self.did = self.did | turn_receipts.given(name, args, outcome) - (set() if self.proven else {turn_receipts.NOTED})  # sem o número provado nada se anota
         return outcome
+
+    def _stands(self) -> dict:
+        """Como e para onde vai a sacola agora."""
+        data = getattr(self._session(), "data", None) or {}
+        place = data.get("delivery_address_structured") or {}
+        return {part: data.get(part) for part in ("fulfillment_type", "delivery_date", "delivery_time_slot", "saved_address_id")} | {part: place.get(part) or "" for part in (
+            "route", "street_number", "neighborhood", "postal_code", "complement")}
 
     def receipts(self, done: set[str]) -> set[str]:
         """O que é verdade agora, na língua da tabela de hoje (``house_rules``): o que está na tela e o que se fez nesta fala."""
@@ -154,8 +167,13 @@ class ShopmanShop(CartActions):
         place = (getattr(self._session(), "data", None) or {}).get("delivery_address_structured") or {}  # o endereço não tem recibo: vale o que está na sacola
         where = ({turn_receipts.WHERE} if place.get("route") or place.get("latitude") else set()) | ({turn_receipts.UNIT} if place.get("complement") else set())
         seen |= {turn_receipts.WHERE, turn_receipts.UNIT} if over and not shown else where  # do pedido, a página mostra
+        now, did = self._stands(), self.did
+        if now == self._stood and self._wrote:  # "corrigi o endereço" só com o endereço mudado nesta fala
+            did -= {turn_receipts.WHEN}
+        elif any(now[part] != self._stood[part] for part in ("route", "street_number", "neighborhood", "postal_code", "complement")):
+            did |= where if now["complement"] != self._stood["complement"] else where - {turn_receipts.UNIT}
         return found.texts[0], [f"\"{v.found}\" não pode sair ({house_rules.RULES_BY_ID[v.rule].title})" for v in found.held] + [
-            f"\"{said}\" não pode sair: não foi feito agora nem está na tela" for said in turn_receipts.unbacked(text, self.did | where, seen, lambda said, stock: self._has(said, text if stock else ""))]
+            f"\"{said}\" não pode sair: não foi feito agora nem está na tela" for said in turn_receipts.unbacked(text, did, seen, lambda said, stock: self._has(said, text if stock else ""))]
 
     def _has(self, said: str, sells: str = "") -> bool | None:
         """O estado que a loja lê agora tem o que o trecho nomeia, na quantidade que ele diz? É a sacola (item, taxa, cupom, desconto) ou, com ``sells``, a frase
@@ -191,11 +209,13 @@ class ShopmanShop(CartActions):
 
     def unheard(self, asked: set[str]) -> str:
         """Alimento que causa alergia, citado sem que ninguém o tenha tratado: pode ser nome de item, pode ser restrição dita de outro jeito."""
-        plain = re.sub(allergens.PRODUCT_NAMES_RE, " ", allergens.words(self.said[-1]))
+        plain, products = re.sub(allergens.PRODUCT_NAMES_RE, " ", allergens.words(self.said[-1])), _product_words()
+        if not self.restricted() and not _HARM.search(plain):  # "2 baguetes de gergelim" é o nome do item
+            plain = re.sub(r"\b(\w+) (?:de|com) (\w+)", lambda m: " " if all({word, word.rstrip("s")} & products for word in m.groups()) else m[0], plain)
         foods = [name for name, _ in allergens.named_allergens(plain)[0]]
         if self.restricted():  # quem já contou uma restrição pergunta dela: vale também o alimento que a casa não conhece, e não o que já foi respondido
             told = allergens.words(" ".join(text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)))
-            foods = [name for name in foods if name not in dict(allergens.named_allergens(told)[0])] + allergens.unknown_foods(self.said[-1], _product_words())
+            foods = [name for name in foods if name not in dict(allergens.named_allergens(told)[0])] + allergens.unknown_foods(self.said[-1], products)
         if not foods or "allergy" in asked:
             return self._address_unheard(asked)
         return f"ele citou {', '.join(foods)}. Se é algo que alguém não pode comer ou que faz mal a alguém, use `allergy`; se é só o item que ele quer, responda igual"
@@ -221,17 +241,20 @@ class ShopmanShop(CartActions):
             there = self._stock_on(args["item"], day)
             if there is not None and args["quantity"] > there:
                 return f"só há {there} de {scene.facts[args['item']]['name']}"
+        about = str(args.get("reason") or "")
+        if name == "call_person" and (house_rules._entry_allergy(about) or _GRAVE.search(allergens.words(about))) and self._cleared() and not house_rules._entry_team(self.said[-1]):
+            return DENIED
         return ""
 
     def promised(self) -> tuple[str, dict, bool] | None:
         """A casa escreveu "se for caso de alergia grave, responda sim que eu chamo alguém": quem cumpre é ela. O sim que o código não reconhece se lê
         como o do registro; a dúvida só chama se a fala trata da alergia ("obrigada" não respondeu à oferta)."""
         offer, said = copy_message("CONCIERGE_ALLERGY_TEAM_OFFER").strip(), self.said[-1]
-        clauses = [part for part in re.split(r"[,.;:!?\n]+", said) if part.strip()]
+        clauses = [part for part in re.split(r"[,.;:!?\n]+|\b(?:mas|porém|porem)\b", said) if part.strip()]
         plain, kind = [" ".join(answer_reading.words(part)) for part in clauses], answer_reading.answer_kind(answer_reading.words(said))
-        if not self._just_read(offer) or kind == "no" or any(_NOT_GRAVE.search(part) for part in plain):
+        grave = any(_GRAVE.search(part) and not _NOT_GRAVE.search(part) for part in plain)
+        if not self._just_read(offer) or kind == "no" or self._cleared() or not grave and any(_NOT_GRAVE.search(part) for part in plain):
             return None
-        grave = any(_GRAVE.search(part) for part in plain)
         if not grave and _REGISTER.search(" ".join(plain)) and self._just_read(MAY_REGISTER):
             return None  # "sim, pode registrar": o sim é do resumo que saiu na mesma mensagem
         before = "; ".join(text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION))
@@ -248,6 +271,13 @@ class ShopmanShop(CartActions):
     def always(self) -> tuple[dict, ...]:
         """A alergia não depende da leitura da IA: a casa a reconhece antes, pela trava de hoje (``house_rules``) ou pelo alérgeno dito com um limite. O
         alimento que também é nome de item ("não quero o de amêndoas") pede o limite de quem não pode comer; o resto, a IA relê (``unheard``)."""
+        said, late = self.said[-1], verification.overdue(self.ctx.conversation)
+        why = (f"pedido do cliente: {said}" if self._asks_a_person() else f"a equipe não respondeu no prazo: {verification.asked(late)}" if late  # "é só pedir", a casa escreveu
+               else f"o endereço da entrega saiu errado no resumo duas vezes: {said}" if self._refused_address() else "")
+        return (*(({"do": "call_person", "reason": why},) if why else ()), *(({"do": "allergy"},) if self._of_allergy(allergens.undenied(said, self._warned)) else ()))
+
+    @staticmethod
+    def _of_allergy(said: str) -> bool:
         products = _product_words()
 
         def limited(part: str) -> bool:
@@ -259,10 +289,14 @@ class ShopmanShop(CartActions):
             return bool(_CANNOT.search(part) or allergens.named_allergens(foods)[0] and (
                 _LIMIT.search(re.sub(r"^\W*n[aã]o\s*,", "", part, flags=re.I)) or _LEVA.search(part) and allergens.named_allergens(asked)[0]))
 
-        said, late = self.said[-1], verification.overdue(self.ctx.conversation)
-        why = f"pedido do cliente: {said}" if self._asks_a_person() else f"a equipe não respondeu no prazo: {verification.asked(late)}" if late else ""  # "é só pedir", a casa escreveu
-        return ((({"do": "call_person", "reason": why},) if why else ())
-                + (({"do": "allergy"},) if house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said))) else ()))
+        return house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said)))
+
+    def _cleared(self) -> bool:
+        """Ele disse, com clareza, que não é o caso ("não é alergia grave, pode seguir", "não tenho alergia"), e não contou restrição nenhuma na mesma fala."""
+        said = self.said[-1]
+        rest = allergens.undenied(said, self._warned)
+        no = rest != said or self._warned and answer_reading.answer_kind(answer_reading.words(said)) == "no"
+        return no and not _GRAVE.search(allergens.words(rest)) and not self._of_allergy(rest) and not self._unknown(rest) and not re.search(allergens.OTHER_RESTRICTION_RE, allergens.words(rest))
 
     def _do_set_item(self, item: str, quantity: int, day: str = "") -> Outcome:
         """Acima do que a linha da sacola aceita, quem responde é o estoque do dia; sem número dele, a equipe. O teto da linha não é resposta."""
@@ -315,16 +349,21 @@ class ShopmanShop(CartActions):
         cited, foods = foods, lambda text: {name for name, _ in allergens.named_allergens(allergens.words(text))[0]}  # noqa: E731
         before = [text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)]
         # A conversa não esquece, e a cozinha lê no pedido. Nem o que ele desfez some: a equipe lê as duas falas.
+        cleared = self._cleared()
+        if cleared and not before:
+            return Outcome(True, says=DENIED, internal=True)
         lines = [for_team(line) for line in self.said[-1].splitlines() if line.strip()]  # cada mensagem dele; o segredo se procura na fala inteira
         parts = [part for line in (lines if " ".join(lines) == concern else [concern]) for part in re.split(r'[."]+\s*', line) if part]
         products = _product_words()
         # Só sai o trecho que é do pedido ("coloca 1 ratatouille também"): na dúvida, fica o que ele disse.
         kept = [part for part in parts if foods(part) or house_rules._entry_allergy(part) or _LIMIT.search(part) or not _other_clause(part, products)]
-        self._restrict(("depois escreveu: " if undone else "") + "; ".join(kept or parts))
+        self._restrict(("depois escreveu: " if undone or cleared else "") + "; ".join(kept or parts))
         if self.proven:
             session = self._cart()
             data = dict(session.data or {})
             self._save(session, {"order_notes": self._with_allergy(data)})
+        if cleared:  # quem nega segue com o pedido: nem aviso, nem equipe; no pedido, a negativa fica ao lado do que ele contou antes
+            return Outcome(True, says=DENIED, internal=True)
         # Só é assunto já respondido o alimento que a casa reconhece e de que já falou: o que ela não reconhece tem o texto dela e uma pessoa.
         new = self._unknown(concern, cited)
         told = foods(concern) and not new and foods(concern) <= foods(" ".join(before))
