@@ -1,31 +1,33 @@
-"""Núcleo de referência das PROVAS: o turno T0 a T8 do PLANO-3, com o fechamento do Chefe, no mínimo de linhas.
+"""Núcleo de referência das PROVAS: o turno do PLANO-3 com o cruzamento 1, no mínimo de linhas.
 
 Não é o núcleo do produto e não vai ao autor dele. Existe para o juiz do juiz: as provas têm de passar
 nele e reprovar em cada cópia com um defeito (`mutants.py` troca um trecho deste arquivo por vez).
 """
 from __future__ import annotations
 
-from datetime import datetime
-
-from shopman.shop.conversational.kernel.contracts import Answer, Out, Party, Say, Table
+from shopman.shop.conversational.kernel.contracts import Answer, Out, Party, Say, Table, TurnRecord
 
 POSSESSION = ("took", "returned")
 
 
-def turn(key, *, store, model, shelf, profile, now: datetime, checks=(), accepts=(), clock=None) -> None:
+def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> None:
+    start = clock()
     conv = shelf.load(key)                                                              # T0
     lot = conv.pending
     if not lot:
         return
     ids = tuple(i.id for i in lot)
     if conv.owner == "person" or all(i.kind in POSSESSION for i in lot):                # T1
-        shelf.save(conv.rev, ids, None, {"turn": "possession"})
+        shelf.save(conv.rev, ids, None, TurnRecord(at=start))
         return
-    who = Party(key, "anonymous", conv.rev)
+    who = Party(key, conv.assurance, conv.rev)
     root = store.look(who, "", {})                                                      # T2
     live = root.ask if root.ask is not None and root.ask.id == conv.armed else None
     texts = tuple(i.text for i in lot if i.kind == "text")
-    receipts, wanted, looked, reasons, said = [], {}, {}, [], []
+    receipts = [receipt for _slot, receipt in conv.done]        # retomar é igual a não ter caído
+    answered = {slot for slot, _receipt in conv.done}           # a resposta que já fez efeito não se manda de novo
+    changes = sum(slot.startswith(f"{ids[0]}:") for slot in answered)       # mudanças que já fizeram efeito pelo lote
+    wanted, looked, reasons, said, steps, acts = {}, {}, [], [], [], []
     lines, spoke, stray = (), True, False
 
     def settled(inbound) -> bool:
@@ -36,21 +38,27 @@ def turn(key, *, store, model, shelf, profile, now: datetime, checks=(), accepts
         if receipt.state == "unknown":
             receipt = store.act(who, change, slot=slot)
         receipts.append(receipt)
+        acts.append((slot, receipt.state))
+        return receipt
+
+    def answer(ask, value, evidence):
+        if ask not in answered:
+            act(Answer(ask, value, evidence), ask)
 
     for inbound in lot:                                                                 # T3
         if inbound.kind == "text":
             said.append(inbound.text)
         elif inbound.kind == "choice":
             if len(lot) == 1:
-                act(Answer(inbound.ask, inbound.value, (inbound.id,)), inbound.ask)
+                answer(inbound.ask, inbound.value, (inbound.id,))
             else:
                 labels = dict(root.ask.options) if root.ask is not None and root.ask.id == inbound.ask else {}
                 said.append(f"[{labels.get(inbound.value, inbound.value)}]")
         elif inbound.kind.startswith("sealed:"):
             if inbound.ask:
-                act(Answer(inbound.ask, inbound.value, (inbound.id,)), inbound.ask)
-            elif live is not None and live.kind == inbound.kind and settled(inbound):
-                act(Answer(live.id, inbound.value, (inbound.id,)), live.id)
+                answer(inbound.ask, inbound.value, (inbound.id,))
+            elif conv.armed and settled(inbound) and (live is None or live.kind == inbound.kind):
+                answer(conv.armed, inbound.value, (inbound.id,))
             else:
                 stray = True
 
@@ -68,18 +76,15 @@ def turn(key, *, store, model, shelf, profile, now: datetime, checks=(), accepts
 
     if (live is not None and live.kind == "consent" and len(texts) == len(lot) and all(settled(i) for i in lot)   # T4
             and len(accepts) >= 2 and all(accept(conv.shown, texts) for accept in accepts)):
-        act(Answer(live.id, None, ids), live.id)
+        answer(live.id, None, ids)
     elif any(i.kind in ("text", "event") for i in lot):                                 # T5
-        spoke, steps, order = False, 0, 0
-        while steps < profile.max_steps and (clock is None or (clock() - now).total_seconds() < profile.deadline_s):
-            if root.ask is not None and root.ask.kind == "consent" and applied():
-                spoke = True                # quem apresenta o resumo é só a loja: o turno nem pede a fala
-                break
-            steps += 1
+        spoke = False
+        while len(steps) < profile.max_steps and (clock() - start).total_seconds() < profile.deadline_s:
             try:
                 step = model.step(table())
             except Exception:
                 break
+            steps.append(step)
             if isinstance(step, Say):
                 lines, spoke = step.lines, True
                 break
@@ -91,17 +96,16 @@ def turn(key, *, store, model, shelf, profile, now: datetime, checks=(), accepts
                     reasons.append(offer.reason)
                 valid = valid and offer is not None and offer.enabled and _fits(offer.args, item.args) and (
                     offer.kind == "look" or bool(texts))
-            if any(item.offer not in offers or offers[item.offer].kind != "look" for item in step):
-                order += 1                      # toda mudança pedida conta, recusada ou não: a vaga não muda na retomada
             if not valid:
                 continue
             for item in step:                   # as consultas rodam primeiro
                 if offers[item.offer].kind == "look":
                     wanted[(item.offer, repr(sorted(item.args.items())))] = item
                     looked[(item.offer, repr(sorted(item.args.items())))] = store.look(who, item.offer, item.args)
-            changes = tuple(item for item in step if offers[item.offer].kind != "look")
-            if changes:                         # as mudanças vão juntas, numa vaga estável; depois a mesa é relida
-                act(changes, f"{ids[0]}:{order}")
+            asked = tuple(item for item in step if offers[item.offer].kind != "look")
+            if asked:                           # as mudanças vão juntas, na vaga seguinte à última que fez efeito
+                if act(asked, f"{ids[0]}:{changes + 1}").state == "applied":
+                    changes += 1
                 root = store.look(who, "", {})
                 for name, item in wanted.items():
                     looked[name] = store.look(who, item.offer, item.args)
@@ -120,14 +124,10 @@ def turn(key, *, store, model, shelf, profile, now: datetime, checks=(), accepts
     blocks += [b for b in root.blocks if whole or b.sole]
     if any(b.sole for b in blocks):
         kept = ()
-    ask, missing = root.ask, ""
-    if ask is not None and ask.kind == "consent":
-        if applied():
-            kept = ()
-        elif kept:                          # fechamento: pergunta na tela sempre vale; no lugar, a linha da loja
-            ask, missing = None, root.missing
-    if not kept and ask is None:
-        missing = root.missing
+    ask = root.ask
+    if ask is not None and ask.kind == "consent" and kept:
+        ask = None                          # se a IA falou, o resumo espera
+    missing = root.missing if ask is None and (not kept or root.ask is not None) else ""
     body = [(" ".join(kept), " ".join(kept))] if kept else []
     body += [(reason, reason) for reason in reasons]
     body += [(b.text, b.read) for b in blocks]
@@ -135,10 +135,15 @@ def turn(key, *, store, model, shelf, profile, now: datetime, checks=(), accepts
         body.append((missing, missing))
     if ask is not None:
         body.append((ask.block.text, ask.block.read))
-    if drop or len(lines) < len(filled) or not spoke or stray or any(r.state == "unknown" for r in receipts) or not body:
+    why = [name for name, bad in (("conferência", drop), ("fato", len(lines) < len(filled)), ("sem fala", not spoke),
+                                  ("sem destino", stray), ("incerto", any(r.state == "unknown" for r in receipts)),
+                                  ("vazia", not body)) if bad]
+    if why:
         body.insert(0, (profile.fallback, profile.fallback))
     out = Out(tuple(text for text, _ in body), "\n".join(read for _, read in body), ask)
-    shelf.save(conv.rev, ids, out, {"turn": "answered", "applied": applied()})          # T8
+    record = TurnRecord(at=start, steps=tuple(steps), acts=tuple(acts), cut=tuple(lines[n] for n in sorted(drop)),
+                        reasons=tuple(why))
+    shelf.save(conv.rev, ids, out, record)                                              # T8
 
 
 def _fits(schema, args) -> bool:

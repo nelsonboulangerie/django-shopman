@@ -11,8 +11,11 @@ from .mutants import MUTANTS, REFERENCE
 from .reference import turn as reference_turn
 
 CASES = cases()
-NAMED_BY_THE_BRIEF = {"yes_without_arming", "swallows_refusal", "doubles_on_resume", "goes_silent", "model_registers", "leaks_text"}
-STORY_MARKS = {"sim", "dobro", "privado", "calou", "pergunta", "metade"}
+NAMED_BY_THE_BRIEF = {"yes_without_arming", "swallows_refusal", "goes_silent", "model_registers", "leaks_text",
+                      # os que passaram no cruzamento 1
+                      "slot_by_position", "ignores_done", "guesses_the_button_by_the_screen", "silence_is_a_failure",
+                      "arms_with_model_phrase", "shows_dead_question"}
+STORY_MARKS = {"sim", "dobro", "vaga", "privado", "calou", "pergunta", "metade"}
 
 
 @pytest.mark.parametrize(("item", "variant"), [(item, variant) for _, item, variant in CASES], ids=[name for name, _, _ in CASES])
@@ -88,6 +91,6 @@ def test_lock_mutant_is_caught(name):
 def test_surface_lock_reads_the_signature():
     source = REFERENCE.read_text(encoding="utf-8")
     for old, new in (("def turn(key, *, store,", "def turn(key, store, *,"), ("checks=(), accepts=()", "checks=None, accepts=()"),
-                     ("clock=None", "clock"), ("profile, now: datetime,", "profile,")):
+                     ("profile, clock,", "profile, now,"), ("profile, clock,", "profile, clock, extra,")):
         assert source.count(old) == 1
         assert locks.surface(source.replace(old, new)), f"a trava da assinatura não viu a troca de {old!r}"

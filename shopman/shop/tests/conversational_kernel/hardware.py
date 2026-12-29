@@ -134,7 +134,7 @@ class Hardware(FakeStore):
             raise self.refuse("Essa pergunta não vale mais, porque alguma coisa mudou depois dela. Eu mostro de novo como ficou.",
                               "Recusado: a pergunta respondida não está mais de pé.")
         if ask.kind == "sealed:document":
-            if not isinstance(answer.value, str) or not answer.value:
+            if not isinstance(answer.value, str) or not any(ch.isdigit() for ch in answer.value):
                 raise self.refuse("Não consegui ler o documento. Pode mandar de novo, por favor?")
             s["document"] = answer.value
             return self.block(f"Nota no documento {answer.value}.", "Documento recebido.")

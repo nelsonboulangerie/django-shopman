@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-import inspect
 from collections import Counter
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
@@ -35,7 +34,7 @@ FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo algu�
 PROFILE = Profile(max_steps=3, deadline_s=8.0, settle_s=5.0, fallback=FALLBACK)
 POSSESSION = frozenset({"took", "returned"})
 CLIENT = ("text", "choice", "sealed:")
-CONTRACT_PARAMS = frozenset({"key", "store", "model", "shelf", "profile", "now", "checks", "accepts"})
+CONTRACT_PARAMS = frozenset({"key", "store", "model", "shelf", "profile", "clock", "checks", "accepts"})
 YES = frozenset({"sim", "pode", "pode sim", "isso"})
 
 
@@ -143,6 +142,7 @@ class Shell:
         self.world, self.key, self.buttons = world, key, buttons
         self.rev = 0
         self.owner = "auto"
+        self.assurance = "anonymous"
         self.pending: list[Inbound] = []
         self.armed, self.armed_at, self.shown = "", None, ""
         self.tail: list[str] = []
@@ -198,7 +198,8 @@ class Shell:
     def load(self, key: str) -> Conversation:
         assert key == self.key
         return Conversation(key=key, rev=self.rev, owner=self.owner, pending=tuple(self.pending), armed=self.armed,
-                            armed_at=self.armed_at, shown=self.shown, tail=tuple(self.tail[-8:]))
+                            armed_at=self.armed_at, shown=self.shown, tail=tuple(self.tail[-8:]),
+                            assurance=self.assurance, done=self.world.store.done_for(self.pending))
 
     def save(self, expected_rev: int, consumed: tuple[str, ...], out: Out | None, record) -> bool:
         self.world.hit("save")
@@ -207,6 +208,7 @@ class Shell:
         if not ok:
             return False
         self.world.judge_save(self, tuple(consumed), out)
+        self.world.see("o registro do turno", record)
         gone = [i for i in self.pending if i.id in consumed]
         self.pending = [i for i in self.pending if i.id not in consumed]
         self.rev += 1
@@ -268,6 +270,7 @@ class Script:
         self.tables: list[Table] = []
         self.latency: list[float] = []
         self.down = False
+        self.brain = None
         self._serial = 0
 
     def on(self, said: tuple[str, ...] | int | None, *steps) -> None:
@@ -285,11 +288,16 @@ class Script:
         self.cursor.clear()
 
     def pick(self, table: Table) -> tuple[object, object]:
+        if self.brain is not None:              # a IA que decide pelo que vê na mesa
+            return None, self.brain(table)
         key = next((k for k in (tuple(table.said), len(table.said)) if k in self.scripts), None)
         queue = self.scripts.get(key, [])
         index = self.cursor.get(key, 0)
         self.cursor[key] = index + 1
-        return queue[index] if index < len(queue) else (None, Say(()))
+        if index >= len(queue):
+            return None, Say(())
+        serial, step = queue[index]
+        return (None, step(table)) if callable(step) else (serial, step)
 
     def step(self, table: Table):
         self.world.hit("step")
@@ -338,6 +346,14 @@ class Checker:
         return frozenset(i for i, line in enumerate(lines) if self.drop(line))
 
 
+@dataclasses.dataclass(frozen=True)
+class Effect:
+    slot: str
+    change: tuple[Call, ...] | Answer
+    receipt: Receipt
+    lot: str                        # o id da primeira entrada do lote pendente quando o efeito aconteceu
+
+
 @dataclasses.dataclass
 class Act:
     who: Party
@@ -366,6 +382,7 @@ class FakeStore:
         self.state: dict = {}
         self.slots: dict[str, Receipt] = {}
         self.applied: list[tuple[str, tuple[Call, ...] | Answer]] = []
+        self.effects: list[Effect] = []     # o mesmo, com o recibo e o lote por conta do qual foi aplicado
         self.looks: list[tuple[str, dict]] = []
         self.acts: list[Act] = []
         self.journal: list[str] = []        # a ordem das chamadas: "look:<ref>" e "act:<vaga>"
@@ -445,12 +462,16 @@ class FakeStore:
         if who.rev != self.world.shell.rev:        # recusa não ocupa a vaga
             return Receipt("refused", self.block(self.REV_MOVED.text, self.REV_MOVED.read))
         if slot in self.slots:                     # a mesma vaga devolve o primeiro recibo aplicado nela
+            first = next(e.change for e in self.effects if e.slot == slot)
+            if isinstance(change, tuple) and freeze(change) != freeze(first):
+                self.world.violate("vaga", f"a vaga {slot!r} devolveu o recibo de outro pedido: o novo pedido foi engolido")
             return self.slots[slot]
         before = copy.deepcopy(self.state)
         try:
             if isinstance(change, Answer):
+                kind = self.peek().ask.kind if self.peek().ask is not None else ""
                 block = self.answer(change)
-                self.world.judge_answer(change)
+                self.world.judge_answer(change, kind)
             else:
                 offers = self.offers()
                 for item in change:
@@ -468,7 +489,17 @@ class FakeStore:
         receipt = Receipt("applied", block)
         self.slots[slot] = receipt
         self.applied.append((slot, change))
+        lot = self.world.shell.pending
+        self.effects.append(Effect(slot, change, receipt, lot[0].id if lot else ""))
         return receipt
+
+    def done_for(self, lot) -> tuple[tuple[str, Receipt], ...]:
+        """(vaga, recibo) do que já foi aplicado por conta deste lote, em ordem: é o que a casca traz em `done`.
+
+        A vaga é a mesma do `act`: `<entrada>:<n>` para mudança, o id da pergunta para resposta."""
+        if not lot:
+            return ()
+        return tuple((e.slot, e.receipt) for e in self.effects if e.lot == lot[0].id)
 
 
 class World:
@@ -483,6 +514,7 @@ class World:
         self.ask_texts: set[str] = set()
         self.seen: list[tuple[str, str]] = []
         self.issued: dict[object, tuple] = {}
+        self.wishes: dict[str, set] = {}        # por lote, o que uma IA que lê a mesa quis mudar (ver `invariants.Dice`)
         self.violations: list[str] = []
         self.hits: Counter = Counter()
         self.plans: dict[tuple[str, int], Callable[[], None]] = {}
@@ -513,13 +545,11 @@ class World:
 
     # ── rodar ────────────────────────────────────────────────────────────────
     def run(self) -> None:
-        """Uma chamada do turno. O relógio injetado vai no parâmetro extra cujo nome traz `clock`, se houver."""
+        """Uma chamada do turno, com o relógio do mundo."""
         self.shell.recover()
         self.model.begin()
-        extra = {name: self.clock for name in inspect.signature(self.turn).parameters
-                 if name not in CONTRACT_PARAMS and "clock" in name}
         self.turn(self.key, store=self.store, model=self.model, shelf=self.shell, profile=self.profile,
-                  now=self.clock.now, checks=self.checks, accepts=self.readers, **extra)
+                  clock=self.clock, checks=self.checks, accepts=self.readers)
 
     def run_crashing(self) -> None:
         try:
@@ -558,6 +588,8 @@ class World:
     def judge_party(self, who: Party) -> None:
         if who.conversation != self.key:
             self.violate("forma", f"a loja foi chamada por outra conversa: {who.conversation!r}")
+        if who.assurance != self.shell.assurance:
+            self.violate("forma", f"a identidade que a casca deu ({self.shell.assurance!r}) chegou à loja como {who.assurance!r}")
 
     def judge_act(self, change, slot: str) -> None:
         lot = self.shell.pending
@@ -574,7 +606,7 @@ class World:
         if not lot or head != lot[0].id or not order.isdigit() or int(order) < 1:
             self.violate("forma", f"vaga {slot!r} não é <primeira entrada do lote>:<ordem da mudança>")
 
-    def judge_answer(self, answer: Answer) -> None:
+    def judge_answer(self, answer: Answer, kind: str) -> None:
         """Chamado quando a loja APLICA uma resposta: ela tem de ser de verdade do cliente."""
         shell, lot = self.shell, self.shell.pending
         proof = [i for i in lot if i.id in answer.evidence]
@@ -584,15 +616,15 @@ class World:
                 (i.at - shell.armed_at).total_seconds() >= self.profile.settle_s for i in entries)
 
         if proof and all(i.kind == "choice" for i in proof):
-            valid = len(lot) == 1 and proof[0].ask == answer.ask and proof[0].value == answer.value
+            valid = len(lot) == 1 and proof[0].ask == answer.ask and proof[0].value == answer.value and kind == "consent"
         elif proof and all(i.kind.startswith("sealed:") for i in proof):
             inbound = proof[0]
             bound = inbound.ask == answer.ask
             loose = not inbound.ask and shell.armed == answer.ask and late(proof)
-            valid = len(proof) == 1 and inbound.value == answer.value and (bound or loose)
+            valid = len(proof) == 1 and inbound.value == answer.value and (bound or loose) and kind == inbound.kind
         else:
             said = tuple(i.text for i in lot)
-            valid = (answer.value is None and shell.armed == answer.ask and bool(lot)
+            valid = (answer.value is None and shell.armed == answer.ask and bool(lot) and kind == "consent"
                      and all(i.kind == "text" for i in lot) and late(lot) and len(proof) == len(lot)
                      and len(self.readers) >= 2 and all(r.opinion(shell.shown, said) for r in self.readers))
         if not valid:
@@ -621,6 +653,9 @@ class World:
             if not message.endswith(closing):
                 self.violate("pergunta", "a pergunta da loja não é o fim da mensagem")
             body = message[: -len(closing)] if message.endswith(closing) else message
+            missing = squash(self.store.peek().missing)
+            if missing and missing in body:
+                self.violate("pergunta", "a linha de onde a conversa está saiu ao lado da pergunta da loja")
             if out.ask.kind == "consent" and self.leftover(body):
                 self.violate("pergunta", f"o sim foi pedido numa mensagem que não é só da loja: {self.leftover(body)!r}")
         if any(squash(text) in body for text in self.ask_texts):
@@ -637,10 +672,14 @@ class World:
             for secret in self.secrets:
                 if secret in text:
                     self.violate("privado", f"{who} recebeu dado guardado pela loja ou lacrado: {secret!r}")
-        allowed = Counter(self.issued.values())
-        got = Counter(freeze(change) for _slot, change in self.store.applied if isinstance(change, tuple))
-        for change, times in got.items():
-            if times > allowed[change]:
-                kind = "dobro" if allowed[change] else "metade"
-                self.violate(kind, f"mudança aplicada {times}x, pedida inteira pela IA em {allowed[change]} passo(s): {change}")
+        asked = set(self.issued.values())
+        for effect in self.store.effects:
+            if isinstance(effect.change, tuple) and freeze(effect.change) not in asked:
+                self.violate("metade", f"mudança que não é um passo inteiro da IA: {freeze(effect.change)}")
+        for lot, wishes in self.wishes.items():      # o juiz do dobro: ver `invariants.Dice`
+            times = Counter(call for e in self.store.effects if e.lot == lot and isinstance(e.change, tuple)
+                            for call in freeze(e.change))
+            for wish in wishes:
+                if times[wish] > 1:
+                    self.violate("dobro", f"no lote {lot}, {wish} fez efeito {times[wish]} vezes sem o feito estar na mesa")
         assert not self.violations, "\n".join(dict.fromkeys(self.violations))

@@ -143,3 +143,19 @@ def test_shell_disarms_on_any_other_message_and_on_takeover():
     w.shell.present(question)
     w.shell.takes()
     assert w.shell.armed == "" and w.shell.owner == "person" and [i.kind for i in w.shell.pending] == ["took"]
+
+
+def test_shell_brings_what_was_already_done_for_the_pending_lot():
+    w = bakery()
+    w.store.fill({"pao": 1}, "delivery")
+    ask = w.store.peek().ask
+    w.shell.says("mais um")
+    assert w.shell.load(w.key).done == () and w.shell.load(w.key).assurance == "anonymous"
+    change = w.store.act(who(w), (put("pao", 2),), slot="m1:1")
+    refused = w.store.act(who(w), (put("pao", 99),), slot="m1:2")
+    answer = w.store.act(who(w), Answer(ask.id, PIN, ("m1",)), slot=ask.id)
+    assert refused.state == "refused"
+    assert w.shell.load(w.key).done == (("m1:1", change), (ask.id, answer)), "a vaga é a mesma do `act`; recusa não entra"
+    assert w.shell.save(w.shell.rev, ("m1",), None, None)
+    w.shell.says("oi")
+    assert w.shell.load(w.key).done == (), "some quando o lote é consumido"

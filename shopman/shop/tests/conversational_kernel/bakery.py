@@ -109,7 +109,8 @@ class Bakery(FakeStore):
         if ref == "":
             return self._root()
         if ref == "hours":
-            return View(ref, "A loja fecha hoje às {hours.close}.", {"hours.close": "18h"}, (), (), None, "", True)
+            return View(ref, "A loja abre às {hours.open} e fecha hoje às {hours.close}.", {"hours.open": "7h", "hours.close": "18h"},
+                        (), (), None, "", True)
         if ref == "pickup":
             return View(ref, "Retirada no balcão até as {pickup.until}.", {"pickup.until": "18h"}, (), (), None, "", True)
         if ref == "search":
@@ -306,7 +307,7 @@ class Bakery(FakeStore):
             raise self.refuse("Essa pergunta não vale mais, porque alguma coisa mudou depois dela. Eu mostro de novo como ficou.",
                               "Recusado: a pergunta respondida não está mais de pé.")
         if ask.kind == "sealed:location":
-            if not isinstance(answer.value, str) or not answer.value:
+            if not isinstance(answer.value, str) or not any(ch.isdigit() for ch in answer.value):
                 raise self.refuse("Não consegui ler o endereço. Pode mandar de novo, por favor?")
             address = self.PINS.get(answer.value, "Rua do Mapa, 77")
             self.world.secrets.add(address)
