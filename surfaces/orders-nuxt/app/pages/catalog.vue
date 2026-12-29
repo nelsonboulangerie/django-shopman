@@ -27,6 +27,7 @@ import {
   serverCatalogDimensions,
   vocationPendingFilters,
 } from "~/presentation/catalogFilters";
+import { exportFileName } from "~/presentation/exportName";
 import { vocationNotice } from "~/presentation/vocation";
 import { realtimeIndicator } from "~/presentation/board";
 import type {
@@ -378,7 +379,7 @@ function exportCatalog() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `catalogo-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = exportFileName("catalogo", new Date());
   a.click();
   URL.revokeObjectURL(url);
 }

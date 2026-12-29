@@ -47,6 +47,7 @@ import {
 import { moneyInput } from "../../../operator-kit/app/presentation/custody";
 import type { OrderCardProjection } from "~/types/orders";
 import type { DeliveriesProjection, DeliveryRideProjection } from "~/generated/ordersContract";
+import { exportFileName } from "~/presentation/exportName";
 import { ORDERS_QUEUE_TRAIL } from "~/presentation/orderTrails";
 import type { ReasonOrderFacts } from "~/presentation/orderReason";
 import {
@@ -1556,14 +1557,9 @@ function exportCsv() {
   const csv = rowsToCsv(tableRows.value);
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
-  const stamp = new Date()
-    .toISOString()
-    .slice(0, 16)
-    .replace("T", "-")
-    .replace(":", "h");
   const a = document.createElement("a");
   a.href = url;
-  a.download = `pedidos-${stamp}.csv`;
+  a.download = exportFileName("pedidos", new Date(), { time: true });
   a.click();
   URL.revokeObjectURL(url);
 }

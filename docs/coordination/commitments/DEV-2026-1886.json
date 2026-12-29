@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1886",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Gestor: a planilha exportada depois das 21h sai com a data de amanhã no nome",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/orders-nuxt/tests/nomeDaPlanilha.test.ts"
+}
