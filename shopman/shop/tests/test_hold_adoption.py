@@ -17,7 +17,7 @@ they exercise the pure orchestration logic without a seeded Stockman.
 from __future__ import annotations
 
 from decimal import Decimal
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -413,12 +413,10 @@ class TestReconcileSimple:
             {"sku": "COMP-B", "qty": Decimal("1")},
         ]
         adapter = MagicMock()
-        adapter.find_holds_by_reference.side_effect = [
-            [
-                ("hold:A1", "COMP-A", Decimal("4")),
-                ("hold:A2", "COMP-A", Decimal("2")),
-            ],
-            [("hold:B1", "COMP-B", Decimal("2"))],
+        adapter.find_holds_by_reference.return_value = [
+            ("hold:A1", "COMP-A", Decimal("4")),
+            ("hold:A2", "COMP-A", Decimal("2")),
+            ("hold:B1", "COMP-B", Decimal("2")),
         ]
 
         with patch(
@@ -436,14 +434,9 @@ class TestReconcileSimple:
         }
         assert result["ok"] is True
         assert result["released_ids"] == ["hold:A1", "hold:A2", "hold:B1"]
-        adapter.find_holds_by_reference.assert_has_calls([
-            call("s1", sku="COMP-A", metadata_filters=metadata_filters),
-            call("s1", sku="COMP-B", metadata_filters=metadata_filters),
-        ])
-        adapter.release_holds.assert_has_calls([
-            call(["hold:A1", "hold:A2"]),
-            call(["hold:B1"]),
-        ])
+        # As reservas da linha, e só elas: a lista não depende da composição de hoje.
+        adapter.find_holds_by_reference.assert_called_once_with("s1", metadata_filters=metadata_filters)
+        adapter.release_holds.assert_called_once_with(["hold:A1", "hold:A2", "hold:B1"])
 
     @patch("shopman.shop.services.availability._load_session_holds_for_sku", return_value=[])
     @patch("shopman.shop.services.availability._reserve_listing_gate_error", return_value=None)
