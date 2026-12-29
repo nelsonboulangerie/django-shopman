@@ -55,7 +55,7 @@ import { lastBookableDate, resolveWindowLabel, scheduleLabel, type ScheduleWindo
 import { collectionsForFulfillment, paymentProofView } from "~/presentation/payment";
 import { pixAskLocked, pixBeingSettled, usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
 import { usePosTenders } from "~/composables/usePosTenders";
-import { splitPayers } from "~/presentation/splitBill";
+import { splitChange, splitPayers } from "~/presentation/splitBill";
 import {
   draftAssociationTargetStates,
   nextFreeNumericTabRef,
@@ -2734,7 +2734,7 @@ export function usePosSale(deps: PosSaleDeps) {
       scheduleAutosave();
       return;
     }
-    if (!options.preserveDraft && !options.drawerChecked && (options.nextFree || tabRef !== cart.tabRef) && !(await leavePaidSplit())) return;
+    if (!options.preserveDraft && !options.drawerChecked && (options.nextFree || tabRef !== cart.tabRef) && splitCount.value && !(await leavePaidSplit())) return;
     // A trava morde AQUI, no toque que inicia a próxima venda — e só aqui.
     // `preserveDraft` é uma venda JÁ começada escolhendo comanda: não vira refém.
     // `drawerChecked` é a volta pela trava (fechou ou o gerente liberou): não
@@ -4933,6 +4933,7 @@ export function usePosSale(deps: PosSaleDeps) {
           // auto-avanço por um dinheiro que ainda não tinha entrado. O que o
           // entregador leva vai em `courierChangeQ`, informativo.
           changeQ: paidOnDelivery ? 0 : Math.max(0, paymentChangeQ.value),
+          splitChange: paidOnDelivery ? undefined : splitChange(splitParts.value, cart.paymentTenders),
           courierChangeQ: paidOnDelivery ? Math.max(0, paymentChangeQ.value) : 0,
           // Congelado pelo mesmo motivo do troco: o `resetCart` logo abaixo
           // apaga os canais, e a nota autoriza depois — segundos ou minutos.
@@ -4973,7 +4974,7 @@ export function usePosSale(deps: PosSaleDeps) {
         // Balcão" na frente da gaveta (`useDrawerOpening`, pulso pelo relay).
         if (cashLandedInDrawer(receipt.payments)) {
           void drawerOpening.afterCashSale(
-            { orderRef, tabDisplay: receipt.tabDisplay || "", changeQ: Math.max(0, result.value?.changeQ ?? 0) },
+            { orderRef, tabDisplay: receipt.tabDisplay || "", changeQ: Math.max(0, result.value?.changeQ ?? 0), split: Boolean(result.value?.splitChange) },
             drawer.opensOnCashSale.value,
           );
         }
@@ -5084,7 +5085,7 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   async function clearCurrentTab() {
-    if (!(await leavePaidSplit())) return;
+    if (splitCount.value && !(await leavePaidSplit())) return;
     if (!cart.tabSessionKey) {
       resetCart();
       return;
@@ -5148,7 +5149,7 @@ export function usePosSale(deps: PosSaleDeps) {
     seatingSpotRef?: string;
     closeSource?: boolean;
   }) {
-    if (!cart.tabSessionKey || (payload.closeSource && !(await leavePaidSplit()))) return;
+    if (!cart.tabSessionKey || (payload.closeSource && splitCount.value && !(await leavePaidSplit()))) return;
     serverError.value = "";
     busy.value = true;
     try {

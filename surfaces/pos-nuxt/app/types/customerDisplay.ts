@@ -4,6 +4,7 @@
 // não calcula preço, não busca dado e não decide política — só mostra.
 import type { POSCartItem, POSProjection, POSSaleReviewProjection } from "~/types/pos";
 import type { PaymentProofView } from "~/presentation/payment";
+import type { SplitChange } from "~/presentation/splitBill";
 import type { PosReceiptSnapshot } from "~/presentation/receipt";
 
 /** Em que momento da venda o cliente está olhando. `payment_failed` = a venda
@@ -62,6 +63,7 @@ export interface PosDisplayResult {
   receipt: PosReceiptSnapshot;
   /** Troco congelado no fechamento (o cart reseta logo depois), em centavos. */
   changeQ: number;
+  splitChange?: SplitChange;
 }
 
 /**

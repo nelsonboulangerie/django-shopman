@@ -27,6 +27,7 @@ import { toast } from "vue-sonner";
 import type { BalancePixStatus, HandOverBody } from "~/presentation/balanceCharge";
 import { balanceCharge, handOverBody, handOverMethods, paysBalanceWithPix } from "~/presentation/balanceCharge";
 import { paymentProofView } from "~/presentation/payment";
+import { splitChange } from "~/presentation/splitBill";
 import { usePixStatusPoll } from "~/composables/usePixStatusPoll";
 import { pendingPixDeadlineMs } from "~/utils/pendingPixStore";
 import { handOverCustomerDisplaySnapshot } from "~/presentation/customerDisplay";
@@ -108,7 +109,7 @@ function submit() {
     emit("pix");
     return;
   }
-  emit("submit", handOverBody(lines.value, charge.value.amountQ), paymentChangeQ.value);
+  emit("submit", handOverBody(lines.value, charge.value.amountQ), splitChange(tenders.splitParts.value, lines.value)?.nowQ ?? paymentChangeQ.value);
 }
 
 // ── O saldo em Pix: o QR da venda e a espera da venda ──

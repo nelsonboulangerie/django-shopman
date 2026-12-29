@@ -21,7 +21,7 @@ import type { PosSettingsResponse } from "~/types/settings";
 import { rollStyle } from "~/presentation/printGeometry";
 import { reportPaperOutcome } from "~/composables/usePosDanfePrint";
 import { firstFittingWindow, scheduleChipTone, scheduledNeedsCustomer, scheduleLabel, selectedWindowConflict } from "~/presentation/schedule";
-import { enterAdvances, pendingPixBadge, type ReceiptPaperState, saleResultBarTitle } from "~/presentation/saleResult";
+import { changeNowQ, enterAdvances, pendingPixBadge, type ReceiptPaperState, saleResultBarTitle } from "~/presentation/saleResult";
 import { POS_SHORTCUT_GROUPS, POS_SHORTCUTS_DESCRIPTION } from "~/presentation/shortcuts";
 import { globalKeysBlocked } from "~/utils/keyboardGuard";
 import { kitchenBoundSkus, kitchenRoutedSkus } from "~/presentation/kitchen";
@@ -1257,7 +1257,7 @@ function onGlobalKeydown(event: KeyboardEvent) {
     }
     if (
       event.key === "Enter" && !isEditing
-      && enterAdvances({ changeQ: result.value.changeQ, payment: result.value.payment, pixStatus: pixStatus.value, salesMode: result.value.salesMode })
+      && enterAdvances({ changeQ: changeNowQ(result.value), payment: result.value.payment, pixStatus: pixStatus.value, salesMode: result.value.salesMode })
     ) {
       event.preventDefault();
       startNextSale();
