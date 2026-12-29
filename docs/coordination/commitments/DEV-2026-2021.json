@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2021",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Isso só pode ser visivel pelo DONO, absolutamente. Não pode vazar na tela que gerente e operadores vêem!",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_fechamento_no_admin_so_mostra_o_permitido.py"
+}
