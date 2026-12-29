@@ -1,11 +1,11 @@
-"""As ações da sacola e do registro (DEV-2026-1813): os serviços da Loja, e o recibo que diz quando a cobrança não nasceu."""
+"""As ações da sacola (DEV-2026-1813): os serviços da Loja, e nada se grava quando a vez já não é deste turno."""
 import re
+from datetime import timedelta
 from importlib.util import find_spec
 
 import pytest
 from django.utils import timezone
-from shopman.orderman.models import Order, Session
-from shopman.stockman.models import Quant
+from shopman.orderman.models import Session
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.models import Shop
@@ -49,25 +49,15 @@ def _raised(found):
     return found
 
 
-def _reviewed(shop, method="pix", baked=True):
-    """A sacola pronta e o resumo na frente do cliente: 4 pães, retirada hoje no último horário da lista."""
-    if baked:
-        Quant.objects.update(target_date=None)  # a fornada de hoje já saiu: não há fila
+def _ready(shop, method="pix"):
+    """A sacola pronta: 4 pães, retirada hoje no último horário da lista."""
     house, today = shop(), timezone.localdate().isoformat()
     assert house.run("set_item", {"item": SKU, "quantity": 4}).ok
     assert house.run("receive", {"mode": "pickup", "day": today}).ok
     hour = next(options for name, options in house.scene().choices.items() if name.startswith("times:")).options[-1].ref
     assert house.run("receive", {"time": hour}).ok
     assert house.run("pay", {"method": method}).ok
-    return house, house.run("review", {})
-
-
-def test_o_resumo_mostra_o_pedido_inteiro_e_prende_o_registro_ao_que_se_viu(shop):
-    house, seen = _reviewed(shop)
-    [review] = seen.blocks
-    assert seen.offer == {"do": "place_order"} and review.asks
-    for line in ("4 Pão Francês: R$ 3,60", "Total: R$ 3,60", "Retirada: hoje", "Pagamento: Pix", "Posso registrar?"):
-        assert line in review.text, review.text
+    return house
 
 
 def test_a_hora_sem_janela_volta_com_as_da_loja_e_nada_se_grava(shop):
@@ -119,68 +109,60 @@ def test_a_fala_nova_no_meio_para_a_acao_em_vez_de_virar_recusa(shop, conversati
     assert Session.objects.get().data == kept and int(Session.objects.get().items[0]["qty"]) == 1
 
 
-def test_a_ia_rele_o_resumo_sem_o_que_a_observacao_tem_de_pessoal(shop):
-    house, _ = _reviewed(shop)
-    assert house.run("note", {"item": SKU, "text": "sem fatiar, avisar (43) 99912-3456"}).ok
-    assert house.run("note", {"text": "deixar com a dona Marta do 302"}).says == "Observação anotada."
-    [review] = house.run("review", {}).blocks
-    assert "(sem fatiar, avisar (43) 99912-3456)" in review.text and "dona Marta do 302" in review.text  # o cliente confere inteiro
-    assert "4 Pão Francês: R$ 3,60 (sem fatiar, avisar [número 1])" in review.read and "Marta do [número 2]" in review.read
+@pytest.fixture
+def speaks(conversation, monkeypatch):  # noqa: F811
+    """O cliente escreve logo depois da primeira conferência da ação: o começo dela passa, e a gravação já não é deste turno."""
+    def arm(after=1):
+        check, seen = service.assert_turn_authority, []
+
+        def checked(*args, **kwargs):
+            current = check(*args, **kwargs)
+            seen.append(1)
+            if len(seen) == after:
+                type(conversation).objects.filter(pk=conversation.pk).update(turn_fence=99)
+            return current
+
+        monkeypatch.setattr(service, "assert_turn_authority", checked)
+
+    return arm
 
 
-def test_a_restricao_dita_antes_entra_em_cada_pedido_e_nenhuma_substitui_a_outra(shop):
-    house, _ = _reviewed(shop)
-    house.veil.ref("restrição", "minha filha tem alergia a leite")
-    house.veil.ref("restrição", "eu não como amendoim")
-    assert house.run("note", {"text": "sem fatiar"}).ok and house.run("note", {"text": "embrulhar separado"}).ok
-    [review] = house.run("review", {}).blocks
-    assert 'citada pelo cliente: "minha filha tem alergia a leite; eu não como amendoim". embrulhar separado' in review.text
-    assert "leite" not in review.read and "a equipe lê qual é no pedido" in review.read
+@pytest.mark.parametrize(("name", "args"), [
+    ("set_item", {"item": SKU, "quantity": 2}), ("set_item", {"item": SKU, "quantity": 2, "day": "amanhã"}), ("receive", {"mode": "pickup"}),
+    ("receive", {"day": "amanhã"}), ("receive", {"mode": "delivery", "street": "Rua Santos, 350"}), ("pay", {"method": "pix"}),
+    ("note", {"text": "sem fatiar"}), ("note", {"item": SKU, "text": "sem fatiar"})])
+def test_a_fala_que_chega_durante_a_acao_nada_grava_e_nao_vira_recusa(shop, speaks, name, args):
+    house = _ready(shop)
+    kept, args = Session.objects.values().get(), {**args, **({"day": str(timezone.localdate() + timedelta(days=1))} if "day" in args else {})}
+    speaks()
+    with pytest.raises(service.TurnRevoked, match="new_input"):
+        house.run(name, args)
+    assert Session.objects.values().get() == kept
 
 
-@pytest.mark.django_db(transaction=True)
-def test_o_registro_leva_o_codigo_pix_a_parte_e_o_prazo_da_pagina(shop):
-    house, _ = _reviewed(shop)
-    done = house.run("place_order", {})
-    order = Order.objects.get()
-    receipt, code = done.blocks
-    assert f"Pedido {order.ref} registrado. Total: R$ 3,60." in receipt.text and "O código Pix vai na próxima mensagem." in receipt.text
-    assert code.alone and code.text == order.data["payment"]["copy_paste"] and code.text not in code.read
-    assert house._until(order.ref) and house._until(order.ref) in receipt.text
-    assert not OperatorAlert.objects.filter(type="payment_failed").exists()
+def test_a_forma_de_pagamento_e_a_que_a_loja_oferece(shop, settings):
+    from shopman.shop.models import Channel
+
+    channel = Channel.objects.get(ref=CHANNEL)
+    channel.config = {**(channel.config or {}), "payment": {**((channel.config or {}).get("payment") or {}), "method": ["pix", "link", "cash"]}}
+    channel.save(update_fields=["config"])
+    house = _ready(shop, "link")
+    for method in ("cash", "card"):
+        refused = house.run("pay", {"method": method})
+        assert (refused.ok, refused.says) == (False, "Essa forma de pagamento não está disponível por aqui. Dá para pagar com Pix ou Link de pagamento.")
+    assert Session.objects.get().data["payment"] == {"method": "link"}
 
 
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("method", ["pix", "card"])
-def test_sem_cobranca_o_recibo_diz_e_a_equipe_recebe_o_aviso(shop, method, monkeypatch):
-    from shopman.shop.adapters import payment_mock, payment_stripe
-
-    def down(*args, **kwargs):
-        raise RuntimeError("provedor fora do ar")
-
-    for adapter in (payment_mock, payment_stripe):
-        monkeypatch.setattr(adapter, "create_intent", down)
-    house, _ = _reviewed(shop, method)
-    done = house.run("place_order", {})
-    order = Order.objects.get()
-    [receipt] = done.blocks  # nenhum código vazio vai depois
-    assert done.ok and f"Pedido {order.ref} registrado." in receipt.text
-    assert "Prazo" not in receipt.text and "prazo" not in receipt.text and "Pague até" not in receipt.text
-    if method == "pix":
-        assert "O pagamento ainda não ficou pronto, e nada foi cobrado. A equipe já recebeu o aviso." in receipt.text and done.offer is None
-        assert "o pagamento ainda não ficou pronto" in receipt.read  # a IA também sabe
-    else:  # do cartão que falhou se sai por Pix, na mesma mensagem, e um "sim" já faz a troca
-        assert "O cartão não está disponível agora, e nada foi cobrado." in receipt.text and receipt.text.endswith("Gostaria de pagar por Pix?")
-        assert receipt.asks and done.offer == {"do": "pay_order", "order": order.ref, "method": "pix"} and "Pix" in receipt.read
-    assert OperatorAlert.objects.filter(type="payment_failed", order_ref=order.ref).count() == 1
-
-
-@pytest.mark.django_db(transaction=True)
-def test_a_cobranca_que_espera_a_fornada_nao_e_falha(shop):
-    house, _ = _reviewed(shop, baked=False)
-    [receipt] = house.run("place_order", {}).blocks
-    assert "fila de espera da fornada" in receipt.text and "nada foi cobrado" not in receipt.text
-    assert not OperatorAlert.objects.filter(type="payment_failed").exists()
+@pytest.mark.parametrize("told", [True, False])
+def test_a_equipe_so_vai_conferir_se_o_aviso_dela_existe(shop, monkeypatch, told):
+    house = shop()
+    monkeypatch.setattr(house, "_do_place_order", lambda: 1 / 0, raising=False)
+    if not told:
+        monkeypatch.setattr("shopman.shop.adapters.alert.create", lambda *args, **kwargs: 1 / 0)
+    fell = house.run("place_order", {})
+    assert not fell.ok and fell.handoff and "parou no meio" in fell.says
+    assert ("a equipe vai conferir" in fell.says) is OperatorAlert.objects.filter(type="concierge_effect_unconfirmed").exists() is told
+    assert told or tools.public_site_url() in fell.says  # sem a equipe avisada, ele tem por onde conferir
 
 
 def test_com_os_pedidos_desligados_no_gestor_nada_entra_na_sacola(shop):

@@ -107,10 +107,10 @@ def test_o_preco_desta_sacola_vale_para_todo_item(screen, ctx, asks):  # noqa: F
 def test_as_formas_de_pagamento_sao_as_que_a_loja_oferece_agora(screen, settings):
     from shopman.storefront.presentation.checkout import _payment_methods
     def offered():
-        return [option.ref for option in screen().scene().choices["payments"].options]
-    assert offered() == [m.ref for m in _payment_methods(CHANNEL) if m.ref != "cash"] == ["pix", "card"]
+        return [(option.ref, option.label) for option in screen().scene().choices["payments"].options]
+    assert offered() == [(m.ref, m.label) for m in _payment_methods(CHANNEL) if m.ref != "cash"] == [("pix", "Pix"), ("card", "Cartão")]
     settings.SHOPMAN_PAYMENT_ADAPTERS = {**settings.SHOPMAN_PAYMENT_ADAPTERS, "card": "disabled"}
-    assert offered() == [m.ref for m in _payment_methods(CHANNEL) if m.ref != "cash"] == ["pix"]
+    assert offered() == [("pix", "Pix")]
 
 
 def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, home, monkeypatch):  # noqa: F811
