@@ -50,14 +50,12 @@ def test_o_complemento_chega_inteiro_mesmo_que_a_ia_passe_so_um_pedaco(chat, who
     assert _complement() == whole
 
 
-@pytest.mark.parametrize(("passed", "whole"), [([("receive", {"complement": "apto 12 bloco b"})], "apto 12 bloco b"), ([], "")])
-def test_o_complemento_escrito_na_primeira_linha_entra_ou_a_casa_pergunta(chat, passed, whole):  # noqa: F811
+@pytest.mark.parametrize("passed", [[("receive", {"complement": "apto 12 bloco b"})], []], ids=["a IA passou um pedaço", "a IA não passou"])
+def test_o_complemento_escrito_na_primeira_linha_entra_inteiro(chat, passed):  # noqa: F811
     line = "4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, perto da igreja, apto 12, bloco b, pix"
-    told = chat(line, do(*STREET, *passed, ("review", {})), REVIEW)
-    assert told[-1].endswith("Posso registrar?") if whole else "falta: complemento do endereço" in told[-1], told
-    if whole:
-        chat("sim", do(REGISTER))
-        assert _complement() == whole
+    assert chat(line, do(*STREET, *passed, ("review", {})), REVIEW)[-1].endswith("Posso registrar?")
+    chat("sim", do(REGISTER))
+    assert _complement() == "perto da igreja, apto 12, bloco b"
 
 
 @pytest.mark.parametrize("said", ["é apto 5", "apto 3, perto da igreja", "apto 12. Bloco b"])
@@ -69,13 +67,10 @@ def test_o_complemento_vai_como_ele_escreveu_e_ele_confere_antes_do_sim(chat, sa
     assert _complement() == said
 
 
-@pytest.mark.parametrize(("passed", "then"), [("endereço proposto", "Rua Santos, 350"), ("[endereço omitido]", "qual é o da entrega?")])  # a proposta no ar; ou a marca, que já são duas ruas
-def test_outra_rua_no_lugar_do_complemento_so_troca_com_o_sim(chat, passed, then):  # noqa: F811
+def test_outra_rua_no_lugar_do_complemento_e_a_nova_entrega(chat):  # noqa: F811
     chat(START, do(*STREET, enough=False), say("Tem complemento?"))
     [told] = chat("vou estar na Santos, 350", do(("receive", {"complement": "[endereço omitido]"})), REVIEW)
-    assert told.endswith("Gostaria de trocar a entrega para Rua Santos, 350?"), told
-    [told] = chat("sim", do(("receive", {"mode": "delivery", "address": passed})), REVIEW)
-    assert then in told and "Belo Horizonte" not in told and '"address": "endereço proposto"' in _read(chat) and "Santos" not in _read(chat), told
+    assert "Endereço: Rua Santos, 350" in told and "Belo Horizonte" not in told and "Santos" not in _read(chat), told
 
 
 def test_o_pacote_se_conta_em_unidades_antes_do_sim(chat):  # noqa: F811
