@@ -172,6 +172,7 @@ export function applyLinePrices(
  *  voltaria a dizer "Calculando…" depois de cada resposta. Eles não mudam o
  *  total: é o servidor que os calcula a partir do resto da linha. O
  *  `price_pending` é o estado de espera desse eco, e fica fora pelo mesmo motivo.
+ *  Cozinha, autoria e observação também: não são dinheiro. Campo novo entra na chave.
  */
 export function linesWithoutServerPrices(items: readonly POSCartItem[]): Array<Partial<POSCartItem>> {
   return items.map(({
@@ -181,6 +182,7 @@ export function linesWithoutServerPrices(items: readonly POSCartItem[]): Array<P
     line_total_q: _lineTotal,
     priced_qty: _pricedQty,
     price_pending: _pending,
+    fired: _fired, fired_qty: _firedQty, kitchen_status: _kitchen, kitchen_tickets: _tickets, authorship: _author, notes: _notes,
     ...rest
   }) => rest);
 }

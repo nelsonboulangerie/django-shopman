@@ -15,7 +15,7 @@ vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: 
 // pessoa de onde ela foi: nem do quadro de volta para a venda, nem da comanda que
 // ela abriu no caminho para a que ela já tinha mandado.
 
-const line = { line_id: "L1", sku: "CAP", name: "Cappuccino", qty: 1, unit_price_q: 1200, fired: false };
+const line = { line_id: "L1", sku: "CAP", name: "Cappuccino", qty: 1, unit_price_q: 1200, price_q: 1200, fired: false };
 // Nome e referência diferentes: o aviso chama pelo nome, o botão abre pela referência.
 const tabA = makeTabPayload({ tab_ref: "1015", tab_display: "Mesa Varanda", session_key: "sess-a", tab_session_key: "sess-a", revision: "r1", items: [line] });
 const tabAFired = { ...tabA, revision: "r2", items: [{ ...line, fired: true }] };
@@ -69,10 +69,15 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
   });
 
   it.each([
-    ["a mesma conta: o total segue valendo", {}, "confirmed"],
-    ["a conta mudou no caminho: o total se refaz", { items: [{ ...line, qty: 2, fired: true }] }, "calculating"],
-  ])("abriu o Pagamento durante o envio: ele fica aberto, com o que já foi lançado. %s", async (_name, extra, total) => {
+    ["a mesma conta, e a cozinha andou: o total segue valendo", { items: [{ ...line, fired: true, kitchen_status: "done", notes: "sem açúcar" }] }, "confirmed", ""],
+    ["a conta mudou no caminho: o total se refaz", { items: [{ ...line, qty: 2, fired: true }] }, "calculating", ""],
+    ["o preço mudou", { items: [{ ...line, price_q: 1500, fired: true }] }, "calculating", ""],
+    ["a linha ganhou desconto", { items: [{ ...line, discount: { value: 10, reason: "cortesia" }, fired: true }] }, "calculating", ""],
+    ["o cliente é outro", { customer_ref: "CLI-9" }, "calculating", ""],
+    ["com desconto na venda, o preço novo não aparece na linha: refaz sempre", { items: [{ ...line, price_q: 1500, fired: true }] }, "calculating", "10"],
+  ])("abriu o Pagamento durante o envio: ele fica aberto, com o que já foi lançado. %s", async (_name, extra, total, discount) => {
     const { h, firing, answer } = await saleWithFireInFlight();
+    Object.assign(h.sale.cart, { discountValue: discount, discountReason: discount && "cortesia" });
     h.sale.checkoutMode.value = true;
     await nextTick();
     h.sale.review.value = { total_q: 1200, total_display: "R$ 12,00" } as never;
@@ -86,13 +91,17 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
     expect([h.sale.cart.items[0]?.fired, h.sale.totalStatus.value]).toEqual([true, total]);
   });
 
-  it("abriu o Pagamento com a resposta já chegando, enquanto o cadastro do cliente carrega: ele fica aberto", async () => {
+  it.each([true, false])("o cadastro do cliente carrega no meio da resposta (Pagamento já aberto: %s): ele fica aberto, sem total confirmado", async (open) => {
     const { h, firing, answer } = await saleWithFireInFlight();
     let loaded: ((value: unknown) => void) | undefined;
     lookup.mockImplementation(async (path: string) => (path.includes("/customer/lookup/") ? new Promise((resolve) => { loaded = resolve; }) : {}));
+    h.sale.checkoutMode.value = open;
+    await nextTick();
+    if (open) h.sale.review.value = { total_q: 1200 } as never;
     answer({ customer_ref: "CLI-9", customer_phone: "43999990009" });
     await vi.waitFor(() => expect(loaded).toBeDefined());
     h.sale.checkoutMode.value = true;
+    expect(h.sale.totalStatus.value).toBe("calculating");
     loaded!({ customer: null });
     expect(await firing).toBe(true);
     expect(h.sale.checkoutMode.value, "a resposta do envio fechou o Pagamento").toBe(true);
