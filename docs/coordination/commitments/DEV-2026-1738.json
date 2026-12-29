@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1738",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Concierge: o sim à oferta da equipe depois de uma recusa com motivo não chama ninguém (#3481)",
+  "dono": "Engenharia",
+  "criado": "2026-12-27",
+  "revisar_em": "2027-01-03",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_concierge_sim_a_equipe.py"
+}
