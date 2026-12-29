@@ -18,6 +18,7 @@ from shopman.cashman.contrib.admin_unfold.admin import entry_detail
 from shopman.cashman.models import Shift
 from shopman.doorman.models import PinCredential
 
+from shopman.backstage.projections.closing import _shift_causes
 from shopman.backstage.services import pos as pos_service
 from shopman.backstage.tests.pos_test_runtime import bind_station
 from shopman.shop.models import Channel, Shop
@@ -50,18 +51,19 @@ class CorrigirFundoTests(TestCase):
         return client.post(URL, corpo, format="json")
 
     def test_corrige_para_menos_e_guarda_quem_quanto_e_por_que(self):
-        resposta = self._corrige()
-
+        motivo = "Corrigi de R$ 1.500,00 para R$ 150,00. Somei a reserva."
+        resposta = self._corrige(motivo=motivo)
         self.assertEqual(resposta.status_code, 200, resposta.content)
         self.assertEqual((resposta.json()["previous_q"], resposta.json()["float_q"]), (150000, 15000))
         self.assertEqual((cash.balance(self.shift), pos_service.recorded_float_q(self.shift)), (15000, 15000))
         abertura, linha = self.shift.entries.order_by("pk")
         self.assertEqual(abertura.amount_q, 150000)  # o livro não edita: o valor errado continua lá
         self.assertEqual((linha.parent, linha.operator, linha.approved_by), (abertura, self.fran, self.gerente))
-        self.assertEqual((linha.payload["previous_q"], linha.payload["corrected_q"]), (150000, 15000))
-        self.assertEqual(linha.reason, "Correção do fundo: de R$ 1.500,00 para R$ 150,00. Digitei errado")
+        self.assertEqual([linha.payload[campo] for campo in ("previous_q", "corrected_q", "reason")], [150000, 15000, motivo])
+        self.assertEqual(linha.reason, f"Correção do fundo: de R$ 1.500,00 para R$ 150,00. {motivo}")
+        causa, = _shift_causes(self.shift, [linha])  # o Fim do dia diz o motivo inteiro, uma vez, e a hora
+        self.assertTrue(causa.detail.startswith(f"de R$ 1.500,00 para R$ 150,00. {motivo} (às "), causa.detail)
         self.assertIn(linha.reason, entry_detail(linha))  # a linha do tempo do Admin
-        self.assertIsNotNone(linha.at)
 
     def test_valor_e_motivo_sao_lidos_inteiros_ou_recusados_antes_do_pin(self):
         ruins = ("", " ", "R$", "abc", "-10", "0,004", "1.500", "12,,30", "1e3", "99999999", None, 0, 150, 1.5, True, False, ["150"], {})

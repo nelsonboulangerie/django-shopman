@@ -90,7 +90,7 @@ def correct(*, operator, amount_raw, reason: str, manager_approval: dict | None 
             amount_q=corrected_q - previous_q,
             parent=shift.entries.filter(kind=Entry.Kind.FLOAT_IN).first(),
             reason=_sentence(previous_q, corrected_q, reason),
-            payload={"event": CORRECTION_EVENT, "previous_q": previous_q, "corrected_q": corrected_q},
+            payload={"event": CORRECTION_EVENT, "previous_q": previous_q, "corrected_q": corrected_q, "reason": reason.strip()},
         )
 
 
