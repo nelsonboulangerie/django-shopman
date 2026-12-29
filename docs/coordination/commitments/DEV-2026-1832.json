@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "runbooks da virada corrigidos contra o código do main em 28/12 (PR deste compromisso)"
+  "prova": "trilho rápido DEV-2026-1832: runbooks da virada corrigidos contra o código do main; aceite docs/tests/test_runbooks_da_virada.py vermelho-verde na CI"
 }
