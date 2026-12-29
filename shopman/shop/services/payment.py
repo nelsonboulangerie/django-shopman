@@ -478,15 +478,19 @@ def _persist_intent(
         with transaction.atomic():
             locked = Order.objects.select_for_update().get(pk=order.pk)
             persisted_data = persist_into(locked)
+            if intent.expires_at:
+                # Na mesma transação e sob a mesma trava: quem decide o prazo do pedido
+                # (``pos_sale_recovery.hold_until_charge_deadline``) vê a cobrança já com o dela.
+                _schedule_payment_timeout(locked, intent)
     else:
         # Adapter/service unit tests intentionally use lightweight Order
         # protocols. Preserve that supported seam without attempting a DB lock.
         persisted_data = persist_into(order)
+        if intent.expires_at:
+            _schedule_payment_timeout(order, intent)
 
     order.data = persisted_data
     _ack_payment_failed_alerts(order)
-    if intent.expires_at:
-        _schedule_payment_timeout(order, intent)
 
 
 def settle_terminal_tenders(order) -> dict[str, str]:
@@ -4126,10 +4130,9 @@ def _hold_until_charge_deadline(order) -> None:
     que falhar aqui, ``rearm_charge_deadlines`` arma no ciclo seguinte.
     """
     try:
-        from shopman.shop.services import counter_pix, payment_status, pos_sale_recovery
+        from shopman.shop.services import pos_sale_recovery
 
-        if not counter_pix.governs(order) and payment_status.charge_timer(order) is None:
-            pos_sale_recovery.hold_until_charge_deadline(order)
+        pos_sale_recovery.hold_until_charge_deadline(order, just_failed=True)
     except Exception:
         logger.warning("payment.charge_deadline_schedule_failed order=%s", order.ref, exc_info=True)
 
@@ -4198,7 +4201,7 @@ def _schedule_payment_timeout(order, intent: PaymentIntent) -> None:
     try:
         from shopman.orderman.models import Directive
 
-        from shopman.shop.directives import PAYMENT_TIMEOUT
+        from shopman.shop.directives import PAYMENT_TIMEOUT, create_deduped
 
         dedupe_key = f"{PAYMENT_TIMEOUT}:{order.ref}:{intent.intent_ref}"
         payload = {
@@ -4206,26 +4209,26 @@ def _schedule_payment_timeout(order, intent: PaymentIntent) -> None:
             "intent_ref": intent.intent_ref,
             "expires_at": intent.expires_at.isoformat(),
         }
-        retire_replaced_deadlines(order, keep=dedupe_key)
-        existing = Directive.objects.filter(
-            topic=PAYMENT_TIMEOUT,
-            dedupe_key=dedupe_key,
-            status__in=[Directive.Status.QUEUED, Directive.Status.RUNNING],
-        ).first()
-        if existing:
-            existing.payload = payload
-            existing.available_at = intent.expires_at
-            existing.save(update_fields=["payload", "available_at", "updated_at"])
-            return
+        # Savepoint: a falha aqui não desfaz a cobrança que o chamador está gravando.
+        with transaction.atomic():
+            retire_replaced_deadlines(order, keep=dedupe_key)
+            existing = Directive.objects.filter(
+                topic=PAYMENT_TIMEOUT,
+                dedupe_key=dedupe_key,
+                status__in=[Directive.Status.QUEUED, Directive.Status.RUNNING],
+            ).first()
+            if existing:
+                existing.payload = payload
+                existing.available_at = intent.expires_at
+                existing.save(update_fields=["payload", "available_at", "updated_at"])
+                return
 
-        from shopman.shop.directives import create_deduped
-
-        create_deduped(
-            PAYMENT_TIMEOUT,
-            payload=payload,
-            available_at=intent.expires_at,
-            dedupe_key=dedupe_key,
-        )
+            create_deduped(
+                PAYMENT_TIMEOUT,
+                payload=payload,
+                available_at=intent.expires_at,
+                dedupe_key=dedupe_key,
+            )
     except Exception:
         logger.warning("payment.timeout_schedule_failed order=%s", order.ref, exc_info=True)
 
