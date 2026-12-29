@@ -211,7 +211,8 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
         // para a lista nova aparecer pelo nome, e o aviso diz o que conferir.
         await refresh();
       }
-      if (code === "manager_approval_required" || code === "manager_approval_invalid") {
+      // A correção do fundo já sai assinada: PIN errado nela é recusa como as outras.
+      if (gesture !== "correct_float" && (code === "manager_approval_required" || code === "manager_approval_invalid")) {
         // Sem `saida` de propósito: aqui a saída É o diálogo de PIN que a página
         // abre em seguida. "Tente de novo" mandaria repetir o gesto que já está
         // na tela, e empurraria o operador para longe da assinatura que falta.
@@ -226,7 +227,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       if (code === "cash_close_pending") saida = "Confira a lista na tela e confirme de novo: a contagem continua aqui.";
       // A encomenda mudou: o servidor já diz o valor de agora e o que fazer, e "o
       // estorno segue pendente" seria falso quando nada mais falta.
-      const changed = gesture === "correct_float" ? !isTransientError(error) : code === "card_machine_refund_changed" || code === "cash_refund_changed";
+      const changed = code === "card_machine_refund_changed" || code === "cash_refund_changed";
       if (changed) saida = "";
       const message = `${httpErrorMessage(error, causa)} ${saida}`.trim();
       if (gesture) {
@@ -254,13 +255,13 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     );
   }
 
-  /** Corrige o fundo, em centavos; `shown` é o turno e o fundo que o gerente vê. Toda recusa do servidor relê o caixa. */
-  function correctCashFloat(amount_q: number, reason: string, shown: ShownFloat, approval: ManagerApproval | null): Promise<boolean> {
+  /** Corrige o fundo, em centavos; `shown` é o turno e o fundo que o gerente viu ao assinar. */
+  function correctCashFloat(amount_q: number, reason: string, shown: ShownFloat, manager_approval: ManagerApproval): Promise<boolean> {
     return run(
       actionHref(actions.value, "correct_cash_float", "/api/v1/backstage/pos/cash/float-correction/"),
-      { amount_q, reason, ...shown, ...(approval ? { manager_approval: approval } : {}) },
-      "O fundo não mudou.",
-      "O caixa segue aberto com o valor de antes.",
+      { amount_q, reason, ...shown, manager_approval },
+      "Não deu para saber se o fundo mudou. Confira o valor de agora antes de corrigir de novo.",
+      "",
       "correct_float",
     );
   }
