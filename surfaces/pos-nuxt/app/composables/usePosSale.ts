@@ -3037,6 +3037,7 @@ export function usePosSale(deps: PosSaleDeps) {
    */
   const removedDeliveryAddress = ref<{
     tabSessionKey: string;
+    customerRef: string;
     address: string;
     structured: StructuredAddressProjection;
     streetNumber: string;
@@ -3046,6 +3047,7 @@ export function usePosSale(deps: PosSaleDeps) {
   } | null>(null);
   /** Há um endereço recém-tirado DESTA comanda para devolver, e nada no lugar dele. */
   const canRestoreDeliveryAddress = computed(() => removedDeliveryAddress.value?.tabSessionKey === cart.tabSessionKey
+    && removedDeliveryAddress.value.customerRef === cart.customerRef
     && cart.fulfillmentType === "delivery"
     && !hasDeliveryAddress());
   // Outro endereço entrou no lugar: o que saiu antes deixa de ser "o último".
@@ -3056,6 +3058,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!hasDeliveryAddress()) return;
     removedDeliveryAddress.value = {
       tabSessionKey: cart.tabSessionKey,
+      customerRef: cart.customerRef,
       address: cart.deliveryAddress,
       structured: { ...cart.deliveryAddressStructured },
       streetNumber: cart.deliveryStreetNumber,
@@ -3080,6 +3083,21 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.deliveryComplement = before.complement;
     cart.deliveryInstructions = before.instructions;
     removedDeliveryAddress.value = null;
+  }
+
+  /**
+   * A venda passa a ser de outro cliente, ou de ninguém: o endereço de quem sai vai embora, e o
+   * Desfazer dele também. Identificar quem ainda não tinha cadastro não é troca, e o endereço fica.
+   */
+  function setTabCustomer(ref: string) {
+    const previous = cart.customerRef.trim();
+    const next = ref.trim();
+    if (previous ? previous === next : !next && !customerDraftPending.value) return;
+    if (previous || !next) clearDeliveryAddress();
+    removedDeliveryAddress.value = null;
+    // O cadastro carregado também era de quem saiu: o padrão dele não serve ao próximo.
+    if (customerLookup.value?.ref !== next) customerLookup.value = null;
+    cart.customerRef = next;
   }
 
   /** Entrega sem endereço e cliente com cadastro: o endereço padrão já vem escolhido. */
@@ -3148,7 +3166,7 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   function applyCustomerDefaults(customer: POSCustomerLookupProjection) {
-    cart.customerRef = customer.ref;
+    setTabCustomer(customer.ref);
     cart.customerName = customer.name || cart.customerName;
     cart.customerPhone = customer.phone || cart.customerPhone;
     cart.customerEmail = customer.email || cart.customerEmail;
@@ -3180,7 +3198,8 @@ export function usePosSale(deps: PosSaleDeps) {
       });
     }
     if (customer.is_staff) cart.customerMemoryAction = "";
-    preselectDefaultAddress(customer);
+    // Tirado de propósito, o endereço não volta sozinho: a tela oferece o Desfazer.
+    if (!canRestoreDeliveryAddress.value) preselectDefaultAddress(customer);
   }
 
   /** Carrega o cadastro da comanda; `false` quando ele não veio (falha ou resposta velha). */
@@ -3458,7 +3477,7 @@ export function usePosSale(deps: PosSaleDeps) {
       customerLookup.value = response.customer;
       // O cadastro existe: o rascunho dos padrões já mora nele (`fiscal_prefs`).
       pendingCustomerPrefs.value = {};
-      cart.customerRef = response.customer.ref;
+      setTabCustomer(response.customer.ref);
       cart.customerName = response.customer.name || cart.customerName;
       cart.customerPhone = response.customer.phone || cart.customerPhone;
       cart.customerEmail = response.customer.email || cart.customerEmail;
@@ -3489,7 +3508,7 @@ export function usePosSale(deps: PosSaleDeps) {
           duration: 8000,
         });
       }
-      preselectDefaultAddress(response.customer);
+      if (!canRestoreDeliveryAddress.value) preselectDefaultAddress(response.customer);
       toast.success(response.created ? "Cliente cadastrado." : "Cadastro do cliente salvo.");
       return true;
     } catch (error) {
@@ -3515,7 +3534,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   /** Passar a atender OUTRO cadastro — sempre pelo caminho explícito. */
   async function attendCustomer(ref: string, name: string) {
-    cart.customerRef = ref;
+    setTabCustomer(ref);
     cart.customerName = name;
     // Os campos do cliente ANTERIOR não podem sobrar: o CPF da nota era dele, e
     // o `lookupCustomer` pelo ref repõe tudo que é do cadastro novo.
@@ -3894,7 +3913,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // para ler): nada dela vai para a venda além do ref e do nome. Os contatos
     // do cliente anterior também saem, e o lookup por ref, logo abaixo, traz o
     // cadastro completo (beta 07/11).
-    cart.customerRef = result.ref;
+    setTabCustomer(result.ref);
     cart.customerName = result.name;
     cart.customerPhone = "";
     cart.customerEmail = "";
@@ -3936,7 +3955,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   function clearCustomer() {
     pendingCustomerPrefs.value = {};
-    cart.customerRef = "";
+    setTabCustomer("");
     cart.customerName = "";
     cart.customerPhone = "";
     cart.customerEmail = "";
