@@ -275,6 +275,8 @@ class CartActions(Screen):
                     said = address_parts(street, kept) or {"address": street}
                 if said.keys() == {"complement"}:  # a resposta era só o complemento
                     parts, said = said | parts, {}
+                elif said and not parts.get("complement"):  # "Rua Santos 350 sala 4" pode chegar numa marca só
+                    parts["complement"] = complement_said(street, asked=False)
             if places._fold(extra := parts.pop("complement", "")) not in places._NO_COMPLEMENT:  # só o que tem forma de complemento: o telefone dito junto não vai na entrega
                 extra = complement_said(extra, asked=True)
             parts |= {"complement": extra} if extra else {}
