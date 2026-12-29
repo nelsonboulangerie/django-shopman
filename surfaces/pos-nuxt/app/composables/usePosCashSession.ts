@@ -77,6 +77,7 @@ export interface ManagerApproval {
  */
 export type CashGesture =
   | "movement"
+  | "correct_float"
   | "close_shift"
   | "refund_cash"
   | "card_machine_refund"
@@ -85,6 +86,9 @@ export type CashGesture =
   | "cancel_change"
   | "settle_account"
   | "open_drawer";
+
+export interface ShownFloat { shift: number; previous_q: number }
+export interface RecordedFloatCorrection { previous_q: number; float_q: number; reason: string }
 
 /** A falha do último gesto, com a frase inteira (causa e saída). */
 export interface CashFailure {
@@ -121,6 +125,8 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
   // O fundo que ficou no livro do turno. Com o caixa já aberto em outra tela, é o
   // de lá: o digitado aqui não entra, e a confirmação não pode repeti-lo.
   const recordedFloatQ = ref<number | null>(null);
+  // A correção do fundo como o servidor a gravou: é ela que a tela confirma.
+  const recordedCorrection = ref<RecordedFloatCorrection | null>(null);
 
   // Sangria e suprimento mexem no dinheiro da gaveta e não imprimem nada — por
   // isso o gancho "abrir ao imprimir" do driver nunca serviria aqui. Mesmo
@@ -188,9 +194,10 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     busy.value = true;
     const comChave = { ...body, client_request_id: chaves.keyFor(path, body) };
     try {
-      const resposta = await action.call<{ entry_id?: number; float_q?: number }>(path, { body: comChave });
+      const resposta = await action.call<{ entry_id?: number; float_q?: number } & Partial<RecordedFloatCorrection>>(path, { body: comChave });
       lastEntryId.value = resposta?.entry_id ?? null;
       recordedFloatQ.value = resposta?.float_q ?? null;
+      recordedCorrection.value = resposta?.previous_q == null ? null : (resposta as RecordedFloatCorrection);
       chaves.settled(); // gesto concluído: o próximo é outro lançamento
       if (failureToast != null) toast.dismiss(failureToast);
       failureToast = null;
@@ -219,7 +226,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       if (code === "cash_close_pending") saida = "Confira a lista na tela e confirme de novo: a contagem continua aqui.";
       // A encomenda mudou: o servidor já diz o valor de agora e o que fazer, e "o
       // estorno segue pendente" seria falso quando nada mais falta.
-      const changed = code === "card_machine_refund_changed" || code === "cash_refund_changed";
+      const changed = gesture === "correct_float" ? !isTransientError(error) : code === "card_machine_refund_changed" || code === "cash_refund_changed";
       if (changed) saida = "";
       const message = `${httpErrorMessage(error, causa)} ${saida}`.trim();
       if (gesture) {
@@ -244,6 +251,17 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
       { opening_amount: amount || "0", terminal_ref: pos.value?.terminal_ref || "" },
       "O caixa não abriu.",
       "O turno continua fechado. Tente de novo: repetir não abre dois turnos.",
+    );
+  }
+
+  /** Corrige o fundo, em centavos; `shown` é o turno e o fundo que o gerente vê. Toda recusa do servidor relê o caixa. */
+  function correctCashFloat(amount_q: number, reason: string, shown: ShownFloat, approval: ManagerApproval | null): Promise<boolean> {
+    return run(
+      actionHref(actions.value, "correct_cash_float", "/api/v1/backstage/pos/cash/float-correction/"),
+      { amount_q, reason, ...shown, ...(approval ? { manager_approval: approval } : {}) },
+      "O fundo não mudou.",
+      "O caixa segue aberto com o valor de antes.",
+      "correct_float",
     );
   }
 
@@ -732,6 +750,8 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
     dismissCashFailure,
     openCashShift,
     recordedFloatQ,
+    recordedCorrection,
+    correctCashFloat,
     closeCashShift,
     // A fila sem conexão, para as telas do fechamento levarem ao gesto que a
     // resolve quando ela barra o caixa (#2952).

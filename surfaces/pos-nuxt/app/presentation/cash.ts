@@ -93,6 +93,9 @@ export function movementReasons(
   return cashManagement?.movement_reasons?.[kind] || [];
 }
 
+/** Por que o fundo da abertura estava errado (prévia aprovada pelo dono em 28/12/2026). */
+export const FLOAT_CORRECTION_REASONS = ["Digitei errado", "Contei errado", "Entrou mais troco"] as const;
+
 /**
  * Se o movimento pode ser registrado.
  *
