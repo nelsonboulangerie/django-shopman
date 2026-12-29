@@ -972,6 +972,19 @@ O prazo de sete dias da política R10 é fixo no comando e não recebe override.
 
 ---
 
+### purge_customer_sign_in_alerts
+
+Apaga só o alerta de novo acesso do cliente (dispositivo, hora e cidade aproximada)
+com mais de 180 dias, o prazo que a política de privacidade conta, em lotes de 500.
+Nenhum outro aviso entra. Roda no ciclo do `maintenance_worker`; quando apaga, registra
+só a quantidade, no evento `customer_sign_in.alerts_purged`. Quem exclui a conta não
+espera o prazo: o alerta sai na própria exclusão.
+
+```bash
+python manage.py purge_customer_sign_in_alerts --dry-run   # só conta
+python manage.py purge_customer_sign_in_alerts
+```
+
 ### purge_consent_ip
 
 **App:** `shopman.guestman` (app label: `guestman`)

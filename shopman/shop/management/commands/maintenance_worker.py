@@ -49,6 +49,7 @@ manutenção num loop (default: a cada 5 minutos):
                               próprio comando recusa recálculo fora da hora)
   recalculate_customer_insights — quem PAROU de comprar volta a ser percebido (1x/dia)
   purge_sign_in_audit       — trilha de acessos de operador fora da retenção
+  purge_customer_sign_in_alerts — alerta de novo acesso do cliente com mais de 180 dias
   check_fiscal_sources      — baixa a NCM e o CEST oficiais e os põe em uso (semanal)
   concierge_engine_tick     — prazos vencidos do motor da Concierge (atrás das chaves da Shop)
   run_intent_pilot          — piloto de intenções: sorteia, pré-marca e mede (tetos próprios)
@@ -363,6 +364,8 @@ MAINTENANCE_COMMANDS = (
     ("conferir_parametros_legais", {"vencidos": True, "alertar": True}),
     # A NCM nova passa a valer sem deploy; carrega a própria cadência, semanal (DEV-2026-1605).
     "check_fiscal_sources",
+    # O prazo que a política de privacidade conta ao cliente: só o alerta de novo acesso, com a cidade.
+    "purge_customer_sign_in_alerts",
     "purge_sign_in_audit",
 )
 
