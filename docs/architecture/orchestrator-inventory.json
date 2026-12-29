@@ -5958,9 +5958,11 @@
             "MARKETING_DELIVERY_WORKER_ID",
             "RSS_PEAK_STEP_MB",
             "WATCHDOG_GRACE_SECONDS",
+            "_renewals",
             "_rss_peaks_mb",
             "_time_limit",
-            "logger"
+            "logger",
+            "renew_after_cycle"
           ]
         }
       ]
