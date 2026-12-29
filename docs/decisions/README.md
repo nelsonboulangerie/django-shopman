@@ -47,7 +47,7 @@ altera o status da sucessora nem cria uma relação circular.
 | [023](adr-023-cost-live-and-frozen.md) | Custo: vivo para precificar, congelado no fato para contar história | Aceito | Buyman e Craftsman | 2026-08-19 | Custo |
 | [024](adr-024-material-unit-base-and-purchase.md) | Conversão de unidade é cidadã de primeira classe: base única, conversões declaradas | Aceito | Buyman | 2026-08-19 | Compras |
 | [025](adr-025-signal-idiom-on-commit.md) | O idioma dos eventos entre pacotes: anúncio depois do COMMIT | Proposto | Arquitetura dos kernels | 2026-08-19 | Eventos |
-| [026](adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md) | Concierge de WhatsApp: a língua é do modelo, o dinheiro é do código | Proposto | Orquestrador | 2026-09-03 | Conversação |
+| [026](adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md) | Concierge de WhatsApp: a língua é do modelo, o dinheiro é do código | Aceito; emendado por ADR-054 | Orquestrador | 2026-09-03 | Conversação |
 | [027](adr-027-recipe-book-authoring-vs-execution.md) | Inventário de receitas: autoria versionada separada da ficha de execução | Aceito | Craftsman | 2026-09-03 | Produção |
 | [028](adr-028-production-internal-label-scope.md) | Pesagem e identificação interna não são rótulo de venda | Aceito | Craftsman e Backstage | 2026-09-10 | Produção |
 | [029](adr-029-marketing-fire-logical-rate-limit.md) | Quota lógica do disparo manual de Marketing | Aceito | Marketing | 2026-09-11 | Marketing |
@@ -69,7 +69,8 @@ altera o status da sucessora nem cria uma relação circular.
 | [045](adr-045-envelope-de-fato-operacional.md) | Envelope de fato operacional (ator, dispositivo, workstation, setor, business_date, correlação, causalidade) | Aceito | Suite | 2026-11-10 | Operação |
 | [046](adr-046-suporte-helpdesk-interno.md) | Suporte: helpdesk interno com gate de dev | Aceito | Backstage e Hub | 2026-11-12 | Operação |
 | [049](adr-049-comercio-conversacional-pacote-puro.md) | Comércio conversacional: pacote puro no monorepo, contratos em dataclass, conformidade como segunda implementação | Aceito | conversational-commerce | 2026-11-17 | Conversação |
-| [050](adr-050-autoridade-de-compra-sem-id-de-mensagem.md) | Autoridade de compra sem identificador de mensagem: sacola em valor absoluto, fechamento pelo código do orçamento | Aceito | Concierge | 2026-11-20 | Conversação |
+| [050](adr-050-autoridade-de-compra-sem-id-de-mensagem.md) | Autoridade de compra sem identificador de mensagem: sacola em valor absoluto, fechamento pelo código do orçamento | Aceito; emendado por ADR-054 | Concierge | 2026-11-20 | Conversação |
 | [051](adr-051-leitura-com-contexto.md) | Leitura com contexto: o leitor vê a pergunta no ar, o motor confere a coerência, e um verificador decide o conflito | Aceito | conversational-commerce | 2026-11-24 | Conversação |
 | [052](adr-052-suite-numa-instalacao-caminhos-por-app.md) | A suíte numa instalação só: um endereço, um caminho por app, a federação por dentro | Aceito | Superfícies | 2026-11-30 | Topologia |
 | [053](adr-053-emenda-omotenashi-first-e-kaizen-first.md) | Emenda constitucional: Omotenashi-first e Kaizen-first são princípios da Suite | Aceito | Suite | 2026-12-02 | Princípios |
+| [054](adr-054-emenda-constituicao-da-concierge.md) | Emenda constitucional: o que vale sempre na Concierge | Aceito | Orquestrador | 2026-12-29 | Conversação |

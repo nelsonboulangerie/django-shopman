@@ -1,7 +1,9 @@
 # CONCIERGE-RECONSTRUCAO-PLANO: um turno só, o do framework
 
+> **História (29/12/2026).** Substituído pela [§2b da Constituição](../../constitution.md#2b-concierge-o-que-vale-sempre), por decisão do dono ([ADR-054](../../decisions/adr-054-emenda-constituicao-da-concierge.md)).
+
 Aprovado pelo dono em 30/11/2026 ("Sim, reconstrua!"), depois da prova de entendimento em
-[cláusulas pétreas](../research/2026-11-30-concierge-clausulas-petreas.md). Fecha a #3767.
+[cláusulas pétreas](../../research/2026-11-30-concierge-clausulas-petreas.md). Fecha a #3767.
 Compromisso: DEV-2026-104.
 
 ## O alvo

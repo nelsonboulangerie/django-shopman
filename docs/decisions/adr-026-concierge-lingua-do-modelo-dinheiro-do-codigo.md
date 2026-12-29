@@ -1,11 +1,17 @@
 # ADR-026 — Concierge de WhatsApp: a língua é do modelo, o dinheiro é do código
 
-**Status:** Proposto
-**Decisão:** aguarda palavra do dono desde 2026-09-03
+**Status:** Aceito; emendado por ADR-054
+**Decisão:** dono, 2026-12-29, pela [ADR-054](adr-054-emenda-constituicao-da-concierge.md)
 **Data:** 2026-09-03
 **Escopo:** o atendimento conversacional de pedidos no WhatsApp da casa (o "concierge"): quem decide o que dizer, quem decide o que vale, e por onde a resposta viaja
-**Origem:** [WHATSAPP-CONCIERGE-PLAN](../plans/WHATSAPP-CONCIERGE-PLAN.md); supera o mecanismo do [MANYCHAT-CONVERSACIONAL-PLAN](../plans/completed/MANYCHAT-CONVERSACIONAL-PLAN.md) (um endpoint por intenção), que fica como registro
+**Origem:** [WHATSAPP-CONCIERGE-PLAN](../plans/completed/WHATSAPP-CONCIERGE-PLAN.md); supera o mecanismo do [MANYCHAT-CONVERSACIONAL-PLAN](../plans/completed/MANYCHAT-CONVERSACIONAL-PLAN.md) (um endpoint por intenção), que fica como registro
 **Não decide:** se o WhatsApp passa por ManyChat (isso é a [ADR-009](adr-009-whatsapp-via-manychat.md), e continua valendo); qual modelo roda (é configuração, ver abaixo); se a casa oferece entrega no chat na v1 (pergunta aberta do plano)
+
+> **Onde vale agora (29/12/2026).** A lei é a
+> [§2b da Constituição](../constitution.md#2b-concierge-o-que-vale-sempre): os itens 1 e 2 da decisão
+> abaixo são os artigos 2b.1, 2b.2 e 2b.5. O mecanismo descrito aqui (o agente de `agent.py`) já não
+> existe. Continuam valendo por esta ADR os itens 3 (o ManyChat é só transporte), 4 (o modelo é
+> configuração) e 5 (frase fixa é copy da casa).
 
 ---
 
@@ -105,6 +111,6 @@ Esta decisão volta à mesa se, com o piloto medido no Admin
 
 - [ADR-009](adr-009-whatsapp-via-manychat.md): WhatsApp via ManyChat, lock-in consciente.
 - [ADR-003](adr-003-directives-sem-celery.md): a diretiva `concierge.turn` roda no worker existente.
-- [WHATSAPP-CONCIERGE-PLAN](../plans/WHATSAPP-CONCIERGE-PLAN.md): arquitetura, ferramentas, desenho da conversa, custo, fases.
+- [WHATSAPP-CONCIERGE-PLAN](../plans/completed/WHATSAPP-CONCIERGE-PLAN.md): arquitetura, ferramentas, desenho da conversa, custo, fases.
 - [Guia do operador](../guides/whatsapp-concierge.md): env, flow no ManyChat, transcrições, kill switch.
 - `docs/_archive/redesign/06-spec-agentic.md:28`: o princípio binário do dono.

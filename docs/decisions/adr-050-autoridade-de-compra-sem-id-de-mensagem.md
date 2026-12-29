@@ -1,9 +1,9 @@
 # ADR-050 — Autoridade de compra sem identificador de mensagem: sacola em valor absoluto, fechamento pelo código do orçamento
 
-**Status:** Aceito
+**Status:** Aceito; emendado por ADR-054
 **Data:** 2026-11-20
 **Escopo:** `shopman/storefront/concierge/service.py` (`_claim`, `assert_turn_authority`), `tools.py` (`_guard`, `review_order`, `place_order`, `_code_confirmation`), `effect_authority.py` (`lock_turn_authority`), `turn_outcome.py` (`collapse_repeats`)
-**Origem:** WP-11 de `docs/plans/CONCIERGE-PLANO-DE-ACAO.md` (corte C6 revertido pelo dono em 16/11: "quero que a Concierge consiga montar o pedido do cliente NA CONVERSA"); compromisso DEV-2026-027
+**Origem:** WP-11 de `docs/plans/completed/CONCIERGE-PLANO-DE-ACAO.md` (corte C6 revertido pelo dono em 16/11: "quero que a Concierge consiga montar o pedido do cliente NA CONVERSA"); compromisso DEV-2026-027
 
 ---
 
@@ -121,7 +121,7 @@ seção 2 recusava o "sim" (`confirmation_required`, medido em 24/11), porque el
 
 - **A casa aceita a confirmação do motor no lugar do código**, e só dentro do sítio de efeito do motor
   (`effect_site._place_by_engine`, `tools.engine_confirmed`). Fora dele, o código da seção 2 continua sendo a
-  única confirmação.
+  única confirmação. (Emendado em 29/12/2026: vale também no turno novo, seção 7.)
 - **A confirmação é presa à revisão da casa feita no próprio efeito**, depois da guarda do Core
   (`EngineConfirmation.quote_token`).
 - **Sacola mudada depois da oferta sobe a revisão**: a guarda do Core recusa o "sim", e a Nice diz o total novo
@@ -130,6 +130,23 @@ seção 2 recusava o "sim" (`confirmation_required`, medido em 24/11), porque el
   mesmo comando repete o mesmo pedido; outro comando com a mesma concessão é recusado
   (`confirmation_used`) antes de chegar à casa.
 - **"Sim" sem a oferta no ar** não gera concessão, e nada é registrado.
+
+### 7. O "sim" do turno novo (emenda de 29/12/2026, [ADR-054](adr-054-emenda-constituicao-da-concierge.md))
+
+O turno novo (`shopman/shop/conversational/turn`, ligado em `concierge/turn_run.py` pelo #6174) atende no lugar do
+motor do framework, e o "sim" dele vale pela mesma confirmação (`tools.engine_confirmed`), agora também fora do sítio
+de efeito da seção 6 (`turn_cart._do_place_order`). É o artigo
+[2b.5](../constitution.md#2b5-o-sim-vale-para-o-que-ele-viu) na prática.
+
+- **O "sim" é preso ao resumo que o cliente viu.** O resumo entregue fica na memória do turno, com o que ele mostrava.
+  No "sim" o código refaz a revisão da casa e só registra se ela mostrar o mesmo; se algo mudou, mostra o novo e pergunta
+  de novo. Resumo que não chegou ao cliente, ou de antes da volta da equipe, não vale.
+- **A confirmação é presa à revisão da casa feita no próprio registro** (`EngineConfirmation.quote_token`), como na
+  seção 6: a porta do pedido confere sacola, preço, estoque e horário na hora.
+- **Vale uma vez.** Registrada, a sacola fecha: um segundo "sim" não tem o que registrar.
+- **O que muda com a autoridade não muda.** Com a de sacola (a mensagem do ManyChat não traz identificador), o turno
+  monta a sacola, registra e cobra. Cancelar, dar desconto e acrescentar item a pedido feito seguem exigindo a completa
+  (seção 3): a conversa vai para a equipe, com uma frase que diz isso.
 
 ## Consequências
 

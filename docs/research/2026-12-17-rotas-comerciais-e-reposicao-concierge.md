@@ -6,9 +6,8 @@
 > go-live! Importante, ok!" Compromisso `DEV-2026-1409`; issue de retomada #5478.
 >
 > **Relação com o Concierge:** a parte de aviso de rota e reposição assistida (§2 e §4)
-> passa pelo Concierge, que está estacionado até o I11. Qualquer retomada segue o plano
-> vigente, [`CONCIERGE-RECONSTRUCAO-PLANO.md`](../plans/CONCIERGE-RECONSTRUCAO-PLANO.md),
-> e as [cláusulas pétreas](2026-11-30-concierge-clausulas-petreas.md).
+> passa pelo Concierge, que está estacionado até o I11. Qualquer retomada segue a lei
+> dela, a [Constituição §2b](../constitution.md#2b-concierge-o-que-vale-sempre).
 >
 > O texto abaixo é o documento anexo, na íntegra e sem edição. A "instrução ao agente
 > externo" nele é o pedido original, preservado como dado; o escopo desta etapa é só o

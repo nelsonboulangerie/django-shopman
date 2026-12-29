@@ -1,6 +1,6 @@
 # MANYCHAT-CONVERSACIONAL-PLAN — Pedido por WhatsApp conversacional
 
-> ⚠️ **Superado (2026-09-03)** pelo [WHATSAPP-CONCIERGE-PLAN](../WHATSAPP-CONCIERGE-PLAN.md)
+> ⚠️ **Superado (2026-09-03)** pelo [WHATSAPP-CONCIERGE-PLAN](WHATSAPP-CONCIERGE-PLAN.md)
 > e pela [ADR-026](../../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md).
 > As invariantes deste plano continuam (WhatsApp só via ManyChat, um número, o pedido
 > nasce numa `Session` do canal `whatsapp` e passa pelo commit de sempre); o que caiu foi o

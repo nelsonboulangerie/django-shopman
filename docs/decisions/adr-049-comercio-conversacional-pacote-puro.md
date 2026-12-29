@@ -5,6 +5,9 @@
 **Escopo:** `packages/conversational-commerce/`, o adaptador da Concierge no orquestrador, `scripts/wheel_suite.py`
 **Origem:** compromisso DEV-2026-045; pesquisa `docs/research/INTELIGENCIA-COMERCIO-CONVERSACIONAL-v2.md` (11.4 e 15.4); plano `docs/plans/COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md` (seção 2, decisões 1a a 10; WP F0)
 
+> **Em revisão (29/12/2026).** O destino do pacote é decisão do dono, ainda aberta
+> ([ADR-054](adr-054-emenda-constituicao-da-concierge.md#o-que-fica-em-aberto)).
+
 ---
 
 ## Contexto

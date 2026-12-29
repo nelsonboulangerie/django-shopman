@@ -1,11 +1,13 @@
 # COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO: a Nice sobre o framework, sem mover a Concierge
 
+> **História (29/12/2026).** Substituído pela [§2b da Constituição](../../constitution.md#2b-concierge-o-que-vale-sempre), por decisão do dono ([ADR-054](../../decisions/adr-054-emenda-constituicao-da-concierge.md)).
+
 > **Estado:** plano de implementação. Nenhum código de produção neste PR.
 > **Compromisso:** DEV-2026-045.
 > **Deriva de:** `docs/research/INTELIGENCIA-COMERCIO-CONVERSACIONAL-v2.md`, seção 11 (o mapa do
 > adaptador) e 15.7 (convivência), lida de `origin/claude/conversational-commerce-intelligence-eca993`
 > enquanto o PR #2623 não estiver no `main`.
-> **Irmão:** [COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO](COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md).
+> **Irmão:** [COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO](../COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md).
 > As ondas dos dois estão juntas na seção 7 de lá. Os WPs F0 a F11 citados aqui são de lá.
 > **Convive com:** [CONCIERGE-PLANO-DE-ACAO](CONCIERGE-PLANO-DE-ACAO.md), que segue vigente e não
 > muda por causa deste plano.

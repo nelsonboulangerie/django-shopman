@@ -31,8 +31,7 @@ as tabelas abaixo são a classificação semântica explícita.
 | Plano | Estado |
 |-------|--------|
 | [`ESQUEMA-CHEFE-REVISOR-EXECUTOR.md`](ESQUEMA-CHEFE-REVISOR-EXECUTOR.md) | Modo de trabalho da engenharia (DEV-2026-165): um agente Chefe como ponto único do dono, Revisor que não escreveu o código, executores baratos com spec fechada, travas de máquina e placar semanal. Aprovado pelo dono em 03/12/2026; **não implantado**, passos I0 a I11 na §10. |
-| [`COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md`](COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md) | Framework genérico de comércio conversacional (DEV-2026-045): pacote Python puro `conversational-commerce`, 12 WPs (F0 a F11) até o degrau D1; F0 no `main` (#2635). |
-| [`COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md`](COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md) | A Nice sobre o framework sem mover a Concierge: 9 WPs (N1 a N9), decisão em sombra como primeiro passo no ar; as duas decisões do dono foram respondidas em 18/11; onda 1 (F0, N1, N2) no `main`. |
+| [`COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md`](COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO.md) | Framework genérico de comércio conversacional (DEV-2026-045): pacote Python puro `conversational-commerce`, 12 WPs (F0 a F11) até o degrau D1; F0 no `main` (#2635). **Em revisão** (29/12/2026): o destino do pacote é decisão do dono ([ADR-054](../decisions/adr-054-emenda-constituicao-da-concierge.md#o-que-fica-em-aberto)). |
 | [`WP-RELEASE-01-versoes-de-apps-sem-quebra.md`](WP-RELEASE-01-versoes-de-apps-sem-quebra.md) | Estratégia executável para build imutável, promoção alpha → produção, convivência V1/V2, canário e rollback; Marketing V2 será o piloto. |
 | [`SUITE-UX-PLAN.md`](SUITE-UX-PLAN.md) | Medição das três varreduras de 22/09 (navegação e cabeçalhos · primitivas · fronteira e copy) e o redesenho da suíte em 9 WPs. Diagnóstico: nenhum app está mal desenhado, **o que não existe é o entre** — o token de 44px é respeitado 214× no Gestor e **zero** em cinco apps. WP-UX-1 (barra de seções canônica) entregue; WP-UX-3, 4 e 7 entregues (#976, #977, #978, 22/09); 5 decisões de vocabulário e produto esperando o dono na §4. |
 | [`WP-TELAS-DE-PAREDE.md`](WP-TELAS-DE-PAREDE.md) | Exploração (18/09), nada implementado — **as 5 decisões do dono já estão tomadas**. Inventário achou **5** superfícies passivas; a mais madura (menuboard) não estava na lista. Telas **não** tem domínio próprio (ADR-018): é capability de rota + seção do Hub + sujeito `display` de device trust. Pareamento por código vence encurtador; `TrustedDevice.DISPLAY` já existe. Decidido: seção "Telas" · **zero 301, nenhum legado** · letreiro ganha SSE (sobe p/ Fase 3) · tabela `Screen` em `shop/models/` · device trust de tela **eterno**, com revogação visível como contrapartida. 4 fases, nenhuma bloqueada. |
@@ -54,7 +53,6 @@ as tabelas abaixo são a classificação semântica explícita.
 |-------|--------|
 | [BI · Economia operacional](BI-ECONOMIA-OPERACIONAL.md) | Planejamento · DEV-2026-1802 · [#6129](https://github.com/nelsonboulangerie/django-shopman/issues/6129). Contribuição, esforço sem apontamento, autonomia, capacidade e decisões proativas. |
 | [BI · Memória institucional da Anaïs](BI-MEMORIA-INSTITUCIONAL.md) | Planejamento · DEV-2026-1819 · [#6148](https://github.com/nelsonboulangerie/django-shopman/issues/6148). Diário, retrospectivas, linha do tempo privada e edições autorizadas por destino. |
-| [`WHATSAPP-CONCIERGE-PLAN.md`](WHATSAPP-CONCIERGE-PLAN.md) | Concierge de WhatsApp: pedido por conversa com modelo de linguagem, ferramentas determinísticas, resposta assíncrona via ManyChat ([ADR-026](../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md)); código da F1 escrito, aguarda palavra do dono. |
 | [`WP-SUGESTAO-ADICIONAL-E-SUBSTITUTO.md`](WP-SUGESTAO-ADICIONAL-E-SUBSTITUTO.md) | Um motor de sugestão (adicional que combina, substituto à altura) para site e concierge; proposto, aguarda o dono. |
 | [`WP-ATRIBUTOS-DE-PRODUTO.md`](WP-ATRIBUTOS-DE-PRODUTO.md) | Atributos de produto com definição (registro no `shop`, valores no metadata, zero legado, Core intocado); proposto. |
 | [`PRODUCTION-FORECAST-BOARD-PLAN.md`](PRODUCTION-FORECAST-BOARD-PLAN.md) | Painel estilo aeroporto para vendas/encomendas (o que dá para prometer por data). |
@@ -71,6 +69,18 @@ refaça)". Não são plano a executar; os itens não foram reconferidos um a um 
 | [`PRODUCTION-IRREPRESSIBLE-EXCELLENCE-PLAN-2026-09-08.md`](PRODUCTION-IRREPRESSIBLE-EXCELLENCE-PLAN-2026-09-08.md) | Plano adversarial da Produção de 08/09, com o registro de execução em [`production-irrepressible-excellence-execution/`](production-irrepressible-excellence-execution/). O laudo vigente do app é o [`EXCELENCIA-PRODUCAO-PLANO.md`](EXCELENCIA-PRODUCAO-PLANO.md) (DEV-2026-079, medido em 23/11/2026), e a rodada [`EXCELENCIA-PRODUCAO`](../coordination/ROUNDS/EXCELENCIA-PRODUCAO.md) o lista como histórico. |
 | [`backstage-app-audits-2026-08-29/`](backstage-app-audits-2026-08-29/README.md) | Auditoria por app de 29/08 (9 WPs, de Hub a Admin). As rodadas [`EXCELENCIA-GESTOR`](../coordination/ROUNDS/EXCELENCIA-GESTOR.md) (WP-03) e [`EXCELENCIA-PRODUCAO`](../coordination/ROUNDS/EXCELENCIA-PRODUCAO.md) (WP-05) a citam como histórico; o [`fallbacks-perigosos-go-live.md`](fallbacks-perigosos-go-live.md) cita o `agente_c` como origem. |
 
+
+## Substituídos em 2026-12-29 (Constituição da Concierge)
+
+Arquivados em [`completed/`](completed/) por decisão do dono
+([ADR-054](../decisions/adr-054-emenda-constituicao-da-concierge.md)). O que vale na Concierge é a
+[Constituição §2b](../constitution.md#2b-concierge-o-que-vale-sempre).
+
+- `completed/CONCIERGE-RECONSTRUCAO-PLANO.md`
+- `completed/CONCIERGE-PLANO-DE-ACAO.md`
+- `completed/CONCIERGE-ARQUITETURA-ALVO-V2.md`
+- `completed/WHATSAPP-CONCIERGE-PLAN.md`
+- `completed/COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md`
 
 ## Concluídos em 2026-10-19 (faxina da frente 10)
 

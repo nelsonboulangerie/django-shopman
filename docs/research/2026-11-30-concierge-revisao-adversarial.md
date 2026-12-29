@@ -22,7 +22,7 @@
 
 **[MEDIDO]** O roteiro de produção de 30/11 registra 68/68 cenários, 5/5 cartões, 220/221 destinos, 60/85 intenções exatas, 76/85 partes e 23/24 FAQs. No replay de sete dias, seis turnos úteis pela régua e dois fora do alvo pelo juiz. US$ 0,02 a 0,09 foi o gasto por rodada. No SQLite local migrado, `concierge_reply_eval` e `--plural` deram 217/221 destinos, 60/85 intenções e 77/85 partes. [Roteiro de produção](https://github.com/nelsonboulangerie/django-shopman/blob/b0dafa967/docs/research/2026-11-30-concierge-revisao-adversarial-roteiro.md).
 
-**[MEDIDO]** O núcleo já verifica validade dos fatos e recibos de ações. A V2 prevê compor por partes. [Verificador](../../packages/conversational-commerce/conversational_commerce/reply/verify.py) · [V2, §9](../plans/CONCIERGE-ARQUITETURA-ALVO-V2.md) · [ADR-026, proposta](../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md) · [ADR-049, aceita](../decisions/adr-049-comercio-conversacional-pacote-puro.md).
+**[MEDIDO]** O núcleo já verifica validade dos fatos e recibos de ações. A V2 prevê compor por partes. [Verificador](../../packages/conversational-commerce/conversational_commerce/reply/verify.py) · [V2, §9](../plans/completed/CONCIERGE-ARQUITETURA-ALVO-V2.md) · [ADR-026, proposta](../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md) · [ADR-049, aceita](../decisions/adr-049-comercio-conversacional-pacote-puro.md).
 
 ## Três riscos de C
 

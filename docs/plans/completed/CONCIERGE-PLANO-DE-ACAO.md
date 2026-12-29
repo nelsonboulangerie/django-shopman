@@ -1,12 +1,14 @@
 # CONCIERGE-PLANO-DE-ACAO: a Concierge em pacotes delegáveis
 
+> **História (29/12/2026).** Substituído pela [§2b da Constituição](../../constitution.md#2b-concierge-o-que-vale-sempre), por decisão do dono ([ADR-054](../../decisions/adr-054-emenda-constituicao-da-concierge.md)).
+
 > **Estado:** plano de ação, rodada CONCIERGE-R3 (16/11/2026). Nenhum código de produção.
 > **Compromisso:** DEV-2026-029 ("Sim, abriremos agora. [...] Quero dele um plano de ação
 > objetivo e estruturado em pacotes de trabalho delegáveis.") e DEV-2026-027 (as respostas do
 > dono de 16/11, com o pedido na conversa). O brief da rodada cita outro número: a linha foi
 > registrada em paralelo com outros pedidos do mesmo dia e renumerada até achar um ID livre.
 > **Revisa:** [CONCIERGE-ARQUITETURA-ALVO-V2](CONCIERGE-ARQUITETURA-ALVO-V2.md) (03/10) e a parte da
-> Concierge no [ID3A-PLAN](ID3A-PLAN.md) (12/11), contra o `main` em `096a130a3`.
+> Concierge no [ID3A-PLAN](../ID3A-PLAN.md) (12/11), contra o `main` em `096a130a3`.
 > **Para quem:** o dono delega cada pacote (WP) a uma sessão Opus 5.5. Cada WP é uma sessão,
 > um branch e um PR.
 >

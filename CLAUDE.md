@@ -26,10 +26,10 @@ arquivo. Cada regra aqui é curta; o detalhe mora no documento citado.
    ADRs e o estado atual.
 5. **Comércio conversacional:** o produto é o framework genérico
    (`packages/conversational-commerce`); a Concierge (Nice) é a primeira instância, e é só
-   perfil, portas e frases da casa. Antes de mexer em qualquer um dos dois, leia
-   `docs/research/INTELIGENCIA-COMERCIO-CONVERSACIONAL-v2.md` (§0, §1.3, §4.1, §4.3, §4.6) e
-   `docs/research/2026-11-30-concierge-clausulas-petreas.md`. Plano vigente:
-   `docs/plans/CONCIERGE-RECONSTRUCAO-PLANO.md`.
+   perfil, portas e frases da casa. Antes de mexer em qualquer um dos dois, leia a lei,
+   [Constituição §2b](docs/constitution.md#2b-concierge-o-que-vale-sempre), e o estudo que é a
+   fonte dela, `docs/research/INTELIGENCIA-COMERCIO-CONVERSACIONAL-v2.md` (§0, §1.3, §4.1,
+   §4.3, §4.6).
 
 ## 2. Repositório compartilhado
 
