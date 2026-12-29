@@ -410,12 +410,13 @@ def issue_override_refusal(order, *, state: str | None = None) -> str:
     return ""
 
 
-def emit(order) -> None:
+def emit(order, *, homologation_only: bool = False) -> None:
     """
     Schedule NFC-e emission for the order.
 
     Smart no-op if no fiscal backend is configured.
     Creates a Directive with topic FISCAL_EMIT_NFCE.
+    ``homologation_only``: o worker recusa a tarefa se o emissor dele não for de homologação.
 
     ASYNC — retry-safe.
     """
@@ -470,6 +471,8 @@ def emit(order) -> None:
         return
 
     payload = build_emission_payload(order)
+    if homologation_only:
+        payload["homologation_only"] = True
     created = directives.create_deduped(
         FISCAL_EMIT_NFCE,
         payload=payload,

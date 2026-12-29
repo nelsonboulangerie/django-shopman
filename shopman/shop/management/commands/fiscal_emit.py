@@ -1,9 +1,9 @@
 """
-fiscal_emit — emite a NFC-e de um pedido em HOMOLOGAÇÃO, de ponta a ponta.
+fiscal_emit: pede a NFC-e de um pedido em HOMOLOGAÇÃO e espera o worker emitir.
 
-O "lampejo" ao vivo: pega um pedido concluído, marca ``fiscal.issue_document`` e roda o
-handler de emissão contra o Focus NFe (homologação). Ao autorizar, guarda chave/protocolo/
-DANFE/QR em ``order.data`` — e o cupom aparece em ``/fiscal/danfe/<ref>/``.
+O "lampejo" ao vivo: pega um pedido concluído, marca ``fiscal.issue_document`` e pede a nota,
+como o resto do sistema. Quem chama o emissor e escreve na tarefa é o ``directive-worker``, que
+precisa estar no ar. Autorizada, o cupom aparece em ``/fiscal/danfe/<ref>/``.
 
 Requer o adapter fiscal ligado (``SHOPMAN_FISCAL_ADAPTER``) + token e CNPJ emitente
 (``FOCUS_NFE_TOKEN`` / ``FOCUS_NFE_CNPJ_EMITENTE`` ou ``Shop.document``).
@@ -14,20 +14,22 @@ Requer o adapter fiscal ligado (``SHOPMAN_FISCAL_ADAPTER``) + token e CNPJ emite
 
 from __future__ import annotations
 
+import time
+
 from django.core.management.base import BaseCommand, CommandError
 
 
 class Command(BaseCommand):
-    help = "Emite a NFC-e de um pedido em homologação (ponta a ponta) e mostra o resultado."
+    help = "Pede a NFC-e de um pedido em homologação, espera o worker emitir e mostra o resultado."
 
     def add_arguments(self, parser):
         parser.add_argument("--order", dest="order_ref", default="", help="ref do pedido a emitir")
+        parser.add_argument("--wait", type=float, default=60, help="segundos à espera do worker (default: 60)")
 
     def handle(self, *args, **options):
         from shopman.orderman.models import Directive, Order
 
         from shopman.shop.fiscal import fiscal_pool
-        from shopman.shop.handlers.fiscal import NFCeEmitHandler
         from shopman.shop.services import fiscal as fiscal_service
 
         backend = fiscal_pool.get_backend()
@@ -38,8 +40,8 @@ class Command(BaseCommand):
                 "(+ FOCUS_NFE_TOKEN e FOCUS_NFE_CNPJ_EMITENTE ou Shop.document)."
             )
 
-        # O comando roda o handler fora da fila e marca a intenção fiscal à
-        # força: só serve para ensaio. Contra a Focus de produção ele emitiria
+        # O comando marca a intenção fiscal à força: só serve para ensaio.
+        # Contra a Focus de produção o worker emitiria
         # nota de verdade, com valor fiscal, sobre um pedido escolhido a esmo.
         # Backend que não declara o ambiente conta como produção (falha fechado).
         if getattr(backend, "is_homologation", False) is not True:
@@ -51,6 +53,9 @@ class Command(BaseCommand):
 
         order = self._pick_order(Order, options["order_ref"])
         self.stdout.write(f"  📄 Pedido {order.ref} · total {order.total_q} · {order.items.count()} item(ns)")
+        if fiscal_service.has_note(order):
+            self._show(order)
+            return
 
         # Marca a intenção fiscal (o operador opta por emitir) e garante um consumidor.
         data = order.data or {}
@@ -60,27 +65,42 @@ class Command(BaseCommand):
         order.data = data
         order.save(update_fields=["data", "updated_at"])
 
-        fiscal_service.emit(order)
-        directive = (
-            Directive.objects.filter(topic="fiscal.emit_nfce", payload__order_ref=order.ref)
-            .order_by("-id")
-            .first()
-        )
-        if directive is None:
-            raise CommandError("Directive de emissão não foi criada (issue_document/idempotência?).")
+        tasks = Directive.objects.filter(topic="fiscal.emit_nfce", payload__order_ref=order.ref)
+        # Tarefa encerrada é história: a esperada é a que nasce agora, ou a que a venda já tinha na fila.
+        history = list(tasks.filter(status__in=("done", "failed")).values_list("pk", flat=True))
+        fiscal_service.emit(order, homologation_only=True)
+        task = tasks.exclude(pk__in=history).order_by("-pk").first()
+        if task is None:
+            raise CommandError("O pedido não pede nota: confira a situação, o valor e o pagamento.")
 
-        self.stdout.write("  🏛  Emitindo contra SEFAZ (homologação)…")
-        directive.attempts = 1
-        NFCeEmitHandler(backend).handle(message=directive, ctx={})
+        self.stdout.write("  🏛  Nota pedida. Esperando o directive-worker…")
+        deadline = time.monotonic() + options["wait"]
+        while True:
+            task.refresh_from_db()
+            if fiscal_service.has_note(order):
+                self._show(order)
+                return
+            if task.status in ("done", "failed") or time.monotonic() >= deadline:
+                break
+            time.sleep(1)
+        if task.status in ("done", "failed"):
+            raise CommandError(f"NFC-e não autorizada: {task.last_error or 'a tarefa terminou sem nota'}")
+        if task.status == "queued" and not task.attempts:
+            raise CommandError("Nenhum worker pegou a tarefa: suba o directive-worker. A nota segue pedida na fila.")
+        raise CommandError(f"Ainda sem nota depois de {task.attempts} tentativa(s); a tarefa segue com o worker. {task.last_error}")
 
-        note = fiscal_service.note(order)
-        key = note.access_key if note is not None else ""
-        if not key:
-            raise CommandError("Emissão não retornou chave de acesso (ver status/erro acima).")
+    def _show(self, order):
+        from shopman.shop.services import fiscal, fiscal_contingency
 
-        self.stdout.write(self.style.SUCCESS("  ✅ NFC-e autorizada em homologação"))
-        self.stdout.write(f"     status:    {note.status}")
-        self.stdout.write(f"     chave:     {key}")
+        order.refresh_from_db()
+        note = fiscal.note(order)
+        if not fiscal.note_valid(order):
+            self.stdout.write(self.style.WARNING("  NFC-e cancelada"))
+        elif fiscal_contingency.pending(order):
+            self.stdout.write(self.style.WARNING("  ⏳ NFC-e em contingência: a conferência na SEFAZ segue pela fila"))
+        else:
+            self.stdout.write(self.style.SUCCESS("  ✅ NFC-e autorizada"))
+        self.stdout.write(f"     chave:     {note.access_key}")
         self.stdout.write(f"     protocolo: {note.protocol_number}")
         self.stdout.write(f"     nº/série:  {note.number}/{note.series}")
         self.stdout.write(f"     DANFE:     {note.danfe_url}")
