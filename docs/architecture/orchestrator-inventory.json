@@ -5874,10 +5874,15 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "ALERT_MARKER",
             "Command",
+            "RECORD_SECONDS",
+            "STUCK_SECONDS",
             "UNANSWERED_INTERVAL",
             "UNANSWERED_REPEATS",
-            "logger"
+            "_exit_stuck",
+            "logger",
+            "record_stuck"
           ]
         }
       ]
@@ -12064,9 +12069,11 @@
             "EDGE",
             "_FORENSIC_HEADERS",
             "_REFERENCE_RE",
+            "_nobody_watching",
             "denial_kind",
             "edge_reference",
             "forensics",
+            "on_progress",
             "sleep_backoff"
           ]
         }

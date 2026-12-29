@@ -14,14 +14,20 @@ worker (``process_directives --watch``) which delivers the status callbacks.
 from __future__ import annotations
 
 import logging
+import os
 import signal
+import sys
+import threading
 import time
+import traceback
 
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 from django.utils import timezone
+from shopman.orderman.management.commands.process_directives import Watchdog
+from shopman.utils.formatting import format_local
 
-from shopman.shop.services import ifood_events, ifood_poll_health
+from shopman.shop.services import ifood_edge, ifood_events, ifood_poll_health
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +37,48 @@ logger = logging.getLogger(__name__)
 UNANSWERED_INTERVAL = 10
 #: Repetições curtas seguidas: cobrem os 2 min do aviso. Depois volta a cadência, para não martelar um iFood fora do ar.
 UNANSWERED_REPEATS = 8
+#: Laço sem dar um passo por este tempo está preso: o processo sai e a plataforma sobe outro. Cada ida ao iFood renova
+#: o prazo (``ifood_edge.on_progress``), então iFood lento ou fora do ar nunca encerra o processo.
+STUCK_SECONDS = 300
+#: Quanto a saída espera o aviso ser gravado. O que prendeu o laço pode ser o banco: a saída nunca depende dele.
+RECORD_SECONDS = 10
+#: O marcador do aviso da sonda ``ifood_polling`` (``check_watchman_alerts.marker``).
+ALERT_MARKER = "watchman:ifood_polling:fim"
+
+
+def record_stuck(where: str) -> None:
+    """Põe a causa no aviso de pedidos parados: no que já está aberto, ou num novo.
+
+    É o aviso da sonda ``ifood_polling``, com o mesmo marcador: ela o fecha quando o iFood volta a responder.
+    """
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services.observability import create_operator_alert
+
+    fact = f"Às {format_local(timezone.now(), '{clock}')} o sistema viu a leitura dos pedidos presa e a reiniciou sozinho."
+    detail = f"ifood_poll: {STUCK_SECONDS} s sem dar um passo; processo encerrado. Onde estava:\n{where}"
+    for pk, _ref, _message in alert_adapter.open_rows("ifood_poll_stale"):
+        before = alert_adapter.get(pk).technical_detail
+        alert_adapter.revise(
+            pk, amend=lambda text: text.replace("\n\nDedupe:", f" {fact}\n\nDedupe:"),
+            technical_detail=f"{detail}\n\n{before}",
+        )
+        return
+    create_operator_alert(
+        type="ifood_poll_stale", severity="critical", technical_detail=detail,
+        message=f"{fact} O que fazer: conferir no Portal do Parceiro do iFood se há pedido novo esperando aceite.",
+        dedupe_key=ALERT_MARKER, paging_key=ALERT_MARKER,
+    )
+
+
+def _exit_stuck(code: int) -> None:
+    """A saída do cão de guarda: grava onde o laço parou, com prazo, e encerra o processo."""
+    frame = sys._current_frames().get(threading.main_thread().ident)
+    where = "".join(traceback.format_stack(frame)[-8:]) if frame else "desconhecido"
+    logger.critical("ifood_poll: laço preso em:\n%s", where)
+    record = threading.Thread(target=record_stuck, args=(where,), daemon=True)
+    record.start()
+    record.join(RECORD_SECONDS)
+    os._exit(code)
 
 
 class Command(BaseCommand):
@@ -68,8 +116,18 @@ class Command(BaseCommand):
         signal.signal(signal.SIGTERM, _graceful)
 
         self.stdout.write(f"ifood_poll: watching (every {interval}s). Ctrl-C to stop.")
+        watchdog = Watchdog("ifood_poll", exit_func=_exit_stuck).start()
+        before, ifood_edge.on_progress = ifood_edge.on_progress, lambda: watchdog.feed(STUCK_SECONDS)
+        try:
+            self._loop(interval)
+        finally:
+            ifood_edge.on_progress = before
+            watchdog.stop()
+
+    def _loop(self, interval: int) -> None:
         unanswered = 0
         while not self._stop:
+            ifood_edge.on_progress()
             # Higiene de conexão: após o idle o Postgres persistente pode ter sido
             # derrubado pelo pooler; sem fronteira de request o Django não recicla
             # sozinho. Reconecta limpo antes do tick (senão o tick falharia calado
@@ -86,6 +144,7 @@ class Command(BaseCommand):
             for _ in range(self._pause(interval, unanswered)):
                 if self._stop:
                     break
+                ifood_edge.on_progress()
                 time.sleep(1)
 
     @staticmethod
