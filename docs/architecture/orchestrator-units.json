@@ -14579,9 +14579,13 @@
             "_Line",
             "_consumable_quants",
             "_formula_lines",
+            "_needs",
             "_recipe_lines",
             "_registered",
             "consumed",
+            "dough_needs",
+            "preparos_of",
+            "take",
             "work_order_needs"
           ]
         }
@@ -14601,6 +14605,54 @@
       "config_surface": [],
       "tests": [
         "shopman/shop/tests/test_abrir_a_embalagem.py::test_tres_fichas_de_50_100_e_80_gramas_abrem_dois_tabletes"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
+      "id": "production.old-dough-origin",
+      "question": "De onde sai a massa que virou massa velha?",
+      "owner": "production.old-dough-origin",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.services.old_dough:settle",
+      "authoritative_symbols": [
+        "shopman.shop.services.old_dough:settle"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/services/old_dough.py",
+          "symbols": [
+            "ORIGIN_KEY",
+            "SOURCE",
+            "WAITS_KEY",
+            "_convert",
+            "_dough_of",
+            "_is_mass",
+            "_is_open",
+            "_mark",
+            "_old_dough",
+            "_take",
+            "settle",
+            "settle_waiting"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "service"
+      ],
+      "domains": [
+        "craftsman",
+        "offerman",
+        "stockman"
+      ],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/backstage/tests/test_massa_velha_sai_da_origem.py::test_a_sobra_do_lote_da_massa_desconta_o_que_ele_ja_deixou_de_render"
       ],
       "test_gap_reason": null,
       "policy": false,

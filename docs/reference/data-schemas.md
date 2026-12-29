@@ -3369,6 +3369,18 @@ valia é `ADJUST`. Quem baixou é o `Move.user`, o motivo é o `Move.reason` (no
 | `cost_q` | `int \| null` (centavos) | parte do `cost_snapshot` da fornada (`total_q` × quantidade ÷ realizado), gravada na hora; `null` sem custo congelado, nunca zero |
 
 
+### Massa velha: de onde ela saiu (`Batch.metadata["origin"]` e `Move.metadata`, #5932)
+
+Escrito por `shop/services/old_dough.py::settle`, ao registrar a massa velha ou, com um lote da
+massa ainda aberto, quando ele fecha ou é cancelado.
+
+| Chave | Tipo | O que é |
+|-------|------|---------|
+| `Batch.metadata["origin"]` | `{sku, not_yielded_g}` | de que massa saiu (`""` se o lote mistura tudo na própria ficha) e quanto cabe no que o lote deixou de render. Com a chave, a massa velha não sai da origem de novo |
+| `Batch.metadata["origin_waits_for"]` | SKU da massa | o lote aberto que a massa velha espera para sair da origem |
+| `Move.metadata["source"]` | `"old_dough_origin"` | a saída da massa ou dos insumos dela; vem com `batch_ref` (a massa velha) e `work_order_ref` (a fornada). `kind` é `MAKE`: é uso, não perda |
+
+
 ### `stockman.Move.metadata` — a baixa de insumo da venda (ADR-040)
 
 Escrito por `shop/services/made_to_order.py` (via o argumento `metadata` de

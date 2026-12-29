@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1846",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Registrar massa velha tira a sobra da massa registrada e, no que faltar, dos insumos da ficha dela (#5932)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_massa_velha_sai_da_origem.py"
+}

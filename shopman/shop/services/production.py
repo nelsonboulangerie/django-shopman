@@ -21,6 +21,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.utils import timezone
 
+from shopman.shop.services import old_dough
 from shopman.shop.services.production_needs import consumed as consumed_lines
 from shopman.shop.services.production_needs import work_order_needs
 from shopman.shop.services.receiving_position import store_in_house_materials
@@ -277,6 +278,7 @@ def void_work_order(
         idempotency_key=idempotency_key,
         fail_closed=True,
     )
+    old_dough.settle_waiting(work_order.output_sku)
     return work_order.ref
 
 
@@ -860,6 +862,7 @@ def set_planned_quantity(
                 attempt_payload=attempt,
                 attempt_result="cleared",
             )
+            old_dough.settle_waiting(recipe.output_sku)
             _complete_planning_receipt(
                 receipt,
                 attempt=attempt,
@@ -1068,6 +1071,7 @@ def finish_work_order(
     # A saída nasce na posição de venda; o insumo feito aqui segue para o estoque,
     # na mesma transação, para o lote seguinte achar. Nunca impede o fechamento.
     store_in_house_materials([work_order.output_sku])
+    old_dough.settle_waiting(work_order.output_sku)
     _ensure_order_links_closed(work_order)
     _ensure_cost_frozen(work_order)
     return work_order.ref, total

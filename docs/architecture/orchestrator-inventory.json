@@ -14028,6 +14028,20 @@
       ]
     },
     {
+      "path": "shopman/shop/services/old_dough.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "production.old-dough-origin"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/services/operator_capacity.py",
       "touchpoints": [
         "service"

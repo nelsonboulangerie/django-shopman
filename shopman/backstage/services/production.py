@@ -27,6 +27,7 @@ from shopman.backstage.services.exceptions import (
     ProductionNotFound,
 )
 from shopman.shop.services import production as production_core
+from shopman.shop.services.old_dough import settle as settle_old_dough
 from shopman.shop.services.receiving_position import IN_HOUSE_STORED_REASON, store_in_house_materials
 
 logger = logging.getLogger(__name__)
@@ -2188,7 +2189,8 @@ def register_old_dough(
 
     This is an inventory fact, not a formula kind.  The lot carries the exact
     source WorkOrder, frozen recipe version and formula snapshot; later recipe
-    execution may consume it through its ordinary ingredient SKU.
+    execution may consume it through its ordinary ingredient SKU. The same quantity
+    leaves where it came from, once (``shop/services/old_dough.settle``).
     """
     from django.db import transaction
     from shopman.craftsman.models import WorkOrder
@@ -2304,6 +2306,7 @@ def register_old_dough(
             ingredient_name=ingredient_name,
             idempotency_key=attempt,
         )
+        settle_old_dough(work_order, user=user)
         return {
             "sku": sku,
             "name": ingredient_name,
