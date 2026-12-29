@@ -124,7 +124,7 @@ def test_ele_pode_recusar_o_desconto_que_a_casa_deu_e_so_ele(shop, ctx):  # noqa
     data = tools._open_session(house.ctx).data
     assert out.ok and "Total: R$ 3,60" in out.blocks[0].text and "Desconto" not in out.blocks[0].text and not data.get("coupon_code") and not data.get("concierge_discount"), out
     again = house.run("place_order", {k: v for k, v in seen.offer.items() if k != "do"})
-    assert not again.ok and again.offer["proof"] != seen.offer["proof"] and "Total: R$ 3,60" in again.blocks[0].text and "promoção terminou" not in again.blocks[0].text and not Order.objects.exists(), again
+    assert not again.ok and again.offer["proof"] != seen.offer["proof"] and "Total: R$ 3,60" in again.blocks[-1].text and not any("promoção terminou" in block.text for block in again.blocks) and not Order.objects.exists(), again
     Coupon.objects.create(code="AMIGO10", promotion=Promotion.objects.create(name="Amigos", type="percent", value=10, valid_from=now - timedelta(days=1), valid_until=now + timedelta(days=30)))
     assert house.run("discount", {"code": "AMIGO10"}).ok and not house.run("discount", {"code": "nenhum"}).ok  # o cupom dele não se tira por aqui
     assert tools._open_session(house.ctx).data["coupon_code"] == "AMIGO10"
