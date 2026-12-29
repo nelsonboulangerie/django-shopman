@@ -271,6 +271,7 @@ _ALERT_HOMES: dict[str, tuple[str, str, str]] = {
     "marketing_reconciliation_mismatch": ("marketing", "/history", "Abrir o histórico"),
     "marketing_unknown_stale": ("marketing", "/history", "Abrir o histórico"),
     "marketing_readiness_stale": ("marketing", "/platforms", "Conferir as plataformas"),
+    "marketing_campaign_not_firing": ("marketing", "/settings/campaigns", "Abrir as campanhas"),
 }
 
 

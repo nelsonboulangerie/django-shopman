@@ -379,6 +379,9 @@ class OperatorAlert(models.Model):
         ("marketing_unknown_stale", "Marketing: resultado desconhecido sem resolução"),
         ("marketing_partial_without_action", "Marketing: parcial sem ação de recuperação"),
         ("marketing_readiness_stale", "Marketing: prontidão do canal vencida"),
+        # A campanha agendada tentou criar o anúncio e não conseguiu (#5901). Um por campanha; fecha
+        # quando ela volta a criar anúncio ou é desligada (``campaign_alerts``).
+        ("marketing_campaign_not_firing", "Marketing: campanha agendada não criou o anúncio"),
         ("stock_alert_delivery_stuck", "Entrega de aviso de produto atrasada"),
         ("stock_alert_dispatch_unknown", "Resultado de envio de aviso incerto"),
         # Concierge de WhatsApp. A triagem (D32, 02/10/2026) manda para a equipe

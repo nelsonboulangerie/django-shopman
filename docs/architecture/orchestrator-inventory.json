@@ -9988,6 +9988,33 @@
       ]
     },
     {
+      "path": "shopman/shop/services/campaign_alerts.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "ALERT_TYPE",
+            "_LAST_FAILURE",
+            "_MARKER",
+            "_MARKER_RE",
+            "_last_failure",
+            "_still_scheduled",
+            "close_recovered",
+            "logger",
+            "occurrence_failed"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/services/campaign_exclusivity.py",
       "touchpoints": [
         "service"

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1831",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "campanha recorrente falha toda semana e ninguém é avisado (#5901)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1831: um aviso por campanha, fecha pela causa; aceite shopman/shop/tests/test_campanha_agendada_que_falha_avisa.py vermelho-verde na CI"
+}
