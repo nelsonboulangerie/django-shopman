@@ -30,6 +30,7 @@ vigia agendada, `ci-time-watch.yml`, contra `scripts/ci-time-budget.json`):
 
     python3 scripts/check_test_cost.py            # confere
     python3 scripts/check_test_cost.py --update   # regrava a baseline do seed
+    python3 scripts/check_test_cost.py --measured junit/*/*.xml  # a partição em uso contra o relógio da fila (vigia)
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from test_shards import WEIGHTS, expand, load_weights, partition  # noqa: E402
+from test_shards import WEIGHTS, expand, load_weights, measure, partition  # noqa: E402
 
 BASELINE = ROOT / "scripts" / "test-cost-baseline.json"
 SEED_CALL = re.compile(r"""call_command\(\s*["']seed["']""")
@@ -98,10 +99,31 @@ def shard_specs() -> list[tuple[str, list[str], list[str], int]]:
     ]
 
 
+def measured_imbalance(specs, weights: dict[str, float], seconds: dict[str, float]) -> list[str]:
+    """As partes que a fila roda HOJE (pesos do repositório), somadas pelo tempo medido no junit.
+
+    Medir de novo e conferir a partição nova não mostra nada: ela nasce equilibrada (#6035, 189 de 682 arquivos do
+    `rest` sem peso e a vigia calada)."""
+    problems = []
+    for name, inputs, exclude, parts in specs:
+        loads = [sum(seconds.get(f, 0) for f in p) for p in partition(expand(inputs, exclude), parts, weights)]
+        ratio = max(loads) / max(min(loads), 0.001)
+        if parts > 1 and any(loads) and ratio > BALANCE_LIMIT:
+            problems.append(f"{name}: na fila as partes levam {', '.join(f'{x:.0f}s' for x in loads)} "
+                            f"(razão {ratio:.2f} > {BALANCE_LIMIT}). Os pesos envelheceram: meça de novo.")
+    return problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--update", action="store_true")
+    parser.add_argument("--measured", nargs="+", type=Path, metavar="JUNIT")
     args = parser.parse_args()
+
+    if args.measured:
+        problems = measured_imbalance(shard_specs(), load_weights(WEIGHTS), measure(args.measured))
+        print("\n".join(problems) or "✓ os shards que a fila roda estão equilibrados pelo tempo medido")
+        return 1 if problems else 0
 
     problems: list[str] = []
     notes: list[str] = []
