@@ -1104,7 +1104,9 @@ _PROMISE_COVERS: dict[str, frozenset[str]] = {
     # O último cartão foi recusado: a frase diz que não passou e convida a
     # tentar outro; prazo e aviso seguem os do convite de pagar.
     "payment_card_declined": frozenset({NEXT_STEP, CONSEQUENCE, NOTIFICATION}),
-    "payment_retry": frozenset({NEXT_STEP}),
+    # A cobrança não nasceu: o relógio mostra até quando tentar, e a nota diz o que
+    # acontece se o prazo passar.
+    "payment_retry": frozenset({NEXT_STEP, CONSEQUENCE, NOTIFICATION}),
     # Bola do cliente: a loja chamou a fila. A frase diz o gesto (confirmar), o
     # prazo e a consequência (a vaga vai para a próxima pessoa). O aviso que o
     # estado promete é o próprio chamado (``waitlist_available``) que a trouxe
@@ -1197,6 +1199,10 @@ _PROMISE_FOOTNOTE: dict[str, tuple[str, str]] = {
         "TRACKING_PROMISE_PAYMENT_FOOTNOTE",
         "Se o prazo acabar, o pedido cancela automaticamente e avisamos você.",
     ),
+    "payment_retry": (
+        "TRACKING_PROMISE_PAYMENT_FOOTNOTE",
+        "Se o prazo acabar, o pedido cancela automaticamente e avisamos você.",
+    ),
     "payment_card_ready": (
         "TRACKING_PROMISE_LINK_FOOTNOTE",
         "Se o prazo passar, liberamos a reserva e avisamos você.",
@@ -1229,6 +1235,8 @@ def _promise_footnote(data: TrackingPromiseData, *, copy: CopyCatalog, message: 
                 "TRACKING_PROMISE_CARD_DEADLINE_FOOTNOTE",
                 "Se o pagamento não for feito até {deadline}, liberamos a reserva e avisamos você.",
             ).replace("{deadline}", deadline)
+    if data.state == "payment_retry" and not data.deadline_at:
+        return ""  # sem relógio na tela, a nota apontaria para um prazo que ninguém vê
     key, fallback = spec
     return copy.message(key, fallback)
 

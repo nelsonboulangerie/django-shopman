@@ -1,7 +1,7 @@
-"""Aceite da DEV-2026-1589 (#5705): com a reserva do dia tomada, o pai não abre o fork da volta.
+"""Aceite da DEV-2026-1589 (#5705): com a reserva do dia tomada, o worker não paga nada pela volta.
 
-Em 23/12 a volta das 13:35Z morreu e deixou a reserva de 20 min viva. Nos ciclos seguintes o pai abria o
-filho, que só batia na reserva e saía; um desses forks levou o worker junto às 13:47:09Z.
+Em 23/12 a volta das 13:35Z morreu e deixou a reserva de 20 min viva; os ciclos seguintes abriam um fork que só batia
+nela, e um desses levou o worker às 13:47:09Z. Sem fork (DEV-2026-1958), o preço à toa seria a troca do processo.
 """
 
 from __future__ import annotations
@@ -18,36 +18,24 @@ from shopman.backstage.tests.test_fantasma_alpha import (  # noqa: F401  (fixtur
     alpha,
     sem_rede,
 )
+from shopman.shop.management.commands import maintenance_worker
 
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def forks(monkeypatch):
-    """Cada fork que o pai abriria, sem fork de verdade."""
-    from shopman.backstage.management.commands import fantasma_alpha as comando
-
-    abertos: list[object] = []
-    monkeypatch.setattr(comando, "em_processo_proprio", lambda alvo: abertos.append(alvo) or 0)
+def test_reserva_tomada_nao_troca_o_processo_e_vencida_a_volta_roda(monkeypatch):
+    pedidos: list[str] = []
+    monkeypatch.setattr(maintenance_worker, "renew_after_cycle", pedidos.append)
     monkeypatch.setattr(timezone, "now", lambda: TERCA_11)
-    dia = timezone.localdate(TERCA_11)
-    cache.delete(_sonda().cadence_key(dia))
-    yield abertos, dia
-    cache.delete(_sonda().cadence_key(dia))
-
-
-def test_reserva_tomada_nao_abre_o_fork_e_vencida_abre(forks):
-    abertos, dia = forks
-    sonda = _sonda()
+    sonda, dia = _sonda(), timezone.localdate(TERCA_11)
     # A volta das 13:35Z: gravou o começo e morreu; a reserva dela segue viva.
     FantasmaAlphaRun.objects.create(day=dia, ran_at=TERCA_11, ok=False, error=sonda.INTERROMPIDA)
     assert cache.add(sonda.cadence_key(dia), 1, sonda.CADENCE_TTL_SECONDS)
 
-    call_command("fantasma_alpha", processo_proprio=True)
-    assert abertos == [], (
-        "com a reserva do dia tomada o pai abriu o fork: o filho só bateria nela, e o fork pode levar o worker junto"
-    )
+    call_command("fantasma_alpha")
+    assert pedidos == [], "com a reserva tomada não há volta, e o worker se trocaria à toa a cada ciclo"
 
-    cache.delete(sonda.cadence_key(dia))  # a reserva venceu: a segunda volta do dia abre
-    call_command("fantasma_alpha", processo_proprio=True)
-    assert len(abertos) == 1, "com a reserva vencida e o dia abaixo do teto, a segunda volta tem de abrir"
+    cache.delete(sonda.cadence_key(dia))  # a reserva venceu: a segunda volta do dia roda
+    call_command("fantasma_alpha")
+    assert pedidos == ["fantasma_alpha"]
+    assert FantasmaAlphaRun.objects.filter(day=dia, ok=True).count() == 1

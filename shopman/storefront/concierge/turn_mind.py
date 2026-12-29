@@ -2,22 +2,33 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from django.utils import timezone
 
 from shopman.shop.conversational.turn import Request
+from shopman.shop.models import Shop
 
 from .service import assert_turn_authority
 from .turn_veil import Veil
 
 logger = logging.getLogger(__name__)
 PURPOSE = "concierge_turn"
-#: Como a IA pensa antes de responder, e o limite da resposta: o pensamento sai do mesmo limite. Troca-se só aqui.
-#: Sem pensar, por exemplo: ``{"thinking": {"type": "disabled"}, "max_tokens": 2000}``.
+#: Como a IA pensa antes de responder, e o limite, que vale para os dois. Sem pensar: ``{"thinking": {"type": "disabled"}, "max_tokens": 2000}``.
 REASONING = {"output_config": {"effort": "low"}, "max_tokens": 8000}
 #: O que sobra da posse da conversa para a loja agir e enviar depois da IA. Quanto se espera por resposta é de ``ai.WAIT_S`` e da rota.
 MARGIN_S = 15.0
 WHY = {"turn_deadline": "a IA demorou demais", "max_tokens": "a resposta da IA foi cortada no limite", "refusal": "a IA se recusou a responder"}
+
+
+def _public() -> re.Pattern:
+    """O endereço e os contatos da casa, como estão no cadastro dela, com a pontuação que for: dado da casa não é dado do cliente. A rua só com o número."""
+    shop = Shop.load() or Shop()
+    digits = re.sub(r"\D", "", shop.phone or "").removeprefix("55")
+    street = f"{shop.route} {shop.street_number}" * bool(shop.route and shop.street_number)
+    forms = [r"\W{1,3}".join(map(re.escape, re.findall(r"\w+", value or ""))) for value in (shop.full_address, street, shop.postal_code, shop.email)]
+    forms += [r"(?:\+?55\W{0,2})?\(?" + r"\W{0,2}".join(digits)] if len(digits) > 7 else []
+    return re.compile(rf"(?<!\w)({'|'.join(sorted(filter(None, forms), key=len, reverse=True)) or '(?!)'})(?!\w|[-./]\d)", re.I)
 
 
 class AnswerCut(Exception):
@@ -33,6 +44,10 @@ class Mind:
 
     def __init__(self, conversation, veil: Veil) -> None:
         self.conversation, self.veil, self.failures, self.gone = conversation, veil, [], False
+
+    def _cover(self, text: str) -> str:
+        """Todo campo passa pelo mesmo sigilo, menos o que a casa publica dela."""
+        return "".join(piece if n % 2 else self.veil.cover(piece) for n, piece in enumerate(_public().split(text)))
 
     def __call__(self, request: Request) -> str:
         from shopman.shop import ai
@@ -50,8 +65,8 @@ class Mind:
             client, model = ai.anthropic_client(PURPOSE, timeout=left / 2, max_retries=1)  # as duas tentativas cabem no que resta
             client = meter.wrap(client, "turn") if meter is not None else client
             answer = client.messages.create(  # o texto fixo vai primeiro e marcado, para o cache valer
-                model=model, **REASONING, messages=[{"role": "user", "content": self.veil.cover(request.user)}],
-                system=[{"type": "text", "text": request.system, "cache_control": {"type": "ephemeral"}}])
+                model=model, **REASONING, messages=[{"role": "user", "content": self._cover(request.user)}],
+                system=[{"type": "text", "text": self._cover(request.system), "cache_control": {"type": "ephemeral"}}])
             if getattr(answer, "stop_reason", "") in WHY:
                 raise AnswerCut(answer.stop_reason)
         except Exception as failure:  # noqa: BLE001 - toda falha da IA vira fato, e o cliente é atendido mesmo assim

@@ -42,11 +42,9 @@ class Florist:
             return Outcome(True, says="Na sacola.", blocks=(Block("cart", f"Sacola: {self.bag}"),))
         if name == "look":
             return Outcome(True, says="Use `storage` para responder.")
-        if name == "review" and not self.bag:
-            return Outcome(False, says="A sacola está vazia.")
         if name == "review":
-            text = f"Seu pedido: {self.bag}. Posso registrar?"
-            return Outcome(True, blocks=(Block("review", text, asks=True),), offer={"do": "place_order"})
+            shown = Outcome(True, blocks=(Block("review", f"Seu pedido: {self.bag}. Posso registrar?", asks=True),), offer={"do": "place_order"})
+            return shown if self.bag else Outcome(False, says="A sacola está vazia.")
         if name == "place_order":
             self.orders, self.bag = self.orders + 1, {}
             return Outcome(True, blocks=(Block("order", "Pedido registrado."),))

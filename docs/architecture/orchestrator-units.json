@@ -15050,6 +15050,8 @@
             "refund",
             "refund_reason",
             "overpaid_q",
+            "_RefundChanged",
+            "CashRefundChanged",
             "refund_cash",
             "alert_refund_failed",
             "refund_intent_at_gateway",
@@ -15230,6 +15232,7 @@
           "path": "shopman/shop/services/pix_confirmation.py",
           "symbols": [
             "confirm_pix",
+            "report_refund_not_made",
             "_DEAD_CHARGE_STATUSES",
             "_ALERT_DEBOUNCE",
             "_record_pix_event"
@@ -16012,6 +16015,9 @@
             "set_pos_tab_seating",
             "move_pos_tab_lines",
             "_refuse_edit_session_move",
+            "_ORDER_AGREEMENT_KEYS",
+            "_order_agreement",
+            "_sale_items",
             "fire_pos_tab",
             "cancel_fired_pos_tab_lines"
           ]
