@@ -255,10 +255,10 @@ def _call_team(conversation, order) -> bool:
     """O cartão "Cliente espera a confirmação da Concierge", com prazo, para a equipe conferir o pagamento."""
     from shopman.shop.services.observability import create_operator_alert
 
-    from .turn_framework import EFFECT_HELD_ALERT, EFFECT_HELD_MINUTES
+    from .turn_framework import EFFECT_HELD_MINUTES
 
     return create_operator_alert(
-        type=EFFECT_HELD_ALERT, severity="warning",
+        type="concierge_effect_unconfirmed", severity="warning",
         message=(f"A Concierge cancelou o pedido {order.ref} a pedido do cliente e não conseguiu ler o pagamento. "
                  "Confira se entrou dinheiro e se ele voltou, e avise o cliente."),
         stamp_dedupe=False, order_ref=order.ref, conversation_id=conversation.pk, owner_role="atendimento",
