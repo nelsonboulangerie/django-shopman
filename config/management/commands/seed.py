@@ -7160,6 +7160,7 @@ class Command(BaseCommand):
         # de até 3 itens de até 3 un. somam no máximo 15 de um SKU. Com produto sem saldo
         # hoje a reserva falhava e o pedido virava aviso de falta (#3665).
         live_products = [p for p in product_list if STOCK_VITRINE.get(p.sku, 0) >= 15]
+        random.seed(8501554)  # PROVA, nunca no main: os 5 pedidos reservam 15 TRADI
         live_specs = [
             ("preparing", random.randint(5, 15)),
             ("preparing", random.randint(5, 15)),
