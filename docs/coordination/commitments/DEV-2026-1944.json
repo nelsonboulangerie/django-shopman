@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1944",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "folha para a equipe: se cair X no sábado, o que fazer (auditoria de quedas 28/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "docs/runbooks/quando-algo-cair.md, com link em docs/runbooks/README.md"
+}
