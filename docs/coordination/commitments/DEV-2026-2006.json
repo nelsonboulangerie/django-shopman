@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2006",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Chefe, 28/12: comanda transferida em estação só com impressora: o aviso leva ao gesto que resolve mesmo sem pedido, e 'Era a comanda 5' vale até um papel sair de verdade",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2006: aviso com o botão da comanda, e o nome antigo até o papel novo sair; aceite shopman/backstage/tests/test_prato_que_muda_de_comanda.py vermelho-verde na CI"
+}

@@ -2816,6 +2816,7 @@ via 1.
 | `items` | `list[dict]` | Os itens do ticket no instante do papel (`{sku, name, qty, notes, line_id}`); vazio em `note`. |
 | `reprint` | `bool` | `true` na cópia pedida em "Reimprimir". |
 | `notes` | `dict\|null` | As notas do pedido (`known_notes`) no instante do papel. Quando ele sai, viram as que a bancada daquela impressora conhece. |
+| `display_ref` | `str` | Só em `fired`: o nome da comanda ou do pedido no papel. Quando ele sai, vira o `known_ref` do ticket. |
 
 ---
 
