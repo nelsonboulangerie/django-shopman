@@ -1,7 +1,8 @@
 // PROVA DESCARTÁVEL, no main: reabrir a comanda e tocar em Pagamento, com o envio automático ligado.
-import { expect, test } from "@playwright/test";
-import { cashierAtPos, opensFreeTab, seen, showsTheTab, tileOf } from "./support/pos";
+import { expect, test, type Locator } from "@playwright/test";
+import { cashierAtPos, opensFreeTab, showsTheTab, tileOf } from "./support/pos";
 import { capture, settled } from "./support/stack";
+const seen = (l: Locator) => l.filter({ visible: true }).first();
 for (const [size, width, height] of [["375", 375, 812], ["1024", 1024, 1180], ["1366", 1366, 768]] as const) {
   test(`pagamento fica aberto ${size}`, async ({ browser }, testInfo) => {
     test.setTimeout(200_000);
