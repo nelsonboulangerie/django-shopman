@@ -129,7 +129,7 @@ def test_a_rua_que_ele_escreveu_vence_o_campo_e_o_endereco_que_a_ia_escolheu(bou
     assert say("86020-120", mode="delivery", address="address:1")[1][0] == "Rua Pernambuco" and say("sim", address="endereço proposto")[1][2] is None
     assert say("é na Rua Santos, 350, apto 12", mode="delivery", address="address:1")[1] == SANTOS and say("Rua Pernambuco, 455", mode="delivery")[1][0] == "Rua Pernambuco"
     assert say("Rua Santos, 350, Centro, às 15h")[1] == ("Rua Santos", "350", None)  # a hora e o bairro não são complemento
-    assert say("não tem complemento não", complement="sem complemento")[1][2] == "" and say("não é 12 não, é apto 5", complement="apto 5")[1][2] == "é apto 5"
+    assert say("não tem complemento não", complement="sem complemento")[1][2] == "" and say("não é 12 não, é apto 5", complement="apto 5")[1][2] == "apto 5"
     assert say("350")[0].blocks[0].text == "É o número da casa ou o complemento?" and say("é o complemento", complement="350")[1] == ("Rua Santos", "350", "350")
     assert say("20")[1][2] is None and say("é o da casa", number="20")[1] == ("Rua Santos", "20", None)
 

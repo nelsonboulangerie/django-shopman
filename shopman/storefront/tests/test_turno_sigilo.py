@@ -112,7 +112,7 @@ def test_a_resposta_do_endereco_some_como_hoje_e_segue_sumida_na_mensagem_seguin
         house.setattr(model_reader, "address_detail_pending", lambda conversation: True)
         assert first.hide_talk([said], awaiting_address=awaited(SimpleNamespace()))[0] == read
         assert model_reader.reading_text(SimpleNamespace(), said).startswith(E)  # o atendimento de hoje também o esconde
-    assert first.restore(E) == re.split(", e | e pago| amanhã", said)[0].replace("  ", " ")
+    assert first.restore(E) == re.split(", e | e pago| amanhã", said)[0].replace("  ", " ").removeprefix("é ")  # só o que se grava perde o verbo; a fala segue escondida inteira
     then = veil(first.known)
     assert then.hide_talk([said, "obrigada"]) == [read, "obrigada"] and then.restore(E) == first.restore(E)
 
