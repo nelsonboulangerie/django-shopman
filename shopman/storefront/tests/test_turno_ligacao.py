@@ -170,14 +170,15 @@ def test_quem_pede_uma_pessoa_ouve_a_casa_e_a_equipe_ganha_o_cartao(talk, monkey
     assert before == [1] == [cards.count()]  # o cartão já existia quando a frase saiu, e é um só
 
 
-def test_o_que_a_mensagem_do_whatsapp_nao_pode_mudar_vai_para_a_equipe_com_frase_clara(talk):
+def test_a_ia_que_pula_a_pergunta_nao_cancela_pelo_whatsapp(talk):
     talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     talk("sim", do(("place_order", {})))
     order = Order.objects.get()
-    [told] = talk("cancela o pedido", do(("cancel_order", {"order": order.ref}), enough=False), say("Vou ver isso."))
-    assert "quem resolve é a equipe" in told and "Chamei uma pessoa da equipe" in told and "Vou ver isso" not in told
+    told = "\n".join(talk("cancela o pedido", do(("cancel_order", {"order": order.ref}), enough=False), say("Vou ver isso.")))
+    assert f"Cancelo o pedido {order.ref}" in told and "Vou ver isso" not in told
     order.refresh_from_db()
-    assert talk.conversation.state == "handoff" and order.status != "cancelled"
+    talk.conversation.refresh_from_db()
+    assert talk.conversation.state != "handoff" and order.status != "cancelled"
 
 
 def test_promessa_sem_lastro_nao_sai(talk):
