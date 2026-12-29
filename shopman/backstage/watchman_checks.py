@@ -290,9 +290,9 @@ def fantasma_due_day(now):
 class FantasmaAlphaCheck:
     """A volta do fantasma do dia de volta mais recente aconteceu e passou (#5647).
 
-    A volta roda num processo filho do ``maintenance_worker``; se ela não acontece (worker morto, filho
-    morto, erro antes de gravar) ou falha, o ``FantasmaAlphaRun`` do dia não tem volta ok. Fora do alpha,
-    ou com o go-live armado, a volta não roda e a sonda pula.
+    A volta roda no ``maintenance_worker``; se ela não acontece (worker morto, erro antes de gravar) ou falha,
+    o ``FantasmaAlphaRun`` do dia não tem volta ok. Fora do alpha, ou com o go-live armado, a volta não roda e a
+    sonda pula.
     """
 
     id = "fantasma_alpha"
@@ -313,7 +313,7 @@ class FantasmaAlphaCheck:
         evidence = {"day": day.isoformat(), "rounds": runs.count(), "ok_rounds": runs.filter(ok=True).count()}
         if evidence["ok_rounds"]:
             return CheckResult(id=self.id, status=Status.PASS, summary="the ghost round passed", evidence=evidence)
-        # O porquê da última volta (o sinal que matou o filho, o erro que ela gravou) vai ao detalhe técnico.
+        # O porquê da última volta (o erro que ela gravou) vai ao detalhe técnico.
         if last_error := runs.order_by("-ran_at", "-pk").values_list("error", flat=True).first():
             evidence["last_error"] = last_error
         return CheckResult(
@@ -322,4 +322,46 @@ class FantasmaAlphaCheck:
             summary=f"no passing ghost round on {day.isoformat()} ({evidence['rounds']} rounds)",
             evidence=evidence,
             remediation="Read the maintenance-worker log around 10h30 and run manage.py fantasma_alpha --resultado.",
+        )
+
+
+WORKER_COMPONENT = "maintenance-worker"
+WORKER_RESTARTS_WINDOW = timedelta(hours=24)
+
+
+class MaintenanceWorkerRestartsCheck:
+    """O ``maintenance_worker`` não subiu de novo fora de deploy nas últimas 24 h (#5705).
+
+    Entre 22 e 28/12/2026 ele caiu em cinco dias e voltou em menos de um minuto. O vigia de fora (``flow_watch``)
+    só conhece o que segue parado, e nada no sistema contou as quedas. Aqui fala a ``ServerStart``, uma linha por
+    partida. Uma queda é atenção (a plataforma pode ter trocado a máquina); duas no dia é defeito.
+    """
+
+    id = "maintenance_worker_restarts"
+    description = "The maintenance worker did not restart outside a deploy in the last 24 hours."
+    scopes = frozenset({Scope.DIAGNOSTIC})
+    timeout_seconds = 2.0
+
+    def run(self, context: CheckContext) -> CheckResult:
+        from shopman.utils.formatting import format_local
+
+        from shopman.backstage.models import ServerStart
+
+        starts = ServerStart.objects.filter(component=WORKER_COMPONENT)
+        if not starts.exists():
+            return CheckResult(id=self.id, status=Status.SKIPPED, summary="the worker start is not recorded here")
+        restarts = list(
+            starts.filter(out_of_deploy=True, started_at__gte=timezone.now() - WORKER_RESTARTS_WINDOW)
+            .order_by("started_at").values_list("started_at", "host")
+        )
+        if not restarts:
+            return CheckResult(id=self.id, status=Status.PASS, summary="no restart outside a deploy in 24 h")
+        when = ", ".join(format_local(at, "%d/%m às {clock}") for at, _host in restarts)
+        return CheckResult(
+            id=self.id,
+            status=Status.WARN if len(restarts) == 1 else Status.FAIL,
+            summary=f"{len(restarts)} restarts outside a deploy in 24 h",
+            evidence={"restarts": len(restarts), "hosts": sorted({host for _at, host in restarts}),
+                      "operator_where": f"Subiu de novo sem atualização: {when}."},
+            remediation="Read the maintenance-worker run log around each start and its memory graph.",
         )

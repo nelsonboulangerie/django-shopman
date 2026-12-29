@@ -21,6 +21,8 @@ import { announcePaper, dismissPaper, paperNoticeId, reportPaperOutcome } from "
 
 interface RecentSale {
   order_ref: string;
+  /** O lugar na lista, comparável como texto; a página seguinte se pede por ele. */
+  position?: string;
   status: string;
   created_at_display: string;
   /** A saída da encomenda registrada em outro dia ("Retirada hoje às 14:10"):
@@ -74,34 +76,75 @@ const busyRef = ref("");
 const emailPromptRef = ref("");
 const emailDraft = ref("");
 
-async function load() {
+const hasMore = ref(false);
+
+/** Traz a página que vem depois de `before` (vazio: o topo) e a troca no lugar dela. Devolve
+ *  onde começa a página seguinte já carregada, ou vazio quando não há. */
+async function load(before = ""): Promise<string> {
   loading.value = true;
   try {
-    const response = await $fetch<{ sales: RecentSale[] }>(
+    const response = await $fetch<{ sales: RecentSale[]; has_more?: boolean }>(
       apiPath("/api/v1/backstage/pos/recent-sales/"),
-      { credentials: "include" },
+      { credentials: "include", ...(before ? { query: { before } } : {}) },
     );
-    sales.value = response.sales || [];
+    const at = (sale: RecentSale) => sale.position || "";
+    // O ponto de partida saiu da lista enquanto a página vinha: ela não encosta em nada.
+    if (before && !sales.value.some((sale) => at(sale) === before)) return "";
+    const page = response.sales || [];
+    const end = page.length ? at(page.at(-1)!) : "";
+    const fresh = new Set(page.map((sale) => sale.order_ref));
+    const below = sales.value.filter((sale) => !before || at(sale) < before);
+    // As mais antigas só ficam se a página alcança as que já estavam: senão faltaria venda no meio.
+    const joins = Boolean(response.has_more) && below.some((sale) => at(sale) >= end);
+    const older = joins ? below.filter((sale) => at(sale) < end && !fresh.has(sale.order_ref)) : [];
+    const newer = before ? sales.value.filter((sale) => at(sale) >= before && !fresh.has(sale.order_ref)) : [];
+    if (!older.length) hasMore.value = Boolean(response.has_more);
+    sales.value = [...newer, ...page, ...older];
+    return older.length ? end : "";
   } catch {
     // A lista se repõe sozinha: enquanto o painel está aberto, um poll de 5s
     // refaz esta chamada. A saída diz isso em vez de pedir um gesto que o
     // operador não precisa dar.
     toast.error("A lista das últimas vendas não carregou. Ela tenta sozinha a cada poucos segundos; feche e reabra o painel para forçar.");
+    return "";
   } finally {
     loading.value = false;
   }
 }
 
+/** Tudo o que já foi carregado, página a página: ao abrir, no "Atualizar" e depois de um gesto. */
+async function refresh() {
+  let next = "";
+  do next = await load(next); while (next);
+}
+
 watch(() => props.open, (open) => {
-  if (open) void load();
+  if (open) void refresh();
 });
+
+// Chegar ao fim do que está carregado traz a página seguinte.
+const listEnd = ref<HTMLElement | null>(null);
+const atEnd = ref(false);
+useIntersectionObserver(listEnd, ([entry]) => {
+  atEnd.value = Boolean(entry?.isIntersecting);
+  if (atEnd.value) void load(sales.value.at(-1)?.position);
+});
+
+// Cada volta confere o topo e mais uma página: a que falta trazer, com o fim à vista, ou a
+// próxima das já carregadas, para a nota autorizar na tela também lá embaixo.
+let turn = "";
+async function poll() {
+  const second = await load();
+  if (hasMore.value && atEnd.value) await load(sales.value.at(-1)?.position);
+  else if (second) turn = await load(turn || second);
+}
 
 // A nota "pendente" vira "autorizada" segundos depois da venda; enquanto o
 // painel está aberto, um poll calmo mantém a lista honesta sem F5.
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 watch(() => props.open, (open) => {
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  if (open) pollTimer = setInterval(() => void load(), 5000);
+  if (open) pollTimer = setInterval(() => void poll(), 5000);
 });
 onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer); });
 
@@ -273,7 +316,7 @@ async function requeueFiscal(sale: RecentSale) {
   } finally {
     busyRef.value = "";
   }
-  await load();
+  await refresh();
 }
 
 // Emissão avulsa: a venda não pediu nota, o cliente voltou pedindo. Exceção
@@ -305,7 +348,7 @@ async function submitEmitFiscal(aprovacao: Record<string, string>) {
     emitDialogOpen.value = false;
     emitTargetRef.value = "";
     toast.success(response?.detail || `NFC-e de ${orderRef} em emissão.`);
-    await load();
+    await refresh();
   } catch (error) {
     const failure = httpError(error);
     const data = failure.data as { detail?: string; error?: { field?: string; message?: string; recovery?: string } } | null;
@@ -390,7 +433,7 @@ async function submitCancel(aprovacao: Record<string, string>) {
     const notice = cancelledSaleNotice(response?.card_machine_refund, `O pedido ${orderRef} foi cancelado dentro da janela do operador.`);
     toast[notice.tone](notice.title, { description: notice.description, duration: notice.duration });
     emit("cancelled", orderRef);
-    await load();
+    await refresh();
   } catch (error) {
     // O erro fica INLINE no diálogo aberto: toast com o diálogo fechando leria
     // como sucesso — mesma lição do cancelamento na tela de venda.
@@ -440,7 +483,7 @@ function fiscalChipClass(status: string): string {
     @update:open="(v) => emit('update:open', v)"
   >
     <template #actions>
-      <NuxtButton type="button" color="neutral" variant="outline" size="md" aria-label="Atualizar as últimas vendas" :disabled="loading" @click="load">
+      <NuxtButton type="button" color="neutral" variant="outline" size="md" aria-label="Atualizar as últimas vendas" :disabled="loading" @click="refresh">
         <Icon name="lucide:refresh-cw" class="size-4" :class="loading ? 'animate-spin' : ''" />
       </NuxtButton>
     </template>
@@ -616,7 +659,9 @@ function fiscalChipClass(status: string): string {
               </NuxtButton>
             </div>
           </li>
+          <li v-if="hasMore" :key="`fim-${sales.at(-1)?.position}`" ref="listEnd" aria-hidden="true" class="h-px" data-recent-sales-end />
         </ul>
+        <MoreBelow contained />
       </div>
     </template>
   </NuxtSlideover>
