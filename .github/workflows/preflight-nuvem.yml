@@ -16,8 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {pr: 6146, sha: 9b7a5aa27ffcd0e5eceb40ca159c125562a213e1}
-          - {pr: 6224, sha: 011bcf3f61932ee5b3f7cd79c72065961bb66dad}
+          - {pr: 6396, sha: bf21bb51bfbd251e2f78679fd41f7a2efa2bca9f}
+          - {pr: 6373, sha: 9d0178f1a070528176a5e4416f92032c5ea20782}
+          - {pr: 6368, sha: 7f1dba09fdecec2e352e4967deafdc9f8c5deb5d}
+          - {pr: 6406, sha: 2633c0488552704b4d1d0583188bac50d03968ee}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,6 +45,7 @@ jobs:
           echo "commit $(git rev-parse HEAD) arvore $(git rev-parse HEAD^{tree})"
           make varredura
       - name: Testes que importam o que o PR mexe
+        if: ${{ !cancelled() }}
         env:
           DJANGO_DEBUG: "true"
           DJANGO_SECRET_KEY: ci-runtime-gate-local-secret-key
