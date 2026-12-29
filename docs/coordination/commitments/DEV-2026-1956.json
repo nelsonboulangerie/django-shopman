@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1956",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Nota cancelada não oferece impressão nem e-mail nas Últimas vendas",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_nota_cancelada_nao_se_imprime_nem_envia.py"
+}
