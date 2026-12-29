@@ -14,8 +14,13 @@ mapeamento por dono:
 
 O modelo é resolvido pelo import (``from shopman.stockman.models import Move``): um ``Move``
 de outro módulo não conta. Fica de fora o que o AST não tipa: escrita por related manager
-(``order.events.create``) e ``instancia.save()``. Para isso valem as travas de runtime dos
-próprios modelos (``MoveQuerySet``, ``EntryQuerySet``, ``PaymentTransaction.save``).
+(``order.events.create``) e ``instancia.save()`` de linha lida do banco. Para isso valem as
+travas de runtime dos próprios modelos (``MoveQuerySet``, ``EntryQuerySet``,
+``PaymentTransaction.save``).
+
+A gravação crua do Django (``DeserializedObject(obj).save()``, ``save_base``) pula essas travas
+(#5667). Por isso reprovam também montar a linha do ledger fora do dono (``PaymentTransaction(...)``),
+grave quem gravar, e a própria gravação crua em qualquer arquivo, dono incluído.
 
 Medida (10/11/2026): a primeira passagem contava 1 candidato (só ``update/delete`` via
 ``X.objects``, sem dono); a varredura larga, sem mapeamento por dono, conta toda escrita
@@ -67,6 +72,8 @@ QUERYSET_HOPS = {
     "defer",
     "using",
 }
+RAW_WRITERS = {"DeserializedObject", "deserialize", "save_base"}
+SERIALIZER_READERS = {"DjangoJSONEncoder", "serialize"}  # o resto do pacote pode gravar cru
 RULE = (
     "C11: o ledger é do kernel dono do fato. Fora do dono, lance pelo serviço dele; dentro do\n"
     "dono, corrija com um lançamento novo (estorno/delta inverso), nunca com update/delete."
@@ -83,6 +90,14 @@ def _ledger_target(call: ast.Call) -> str | None:
     return None
 
 
+def _is_raw_write(call: ast.Call, imports: dict[str, str]) -> bool:
+    """``x.save_base(...)`` ou o que grava cru em ``django.core.serializers``, sob qualquer nome importado."""
+    func = call.func
+    if isinstance(func, ast.Name):
+        return func.id not in SERIALIZER_READERS and imports.get(func.id, "").startswith("django.core.serializers")
+    return isinstance(func, ast.Attribute) and func.attr in RAW_WRITERS
+
+
 def _model_kernel(name: str, imports: dict[str, str], file_kernel: str | None) -> str | None:
     """Kernel de onde vem o model ``name`` neste módulo, ou None se não é o ledger."""
     if name not in LEDGERS:
@@ -96,11 +111,25 @@ def findings_for(rel: str, tree: ast.Module, *, broad: bool = False) -> list[Fin
     imports = import_map(tree)
     file_kernel = kernel_of(rel)
     territory = {file_kernel, bridge_target(rel)} - {None}
-    found = []
-    for node in nodes(tree):
-        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+    found, bulk_rows = [], set()
+
+    def add(node: ast.Call, what: str, detail: str) -> None:
+        qual = scopes(tree).get(id(node), "<module>")
+        found.append(Finding(f"{rel}::{qual}::{what}", f"{rel}:{node.lineno}", detail))
+
+    for node in nodes(tree):  # em largura: a escrita aparece antes das linhas montadas dentro dela
+        if not isinstance(node, ast.Call):
             continue
-        method = node.func.attr
+        if _is_raw_write(node, imports):
+            add(node, "raw_save", "gravação crua: pula o save() e as travas do modelo")
+            continue
+        if isinstance(node.func, ast.Name):
+            name = node.func.id
+            owner = _model_kernel(name, imports, file_kernel)
+            if owner and owner == LEDGERS[name] and owner not in territory and id(node) not in bulk_rows:
+                add(node, f"{name}.instance", f"{name}(…): linha do ledger montada fora do dono ({owner})")
+            continue
+        method = getattr(node.func, "attr", "")
         if method not in APPEND | REWRITE:
             continue
         name = _ledger_target(node)
@@ -109,12 +138,12 @@ def findings_for(rel: str, tree: ast.Module, *, broad: bool = False) -> list[Fin
         model_kernel = _model_kernel(name, imports, file_kernel)
         if model_kernel != LEDGERS[name]:
             continue
+        bulk_rows.update(id(child) for child in ast.walk(node))  # já contada nesta escrita
         in_owner = LEDGERS[name] in territory
         if not broad and in_owner and method in APPEND:
             continue
         why = "reescrita de história" if method in REWRITE else f"lançamento fora do dono ({LEDGERS[name]})"
-        qual = scopes(tree).get(id(node), "<module>")
-        found.append(Finding(f"{rel}::{qual}::{name}.{method}", f"{rel}:{node.lineno}", f"{name}.objects…{method}: {why}"))
+        add(node, f"{name}.{method}", f"{name}.objects…{method}: {why}")
     return found
 
 
