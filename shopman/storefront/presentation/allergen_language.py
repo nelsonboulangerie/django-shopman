@@ -199,6 +199,35 @@ def concern_covered(concern: str, sources: Iterable[str]) -> bool:
     return covered(concern, sources)
 
 
+_GRAVE = r"(?:grav\w*|sever\w*|anafila\w*)"
+_BETWEEN = r"(?:(?:uma?|a|o|caso|de|da|do|nenhuma?|por|causa|nada|tipo|questao|problema|com|ess[ea]|noss[ao]|minha|qualquer|alguma?|historico|pessoa|ninguem|alguem|aqui|em|n?[ao]|casa|la|tao|muito|bem|assim) ){0,6}"
+_NO = r"\b(?:(?:nao|nem|nunca)(?: (?:me|te|se|ninguem|aqui|la|mais|tambem|ja))? (?:e|eh|foi|era|seria|tenho|temos|tem|ha|existe|sou|somos|estou|falei de|se trata de|tivemos|tive|teve) |ninguem (?:aqui |la |em casa )?(?:tem|e) |(?:sem|nada de|nada|nenhuma?|zero) )"
+#: O que faz da negativa outra coisa: "não é só alergia", "não é alergia leve", "não sei se é alergia".
+_BUT = re.compile(r"\b(?:so|somente|apenas|leve|simples|sei|certeza|lembro|se(?! trata)|porque|pq|pois)\b")
+#: Quem tem é outra pessoa, ou outro alimento: "minha filha tem", "é a ovo".
+_ANOTHER = re.compile(r"\b(?:tem|temos|tenho|sou|e|eh|sim)\s*$|\b(?:e|eh) (?:a|ao|aos|as) \w")
+
+
+def undenied(text: str, told: bool = False) -> str:
+    """A fala sem as orações que negam a alergia ("não tenho alergia, pode seguir" fica " pode seguir"); inteira, se a negativa não é clara.
+
+    ``told``: ele já contou uma restrição e leu o aviso, e então vale também negar que seja grave ("não é grave", "não é caso de alergia grave")."""
+    text, kept, denied = str(text or ""), [], False
+    trigger = rf"(?:{_TRIGGER}|celiac\w*{'|' + _GRAVE if told else ''})"
+    for clause in re.findall(r"[^.,;:!?\n]+[.,;:!?\n]*", re.sub(r"(?i)\s+(?=(?:mas|porém|porem|só que|so que)\b)", ", ", text)):
+        said = words(clause)
+        hit = re.search(rf"{_NO}{_BETWEEN}{trigger}\b|\b{trigger} (?:nao|nenhuma?|zero)$", said)
+        clear = hit and "?" not in clause and not _BUT.search(said) and (told or not re.search(_GRAVE, said))
+        after = said[hit.end():] if hit else ""
+        if not clear or re.search(rf"\b{trigger}\b", re.sub(rf"^(?: {_GRAVE})+", "", after)) or _ANOTHER.search(after):
+            kept.append(clause)
+        else:
+            denied = True
+    if not denied or any(_ANOTHER.search(words(re.sub(r"\?.*", "", clause))) for clause in kept if "?" not in clause):
+        return text
+    return "".join(kept)
+
+
 def join_names(values) -> str:
     """A lista como se diz: "glúten, leite e ovos"."""
     values = [str(value).strip() for value in values if str(value).strip()]
