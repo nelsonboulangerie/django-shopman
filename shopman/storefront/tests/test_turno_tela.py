@@ -66,8 +66,7 @@ def test_toda_ref_que_a_tela_oferece_a_loja_aceita(screen, ctx, home, monkeypatc
     DeliveryZone.objects.create(shop=Shop.load(), name="Centro", zone_type=DeliveryZone.ZONE_TYPE_CEP_PREFIX, match_value="860", fee_q=500, is_active=True)
     assert tools.execute("set_item", {"sku": SKU, "qty": 1}, ctx)["ok"]
     goes = {"pickup": {"fulfillment_type": "pickup"}, "delivery": {"fulfillment_type": "delivery", "saved_address_pk": home.pk}}
-    seen = set()
-    choices = screen().scene().choices
+    seen, choices = set(), screen().scene().choices
     assert (choices["modes"].title, [option.label for option in choices["modes"].options]) == ("Seria para entrega ou retirada?", ["Entrega", "Retirada"])
     for name, offered in choices.items():
         group, day, mode = (name.split(":") + ["", ""])[:3]
@@ -96,8 +95,8 @@ def test_o_preco_desta_sacola_vale_para_todo_item_e_so_para_quem_provou_o_numero
     ctx.conversation._cart_authority = ctx.conversation._commercial_authority = False  # a sacola aberta pode ser de outro: o preço é o do visitante
     bare = (one := screen()).scene()
     assert bare.facts["BOLO"]["price"] == "R$ 10,00" and tools.search_storefront(ctx, "bolo")["items"][0]["price_q"] == 1000
-    assert tools._catalog_item(ctx, "BOLO").quote.final_unit_price_q == 1000 and tools.view_cart(ctx)["empty"] and tools.cart_day(ctx) is None
-    assert "cart" not in bare.facts and "Sacola: vazia." in bare.text and one._bag() == {} and "302" not in bare.text
+    assert tools._catalog_item(ctx, "BOLO").quote.final_unit_price_q == 1000 and tools.cart_day(ctx) is None and tools.view_cart(ctx)["message"].startswith("Sua sacola está guardada.")  # nunca "vazia" para quem pôs algo
+    assert "cart" not in bare.facts and "Sacola: não abre por aqui." in bare.text and one._bag() == {} and "302" not in bare.text
 
 
 def test_as_formas_de_pagamento_sao_as_que_a_loja_oferece_agora(screen, settings):
@@ -115,8 +114,7 @@ def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, home, m
         "when": "amanhã, a partir das 9h", "tracking_url": "/x", "created_at": "28/12 10h", "needs_payment": True, "status": "new", "paid": "aguardando"}]})
     known = screen().scene()
     assert known.facts["customer"] == {"name": "Ana"} and "addresses" in known.choices
-    order = known.facts["WHA-281226-M50"]
-    assert (order["state"], order["total"], order["when"]) == ("Pedido WHA-281226-M50: Falta só o pagamento. Pague para confirmar.", "R$ 9,00", "amanhã, a partir das 9h")
+    assert tuple(known.facts["WHA-281226-M50"][key] for key in ("state", "total", "when")) == ("Pedido WHA-281226-M50: Falta só o pagamento. Pague para confirmar.", "R$ 9,00", "amanhã, a partir das 9h")
     assert "Rua Santos" not in known.text  # a IA sabe que há endereço, não qual
     ctx.conversation._cart_authority = ctx.conversation._commercial_authority = False
     stranger = screen().scene()
@@ -145,11 +143,15 @@ def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):
     assert one.as_written("[número 1]") == "(43) 99912-3456"
 
 
-def test_com_os_pedidos_desligados_no_gestor_a_ia_sabe_antes_de_montar_a_sacola(screen):
+def test_com_os_pedidos_desligados_a_ia_sabe_e_ele_segue_vendo_a_sacola(screen, ctx, settings):
     said = "A loja desligou os pedidos por esta conversa agora"
-    assert said not in screen().scene().text
+    assert said not in screen().scene().text and tools.execute("set_item", {"sku": SKU, "qty": 4}, ctx)["ok"]
     Channel.objects.filter(ref=CHANNEL).update(is_active=False)
     assert said in screen().scene().text
+    Channel.objects.filter(ref=CHANNEL).update(is_active=True)
+    ctx.conversation._cart_authority = ctx.conversation._commercial_authority = False  # a casa em só leitura: o número segue provado
+    settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "read_only": True}
+    assert said in (found := screen().scene().text) and "4 por R$ 3,60" in found and tools.view_cart(ctx)["count"]
 
 
 def test_a_sacola_do_site_so_se_oferece_se_da_para_trazer(screen, monkeypatch, settings):

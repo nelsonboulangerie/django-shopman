@@ -181,6 +181,12 @@ def test_a_equipe_so_vai_conferir_se_o_aviso_dela_existe(shop, monkeypatch, told
     assert told or tools.public_site_url() in fell.says  # sem a equipe avisada, ele tem por onde conferir
 
 
+def test_em_so_leitura_a_recusa_nao_diz_que_falta_prova(shop, ctx, settings):  # noqa: F811
+    settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "read_only": True}
+    ctx.conversation._cart_authority = ctx.conversation._commercial_authority = False
+    assert [shop().run(name, args).says for name, args in (("set_item", {"item": SKU, "quantity": 1}), ("pay_order", {"order": "X"}))] == ["Não estamos recebendo pedidos por aqui agora."] * 2
+
+
 def test_com_os_pedidos_desligados_no_gestor_nada_entra_na_sacola(shop):
     from shopman.shop.models import Channel
 
