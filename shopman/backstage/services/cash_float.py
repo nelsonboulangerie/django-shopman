@@ -86,7 +86,8 @@ def correct(*, operator, amount_raw, reason: str, manager_approval: dict | None 
             approved_by=approved_by,
             amount_q=corrected_q - previous_q,
             parent=shift.entries.filter(kind=Entry.Kind.FLOAT_IN).first(),
-            reason=reason,
+            # O Admin do livro só mostra o motivo: ele diz sozinho o que foi esta "saída" ou "entrada".
+            reason=f"Correção do fundo: de R$ {format_money(previous_q)} para R$ {format_money(corrected_q)}. {reason}",
             payload={"event": CORRECTION_EVENT, "previous_q": previous_q, "corrected_q": corrected_q},
         )
 
