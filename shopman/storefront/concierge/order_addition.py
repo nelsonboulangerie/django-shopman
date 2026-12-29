@@ -63,6 +63,7 @@ _REASONS = {
         "O {charge} deste pedido já foi gerado com o valor de agora, então não consigo mudar o pedido por aqui."
     ),
     "on_account_total_locked": "Esse pedido está na conta da casa, e o valor dele não muda por aqui.",
+    "payment_unreadable": "Não consegui conferir o pagamento do pedido {ref} agora.",
     "weight_entry_required": "Esse item é vendido por peso, e só a equipe acrescenta com a etiqueta.",
     "price_missing": "Esse item está sem preço no cadastro agora.",
     "unknown_sku": "Esse item não está no cardápio.",

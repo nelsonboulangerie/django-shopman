@@ -152,7 +152,7 @@ export function orderEditSettlementLine(
   const where = preview.fulfillment.after === "delivery" ? "na entrega" : "na retirada";
   switch (kind) {
     case "collect":
-      return preview.balance_before_q > 0
+      return (preview.balance_before_q ?? 0) > 0
         ? `Cliente paga ${formatBRL(amount)} ${where} (o que já faltava e a diferença).`
         : `Cliente paga ${formatBRL(amount)} ${where}.`;
     case "refund_gateway":

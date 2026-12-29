@@ -196,6 +196,19 @@ def test_authorized_nfce_on_a_preorder_refuses_and_offers_the_team(ctx, customer
     assert _unchanged(order)
 
 
+def test_unread_payment_refuses_with_the_true_reason(ctx, customer, monkeypatch):
+    order = _order("NB-ADD-LER", customer.ref, offset=3)
+    monkeypatch.setattr(payment, "captured_balance_q", lambda *_args, **_kwargs: None)
+
+    refused = order_addition.propose(ctx.conversation, order_ref=order.ref, additions=[{"sku": SKU, "qty": 2}])
+
+    assert refused.code == "refused" and refused.handoff
+    assert refused.text == (
+        "Não consegui conferir o pagamento do pedido NB-ADD-LER agora. Já chamei a equipe para ver isso com você."
+    )
+    assert _unchanged(order)
+
+
 def test_ifood_order_is_changed_on_ifood(ctx, customer):
     order = _order("NB-ADD-5", customer.ref, channel="ifood")
 
