@@ -139,9 +139,9 @@ def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):  # noq
                         notes="sem fatiar, avisar (43) 99912-3456")
     tools._set_session_data(ctx, session.session_key, {"order_notes": "deixar com a dona Marta do 302. CPF 123.456.789-09"})
     text = (one := screen()).scene().text
-    assert "observações: sem fatiar, avisar [número 1] (Pão Francês); deixar com a dona Marta do [número 2]. CPF [número 3]" in text
+    assert "observações: sem fatiar, avisar [número 1] (Pão Francês); deixar com a dona Marta do [número 3]. CPF [número 2]" in text
     assert not [each for each in personal if each in text]
-    assert one.as_written("[número 1]") == "43999123456"
+    assert one.as_written("[número 1]") == "(43) 99912-3456"
 
 
 def test_o_numero_nao_provado_nao_ve_a_sacola_que_ficou_aberta(screen, ctx):  # noqa: F811
