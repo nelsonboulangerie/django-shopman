@@ -41,6 +41,7 @@ from .catalog import (
     CatalogCellsView,
     CatalogCellView,
     CatalogMatrixView,
+    CatalogNcmView,
     CatalogProductArchiveView,
     CatalogProductCreateView,
     CatalogProductDetailView,
@@ -984,6 +985,7 @@ urlpatterns = [
         CatalogProductPurchaseView.as_view(),
         name="api-backstage-catalog-product-purchase",
     ),
+    path("catalog/ncm/<str:ncm>/", CatalogNcmView.as_view(), name="api-backstage-catalog-ncm"),
     path("catalog/bulk/", CatalogBulkView.as_view(), name="api-backstage-catalog-bulk"),
     path("catalog/bulk-price/", CatalogBulkPriceView.as_view(), name="api-backstage-catalog-bulk-price"),
     path(

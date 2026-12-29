@@ -39,6 +39,10 @@ instância, versão, se foi fora de deploy e se a loja estava aberta. Duas parti
 instância (`web-operator-77dd8684fc-…`) são uma troca fora de deploy. Com a loja aberta, ela vira aviso, no máximo um por
 dia. A duração não fica gravada: a queda longa segue com a sonda abaixo.
 
+O `maintenance-worker` grava a partida dele na mesma tabela (DEV-2026-1958). Uma subida fora de deploy em 24 h abre o aviso
+"Processo das rotinas automáticas"; duas, ele vira crítico. A renovação depois da volta do fantasma não conta: é o mesmo
+contêiner trocando de programa (`maintenance_worker.renewed` no log).
+
 O aviso durar 15 min não mede a queda: são as três respostas boas que o fecham. Por isso a sonda agora insiste (DEV-2026-1682):
 voltou em até 45 s, o aviso é de atenção e diz quantos segundos ficou sem resposta; não voltou, é falha, como antes. O 5xx reprova na hora.
 
