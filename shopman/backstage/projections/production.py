@@ -605,7 +605,8 @@ class ProductionMiseEnPlaceProjection:
 @dataclass(frozen=True)
 class _RecipeItemData:
     input_sku: str
-    quantity: Decimal
+    quantity: Decimal  # a limpa: o que entra no produto e vai à balança
+    gross: Decimal  # a bruta: o que se separa e sai do estoque
     unit: str
     sort_order: int = 0
 
@@ -614,6 +615,7 @@ class _RecipeItemData:
 class _NeedData:
     item_ref: str
     quantity: Decimal
+    gross: Decimal
     unit: str
     has_recipe: bool
     margin: object | None = None
@@ -1904,6 +1906,12 @@ def build_production_mise_en_place(
         yield_margin=True,
     )
 
+    skus = {need.item_ref for need in needs}
+    active_recipes = {
+        recipe.output_sku: recipe
+        for recipe in Recipe.objects.filter(is_active=True, production_mode=ProductionMode.BATCH, output_sku__in=skus)
+    }
+
     breakdown_by_sku: dict[str, list[MiseEnPlaceBreakdownProjection]] = {}
     if not expand:
         for work_order in work_orders:
@@ -1913,19 +1921,15 @@ def build_production_mise_en_place(
                 continue
             coefficient = _work_order_effective_quantity(work_order) / batch_size
             for item in _work_order_recipe_items(work_order):
+                quantity = item.quantity if item.input_sku in active_recipes else item.gross
                 breakdown_by_sku.setdefault(item.input_sku, []).append(
                     MiseEnPlaceBreakdownProjection(
                         recipe_name=recipe.name or recipe.ref,
                         output_sku=recipe.output_sku,
-                        quantity_display=_preparation_measure(item.quantity * coefficient, item.unit),
+                        quantity_display=_preparation_measure(quantity * coefficient, item.unit),
                     )
                 )
 
-    skus = {need.item_ref for need in needs}
-    active_recipes = {
-        recipe.output_sku: recipe
-        for recipe in Recipe.objects.filter(is_active=True, production_mode=ProductionMode.BATCH, output_sku__in=skus)
-    }
     product_names = _product_names(skus)
     availability = _ingredient_availability(skus)
     conversions = _counting_conversions(skus)
@@ -1935,13 +1939,17 @@ def build_production_mise_en_place(
         # Saldo só para matéria-prima: pré-preparo é produzido na hora — "falta"
         # de estoque de massa seria ruído, não informação.
         available = None if need.has_recipe else availability.get(need.item_ref)
+        # O insumo se separa pela bruta, a mesma da abertura do lote e da baixa: a
+        # casca da cebola também sai do estoque. A limpa vai ao lado.
+        needed = need.quantity if need.has_recipe else need.gross
+        clean = f"(≈ {_preparation_measure(need.quantity, need.unit)} limpos)" if need.quantity < needed else ""
         # O pré-preparo se pesa na balança: o alvo é o mesmo do ticket "Por
         # preparo" (necessidade + margem, arredondada para cima à divisão).
-        target = _scale_rounded(need.quantity, need.unit) if need.has_recipe else need.quantity
+        target = _scale_rounded(needed, need.unit) if need.has_recipe else needed
         margin_total = (
             target - (need.quantity - need.margin.total) if need.margin is not None else None
         )
-        is_short = bool(available is not None and available < need.quantity)
+        is_short = bool(available is not None and available < needed)
         lines.append(
             MiseEnPlaceLineProjection(
                 sku=need.item_ref,
@@ -1952,14 +1960,14 @@ def build_production_mise_en_place(
                 available_display=_preparation_measure(available, need.unit) if available is not None else "",
                 is_short=is_short,
                 breakdown=tuple(breakdown_by_sku.get(need.item_ref, ())),
-                annotation=_preparation_annotation(need.quantity, need.unit, conversions.get(need.item_ref)),
+                annotation=f"{_preparation_annotation(needed, need.unit, conversions.get(need.item_ref))} {clean}".strip(),
                 margin_display=(
                     f"+ {_preparation_measure(margin_total, need.unit)} de margem"
                     if margin_total is not None
                     else ""
                 ),
                 margin_reason=need.margin.reason() if need.margin is not None else "",
-                missing_display=_preparation_measure(need.quantity - available, need.unit) if is_short else "",
+                missing_display=_preparation_measure(needed - available, need.unit) if is_short else "",
             )
         )
     lines.sort(key=lambda line: (not line.is_subrecipe, line.name.lower()))
@@ -3097,6 +3105,7 @@ def _prime_base_recipe_usages(recipes: list[Recipe]) -> None:
             _RecipeItemData(
                 input_sku=item.input_sku,
                 quantity=Decimal(str(item.quantity)),
+                gross=item.gross_quantity,
                 unit=item.unit,
                 sort_order=item.sort_order,
             )
@@ -4640,6 +4649,7 @@ def _recipe_items(recipe: Recipe) -> tuple[_RecipeItemData, ...]:
             _RecipeItemData(
                 input_sku=item.input_sku,
                 quantity=Decimal(str(item.quantity)),
+                gross=item.gross_quantity,
                 unit=item.unit,
                 sort_order=item.sort_order,
             )
@@ -4649,6 +4659,7 @@ def _recipe_items(recipe: Recipe) -> tuple[_RecipeItemData, ...]:
         _RecipeItemData(
             input_sku=item.input_sku,
             quantity=Decimal(str(item.quantity)),
+            gross=item.gross_quantity,
             unit=item.unit,
             sort_order=item.sort_order,
         )
@@ -4665,6 +4676,7 @@ def _work_order_recipe_items(work_order: WorkOrder) -> tuple[_RecipeItemData, ..
         _RecipeItemData(
             input_sku=str(item["input_sku"]),
             quantity=Decimal(str(item["quantity"])),
+            gross=Decimal(str(item.get("gross_quantity") or item["quantity"])),
             unit=str(item.get("unit") or "un"),
             sort_order=index,
         )
@@ -4708,6 +4720,7 @@ def _work_order_needs(
         {work_order.recipe_id: work_order.recipe for work_order in work_orders}.values()
     )
     immediate: dict[tuple[str, str], Decimal] = {}
+    immediate_gross: dict[tuple[str, str], Decimal] = {}
     pieces: dict[tuple[str, str], Decimal] = {}
 
     for work_order in work_orders:
@@ -4720,6 +4733,7 @@ def _work_order_needs(
         for item in _work_order_recipe_items(work_order):
             key = (item.input_sku, item.unit)
             immediate[key] = immediate.get(key, Decimal("0")) + item.quantity * coefficient
+            immediate_gross[key] = immediate_gross.get(key, Decimal("0")) + item.gross * coefficient
             if (
                 yield_margin
                 and counted_output
@@ -4745,12 +4759,14 @@ def _work_order_needs(
             if margin is not None:
                 margins[key] = margin
                 immediate[key] += margin.total
+                immediate_gross[key] += margin.total
 
     aggregated: dict[tuple[str, str], _NeedData] = {}
 
     def add(
         item_ref: str,
         quantity: Decimal,
+        gross: Decimal,
         unit: str,
         *,
         depth: int = 0,
@@ -4758,11 +4774,12 @@ def _work_order_needs(
     ) -> None:
         nested_recipe = active_recipes.get(item_ref)
         if expand and nested_recipe is not None and depth < 5 and nested_recipe.batch_size:
-            coefficient = quantity / Decimal(str(nested_recipe.batch_size))
+            coefficient = gross / Decimal(str(nested_recipe.batch_size))
             for nested_item in _recipe_items(nested_recipe):
                 add(
                     nested_item.input_sku,
                     nested_item.quantity * coefficient,
+                    nested_item.gross * coefficient,
                     nested_item.unit,
                     depth=depth + 1,
                 )
@@ -4774,17 +4791,20 @@ def _work_order_needs(
             aggregated[key] = _NeedData(
                 item_ref=item_ref,
                 quantity=quantity,
+                gross=gross,
                 unit=unit,
                 has_recipe=nested_recipe is not None,
                 margin=margin,
             )
         else:
             existing.quantity += quantity
+            existing.gross += gross
             if margin is not None:
                 existing.margin = margin
 
     for (item_ref, unit), quantity in immediate.items():
-        add(item_ref, quantity, unit, margin=None if expand else margins.get((item_ref, unit)))
+        margin = None if expand else margins.get((item_ref, unit))
+        add(item_ref, quantity, immediate_gross[(item_ref, unit)], unit, margin=margin)
 
     return list(aggregated.values()), bool(margins)
 
