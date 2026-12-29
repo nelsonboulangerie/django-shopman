@@ -17,6 +17,7 @@ from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
 
 from . import (
+    answer_reading,
     cancellation,
     discount,
     house_rules,
@@ -29,7 +30,7 @@ from . import (
 )
 from .effect_site import _other_clause, _product_words
 from .service import copy_message
-from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, WITH_A_PERSON, CartActions, minutes
+from .turn_cart import CODE, MAY_REGISTER, MOVES_STOCK, OFF, WHILE_OFF, WITH_A_PERSON, CartActions, minutes
 from .turn_screen import RESTRICTION, day_name, day_words, weekday
 from .turn_veil import for_team
 
@@ -42,6 +43,10 @@ CART = ("set_item", "receive", "pay", "note", "tax_id", "allergy", "discount", "
 _CANNOT = re.compile(r"\b(?:sem|evit\w*|proib\w*|passa\w* mal|faz\w* mal|n[aã]o (?:pode\w*|posso|deve\w*|come\w*|consom\w*|consum\w*|ingere\w*|tolera\w*))\b", re.I)
 _LEVA = re.compile(r"\b(?:tem|t[eê]m|leva\w*|cont[eé]m|vai|usa\w*)\b[^?]*\?", re.I)
 _LIMIT = re.compile(r"\b(?:sem|n[aã]o|nem|nunca|evit\w*|proib\w*|passa\w* mal)\b", re.I)
+#: A resposta à oferta de chamar alguém pela alergia grave, em palavras já dobradas ("não é leve" e "não sei se é grave" ficam com quem chama).
+_NOT_GRAVE = re.compile(r"\b(?:nao|nem|nunca|nada|sem)\b(?! sei| e leve).*\b(?:grav\w*|sever\w*|precisa\w*|cham\w*|necessari\w*)|(?<!nao e )\b(?:e|bem) leve\b")
+_GRAVE = re.compile(r"\b(?:grav\w*|sever\w*|anafila\w*|hospital|cham[ae]r?|nao e leve)\b")
+_REGISTER = re.compile(r"\b(?:registr|fech|finaliz)\w*")
 #: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
 A_PERSON = "Se preferir falar com uma pessoa da equipe, é só pedir."
 
@@ -196,6 +201,19 @@ class ShopmanShop(CartActions):
                 return f"só há {there} de {scene.facts[args['item']]['name']}"
         return ""
 
+    def _grave(self) -> bool:
+        """A casa escreveu "se for caso de alergia grave, responda sim", e esta fala aceita? Na dúvida, aceita. Só não chama quem recusa, quem fala de
+        outra coisa e quem, com o "sim", manda registrar o pedido que a mesma mensagem mostrou."""
+        if not self._just_read(copy_message("CONCIERGE_ALLERGY_TEAM_OFFER").strip()):
+            return False
+        clauses = [" ".join(answer_reading.words(clause)) for clause in re.split(r"[,.;:!?\n]+", self.said[-1])]
+        if any(_NOT_GRAVE.search(clause) for clause in clauses):
+            return False
+        if any(_GRAVE.search(clause) for clause in clauses):
+            return True
+        yes = answer_reading.answer_kind(clauses[0].split()) == "yes" or any(re.match(r"(?:sim|ss?|aham|uhum)\b", clause) for clause in clauses)
+        return yes and not (_REGISTER.search(" ".join(clauses)) and self._just_read(MAY_REGISTER))
+
     def always(self) -> tuple[dict, ...]:
         """A alergia não depende da leitura da IA: a casa a reconhece antes, pela trava de hoje (``house_rules``) ou pelo alérgeno dito com um limite. O
         alimento que também é nome de item ("não quero o de amêndoas") pede o limite de quem não pode comer; o resto, a IA relê (``unheard``)."""
@@ -211,7 +229,10 @@ class ShopmanShop(CartActions):
                 _LIMIT.search(re.sub(r"^\W*n[aã]o\s*,", "", part, flags=re.I)) or _LEVA.search(part) and allergens.named_allergens(asked)[0]))
 
         said = self.said[-1]
-        return ({"do": "allergy"},) if house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said))) else ()
+        # O que a casa prometeu, ela mesma cumpre, antes de a IA ler a fala; o resto da fala segue com a IA.
+        before = "; ".join(text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION))
+        called = ({"do": "call_person", "first": True, "reason": f"alergia grave, confirmada pelo cliente: {'; '.join(filter(None, (before, said)))}"},) if self._grave() else ()
+        return called + (({"do": "allergy"},) if house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said))) else ())
 
     def _do_set_item(self, item: str, quantity: int, day: str = "") -> Outcome:
         """Acima do que a linha da sacola aceita, quem responde é o estoque do dia; sem número dele, a equipe. O teto da linha não é resposta."""
@@ -280,6 +301,8 @@ class ShopmanShop(CartActions):
         if not items and told and (undone or not self.proven):
             return Outcome(True, says="Ele já leu a resposta da casa. Sem o número confirmado nada fica anotado para a equipe: se é grave, `call_person`."
                            if not self.proven else "Anotado: a equipe lê no pedido o que ele tinha dito e o que disse agora.", internal=True)
+        if self.called and not items and not foods(concern) and not new:  # "sim, é alergia grave": a pessoa já foi chamada, e o aviso ele já leu
+            return Outcome(True, says="Anotado, e a equipe já foi chamada.", internal=True)
         about_item = items and not foods(concern) and not new and not house_rules._entry_allergy(self.said[-1])  # "e a baguete, posso?" é da alergia que ele já contou
         asked = "; ".join([*before, concern]) if about_item else concern
         read = ShopmanCommerceRead(channel_ref=self.ctx.channel_ref, ownership=None, safety_language=allergens.AllergenLanguage())
@@ -306,6 +329,8 @@ class ShopmanShop(CartActions):
         if again:
             return Outcome(True, verbatim="\n\n".join(rows), says="Anotado: a equipe lê no pedido tudo o que você contou." if self.proven else "O aviso da casa continua valendo.",
                            facts={"note": "A casa já deu o aviso inteiro. Se ele desfez, refaça com `undone`; se é grave, `call_person`."})
+        if self.called:  # quem oferece o que já fez confunde
+            return Outcome(True, verbatim="\n\n".join(rows), internal=True, says="A casa respondeu com o texto dela, e a equipe já foi chamada.")
         rows.append(copy_message("CONCIERGE_ALLERGY_TEAM_OFFER"))
         return Outcome(True, verbatim="\n\n".join(rows), offer={"do": "call_person", "reason": f"alergia ou restrição: {self.veil.hide(concern)}"},
                        internal=True, says="A casa respondeu com o texto dela." + ("" if items else " Se ele falou de algum item do cardápio, refaça com `items`."))
@@ -449,6 +474,9 @@ class ShopmanShop(CartActions):
             return self._do_call_person(asked)
         return Outcome(True, says="Pergunta enviada à equipe.", verbatim="" if told else f"Já perguntei à equipe e te respondo por aqui até {verification.promised_label(record)}.")
 
+    called = False  # nesta fala, a equipe foi chamada
+
     def _do_call_person(self, reason: str) -> Outcome:
+        self.called = True
         return Outcome(True, says="A equipe foi chamada.", handoff=for_team(reason) or "pedido do cliente",
                        verbatim=WITH_A_PERSON)

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2070",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A casa escreve: se for caso de alergia grave, responda sim que eu chamo alguém da equipe. No turno novo quem chama é a IA; o cliente respondeu sim, é alergia grave, e ninguém foi chamado. Promessa que a loja escreve, a loja cumpre.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
