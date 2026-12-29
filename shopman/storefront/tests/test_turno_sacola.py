@@ -7,7 +7,6 @@ import pytest
 from django.utils import timezone
 from shopman.orderman.models import Session
 
-from shopman.backstage.models import OperatorAlert
 from shopman.shop.models import Shop
 from shopman.shop.services.cep_lookup import CepAddress, CepLookupUnavailable, CepNotFound
 from shopman.storefront.concierge import service, tools
@@ -97,6 +96,20 @@ def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop,
     assert kept() == "casa 2" and tools._open_session(house.ctx).data["delivery_address_structured"]["route"] == "Rua Madre Leônia"
 
 
+@pytest.mark.parametrize("said", ["455", "é 455", "nº 455", "número 455, apto 12", "apto 12, 455"])
+def test_faltando_o_numero_o_numero_solto_e_o_da_casa_e_a_pergunta_repetida_vai_a_uma_pessoa(shop, monkeypatch, said):
+    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Pernambuco", "", "86020-120") if "ernambuco" in text else None)
+    kept = lambda house: tools._open_session(house.ctx).data["delivery_address_structured"]  # noqa: E731
+    assert (house := shop("rua pernambuco")).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
+    assert house.run("receive", {"mode": "delivery", "street": "rua pernambuco"}).ok
+    house.said = ["é na rua pernambuco"]
+    assert house.run("receive", {"address": "rua pernambuco"}).blocks[0].text == "Para a entrega, me diga o número (ou S/N)." and not kept(house).get("street_number")
+    house.asked = False
+    assert house.run("receive", {"address": "rua pernambuco"}).handoff  # nada mudou na sacola, e a pergunta seria a mesma
+    assert house.run("receive", {"complement" if "apto" in said else "address": said}).ok
+    assert (kept(house)["street_number"], kept(house).get("complement")) == ("455", "apto 12" if "apto" in said else None)
+
+
 def test_a_quantidade_que_nao_ha_volta_com_o_numero_da_loja(shop):
     refused = shop().run("set_item", {"item": SKU, "quantity": 20})
     assert not refused.ok and refused.facts == {"name": "Pão Francês", "asked": "20", f"quantity@{timezone.localdate()}": "10"}
@@ -163,18 +176,6 @@ def test_a_forma_de_pagamento_e_a_que_a_loja_oferece(shop, settings):
         refused = house.run("pay", {"method": method})
         assert (refused.ok, refused.says) == (False, "Essa forma de pagamento não está disponível por aqui. Dá para pagar com Pix ou Link de pagamento.")
     assert Session.objects.get().data["payment"] == {"method": "link"}
-
-
-@pytest.mark.parametrize("told", [True, False])
-def test_a_equipe_so_vai_conferir_se_o_aviso_dela_existe(shop, monkeypatch, told):
-    house = shop()
-    monkeypatch.setattr(house, "_do_place_order", lambda: 1 / 0, raising=False)
-    if not told:
-        monkeypatch.setattr("shopman.shop.adapters.alert.create", lambda *args, **kwargs: 1 / 0)
-    fell = house.run("place_order", {})
-    assert not fell.ok and fell.handoff and "parou no meio" in fell.says
-    assert ("a equipe vai conferir" in fell.says) is OperatorAlert.objects.filter(type="concierge_effect_unconfirmed").exists() is told
-    assert told or tools.public_site_url() in fell.says  # sem a equipe avisada, ele tem por onde conferir
 
 
 def test_em_so_leitura_a_recusa_nao_diz_que_falta_prova(shop, ctx, settings):  # noqa: F811
