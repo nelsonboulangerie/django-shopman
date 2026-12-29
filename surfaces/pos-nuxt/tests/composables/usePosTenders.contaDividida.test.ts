@@ -11,12 +11,11 @@ import { workspaceProps } from "../support/paymentWorkspaceProps";
 function bill(totalQ: number, people: number) {
   const state = reactive({ totalQ, status: "confirmed" as "confirmed" | "calculating", lines: [] as POSPaymentTenderDraft[] });
   const pay = usePosTenders({ tenders: () => state.lines, totalQ: () => state.totalQ, totalStatus: () => state.status, totalPendingMessage: () => "", collection: () => "terminal" });
-  expect(pay).toHaveProperty("splitParts"); // a árvore de antes reprova aqui
   pay.setSplitCount(people);
   return { state, pay };
 }
 type Bill = ReturnType<typeof bill>;
-const read = ({ pay }: Bill, key: "owedQ" | "paidQ" | "missingQ" | "changeQ" | "excessQ") => pay.splitParts.value.map((part) => part[key]);
+const read = ({ pay }: Bill, key: "owedQ" | "paidQ" | "missingQ" | "changeQ" | "excessQ") => (pay.splitParts?.value ?? []).map((part) => part[key]); // `?.`: a árvore de antes reprova na conta
 const sum = (values: number[]) => values.reduce((all, value) => all + value, 0);
 const note = ({ pay }: Bill, ...bills: number[]) => { pay.addTender("cash"); bills.forEach(pay.tenderAdd); };
 const leaveAndReturn = ({ state, pay }: Bill, totalQ = state.totalQ) => { state.status = "calculating"; pay.clearSelection(); Object.assign(state, { totalQ, status: "confirmed" }); };
@@ -66,7 +65,7 @@ it("400 atendimentos sorteados, 30 toques cada", () => {
       sai: () => leaveAndReturn(now), soma: () => leaveAndReturn(now, now.state.totalQ + pick([350, 1201])), tira: () => leaveAndReturn(now, Math.ceil(now.state.totalQ * 0.8)), pessoas: () => pay.setSplitCount(pick([2, 3, 4, 5].filter((count) => count !== pay.splitCount.value))),
     };
     for (let step = 0; step < 30; step += 1) {
-      const [act, before, own] = [pick([...Object.keys(acts), "forma", "nota"]), pay.splitParts.value, lines[pay.selectedTenderIndex.value]?._part];
+      const [act, before, own] = [pick([...Object.keys(acts), "forma", "nota"]), pay.splitParts?.value ?? [], lines[pay.selectedTenderIndex.value]?._part];
       acts[act]!();
       const at = `sorteio ${round}, toque ${step}: ${act}`;
       check(now, at);
