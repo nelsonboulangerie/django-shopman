@@ -271,3 +271,27 @@ def test_a_taxa_de_entrega_tambem_volta(client, world, method):
     print("TAXA PENDENTE", _pending(world), _get("J1").status)
     done = _refund_cash(client, "J1") if method == "cash" else _refund_machine(client, "J1", sum(q for _r, q in _pending(world)[1]))
     print("TAXA FIM", done.status_code, cash.balance(world.shift), _net("J1"))
+
+
+def test_parte_paga_antes_na_mesma_forma_vira_um_valor_so(client, world):
+    paid = PaymentService.settle("K1", 1000, "cash", currency="BRL", idempotency_key="k1", gateway_data={})
+    _out(world, "K1", {"method": "cash", "collection": "on_delivery", "tenders": [
+        {"method": "cash", "amount_q": 1000, "collection": "terminal", "status": "received", "intent_ref": paid.ref},
+        {"method": "cash", "amount_q": 6400, "collection": "on_delivery", "status": "pending"}]})
+    assert _back(client, "K1").status_code == 200
+    assert cash.balance(world.shift) == 26400
+    assert _return(client, "K1").status_code == 200
+    assert _pending(world) == ([("K1", 7400)], [])
+    assert _refund_cash(client, "K1").status_code == 200
+    # Só os R$ 10,00 pagos antes saem de verdade.
+    assert cash.balance(world.shift) == 19000 and _net("K1") == 0
+
+
+def test_ja_pago_no_cartao_no_balcao_volta_pela_maquininha(client, world):
+    paid = PaymentService.settle("L1", 7400, "credit", currency="BRL", idempotency_key="l1", gateway_data={})
+    _out(world, "L1", {"method": "credit", "collection": "terminal", "intent_ref": paid.ref})
+    client.post(reverse("api-backstage-order-advance", args=["L1"]), context_payload(client, "L1", "advance"), content_type="application/json")
+    assert _return(client, "L1").status_code == 200
+    assert _pending(world) == ([], [("L1", 7400)])
+    assert _refund_machine(client, "L1", 7400).status_code == 200
+    assert cash.balance(world.shift) == 20000 and _net("L1") == 0
