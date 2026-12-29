@@ -9,6 +9,7 @@ from django.utils import timezone
 from shopman.orderman.models import Order
 
 from shopman.shop.directives import IFOOD_STATUS_CALLBACK, create_deduped
+from shopman.shop.policies.ifood_concluded import RemoteAnswer, remote_answer
 
 KEY = "ifood_cancellation_request"
 TERMINAL_STATUSES = {"cancelled", "completed", "returned"}
@@ -25,8 +26,8 @@ _REASON_KEYS = ("reason", "description", "message", "details", "cancellationReas
 
 
 def requires_remote_decision(order) -> bool:
-    if order.channel_ref != "ifood":
-        return False
+    if order.channel_ref != "ifood" or remote_answer(order) == RemoteAnswer.CANCELLED:
+        return False  # o iFood já decidiu: não há a quem pedir
     if (order.data or {}).get(KEY):
         return True
     # Credentials affect delivery of a request, never the authority to cancel
@@ -82,7 +83,7 @@ def enqueue_locked(order, *, reason: str, actor: str, extra_data: dict | None) -
 
 def should_send(payload) -> bool:
     order = Order.objects.filter(ref=payload.get("order_ref"), channel_ref="ifood").first()
-    if order is None or order.status in TERMINAL_STATUSES or (order.data or {}).get("ifood_cancelled"):
+    if order is None or order.status in TERMINAL_STATUSES or remote_answer(order).ended:
         return False
     request = (order.data or {}).get(KEY) or {}
     return request.get("id") == payload.get("cancellation_request_id") and (
@@ -118,7 +119,7 @@ def refuse_locked(order, *, reason: str, event_id: str = "", metadata: dict | No
     cancelamento pendente e ele foi recusado agora.
     """
     data = dict(order.data or {})
-    if order.status in TERMINAL_STATUSES or data.get("ifood_cancelled") or not is_pending(order):
+    if order.status in TERMINAL_STATUSES or remote_answer(order).ended or not is_pending(order):
         return False
     request = dict(data.get(KEY) or {})
     request.update(
@@ -166,7 +167,7 @@ def alert_refused(order, *, reason: str, required: bool = False) -> None:
 @transaction.atomic
 def record_result(payload, *, state: str, retryable: bool = False) -> None:
     order = Order.objects.select_for_update().filter(ref=payload.get("order_ref"), channel_ref="ifood").first()
-    if order is None or order.status in TERMINAL_STATUSES or (order.data or {}).get("ifood_cancelled"):
+    if order is None or order.status in TERMINAL_STATUSES or remote_answer(order).ended:
         return
     data = dict(order.data or {})
     request = dict(data.get(KEY) or {})
@@ -195,7 +196,7 @@ def record_not_delivered(payload, *, error: str = "") -> bool:
     Agora o pedido destrava (``retryable=False``) e o Gestor recebe o aviso.
     """
     order = Order.objects.select_for_update().filter(ref=payload.get("order_ref"), channel_ref="ifood").first()
-    if order is None or order.status in TERMINAL_STATUSES or (order.data or {}).get("ifood_cancelled"):
+    if order is None or order.status in TERMINAL_STATUSES or remote_answer(order).ended:
         return False
     data = dict(order.data or {})
     request = dict(data.get(KEY) or {})
