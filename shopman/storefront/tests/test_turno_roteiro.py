@@ -108,9 +108,9 @@ def test_mais_do_que_ha_nao_entra_e_o_cliente_ouve_quanto_ha(chat):
 
 
 def test_o_endereco_inteiro_numa_linha_entra_com_taxa_e_complemento(chat):
-    street = {"mode": "delivery", "street": "[endereço 1]", "time": "15:00"}
+    street = {"mode": "delivery", "street": "[endereço omitido]", "time": "15:00"}
     [told] = chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900 sala 4, Centro, 86020-060, pix",
-                  do(put(4), ("receive", street), ("receive", {"complement": "[complemento 1]"}), ("pay", {"method": "pix"}), ("review", {})),
+                  do(put(4), ("receive", street), ("pay", {"method": "pix"}), ("review", {})),
                   say("Falta algo."))
     assert "Rua Belo Horizonte, 900" in told and "sala 4" in told and "R$ 5,00" in told and "Total: R$ 65,00" in told
     chat("sim", do(REGISTER))
@@ -119,9 +119,9 @@ def test_o_endereco_inteiro_numa_linha_entra_com_taxa_e_complemento(chat):
 
 def test_o_endereco_que_muda_depois_do_resumo_vale_no_pedido(chat):
     chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix",
-         do(put(4), ("receive", {"mode": "delivery", "street": "[endereço 1]", "complement": "sem complemento", "time": "15:00"}),
+         do(put(4), ("receive", {"mode": "delivery", "street": "[endereço omitido]", "complement": "sem complemento", "time": "15:00"}),
             ("pay", {"method": "pix"}), ("review", {})), say("Falta algo."))
-    [told] = chat("na verdade é Rua Santos 350", do(("receive", {"street": "[endereço 2]", "complement": "sem complemento"}), ("review", {})), REVIEW)
+    [told] = chat("na verdade é Rua Santos 350", do(("receive", {"street": "[endereço omitido]", "complement": "sem complemento"}), ("review", {})), REVIEW)
     assert "Rua Santos, 350" in told and "Belo Horizonte" not in told and told.endswith("Posso registrar?")
     chat("sim", do(REGISTER))
     assert "Rua Santos" in str(Order.objects.get().data["delivery_address"])

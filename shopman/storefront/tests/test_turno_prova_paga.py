@@ -30,7 +30,7 @@ from shopman.storefront.tests.test_turno_verdade import _denied
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("service_hours_clock")]
 START = "4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix"
-STREET = put(4), ("receive", {"mode": "delivery", "street": "[endereço 1]", "time": "15:00"}), ("pay", {"method": "pix"})
+STREET = put(4), ("receive", {"mode": "delivery", "street": "[endereço omitido]", "time": "15:00"}), ("pay", {"method": "pix"})
 
 
 def _complement():
@@ -40,13 +40,13 @@ def _complement():
 @pytest.mark.parametrize("whole", ["apto 12, bloco b", "apto 12, torre b, perto da igreja", "casa dos fundos", "sala 12, 3º andar, torre norte"])
 def test_o_complemento_chega_inteiro_mesmo_que_a_ia_passe_so_um_pedaco(chat, whole):  # noqa: F811
     chat(START, do(*STREET, enough=False), say("Tem complemento?"))
-    told = chat(whole, do(("receive", {"complement": "[complemento 1]"}), ("review", {})), REVIEW)
+    told = chat(whole, do(("receive", {"complement": "[endereço omitido]"}), ("review", {})), REVIEW)
     assert whole in told[-1] and told[-1].endswith("Posso registrar?"), told
     chat("sim", do(REGISTER))
     assert _complement() == whole
 
 
-@pytest.mark.parametrize("passed", [[("receive", {"complement": "[complemento 1]"})], []])
+@pytest.mark.parametrize("passed", [[("receive", {"complement": "apto 12 bloco b"})], []])
 def test_o_complemento_escrito_na_primeira_linha_nao_se_perde(chat, passed):  # noqa: F811
     line = "4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, perto da igreja, apto 12 bloco b, pix"
     told = chat(line, do(*STREET, *passed, ("review", {})), REVIEW)
@@ -57,7 +57,7 @@ def test_o_complemento_escrito_na_primeira_linha_nao_se_perde(chat, passed):  # 
 
 def test_o_que_ele_diz_em_outra_frase_nao_vira_complemento(chat):  # noqa: F811
     line = "Bom dia! 4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, apto 12. Meu nome é Ana, é pra presente. Bloco b. Pix"
-    told = chat(line, do(*STREET, ("receive", {"complement": "[complemento 1]"}), ("review", {})), REVIEW)
+    told = chat(line, do(*STREET, ("receive", {"complement": "apto 12"}), ("review", {})), REVIEW)
     assert told[-1].endswith("Posso registrar?"), told
     chat("sim", do(REGISTER))
     assert _complement() == "apto 12, Bloco b"

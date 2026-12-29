@@ -1,4 +1,4 @@
-"""A loja como o turno a vê: as projections da Loja, em texto com marcadores. O que é pessoal a IA lê como referência (``turn_veil``)."""
+"""A loja como o turno a vê: as projections da Loja, em texto com marcadores. O que é pessoal a IA lê como marca (``turn_veil``)."""
 from __future__ import annotations
 
 import math
@@ -28,7 +28,8 @@ from shopman.storefront.presentation.status import payment_method_label
 
 from . import address as places
 from . import tools, verification
-from .turn_veil import REF, Veil
+from .effect_site import _UNIT
+from .turn_veil import ADDRESS, Veil
 
 DAYS_AHEAD = 4
 #: O que falta para fechar, como a revisão da loja o nomeia, em palavras.
@@ -44,7 +45,7 @@ MODES = {"delivery": "Entrega", "pickup": "Retirada"}
 MENU, OTHER_TIME = 5, "Se preferir outro horário, é só dizer."  # mais opções que isto não cabem numa mensagem
 #: Como a restrição que o cliente contou fica na observação do pedido.
 ALLERGY = "Alergia ou restrição citada pelo cliente: "
-#: O nome da referência dela no sigilo: a conversa a guarda, em cada pedido dela.
+#: O nome dela no que o sigilo guarda: a conversa a guarda, em cada pedido dela.
 RESTRICTION = "restrição"
 
 VOICE = """\
@@ -76,6 +77,18 @@ def day_name(day: date, today: date) -> str:
 def _place(text: str) -> set[str]:
     """As palavras que dizem onde é: o nome da rua e os números."""
     return {word for word in re.findall(r"\w+", places._fold(text)) if word.isdigit() or len(word) > 3} - {"avenida", "alameda", "travessa", "numero"}
+
+
+def _street(said: str) -> set[str]:
+    """O que um trecho dele diz de rua e número, sem CEP nem complemento; vazio, se não traz número de rua ("no trabalho", "apto 12")."""
+    found = re.match(r"\D*\d+", re.sub(rf"\b\d{{5}}-?\d{{3}}\b|{_UNIT.pattern}", ",", said, flags=re.I))
+    return _place(found[0]) if found else set()
+
+
+def _is_there(said: str, line: str) -> bool:
+    """O trecho fala deste endereço: o mesmo número e, se diz a rua, palavra dela."""
+    numbers, words = ({word for word in _street(said) if word.isdigit() is digits} for digits in (True, False))
+    return bool(numbers) and numbers <= _place(line) and (not words or bool(words & _place(line)))
 
 
 def weekday(day: date) -> str:
@@ -411,18 +424,20 @@ class Screen:
 
     def _which(self, line: str) -> str:
         """De onde veio este endereço, sem dizê-lo: do que o cliente escreveu na conversa, ou do cadastro."""
-        written = [ref for ref, said in self.veil.known.items() if ref.startswith("endereço ") and _place(said) <= _place(line)]
+        written = any(mark == ADDRESS and _is_there(said or "", line) for marks in self.veil.marks for mark, said in marks)
         saved = [f"address:{s.pk}" for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if _place(places.short_line(s)) <= _place(line)]
-        return f"{saved[0]}, do cadastro" if saved else f"[{written[-1]}], que ele escreveu" if written else "outro que ele informou"
+        return f"{saved[0]}, do cadastro" if saved else f"{ADDRESS}, que ele escreveu" if written else "outro que ele informou"
 
-    def _there(self) -> str:
-        """A referência do endereço que ele escreveu nesta fala, se escreveu algum."""
-        return next((ref for ref in reversed(REF.findall(self.as_read(self.said[-1]))) if ref.startswith("endereço ")), "")
+    def _elsewhere(self, address: str) -> str:
+        """O endereço que ele escreveu nesta fala, quando o escolhido do cadastro é outro lugar."""
+        line = next((places.short_line(s) for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if f"address:{s.pk}" == address), "")
+        return "" if not line or self.kept(line) else ADDRESS
 
     def kept(self, line: str) -> bool:
         """O endereço que ele escreveu nesta fala, se escreveu algum, é este."""
-        return _place(self.veil.known.get(self._there(), "")) <= _place(line)
+        written = [said for mark, said in (self.veil.marks or [[]])[-1] if mark == ADDRESS and _street(said or "")]
+        return not written or _is_there(written[-1], line)
 
     def _notes_read(self, notes: str) -> str:
-        """A observação como a IA a lê: o que é pessoal vira referência, e que há restrição ela sabe; qual é, só a cozinha e o cliente."""
+        """A observação como a IA a lê: o que é pessoal vira marca, e que há restrição ela sabe; qual é, só a cozinha e o cliente."""
         return self.veil.hide(re.sub(rf"{ALLERGY}[^.]*\.", "(ele citou alergia ou restrição; a equipe lê qual é no pedido)", str(notes)))

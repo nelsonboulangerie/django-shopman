@@ -183,16 +183,15 @@ def _run(call: dict, shop: Shop, scene: Scene, standing: dict, results: list[Res
         return call, Outcome(False, says="Esta ação não existe.", internal=True)
     if action.confirm:
         return _confirm(action, call, shop, scene, standing, results, accepts)
+    if any(done.get("do") == action.name and not o.ok and any(b.asks for b in o.blocks) for _, done, o in results):
+        return call, Outcome(False, says="A casa já perguntou isto a ele: espere a resposta, e trate só do resto.", internal=True)
     given = _given(action, call, shop)
     problems = check.arguments(action, given, scene.facts, scene.choices)
     if problems:
         return call, Outcome(False, says="Pedido incompleto: " + "; ".join(problems) + ".", internal=True)
     given = {key: shop.as_written(value) if isinstance(value, str) else value for key, value in given.items()}
-    unknown = [ref for value in given.values() if isinstance(value, str) for ref in check.HIDDEN.findall(value)]
-    if unknown:
-        return call, Outcome(False, says=f"Não existe {', '.join(unknown)}: use só as referências que aparecem na conversa, "
-                                         "como estão.", internal=True)
-    return call, shop.run(action.name, given)
+    lost = any(check.HIDDEN.search(value) for value in given.values() if isinstance(value, str))  # marca que a loja não sabe a qual trecho se refere
+    return call, lost and shop.unclear(action.name, given) or shop.run(action.name, given)
 
 
 def _offer(offer, shop: Shop, scene: Scene, standing: dict, results: list[Result]) -> tuple[dict | None, str]:
@@ -351,7 +350,7 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
                 scene.facts.update({ref: {k: str(v) for k, v in outcome.facts.items()} for ref, _, outcome in results})
                 fresh = [outcome for _, _, outcome in results[before:]]
                 asks = any(block.asks for outcome in fresh for block in outcome.blocks)  # a casa já mostra e pergunta
-                if not all(o.ok for o in fresh) or not (answer.get("enough") is True or last or asks) or swapped and _phrases(answer.get("say")):
+                if not all(o.ok or any(b.asks for b in o.blocks) for o in fresh) or not (answer.get("enough") is True or last or asks) or swapped and _phrases(answer.get("say")):
                     continue
                 if not _phrases(answer.get("say")):
                     if any(o.blocks or o.verbatim for o in fresh):

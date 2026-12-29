@@ -38,6 +38,12 @@ class Block:
     asks: bool = False  # termina em pergunta (resumo, prévia de mudança): vai por último
     read: str = ""  # como a IA o lê, quando o texto tem algo que não é para ela (endereço, link de acesso, código)
 
+    def __post_init__(self) -> None:
+        """O código para pagar vai sempre sozinho, e a IA nunca o lê, mesmo que quem o cria não o diga."""
+        if self.kind == "payment_code":
+            object.__setattr__(self, "alone", True)
+            object.__setattr__(self, "read", self.read or "(código para copiar)")
+
 
 @dataclass(frozen=True)
 class Arg:
@@ -109,8 +115,8 @@ class Shop(Protocol):
     def scene(self) -> Scene: ...
     def actions(self) -> tuple[Action, ...]: ...
     def always(self) -> tuple[dict, ...]: ...  # o que a casa faz por esta fala mesmo que a IA não peça (segurança)
-    def as_read(self, text: str) -> str: ...  # o texto como a IA pode ler: o que é pessoal vira referência ("[endereço 1]")
-    def as_written(self, text: str) -> str: ...  # o original de volta no lugar das referências que a loja conhece
+    def as_read(self, text: str) -> str: ...  # o texto como a IA pode ler: o que é pessoal vira marca ("[endereço omitido]")
+    def as_written(self, text: str) -> str: ...  # o original de volta no lugar das marcas; a que a loja não sabe qual é fica como está
     def edited(self, text: str, done: set[str]) -> tuple[str, list[str]]: ...  # a frase da IA pelas regras de saída da casa: como sai, e o que não pode sair pelo que se fez
     def answer(self, text: str) -> str: ...  # "yes" ou "no", se a fala é só isso; vazio, se diz mais ou deixa dúvida
     def unheard(self, asked: set[str]) -> str: ...  # o que ele disse e as ações pedidas não trataram, para a IA reler uma vez; vazio, se nada
@@ -119,6 +125,7 @@ class Shop(Protocol):
     def unread(self, truth: dict[str, tuple[set[str], str]]) -> list[str]: ...  # as frases da casa, no lugar do texto que ninguém pôde conferir
     def refuses(self, name: str, args: dict, scene: Scene) -> str: ...  # por que uma proposta não vale agora
     def run(self, name: str, args: dict) -> Outcome: ...
+    def unclear(self, name: str, args: dict) -> Outcome | None: ...  # sobrou marca nestes argumentos: a pergunta da loja a ele, que a IA não refaz; ``None``, se ali não atrapalha
     def due(self) -> dict | None: ...  # a prévia que a casa mostra sozinha, porque não falta nada
     def still_open(self, name: str) -> str: ...  # a pergunta da casa sobre a ação que ele viu e não fechou; sem nome, o que ficou por fechar, dito sem perguntar
 
