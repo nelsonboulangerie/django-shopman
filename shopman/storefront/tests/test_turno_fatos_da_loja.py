@@ -27,7 +27,7 @@ def test_a_tela_diz_ate_quando_vale_o_pix_e_confirmado_so_depois_de_pago(chat, m
     assert order.ref in _denied(chat, "Seu pedido está confirmado!", pedido="confirmado")
     assert "Pagamento: aguardando até hoje às" in _read(chat) and "solta a reserva" in _read(chat)
     Order.objects.filter(pk=order.pk).update(status="confirmed")
-    monkeypatch.setattr("shopman.storefront.concierge.turn_screen.has_sufficient_captured_payment", lambda made: True)
+    monkeypatch.setattr("shopman.shop.services.payment_status.has_sufficient_captured_payment", lambda made: True)
     assert not _denied(chat, "Seu pedido está confirmado!", pedido="confirmado", pagamento="recebido")
 
 
