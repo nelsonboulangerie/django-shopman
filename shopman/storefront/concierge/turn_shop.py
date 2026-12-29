@@ -301,7 +301,7 @@ class ShopmanShop(CartActions):
     def _do_ask_team(self, words: str) -> Outcome:
         asked = self._asked(words)
         if any("pedido" in mark and re.search(r"\d", said or "") and said in asked for marks in self.veil.marks for mark, said in marks):
-            return Outcome(False, says="Este pedido não é dele, e de pedido de outra pessoa a loja não fala nem com a equipe por aqui. Diga isso a ele.")
+            return Outcome(False, says="Este pedido não é dele, e de pedido de outra pessoa a loja não fala nem com a equipe por aqui. Diga isso a ele.", internal=True)
         # O cartão de hoje passa a pergunta por um redator que corta tudo depois de "pix"; aqui só sai o que é segredo.
         with self._ours(level=False):
             record = verification.open_for(self.ctx.conversation, asked, actor="concierge", redact=for_team)
