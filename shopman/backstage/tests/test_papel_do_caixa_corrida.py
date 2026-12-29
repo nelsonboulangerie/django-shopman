@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
-from threading import Barrier, Event, Thread
+from threading import Barrier, Thread
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -64,7 +64,7 @@ def test_duas_varreduras_ao_mesmo_tempo_dao_um_alerta_so(monkeypatch):
 
 
 def test_o_turno_atrasado_entra_em_um_dos_dois_dias_que_fecham_juntos():
-    user, lido, ids = get_user_model().objects.create_user("duas-gerentes"), Event(), {}
+    user, ids = get_user_model().objects.create_user("duas-gerentes"), {}
     DayClosing.objects.create(date=date(2026, 12, 27), closed_by=user, data={})
     abriu, contou = (timezone.make_aware(datetime(2026, 12, dia, 8)) for dia in (27, 29))
     turno = Shift.objects.create(terminal=Terminal.default(), opened_by=user, opened_at=abriu, closed_at=contou, status="closed")
@@ -75,15 +75,10 @@ def test_o_turno_atrasado_entra_em_um_dos_dois_dias_que_fecham_juntos():
             DayClosing.objects.create(date=date(2026, 12, dia), closed_by=user, data={"cash_shift_summary": resumo})
             ids[dia] = [linha["id"] for linha in resumo["closed_shifts"]]
             if dia == 28:
-                lido.set()
+                outra.start()
                 outra.join(timeout=2)  # sem a trava, o 29 lê e grava aqui, antes de o 28 aparecer
 
-    def o_29() -> None:
-        lido.wait(timeout=10)
-        fecha(29)
-        connection.close()
-
-    (outra := Thread(target=o_29)).start()
+    outra = Thread(target=lambda: (fecha(29), connection.close()))
     fecha(28)
     outra.join(timeout=30)
     assert ids == {28: [turno.pk], 29: []}

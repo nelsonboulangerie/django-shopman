@@ -77,38 +77,44 @@ def unclosed_days(today: date) -> list[date]:
     return sorted(set(opened.order_by().distinct()).difference(DayClosing.objects.values_list("date", flat=True)))
 
 
-def _recorded_shift_ids(**which) -> set[int]:
-    """Os turnos que os registros do Fim do dia guardaram. Registro sem a lista, ou malformado, não guardou ninguém."""
-    ids: set[int] = set()
-    for day, rows in DayClosing.objects.filter(**which).values_list("date", "data__cash_shift_summary__closed_shifts"):
-        found = [row.get("id") if isinstance(row, dict) else None for row in rows] if isinstance(rows, list) else [None]
-        kept = {pk for pk in found if type(pk) is int}
-        if len(kept) != len(found):
-            logger.warning("closing.unreadable_recorded_shifts day=%s", day)
-        ids |= kept
-    return ids
+def _recorded_shift_ids(day: date, summary) -> set[int] | None:
+    """Os turnos que o registro de ``day`` guardou; ``None`` se a lista não dá para ler. Sem a lista, não guardou ninguém."""
+    rows = summary.get("closed_shifts", []) if isinstance(summary, dict) else [] if summary is None else None
+    ids = [row.get("id") if isinstance(row, dict) else None for row in rows] if isinstance(rows, list) else [None]
+    readable = all(type(pk) is int for pk in ids)
+    if summary is None or not readable:
+        logger.warning("closing.recorded_shifts_%s day=%s", "missing" if readable else "unreadable", day)
+    return set(ids) if readable else None
 
 
 def shifts_of_day(day: date, *, lock: bool = False) -> list:
     """Os turnos contados que são de ``day``, na ordem em que fecharam. Cada turno entra em um registro só.
 
-    Dia gravado: os turnos que o registro guardou, e ponto. Dia por gravar: os que nenhum registro
-    guardou, abertos até ``day``, menos os abertos em outro dia ainda por gravar (são daquele).
-    ``lock`` é para quem vai gravar: dois dias fechando juntos não guardam o mesmo turno.
+    Dia gravado: os turnos que o registro guardou, e ponto; lista ilegível é ``ValueError``, nunca vazio. Dia por gravar: os que
+    nenhum registro guardou, abertos nele ou em dia já gravado, menos os que um registro ilegível pode ter guardado (ficam com ele).
     """
     from django.db.models import Q
     from shopman.cashman.models import Shift
 
+    records = DayClosing.objects.values_list("date", "closed_at", "data__cash_shift_summary")
     counted = Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__isnull=False)
-    if DayClosing.objects.filter(date=day).exists():
-        shifts = counted.filter(pk__in=_recorded_shift_ids(date=day))
+    def free():
+        kept, late = set(), Q(opened_at__date__lt=day, opened_at__date__in=DayClosing.objects.values("date"))
+        for recorded, recorded_at, summary in records.all():
+            ids = _recorded_shift_ids(recorded, summary)
+            kept |= ids or set()
+            if ids is None:
+                late &= ~Q(opened_at__date__lte=recorded, closed_at__lte=recorded_at)
+        return counted.filter(Q(opened_at__date=day) | late).exclude(pk__in=kept)
+    if record := records.filter(date=day).first():
+        if (ids := _recorded_shift_ids(day, record[2])) is None:
+            raise ValueError(f"Fim do dia {day}: a lista de turnos do registro não dá para ler.")
+        shifts = counted.filter(pk__in=ids)
     else:
-        shifts = counted.filter(opened_at__date__lte=day).exclude(pk__in=_recorded_shift_ids())
-        if lock:
-            # Primeiro a trava, depois a leitura dos registros: quem esperou vê o que o outro gravou.
+        shifts = free()
+        if lock:  # primeiro a trava, depois ler os registros de novo: quem esperou vê o que o outro dia gravou
             locked = list(shifts.order_by("pk").select_for_update().values_list("pk", flat=True))
-            shifts = counted.filter(pk__in=locked).exclude(pk__in=_recorded_shift_ids())
-        shifts = shifts.filter(Q(opened_at__date=day) | Q(opened_at__date__in=DayClosing.objects.values("date")))
+            shifts = free().filter(pk__in=locked)
     return list(shifts.select_related("terminal", "opened_by").order_by("closed_at", "pk"))
 
 
