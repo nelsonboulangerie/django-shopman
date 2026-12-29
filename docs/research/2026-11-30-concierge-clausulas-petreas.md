@@ -1,9 +1,15 @@
 # Comércio conversacional | Cláusulas pétreas e onde estão sendo violadas (30/11/2026)
 
+> **Valem os artigos (29/12/2026).** Estas onze cláusulas foram absorvidas pela
+> [§2b da Constituição](../constitution.md#2b-concierge-o-que-vale-sempre), pela
+> [ADR-054](../decisions/adr-054-emenda-constituicao-da-concierge.md), que diz em que artigo está cada
+> uma. Duas mudaram: a **1** (quem decide é o turno novo, não o `engine.turn()` do framework) e a
+> **7** (a IA escreve, e toda resposta é revisada). O texto abaixo fica como registro de 30/11.
+
 Pedido do dono (30/11): "revisão DESDE A BASE... PROVE que entende a real intenção dessa
 empreita". Compromisso: DEV-2026-104. Fontes: [v2](INTELIGENCIA-COMERCIO-CONVERSACIONAL-v2.md)
 (referência definitiva), [ADR-049](../decisions/adr-049-comercio-conversacional-pacote-puro.md),
-[plano do adaptador](../plans/COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md). Código lido em
+[plano do adaptador](../plans/completed/COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md). Código lido em
 `origin/main` de 30/11.
 
 ## A intenção, em cinco linhas

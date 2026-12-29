@@ -810,7 +810,7 @@ Roda no release do alpha. `--dry-run` mostra o plano.
 python manage.py bootstrap_whatsapp_channel
 ```
 
-**Veja também:** [WHATSAPP-CONCIERGE-PLAN](../plans/WHATSAPP-CONCIERGE-PLAN.md)
+**Veja também:** [WHATSAPP-CONCIERGE-PLAN](../plans/completed/WHATSAPP-CONCIERGE-PLAN.md)
 
 ---
 
@@ -1741,7 +1741,7 @@ conexão de IA do `concierge` (`shopman/shop/ai.py`), conexão ativa, coorte de 
 pergunta ao ManyChat (`getCustomFields`) se o campo que a triagem usa para calar o bot existe.
 Desligado, só informa o modo e sai com 0; com pendência, sai com 1. Não confere o grafo do flow
 (a API do ManyChat não o expõe): isso é o ensaio do checklist do
-[WHATSAPP-CONCIERGE-PLAN](../plans/WHATSAPP-CONCIERGE-PLAN.md). O `manychat_flows --check` não
+[WHATSAPP-CONCIERGE-PLAN](../plans/completed/WHATSAPP-CONCIERGE-PLAN.md). O `manychat_flows --check` não
 cobre o Concierge.
 
 ### run_intent_pilot
@@ -1790,7 +1790,7 @@ python manage.py concierge_keywords --write   # grava (no ar, só com a aprovaç
 ### concierge_verification_sweep
 
 **Propósito:** O relógio do "vou verificar" da Concierge (WP-05/WP-06 do
-[plano da Concierge](../plans/CONCIERGE-PLANO-DE-ACAO.md)). Roda no `maintenance_worker`, logo depois do
+[plano da Concierge](../plans/completed/CONCIERGE-PLANO-DE-ACAO.md)). Roda no `maintenance_worker`, logo depois do
 `recover_concierge`. Para cada verificação aberta (`Conversation.flags["verification"]`): no primeiro prazo
 (`ChannelConfig.confirmation.concierge_verify_nudge_minutes`, 10 por padrão) sem resposta da equipe, o cartão
 `concierge_verify`, que conta até esse prazo desde que nasceu, segue na janela do aviso dizendo há quanto passou e o

@@ -1,7 +1,7 @@
 # Inteligência de Comércio Conversacional: arquitetura de referência (v2, definitiva)
 
 > **Estado:** estudo, somente leitura. Nenhum código. **Não é plano vigente**: não altera o
-> [CONCIERGE-PLANO-DE-ACAO](../plans/CONCIERGE-PLANO-DE-ACAO.md) nem os WPs em voo da Concierge.
+> [CONCIERGE-PLANO-DE-ACAO](../plans/completed/CONCIERGE-PLANO-DE-ACAO.md) nem os WPs em voo da Concierge.
 > **Compromisso:** DEV-2026-045.
 > **Para quem:** a sessão que vai formular o plano de implementação (a) do framework em si,
 > possivelmente como pacote Python dedicado e independente, e (b) da camada adaptadora da Nice.

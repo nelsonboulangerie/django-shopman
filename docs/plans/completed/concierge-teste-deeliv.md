@@ -1,7 +1,7 @@
 # Teste de campo: Deeliv e Ailo contra o roteiro da Concierge
 
 > **Estado:** roteiro pronto, **nada enviado**. O envio é do coordenador, depois da autorização do
-> dono (decisão 6 do [CONCIERGE-ARQUITETURA-ALVO-V2](../CONCIERGE-ARQUITETURA-ALVO-V2.md)).
+> dono (decisão 6 do [CONCIERGE-ARQUITETURA-ALVO-V2](CONCIERGE-ARQUITETURA-ALVO-V2.md)).
 > Frente OBS0310-L, 03/10/2026.
 >
 > Objetivo: ver, na vida real, como um robô que faz pedido dentro da conversa se comporta em

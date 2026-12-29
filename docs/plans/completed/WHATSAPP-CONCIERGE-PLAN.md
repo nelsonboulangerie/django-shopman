@@ -1,12 +1,14 @@
 # WHATSAPP-CONCIERGE-PLAN — Concierge de WhatsApp: pedido por conversa, com um modelo de linguagem
 
+> **História (29/12/2026).** Substituído pela [§2b da Constituição](../../constitution.md#2b-concierge-o-que-vale-sempre), por decisão do dono ([ADR-054](../../decisions/adr-054-emenda-constituicao-da-concierge.md)). O estado de agora se confere com `manage.py concierge_check`, e a operação está no [guia](../../guides/whatsapp-concierge.md).
+
 > Estado: **proposto (2026-09-03), código da F1 escrito, aguarda palavra do dono.**
-> Supera o mecanismo do [MANYCHAT-CONVERSACIONAL-PLAN](completed/MANYCHAT-CONVERSACIONAL-PLAN.md)
+> Supera o mecanismo do [MANYCHAT-CONVERSACIONAL-PLAN](MANYCHAT-CONVERSACIONAL-PLAN.md)
 > (um flow e um endpoint por intenção): as invariantes são as mesmas (WhatsApp só via
 > ManyChat, um número, o pedido nasce numa `Session` do canal `whatsapp` e passa pelo
 > commit de sempre), o que muda é quem conduz a conversa. Decisão de arquitetura na
-> [ADR-026](../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md);
-> configuração e operação no [guia do operador](../guides/whatsapp-concierge.md).
+> [ADR-026](../../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md);
+> configuração e operação no [guia do operador](../../guides/whatsapp-concierge.md).
 >
 > | # | Pergunta | Recomendado (a confirmar) |
 > |---|---|---|
@@ -23,8 +25,8 @@
 ## Visão do dono (01/10/2026)
 
 > **Entra no go-live** por decisão do dono em 01/10/2026
-> ([D-017](../coordination/DECISIONS.md); escopo em
-> [GO-LIVE-SCOPE-CUT-PROPOSTA](GO-LIVE-SCOPE-CUT-PROPOSTA.md)). Razão dele: *"a
+> ([D-017](../../coordination/DECISIONS.md); escopo em
+> [GO-LIVE-SCOPE-CUT-PROPOSTA](../GO-LIVE-SCOPE-CUT-PROPOSTA.md)). Razão dele: *"a
 > equipe está defasada e a triagem das mensagens será muito útil"*.
 >
 > Legenda desta seção e das seguintes: **[FATO]** medido no código, no spec ou em
@@ -85,7 +87,7 @@ no Admin (alertas e o filtro "triagem" da conversa) e não chegam ao sino.
 ## Triagem: DECIDIDA em 02/10/2026 e implementada
 
 > ✅ **Decisão do dono, 02/10/2026:** *"aprovo a triagem"* (D32, opção 1;
-> [D-018](../coordination/DECISIONS.md)). Implementada sem redesenho em
+> [D-018](../../coordination/DECISIONS.md)). Implementada sem redesenho em
 > `shopman/storefront/concierge/triage.py`. O vocabulário são as 12 intenções combinadas com o
 > dono em 23/09 (`intent_pilot.DEFAULT_INTENTS`, dado editável no Admin para o rótulo) e as três
 > urgências `now` (agora), `today` (hoje), `can_wait` (pode esperar). Nenhuma categoria nova.
@@ -335,13 +337,13 @@ plano anterior não conseguia dar.
 
 | Peça | Estado | Onde |
 |---|---|---|
-| WhatsApp via ManyChat: envio de texto, campos personalizados, `getInfo`, inerte em dev | no ar | `shopman/shop/adapters/notification_manychat.py`, [ADR-009](../decisions/adr-009-whatsapp-via-manychat.md) |
+| WhatsApp via ManyChat: envio de texto, campos personalizados, `getInfo`, inerte em dev | no ar | `shopman/shop/adapters/notification_manychat.py`, [ADR-009](../../decisions/adr-009-whatsapp-via-manychat.md) |
 | Identidade do assinante → contrato mínimo do Doorman | no ar | `shopman.guestman.adapters.auth.ManychatIdentityBridge.upsert_subscriber` via composição do host |
 | Sessão de pedido por canal, holds de estoque, quote, commit idempotente | no ar | Orderman + `shop.services.availability`, `shop.services.checkout.process` |
 | Pagamento: Pix copia-e-cola e URL de checkout do cartão | no ar | `shop.services.payment.initiate` |
 | Slots de retirada e regras de prazo | no ar | `shopman/storefront/services/pickup_slots.py`, `shop.services.fulfillment_window` |
-| Access link (chat → site logado, sacola vai junto) | no ar | [guia](../guides/whatsapp-access-link.md), `doorman.services.access_link` |
-| Fila de diretivas com worker (`process_directives --watch`) | no ar | [ADR-003](../decisions/adr-003-directives-sem-celery.md), `directive-worker` na DigitalOcean |
+| Access link (chat → site logado, sacola vai junto) | no ar | [guia](../../guides/whatsapp-access-link.md), `doorman.services.access_link` |
+| Fila de diretivas com worker (`process_directives --watch`) | no ar | [ADR-003](../../decisions/adr-003-directives-sem-celery.md), `directive-worker` na DigitalOcean |
 | Alertas do operador (`OperatorAlert`) | no ar | `shopman.backstage.services.alerts.create_alert` |
 | Copy de cliente configurável | no ar | `OmotenashiCopy`, chaves `CONCIERGE_*` em `shopman/shop/omotenashi/copy.py` |
 | Acompanhamento do pedido na loja | no ar | `/pedido/<ref>/` (storefront-nuxt) |
@@ -396,7 +398,7 @@ segue a cadeia existente (`manychat → email → sms`).
 
 **Dados.** A sessão do chat grava `Session.data["origin_channel"] = "whatsapp"` e
 `Session.data["concierge"] = {"conversation_id": ...}`
-([data-schemas](../reference/data-schemas.md#concierge-de-whatsapp)). A conversa
+([data-schemas](../../reference/data-schemas.md#concierge-de-whatsapp)). A conversa
 guarda o que a casa precisa lembrar entre turnos e o modelo não pode inventar:
 telefone, `session_key` da sacola, o orçamento vigente, o estado.
 
@@ -521,7 +523,7 @@ Todas legíveis a partir de `Conversation`/`ConversationMessage` e dos pedidos c
 O único serviço que precisa ser público é o Django, para o External Request do
 ManyChat alcançar o webhook. A receita de túnel Cloudflare é a mesma do access
 link, seção "Testar localmente com Cloudflare Tunnel" em
-[whatsapp-access-link.md](../guides/whatsapp-access-link.md); aqui só muda a URL e
+[whatsapp-access-link.md](../../guides/whatsapp-access-link.md); aqui só muda a URL e
 as variáveis:
 
 ```env
@@ -542,7 +544,7 @@ MANYCHAT_API_TOKEN=<token da API ManyChat>  # para a resposta voltar
 
 ## Referências
 
-- [ADR-026](../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md), [ADR-009](../decisions/adr-009-whatsapp-via-manychat.md), [ADR-003](../decisions/adr-003-directives-sem-celery.md)
-- [Guia do operador](../guides/whatsapp-concierge.md)
-- [MANYCHAT-CONVERSACIONAL-PLAN](completed/MANYCHAT-CONVERSACIONAL-PLAN.md) (superado), [manychat-conversation-projection](../reference/manychat-conversation-projection.md)
+- [ADR-026](../../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md), [ADR-009](../../decisions/adr-009-whatsapp-via-manychat.md), [ADR-003](../../decisions/adr-003-directives-sem-celery.md)
+- [Guia do operador](../../guides/whatsapp-concierge.md)
+- [MANYCHAT-CONVERSACIONAL-PLAN](MANYCHAT-CONVERSACIONAL-PLAN.md) (superado), [manychat-conversation-projection](../../reference/manychat-conversation-projection.md)
 - `docs/_archive/redesign/06-spec-agentic.md:28`

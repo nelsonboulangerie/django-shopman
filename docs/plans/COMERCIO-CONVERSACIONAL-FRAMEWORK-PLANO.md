@@ -1,12 +1,15 @@
 # COMERCIO-CONVERSACIONAL-FRAMEWORK-PLANO: o núcleo genérico em pacotes delegáveis
 
+> **Em revisão (29/12/2026).** O destino do pacote genérico é decisão do dono, ainda aberta
+> ([ADR-054](../decisions/adr-054-emenda-constituicao-da-concierge.md#o-que-fica-em-aberto)).
+>
 > **Estado:** plano de implementação. Nenhum código de produção neste PR.
 > **Compromisso:** DEV-2026-045.
 > **Deriva de:** `docs/research/INTELIGENCIA-COMERCIO-CONVERSACIONAL-v2.md` (PR #2623; enquanto
 > não estiver no `main`, ler de `origin/claude/conversational-commerce-intelligence-eca993`).
 > Seções usadas: 15 (guia), 4.1 a 4.7, 5, 10, Apêndice A. Quando este plano disser "v2 4.7",
 > é essa seção.
-> **Irmão:** [COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO](COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md)
+> **Irmão:** [COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO](completed/COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md)
 > (o adaptador da Nice). As ondas dos dois correm juntas e estão na seção 7 deste documento.
 > **Base:** `origin/main` em `032b74755` (17/11/2026). Toda sessão reconfere o `main` antes de
 > começar e escreve no PR o SHA em que trabalhou.
@@ -582,7 +585,7 @@ flowchart LR
 
 `docs/research/INTELIGENCIA-COMERCIO-CONVERSACIONAL-v2.md` (de
 `origin/claude/conversational-commerce-intelligence-eca993`: seções 0, 1.4, 4, 5, 6.1 a 6.3,
-8.5, 9, 10, 11, 15, Apêndice A), `docs/plans/CONCIERGE-PLANO-DE-ACAO.md`,
+8.5, 9, 10, 11, 15, Apêndice A), `docs/plans/completed/CONCIERGE-PLANO-DE-ACAO.md`,
 `docs/plans/ID3A-PLAN.md` (seção 14), `docs/decisions/adr-001-protocol-adapter.md`,
 `docs/decisions/adr-044-substituibilidade-na-borda.md`,
 `docs/decisions/adr-045-envelope-de-fato-operacional.md`, `scripts/wheel_suite.py`,

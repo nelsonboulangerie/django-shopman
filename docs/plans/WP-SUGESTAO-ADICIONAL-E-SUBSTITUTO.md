@@ -349,5 +349,5 @@ estão prontos e não sugerem nada até o produto existir e estar à venda.
 
 ## Referências
 
-- [WHATSAPP-CONCIERGE-PLAN](WHATSAPP-CONCIERGE-PLAN.md) (a sugestão no chat é uma por conversa; desligada até F1)
+- [WHATSAPP-CONCIERGE-PLAN](completed/WHATSAPP-CONCIERGE-PLAN.md) (a sugestão no chat é uma por conversa; desligada até F1)
 - `docs/plans/BI-DATA-FOUNDATION-PLAN.md` (vocação de consumo), `packages/offerman/.../contrib/substitutes/`

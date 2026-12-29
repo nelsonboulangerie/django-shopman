@@ -254,7 +254,7 @@ não cruza com as outras da mesma onda. Cada WP fecha com a sua linha apagada da
 |---|---|---|
 | **WP-OK-K1** (#3913) Envelope de fato (ADR-045) | `OperationalContext` em `packages/utils` (value object, sem modelo); adoção no escritor único de `OrderEvent`, `Move`, `WorkOrderEvent`, `Entry` (já tem), `Directive`; vocabulário de `actor_ref`; `Fulfillment` por evento; ator em `ShelfOutage`, `KDSTicket`, custódia de maquininha, `PaymentTransaction` (via `OrderEvent`), `AiInvocation`, `PaidApiCall` | `K1-ator` fora do catálogo; teste novo: fato do catálogo sem `OperationalContext` no escritor reprova |
 | **WP-OK-K5K6** (#3914) Fato com leitor e ciclo do aviso | leitores do §2 K5; desconstrução do §3; `readers` declarados para auditoria; B.I. de avisos; Visto append-only; `BIAlertEvent` silenciado; série de leituras do alarme; `_ALERT_HOMES` completo + teste de catálogo de avisos | `K5-leitor` fora do catálogo; teste do catálogo de avisos |
-| **WP-OK-O3** (#3915) Loja e Concierge sem beco | `reorder` no Pix vencido; uma chave por gesto nas ações do pedido; "Avise-me" na Concierge (dentro do plano vigente da Concierge, `CONCIERGE-RECONSTRUCAO-PLANO.md`); turno do checklist do PDV vindo do caixa | testes por fluxo |
+| **WP-OK-O3** (#3915) Loja e Concierge sem beco | `reorder` no Pix vencido; uma chave por gesto nas ações do pedido; "Avise-me" na Concierge (dentro da lei dela, [Constituição §2b](../constitution.md#2b-concierge-o-que-vale-sempre)); turno do checklist do PDV vindo do caixa | testes por fluxo |
 
 ### Onda 3 (depois da onda 2; D1 e D2 respondidas em 02/12)
 

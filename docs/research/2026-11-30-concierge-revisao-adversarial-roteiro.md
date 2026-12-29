@@ -27,7 +27,7 @@ Hipótese do dono: cada caso novo exige decisão nova, e a área cinza nunca fec
 - **Fatos vivos disponíveis**: catálogo, estoque, calendário da loja, FAQ, sacola.
 - **Núcleo genérico**: `packages/conversational-commerce` (Python puro, ADR-049).
 
-Leitura obrigatória: `docs/plans/CONCIERGE-ARQUITETURA-ALVO-V2.md`,
+Leitura obrigatória: `docs/plans/completed/CONCIERGE-ARQUITETURA-ALVO-V2.md`,
 `docs/decisions/adr-026-*.md`, `docs/decisions/adr-049-*.md`,
 `docs/coordination/ROUNDS/OBS0310-L-concierge-adversarial.md`.
 

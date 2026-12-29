@@ -20,7 +20,7 @@ Entra todo o resto, e duas frentes foram nomeadas explicitamente:
   `shopman/shop/adapters/courier_machine.py`);
 - **Concierge**, com a razão do dono: *"a equipe está defasada e a triagem das
   mensagens será muito útil"*. A visão do Concierge está registrada no plano
-  canônico, [WHATSAPP-CONCIERGE-PLAN](WHATSAPP-CONCIERGE-PLAN.md#visão-do-dono-01102026).
+  de então, [WHATSAPP-CONCIERGE-PLAN](completed/WHATSAPP-CONCIERGE-PLAN.md#visão-do-dono-01102026).
 
 O que a proposta recusada dizia continua no histórico do git (`dc265f2cd`).
 
@@ -92,7 +92,7 @@ Medido em 01/10/2026 sobre `origin/main` em `1f1ff5afb`.
 ### 5. Concierge (WhatsApp conversacional)
 
 Detalhe item a item em
-[WHATSAPP-CONCIERGE-PLAN, "Distância até a visão"](WHATSAPP-CONCIERGE-PLAN.md#distância-até-a-visão-medida-em-01102026).
+[WHATSAPP-CONCIERGE-PLAN, "Distância até a visão"](completed/WHATSAPP-CONCIERGE-PLAN.md#distância-até-a-visão-medida-em-01102026).
 Resumo:
 
 - [FATO] Código no ar e **desligado**: `SHOPMAN_CONCIERGE_ENABLED='false'`

@@ -3,7 +3,8 @@
 **Status:** Canônico
 **Escopo:** toda a suite Shopman
 **Origem:** consolidada em 2026-04-11; reformulada como Constituição em 2026-10-16; §0
-acrescentada em 2026-12-02 ([ADR-053](decisions/adr-053-emenda-omotenashi-first-e-kaizen-first.md))
+acrescentada em 2026-12-02 ([ADR-053](decisions/adr-053-emenda-omotenashi-first-e-kaizen-first.md));
+§2b acrescentada em 2026-12-29 ([ADR-054](decisions/adr-054-emenda-constituicao-da-concierge.md))
 
 > Esta Constituição contém somente invariantes estáveis. As decisões detalhadas vivem nas
 > ADRs; operação e implementação corrente vivem em guias e referências.
@@ -128,6 +129,75 @@ Detalhe: [ADR-021](decisions/adr-021-bi-cross-suite-read-layer.md).
 História imutável, estado atual e política computada são conceitos distintos. Um ledger mora
 no kernel que possui o fato; correção é novo lançamento, nunca reescrita da história. O
 Cashman é o precedente explícito. Detalhe: [ADR-022](decisions/adr-022-cashman-ledger.md).
+
+## 2b. Concierge: o que vale sempre
+
+É a primeira coisa que se lê antes de mexer na Concierge. Só o dono muda, pela regra de emenda
+(§7). Detalhe e o que esta seção mudou:
+[ADR-054](decisions/adr-054-emenda-constituicao-da-concierge.md).
+
+> "A IA só pode responder baseado nos dados canônicos respondidos pelo sistema E sua resposta
+> DEVE ser submetida a um sistema inteligente de revisão. Simples, Robusto e Elegante [...]"
+> (o dono, 29/12/2026)
+
+### 2b.1 Um lugar só decide
+
+A IA entende o cliente e pede; a loja decide se acontece. Não há segundo caminho: sem resposta
+segura, a conversa vai para a equipe.
+
+### 2b.2 A verdade é da loja
+
+Preço, estoque, prazo, saúde e situação do pedido vêm das mesmas leituras que o site usa,
+conferidas a cada mensagem. O que a loja não sabe, a Concierge diz que não sabe ou pergunta à
+equipe.
+
+### 2b.3 A IA escreve, e toda resposta passa pela revisão
+
+A loja monta só quatro blocos: a sacola e o resumo que recebem o sim; o recibo do que foi feito;
+o código Pix e os links; o aviso de alergia. O resto a IA escreve, com dados da loja. O que a
+revisão não consegue conferir não sai.
+
+### 2b.4 Só o completo segue adiante
+
+Cada coisa da conversa tem sua ficha: Compra, Pedido feito, Pendência, Saúde, Cliente e Loja. Só
+a loja diz que um campo está certo. Nada do que o cliente disse some, e nada que estava certo
+muda sem aviso.
+
+### 2b.5 O sim vale para o que ele viu
+
+Registrar, mudar e cancelar só acontecem depois do sim ao texto que a loja mostrou, e enquanto
+esse texto for o mesmo. Quem lê o sim não é quem age.
+
+### 2b.6 Proteger vem antes de vender
+
+Saúde e problema primeiro. No máximo uma sugestão por compra; nenhuma depois de um não, nem com
+problema aberto. Em cada resposta, dizer tudo o que deve e pedir uma coisa só.
+
+### 2b.7 Promessa tem dono e prazo
+
+"Vou verificar" só existe com registro na equipe. A casa só escreve primeiro para cumprir o que
+prometeu, nunca para cobrar uma compra parada.
+
+### 2b.8 O que a loja guarda de pessoal não chega à IA
+
+O cadastro (nome, telefone, documento, endereço), a senha e o cartão ficam com a loja. O que o
+próprio cliente escreve na conversa, inclusive o endereço, a IA lê para atendê-lo, e quem valida é
+a loja. O que a casa sabe do cliente só sugere, como pergunta. Saúde só fica guardada a pedido
+dele; de outra pessoa, nunca.
+
+### 2b.9 Uma pessoa está sempre a uma frase
+
+Quem pede uma pessoa é atendido, sem precisar explicar. Erro nosso não vira silêncio: o cliente
+sabe o que foi feito, e a equipe assume.
+
+### 2b.10 A casa é dado; o motor serve a qualquer loja
+
+Frases, cardápio, regras e prazos são da casa. O motor não conhece padaria nem depende do
+WhatsApp.
+
+### 2b.11 Cada regra tem prova, e a dívida só diminui
+
+Toda regra aponta o teste ou a conversa que a sustenta. Se a prova sumir, a mudança não entra.
 
 ## 3. Mapa semântico mínimo
 

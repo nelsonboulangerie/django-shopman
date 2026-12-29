@@ -645,10 +645,11 @@ condições de um veredito do Conselho.
    `house_rules.py` explica por quê: regra de segurança precisa de versão, revisão e teste antes de
    valer), e o conteúdo que ela confere (por exemplo, a lista do que a P-11 proíbe declarar) é dado
    da Constituição. Cláusula sem tradução tipada não vale para a Concierge e aparece como "sem
-   efeito na Concierge", nunca como texto enviado ao modelo: a cláusula pétrea 2 ("a língua só nas bordas") e a 7 ("o modelo não redige") proíbem
+   efeito na Concierge", nunca como texto enviado ao modelo: a cláusula pétrea 2 ("a língua só nas bordas") e a 7 ("o modelo não redige"; mudou em 29/12/2026, ver a nota no fim deste item) proíbem
    esse atalho. A terceira lei de Apenas ser, sem anunciar que é (P-11) é a candidata natural (uma lista de declarações que a
-   Concierge nunca faz sobre a casa). Isso entra depois da reconstrução da Concierge
-   (`CONCIERGE-RECONSTRUCAO-PLANO.md`), não antes.
+   Concierge nunca faz sobre a casa). Isso entra depois do turno novo da Concierge,
+   não antes. Nota: desde a [ADR-054](../decisions/adr-054-emenda-constituicao-da-concierge.md) a IA
+   escreve e é revisada; a razão dada pela cláusula 7 se relê quando este item for retomado.
 4. **Outras superfícies** leem a cláusula pelo mesmo `applies_to` quando houver consumidor real
    (seam de leitura só com consumidor, CLAUDE.md §5). Nenhuma nasce antecipada.
 

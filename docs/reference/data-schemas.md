@@ -135,7 +135,7 @@ Paths **proibidas** (geridas pelo sistema): `checks`, `issues`, `state`, `status
 ### Decisão em sombra do framework conversacional
 
 `ConversationalDecision` e `ConversationalOutcome` (`shopman/shop/models/conversational.py`, N5 do
-[plano do adaptador da Nice](../plans/COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md)) não são JSON de
+[plano do adaptador da Nice](../plans/completed/COMERCIO-CONVERSACIONAL-ADAPTADOR-NICE-PLANO.md)) não são JSON de
 sessão: são tabelas só de acréscimo. O campo `document` da decisão é o `DecisionRecord` do framework
 (`packages/conversational-commerce/spec/01-contracts.md`), e o resultado segue o `OutcomeEvent` de lá. A forma
 mora no contrato do framework e não se redefine aqui. O armazenamento do framework (N8) usa outras
@@ -147,7 +147,7 @@ saída, gravada na mesma transação do estado). Nenhuma chave nova em `Session.
 
 ### Concierge de WhatsApp
 
-O concierge ([plano](../plans/WHATSAPP-CONCIERGE-PLAN.md), [ADR-026](../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md))
+O concierge ([lei](../constitution.md#2b-concierge-o-que-vale-sempre), [ADR-026](../decisions/adr-026-concierge-lingua-do-modelo-dinheiro-do-codigo.md))
 guarda a conversa em **modelos próprios**, não em JSON de sessão: `Conversation`
 (uma por assinante do ManyChat: telefone, `customer_ref`, `session_key` da sacola,
 orçamento vigente `quote`, estado, contadores de turno e tokens) e
@@ -295,7 +295,7 @@ Registros anteriores ao WP-08 trazem também `agent`, `model` e `tools` (o laço
 param no WP-08, que apagou o laço; o gasto do turno mora só aqui. Desde o corte da Concierge (O7, 02/12/2026, D-045) o turno é só o do motor: `layer=framework`; as
 camadas `intents`, `context` da memória, `courtesy`, `error` e `usage.intents` eram do turno antigo, apagado.
 Registros anteriores a 03/10/2026 têm `usage = {}`.
-Regras da casa (OBS0310-M, fatia F3 do `docs/plans/CONCIERGE-ARQUITETURA-ALVO-V2.md`;
+Regras da casa (OBS0310-M, fatia F3 do `docs/plans/completed/CONCIERGE-ARQUITETURA-ALVO-V2.md`;
 `shopman/storefront/concierge/house_rules.py`): toda resposta (`kind=reply`, inclusive
 `purpose=handoff_ack`) grava `ConversationMessage.envelope["house_rules"]` = `{version, held,
 repaired, recorded, violations, replaced?}`. `version` é a versão da tabela (inteiro); `held`,
@@ -334,7 +334,7 @@ ganham `consumed_by` = o `turn_fence` da devolução e a Concierge não as execu
 vazia na volta sozinha do "vou verificar" vencido (#2836), em que ninguém da equipe assumiu e a
 mensagem nova é respondida. A devolução também apaga `flags["pending_cancel"]`: um "sim" depois da
 volta nunca cancela pedido (C08).
-"Vou verificar" (WP-05, bloco 4 de `docs/plans/CONCIERGE-ARQUITETURA-ALVO-V2.md`;
+"Vou verificar" (WP-05, bloco 4 de `docs/plans/completed/CONCIERGE-ARQUITETURA-ALVO-V2.md`;
 `shopman/storefront/concierge/verification.py`): a parte de consulta (produto, horário ou entrega,
 como funciona a casa) sem fato vira pergunta à equipe, e a conversa segue com a Concierge.
 

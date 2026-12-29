@@ -1117,7 +1117,7 @@ intercepta por caminho, `lock_timeout` global, corte do histórico de migrations
 - **Estado:** `DECIDIDA` · **Dono:** Pablo (produto) · **Data:** 2026-11-16 · **revisar_em:** 2026-12-16
 
 **Decisão do dono**, respondendo às perguntas do
-[CONCIERGE-PLANO-DE-ACAO](../plans/CONCIERGE-PLANO-DE-ACAO.md) (#2486, DEV-2026-027):
+[CONCIERGE-PLANO-DE-ACAO](../plans/completed/CONCIERGE-PLANO-DE-ACAO.md) (#2486, DEV-2026-027):
 
 1. Sem chave da Anthropic para a Concierge: *"Pretendo associar JEV a algum outro modelo mais
    barato, como DeepSeek v4 Pro."* A leitura das mensagens passa a ser Jev mais DeepSeek.
@@ -1291,13 +1291,17 @@ gerente veria a diferença (#3783, fechado sem merge).
 
 - **Estado:** `DECIDIDA` · **Dono:** Pablo (produto) · **Data:** 2026-11-30 · **revisar_em:** 2026-12-30
 
-**Decisão do dono**, respondendo à pergunta do [plano da reconstrução](../plans/CONCIERGE-RECONSTRUCAO-PLANO.md)
+**Decisão do dono**, respondendo à pergunta do [plano da reconstrução](../plans/completed/CONCIERGE-RECONSTRUCAO-PLANO.md)
 (1 ou 2: corte direto ou uma semana em sombra): *"Sim, óbvio! Só o novo!!!!!!!! Nada de velho,
 nada de confusão, nada de gambiarra!!!"*
 
 Quando o motor do framework passar na bateria e nos cartões, o caminho antigo da Nice é
 desligado de uma vez e o código dele é apagado (O7). Não há período em sombra nem queda para o
 caminho antigo.
+
+**Emendada em 29/12/2026** pela [ADR-054](../decisions/adr-054-emenda-constituicao-da-concierge.md):
+quem atende no lugar do caminho antigo é o turno novo, não o motor do framework. O "só o novo"
+continua.
 
 **Fonte.** Conversa de 30/11/2026, pela coordenação.
 
