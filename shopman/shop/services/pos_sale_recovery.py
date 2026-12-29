@@ -11,6 +11,7 @@ import hashlib
 import logging
 
 from django.db import transaction
+from django.db.models import Q
 from shopman.cashman.models import Entry, Shift
 from shopman.orderman.models import IdempotencyKey, Order
 
@@ -506,6 +507,8 @@ def charge_not_created_error(order_ref: str, *, method: str | None = "pix") -> P
 def hold_until_charge_deadline(order) -> None:
     """A reserva da venda de cobrança sozinha tem prazo: o do Pix do canal (na encomenda, o do link).
 
+    Vale também para a cobrança da Loja e da Concierge que falhou (``payment._hold_until_charge_deadline``).
+
     Agenda o ``payment.timeout`` sem cobrança (``intent_ref`` vazio) no claim de
     cada tentativa, antes do gateway: é o despertador de toda venda Pix ou link do
     balcão. Vencido, o handler descarta o da venda com artefato (vale a directive dele),
@@ -524,6 +527,8 @@ def hold_until_charge_deadline(order) -> None:
     # porque o Pix não nasceu.
     minutes = int(payment._adapter_config(order, method="pix")["pix_timeout_minutes"])
     expires_at = timezone.now() + timedelta(minutes=minutes)
+    dedupe_key = f"{PAYMENT_TIMEOUT}:{order.ref}:{CHARGE_DEADLINE_REASON}"
+    payment.retire_replaced_deadlines(order, keep=dedupe_key)
     create_deduped(
         PAYMENT_TIMEOUT,
         payload={
@@ -533,7 +538,7 @@ def hold_until_charge_deadline(order) -> None:
             "reason": CHARGE_DEADLINE_REASON,
         },
         available_at=expires_at,
-        dedupe_key=f"{PAYMENT_TIMEOUT}:{order.ref}:{CHARGE_DEADLINE_REASON}",
+        dedupe_key=dedupe_key,
     )
 
 
@@ -617,28 +622,38 @@ def rearm_charge_deadlines() -> int:
     """A varredura do ``maintenance_worker``: a venda de cobrança sozinha que perdeu o prazo ganha outro.
 
     Pedido do PDV (contexto da liquidação em aberto), NEW ou ACCEPTED, de Pix ou
-    link sozinho, sem artefato e sem pagamento confirmado, sem ``payment.timeout`` vivo. O
+    link sozinho, sem artefato e sem pagamento confirmado, sem ``payment.timeout`` vivo. E o de
+    fora do PDV cuja cobrança falhou (``payment.error``): sem o erro, ninguém cobrou ainda. O
     pedido cujo prazo o handler já descartou fica de fora, para não rearmar em laço.
     Devolve quantos rearmou.
     """
     from shopman.orderman.models import Directive
 
     from shopman.shop.directives import PAYMENT_TIMEOUT
+    from shopman.shop.services import counter_pix, payment, payment_status
 
     open_contexts = IdempotencyKey.objects.filter(scope=SCOPE, status="in_progress").values("key")
     orders = Order.objects.filter(
-        ref__in=open_contexts,
+        Q(ref__in=open_contexts) | Q(data__payment__has_key="error"),
         status__in=[Order.Status.NEW, Order.Status.ACCEPTED],
         data__payment__method__in=["pix", "card", "link"],
     )
+    pos_refs = set(orders.filter(ref__in=open_contexts).values_list("ref", flat=True))
     rearmed = 0
     for order in orders.iterator():
-        if not _gateway_alone((order.data or {}).get("payment") or {}) or _settled_ok(order):
+        if order.ref in pos_refs:
+            waits = _gateway_alone((order.data or {}).get("payment") or {})
+        else:
+            waits = (order.data or {}).get("origin_channel") != "pos" and not counter_pix.governs(order)
+        if not waits or _settled_ok(order):
             continue
-        deadlines = Directive.objects.filter(topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref)
-        if deadlines.filter(status__in=[Directive.Status.QUEUED, Directive.Status.RUNNING]).exists():
+        if payment_status.charge_timer(order) is not None:
             continue
-        if deadlines.filter(payload__reason=CHARGE_DEADLINE_REASON, status=Directive.Status.DONE).exists():
+        discarded = Directive.objects.filter(
+            topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, payload__reason=CHARGE_DEADLINE_REASON,
+            status=Directive.Status.DONE,
+        ).exclude(error_code=payment.DEADLINE_REPLACED)
+        if discarded.exists():
             continue
         hold_until_charge_deadline(order)
         logger.warning("pos_charge_deadline_rearmed order=%s", order.ref)

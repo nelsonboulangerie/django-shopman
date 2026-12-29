@@ -87,9 +87,7 @@ def concierge_reading_without_network(request, monkeypatch):
     from shopman.shop import ai
     from shopman.storefront.concierge.turn_mind import PURPOSE
 
-    real = ai.anthropic_client
-
-    def without_network(purpose, *args, **kwargs):
+    def without_network(purpose, *args, real=ai.anthropic_client, **kwargs):
         if purpose == PURPOSE:
             raise ai.AINotConfigured("teste sem IA", code="no_connection")
         return real(purpose, *args, **kwargs)
