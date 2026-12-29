@@ -68,10 +68,9 @@ class CorrigirFundoTests(TestCase):
         self.assertIn(linha.reason, entry_detail(linha))  # a linha do tempo do Admin
 
     def test_valor_e_motivo_sao_lidos_inteiros_ou_recusados_antes_do_pin(self):
-        ruins = (None, "", "0", "15000", "150,00", "1\n2", "R$", -1, 150.0, 1.5, True, False, [15000], {}, 2**63)
-        valor, motivo = "Informe o valor certo.", "Informe o motivo da correção."
-        casos = [({"valor": ruim}, valor) for ruim in ruins]
-        casos += [({"motivo": ruim}, motivo) for ruim in ("", " \n", None, 0, 42, True, ["Digitei errado"], {})]
+        casos = [({"valor": ruim}, "Informe o valor certo.") for ruim in (None, "", "0", "15000", "150,00", "1\n2", "R$", -1, 150.0, 1.5, True, False, [15000], {})]
+        casos += [({"valor": v}, "O fundo passa de R$ 100.000,00. Confira o valor.") for v in (10_000_001, 2**63 - 1, 2**63)]
+        casos += [({"motivo": ruim}, "Informe o motivo da correção.") for ruim in ("", " \n", None, 0, 42, True, ["Digitei errado"], {})]
         casos += [({"motivo": m}, "O motivo passa do limite de 150 caracteres. Escreva mais curto.") for m in ("x" * 151, "x" * 150 + " ")]
         for corpo, frase in casos:
             for pin in ("", "0000", "4321"):  # sem PIN ou com PIN errado a recusa é a mesma: ela vem antes
@@ -82,10 +81,12 @@ class CorrigirFundoTests(TestCase):
 
         self.assertEqual(self._corrige(motivo="x" * 150).status_code, 200)
         self.assertEqual(self.shift.entries.last().reason, f"Correção do fundo: de R$ 1.500,00 para R$ 150,00. {'x' * 150}")
-        valores = (15000, 0, 150050, 2**63 - 1)
+        valores = (15000, 0, 150050, 10_000_000)
         for antes, valor in zip(valores, valores[1:], strict=False):
             self.assertEqual(self._corrige(valor, "  Digitei errado  ", previous_q=antes).json().get("float_q"), valor)
             self.assertEqual(self.shift.entries.last().payload["reason"], "  Digitei errado  ")  # como veio, sem aparar
+        cash.record("cash_in", shift=self.shift, operator=self.fran, amount_q=100)
+        self.assertFalse(cash.close_shift(self.shift, counted_q=0, actor=self.gerente).shift.is_open)  # no teto, o caixa fecha
 
     def test_sem_gerente_ou_com_o_mesmo_valor_nada_muda(self):
         self.assertIn(b"manager_approval_required", self._corrige(pin="").content)
