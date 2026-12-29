@@ -57,13 +57,13 @@ def test_a_ia_rele_o_resumo_sem_o_que_a_observacao_tem_de_pessoal(shop):  # noqa
     assert house.run("note", {"text": "deixar com a dona Marta do 302"}).says == "Observação anotada."
     [review] = house.run("review", {}).blocks
     assert "(sem fatiar, avisar (43) 99912-3456)" in review.text and "dona Marta do 302" in review.text  # o cliente confere inteiro
-    assert "4 Pão Francês: R$ 3,60 (sem fatiar, avisar [número 1])" in review.read and "Marta do [número 2]" in review.read
+    assert "4 Pão Francês: R$ 3,60 (sem fatiar, avisar [telefone omitido])" in review.read and "Marta do 302" in review.read
 
 
 def test_a_restricao_dita_antes_entra_em_cada_pedido_e_nenhuma_substitui_a_outra(shop):  # noqa: F811
     house, _ = _reviewed(shop)
-    house.veil.ref("restrição", "minha filha tem alergia a leite")
-    house.veil.ref("restrição", "eu não como amendoim")
+    house._restrict("minha filha tem alergia a leite")
+    house._restrict("eu não como amendoim")
     assert house.run("note", {"text": "sem fatiar"}).ok and house.run("note", {"text": "embrulhar separado"}).ok
     [review] = house.run("review", {}).blocks
     assert 'citada pelo cliente: "minha filha tem alergia a leite; eu não como amendoim". embrulhar separado' in review.text
@@ -172,11 +172,11 @@ def test_linhas_total_e_prova_sao_de_uma_leitura_so(shop, monkeypatch):  # noqa:
 
 def test_pedir_o_resumo_duas_vezes_da_o_mesmo_texto_e_a_restricao_fica(shop):  # noqa: F811
     house, _ = _reviewed(shop)
-    house.veil.ref("restrição", "não posso leite. nem ovos")
+    house._restrict("não posso leite. nem ovos")
     assert house.run("note", {"text": "sem fatiar. avisar antes"}).ok
     one, two = (house.run("review", {}).blocks[0] for _ in range(2))
     assert one.text == two.text and 'citada pelo cliente: "não posso leite nem ovos". sem fatiar. avisar antes' in one.text and "leite" not in one.read
-    house.veil.ref("restrição", "nem castanha")
+    house._restrict("nem castanha")
     assert '"não posso leite nem ovos; nem castanha". sem fatiar. avisar antes' in house.run("review", {}).blocks[0].text
     house.veil.known.clear()  # a conversa ficou longa e já não sabe: o que a sacola diz da restrição fica
     assert house.run("note", {"text": "pode fatiar"}).ok
@@ -205,3 +205,22 @@ def test_por_sorteio_o_total_registrado_e_sempre_o_do_ultimo_resumo_que_ele_viu(
                 done += 1
                 assert now.ok and f"Total: {now.facts['total']}" in seen.blocks[0].text and Order.objects.count() == done, now.says
     assert done > 3
+
+
+def test_a_marca_que_nao_se_sabe_qual_e_vira_pergunta_e_o_resumo_nao_pede_o_sim(shop, customer):  # noqa: F811
+    from shopman.guestman.models import CustomerAddress
+
+    saved = CustomerAddress.objects.create(customer=customer, label="home", formatted_address="Rua Santos, 350 - Centro", route="Rua Santos", street_number="350", complement="",
+                                           neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-040", latitude="-23.31", longitude="-51.16")
+    house, _ = _reviewed(shop)
+    hour = next(options for name, options in house.scene().choices.items() if name.startswith("times:")).options[-1].ref
+    assert house.run("receive", {"mode": "delivery", "address": f"address:{saved.pk}", "time": hour}).ok and house.run("review", {}).ok
+    house.veil.hide_talk(["é Rua Goiás 10 ou Rua Bahia 20, avise no (43) 99912-3456", "ou (43) 99876-1234, tenho diabetes", "deixa no primeiro mesmo"])
+    [phone] = house.unclear("note", ["[telefone omitido]"]).blocks
+    assert phone.asks and "qual telefone usar" in phone.text and house.run("review", {}).ok
+    lost = house.unclear("receive", ["[endereço omitido]"])
+    assert not lost.ok and "qual é o da entrega?" in lost.blocks[0].text and lost.blocks[0].asks
+    later = house.run("review", {})
+    assert not later.ok and not later.offer and "endereço" in later.says
+    assert house.unclear("receive", ["[endereço 9]"]).internal and house.unclear("note", ["[condição de saúde omitida]"]).internal
+    assert house.unclear("call_person", ["[condição de saúde omitida]"]) is None  # a equipe lê a conversa

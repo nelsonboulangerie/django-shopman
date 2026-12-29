@@ -37,6 +37,12 @@ class Block:
     asks: bool = False  # termina em pergunta (resumo, prévia de mudança): vai por último
     read: str = ""  # como a IA o lê, quando o texto tem algo que não é para ela (endereço, link de acesso, código)
 
+    def __post_init__(self) -> None:
+        """O código para pagar vai sempre sozinho, e a IA nunca o lê, mesmo que quem o cria não o diga."""
+        if self.kind == "payment_code":
+            object.__setattr__(self, "alone", True)
+            object.__setattr__(self, "read", self.read or "(código para copiar)")
+
 
 @dataclass(frozen=True)
 class Arg:
