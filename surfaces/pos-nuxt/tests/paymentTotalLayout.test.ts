@@ -11,10 +11,9 @@ const classes = (tag: RegExp) => (source.match(tag)?.[1] ?? "").split(/\s+/);
 
 it("o valor tem a altura dele, e quem cede são os avisos e as formas lançadas, que rolam", () => {
   const total = classes(/<section\s+class="([^"]*)"\s+:aria-label="payState/);
-  expect(total).toContain("md:flex-[1_0_auto]");
-  expect(total).not.toContain("min-h-0");
+  expect(total).toContain("tall:md:flex-[1_0_auto]");
   for (const tag of [/class="([^"]*)"\s+role="group"\s+aria-label="Avisos"/, /v-if="tenderLines.length" class="([^"]*)"/])
-    expect(classes(tag)).toEqual(expect.arrayContaining(["md:min-h-0", "md:shrink", "md:overflow-y-auto"]));
+    expect(classes(tag)).toEqual(expect.arrayContaining(["tall:md:min-h-0", "tall:md:shrink", "tall:md:overflow-y-auto"]));
 });
 
 it("o Validar fica no pé da coluna do pedido, fora da área que rola", () => {
@@ -23,4 +22,9 @@ it("o Validar fica no pé da coluna do pedido, fora da área que rola", () => {
   expect(scroller).toBeGreaterThan(0);
   const inside = column.slice(scroller);
   expect(inside.match(/<\/div>/g)!.length).toBe(inside.match(/<div[\s>]/g)!.length); // fechado antes do botão
+});
+
+it("abaixo de 600 px de altura (celular deitado) a arrumação não vale: a caixa do que rola some", () => {
+  expect(source).toContain("max-md:contents [@media(max-height:599px)]:contents tall:md:overflow-y-auto");
+  expect(source.match(/(?<!tall:)md:max-lg:/g)).toBeNull();
 });
