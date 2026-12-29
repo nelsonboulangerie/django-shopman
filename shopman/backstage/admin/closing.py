@@ -47,20 +47,16 @@ class DayClosingAdmin(ModelAdmin):
         link = self.operation_link_display(obj)
         return text if link == "-" else format_html("{} A produção do dia está em {}.", text, link)
 
-    def _count(self, obj, key: str) -> int | None:
-        """Quantas linhas a lista tem; ``None`` se não é lista de linhas. O registro antigo era só a de itens."""
-        rows = (obj.data if isinstance(obj.data, dict) else {"items": obj.data}).get(key)
-        return len(rows) if isinstance(rows, list) and all(isinstance(row, dict) for row in rows) else None
-
     @display(description="itens")
     def items_count_display(self, obj):
-        count = self._count(obj, "items")
-        return "-" if count is None else unfold_badge_numeric(str(count), "base")
+        data = obj.data if isinstance(obj.data, dict) else {"items": obj.data or []}
+        return unfold_badge_numeric(str(len(data.get("items") or [])), "base")
 
     @display(description="discrepâncias")
     def errors_count_display(self, obj):
-        count = self._count(obj, "reconciliation_errors")
-        return "-" if count is None else unfold_badge_numeric(str(count), "red" if count else "green")
+        data = obj.data if isinstance(obj.data, dict) else {}
+        count = len(data.get("reconciliation_errors") or [])
+        return unfold_badge_numeric(str(count), "red" if count else "green")
 
     @display(description="operação")
     def operation_link_display(self, obj):

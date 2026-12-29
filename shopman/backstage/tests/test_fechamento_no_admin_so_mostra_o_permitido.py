@@ -69,11 +69,9 @@ def test_dois_fechamentos_que_so_diferem_nos_dados_dao_a_mesma_pagina_a_gerencia
     assert len({abre(dados, "Gerente", nome=nome, status=status, **query) for dados in ({}, *registros)}) == 1
 
 
-def test_a_contagem_so_aparece_ao_dono_e_so_se_toda_linha_e_registro(abre):
-    def contagens(*papeis, **dados):
-        html = abre(dados, *papeis, nome="changelist")
+def test_as_colunas_que_contam_os_dados_sao_so_do_dono(abre):
+    def contagens(*papeis):
+        html = abre({"items": [LINHA] * 7, "reconciliation_errors": []}, *papeis, nome="changelist")
         return [re.sub(r"<[^>]+>|\s", "", celula) for celula in re.findall(r'<td[^>]*field-(?:items|errors)_count_display.*?</td>', html, re.S)]
 
-    assert contagens("Dono", "Gerente", items=[LINHA] * 7, reconciliation_errors=[]) == ["7", "0"]
-    assert contagens("Dono", "Gerente", items=[LINHA, MARCA], reconciliation_errors=[None]) == ["-", "-"]
-    assert contagens("Gerente", items=[LINHA], reconciliation_errors=[LINHA]) == []
+    assert (contagens("Dono", "Gerente"), contagens("Gerente")) == (["7", "0"], [])
