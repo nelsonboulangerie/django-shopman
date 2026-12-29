@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import date, timedelta
 
@@ -30,7 +30,7 @@ from shopman.storefront.presentation.status import payment_method_label
 from . import address as places
 from . import order_closing, tools
 from .effect_authority import lock_turn_authority
-from .effect_site import address_parts
+from .effect_site import _NEW_ADDRESS, address_parts
 from .service import TurnRevoked, _alert, copy_message
 from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
 from .turn_veil import _GONE, ADDRESS, MARK
@@ -52,51 +52,29 @@ WHILE_OFF = OPEN_TO_ALL | {"pay_order", "send_link"}
 OFF = "Não estamos recebendo pedidos por aqui agora."
 WHOLE_ADDRESS = "Para eu não errar o endereço: qual é o da entrega? Pode escrever inteiro, com rua, número, bairro e complemento."
 ASKED = "endereço perguntado"  # em ``Veil.known``: a casa já perguntou, e a resposta ainda não veio
+OTHER = "endereço proposto"  # em ``Veil.known``, que é da loja: o lugar da pergunta "Gostaria de trocar?"; a oferta leva só esta palavra
 WITH_A_PERSON = "Chamei uma pessoa da equipe, que continua com você por aqui."
 
 
-#: Onde começa outra parte do complemento: na vírgula, ou em "bloco b", "apto 12".
-_NEXT_PART = re.compile(r"\s*,\s*|\s+(?=(?:ap|apto|apartamento|sala|bl|bloco|torre|casa|conjunto|cj|lote|quadra|andar)\s+(?:\d|\w\b))", re.I)
-_SAME_PART = {"ap": "apto", "apartamento": "apto", "bl": "bloco", "cj": "conjunto"}
+#: O número da casa, no começo da resposta a quem pediu o número; o resto é o complemento, como ele escreveu.
+_HOUSE = re.compile(r"\s*(?:[ée]\s+)?(?:o\s+)?(?:(?:n[uú]mero|n[º°o]?)\.?\s*)?(\d{1,6}[a-z]?(?![\w/-])|s/?n\b|sem n[uú]mero\b)[\s,;.-]*(.*)", re.I | re.S)
+_WAY = {"r", "rua", "av", "avenida", "n", "no", "numero", "cep", "bairro"}
 
 
-def with_part(kept: str, said: str) -> str:
-    """O complemento anotado com o que ele acaba de dizer: "apto 12" e "bloco b" se somam, "apto 14" corrige o 12, e "sem complemento" tira tudo."""
-    if said == "sem complemento":
-        return said
-    parts: dict[str, str] = {}
-    for part in filter(None, (*_NEXT_PART.split(kept), *_NEXT_PART.split(said))):
-        word, _, value = places._fold(part).partition(" ")
-        parts[_SAME_PART.get(word, word) if re.match(r"(?:\d|\w\b)", value) else places._fold(part)] = part
-    return ", ".join(parts.values())
+def _said(text: str) -> set[str]:
+    return set(re.findall(r"\w+", places._fold(text)))
 
 
-_NAME = r"(?:ap|apt|apto|apartamento|bl|bloco|torre|casa|sala|loja|conjunto|conj|cj|lote|lt|quadra|qd|quarto|suite|kitnet|flat|box|galpao|barracao|chacara|escritorio|interfone)"
-#: Uma parte de complemento por inteiro, no texto dobrado: "apto 12", "bloco b", "3o andar", "fundos". "15h" é hora.
-_UNIT = rf"(?:{_NAME}\.? ?(?:(?:n|no|numero)\.? ?)?(?:\d{{1,5}} ?[a-gi-z]?|(?<=[ .])[a-z])|(?:\d{{1,2}} ?[oa]?|primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo|ultimo) andar|sem {_NAME}|casa|loja|kitnet|chacara|sobrado|terreo|(?:(?:de|dos?|nos?) )?fundos)"
-_COMPLEMENT = re.compile(rf"\d{{1,4}} ?[a-gi-z]?|{_UNIT}(?:(?: e| -)? {_UNIT})*")
+def _found_in(text: str) -> dict:
+    """O lugar que o mapa acha no que ele escreveu, só com rua e número, e os dois ditos por ele: o que o mapa adivinha não conta."""
+    found, words = places._from_text(text), _said(text)
+    return found if str(found.get("street_number") or "-").lower() in words and (_said(found.get("route") or "") - _WAY) & words else {}
 
 
-def whole_complement(said: str) -> str | None:
-    """O complemento, se a resposta inteira é um, pedaço por pedaço entre vírgulas; ``None``, se algum não é."""
-    if (folded := places._fold(said := said.strip(" .!"))) in places._NO_COMPLEMENT:
-        return "sem complemento"
-    return said if not said or all(_COMPLEMENT.fullmatch(piece.strip()) for piece in folded.split(",")) else None
-
-
-def units_in(street: str) -> str:
-    """O complemento que veio com a rua: o pedaço que é complemento por inteiro, sozinho ou depois do número ("Rua Santos 350 sala 4")."""
-    found = ((piece.split(), re.fullmatch(rf"(?:(?:.*?\D)?\d{{1,5}} )??({_UNIT}(?:(?: e| -)? {_UNIT})*)", places._fold(piece))) for piece in street.split(","))
-    return ", ".join(" ".join(words[-len(unit[1].split()):]) for words, unit in found if unit)
-
-
-def house_number(said: str) -> tuple[str, str]:
-    """Faltando o número da casa: o primeiro pedaço que é só um número, e o complemento que sobra ("455, apto 12"); vazio, se o resto não é complemento."""
-    pieces = [piece.strip(" .!") for piece in said.split(",")]
-    found = [re.fullmatch(r"(?:(?:e|o|n|no|numero)\.? ?)*(\d{1,6} ?[a-gi-z]?|s/?n|sem numero)", places._fold(piece)) for piece in pieces]
-    at = next((at for at, number in enumerate(found) if number), None)
-    rest = whole_complement(", ".join(pieces[:at] + pieces[at + 1:])) if at is not None else None
-    return ("", "") if rest is None else (found[at][1], rest)
+def _after(text: str, place: dict) -> str:
+    """O que vem depois do número da casa, menos o que o mapa já sabe (bairro, cidade, CEP): é o complemento, como ele escreveu."""
+    known, rest = _said(" ".join(map(str, place.values()))) | _WAY, re.split(rf"\b{re.escape(str(place.get('street_number') or '-'))}\b", text, maxsplit=1, flags=re.I)
+    return ", ".join(piece for each in rest[1:] for piece in map(str.strip, each.split(",")) if _said(piece) - known)
 
 
 class Refused(Exception):
@@ -238,9 +216,12 @@ class CartActions(Screen):
         return Outcome(False, facts=facts, says=why if name in why else f"{name}: {why}")
 
     def _which_address(self, session, kept: dict, **data) -> Outcome:
-        """Não é complemento, e o mapa não achou a rua e o número: nada disso se grava, e quem pergunta é a casa. O complemento sai, e o resumo espera. Na segunda vez, uma pessoa."""
+        """A resposta não coube no campo que a casa perguntou: nada dela se grava, o resumo espera, e a casa pergunta. Na segunda vez, uma pessoa."""
         at = {part: said for part, said in kept.items() if part != "complement"}
-        self._save(session, data | ({"delivery_address_structured": at} if at else {}))
+        if not at and (session.data or {}).get("delivery_address"):
+            with self._ours():  # ele disse outra rua, e o mapa não a achou: o destino antigo não sobrevive
+                cart_service.set_delivery_draft(session_key=session.session_key, channel_ref=self.ctx.channel_ref, fulfillment_type="pickup")
+        self._save(session, data | ({"delivery_address_structured": at} if at else {"saved_address_id": None}))
         if self.veil.known.pop(ASKED, "") and not self.asked:
             return Outcome(False, says="A casa não entendeu o endereço duas vezes.", internal=True, verbatim=WITH_A_PERSON,
                            handoff="O cliente respondeu duas vezes o endereço da entrega, e a Concierge não entendeu. Combine o endereço com ele.")
@@ -253,9 +234,54 @@ class CartActions(Screen):
 
     def _saved_by_name(self, text: str, kept: dict) -> str:
         """"No trabalho": sem endereço na sacola, a etiqueta de UM endereço do cadastro, dita sem número, escolhe ele (``effect_site``)."""
-        words = lambda said: set(re.findall(r"\w+", places._fold(said)))  # noqa: E731
-        named = [saved.pk for saved in places.saved_addresses(self.ctx.conversation.customer_ref or "") if words(places.saved_tag(saved)) and words(places.saved_tag(saved)) <= words(text)]
+        named = [saved.pk for saved in places.saved_addresses(self.ctx.conversation.customer_ref or "") if _said(places.saved_tag(saved)) and _said(places.saved_tag(saved)) <= _said(text)]
         return f"address:{named[0]}" if len(named) == 1 and not kept.get("formatted_address") and not re.search(r"\d", text) else ""
+
+    def _other_place(self, found: dict) -> dict | Outcome:
+        """Ele escreveu outra rua e outro número onde a casa esperava um campo: troca só com o sim dele, ou quando ele repete."""
+        place = places.formatted(found)
+        if self.veil.known.get(OTHER) == place and not self.asked:
+            return {"address": place}
+        self.asked, self.veil.known[OTHER] = True, place
+        asks = Block("asks", f"Gostaria de trocar a entrega para {found['route']}, {found['street_number']}?", asks=True, read="(a casa pergunta se ele troca a entrega para o endereço que acabou de escrever)")
+        return Outcome(False, says="A casa perguntou a ele se troca o endereço: não refaça.", internal=True, blocks=(asks,), offer={"do": "receive", "mode": "delivery", "address": OTHER})
+
+    def _answer(self, text: str, parts: dict, kept: dict) -> dict | Outcome | bool | None:
+        """Como o formulário da Loja: cada pergunta é um campo, e o que ele responde vai inteiro para ele, em ``parts``. Devolve o endereço novo, se é um; ``None``, se a casa precisa perguntar; ``False``, se ele disse outra rua, que o mapa não achou."""
+        both = parts.get("complement") == text  # a mesma marca nos dois campos é uma resposta só
+        more = "" if both else parts.get("complement", "")
+        parts.pop("complement", None)
+        lacks = bool(kept) and not kept.get("street_number") and not parts.get("number")
+        if not text and (_NEW_ADDRESS.search(places._fold(more)) or lacks and not self.placed):
+            text, more = more, ""
+        typed, there, said = _NEW_ADDRESS.search(places._fold(text)), {**kept, "street_number": parts.get("number") or kept.get("street_number") or ""}, {}
+        if kept and not _said(text) - _said(places.formatted(kept if typed else {**kept, "complement": ""})) - _WAY:  # a rua já anotada não recomeça o endereço
+            if text and lacks and not self.placed and more in ("", kept.get("complement")):
+                return None
+            text = ""
+        elif lacks and not typed and (number := _HOUSE.match(text)):
+            text, parts["number"], more = "", number[1], more or number[2]
+        elif kept and not typed and not lacks:
+            field = address_parts(text, kept)
+            field = {"complement": text} if "address" in field and not places.missing_words(kept) else field  # corrigindo o que já estava completo
+            if not {"address"} & set(field) and not (more and "complement" in field):
+                text, more = "", more or field.pop("complement", "")
+                parts |= {{"street_number": "number"}.get(name, name): value for name, value in field.items()}
+        if text:
+            there = places._from_text(text) if typed or not kept else _found_in(text)
+            if not there.get("route"):
+                return False if typed else None
+            said = {"address": text} if typed or not kept or there["route"] == kept.get("route") else self._other_place(there)
+            if isinstance(said, Outcome):
+                return said
+            self.placed = True
+            more = more or (_after(text, there) if both or places._fold(text) == places._fold(self.said[-1]) else "")
+        if more and places._fold(more) not in places._NO_COMPLEMENT and (found := _found_in(more)):
+            if (found["route"], found["street_number"]) != (there.get("route"), there.get("street_number")):
+                return self._other_place(found)
+            more = _after(more, found)
+        parts |= {"complement": more} if more else {}
+        return said
 
     def _do_receive(self, mode: str = "", day: str = "", time: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:
         """Os mesmos campos do formulário da Loja, que se somam ao que já está anotado."""
@@ -299,7 +325,7 @@ class CartActions(Screen):
             elif address == "location":
                 said = {"use_shared_location": True}
             else:
-                street = street or address or (parts.pop("complement") if whole_complement(parts.get("complement", "")) is None else "")
+                street = self.veil.known.get(OTHER, "") if address == OTHER else street or address
                 code = re.sub(r"\D", "", parts.get("postal_code", ""))
                 if code and not street and code != re.sub(r"\D", "", str(kept.get("postal_code") or "")):
                     try:  # outro CEP: a rua vem dele, como na Loja
@@ -313,30 +339,16 @@ class CartActions(Screen):
                     except cep.CepLookupUnavailable:
                         if not kept:  # a falha é nossa: nada de pedir que ele confira
                             return Outcome(False, says="A consulta de CEP não respondeu agora. Falta o endereço escrito: rua, número e bairro.")
-                if kept and not (kept.get("street_number") or parts.get("number")):  # a resposta vale para o que a casa perguntou
-                    number, rest = house_number(street or parts.get("complement", ""))
-                    if number:
-                        street, parts = "", parts | {"number": number, "complement": rest}
-                here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
-                if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
-                    said = address_parts(street, kept)
-                    if kept and not said.keys() & {"postal_code", "street_number"} and (whole := whole_complement(street)):
-                        parts["complement"], said = parts.get("complement") or whole, {}
-                    elif said.keys() <= {"address", "complement"}:  # quem diz se é endereço é o mapa: no lugar do que há, só com rua e número
-                        found = places._from_text(street)
-                        if not found.get("route") or kept and not (code or found.get("street_number") or parts.get("number")):
-                            return self._which_address(session, kept, fulfillment_type=mode, delivery_time_slot=slot)
-                        said, self.placed = {"address": street}, True
-                        if not whole_complement(parts.get("complement", "")):  # veio junto com a rua, ou a IA passou a fala inteira
-                            parts["complement"] = units_in(street)
-                elif street and not self.placed and places._fold(street) in places._fold(self.said[-1]) and (places.missing_words(kept) or "complement" not in kept):
-                    return self._which_address(session, kept, fulfillment_type=mode, delivery_time_slot=slot)  # respondeu o que já está anotado: a mesma falta
-            extra = whole_complement(parts.pop("complement", "")) or ""
-            parts |= {"complement": extra if said else with_part(str(kept.get("complement") or ""), extra)} if extra else {}  # o mesmo endereço: a parte nova se soma
-            self.veil.known.pop(ASKED if said or parts else "", None)  # ele respondeu, e a casa entendeu
+                said = self._answer(street, parts, kept)
+                if not isinstance(said, dict):
+                    return said or self._which_address(session, {} if said is False else kept, fulfillment_type=mode, delivery_time_slot=slot)
+            for name in (ASKED, OTHER) if said or parts else ():
+                self.veil.known.pop(name, None)  # ele respondeu, e a casa entendeu
             said |= {{"number": "street_number"}.get(name, name): value for name, value in parts.items()}
-        tools._assert_authority(self.ctx, for_mutation=tools.CART_LEVEL)  # a consulta do CEP pode ter demorado
-        result = tools.set_fulfillment(self.ctx, fulfillment_type=mode, delivery_date=when, slot_ref=slot, **said)
+        with suppress(places.AddressNotLocated):  # o mapa responde antes da trava, e a gravação o lê do cache
+            places.compose(current=kept, pin=None, text=said.get("address", ""), parts={**said, "address": ""}) if said else None
+        with self._ours():
+            result = tools.set_fulfillment(self.ctx, fulfillment_type=mode, delivery_date=when, slot_ref=slot, **said)
         nowhere = not result.get("ok") and set(result.get("errors") or {}) == {"delivery_address"}
         if nowhere or result.get("code") in {"saved_address_offer", "saved_addresses"}:
             self._save(session, {"fulfillment_type": mode, "delivery_time_slot": slot})
@@ -383,9 +395,9 @@ class CartActions(Screen):
         codes = {said for marks in self.veil.marks for _, said in marks if re.fullmatch(r"\d{5}-?\d{3}", said or "")}
         if MARK.fullmatch(args.get("postal_code") or "") and len(codes) == 1:  # a redação dá ao CEP a marca de telefone: o CEP se conhece pela forma
             args = {**args, "postal_code": codes.pop()}
-        rest = MARK.sub("", args.get("complement") or "").strip(" ,;")
-        if rest and ADDRESS not in dict((self.veil.marks or [[]])[-1]):  # repetiu a marca de antes com a parte nova: o já anotado se soma na loja
-            args = {**args, "complement": rest}
+        if MARK.sub("", args.get("complement") or "").strip(" ,;") and ADDRESS not in dict((self.veil.marks or [[]])[-1]):  # a marca de antes, com a parte nova, é o complemento já anotado
+            noted = str(((self._session().data or {}).get("delivery_address_structured") or {}).get("complement") or "") if self._session() else ""
+            args = {**args, "complement": MARK.sub(lambda m: noted, args["complement"]).strip(" ,;")}
         lost = [mark for value in args.values() if isinstance(value, str) for mark in re.findall(r"\[[^\[\]]*\]", value)]
         return self._attempt("unclear", {"action": name, "lost": lost}) if lost else self.run(name, args)
 
@@ -397,11 +409,8 @@ class CartActions(Screen):
             what = kind[1] if (kind := re.fullmatch(r"\[(nome|telefone|e-mail|documento|pedido|link) omitido\]", lost[0])) else "dado"
             return Outcome(False, says="A casa perguntou a ele qual é: não refaça.", internal=True, blocks=(Block("which", f"Fiquei em dúvida sobre qual {what} usar. Pode escrever de novo só esse?", asks=True),))
         session = self._cart()
-        if (session.data or {}).get("fulfillment_type") == "delivery":
-            with self._ours():  # sem saber qual vale, não fica nenhum: o resumo só volta a pedir o sim com o que ele escrever
-                cart_service.set_delivery_draft(session_key=session.session_key, channel_ref=self.ctx.channel_ref, fulfillment_type="pickup")
-            return self._which_address(session, {}, fulfillment_type="delivery", saved_address_id=None)
-        return self._which_address(session, {})
+        delivery = (session.data or {}).get("fulfillment_type") == "delivery"  # sem saber qual vale, não fica nenhum: o resumo só volta a pedir o sim com o que ele escrever
+        return self._which_address(session, {}, **({"fulfillment_type": "delivery"} if delivery else {}))
 
     def _restrict(self, said: str) -> None:
         """A restrição que ele contou fica com a conversa (``Veil.known``), mesmo dita em resposta a outra pergunta."""
