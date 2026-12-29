@@ -39,7 +39,7 @@ class BISalesDay:
     date: str
     orders: int
     revenue_q: int
-    average_ticket_q: int
+    average_ticket_q: int  # só produtos
     source: str  # "shopman" | "yooga" — a UI rotula o trecho histórico
 
 
@@ -138,8 +138,9 @@ class BISalesReport:
     orders_by_hour: tuple[int, ...]  # 24 posições, hora local
     orders_by_weekday: tuple[int, ...]  # 7 posições, 0 = segunda
     orders_total: int
-    revenue_total_q: int
-    average_ticket_q: int
+    revenue_total_q: int  # a venda da casa: no iFood, a mesma base da nota
+    delivery_fee_total_q: int  # a taxa de entrega que é nossa, dentro do faturamento
+    average_ticket_q: int  # gasto médio por pedido, só produtos
     cancelled_total: int
     #: O não retirado da janela: já contado em ``cancelled_total``.
     no_show: BISalesNoShow
@@ -182,6 +183,7 @@ def build_bi_sales(
 
     day_orders: dict[date, int] = defaultdict(int)
     day_revenue: dict[date, int] = defaultdict(int)
+    day_products: dict[date, int] = defaultdict(int)
     channel_orders: dict[str, int] = defaultdict(int)
     channel_revenue: dict[str, int] = defaultdict(int)
     by_hour = [0] * 24
@@ -191,6 +193,7 @@ def build_bi_sales(
     for sale in window.sales:
         day_orders[sale.day] += 1
         day_revenue[sale.day] += sale.total_q
+        day_products[sale.day] += sale.products_q
         channel_orders[sale.channel_key] += 1
         channel_revenue[sale.channel_key] += sale.total_q
         # A hora é a em que o pedido foi feito; o dia da semana é o do dia
@@ -210,13 +213,14 @@ def build_bi_sales(
                 date=day.isoformat(),
                 orders=orders,
                 revenue_q=revenue,
-                average_ticket_q=revenue // orders if orders else 0,
+                average_ticket_q=day_products[day] // orders if orders else 0,
                 source=window.historical_days.get(day, "shopman"),
             )
         )
 
     orders_total = sum(day_orders.values())
     revenue_total = sum(day_revenue.values())
+    products_total = sum(day_products.values())
 
     return BISalesReport(
         date_from=date_from.isoformat(),
@@ -237,7 +241,8 @@ def build_bi_sales(
         orders_by_weekday=tuple(by_weekday),
         orders_total=orders_total,
         revenue_total_q=revenue_total,
-        average_ticket_q=revenue_total // orders_total if orders_total else 0,
+        delivery_fee_total_q=revenue_total - products_total,
+        average_ticket_q=products_total // orders_total if orders_total else 0,
         cancelled_total=window.cancelled_native,
         no_show=_no_show(date_from, date_to, channel=channel_key),
         historical_days=len(window.historical_days),
@@ -302,6 +307,7 @@ def _sales_previous(
         base_today = prev_from + (today - date_from)
     day_orders: dict[date, int] = defaultdict(int)
     day_revenue: dict[date, int] = defaultdict(int)
+    products_total = 0
     for sale in _only_channel(read_sales(prev_from, prev_to), channel).sales:
         if base_today is not None and (
             sale.day > base_today or (sale.day == base_today and sale.occurred_at.time() > now.time())
@@ -309,6 +315,7 @@ def _sales_previous(
             continue
         day_orders[sale.day] += 1
         day_revenue[sale.day] += sale.total_q
+        products_total += sale.products_q
 
     orders_total = sum(day_orders.values())
     revenue_total = sum(day_revenue.values())
@@ -317,7 +324,7 @@ def _sales_previous(
         date_to=prev_to.isoformat(),
         orders_total=orders_total,
         revenue_total_q=revenue_total,
-        average_ticket_q=revenue_total // orders_total if orders_total else 0,
+        average_ticket_q=products_total // orders_total if orders_total else 0,
         revenue_by_day=tuple(day_revenue.get(day, 0) for day in iter_days(prev_from, prev_to)),
         partial_until=format_clock(now) if base_today is not None else "",
     )

@@ -389,9 +389,9 @@ def seller_amounts(order) -> dict | None:
     é da casa.
 
     ⚠️ ``Order.total_q`` continua sendo o total do PEDIDO (o que o cliente
-    pagou ao iFood), e nada aqui o altera: B.I., fechamento e telas leem o
-    total do pedido e ele não mudou de significado. O que muda é só a base
-    **da nota**.
+    pagou ao iFood), e nada aqui o altera: é o que o Gestor e o Histórico
+    mostram do pedido. O B.I. conta como venda esta mesma base (dono,
+    28/12/2026).
     """
     if not is_intermediated(order):
         return None

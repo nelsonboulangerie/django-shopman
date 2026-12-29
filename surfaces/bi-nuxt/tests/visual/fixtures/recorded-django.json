@@ -2005,7 +2005,8 @@
       ],
       "orders_total": 3054,
       "revenue_total_q": 23875575,
-      "average_ticket_q": 7817,
+      "delivery_fee_total_q": 28800,
+      "average_ticket_q": 7808,
       "cancelled_total": 0,
       "no_show": {
         "orders": 0,
@@ -3601,7 +3602,7 @@
         },
         {
           "key": "average_ticket",
-          "label": "Ticket médio",
+          "label": "Gasto médio por pedido",
           "unit": "q",
           "dimensions": [
             "time",

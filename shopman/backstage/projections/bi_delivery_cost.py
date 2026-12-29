@@ -18,11 +18,10 @@ Admin, que é por onde ela abriu.
   sem valor não custa nada e fica de fora; com valor (taxa de cancelamento),
   entra.
 - **Entregas** = as paradas da corrida (``ride_orders``, ou o próprio pedido),
-  sem os pedidos cancelados. Pedido que aparece em duas corridas conta uma vez,
+  sem os pedidos que Vendas também não conta (cancelado, devolvido). Pedido que aparece em duas corridas conta uma vez,
   no dia da primeira.
-- **Frete cobrado** = a linha de frete (``__DELIVERY_FEE__``) dos pedidos
-  levados, sem os cancelados. É o que o cliente pagou, não o que o modificador
-  sugeriu.
+- **Frete cobrado** = a taxa de entrega da casa nos pedidos levados, sem os
+  que Vendas não conta: a mesma que Vendas mostra dentro do faturamento.
 
 O dia é o da chamada (``requested_at``), no fuso da loja. Inclui as corridas
 arquivadas em ``attempts``. Tudo calculado na leitura (ADR-021 §3).
@@ -44,8 +43,6 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_WINDOW_DAYS = 28
 MAX_WINDOW_DAYS = 366
-
-FEE_SKU = "__DELIVERY_FEE__"
 
 
 @dataclass(frozen=True)
@@ -147,32 +144,26 @@ def ride_cost_q(ride: dict) -> tuple[int, bool] | None:
 
 
 def fees_for(refs) -> dict[str, int]:
-    """O frete que o cliente pagou em cada pedido destes, sem os cancelados.
+    """O frete que o cliente pagou em cada pedido destes, só dos que contam como venda.
 
-    A linha de frete (``__DELIVERY_FEE__``) do pedido: o que ele pagou, não o
-    que o modificador sugeriu; frete grátis ou com desconto já vem no total da
-    linha. Uma consulta. A MESMA conta do B.I. e do detalhe da corrida nas
-    Entregas (#2747), para os dois nunca divergirem.
+    A mesma taxa que está dentro do faturamento de Vendas e do detalhe da corrida
+    nas Entregas (``bi.sources.orderman.delivery_fees``, #2747), para as telas
+    nunca divergirem.
     """
-    from django.db.models import Q, Sum
-    from shopman.orderman.models import Order, OrderItem
+    from shopman.orderman.models import Order
+
+    from shopman.backstage.bi.sources.orderman import delivery_fees, sold
 
     refs = {str(ref) for ref in refs if ref}
     if not refs:
         return {}
-    rows = (
-        OrderItem.objects.filter(order__ref__in=refs)
-        .exclude(order__status=Order.Status.CANCELLED)
-        .filter(Q(sku=FEE_SKU) | Q(meta__type="delivery_fee"))
-        .values("order__ref")
-        .annotate(total=Sum("line_total_q"))
-        .values_list("order__ref", "total")
-    )
-    return {ref: int(total or 0) for ref, total in rows}
+    return delivery_fees(sold(Order.objects.filter(ref__in=refs)))
 
 
 def build_bi_delivery_cost(*, date_from: date | None = None, date_to: date | None = None) -> BIDeliveryCostReport:
     from shopman.orderman.models import Order
+
+    from shopman.backstage.bi.sources.orderman import sold
 
     start_day, end_day = _window(date_from, date_to)
     tz = timezone.get_current_timezone()
@@ -226,16 +217,16 @@ def build_bi_delivery_cost(*, date_from: date | None = None, date_to: date | Non
             estimated += int(cost[1])
 
     all_refs = {ref for row in per_day.values() for ref in row["refs"]}
-    cancelled = set(
-        Order.objects.filter(ref__in=all_refs, status=Order.Status.CANCELLED).values_list("ref", flat=True)
-    )
-    fees = fees_for(all_refs - cancelled)
+    # Fora da conta fica o mesmo que Vendas deixa fora; a corrida e o custo dela seguem contando.
+    delivered = Order.objects.filter(ref__in=all_refs)
+    unsold = set(delivered.values_list("ref", flat=True)) - set(sold(delivered).values_list("ref", flat=True))
+    fees = fees_for(all_refs - unsold)
 
     days = []
     counted: set[str] = set()
     for day in sorted(per_day):
         row = per_day[day]
-        refs = [ref for ref in dict.fromkeys(row["refs"]) if ref not in cancelled and ref not in counted]
+        refs = [ref for ref in dict.fromkeys(row["refs"]) if ref not in unsold and ref not in counted]
         counted.update(refs)
         days.append(BIDeliveryCostDay(
             date=day.isoformat(), rides=row["rides"], deliveries=len(refs), cost_q=row["cost_q"],
@@ -245,7 +236,7 @@ def build_bi_delivery_cost(*, date_from: date | None = None, date_to: date | Non
     fee_q = sum(day.fee_q for day in days)
     deliveries = sum(day.deliveries for day in days)
     services = _service_rows(
-        per_service, cancelled=cancelled, fees=fees, owner={ref: ride[1] for ref, ride in last_ride.items()},
+        per_service, unsold=unsold, fees=fees, owner={ref: ride[1] for ref, ride in last_ride.items()},
     )
     return BIDeliveryCostReport(
         date_from=start_day.isoformat(),
@@ -263,7 +254,7 @@ def build_bi_delivery_cost(*, date_from: date | None = None, date_to: date | Non
 
 
 def _service_rows(
-    per_service: dict[str, dict], *, cancelled: set[str], fees: dict, owner: dict[str, str],
+    per_service: dict[str, dict], *, unsold: set[str], fees: dict, owner: dict[str, str],
 ) -> tuple[BIDeliveryCostService, ...]:
     """As linhas por serviço, com o nome do cadastro. O pedido levado por dois serviços
     (a TaOn não atendeu, a casa levou) conta a entrega e o frete no da corrida MAIS
@@ -274,7 +265,7 @@ def _service_rows(
     names = dict(DeliveryService.objects.filter(ref__in=list(per_service)).values_list("ref", "name"))
     rows = []
     for service, row in per_service.items():
-        refs = [ref for ref in dict.fromkeys(row["refs"]) if ref not in cancelled and owner.get(ref) == service]
+        refs = [ref for ref in dict.fromkeys(row["refs"]) if ref not in unsold and owner.get(ref) == service]
         fee_q = sum(int(fees.get(ref) or 0) for ref in refs)
         rows.append(BIDeliveryCostService(
             service=service,

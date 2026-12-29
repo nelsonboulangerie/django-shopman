@@ -52,6 +52,7 @@ class CanonicalSale:
     day: date  # local
     channel_key: str  # channel_ref nativo | "<source> · loja|delivery"
     is_delivery: bool
+    #: A venda da CASA: na plataforma, a mesma base da nota (``fiscal.note_base_q``).
     total_q: int
     payments: tuple[CanonicalPayment, ...]
     payment_known: bool  # a forma é conhecida (nativo: sempre que há método; histórico: vocabulário casou)
@@ -63,6 +64,18 @@ class CanonicalSale:
     #: Total dos descontos que carregam tipo, como o motor de preço o registrou
     #: (pricing.discount.savings.amount_q). É o invariante da soma acima.
     discount_kind_total_q: int = 0
+    #: A taxa de entrega que é da casa. Está dentro de ``total_q``.
+    delivery_fee_q: int = 0
+
+    @property
+    def products_q(self) -> int:
+        """O que o cliente gastou em produtos: é o que entra no gasto médio por pedido."""
+        return self.total_q - self.delivery_fee_q
+
+    @property
+    def moment(self) -> datetime:
+        """O dia em que a venda conta (o combinado, na encomenda) com a hora em que o pedido foi feito."""
+        return datetime.combine(self.day, self.occurred_at.timetz())
 
 
 @dataclass(frozen=True, slots=True)
