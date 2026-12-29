@@ -273,16 +273,11 @@ templates}`. `path`: `ia` (a IA da rota `intents` leu), `portao` (o Jev ou outro
 outras leituras (o portão que discordou); `fallbacks`: as quedas do motor (`conference:*`,
 `reference_failed:*`); `moves` e `templates`: o que o motor escolheu e disse. Escrita só pelo turno vivo;
 diagnóstico, não muda a decisão; vence com a mensagem.
-O turno novo (28/12/2026; `concierge/turn_run.py`) grava a mesma chave: `path` é `ia`, ou `regra_local:<falha>`
-quando a resposta saiu sem a IA (`max_tokens`, a classe do erro, a causa de `AINotConfigured`, `resposta_ilegivel`);
-`acts` são as ações pedidas, com `{recusado}` na que a loja recusou; `fallbacks`, as falhas e os problemas de conferência;
-`moves`, `facts` ou `person` quando houve queda.
-Memória do turno novo: cada resposta dele (`kind=reply`) leva `envelope["as_read"]`, o texto como a IA o relê (sem
-endereço nem código de pagamento; `""` no pedaço que ela não relê), e `envelope["turn"]`, `{}` em todas menos a última, que
-traz `{offer, standing, asked, proposed, shown}`: a proposta da pergunta, as prévias mostradas (`{<ação>: {offer, by, seen,
-read}}`), a ação cuja pergunta fechou a mensagem, se já se ofereceu algo a mais neste pedido, e as opções listadas. A última leva também `envelope["private"]` = `{"endereço 1": <original>, ...}`, o que as marcas da conversa
-escondem da IA: dado pessoal, que fica no banco da loja, some com a mensagem na exclusão da conta e nunca vai à IA. Só
-conta o que chegou ao cliente (`transport_state` accepted) antes de ele escrever, e a volta da equipe zera `turn`.
+O turno novo (28/12/2026; `concierge/turn_run.py`) grava a mesma chave: `path` é `ia`, ou `regra_local:<falha>` quando a resposta saiu sem a IA (`max_tokens`, a classe do erro, `resposta_ilegivel`);
+`acts`, as ações pedidas, com `{recusado}` na que a loja recusou; `fallbacks`, as falhas e os problemas de conferência; `moves`, `facts` ou `person` quando houve queda.
+Memória do turno novo: cada resposta dele (`kind=reply`) leva `envelope["as_read"]`, o texto como a IA o relê (sem endereço nem código de pagamento), e `envelope["turn"]`, `{}` em todas menos a última,
+que traz `{offer, standing, asked, proposed, shown}`: a proposta da pergunta, as prévias mostradas (`{<ação>: {offer, by, seen, read}}`), a ação cuja pergunta fechou a mensagem, se já se ofereceu algo a mais neste pedido, e as opções listadas. A última leva também `envelope["private"]` = `{"endereço 1": <original>, ...}`,
+o que as marcas escondem da IA: dado pessoal, que some com a mensagem na exclusão da conta e nunca vai à IA. Só conta o que chegou ao cliente antes de ele escrever, e a volta da equipe zera `turn`.
 Régua da Concierge (OBS0310-K, fatia 1 do `docs/plans/CONCIERGE-ARQUITETURA-ALVO.md`;
 `shopman/storefront/concierge/metrics.py`): o PRIMEIRO bloco de resposta de cada turno (`kind=reply`,
 inclusive o aviso de handoff `purpose=handoff_ack`) grava em `ConversationMessage.usage` =
