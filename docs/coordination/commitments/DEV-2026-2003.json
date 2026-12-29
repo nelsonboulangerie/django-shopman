@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2003",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Ao trocar de cliente na venda, o endereço do anterior sai sempre; entra o padrão do cliente novo, ou fica vazio e a venda pede. O Desfazer vale só dentro do mesmo cliente.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.enderecoSaiComOCliente.test.ts"
+}
