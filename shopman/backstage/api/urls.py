@@ -200,6 +200,7 @@ from .operations import (
     DeliveriesCountView,
     DeliveriesView,
     DeliveryDriverPhotoView,
+    LockedOrderAlertView,
     OperationEpisodeAnswerView,
     OperatorBadgeLostView,
     OperatorEligibleView,
@@ -861,6 +862,7 @@ urlpatterns = [
     # A arrumação das colunas do Gestor neste posto (SUITE-UX §16).
     # ⚠️ ANTES de `orders/<str:ref>/…`: `board-layout` casaria com `<str:ref>`.
     path("orders/board-layout/", OrderBoardLayoutView.as_view(), name="api-backstage-order-board-layout"),
+    path("orders/locked-alert/", LockedOrderAlertView.as_view(), name="api-backstage-locked-order-alert"),
     path("orders/rail-counts/", OrderRailCountsView.as_view(), name="api-backstage-order-rail-counts"),
     path("deliveries/", DeliveriesView.as_view(), name="api-backstage-deliveries"),
     path("deliveries/count/", DeliveriesCountView.as_view(), name="api-backstage-deliveries-count"),
