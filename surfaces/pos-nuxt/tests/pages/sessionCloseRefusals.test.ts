@@ -23,6 +23,7 @@ function makeCashSession() {
     movementKinds: computed(() => []),
     managerChallenge: ref<{ code: string; message: string } | null>(null),
     cashFailure: ref<CashFailure | null>(null),
+    cashFailures: ref<CashFailure[]>([]),
     dismissCashFailure: vi.fn(),
     receiptLedgerAlerts: ref([]),
     openCashShift: vi.fn().mockResolvedValue(true),

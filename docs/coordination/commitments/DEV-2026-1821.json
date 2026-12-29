@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1821",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Quero mecanismos ROBUSTOS, FLEXIVEIS e AGNÓSTICOS que sejam capazes de fazer com segurança seu papel e servir diferentes interfaces",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1821: o PDV consulta o CEP por POST /api/v1/geocode/cep/, a mesma consulta da Loja; aceite PosAddressAutocomplete.cepFromServer.test.ts vermelho-verde na CI"
+}

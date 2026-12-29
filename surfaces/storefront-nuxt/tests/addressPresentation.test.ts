@@ -6,7 +6,6 @@ import {
   draftFromGooglePlace,
   draftFromSavedAddress,
   draftFromSelection,
-  draftFromViaCep,
   draftSummaryLine,
   emptyAddressDraft,
   labelPatchPayload,
@@ -78,29 +77,6 @@ describe('CEP', () => {
     expect(looksLikeCep('86.010 000')).toBe(true)
     expect(looksLikeCep('8601000')).toBe(false)
     expect(looksLikeCep('rua das flores 123')).toBe(false)
-  })
-
-  it('parses a ViaCEP payload into draft fields', () => {
-    const partial = draftFromViaCep({
-      logradouro: 'Rua das Flores',
-      bairro: 'Jardim',
-      localidade: 'Londrina',
-      uf: 'pr',
-      cep: '86010-000'
-    }, '86010000')
-    expect(partial).toMatchObject({
-      route: 'Rua das Flores',
-      neighborhood: 'Jardim',
-      city: 'Londrina',
-      state_code: 'PR',
-      postal_code: '86010-000'
-    })
-  })
-
-  it('rejects ViaCEP errors and incomplete payloads', () => {
-    expect(draftFromViaCep({ erro: true }, '99999999')).toBeNull()
-    expect(draftFromViaCep({ logradouro: 'Rua X' }, '86010000')).toBeNull()
-    expect(draftFromViaCep(null, '86010000')).toBeNull()
   })
 })
 

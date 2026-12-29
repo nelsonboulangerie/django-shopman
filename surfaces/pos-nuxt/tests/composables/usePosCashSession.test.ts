@@ -725,23 +725,23 @@ describe("usePosCashSession — devolução em dinheiro de venda cancelada (canc
 
   it("devolver manda o PIN do gerente para a rota do pedido", async () => {
     const { session, actionCall } = makeCashSession();
-    await session.refundCash({ orderRef: "A01", managerApproval: { username: "pablo", pin: "4321" } });
+    await session.refundCash({ orderRef: "A01", amountQ: 1200, managerApproval: { username: "pablo", pin: "4321" } });
     expect(actionCall).toHaveBeenCalledWith(
       "/api/v1/backstage/pos/cash/refund/A01/",
-      { body: expect.objectContaining({ manager_approval: { username: "pablo", pin: "4321" } }) },
+      { body: expect.objectContaining({ amount_q: 1200, manager_approval: { username: "pablo", pin: "4321" } }) },
     );
   });
 
   it("devolver abre a gaveta: é de onde as notas saem", async () => {
     const { session, kicks } = makeDrawerSession();
-    await session.refundCash({ orderRef: "A01", managerApproval: { username: "pablo", pin: "4321" } });
+    await session.refundCash({ orderRef: "A01", amountQ: 1200, managerApproval: { username: "pablo", pin: "4321" } });
     expect(kicks).toEqual(["cash_refund"]);
   });
 
   it("devolução RECUSADA não abre a gaveta", async () => {
     const actionCall = vi.fn().mockRejectedValue(new Error("recusado"));
     const { session, kicks } = makeDrawerSession({ actionCall });
-    await session.refundCash({ orderRef: "A01", managerApproval: { username: "pablo", pin: "4321" } });
+    await session.refundCash({ orderRef: "A01", amountQ: 1200, managerApproval: { username: "pablo", pin: "4321" } });
     expect(kicks).toEqual([]);
   });
 });

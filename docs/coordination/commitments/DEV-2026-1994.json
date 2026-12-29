@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1994",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Achado da TFILA, 28/12 20h34: sete avisos novos do node-forge (GHSA-4f24-j528-49r3 e outros seis) reprovam o Supply chain de todo PR na fila de publicação; subir de 1.4.5 para 1.5.0 em todas as superfícies.",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1994: os 12 lockfiles de surfaces/ com node-forge 1.5.0; aceite shopman/shop/tests/test_surface_versions_gate.py (piso) vermelho-verde na CI"
+}

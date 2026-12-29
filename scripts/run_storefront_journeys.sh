@@ -86,7 +86,7 @@ unset MANYCHAT_API_TOKEN
 # O geocoding vai aos mapas FALSOS do harness (`shopman/shop/tests/e2e/fake_maps.py`,
 # #2569 item 4): endereços fixos com coordenadas que caem cada uma numa faixa de distância
 # do seed, para a taxa por distância ser medida sem chave de mapas. O mesmo fake responde
-# o ViaCEP, que a jornada desvia do navegador para ele.
+# a consulta de CEP do servidor (ViaCEP).
 MAPS_URL="http://127.0.0.1:${MAPS_PORT}"
 export SHOPMAN_E2E_MAPS_API_BASE="${MAPS_URL}"
 export SHOPMAN_STOREFRONT_BASE_URL="${STORE_URL}"
@@ -216,7 +216,6 @@ JOURNEY_STORE_URL="${STORE_URL}" \
 JOURNEY_GESTOR_URL="${GESTOR_URL}" \
 JOURNEY_DJANGO_URL="${DJANGO_URL}" \
 JOURNEY_MANYCHAT_URL="${MANYCHAT_URL}" \
-JOURNEY_MAPS_URL="${MAPS_URL}" \
 JOURNEY_OTP_FILE="${SHOPMAN_E2E_OTP_FILE}" \
 JOURNEY_PROXY_CONTROL="http://127.0.0.1:${PROXY_PORT}" \
   npx playwright test --config="${JOURNEYS_PLAYWRIGHT_CONFIG:-playwright.journeys.config.ts}" "$@"

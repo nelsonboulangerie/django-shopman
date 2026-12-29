@@ -1821,7 +1821,7 @@ def _pos_actions() -> tuple[Action, ...]:
             priority="quiet",
             method="POST",
             href="/api/v1/backstage/pos/cash/refund/{order_ref}/",
-            payload_schema={"path": {"order_ref": "string"}, "required": ["manager_approval"], "optional": ["client_request_id"]},
+            payload_schema={"path": {"order_ref": "string"}, "required": ["amount_q", "manager_approval"], "optional": ["client_request_id"]},
             idempotency="client_request_id",
         ),
         Action(
