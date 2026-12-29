@@ -117,7 +117,7 @@ def test_a_mudanca_que_a_loja_manda_para_a_equipe_chega_a_ela(chat, monkeypatch)
     from shopman.storefront.concierge import verification
 
     order = _order(chat)
-    monkeypatch.setattr(order_amendment, "propose", lambda *a, **k: SimpleNamespace(lead="Isso quem muda é a equipe.", lines=[], confirm_code="", code="refused", team=True, copies=[]))
+    monkeypatch.setattr(order_amendment, "propose", lambda *a, **k: SimpleNamespace(lead="Isso quem muda é a equipe.", lines=[], confirm_code="", code="refused", why="", team=True, copies=[]))
     chat("muda a entrega para outro lugar", do(("change_order", {"order": order.ref, "what": "schedule", "day": ""})), say(""), say(""))
     chat.conversation.refresh_from_db()
     assert verification.current(chat.conversation)

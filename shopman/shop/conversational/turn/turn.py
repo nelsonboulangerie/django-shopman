@@ -423,6 +423,9 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
         alone = silent or not closed and not any(block.asks for block in blocks)  # o resumo já conta tudo o que se fez
         told = {*verbatim, *(block.text for block in blocks)}  # o que já sai na mesma mensagem não se repete
         parts = [part for part in dict.fromkeys([*(o.says for o in dry.values() if not o.ok or alone and not (o.verbatim or o.blocks)), *parts]) if part and part not in told]
+        before = next((line.text for line in reversed(lines[:-1]) if line.who == "house"), "")
+        if parts and not verbatim and not blocks and all(part in before or shop.as_read(part) in before for part in parts):
+            parts = []  # ele acabou de ler isto e perguntou de novo: repetir não responde, uma pessoa responde
         silent = silent and not parts
         trace["fallback"] = "person" if silent else "facts" if parts or not closed else ""
         if silent:

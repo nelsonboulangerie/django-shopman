@@ -8,6 +8,7 @@ from decimal import Decimal
 from unicodedata import normalize
 
 from django.utils import timezone
+from shopman.orderman.models import Order
 
 from shopman.shop.conversational.commerce_read import ShopmanCommerceRead
 from shopman.shop.conversational.turn import Action, Arg, Block, Outcome, Scene, check
@@ -56,6 +57,7 @@ _NOT_OUR_PERSON = re.compile(r"\bnao (?:quer\w*|precis\w*|e para|e pra)\b|\b(?:v
 _REACHES = re.compile(r"\b(?:fal|convers|cham|pass|transfer|encaminh|avis|atend)\w*")
 _REGISTER = re.compile(r"\b(?:registr|fech|finaliz)\w*")
 #: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
+LATE = "A equipe ainda não me respondeu sobre a sua pergunta."
 A_PERSON = "Se preferir falar com uma pessoa da equipe, é só pedir."
 
 
@@ -257,9 +259,10 @@ class ShopmanShop(CartActions):
             return bool(_CANNOT.search(part) or allergens.named_allergens(foods)[0] and (
                 _LIMIT.search(re.sub(r"^\W*n[aã]o\s*,", "", part, flags=re.I)) or _LEVA.search(part) and allergens.named_allergens(asked)[0]))
 
-        said = self.said[-1]
-        person = ({"do": "call_person", "reason": f"pedido do cliente: {said}"},) if self._asks_a_person() else ()  # "é só pedir", a casa escreveu
-        return person + (({"do": "allergy"},) if house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said))) else ())
+        said, late = self.said[-1], verification.overdue(self.ctx.conversation)
+        why = f"pedido do cliente: {said}" if self._asks_a_person() else f"a equipe não respondeu no prazo: {verification.asked(late)}" if late else ""  # "é só pedir", a casa escreveu
+        return ((({"do": "call_person", "reason": why},) if why else ())
+                + (({"do": "allergy"},) if house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said))) else ()))
 
     def _do_set_item(self, item: str, quantity: int, day: str = "") -> Outcome:
         """Acima do que a linha da sacola aceita, quem responde é o estoque do dia; sem número dele, a equipe. O teto da linha não é resposta."""
@@ -374,6 +377,8 @@ class ShopmanShop(CartActions):
             "do": "cancel_order", "order": order, "request": self.veil.hide(self.said[-1]), "proof": text})
 
     def _do_cancel_order(self, order: str, request: str = "", proof: str = "") -> Outcome:
+        if not proof:  # sem a prova do que ele leu, nada se cancela: pergunta
+            return self._do_ask_cancel(order)
         result = cancellation._execute(self.ctx.conversation, {"order_ref": order, "request": self.as_written(request)[:300], "shown": proof})  # o porquê, nas palavras dele, fica no pedido
         if result.code == "stale":  # mudou entre o sim e o cancelamento: ele lê como está agora
             self._confirming.pop("cancel_order", None)
@@ -441,9 +446,19 @@ class ShopmanShop(CartActions):
         result = tools.execute(tool, args, self.ctx)
         return result, str(tools.render_result(tool, result) if result.get("ok") else result.get("message") or "").strip()
 
+    def _chose(self, method: str) -> bool:
+        """A forma de pagamento é escolha dele: dita nesta fala, ou aceita na pergunta que ele acabou de ler."""
+        words = {ref: set(allergens.words(label).split()) for ref, label in self.payments().items()}
+        parts = [(set(allergens.words(part).split()), turn_truth.denies(part)) for part in re.split(r"[.!?,;:\n]|\bmas\b", self.said[-1])]
+        named = [(ref, denied) for part, denied in parts for ref, label in words.items() if label & part]
+        return any(ref == method and not denied for ref, denied in named) or not named and self.answer(self.said[-1]) != "no" and self._just_read(self.payments().get(method, method))
+
     def _do_pay_order(self, order: str, method: str = "") -> Outcome:
         if method:
             self._payment(method)
+            now = next((((found.data or {}).get("payment") or {}).get("method") for found in Order.objects.filter(ref=order)), "")
+            if method != now and not self._chose(method):
+                return Outcome(False, says=f"Ele não pediu para trocar o pagamento para {self.payments().get(method, method)}: explique por que e pergunte antes.", internal=True)
         result, text = self._tool("repay_order", {"order_ref": order, "method": method})
         if not result.get("payable"):
             return Outcome(False, says=text)
@@ -543,5 +558,6 @@ class ShopmanShop(CartActions):
 
     def _do_call_person(self, reason: str) -> Outcome:
         self.called = True
+        late = verification.expire(self.ctx.conversation)  # a hora prometida passou: ele sabe, e nenhuma outra se promete
         return Outcome(True, says="A equipe foi chamada.", handoff=for_team(reason) or "pedido do cliente",
-                       verbatim=WITH_A_PERSON)
+                       verbatim=f"{LATE} {WITH_A_PERSON}" if late else WITH_A_PERSON)
