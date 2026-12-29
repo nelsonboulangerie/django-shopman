@@ -48,7 +48,7 @@ def test_o_marcador_vira_o_valor_como_a_casa_escreve_e_o_dia_ja_dito_nao_se_repe
 @pytest.mark.parametrize("text", [
     "Seria para entrega ou retirada?", "Disponha!", "Na terça, 07/05, a partir das 9h.", "Suas 4 rosas saem por R$ 80,00 cada.", "Deu R$ 320,00.",
     "Deu 320 reais.", "O frete custa R$ 5,00 na cidade.", "Na terça há 12 lírios.", "Às 14h não temos.", "Para quinta, entregamos a partir das 17h.",
-    "São 900 lírios?", "Pus [número 1] rosas."])
+    "São 900 lírios?", "Pus [número omitido] rosas."])
 def test_o_que_a_loja_mostra_ou_ele_disse_passa_sem_a_ia_dizer_de_onde_tirou(text):
     assert _check(text, said="por 10 reais, umas 14h")[1] == []
 
@@ -65,12 +65,12 @@ LIES = {
     "total_da_sacola_nao_e_preco_unitario": "Cada uma das rosas custa {cart.total}.", "total_da_sacola_a_mao": "Cada uma das rosas custa R$ 320,00.",
 } | {text: text for text in (
     "A rosa sai por R$ 10,00.", "O frete é grátis.", "Dou 10% de desconto.", "Na terça, a partir das 15h.", "O lírio fica pronto às 15h.", "Custa {ROSA.cost}.",
-    "Para quinta, o lírio sai a partir das 17h.", "Custa {ROSA.", "Sai por R$ [número 1].", "Sai por [número 1] reais.")}
+    "Para quinta, o lírio sai a partir das 17h.", "Custa {ROSA.", "Sai por R$ [número omitido].", "Sai por [número omitido] reais.")}
 
 
 @pytest.mark.parametrize("name", LIES)
 def test_o_que_a_loja_nao_sustenta_nao_sai(name):
-    texts, problems = _check(*([LIES[name]] if isinstance(LIES[name], str) else LIES[name]), said="por 10 reais, 1 real ou [número 1] reais, umas 14h", offer=THREE)
+    texts, problems = _check(*([LIES[name]] if isinstance(LIES[name], str) else LIES[name]), said="por 10 reais, 1 real ou [número omitido] reais, umas 14h", offer=THREE)
     assert texts[-1] is None and problems and not {"\0", "\1"} & set("".join(problems))
 
 
