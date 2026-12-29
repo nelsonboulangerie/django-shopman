@@ -12,7 +12,7 @@ def _locks(root: Path, terser_pos: str) -> None:
     apps = {app for _, (_, of) in PISOS.items() for app in of}
     for app in apps:
         terser = terser_pos if app == "pos-nuxt" else "5.51.5"
-        packages = {"node_modules/terser": {"version": terser}, "node_modules/node-forge": {"version": "1.4.10"}}
+        packages = {"node_modules/terser": {"version": terser}, "node_modules/node-forge": {"version": "1.5.10"}}
         (root / "surfaces" / app).mkdir(parents=True, exist_ok=True)
         (root / "surfaces" / app / "package-lock.json").write_text(json.dumps({"packages": packages}))
 

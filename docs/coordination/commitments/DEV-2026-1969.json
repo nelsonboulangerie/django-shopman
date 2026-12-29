@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1969",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "O Codex recusa o gpt-5.6-sol com a conta do ChatGPT, então PR escrito por Opus fica sem reserva: trocar só modelos.codex em scripts/revisor.json, com a prova",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "scripts/tests/test_revisor_codex_aceito_pela_conta.py"
+}

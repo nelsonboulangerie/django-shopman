@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1961",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "a issue #6319, recarregar o Fim do dia apaga a contagem das 24 sobras",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/pages/sessionClosing.recarregar.test.ts"
+}

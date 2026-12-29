@@ -86,8 +86,7 @@ def _cart(channel: str, lines: dict[str, int], day: date) -> str:
     key = None
     for sku, qty in lines.items():
         _, key = cart.add_item(
-            session_key=key, channel_ref=channel, origin_channel=channel, sku=sku, qty=qty,
-            unit_price_q=900, chosen_date=day,
+            session_key=key, channel_ref=channel, origin_channel=channel, sku=sku, qty=qty, unit_price_q=900, chosen_date=day,
         )
     return key or cart.get_or_create_session(session_key=None, channel_ref=channel, origin_channel=channel)[1]
 
@@ -124,16 +123,14 @@ def _accepts(channel: str, key: str, sku: str, qty: int, day: date) -> bool:
                 try:
                     cart.change_cart_day(session_key=key, channel_ref=channel, chosen=day)
                 except cart.CartDayChangeRefused as refused:
-                    cart.change_cart_day(
-                        session_key=key, channel_ref=channel, chosen=day,
-                        without_skus=[item["ref"] for item in refused.items],
-                    )
+                    out = [item["ref"] for item in refused.items]
+                    cart.change_cart_day(session_key=key, channel_ref=channel, chosen=day, without_skus=out)
             if line():
                 cart.update_qty(session_key=key, channel_ref=channel, line_id=line()["line_id"], sku=sku, qty=qty)
             else:
                 cart.add_item(
-                    session_key=key, channel_ref=channel, origin_channel=channel, sku=sku, qty=qty,
-                    unit_price_q=900, chosen_date=day,
+                    session_key=key, channel_ref=channel, origin_channel=channel, sku=sku, qty=qty, unit_price_q=900,
+                    chosen_date=day,
                 )
             return True
         except cart.CartUnavailableError:
@@ -181,23 +178,24 @@ def test_a_linha_que_nao_cabe_inteira_no_dia_nao_leva_nada(stays):
     ProductComponent.objects.create(parent=Product.objects.get(sku="PACOTE"), component=jam, qty=1)
     quant = Quant.objects.create(sku="GELEIA", position=Position.objects.get(ref="vitrine"), _quantity=Decimal(5))
     key = _cart("web", {"PACOTE": 1, "BRIOCHE": 1}, TUESDAY)
-    if stays == "geleia venceu":
-        Product.objects.filter(sku="GELEIA").update(shelf_life_days=0)
-    elif stays == "geleia em falta":
+    if stays == "geleia em falta":
         _count(quant, 0)
     else:
-        Product.objects.filter(sku="GELEIA").update(is_sellable=False)
+        change = {"shelf_life_days": 0} if stays == "geleia venceu" else {"is_sellable": False}
+        Product.objects.filter(sku="GELEIA").update(**change)
     cache.clear()
     assert _wrong("web", key, days=(WEDNESDAY,)) == []
     assert _menu("web", key, WEDNESDAY)["BRIOCHE"] == 10
 
 
 @pytest.mark.parametrize("left", [0, 3])
-def test_o_saldo_que_a_contagem_baixou_nao_volta_em_outro_dia(left):
+@pytest.mark.parametrize("day", [TUESDAY, WEDNESDAY], ids=["pronto", "fornada"])
+def test_o_saldo_que_a_contagem_baixou_nao_volta_em_outro_dia(day, left):
     from shopman.stockman.models import Quant
 
     _shop("web", margin=0)
-    key = _cart("web", {"QUEIJO": 5}, TUESDAY)
+    Quant.objects.filter(sku="QUEIJO").update(target_date=None if day == TUESDAY else day)
+    key = _cart("web", {"QUEIJO": 5}, day)
     _count(Quant.objects.get(sku="QUEIJO"), left)
-    assert _wrong("web", key, days=(WEDNESDAY, SATURDAY)) == []
-    assert _menu("web", key, WEDNESDAY)["QUEIJO"] == left
+    assert _wrong("web", key) == []
+    assert _menu("web", key, SATURDAY)["QUEIJO"] == left
