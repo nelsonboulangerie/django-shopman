@@ -44,8 +44,8 @@ _CANNOT = re.compile(r"\b(?:sem|evit\w*|proib\w*|passa\w* mal|faz\w* mal|n[aã]o
 _LEVA = re.compile(r"\b(?:tem|t[eê]m|leva\w*|cont[eé]m|vai|usa\w*)\b[^?]*\?", re.I)
 _LIMIT = re.compile(r"\b(?:sem|n[aã]o|nem|nunca|evit\w*|proib\w*|passa\w* mal)\b", re.I)
 #: A gravidade dita com as palavras da própria oferta; o resto, quem lê é a leitura do sim ("não sei se é grave" fica com quem chama).
-_NOT_GRAVE = re.compile(r"\b(?:nao|nem|nunca|nada|sem)\b(?! sei).*\b(?:grav|sever)\w*")
-_GRAVE = re.compile(r"\b(?:grav|sever|anafila)\w*")
+_NOT_GRAVE = re.compile(r"\b(?:nao|nem|nunca|nada|sem)\b(?! sei).*\b(?:grav|sever|anafila|hospital)\w*")
+_GRAVE = re.compile(r"\b(?:grav|sever|anafila|hospital)\w*")
 _REGISTER = re.compile(r"\b(?:registr|fech|finaliz)\w*")
 #: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
 A_PERSON = "Se preferir falar com uma pessoa da equipe, é só pedir."
@@ -201,20 +201,21 @@ class ShopmanShop(CartActions):
                 return f"só há {there} de {scene.facts[args['item']]['name']}"
         return ""
 
-    def promised(self) -> tuple[str, dict] | None:
-        """A casa escreveu "se for caso de alergia grave, responda sim que eu chamo alguém": quem cumpre é ela. O sim se lê como o do registro."""
-        offer = copy_message("CONCIERGE_ALLERGY_TEAM_OFFER").strip()
-        said = self.said[-1]
+    def promised(self) -> tuple[str, dict, bool] | None:
+        """A casa escreveu "se for caso de alergia grave, responda sim que eu chamo alguém": quem cumpre é ela. O sim que o código não reconhece se lê
+        como o do registro; a dúvida só chama se a fala trata da alergia ("obrigada" não respondeu à oferta)."""
+        offer, said = copy_message("CONCIERGE_ALLERGY_TEAM_OFFER").strip(), self.said[-1]
         clauses = [part for part in re.split(r"[,.;:!?\n]+", said) if part.strip()]
-        plain = [" ".join(answer_reading.words(part)) for part in clauses]
-        if not self._just_read(offer) or any(_NOT_GRAVE.search(part) for part in plain):
+        plain, kind = [" ".join(answer_reading.words(part)) for part in clauses], answer_reading.answer_kind(answer_reading.words(said))
+        if not self._just_read(offer) or kind == "no" or any(_NOT_GRAVE.search(part) for part in plain):
             return None
         grave = any(_GRAVE.search(part) for part in plain)
         if not grave and _REGISTER.search(" ".join(plain)) and self._just_read(MAY_REGISTER):
             return None  # "sim, pode registrar": o sim é do resumo que saiu na mesma mensagem
         before = "; ".join(text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION))
-        sure = grave or bool(clauses) and self.answer(clauses[0]) == "yes"
-        return "" if sure else offer, {"do": "call_person", "reason": f"alergia grave, confirmada pelo cliente: {'; '.join(filter(None, (before, said)))}"}
+        sure = grave or bool(kind) or bool(clauses) and self.answer(clauses[0]) == "yes"
+        call = {"do": "call_person", "reason": f"alergia grave, confirmada pelo cliente: {'; '.join(filter(None, (before, said)))}"}
+        return "" if sure else offer, call, bool(self.always())
 
     def always(self) -> tuple[dict, ...]:
         """A alergia não depende da leitura da IA: a casa a reconhece antes, pela trava de hoje (``house_rules``) ou pelo alérgeno dito com um limite. O
