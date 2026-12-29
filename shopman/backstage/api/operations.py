@@ -94,6 +94,7 @@ from shopman.backstage.api.production_freshness import (
     override_attempt_digest,
     override_proof_error,
     override_shortage_snapshot,
+    projection_revision_scope,
     signed_override_proof,
     validate_override_proof,
 )
@@ -7074,6 +7075,7 @@ class WorkOrderQuickFinishView(_ProductionActionBase):
                 approved_material_shortage=body.get("_approved_material_shortage_snapshot"),
                 approved_short_lot=body.get("_approved_short_lot_snapshot"),
                 authorized_by=body.get("_authorized_by", ""),
+                target_date=date.fromisoformat(projection_revision_scope(body["source_revision"])[1]),
             )
         except ProductionError as exc:
             return _production_error_response(

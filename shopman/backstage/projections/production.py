@@ -999,7 +999,10 @@ def _qc_actions(
                     expected_rev=card.rev,
                 )
             )
-    quick_enabled = access.can_quick_finish and selected_date == timezone.localdate()
+    # O avulso recusado antes da meia-noite se confirma depois dela, enquanto a resposta vale (#6385).
+    # São 10 minutos da recusa e mais 10 do PIN.
+    quick_open = selected_date in (timezone.localdate(), timezone.localdate(timezone.now() - timedelta(minutes=20)))
+    quick_enabled = access.can_quick_finish and quick_open
     for recipe in recipes:
         actions.append(
             _production_action(
@@ -1009,8 +1012,8 @@ def _qc_actions(
                 priority=30,
                 enabled=quick_enabled,
                 reason=(
-                    "Lote avulso só pode ser registrado no dia atual."
-                    if selected_date != timezone.localdate()
+                    "Lote avulso só pode ser registrado no dia atual. Confirme de novo para registrar hoje."
+                    if not quick_open
                     else "Sem capacidade para conclusão rápida."
                 ),
                 href="/api/v1/backstage/production/quick-finish/",

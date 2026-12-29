@@ -907,6 +907,8 @@ def validated_body(
         # A confirmação em lote vale para o dia da projeção (inclusive um dia
         # anterior aberto no seletor); as demais ações sem alvo são de hoje.
         selected_date = body.get("target_date") or timezone.localdate()
+        if action_kind == "quick_finish":  # o dia é o da leitura assinada, que só oferece o avulso no prazo dele
+            selected_date = None
 
     actual_scope = projection_revision_scope(body["source_revision"])
     expected_subject = f"user:{request.user.pk}"
