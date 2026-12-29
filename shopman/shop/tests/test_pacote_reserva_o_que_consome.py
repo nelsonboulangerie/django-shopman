@@ -122,6 +122,16 @@ def test_item_zerado_recusa_dizendo_qual_e_nao_deixa_reserva(client, niveis):
 
 
 @pytest.mark.parametrize("niveis", ARVORES)
+@pytest.mark.parametrize("qty", [0, 1, 3])
+def test_composicao_que_mudou_depois_da_reserva_devolve_o_que_saiu(client, niveis, qty):
+    _casa(niveis, {"PAO": 20, "GELEIA": 20})
+    assert _poe(client, 2).status_code == 200
+    ProductComponent.objects.filter(component__sku="GELEIA").delete()
+
+    assert (_poe(client, qty).status_code, _reservado()) == (200, {"PAO": CONSOME[niveis]["PAO"] * qty} if qty else {})
+
+
+@pytest.mark.parametrize("niveis", ARVORES)
 def test_circulo_gravado_recusa_avisa_a_equipe_uma_vez_e_deixa_tirar(client, niveis):
     _casa(niveis, {"PAO": 20, "GELEIA": 20})
     assert _poe(client, 1).status_code == 200

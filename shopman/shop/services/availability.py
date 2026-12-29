@@ -1734,6 +1734,13 @@ def _reconcile_bundle_components(
     adapter = get_adapter("stock")
     hold_metadata = _cart_hold_metadata(bundle_sku, bundle_parent_sku=bundle_sku)
 
+    # O que a linha segura e o pacote já não leva: a composição mudou depois da reserva.
+    inside = {comp["sku"] for comp in components}
+    held = adapter.find_holds_by_reference(session_key, metadata_filters=hold_metadata) if components else []
+    if gone := [hold_id for hold_id, held_sku, _qty in held if held_sku not in inside]:
+        adapter.release_holds(gone)
+        released_ids.extend(gone)
+
     for comp in components:
         comp_sku = comp["sku"]
         comp_qty = Decimal(str(comp["qty"]))
