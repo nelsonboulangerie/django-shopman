@@ -349,6 +349,8 @@ class ShopmanShop(CartActions):
             "do": "cancel_order", "order": order, "request": self.veil.hide(self.said[-1]), "proof": text})
 
     def _do_cancel_order(self, order: str, request: str = "", proof: str = "") -> Outcome:
+        if not proof:  # sem a prova do que ele leu, nada se cancela: pergunta
+            return self._do_ask_cancel(order)
         result = cancellation._execute(self.ctx.conversation, {"order_ref": order, "request": self.as_written(request)[:300], "shown": proof})  # o porquê, nas palavras dele, fica no pedido
         if result.code == "stale":  # mudou entre o sim e o cancelamento: ele lê como está agora
             self._confirming.pop("cancel_order", None)
