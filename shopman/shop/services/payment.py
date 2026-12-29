@@ -4214,14 +4214,14 @@ def _schedule_payment_timeout(order, intent: PaymentIntent) -> None:
 def retire_replaced_deadlines(order, *, keep: str) -> None:
     """Um pedido tem um prazo de pagamento só: armado um novo, o de outra cobrança sai da fila.
 
-    O Pix do balcão é a exceção: sem pagar, o pedido volta à cobrança anterior, com o prazo dela.
+    Menos no balcão: a venda do PDV tem despertador próprio, e o Pix do balcão volta à cobrança anterior.
     """
     from shopman.orderman.models import Directive
 
     from shopman.shop.directives import PAYMENT_TIMEOUT
     from shopman.shop.services import counter_pix
 
-    if counter_pix.governs(order):
+    if counter_pix.governs(order) or (order.data or {}).get("origin_channel") == "pos":
         return
     Directive.objects.filter(
         topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, status=Directive.Status.QUEUED,

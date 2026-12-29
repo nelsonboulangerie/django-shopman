@@ -10,7 +10,7 @@ from django.utils import timezone
 from shopman.orderman.models import Directive, Order
 from shopman.payman import PaymentService
 
-from shopman.shop.adapters import payment_mock
+from shopman.shop.adapters import payment_mock, payment_stripe
 from shopman.shop.directives import PAYMENT_TIMEOUT
 from shopman.shop.handlers.payment_timeout import PaymentTimeoutHandler
 from shopman.shop.models import Channel, Shop
@@ -160,8 +160,7 @@ def _timer(order: Order, *, minutes: int, intent_ref: str = "", **payload) -> Di
     )
 
 
-_CODE, _URL = {"copy_paste": "000201"}, {"checkout_url": "https://pagar.test/x"}
-_FAILED = {"error": "gateway fora"}
+_CODE, _URL, _FAILED = {"copy_paste": "000201"}, {"checkout_url": "https://pagar.test/x"}, {"error": "gateway fora"}
 _RETRY = ("payment_retry", ["retry_payment"])
 _RETRY_OR_PIX = ("payment_retry", ["retry_payment", "pay_with_pix"])
 
@@ -172,13 +171,13 @@ STANDINGS = [
     ("expired", "pix", {**_CODE, "intent": -1}, ("payment_expired", []), "pix_expired"),
     ("failed", "pix", _FAILED, _RETRY, "payment_deadline_passed"),
     ("failed", "pix", {**_FAILED, "intent": 8}, _RETRY, "payment_deadline_passed"),
-    ("paid", "pix", {**_CODE, "intent": 8, "status": "captured"}, ("", []), None),
+    ("paid", "pix", {**_CODE, "intent": 8, "status": "captured"}, ("payment_confirmed", []), None),
     ("unborn", "card", {}, _RETRY, "payment_deadline_passed"),
     ("waiting", "card", {**_URL, "intent": 8}, ("payment_card_ready", ["pay_card"]), "payment_deadline_passed"),
     ("expired", "card", {**_URL, "intent": -1}, ("payment_expired", []), "payment_deadline_passed"),
     ("failed", "card", _FAILED, _RETRY_OR_PIX, "payment_deadline_passed"),
     ("failed", "card", {**_FAILED, "intent": 8}, _RETRY_OR_PIX, "payment_deadline_passed"),
-    ("paid", "card", {**_URL, "intent": 8, "status": "authorized"}, ("", []), None),
+    ("paid", "card", {**_URL, "intent": 8, "status": "authorized"}, ("payment_authorized", []), None),
 ]
 
 
@@ -240,7 +239,8 @@ def test_revisor_3_o_pix_que_caiu_antes_do_codigo_nao_venceu():
 def test_revisor_4_o_cartao_que_caiu_antes_do_link_sai_por_pix():
     order = _assert_standing("failed", "card", {**_FAILED, "intent": 8}, _RETRY_OR_PIX, "payment_deadline_passed")
 
-    assert payment_service.switch_declined_card_to_pix(order), "a tela ofereceu o Pix e a troca recusou"
+    with patch.object(payment_stripe, "_get_stripe"):  # o Stripe nunca devolveu nada desta cobrança
+        assert payment_service.switch_declined_card_to_pix(order), "a tela ofereceu o Pix e a troca recusou"
     order.refresh_from_db()
     assert order.data["payment"]["method"] == "pix"
     assert _deadlines(order).filter(status=Directive.Status.QUEUED).count() == 1, "sobrou mais de um prazo vivo"
