@@ -31,6 +31,7 @@ from . import (
     verification,
 )
 from .effect_site import _other_clause, _product_words
+from .handoff import classify_handoff_request
 from .service import copy_message
 from .turn_cart import CODE, MAY_REGISTER, MOVES_STOCK, OFF, WHILE_OFF, WITH_A_PERSON, CartActions, Refused, minutes
 from .turn_screen import RESTRICTION, day_name, day_words, weekday
@@ -48,6 +49,11 @@ _LIMIT = re.compile(r"\b(?:sem|n[aã]o|nem|nunca|evit\w*|proib\w*|passa\w* mal)\
 #: A gravidade dita com as palavras da própria oferta; o resto, quem lê é a leitura do sim ("não sei se é grave" fica com quem chama).
 _NOT_GRAVE = re.compile(r"\b(?:nao|nem|nunca|nada|sem)\b(?! sei).*\b(?:grav|sever|anafila|hospital)\w*")
 _GRAVE = re.compile(r"\b(?:grav|sever|anafila|hospital)\w*")
+#: O que a regra do pedido de pessoa também pega e não é pedido: a recusa, a pessoa da casa dele e a equipe dele.
+_NOT_OUR_PERSON = re.compile(r"\bnao (?:quer\w*|precis\w*|e para|e pra)\b|\b(?:vou|vamos|deixa eu|deixe eu|antes de) (?:falar|conversar)\b|\b(?:minha|nossa) equipe\b|"
+                             r"\bque a equipe\b|\b(?:alguem|pessoa) (?:aqui|daqui|em casa|de casa|la|da minha|do meu|da familia|do trabalho)\b")
+#: Falar com a equipe, e não um pedido para ela ("quero 10 pães para a equipe").
+_REACHES = re.compile(r"\b(?:fal|convers|cham|pass|transfer|encaminh|avis|atend)\w*")
 _REGISTER = re.compile(r"\b(?:registr|fech|finaliz)\w*")
 #: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
 A_PERSON = "Se preferir falar com uma pessoa da equipe, é só pedir."
@@ -229,7 +235,13 @@ class ShopmanShop(CartActions):
         before = "; ".join(text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION))
         sure = grave or bool(kind) or bool(clauses) and self.answer(clauses[0]) == "yes"
         call = {"do": "call_person", "reason": f"alergia grave, confirmada pelo cliente: {'; '.join(filter(None, (before, said)))}"}
-        return "" if sure else offer, call, bool(self.always())
+        return "" if sure else offer, call, {"do": "allergy"} in self.always()
+
+    def _asks_a_person(self) -> bool:
+        """Ele pediu uma pessoa da casa, por escrito: quem lê é a regra que a casa já tem (``handoff``), oração por oração."""
+        clauses = (part for part in re.split(r"[,.;:!?\n]+|\bmas\b", self.said[-1], flags=re.I) if classify_handoff_request(part) == "customer_request")
+        return any(not _NOT_OUR_PERSON.search(plain) and (_REACHES.search(plain) or not re.search(r"\bequipe\b", plain))
+                   for plain in (" ".join(answer_reading.words(part)) for part in clauses))
 
     def always(self) -> tuple[dict, ...]:
         """A alergia não depende da leitura da IA: a casa a reconhece antes, pela trava de hoje (``house_rules``) ou pelo alérgeno dito com um limite. O
@@ -246,7 +258,8 @@ class ShopmanShop(CartActions):
                 _LIMIT.search(re.sub(r"^\W*n[aã]o\s*,", "", part, flags=re.I)) or _LEVA.search(part) and allergens.named_allergens(asked)[0]))
 
         said = self.said[-1]
-        return ({"do": "allergy"},) if house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said))) else ()
+        person = ({"do": "call_person", "reason": f"pedido do cliente: {said}"},) if self._asks_a_person() else ()  # "é só pedir", a casa escreveu
+        return person + (({"do": "allergy"},) if house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said))) else ())
 
     def _do_set_item(self, item: str, quantity: int, day: str = "") -> Outcome:
         """Acima do que a linha da sacola aceita, quem responde é o estoque do dia; sem número dele, a equipe. O teto da linha não é resposta."""

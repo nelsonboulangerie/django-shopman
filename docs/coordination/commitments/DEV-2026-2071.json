@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2071",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Pedir uma pessoa (o 1): faça, com classify_handoff_request, sem frase nova. Se a fala pede uma pessoa, a loja chama; a IA segue com o resto. Não vale para alguém da minha casa busca e parecidos.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
