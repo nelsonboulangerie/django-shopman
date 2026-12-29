@@ -8,6 +8,7 @@ from shopman.stockman.models import Quant
 
 from shopman.backstage.models import OperatorAlert
 from shopman.storefront.concierge import service, tools
+from shopman.storefront.tests.test_concierge_authority import _located
 from shopman.storefront.tests.test_concierge_engine import SKU, conversation, ctx, customer, surface  # noqa: F401
 from shopman.storefront.tests.test_turno_sacola import _ready, shop, speaks  # noqa: F401
 
@@ -228,6 +229,7 @@ def test_a_marca_que_nao_se_sabe_qual_e_vira_pergunta_e_o_resumo_nao_pede_o_sim(
     assert house.unclear("receive", {"street": "[endereço 9]"}).internal and house.unclear("note", {"text": "[condição de saúde omitida]"}).internal
     assert house.unclear("call_person", {"reason": "[condição de saúde omitida]"}) is None  # a equipe lê a conversa
 
+
 def test_a_etiqueta_do_cadastro_dita_por_ele_escolhe_o_endereco(shop, customer):  # noqa: F811
     from shopman.guestman.models import CustomerAddress
 
@@ -237,3 +239,17 @@ def test_a_etiqueta_do_cadastro_dita_por_ele_escolhe_o_endereco(shop, customer):
     assert (house := shop()).run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
     assert house.run("receive", {"mode": "delivery", "address": "pode ser em casa"}).ok
     assert tools._open_session(house.ctx).data["saved_address_id"] == home.pk
+
+
+def test_o_resumo_mostra_o_endereco_inteiro_e_outro_endereco_derruba_o_sim(shop, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located(*(
+        ("Rua Madre Leônia", "620") if "leônia" in text else ("Rua Santos", "350")), "86020-040"))
+    house, _ = _reviewed(shop)
+    hour = next(options for name, options in house.scene().choices.items() if name.startswith("times:")).options[-1].ref
+    text = "Rua Santos, 350, apto 12 bloco b"  # uma marca só: a IA a repete nos dois campos
+    assert house.run("receive", {"mode": "delivery", "street": text, "complement": text, "time": hour}).ok
+    seen = house.run("review", {})
+    assert seen.ok and "Rua Santos, 350 - apto 12 bloco b" in seen.blocks[-1].text, seen
+    assert house.run("receive", {"address": "vou tá na madre leônia, 620, casa 2"}).ok
+    stale = house.run("place_order", yes(seen))
+    assert not stale.ok and not Order.objects.exists() and "Rua Madre Leônia, 620 - casa 2" in stale.blocks[-1].text, stale
