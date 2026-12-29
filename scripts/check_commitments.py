@@ -23,7 +23,7 @@ Este script:
    de `docs/frentes/` e uma `Tarefa: <n>` dela; e a T3: o diff cabe no `pode_tocar` e no
    `teto_linhas` dessa tarefa; e a T5 da abertura (`abertura_do_pr`, também no PR só de docs):
    frente que vai a ABERTA tem o aceite pendente no main; e a T6: PR de correção nomeia a
-   `Origem do defeito:` (`--t6-pr N`: fila);
+   `Origem do defeito:` (`--t6-pr N`: fila); e a pilha de PRs (`Trem: #A #B`), em `trem.py`;
 4. com `--add`, registra a fala do dono e devolve o ID para o PR. O ID novo pula
    os que já estão em voo (PRs abertos, branches locais, worktrees); sem `gh`,
    falha em vez de chutar um ID que talvez já tenha dono.
@@ -694,6 +694,7 @@ def is_generated(path: str) -> bool:
             or matches_scope(path, list(ARQUIVOS_GERADOS)))
 
 
+TREM_RE = re.compile(r"^[ \t]*Trem:[ \t]*(.*?)[ \t]*$", re.MULTILINE | re.IGNORECASE)
 TETO_AJUSTADO_RE = re.compile(r"^[ \t]*Teto ajustado pelo Chefe:[ \t]*\S", re.MULTILINE | re.IGNORECASE)
 
 
@@ -866,13 +867,16 @@ def _garante_commit(root: Path, sha: str, run=subprocess.run) -> None:
         git("fetch", "--no-tags", *(["--depth=1"] if shallow else []), "origin", sha)
 
 
-def _comparar_com(root: Path, base: str, run=subprocess.run) -> list[str]:
+def _comparar_com(root: Path, base: str | tuple[str, str], run=subprocess.run) -> list[str]:
     """Os argumentos de `git diff` que isolam o PR. Na CI de `pull_request` o checkout é o merge
     do PR sobre o main de agora (`GITHUB_REF` = `refs/pull/<n>/merge`): o primeiro pai é esse
     main, e pai1..HEAD é só o PR; a `base` do evento fica velha quando o main anda depois. Os
     pais saem do objeto cru (`cat-file`): `rev-list` e `HEAD^1` respeitam o enxerto do checkout
     raso (mesma razão de `check_adr015._head_parents`). Em qualquer outro caso (local, branch
-    com merge do main) vale a mudança líquida do branch: `base...HEAD`, sem adivinhar por pais."""
+    com merge do main) vale a mudança líquida do branch: `base...HEAD`, sem adivinhar por pais.
+    Um par (esquerda, direita) já vem isolado: é o de um PR do trem (`trem.conferir`)."""
+    if isinstance(base, tuple):
+        return list(base)
     if not re.fullmatch(r"refs/pull/[^/]+/merge", os.environ.get("GITHUB_REF", "")):
         return [f"{base}...HEAD"]
     header = run(["git", "cat-file", "commit", "HEAD"], cwd=root, check=True,
@@ -882,9 +886,22 @@ def _comparar_com(root: Path, base: str, run=subprocess.run) -> list[str]:
     return [parent, "HEAD"]
 
 
+def linhas_do_trem(body: str) -> list[str]:
+    return TREM_RE.findall(HTML_COMMENT_RE.sub("", body).replace("\r\n", "\n"))
+
+
+def check_base_viva(root: Path, base: str, run=subprocess.run) -> list[str]:
+    """Na CI, o merge conferido é o da base do evento: logo depois da troca de base ele ainda pode ser o da antiga."""
+    pai, nova = _comparar_com(root, base, run)[0], os.environ.get("GITHUB_BASE_REF", "")
+    done = run(["gh", "api", f"repos/{{owner}}/{{repo}}/compare/{pai}...{nova}", "--jq", ".status"], cwd=root, capture_output=True, text=True)
+    return [] if done.returncode == 0 and done.stdout.strip() in ("ahead", "identical") else [
+        f"T2: não provei que este merge é o da base atual, {nova or '?'}: rode este check de novo {(done.stderr or '').strip()[:160]}"]
+
+
 def pr_files(root: Path, base: str, run=subprocess.run) -> list[str]:
     """O que o PR muda: na CI o checkout é o merge do PR (HEAD) sobre o main."""
-    _garante_commit(root, base, run)
+    if isinstance(base, str):
+        _garante_commit(root, base, run)
     out = run(["git", "diff", "--name-only", "--no-renames", *_comparar_com(root, base, run)], cwd=root, check=True,
               capture_output=True, text=True).stdout
     return [line for line in out.splitlines() if line]
@@ -934,7 +951,8 @@ def pr_entrega(root: Path, base: str, frentes: list[Frente], run=subprocess.run)
     def par(commit: str, final: str) -> Blobs:
         return blob(commit, caminho_pendente(final)), blob(commit, final)
 
-    return {f: (par(esquerda, f), par("HEAD", f)) for fr in frentes for f in fr.aceite}
+    direita = base[1] if isinstance(base, tuple) else "HEAD"
+    return {f: (par(esquerda, f), par(direita, f)) for fr in frentes for f in fr.aceite}
 
 
 def blobs_regulares(root: Path, ref: str, caminhos: list[str], run=subprocess.run) -> set[str]:
@@ -1332,6 +1350,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr-created", help="data de criação do PR (YYYY-MM-DD)")
     parser.add_argument("--author", default="", help="login do autor do PR")
     parser.add_argument("--t6-pr", type=int, help="só a T6 deste PR, lendo título e corpo por gh (a fila)")
+    parser.add_argument("--base-viva", action="store_true", help="na CI: recusa o merge da base antiga; lê autor e data vivos")
     parser.add_argument(
         "--pr-base",
         default=os.environ.get("PR_BASE_SHA", ""),
@@ -1448,6 +1467,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.pr_body_env:
         try:  # na CI do PR, vivos pela API; fora dela, por ambiente, nunca pelo shell
             body, title, number = pr_do_ambiente()
+            if args.base_viva and number:  # autor e data também vivos
+                vivo = ler_pr(number, repo=os.environ.get("GITHUB_REPOSITORY", ""))
+                args.author, args.pr_created = vivo["author"], vivo.get("createdAt")
         except OSError as exc:
             errors.append(f"corpo do PR: {exc}")
     elif args.pr_body:
@@ -1467,17 +1489,23 @@ def main(argv: list[str] | None = None) -> int:
         citados: frozenset[str] = frozenset()
         frentes, erros_frentes = carregar_frentes(root)  # a T6 lê o reparo; sempre que há corpo
         if args.pr_base:
+            base: str | tuple[str, str] = args.pr_base
+            errors += check_base_viva(root, args.pr_base) if args.base_viva else []
             try:
-                files = pr_files(root, args.pr_base)
-                added = pr_added(root, args.pr_base)
-                status = pr_status(root, args.pr_base)
-                citados = citados_no_manifesto(root, _esquerda(root, args.pr_base))
-            except (OSError, subprocess.CalledProcessError) as exc:
+                if linhas_do_trem(body):  # a pilha entra pelo topo: daqui em diante, `base` isola só o que é do topo
+                    from trem import conferir  # importa este módulo de volta
+                    base, recusas = conferir(root, args.pr_base, body, number)
+                    errors += recusas
+                files = pr_files(root, base)
+                added = pr_added(root, base)
+                status = pr_status(root, base)
+                citados = citados_no_manifesto(root, _esquerda(root, base))
+            except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
                 detail = (getattr(exc, "stderr", "") or str(exc)).strip()
                 errors.append(f"T2: não deu para listar os arquivos do PR contra {args.pr_base[:12]}: {detail}")
             if files is not None:
                 try:
-                    entrega = pr_entrega(root, args.pr_base, frentes)
+                    entrega = pr_entrega(root, base, frentes)
                 except (OSError, subprocess.CalledProcessError) as exc:
                     errors.append(f"T5: não deu para ler o aceite pendente contra {args.pr_base[:12]}: {exc}")
             abertura, aviso = abertura_do_pr(root, args.pr_base, frentes)

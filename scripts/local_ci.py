@@ -1518,7 +1518,7 @@ def cmd_ready(root: Path, py: Path, pr: int, sem_preflight: str | None, dry_run:
     # O que só o corpo do PR decide, e que derrubava PR na fila (#3354), e as travas que varrem o repositório
     # (DEV-2026-1580): tudo na árvore exata do HEAD.
     with arvore_do_pr(root, head, pr, aqui or not arvore_usavel) as arvore:
-        env = {**os.environ, "PR_BODY": info["body"] or ""}
+        env = {**os.environ, "PR_BODY": info["body"] or "", "PR_NUMBER": str(pr)}
         if arvore_usavel:
             # Com a base, como na CI do PR, o gate lista os arquivos do PR e confere o teto da tarefa (T2).
             env["PR_BASE_SHA"] = git("merge-base", head, "origin/main", cwd=arvore)
