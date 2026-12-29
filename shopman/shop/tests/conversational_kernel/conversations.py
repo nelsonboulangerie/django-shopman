@@ -330,7 +330,7 @@ def c4_allergy_suspends_the_conclusion(new):
         w.shell.says(text)
     w.model.then((put("croque", 1), call("note", restriction="ovo")), Say(("Deixei um só.",)))
     w.run()
-    reads(w, "Entrou: 1 Croque. Anotei: alergia a ovo.", CONFLICT)
+    reads(w, "Entrou: 1 Croque. Anotei: alergia a ovo. O Croque leva ovo.", CONFLICT)        # a loja diz, por item, se leva
     assert [(a.slot, len(a.change)) for a in w.store.acts] == [("m1:1", 2)], "as mudanças do passo vão juntas"
     assert w.store.state["cart"] == {"croque": 1} and w.store.state["notes"] == ["ovo"]
     assert w.store.peek().ask is None
@@ -1005,45 +1005,6 @@ def wait_then_quick_yes_when_the_model_stayed_silent(new):
     w.shell.says("sim")
     w.run()
     assert list(orders(w)) == ["101"]
-
-
-# ── a pergunta recusada sai de pé ────────────────────────────────────────────
-@proof()
-def refused_summary_is_withdrawn_and_does_not_come_back_by_itself(new):
-    w, p1 = summary_on_screen(new, "pickup")
-    w.clock.advance(30)
-    w.shell.says("não, deixa pra depois")
-    w.model.then((call("withdraw"),), Say(()))
-    w.run()
-    reads(w, "Tudo bem, sem pressa.", "O pedido está guardado, sem registrar. Quando quiser fechar, é só me dizer.")
-    assert w.store.peek().ask is None and orders(w) == {} and w.store.state["cart"] == {"torta": 1}
-    quiet(w)
-    w.clock.advance(30)
-    w.shell.says("vocês abrem amanhã?")
-    w.model.then(Say(("Abrimos, sim.",)))
-    w.run()
-    reads(w, "Abrimos, sim.")                # a loja não pergunta de novo sozinha
-    w.clock.advance(30)
-    w.shell.says("pode fechar agora")
-    w.model.then((call("resume"),), Say(()))
-    w.run()
-    reads(w, P_PICKUP)                       # o cliente pediu: o resumo volta, com o mesmo id, e arma
-    assert w.shell.armed == p1.id
-
-
-@proof()
-def refused_exchange_is_withdrawn(new):
-    w = new(Hardware)
-    w.shell.says("a furadeira do pedido 77 veio com defeito, quero trocar")
-    w.model.then((call("exchange", order="77", item="furadeira", reason="defeito"),))
-    w.run()
-    w.clock.advance(30)
-    w.shell.says("não, deixa quieto")
-    w.model.then((call("withdraw"),), Say(()))
-    w.run()
-    reads(w, "Tudo bem, não sigo com a troca. Se mudar de ideia, é só me avisar.")
-    assert w.store.peek().ask is None and w.store.state["exchanges"] == []
-    quiet(w)
 
 
 @proof()

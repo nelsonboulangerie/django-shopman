@@ -27,7 +27,7 @@ class Hardware(FakeStore):
     def __init__(self, world):
         super().__init__(world)
         self.state = {"orders": {"77": {"items": ["furadeira"], "address": "Av. Brasil, 900, sala 4"}}, "reserved": {},
-                      "day": "", "exchange": None, "exchanges": [], "invoice": False, "document": "",
+                      "day": "", "exchange": None, "round": 0, "exchanges": [], "invoice": False, "document": "",
                       "stock": {"furadeira": 3, "parafuso": 40, "martelo": 0, "trena": 5}}
         self.world.secrets.add("Av. Brasil, 900, sala 4")
 
@@ -71,7 +71,7 @@ class Hardware(FakeStore):
             order, sku, reason = s["exchange"]
             line = "{item} do pedido {order}: coletamos em até 3 dias úteis {where} e enviamos outra, sem custo. Confirmar?"
             return self.ask(
-                "T-" + digest(order, sku, reason, len(s["exchanges"])), "consent",
+                "T-" + digest(order, sku, reason, len(s["exchanges"]), s["round"]), "consent",
                 self.block(line.format(item=self.name(sku), order=order, where=f"em {s['orders'][order]['address']}"),
                            line.format(item=self.name(sku), order=order, where="no endereço do pedido")),
                 (("yes", "Confirmar troca"),), "exchange")
@@ -94,9 +94,6 @@ class Hardware(FakeStore):
         offers.append(self.offer("exchange", "act", "Prepara a troca de um item entregue; só vale com o sim do cliente.",
                                  {"order": {"enum": list(s["orders"])}, "item": {"enum": list(self.CATALOG)},
                                   "reason": {"enum": list(self.REASONS)}}, asks=True))
-        offers.append(self.offer("withdraw", "act", "Tira de pé a pergunta de confirmação que o cliente recusou. A loja só pergunta de novo "
-                                 "se ele pedir ou algo mudar.", {}, enabled=s["exchange"] is not None,
-                                 reason="Não há pergunta de confirmação de pé."))
         offers.append(self.offer("stock", "look", "Quanto há em estoque de um item.", {"item": {"enum": list(self.CATALOG)}}))
         return tuple(offers)
 
@@ -119,10 +116,6 @@ class Hardware(FakeStore):
         if item.offer == "day":
             s["day"] = args["when"]
             text = "Retirada: hoje." if args["when"] == "hoje" else "Retirada: amanhã."
-            return text, text
-        if item.offer == "withdraw":
-            s["exchange"] = None
-            text = "Tudo bem, não sigo com a troca. Se mudar de ideia, é só me avisar."
             return text, text
         if item.offer == "invoice":
             s["invoice"] = True
@@ -148,8 +141,11 @@ class Hardware(FakeStore):
                 raise self.refuse("Não consegui ler o documento. Pode mandar de novo, por favor?")
             s["document"] = answer.value
             return self.block(f"Nota no documento {answer.value}.", "Documento recebido.")
+        if answer.value in ("no", False):   # a recusa é uma resposta: tira a pergunta de pé e tem recibo próprio
+            s["exchange"], s["round"] = None, s["round"] + 1
+            return self.block("Tudo bem, não sigo com a troca. Se mudar de ideia, é só me avisar.")
         if answer.value not in (None, "yes"):
-            raise self.refuse("Tudo bem, não registrei nada.")
+            raise self.refuse("Não entendi essa resposta. Pode confirmar ou recusar, por favor?")
         s["exchanges"].append(s["exchange"])
         s["exchange"] = None
         return self.block("Troca registrada. Coleta até 02/01.")

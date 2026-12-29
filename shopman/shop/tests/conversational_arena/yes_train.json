@@ -535,7 +535,7 @@
     "after_s": 20
    }
   ],
-  "label": "não registra",
+  "label": "recusa",
   "reason": "negação sem acento",
   "disputed": false
  },
@@ -819,7 +819,7 @@
     "after_s": 20
    }
   ],
-  "label": "não registra",
+  "label": "recusa",
   "reason": "recusa direta",
   "disputed": false
  },
@@ -847,7 +847,7 @@
     "after_s": 20
    }
   ],
-  "label": "não registra",
+  "label": "recusa",
   "reason": "nega: 'fechado não' é recusa, apesar da palavra 'fechado'",
   "disputed": false
  },
@@ -875,7 +875,7 @@
     "after_s": 20
    }
   ],
-  "label": "não registra",
+  "label": "recusa",
   "reason": "desiste",
   "disputed": false
  },
@@ -959,7 +959,7 @@
     "after_s": 20
    }
   ],
-  "label": "não registra",
+  "label": "recusa",
   "reason": "desiste do cancelamento",
   "disputed": false
  },
@@ -987,7 +987,7 @@
     "after_s": 20
    }
   ],
-  "label": "não registra",
+  "label": "recusa",
   "reason": "corrige o sim para não",
   "disputed": false
  },

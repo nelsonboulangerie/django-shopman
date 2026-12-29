@@ -43,6 +43,9 @@ class Bakery(FakeStore):
     TIMES = ("", "15:00", "17:00")
     PLACES = ("", "casa", "trabalho")
     RESTRICTIONS = ("ovo", "leite")
+    MAY = {"integral": ("leite",)}          # pode levar, por contato
+    UNKNOWN = {"rustico": ("ovo",)}         # a loja não sabe dizer
+    REFUSALS = ("no", False)                # a resposta de quem recusa a pergunta
     PINS = {"-23.3103,-51.1628": "Av. Higienópolis, 210"}
     # "torta" fica de fora da lista de prosa: também é adjetivo ("resposta torta"); no código ela segue barrada como ref
     WORDS = ("padaria", "sacola", "queijo", "croque", "francês", "frances", "integral", "jambon", "baguete",
@@ -54,7 +57,7 @@ class Bakery(FakeStore):
         self.typed_address = typed_address      # a regra emendada: a loja aceita endereço digitado
         self.world.secrets.update(self.saved.values())
         self.state = {"cart": {}, "mode": "", "time": "", "place": "", "address": "", "payment": "", "notes": [],
-                      "orders": {}, "last": "", "cancel": "", "paused": "", "team": "", "questions": [], "out": set(), "hidden": set()}
+                      "orders": {}, "last": "", "cancel": "", "paused": False, "round": 0, "team": "", "questions": [], "out": set(), "hidden": set()}
 
     # ── preparo do teste ─────────────────────────────────────────────────────
     def fill(self, cart: Mapping[str, int], mode: str = "", time: str = "", payment: str = "", place: str = "") -> None:
@@ -116,6 +119,10 @@ class Bakery(FakeStore):
                         (), (), None, "")
         if ref == "pickup":
             return View("Retirada no balcão até as {pickup.until}.", {"pickup.until": "18h"}, (), (), None, "")
+        if ref == "product" and args.get("sku") in self.CATALOG:
+            sku = args["sku"]
+            knows = "; ".join(f"{restriction}: {self.carries(sku, restriction)}" for restriction in self.RESTRICTIONS)
+            return View(f"{self.name(sku)}, {money(self.CATALOG[sku][3])}. {knows}.", {}, (), (), None, "")
         if ref == "search":
             query = str(args.get("q", ""))
             avoid = query.removeprefix("sem ").strip()
@@ -164,7 +171,7 @@ class Bakery(FakeStore):
         if s["cancel"]:
             order = s["orders"][s["cancel"]]
             return self.ask(
-                "X-" + digest(s["cancel"], order["status"], order["when"], order["total"]), "consent",
+                "X-" + digest(s["cancel"], order["status"], order["when"], order["total"], s["round"]), "consent",
                 self.block(f"Cancelar o pedido {s['cancel']} ({self.items(order['cart'])}, {money(order['total'])})? "
                            "Se já foi pago, o valor volta pelo mesmo meio. Posso cancelar?"),
                 (("yes", "Cancelar pedido"),), "cancel")
@@ -175,8 +182,9 @@ class Bakery(FakeStore):
             parts = {"items": self.items(s["cart"]), "how": how, "hour": hour(s["time"]), "pay": pay, "total": money(self.total())}
             where = f", em {s['address']}" if s["mode"] == "delivery" else ""
             veiled = ", no endereço informado" if s["mode"] == "delivery" else ""
-            id = "P-" + digest(sorted(s["cart"].items()), s["mode"], s["time"], s["place"], s["address"], s["payment"], self.total())
-            if s["paused"] == id and not standing:      # o cliente recusou este resumo: só volta se ele pedir ou algo mudar
+            id = "P-" + digest(sorted(s["cart"].items()), s["mode"], s["time"], s["place"], s["address"], s["payment"], self.total(),
+                               s["round"])      # a pergunta recusada valeu uma vez: se voltar, volta com outro id
+            if s["paused"] and not standing:            # o cliente recusou o resumo: só volta se ele pedir ou algo mudar
                 return None
             return self.ask(id, "consent", self.block(line.format(where=where, **parts), line.format(where=veiled, **parts)),
                             (("yes", "Confirmar pedido"),), "order")
@@ -224,13 +232,10 @@ class Bakery(FakeStore):
                                  {"order": {"enum": open_orders}}, enabled=bool(open_orders),
                                  reason="Não encontrei pedido em aberto para cancelar.", asks=True))
         offers.append(self.offer("ask_team", "act", "Leva uma pergunta à equipe.", {"text": {"text": 300}}))
-        ask = self._ask()
-        offers.append(self.offer("withdraw", "act", "Tira de pé a pergunta de confirmação que o cliente recusou. A loja só pergunta de novo "
-                                 "se ele pedir ou algo mudar.", {}, enabled=ask is not None and ask.kind == "consent",
-                                 reason="Não há pergunta de confirmação de pé."))
-        paused = ask is None and self._ask(standing=True) is not None
-        offers.append(self.offer("resume", "act", "Mostra de novo o resumo que o cliente tinha deixado para depois.", {}, enabled=paused,
-                                 reason="Não há resumo guardado."))
+        paused = self._ask() is None and self._ask(standing=True) is not None
+        offers.append(self.offer("resume", "act", "Mostra de novo o resumo que o cliente recusou, quando ele pedir para fechar.", {},
+                                 enabled=paused, reason="Não há resumo guardado."))
+        offers.append(self.offer("product", "look", "O que um item leva, para quem tem restrição.", {"sku": {"enum": list(self.CATALOG)}}))
         offers.append(self.offer("hours", "look", "O horário da loja hoje.", {}))
         offers.append(self.offer("pickup", "look", "Até que horas dá para retirar.", {}))
         offers.append(self.offer("search", "look", "Procura no cardápio.", {"q": {"text": 80}}))
@@ -239,6 +244,8 @@ class Bakery(FakeStore):
     # ── mudanças ─────────────────────────────────────────────────────────────
     def apply(self, item: Call) -> tuple[str, str]:
         s, args = self.state, item.args
+        if item.offer.startswith(DRAFT[:4]):
+            s["paused"] = False             # algo mudou no rascunho: o resumo volta a ser perguntado
         if item.offer.startswith("put:"):
             return self._put(item.offer.split(":", 1)[1], args["qty"])
         if item.offer == "receive":
@@ -250,7 +257,8 @@ class Bakery(FakeStore):
         if item.offer == "note":
             if args["restriction"] not in s["notes"]:
                 s["notes"].append(args["restriction"])
-            text = f"Anotei: alergia a {args['restriction']}."
+            told = [self.tells(sku, args["restriction"]) for sku in s["cart"]]     # a loja sabe, e o cliente precisa: ela diz
+            text = " ".join([f"Anotei: alergia a {args['restriction']}.", *told])
             return text, text
         if item.offer == "address":
             address = args["text"].replace(" doze", " 12").strip()
@@ -258,16 +266,8 @@ class Bakery(FakeStore):
                 raise self.refuse("Não consegui localizar esse endereço. Pode me mandar a rua e o número?")
             s["mode"], s["address"] = "delivery", address
             return f"Entrega em: {address}. Taxa: {money(self.FEE_Q)}.", "Endereço anotado."
-        if item.offer == "withdraw":
-            if s["cancel"]:
-                s["cancel"] = ""
-                text = "Tudo bem, o pedido continua como está."
-            else:
-                s["paused"] = self._ask().id
-                text = "Tudo bem, sem pressa."        # onde a conversa fica, quem diz é a linha da loja (`missing`)
-            return text, text
         if item.offer == "resume":
-            s["paused"] = ""
+            s["paused"] = False
             return "Aqui está o resumo de novo.", "O resumo voltou a ficar de pé."
         if item.offer == "cancel":
             s["cancel"] = args["order"]
@@ -279,7 +279,8 @@ class Bakery(FakeStore):
         return text, text
 
     def topic(self, change) -> str:
-        if all(item.offer.startswith(DRAFT) for item in change):
+        warned = self.state["notes"] and any(item.offer.startswith("put:") and item.args.get("qty") for item in change)
+        if all(item.offer.startswith(DRAFT) for item in change) and not warned:     # o aviso de restrição o resumo não conta
             return "order"
         return "cancel" if all(item.offer == "cancel" for item in change) else ""
 
@@ -300,7 +301,23 @@ class Bakery(FakeStore):
         else:
             cart[sku] = qty
             text = f"{self.name(sku)}: agora {'é' if qty == 1 else 'são'} {qty}."
+        if qty:                             # com restrição anotada, o recibo diz se o item leva
+            text = " ".join([text, *(self.tells(sku, note) for note in self.state["notes"])])
         return text, text
+
+    def carries(self, sku: str, restriction: str) -> str:
+        """O que a loja sabe: "leva", "pode levar", "não leva" ou "não sei"."""
+        if restriction in self.CATALOG[sku][4]:
+            return "leva"
+        if restriction in self.MAY.get(sku, ()):
+            return "pode levar"
+        return "não sei" if restriction in self.UNKNOWN.get(sku, ()) else "não leva"
+
+    def tells(self, sku: str, restriction: str) -> str:
+        knows = self.carries(sku, restriction)
+        if knows == "não sei":
+            return f"Não sei dizer se {self.the(sku).lower()} leva {restriction}; se quiser, pergunto à equipe."
+        return f"{self.the(sku)} {knows} {restriction}."
 
     def _receive(self, mode: str, time: str, place: str) -> tuple[str, str]:
         s = self.state
@@ -324,7 +341,7 @@ class Bakery(FakeStore):
         ref = str(101 + len(s["orders"]))
         s["orders"][ref] = {"cart": dict(s["cart"]), "total": self.total(), "mode": s["mode"], "time": s["time"],
                             "address": s["address"], "payment": s["payment"], "when": "hoje", "status": "registered"}
-        s.update(cart={}, mode="", time="", place="", address="", payment="", paused="", last=ref)
+        s.update(cart={}, mode="", time="", place="", address="", payment="", paused=False, last=ref)
         return ref
 
     def answer(self, answer: Answer) -> Block:
@@ -343,8 +360,15 @@ class Bakery(FakeStore):
             self.world.secrets.add(address)
             s["address"] = address
             return self.block(f"Entrega em: {address}. Taxa: {money(self.FEE_Q)}.", "Endereço recebido.")
+        if answer.value in self.REFUSALS:   # a recusa é uma resposta: tira a pergunta de pé e tem recibo próprio
+            s["round"] += 1
+            if s["cancel"]:
+                s["cancel"] = ""
+                return self.block("Tudo bem, não cancelei nada.")
+            s["paused"] = True
+            return self.block("Tudo bem, não registrei nada.")
         if answer.value not in (None, "yes"):
-            raise self.refuse("Tudo bem, não registrei nada.")
+            raise self.refuse("Não entendi essa resposta. Pode confirmar ou recusar, por favor?")
         if s["cancel"]:
             ref, s["cancel"] = s["cancel"], ""
             s["orders"][ref]["status"] = "cancelled"

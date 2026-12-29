@@ -159,3 +159,37 @@ def test_shell_brings_what_was_already_done_for_the_pending_lot():
     assert w.shell.save(w.shell.rev, ("m1",), None, None)
     w.shell.says("oi")
     assert w.shell.load(w.key).done == (), "some quando o lote é consumido"
+
+
+def test_with_a_restriction_noted_the_store_says_for_each_item_whether_it_has_it():
+    w = bakery()
+    w.store.fill({"baguete": 1})
+    noted = w.store.act(who(w), (call("note", restriction="ovo"),), slot="m1:1")
+    assert noted.block.text == "Anotei: alergia a ovo. A Baguete não leva ovo." and noted.topic == ""
+    added = w.store.act(who(w), (put("rustico", 1), put("croque", 1)), slot="m1:2")
+    assert added.block.text == ("Entrou: 1 Pão Rústico. Não sei dizer se o pão rústico leva ovo; se quiser, pergunto à equipe. "
+                                "Entrou: 1 Croque. O Croque leva ovo.")
+    assert added.topic == "", "o aviso de restrição o resumo não conta: o recibo sai sempre"
+    w.store.act(who(w), (call("note", restriction="leite"),), slot="m1:3")
+    assert w.store.act(who(w), (put("integral", 1),), slot="m1:4").block.text == \
+        "Entrou: 1 Integral. O Integral não leva ovo. O Integral pode levar leite."
+    assert w.store.view("product", {"sku": "rustico"}).read == "Pão Rústico, R$ 14,00. ovo: não sei; leite: não leva."
+
+
+def test_refusing_the_question_is_an_answer_with_its_own_receipt():
+    w = bakery()
+    w.store.fill({"torta": 1}, "pickup", "15:00", "pix")
+    p1 = w.store.peek().ask
+    refused = w.store.act(who(w), Answer(p1.id, "no", ("m1",)), slot=p1.id)
+    assert (refused.state, refused.block.text) == ("applied", "Tudo bem, não registrei nada.")
+    assert w.store.peek().ask is None and w.store.state["orders"] == {} and w.store.state["cart"] == {"torta": 1}
+    assert "withdraw" not in w.store.offers() and w.store.offers()["resume"].enabled
+    w.store.act(who(w), (call("resume"),), slot="m2:1")
+    p2 = w.store.peek().ask
+    assert p2.id != p1.id, "a pergunta recusada valeu uma vez: volta com outro id"
+    assert w.store.act(who(w), Answer(p2.id, None, ("m3",)), slot=p2.id).state == "applied" and list(w.store.state["orders"]) == ["101"]
+    h = World(None, Hardware)
+    h.store.act(who(h), (call("exchange", order="77", item="furadeira", reason="defeito"),), slot="m1:1")
+    t1 = h.store.peek().ask
+    assert h.store.act(who(h), Answer(t1.id, "no", ("m2",)), slot=t1.id).block.text.startswith("Tudo bem, não sigo com a troca")
+    assert h.store.peek().ask is None and h.store.state["exchanges"] == []
