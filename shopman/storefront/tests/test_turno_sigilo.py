@@ -126,5 +126,8 @@ def test_o_texto_da_casa_sai_sem_o_que_ela_sabe_dele_e_a_marca_dela_nao_devolve_
     read = one.cover(screen)
     assert read == "Pão Ana: R$ 1.061,20 (avisar [dado omitido])\nWHATSAPP-261228-V52, [dado omitido], [dado omitido], 2026-12-29 09:00-12:00, CPF [dado omitido], falar com [dado omitido]"
     assert one.restore(read) == read
+    for answer, seen in (("casa", "A casa entrega no apto 12"), ("apto 12", "A casa entrega no [dado omitido]")):  # a palavra comum não apaga o texto fixo
+        (told := veil()).hide_talk([answer], awaiting_address=True)
+        assert told.cover("A casa entrega no apto 12") == seen
     from shopman.storefront.concierge.turn_veil import for_team
     assert for_team("me liga no (43) 99812-3456, são 200 pães") == "me liga no [telefone], são 200 pães"
