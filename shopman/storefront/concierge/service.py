@@ -1298,6 +1298,8 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                     state=Conversation.State.HANDOFF
                 )
                 return result
+            if outcome.team is not None:  # a frase diz que a equipe foi chamada: o cartão dela nasce antes de a frase sair
+                _triage_alert(conversation, outcome.team, synced=True)
             if stored is not None:
                 flags = dict(Conversation.objects.get(pk=conversation.pk).flags or {})
                 Conversation.objects.filter(pk=conversation.pk).update(
@@ -1315,7 +1317,7 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
             turn_run.tell_what_was_done(conversation, inbound, heard={m.text for m in sent if m.transport_state != "not_applied"})
         result.replies = texts
         if outcome.team is not None:
-            # A conversa passou para uma pessoa: a frase já saiu acima, e aqui vai o cartão da equipe.
+            # A conversa passou para uma pessoa: a frase já saiu acima, com o cartão da equipe criado.
             mark_handoff(conversation, binding, outcome.team.summary, triage=outcome.team)
             result.handoff = True
             return result
