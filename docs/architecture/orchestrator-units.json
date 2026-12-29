@@ -3245,7 +3245,7 @@
           "symbols": [
             "ReturnResult",
             "ReturnService",
-            "returnable_value_q",
+            "line_refund_q",
             "returned_by_line",
             "returned_qty_by_line",
             "returned_total_q"

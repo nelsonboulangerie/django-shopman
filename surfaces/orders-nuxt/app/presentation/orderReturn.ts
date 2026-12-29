@@ -3,8 +3,8 @@
 //
 // O servidor decide o que pode voltar (`returnable_qty`), o preço pago de cada
 // unidade (`unit_refund_q`) e para onde o dinheiro vai (`money_destination`). A
-// tela só soma o que o Gerente escolheu, pela MESMA regra do `initiate_return`
-// (preço pago × quantidade, centavo arredondado como na venda), para dizer o valor ANTES de
+// tela só soma o que o Gerente escolheu, pela MESMA conta do `line_refund_q` do servidor
+// (o que a venda cobrou pela linha, na parte devolvida), para dizer o valor ANTES de
 // confirmar.
 
 import type { Action } from "~/generated/ordersContract";
@@ -19,7 +19,8 @@ export interface ReturnLine {
   returnable_qty: string;
   unit_refund_q: number;
   unit_refund_display: string;
-  /** O valor de tudo o que ainda pode voltar da linha: o último pedaço leva o resto dos centavos. */
+  /** O que a venda cobrou pela linha, e quanto disso ainda pode voltar. */
+  line_total_q: number;
   returnable_q: number;
   by_weight: boolean;
 }
@@ -61,10 +62,16 @@ export function clampReturnQty(line: ReturnLine, qty: number | null | undefined)
   return line.by_weight ? milli(clamped) / 1000 : Math.floor(clamped);
 }
 
-/** O valor de uma linha, como no servidor: tudo o que resta dela, ou preço pago × quantidade. */
+/**
+ * O valor de uma linha, como no servidor: a parte devida pelo que voltou até aqui, em
+ * inteiros (meio centavo sobe), menos o que já foi devolvido.
+ */
 export function lineRefundQ(line: ReturnLine, qty: number): number {
-  if (qty > 0 && milli(qty) === milli(Number(line.returnable_qty))) return line.returnable_q;
-  return Math.round((line.unit_refund_q * milli(qty)) / 1000);
+  const sold = milli(Number(line.qty));
+  if (qty <= 0 || sold <= 0) return 0;
+  const back = Math.min(sold, milli(Number(line.returned_qty)) + milli(qty));
+  const dueQ = Math.floor((2 * line.line_total_q * back + sold) / (2 * sold));
+  return Math.max(0, dueQ - (line.line_total_q - line.returnable_q));
 }
 
 export function returnRefundQ(lines: ReturnLine[], qtys: ReturnQuantities): number {

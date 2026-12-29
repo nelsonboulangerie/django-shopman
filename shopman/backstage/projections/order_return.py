@@ -15,7 +15,7 @@ from decimal import Decimal
 from shopman.orderman.models import Order
 from shopman.utils.monetary import format_money
 
-from shopman.shop.handlers.returns import returnable_value_q, returned_by_line
+from shopman.shop.handlers.returns import line_refund_q, returned_by_line
 from shopman.shop.services import operator_orders, order_composition
 from shopman.shop.services import payment as payment_svc
 from shopman.shop.services.order_edit import DELIVERY_FEE_SKU
@@ -39,7 +39,8 @@ class ReturnLineProjection:
     #: O preço pago por unidade (já com o desconto rateado): é o que volta.
     unit_refund_q: int
     unit_refund_display: str
-    #: O valor de tudo o que ainda pode voltar da linha (o último pedaço leva o resto dos centavos).
+    #: O que a venda cobrou pela linha, e quanto disso ainda pode voltar.
+    line_total_q: int
     returnable_q: int
     #: Vendido por peso: a quantidade é em kg e aceita fração.
     by_weight: bool
@@ -168,7 +169,8 @@ def build_order_return(order: Order, *, user=None) -> dict:
             returnable_qty=_decimal_text(returnable),
             unit_refund_q=unit_q,
             unit_refund_display=f"R$ {format_money(unit_q)}",
-            returnable_q=returnable_value_q(item, returned),
+            line_total_q=int(item.line_total_q or 0),
+            returnable_q=line_refund_q(item, returned, returnable),
             by_weight=bool(meta.get("weighed")) or qty != qty.to_integral_value(),
         ))
     if not reason and not any(Decimal(line.returnable_qty) > 0 for line in lines):
