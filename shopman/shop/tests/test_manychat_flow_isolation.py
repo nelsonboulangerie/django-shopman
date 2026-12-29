@@ -113,12 +113,12 @@ def test_second_flow_to_the_same_subscriber_inside_the_window_never_reaches_the_
 
 @override_settings(DEBUG=False, SHOPMAN_MANYCHAT_FLOW_SETTLE_SECONDS=1)
 def test_after_the_window_the_next_flow_goes_out(provider, flows, open_mode):
-    assert mc.send("+5543999990001", "announcement_published", {"product_name": "Baguete"}) is True
+    assert mc.send("+5543999990001", "announcement_published", {"product_name": "Baguete"})["success"] is True
     assert mc.send("+5543999990001", "stock_arrived", {"product_name": "Croissant"})["error"] == "subscriber_busy"
 
     time.sleep(1.2)
 
-    assert mc.send("+5543999990001", "stock_arrived", {"product_name": "Croissant"}) is True
+    assert mc.send("+5543999990001", "stock_arrived", {"product_name": "Croissant"})["success"] is True
     assert _flow_sends(provider) == 2
 
 
@@ -150,20 +150,20 @@ def test_different_subscribers_do_not_wait_for_each_other(provider, flows, open_
     subscribers = iter((1001, 1002))
     monkeypatch.setattr(mc, "_resolve_subscriber", lambda *a, **k: next(subscribers))
 
-    assert mc.send("+5543999990001", "announcement_published", {"product_name": "Baguete"}) is True
-    assert mc.send("+5543999990002", "announcement_published", {"product_name": "Baguete"}) is True
+    assert mc.send("+5543999990001", "announcement_published", {"product_name": "Baguete"})["success"] is True
+    assert mc.send("+5543999990002", "announcement_published", {"product_name": "Baguete"})["success"] is True
     assert _flow_sends(provider) == 2
 
 
 @override_settings(DEBUG=False)
 def test_order_flows_are_serialized_too_but_send_content_is_not(provider, flows, monkeypatch):
     """A corrida é do FLOW, não do Marketing: pedido com flow também reserva."""
-    assert mc.send("+5543999990001", "order_accepted", {"order_ref": "P-1"}) is True
+    assert mc.send("+5543999990001", "order_accepted", {"order_ref": "P-1"})["success"] is True
     assert mc.send("+5543999990001", "order_accepted", {"order_ref": "P-2"})["error"] == "subscriber_busy"
 
     NotificationTemplate.objects.filter(event="order_accepted").update(whatsapp_flow_ns="")
     # sendContent não grava campo persistente: não há o que serializar.
-    assert mc.send("+5543999990001", "order_accepted", {"order_ref": "P-3"}) is True
+    assert mc.send("+5543999990001", "order_accepted", {"order_ref": "P-3"})["success"] is True
 
 
 @override_settings(DEBUG=False)
@@ -283,7 +283,7 @@ def test_order_flows_clear_optional_values_from_the_previous_order(provider, flo
         "order_ref": "PED-20260926-A47",
         "order_total_display": "R$ 42,00",
     }
-    assert mc.send("+5543999990001", "order_accepted", first) is True
+    assert mc.send("+5543999990001", "order_accepted", first)["success"] is True
     assert _last_fields(provider)["total"] == "R$ 42,00"
 
     # Simula o fim da janela de assentamento mantendo o mesmo perfil persistente.
@@ -382,7 +382,7 @@ def test_blocked_blocks_every_marketing_event_even_for_a_listed_ref(settings, pr
 @override_settings(DEBUG=False)
 @pytest.mark.parametrize("event", sorted(safety.MARKETING_FLOW_EVENTS))
 def test_canary_lets_only_the_listed_ref_through(provider, flows, canary_mode, event):
-    assert mc.send("+5543999990001", event, {"customer_ref": LISTED, "product_name": "Baguete"}) is True
+    assert mc.send("+5543999990001", event, {"customer_ref": LISTED, "product_name": "Baguete"})["success"] is True
     assert _flow_sends(provider) == 1
     fields = {p["field_name"] for e, p in provider if e.endswith("setCustomFieldByName")}
     assert "customer_ref" not in fields, "o ref do ensaio não pode virar campo no ManyChat"

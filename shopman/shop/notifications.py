@@ -121,7 +121,7 @@ def _normalize_result(raw_result: Any, *, backend: str) -> NotificationResult:
         message_id = str(raw_result.get("message_id") or "").strip() or None
         error = str(raw_result.get("error") or "").strip() or None
         if success:
-            return NotificationResult(success=True, message_id=message_id)
+            return NotificationResult(success=True, message_id=message_id, sent=raw_result.get("sent"))
         retry_after = raw_result.get("retry_after_seconds")
         return NotificationResult(
             success=False,

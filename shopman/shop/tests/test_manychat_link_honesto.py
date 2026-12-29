@@ -85,7 +85,7 @@ def test_link_com_flow_aprovado_continua_aceito(calls, monkeypatch):
     """Com o template aprovado, o caminho de flow não muda."""
     monkeypatch.setattr(mc, "_get_config", lambda: _config({"payment_link_sent": FLOW}))
 
-    assert mc.send("+5543981234567", "payment_link_sent", _ctx()) is True
+    assert mc.send("+5543981234567", "payment_link_sent", _ctx())["success"] is True
     assert calls[-1][0].endswith("sendFlow")
 
 
@@ -93,7 +93,7 @@ def test_outro_aviso_por_texto_livre_continua_aceito(calls):
     """A régua é o link crítico; os demais avisos seguem no primeiro aceite."""
     result = mc.send("+5543981234567", "order_ready", {"order_ref": "PDV-261210-A48"})
 
-    assert result is True
+    assert result["success"] is True
     assert calls[-1][0] == "/sending/sendContent"
 
 

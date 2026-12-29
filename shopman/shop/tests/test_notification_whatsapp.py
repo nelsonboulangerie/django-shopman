@@ -55,7 +55,8 @@ def test_send_uses_template_payload_when_mapped():
     with mock.patch.object(wa, "urlopen", fake_urlopen):
         ok = wa.send("+55 43 99999-0000", "order_accepted", {"order_ref": "ORD-1", "order_total_display": "R$ 15,00"})
 
-    assert ok is True
+    assert ok["success"] is True
+    assert ok["sent"]["text"].startswith("Seu pedido 1 está confirmado. O total é R$ 15,00.") and ok["sent"]["approved_template"]
     assert captured["url"] == "https://graph.facebook.com/v27.0/1234567890/messages"
     assert captured["auth"] == "Bearer EAAtoken"
     body = captured["body"]
@@ -78,7 +79,7 @@ def test_send_falls_back_to_text_when_event_not_mapped():
     with mock.patch.object(wa, "urlopen", fake_urlopen):
         ok = wa.send("5543999990000", "order_ready_pickup", {"order_ref": "ORD-260925-B09"})
 
-    assert ok is True
+    assert ok == {"success": True, "sent": {"text": captured["body"]["text"]["body"], "approved_template": False}}
     assert captured["body"]["type"] == "text"
     assert "pedido *B09* " in captured["body"]["text"]["body"]
 
