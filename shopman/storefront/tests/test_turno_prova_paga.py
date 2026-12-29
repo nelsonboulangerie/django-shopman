@@ -128,7 +128,7 @@ def test_o_aviso_de_alergia_inteiro_sai_uma_vez(chat):  # noqa: F811
     store.food_safety_notice = "Nossa cozinha usa trigo, leite e ovos."
     store.save(update_fields=["food_safety_notice"])
     Product.objects.filter(sku=CI).update(metadata={"allergens": ["leite"]})
-    ask = do(("allergy", {"items": [CI]}))
+    ask, chat.reader = do(("allergy", {"items": [CI]})), "recusa"
     first, again = ("\n".join(chat(said, ask, say(""))) for said in ("minha filha tem alergia a leite", "e a ciabatta, com a alergia a leite dela?"))
     assert "Nossa cozinha usa" in first and "Nossa cozinha usa" not in again and "Ciabatta" in again
     assert "Nossa cozinha usa" in "\n".join(chat("e eu tenho alergia a ovo", do(("allergy", {})), say("")))  # alimento novo: o aviso inteiro
