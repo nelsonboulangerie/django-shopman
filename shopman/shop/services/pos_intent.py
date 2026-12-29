@@ -304,8 +304,8 @@ def parse_pos_sale_intent(raw: dict, *, for_commit: bool = True) -> PosSaleInten
     payload["payment_method"] = payment_method
     payload["payment_collection"] = payment_collection
     payload["payment_tenders"] = _tenders(payload.get("payment_tenders"))
-    # Ausente = quem salvou não falou de divisão (tela antiga): a gravada fica. Vazia = "Não dividir".
-    if payload.get("split_bill") is not None:
+    # Ausente = quem salvou não falou de divisão (tela antiga): a gravada fica.
+    if "split_bill" in payload:
         payload["split_bill"] = _split_bill(payload["split_bill"])
     payload["tendered_q"] = _optional_nonnegative_int(payload.get("tendered_q"), "tendered_q")
     payload["expected_total_q"] = _optional_nonnegative_int(payload.get("expected_total_q"), "expected_total_q")
@@ -691,32 +691,56 @@ def _tenders(raw) -> list[dict] | None:
 
 
 def _split_bill(raw) -> dict:
-    """A conta dividida: as partes, na ordem das pessoas, somam o total que foi dividido.
+    """A conta dividida, lida ao pé da letra: o que não é exatamente a forma combinada é recusado.
 
-    O total é o de quando a conta se dividiu. Se um item entra depois, a comanda se salva do
-    mesmo jeito e a tela recalcula quem ainda não pagou; por isso ele viaja junto, em vez de
-    ser comparado com o total da comanda, o que recusaria o item.
+    Nada aqui se converte, se completa ou se descarta: um pagamento lido pela metade some da
+    comanda, e quem já pagou paga de novo. ``{}`` é "Não dividir", e só ele. O total é o de
+    quando a conta se dividiu: não se compara com o da comanda, para o item que entra depois salvar.
     """
-    parts = raw.get("parts") if isinstance(raw, dict) else None
-    if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts):
-        raise PosIntentError("invalid_split", "A divisão da conta é inválida.", field="split_bill", focus="payment")
-    clean = [
-        {
-            "owed_q": _nonnegative_int(part.get("owed_q"), f"split_bill.parts.{idx}.owed_q"),
-            "payments": [
-                {key: line[key] for key in ("method", "amount_q", "pix_confirmed") if key in line}
-                for line in _tenders(part.get("payments")) or []
-            ],
-        }
-        for idx, part in enumerate(parts)
-    ]
-    total_q = _nonnegative_int(raw.get("total_q"), "split_bill.total_q")
-    if sum(part["owed_q"] for part in clean) != total_q:
-        raise PosIntentError(
-            "split_total_mismatch", "As partes da conta não somam o total.", field="split_bill", focus="payment",
-            recovery="Divida a conta de novo.",
-        )
-    return {"total_q": total_q, "parts": clean} if clean else {}
+    if raw == {}:
+        return {}
+
+    def refuse(path: str, message: str = "A divisão da conta chegou incompleta."):
+        recovery = 'No Pagamento, abra "Dividir conta" e divida de novo.'
+        raise PosIntentError("invalid_split", message, field=f"split_bill{path}", focus="payment", recovery=recovery)
+
+    def check(value, path: str, kind: type, required: tuple = (), optional: tuple = ()):
+        if not isinstance(value, kind):
+            refuse(path)
+        for key in (*required, *value) if kind is dict else ():
+            if key not in value or key not in (*required, *optional):
+                refuse(f"{path}.{key}")
+        return value
+
+    def cents(value, path: str, least: int) -> int:
+        # ``type`` e não ``isinstance``: ``True`` é um ``int`` para o Python.
+        if type(value) is not int or value < least:
+            refuse(path, "Um valor da divisão da conta não é válido.")
+        return value
+
+    def payment(line, path: str) -> dict:
+        check(line, path, dict, ("method", "amount_q"), ("pix_confirmed",))
+        if check(line["method"], f"{path}.method", str) not in _ALLOWED_PAYMENT_METHODS - {"mixed"}:
+            refuse(f"{path}.method")
+        cents(line["amount_q"], f"{path}.amount_q", 1)
+        if "pix_confirmed" in line and (line["pix_confirmed"] is not True or line["method"] != "pix"):
+            refuse(f"{path}.pix_confirmed")
+        return dict(line)
+
+    check(raw, "", dict, ("total_q", "parts"))
+    parts = []
+    for idx, part in enumerate(check(raw["parts"], ".parts", list) or refuse(".parts")):
+        path = f".parts.{idx}"
+        check(part, path, dict, ("owed_q",), ("payments",))
+        lines = check(part.get("payments", []), f"{path}.payments", list)
+        parts.append({
+            # Zero é válido: outra pessoa pagou a conta toda, e esta não deve nada.
+            "owed_q": cents(part["owed_q"], f"{path}.owed_q", 0),
+            "payments": [payment(line, f"{path}.payments.{n}") for n, line in enumerate(lines)],
+        })
+    if sum(part["owed_q"] for part in parts) != cents(raw["total_q"], ".total_q", 0):
+        refuse(".total_q", "As partes da conta não somam o total.")
+    return {"total_q": raw["total_q"], "parts": parts}
 
 
 def _structured_address(raw) -> dict:

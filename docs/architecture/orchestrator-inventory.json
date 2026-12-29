@@ -14953,6 +14953,7 @@
             "_settle_after_shift_closed",
             "_settle_pos_sale",
             "_shift_for_refund",
+            "_split_bill_that_moves",
             "_stamp_discounts_left_to_the_save",
             "_stamp_engine_manual_discounts",
             "_stamp_engine_prices",
