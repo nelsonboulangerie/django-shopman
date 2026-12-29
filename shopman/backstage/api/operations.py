@@ -7427,6 +7427,8 @@ def _cash_idempotent(request, *, acao: str, executar, porta=None):
 #: Escopo da trava de replay das mutações do PDV que não são do caixa (hoje,
 #: cancelar venda recente). Mesma tabela ``IdempotencyKey``, outro escopo.
 POS_IDEMPOTENCY_SCOPE = "pos.sale"
+TENTATIVA_DE_OUTRO = {"detail": "Esta tentativa pertence a outro conteúdo ou operador. Confira o resultado.",
+    "error": {"code": "idempotency_conflict"}}
 
 
 def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = "", porta=None):
@@ -7469,18 +7471,18 @@ def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = "", 
 
 
 def _antes_do_pin(porta, *, scope: str, chave: str, fingerprint: str) -> Response | None:
-    """O pedido idêntico que já gravou recebe o recibo; o que a ``porta`` recusa, a recusa. Nenhum gasta PIN."""
+    """O recibo fala primeiro (o idêntico recebe o que gravou; outro conteúdo é conflito); só a chave nova ouve a ``porta``."""
     from shopman.shop.services.remote_mutations import RemoteMutationConflict, lookup_local_mutation
     recusa = None
     try:
         porta()
     except PosIntentError as exc:
         recusa = Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
-    # O recibo se lê depois da porta: se foi este mesmo pedido que mudou o estado, ele já está gravado.
+    # A porta roda antes só para a leitura: se foi este mesmo pedido que mudou o caixa, o recibo já está gravado.
     try:
         recibo = lookup_local_mutation(scope=scope, key=chave, fingerprint=fingerprint)
     except RemoteMutationConflict:
-        return recusa
+        return Response(TENTATIVA_DE_OUTRO, status=409)
     return Response(recibo.response_body["data"], status=recibo.response_code) if recibo else recusa
 
 
@@ -7516,8 +7518,7 @@ def _local_idempotent_com_pin(request, *, scope: str, chave: str, fingerprint: s
     except CashMutationRejected as exc:
         return _resposta_no_dialeto(exc.response)
     except RemoteMutationConflict:
-        return Response({"detail": "Esta tentativa pertence a outro conteúdo ou operador. Confira o resultado.",
-            "error": {"code": "idempotency_conflict"}}, status=409)
+        return Response(TENTATIVA_DE_OUTRO, status=409)
     except RemoteMutationInProgress:
         return Response(
             {
