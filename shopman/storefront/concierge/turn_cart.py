@@ -45,6 +45,8 @@ CODE = "(código Pix para copiar)"
 #: Como a casa pergunta antes de registrar.
 MAY_REGISTER = "Posso registrar?"
 NOT_YET, OUTSIDE = "O seu pedido ainda não foi registrado.", "Esse endereço está fora da área de entrega."
+#: O pedido que já acabou: nada nele está em andamento.
+OVER = {"cancelado", "entregue", "devolvido"}
 #: O pedido leva a reserva com ele: depois destas, o cardápio desta conversa é outro.
 MOVES_STOCK = {"place_order", "cancel_order", "confirm_change"}
 #: O motivo de ``TurnRevoked`` quando falta prova de quem fala; os outros param o turno.
@@ -207,7 +209,18 @@ class CartActions(Screen):
         return {"do": "review"} if ready else None
 
     def still_open(self, name: str) -> str:
-        return (MAY_REGISTER if name == "place_order" else NOT_YET if not name else "") if self._bag() else ""
+        return (self._may_register() if name == "place_order" else self.not_yet() if not name else "") if self._bag() else ""
+
+    def not_yet(self) -> str:
+        return "O pedido da sacola ainda não foi registrado." if any(order["stage"] not in OVER for order in self.orders()) else NOT_YET
+
+    def _may_register(self) -> str:
+        """A pergunta do registro. Pedido em andamento com os mesmos itens para o mesmo dia já é este: o sim só vale para mais um."""
+        session = self._session()
+        day, wanted = str((session.data or {}).get("delivery_date") or ""), sorted((str(i["sku"]), Decimal(str(i["qty"]))) for i in session.items)
+        twin = next((o["order_ref"] for o in self.orders() if o["stage"] not in OVER and o["day"] == day
+                     and sorted((i.sku, i.qty) for i in Order.objects.get(ref=o["order_ref"]).items.all()) == wanted), "")
+        return f"Você já tem o pedido {twin}, com estes mesmos itens e para o mesmo dia. Gostaria de fazer mais um?" if twin else MAY_REGISTER
 
     def _stopped(self, what: str) -> Outcome:
         """Caiu depois de talvez ter feito. A conferência só se promete com o aviso da equipe criado."""
@@ -605,7 +618,7 @@ class CartActions(Screen):
             rows.append(f"Observação: {result['order_notes']}")
         moved = _what_moved(shown, self.ctx.conversation.quote) if shown.get("session_key") == session.session_key else ""
         moved = "" if self.gave and moved.endswith(": entrou o desconto.") else moved
-        rows, told = ["Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
+        rows, told = ["Seu pedido:", *rows, "", self._may_register()], (*notes.values(), result["order_notes"])
         # Linhas, total e prova são de uma leitura só: a revisão da sacola sobe a cada mudança, e no fim ainda tem de ser a de ``review_order``.
         last = self._session()
         if before is None and last is not None and tools._quote_token(last) != result["quote_token"]:
