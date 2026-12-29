@@ -1,8 +1,7 @@
 """O que a IA lê da conversa: a fala como a redação de hoje a deixa. O que ele escreveu, a loja lê da fala dele.
 
 Uma regra só (``docs/frentes/DEV-2026-1811.md``): a IA vê o que ``redact_observation_text`` deixa ver, e a marca que ela repete ("[endereço omitido]")
-vale o trecho exato que aquela redação escondeu naquela mensagem. Duas marcas iguais na mesma mensagem não valem nada: a loja recusa e pergunta.
-
+vale o trecho exato que aquela redação escondeu naquela mensagem. Entre dois trechos a loja não escolhe: recusa e pergunta.
 A fala só se parte no dia, na hora, em "pix" ou "cartão" sem valor e no número do próprio pedido, que ficam à vista; cada resto passa pela redação.
 """
 from __future__ import annotations
@@ -170,11 +169,11 @@ class Veil:
         return self._read(*self.said([text]))[0]  # um texto avulso, como a IA o leria: as marcas da conversa seguem as mesmas
 
     def restore(self, text: str) -> str:
-        """O que ele escreveu no lugar de cada marca: a da última mensagem que a tem, e só se ela a tem uma vez. A que não volta fica, e a loja pergunta."""
+        """O que ele escreveu no lugar de cada marca: a desta mensagem, se é uma só; a de outra, se a conversa não tem dois diferentes. Senão, fica a marca."""
         def value(m: re.Match) -> str:
-            last = next((found for marks in reversed(self.marks) if (found := [kept for mark, kept in marks if mark == m[0]])), [])
-            return last[0] if len(last) == 1 and last[0] else m[0]
-
+            each = [found for marks in self.marks if (found := [kept for mark, kept in marks if mark == m[0]])] or [[]]
+            clear = len(each[-1]) == 1 and (m[0] in dict(self.marks[-1]) or len({" ".join(_fold(kept or "").split()) for found in each for kept in found}) == 1)
+            return each[-1][0] or m[0] if clear else m[0]
         return MARK.sub(value, text)
 
     def cover(self, text: str) -> str:

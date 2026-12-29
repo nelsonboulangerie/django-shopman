@@ -96,12 +96,14 @@ def test_a_resposta_do_endereco_some_como_hoje_e_segue_sumida_na_mensagem_seguin
     assert then.hide_talk([said, "obrigada"]) == [read, "obrigada"] and then.restore(E) == first.restore(E)
 
 
-def test_a_marca_de_outra_mensagem_vale_so_se_for_a_ultima_do_tipo(veil):
+def test_a_marca_de_outra_mensagem_nao_escolhe_entre_dois_trechos_diferentes(veil):
     one = veil()
-    one.hide_talk(["Rua Piauí 900, me liga 43 99912-3456", "não, é Rua Goiás 12", "às 10h"])
-    assert one.restore(f"{E} / {T}") == "Rua Goiás 12 / 43 99912-3456"
-    one.hide_talk(["Rua Piauí 900", "Rua Goiás 12 ou, Rua Acre 3"])
-    assert one.restore(E) == E  # a última tem duas: nem a de antes serve
+    for talk, back in ((["Rua Piauí 900, me liga 43 99912-3456", "ou melhor, Rua Goiás 12", "não, deixa no primeiro mesmo"], f"{E} / 43 99912-3456"),
+                       (["Rua Piauí 900, me liga 43 99912-3456", "ou melhor, Rua Goiás 12"], "Rua Goiás 12 / 43 99912-3456"),  # a desta mensagem vale
+                       (["43 99912-3456", "Rua Piauí 900", "43 98888-0000, rua  piaui 900", "às 10h"], f"rua  piaui 900 / {T}"), ([], f"{E} / {T}"),
+                       (["Rua Piauí 900", "Rua Goiás 12 ou, Rua Acre 3"], f"{E} / {T}")):  # a última tem duas: nem a de antes serve
+        one.hide_talk(talk)
+        assert one.restore(f"{E} / {T}") == back
     one.hide_talk(["Rua Piauí 900"])
     assert one.hide("sou a Marta, Rua Acre 3") == f"sou a [nome omitido], {E}" and one.restore(E) == "Rua Piauí 900"  # um texto avulso não troca as marcas
 
