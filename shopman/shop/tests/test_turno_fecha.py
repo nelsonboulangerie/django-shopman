@@ -75,3 +75,12 @@ def test_o_h_da_hora_nao_se_repete():
     from shopman.shop.conversational.turn import check
 
     assert check.message(["Fica {cart.slot}h."], {"cart": {"slot": "9h"}}, {}, {}, "", "")[0] == ["Fica 9h."]
+
+
+def test_o_trecho_que_a_loja_nao_sabe_qual_e_ela_pergunta_e_a_ia_nao_tenta_de_novo(talk):
+    from shopman.shop.conversational.turn import Block, Outcome
+
+    talk.shop.unclear = lambda name, args: Outcome(False, says="A casa perguntou.", internal=True, blocks=(Block("asks", "Qual rua vale?", asks=True),))
+    again = {"do": "call_person", "reason": "a [rua omitida]"}
+    reply = talk.say("e tem rosa? entrega no primeiro mesmo", {"actions": [again], "enough": True, "say": "Há 9 rosas."}, {"actions": [again], "say": "Há {ROSA.quantity} rosas."}, {"say": "Há {ROSA.quantity} rosas."})
+    assert reply.parts == ["Há 3 rosas."] and [b.text for b in reply.blocks] == ["Qual rua vale?"] and not reply.handoff
