@@ -1118,7 +1118,7 @@ def _reserve_checked_status(
         return {
             "ok": False,
             "hold_ids": [],
-            "available_qty": status["available_qty"],
+            "available_qty": status["available_qty"] or Decimal("0"),  # pausado sem estoque contado vem sem número
             "is_paused": status["is_paused"],
             "is_planned": status.get("is_planned", False),
             "error_code": ReserveRefusal(
@@ -1297,7 +1297,7 @@ def reconcile(
     """
     Bring the total reserved qty for `(session_key, sku)` to exactly `new_qty`.
 
-    ``line_qty``: quanto do SKU a sacola tem antes do ajuste (sem ele, vale o que ela segura).
+    ``line_qty``: quanto do SKU a sacola tem antes do ajuste (sem ele, o pedido conta como aumento).
     O que saiu de venda não cresce. Diminuir vale, mesmo no item sem estoque contado, que não tem reserva.
 
     ``ttl_minutes=None`` resolve o TTL configurado no canal
@@ -1355,7 +1355,7 @@ def reconcile(
     if new_qty_d > 0:
         components = _expand_if_bundle(sku, new_qty_d)
         if components is not None:
-            grows = new_qty_d > (session_line_held_qty(session_key, sku) if line_qty is None else line_qty)
+            grows = line_qty is None or new_qty_d > line_qty
             if grows:
                 # O kit que cresce passa pelas pausas DELE, como o primeiro kit. Diminuir não passa por aqui.
                 paused = not get_adapter("catalog").is_sellable(sku)
