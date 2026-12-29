@@ -8,11 +8,9 @@ import re
 from datetime import date, timedelta
 
 from django.utils import formats, timezone
-from shopman.offerman.models import Product
-from shopman.orderman.models import Order
+from shopman.offerman.service import CatalogService
 from shopman.utils.monetary import format_money
 
-from shopman.shop import product_options
 from shopman.shop.conversational.turn import Choices, Option, Scene
 from shopman.shop.models import Shop
 from shopman.shop.policies.order_payment import conversation_payment_methods
@@ -22,8 +20,6 @@ from shopman.shop.services import cart as cart_service
 from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.channel_switch import is_channel_active
 from shopman.shop.services.copy_assist import brand_voice
-from shopman.shop.services.fulfillment_window import window_start_time
-from shopman.shop.services.order_composition import effective_total_q
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.catalog import build_catalog
 from shopman.storefront.presentation.public_information import build_public_faq
@@ -124,7 +120,7 @@ class Screen:
         self._days = list(dict.fromkeys([today, *calendar.available_dates(max_count=DAYS_AHEAD)]))
         # O que não muda de uma conversa para outra: lido sem sacola nenhuma, e igual para todos no mesmo dia.
         plain = catalog_for(self.ctx.channel_ref, today)
-        choose = {p.sku for p in Product.objects.filter(sku__in=[i.sku for i in plain]) if any(group.min for group in product_options.parse(p))}
+        choose = {item.sku for item in plain if any(group["min"] for group in item.option_groups)}
         rows, self.items = [], {}
         for item in plain:
             adjustment = item.quote.adjustments[0] if item.quote.adjustments else None
@@ -136,13 +132,13 @@ class Screen:
                 "precisa de uma escolha que se faz pelo site (`send_link`)" if item.sku in choose else "",
                 (item.short_description or "").rstrip("."), "também chamado de: " + ", ".join(item.tags) if item.tags else "") if part))
             self.items[item.sku] = {k: v for k, v in facts.items() if v}
-        others = Product.objects.filter(is_published=True, is_sellable=True).exclude(sku__in=self.items).order_by("name")
+        others = sorted(p.name for p in CatalogService.search(limit=1000) if p.sku not in self.items)
         faq = build_public_faq(channel_ref=self.ctx.channel_ref, shop=Shop.load())
         self.answers = {f"faq:{entry.ref}": {"answer": entry.answer, "question": entry.question} for entry in faq}
         self._shelf = (
             "# Cardápio\n\nReferência | nome | preço | tamanho | descrição | outros nomes. Campos para marcador: `name`, `price`, `size`, "
             "`promotion`. Quantos há em cada dia está na tela, que muda a cada mensagem.\n\n" + "\n".join(rows)
-            + "\n\nExistem na casa, mas não se vendem por aqui: " + ", ".join(p.name for p in others)
+            + "\n\nExistem na casa, mas não se vendem por aqui: " + ", ".join(others)
             + ".\nO que não está em nenhuma das duas listas, a casa não tem.\n\n# Respostas da casa\n\n"
             + "\n".join(f"faq:{entry.ref} | {entry.question} | {' '.join(entry.answer.split())}" for entry in faq))
         self._stock = self._stock_rows(today, choose)
@@ -155,17 +151,17 @@ class Screen:
             there = {day: self._on_day(found.get(sku), day) for day, found in by_day.items()}
             for fields in there.values():
                 facts |= fields
-            if sku in choose:
-                continue
-            cells = ["não" if fields.get(f"quantity@{day}") == "0" else " ".join(p for p in (fields.get(f"quantity@{day}", "tem"), f"({fields[f'hour@{day}']})" if f"hour@{day}" in fields else "") if p)
-                     for day, fields in there.items()]
-            if set(cells) <= {"não"} or set(cells) <= {"tem"}:
-                (none if "não" in cells else always).append(sku)
-                continue
             now = next((found[sku] for found in by_day.values() if sku in found), None)
-            if now is not None and money(now.quote.final_unit_price_q) != facts["price"]:
-                facts["price"] = money(now.quote.final_unit_price_q)  # o preço nesta sacola, quando é outro
-                cells.append(f"preço nesta sacola: {facts['price']}")
+            price = money(now.quote.final_unit_price_q) if now else facts["price"]
+            cells = [] if sku in choose else ["não" if fields.get(f"quantity@{day}") == "0" else " ".join(p for p in (fields.get(f"quantity@{day}", "tem"), f"({fields[f'hour@{day}']})" if f"hour@{day}" in fields else "") if p)
+                     for day, fields in there.items()]
+            if price != facts["price"]:
+                facts["price"] = price  # o preço nesta sacola, quando é outro
+                cells.append(f"preço nesta sacola: {price}")
+            elif set(cells) <= {"não"} or set(cells) <= {"tem"}:
+                if cells:
+                    (none if "não" in cells else always).append(sku)
+                continue
             rows.append(" | ".join([sku, *cells]))
         return ("Quantos há em cada dia, e entre parênteses a partir de que hora; sem parênteses, o item não tem hora própria (campos `quantity@AAAA-MM-DD` e `hour@AAAA-MM-DD`, só o número e só a hora; o que "
                 f"já está na sacola dele está incluído). Outro dia aberto depois destes: `look_day`.\n  item | {' | '.join(day_words(d, today) for d in self._days)}\n  "
@@ -232,7 +228,7 @@ class Screen:
             for day in days:  # um nome por dia, que não muda quando ele escolhe entrega ou retirada
                 names = [f"times:{day}:{option}" for option in options] + ([f"times:{day}"] if len(options) == len(shown) else [])
                 about.setdefault(day.isoformat(), set()).update(names)
-                choices |= {name: Choices(name, "Que horário?", tuple(Option(f"{window_start_time(r):%H:%M}", label) for r, label in slots)) for name in names}
+                choices |= {name: Choices(name, "Que horário?", tuple(Option(ref, label) for ref, label in slots)) for name in names}
             name = "times:DIA" + ("" if len(options) == len(shown) else f":{options[0]}")
             lines.append(f"Horários de {' e '.join(MODES[o].lower() for o in options)} para {', '.join(day_words(d, today) for d in days)}: "
                          f"{'; '.join(label[:1].lower() + label[1:] for _, label in slots)} (para mostrar, lista `{name}`, como `{name.replace('DIA', str(days[0]))}`)")
@@ -279,10 +275,10 @@ class Screen:
         for order in self.orders()[:2]:
             ref = order["order_ref"]
             facts[ref] = {k: v for k, v in {
-                "ref": ref, "state": f"Pedido {ref}: {order['title']}." + ("" if order["needs_payment"] else f" {order['message']}"),
-                **self._closed_as(ref), "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
+                "ref": ref, "state": f"Pedido {ref}: {order['title']}. {order['message']}", "total": order["total"], "when": order["when"],
+                "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
             lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}: {order['title']}. {order['message']} "
-                         f"Itens: {', '.join(order['items'])}. {'Para ' + facts[ref]['when'] + '. ' if 'when' in facts[ref] else ''}Total {facts[ref]['total']}. "
+                         f"Itens: {', '.join(order['items'])}. {'Para ' + order['when'] + '. ' if order['when'] else ''}Total {order['total']}. "
                          f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(para dizer como ele está, `show`; campos `when`, `items`, `total`, `link`)")
         if not self.proven:
             facts["site"] = {"link": tools.public_site_url()}
@@ -292,13 +288,6 @@ class Screen:
             facts["customer"] = {"name": self.ctx.conversation.customer_name.split()[0]}
             lines.append("O nome do cliente entra por `{customer.name}`; use pouco.")
         return Scene("\n".join(lines), facts, choices, about)
-
-    @staticmethod
-    def _closed_as(order: str) -> dict[str, str]:
-        """O que se combinou num pedido, como o resumo da casa o diz: o total de agora, o dia e o horário."""
-        made = Order.objects.get(ref=order)
-        slot = (made.data or {}).get("delivery_time_slot")
-        return {"total": money(effective_total_q(made)), "when": tools._summary_when(made.data.get("delivery_date"), tools._slot_label("", slot)) if slot else ""}
 
     def orders(self) -> list[dict]:
         """Os pedidos desta pessoa, só com o número provado."""
