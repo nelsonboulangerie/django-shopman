@@ -463,7 +463,7 @@ def proposed_ceiling_on(skus, day, *, readings: dict | None = None) -> dict[str,
         for sku in unplanned | on_demand
     }
     gated = sorted(sku for sku in unplanned if decisions[sku].orderable_ceiling is not None)
-    gated += sorted(sku for sku in on_demand if decisions[sku].availability_policy != "stock_only")
+    gated += sorted(sku for sku in on_demand if _sells_planned(decisions[sku].availability_policy))
     if not gated:
         return {}
     promised_by_sku = LedgerAwareDemandBackend().committed_by_ref(gated, day)
@@ -477,7 +477,7 @@ def proposed_ceiling_on(skus, day, *, readings: dict | None = None) -> dict[str,
     }
     suggestion = _suggested_lots(undecided, day, recent=readings is not None) if undecided else {}
     for sku in gated:
-        if sku in limits and limits[sku][1] is None and decisions[sku].availability_policy != "stock_only":
+        if sku in limits and limits[sku][1] is None and _sells_planned(decisions[sku].availability_policy):
             continue
         promised = promised_by_sku.get(sku, Decimal("0"))
         candidates = [limits[sku][1]] if sku in limits else [capacity.get(sku), suggestion.get(sku)]
@@ -494,6 +494,14 @@ def proposed_ceiling_on(skus, day, *, readings: dict | None = None) -> dict[str,
             "ceiling_qty": max(Decimal("0"), proposed - promised),
         }
     return ceilings
+
+
+def _sells_planned(policy: str | None) -> bool:
+    """A política do item promete o que ainda vai ser feito? Quem responde é o Stockman (C5)."""
+    from shopman.stockman.services.availability import _policy_promisable_qty
+
+    zero = Decimal("0")
+    return _policy_promisable_qty(policy or "", available=zero, expected=zero, planned=Decimal("1")) > 0
 
 
 def _suggested_lots(skus: list[str], day, *, recent: bool) -> dict[str, Decimal]:
@@ -546,8 +554,7 @@ def with_open_day(readings: dict, day, *, channel_ref: str | None = None) -> dic
     opened = dict(readings)
     for sku in {*ceilings, *unlimited}:
         info = known[sku]
-        policy = info.get("availability_policy")
-        if policy == "stock_only" or day < lead_time_service.earliest_allowed_date(sku, channel_ref):
+        if not _sells_planned(info.get("availability_policy")) or day < lead_time_service.earliest_allowed_date(sku, channel_ref):
             continue
         if sku in unlimited:
             opened[sku] = {**info, "availability_policy": "demand_ok", "without_plan": True}
