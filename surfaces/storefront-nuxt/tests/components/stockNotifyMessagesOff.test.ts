@@ -4,7 +4,6 @@ import { DOMWrapper } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import StockNotifyButton from '~/components/StockNotifyButton.vue'
 
-// DEV-2026-1992: quem desligou as mensagens fica sabendo na hora que o aviso não chegaria.
 const MESSAGES_OFF = 'Suas mensagens estão desligadas, e este aviso não chegaria. Ligue o WhatsApp em Preferências para receber.'
 
 const mocks = vi.hoisted(() => ({

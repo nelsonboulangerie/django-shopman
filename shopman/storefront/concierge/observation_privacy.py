@@ -95,17 +95,19 @@ _URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 
 # ── Cartão ────────────────────────────────────────────────────────────
 #
-# Sem lista de separadores: entre dois dígitos vale qualquer sinal que não seja letra nem
-# dígito, até três. Quem diz que é cartão é a conta do dígito verificador (Luhn).
+# Começa num grupo de quatro ou mais dígitos com início de bandeira, soma de 13 a 19 dígitos em
+# grupos inteiros e passa na conta do dígito verificador (Luhn). Entre os grupos vale qualquer
+# sinal que não seja letra nem dígito, até três. Na dúvida, esconder vale mais que mostrar.
 
-_DIGIT_RUN = re.compile(r"\d(?:[\W_]{0,3}\d){12,}")
-_CARD_DIGITS = range(13, 20)
-#: Data, hora e telefone no jeito comum de escrever, soltos entre espaços ou vírgulas. Juntos, eles
-#: também somam 13 dígitos ("29/12/2026, 14:30, 2"), e uma em cada dez somas passa na conta.
-_WHEN_OR_PHONE = re.compile(
-    r"(?<![^\s,;.(])(?:(?:0[1-9]|[12]\d|3[01])/(?:0[1-9]|1[0-2])(?:/(?:20)?\d{2})?"
-    r"|(?:[01]\d|2[0-3]):[0-5]\d|\d{2}\)?\s?9?\d{4}-\d{4})(?![^\s,;.)])"
-)
+#: Visa 4; Mastercard 5 e 2221 a 2720; Elo 4, 5 e 6; Hipercard 6 e 38; Amex 34 e 37; Diners 30, 36, 38 e
+#: 39; JCB 35; vale-refeição 5 e 6. Nenhuma bandeira usa 31, 32 e 33, que abrem telefone fixo. Data abre
+#: com um ou dois dígitos, ano com 19 ou 20, e celular com o DDD ou 9.
+_CARD_BRAND = re.compile(r"3[04-9]|[4-6]|222[1-9]|22[3-9]|2[3-6]|27[01]|2720")
+#: O primeiro grupo. A segunda metade de um telefone ("99999-4111") não abre cartão.
+_CARD_OPENING = re.compile(r"(?<!\d{4}-)(?<!\d)\d{4,}")
+_DIGIT_GROUP = re.compile(r"[\W_]{0,3}(\d+)")
+#: O que as formas de número da casa aceitam no meio ("(43) 3322-1100", "4111 1111").
+_NUMBER_SIGN = re.compile(r"[\d\s().+-]")
 
 
 def _passes_luhn(digits: str) -> bool:
@@ -113,35 +115,34 @@ def _passes_luhn(digits: str) -> bool:
     return (sum(map(int, digits[-1::-2])) + sum(n - 9 if n > 9 else n for n in doubled)) % 10 == 0
 
 
-def _is_card(groups: list[re.Match], written: list[tuple[int, int]]) -> bool:
-    digits = "".join(group.group() for group in groups)
-    if len(digits) not in _CARD_DIGITS or not _passes_luhn(digits):
-        return False
-    start, end = groups[0].start(), groups[-1].end()
-    if any(a < start < b or a < end < b for a, b in written):
-        return False  # começa ou termina no meio de uma data, hora ou telefone
-    inside = [(a, b) for a, b in written if start <= a and b <= end]
-    loose = [group for group in groups if not any(a <= group.start() < b for a, b in inside)]
-    # Não é cartão o que só tem datas, horas, telefones e, no máximo, uma quantidade para cada.
-    return not inside or len(loose) > len(inside) or any(len(group.group()) > 3 for group in loose)
+def _card_end(text: str, start: int) -> int:
+    """Onde termina o cartão que começa em ``start``, no trecho mais longo que fecha a conta; 0 se não é cartão."""
+    digits, end = "", 0
+    group = _DIGIT_GROUP.match(text, start)
+    while group and len(digits) + len(group[1]) <= 19:
+        digits += "".join(str(int(digit)) for digit in group[1])
+        if len(digits) >= 13 and _passes_luhn(digits):
+            end = group.end()
+        group = _DIGIT_GROUP.match(text, group.end())
+    return end if _CARD_BRAND.match(digits) else 0
 
 
-def _redact_cards(run: re.Match) -> str:
-    """Apaga da sequência todo trecho de grupos inteiros que é cartão, sem os vizinhos (quantidade, validade, código)."""
-    text = run.group()
-    groups = list(re.finditer(r"\d+", text))
-    written = [found.span() for found in _WHEN_OR_PHONE.finditer(text)]
-    cards: list[tuple[int, int]] = []
-    for first in range(len(groups)):
-        for last in range(first + 1, min(first + _CARD_DIGITS.stop, len(groups) + 1)):
-            if _is_card(groups[first:last], written):
-                start, end = groups[first].start(), groups[last - 1].end()
-                if cards and start < cards[-1][1]:  # trechos que se cruzam saem juntos
-                    start, end = cards[-1][0], max(end, cards.pop()[1])
-                cards.append((start, end))
-    for start, end in reversed(cards):
-        text = text[:start] + CARD_PLACEHOLDER + text[end:]
-    return text
+def _redact_cards(text: str) -> str:
+    """Apaga cada cartão, com os números colados nele por espaço, ponto ou hífen (validade, código)."""
+    kept, done = "", 0
+    for opening in _CARD_OPENING.finditer(text):
+        start, end = opening.start(), _card_end(text, opening.start())
+        if end <= done:
+            continue
+        while start > done and _NUMBER_SIGN.match(text[start - 1]):
+            start -= 1
+        while end < len(text) and _NUMBER_SIGN.match(text[end]):
+            end += 1
+        start += len(text[start:end]) - len(text[start:end].lstrip(" \n.-)"))
+        end -= len(text[start:end]) - len(text[start:end].rstrip(" \n.-("))
+        kept += text[done:max(start, done)] + (CARD_PLACEHOLDER if start >= done else "")
+        done = end
+    return kept + text[done:]
 
 
 # ── Nome ──────────────────────────────────────────────────────────────
@@ -278,8 +279,9 @@ def redact_observation_text(value: str, *, names: Iterable[str] = ()) -> Redacte
     if named or patterned:
         found.append("name")
     # Antes das outras formas: o CPF e o telefone comeriam um pedaço do cartão e deixariam o resto.
-    text, runs = _DIGIT_RUN.subn(_redact_cards, text)
-    if runs and CARD_PLACEHOLDER in text:
+    without_cards = _redact_cards(text)
+    if without_cards != text:
+        text = without_cards
         found.append("numeric_identifier")
     for category, pattern, replacement in _DOMAIN_PATTERNS:
         text, count = pattern.subn(replacement, text)

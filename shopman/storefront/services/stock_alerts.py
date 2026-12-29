@@ -41,8 +41,6 @@ _MANAGEMENT_CAPABILITY_BYTES = 48
 MESSAGES_OFF_DETAIL = (
     "Suas mensagens estão desligadas, e este aviso não chegaria. Ligue o WhatsApp em Preferências para receber."
 )
-
-
 #: Dita quando a consulta falha: não se sabe se as mensagens estão ligadas, então nada se promete nem se acusa.
 MESSAGES_UNKNOWN_DETAIL = "Não foi possível anotar este aviso agora. Tente de novo em instantes."
 
@@ -50,8 +48,7 @@ MESSAGES_UNKNOWN_DETAIL = "Não foi possível anotar este aviso agora. Tente de 
 def messages_off(*, customer_ref: str = "", phone: str = "") -> bool | None:
     """A pessoa desligou as mensagens? ``True`` desligou, ``False`` estão ligadas, ``None`` não sei.
 
-    É a mesma régua que segura o envio (``stock_alert_delivery``). Só o ``True`` manda ligar a chave.
-    """
+    A régua é a do envio (``stock_alert_delivery``). Só o ``True`` manda ligar a chave."""
     from shopman.shop.services.notification import subscription_notification_allowed
 
     routing: dict[str, str] = {}

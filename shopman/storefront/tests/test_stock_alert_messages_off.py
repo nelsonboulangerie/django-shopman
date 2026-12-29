@@ -37,27 +37,19 @@ def _ask(client, sku, body):
     return client.post(f"/api/v1/availability/{sku}/notify/", body)
 
 
-def test_quem_desligou_as_mensagens_fica_sabendo_na_hora_e_nada_e_anotado(client):
+@pytest.mark.parametrize("asked_before_login", [False, True])
+def test_quem_desligou_as_mensagens_fica_sabendo_na_hora_e_nada_e_anotado(client, asked_before_login):
     product = _publish(sku="SKU-MSG-OFF")
+    body = {"adult_declared": True}
+    if asked_before_login:
+        prepared = client.post(f"/api/v1/availability/{product.sku}/notify/intent/", body).json()
+        body = {"intent_ref": prepared["intent_ref"]}
     person = _authenticate(client, ref="CUS-MSG-OFF")
     ConsentService.revoke_consent(person.ref, "whatsapp")
 
-    response = _ask(client, product.sku, {"adult_declared": True})
+    response = _ask(client, product.sku, body)
 
-    assert response.status_code == 400
-    assert response.json() == {"detail": MESSAGES_OFF, "field": "whatsapp"}
-    assert not StockAlertSubscription.objects.exists()
-
-
-def test_quem_pediu_antes_de_entrar_tambem_fica_sabendo(client):
-    product = _publish(sku="SKU-MSG-OFF-INTENT")
-    prepared = client.post(f"/api/v1/availability/{product.sku}/notify/intent/", {"adult_declared": True}).json()
-    person = _authenticate(client, ref="CUS-MSG-OFF-INTENT")
-    ConsentService.revoke_consent(person.ref, "whatsapp")
-
-    response = _ask(client, product.sku, {"intent_ref": prepared["intent_ref"]})
-
-    assert (response.status_code, response.json().get("detail")) == (400, MESSAGES_OFF)
+    assert (response.status_code, response.json()) == (400, {"detail": MESSAGES_OFF, "field": "whatsapp"})
     assert not StockAlertSubscription.objects.exists()
 
 
@@ -85,74 +77,86 @@ def test_consulta_que_falha_nao_diz_que_a_pessoa_desligou(client, monkeypatch):
     assert not StockAlertSubscription.objects.exists()
 
 
-def test_na_conversa_a_consulta_que_falha_tambem_pede_para_tentar_de_novo(ctx, monkeypatch):  # noqa: F811
-    _lookup_down(monkeypatch)
-
-    result = tools.notify_when_available(ctx, SKU)
-
-    assert (result["ok"], result.get("message")) == (False, TRY_AGAIN)
-    assert not StockAlertSubscription.objects.exists()
-
-
 def test_telefone_que_nao_se_consegue_consultar_tambem_e_nao_sei(monkeypatch):
     monkeypatch.setattr("shopman.guestman.services.customer.get_by_phone", lambda _phone: 1 / 0)
     answer = getattr(stock_alerts, "messages_off", lambda **_: "sem resposta")
     assert answer(phone="+5543999997012") is None
 
 
-def test_a_conversa_diz_o_mesmo_e_nao_oferece_o_aviso(ctx):  # noqa: F811
-    ConsentService.revoke_consent(ctx.conversation.customer_ref, "whatsapp")
+@pytest.mark.parametrize("said", [MESSAGES_OFF, TRY_AGAIN])
+def test_a_conversa_diz_o_mesmo_e_nao_oferece_o_aviso(ctx, monkeypatch, said):  # noqa: F811
+    if said == TRY_AGAIN:
+        _lookup_down(monkeypatch)
+    else:
+        ConsentService.revoke_consent(ctx.conversation.customer_ref, "whatsapp")
 
     result = tools.notify_when_available(ctx, SKU)
 
-    assert result.get("message") == MESSAGES_OFF and result["ok"] is False
+    assert (result["ok"], result.get("message")) == (False, said)
     assert not StockAlertSubscription.objects.exists()
 
 
 OMITTED = "[número identificador omitido]"
 SIGNS = [chr(code) for code in range(1, sys.maxunicode) if not 0xD800 <= code <= 0xDFFF and not chr(code).isalnum()]
+#: Início e tamanhos de cada bandeira que circula aqui.
+BRANDS = {
+    "visa": ("4", 13, 16, 19), "mastercard": ("51", 16), "mastercard 2": ("2221", 16), "mastercard 2 fim": ("2720", 16),
+    "amex": ("37", 15), "diners": ("36", 14), "hipercard": ("606282", 16), "hipercard antigo": ("384100", 19),
+    "elo 4": ("438935", 16), "elo 5": ("506699", 16), "elo 6": ("650031", 16), "elo 63": ("636368", 16),
+    "vale 60": ("603389", 16), "vale 50": ("506750", 16), "jcb": ("3528", 16), "discover": ("6011", 16),
+}
 
 
-def _valid_card(dice, size):
-    body = [dice.randrange(10) for _ in range(size - 1)]
-    doubled = [sum(divmod(digit * 2, 10)) if place % 2 == 0 else digit for place, digit in enumerate(reversed(body))]
-    return "".join(map(str, [*body, -sum(doubled) % 10]))
+def _card(dice, prefix, size):
+    body = prefix + "".join(str(dice.randrange(10)) for _ in range(size - 1 - len(prefix)))
+    total = sum(sum(divmod(int(digit) * 2, 10)) if place % 2 == 0 else int(digit) for place, digit in enumerate(body[::-1]))
+    return body + str(-total % 10)
 
 
-def _written(dice, digits):
-    """O número cortado em grupos sorteados, com um a três sinais sorteados do Unicode em cada corte."""
-    text = digits[0]
-    for digit in digits[1:]:
-        text += "".join(dice.choices(SIGNS, k=dice.randint(1, 3))) + digit if dice.random() < 0.4 else digit
+def _written(dice, digits, signs):
+    text = digits[:dice.randint(4, 6)]
+    for digit in digits[len(text):]:
+        text += "".join(dice.choices(signs, k=dice.randint(1, 3))) + digit if dice.random() < 0.4 else digit
     return text
 
 
-def _cards():
-    dice = random.Random(1992)
-    named = ["4111—1111—1111—1111", "3782/822463/10005", "4111 1111 1111 1111", "4111-1111-1111-1111", "4111111111111111"]
-    return named + [_written(dice, _valid_card(dice, size)) for size in range(13, 20) for _ in range(400)]
+def _digits(text):
+    return "".join(char for char in text if char.isdecimal())
 
 
-def test_o_numero_do_cartao_sai_inteiro_com_qualquer_separador_e_agrupamento():
-    kept = [card for card in _cards() if redact_observation_text(f"passa no {card} hoje").text != f"passa no {OMITTED} hoje"]
-    assert kept == []
+@pytest.mark.parametrize("card", [
+    "4111—1111—1111—1111", "3782/822463/10005", "4111—1111—1111—11 11", "4111 1111 1111 1111", "4111111111111111",
+    "4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1", "41 11 11 11 11 11 11 11",
+])
+@pytest.mark.parametrize("after", ["", "/12"])
+def test_o_numero_do_cartao_nao_vai_a_ia_e_a_pagina_diz_isso(card, after):
+    assert _digits(redact_observation_text(f"passa no {card}{after}").text) == _digits(after)
     _role, shares = ai_role_and_shares({"intents"})
     assert "endereço, número de cartão, alergia ou doença que você escrever não são enviados" in shares
 
 
-def test_o_cartao_com_vizinhos_tambem_sai():
-    dice = random.Random(6358)
-    for size in range(13, 20):
-        for _ in range(100):
-            card = "—".join([(number := _valid_card(dice, size))[:4], number[4:10], number[10:]])
-            said = redact_observation_text(f"são {dice.randint(1, 99)}, {card}, 12/29, {dice.randint(100, 999)}").text
-            assert not any(part in said for part in card.split("—") if len(part) > 3), (card, said)
+@pytest.mark.parametrize("brand", BRANDS)
+def test_cartao_de_cada_bandeira_sai_com_qualquer_separador_e_qualquer_vizinho(brand):
+    prefix, *sizes = BRANDS[brand]
+    dice, shown = random.Random(brand), []
+    for turn in range(200):
+        before = dice.choice(["", "2 ", "29/12/2026, ", "9:30 ", "R$ 26,00, ", "43 99999-7011, "])
+        after = dice.choice(["", " 12/29", ", 12/29, 123", "—123", " 29/12/2026", "/12", " R$ 26,00", ", 2 croissants"])
+        card = _written(dice, _card(dice, prefix, dice.choice(sizes)), SIGNS if turn % 2 else " /-.,:—|")
+        left = redact_observation_text(f"anota {before}{card}{after} ok").text
+        head, omitted, tail = left.partition(OMITTED)
+        if not (omitted and _digits(before).startswith(_digits(head)) and _digits(after).endswith(_digits(tail))):
+            shown.append((before, card, after, left))
+    assert shown == []
 
 
-def test_data_hora_quantidade_e_forma_de_pagamento_seguem_legiveis():
+def test_data_hora_quantidade_e_telefone_nao_viram_cartao():
+    said = "retiro 29/12/2026, 9:30, 10 croissants"
+    assert redact_observation_text(said).text == said
     dice = random.Random(2912)
     for _ in range(1000):
-        day, hour = f"{dice.randint(1, 28):02}/{dice.randint(1, 12):02}", f"{dice.randint(0, 23):02}:{dice.randint(0, 59):02}"
-        qty, phone = dice.randint(1, 99), f"43 9{dice.randint(1000, 9999)}-{dice.randint(1000, 9999)}"
-        said = f"{qty} Croissants, R$ 26,00, no Pix, {day}/2026, {hour}. {qty}, {day}, {hour}; meu número é {{}}, {qty} Baguetes"
-        assert redact_observation_text(said.format(phone)).text == said.format("[telefone omitido]")
+        day, hour = f"{dice.randint(1, 28):02}/{dice.randint(1, 12):02}", f"{dice.randint(0, 23)}:{dice.randint(0, 59):02}"
+        phone = f"{dice.randint(11, 99)} {dice.choice(['999', '988', '33', '32'])}{dice.randint(10, 99)}-{dice.randint(1000, 9999)}"
+        parts = [f"{day}/{dice.randint(2020, 2039)}", hour, str(dice.randint(1, 999)), day, phone]
+        said = f"retiro {', '.join(dice.sample(parts, 5))}, certo"
+        assert redact_observation_text(said).text == said.replace(phone, "[telefone omitido]")
