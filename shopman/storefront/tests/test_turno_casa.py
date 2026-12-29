@@ -74,9 +74,10 @@ def test_a_situacao_do_pedido_e_a_da_pagina_dele(talk):  # noqa: F811
     talk("4 pães franceses, retiro amanhã às 15h, pix", _ready())
     talk("sim", do(("place_order", {})))
     order = Order.objects.get()
-    [told] = talk("cadê meu pedido?", json.dumps({"say": "", "show": order.ref}))
+    [told] = talk("cadê meu pedido?", say("Seu pedido está registrado, e falta só o pagamento."))
     page = build_order_tracking(order).promise
-    assert page.title and told.startswith(f"Pedido {order.ref}: {page.title}.")
+    assert page.title and f"Situação: registrado. Pagamento: aguardando. A página dele diz: {page.title}." in talk.asked[-1]["messages"][0]["content"]
+    assert told == "Seu pedido está registrado, e falta só o pagamento."
 
 
 @pytest.mark.parametrize("written,quantity", [("200", 200), ("1.200", 1200)])

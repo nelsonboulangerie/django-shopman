@@ -116,7 +116,7 @@ def test_as_formas_de_pagamento_sao_as_que_a_loja_oferece_agora(screen, settings
 def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, home, monkeypatch):  # noqa: F811
     monkeypatch.setattr(tools, "order_status", lambda ctx: {"orders": [{
         "order_ref": "WHA-281226-M50", "title": "Falta só o pagamento", "message": "Pague para confirmar.", "total": "R$ 9,00", "items": ["10 Pão"],
-        "when": "amanhã, a partir das 9h", "tracking_url": "/x", "created_at": "28/12 10h", "needs_payment": True}]})
+        "when": "amanhã, a partir das 9h", "tracking_url": "/x", "created_at": "28/12 10h", "needs_payment": True, "status": "new", "paid": "aguardando"}]})
     known = screen().scene()
     assert known.facts["customer"] == {"name": "Ana"} and "addresses" in known.choices
     order = known.facts["WHA-281226-M50"]

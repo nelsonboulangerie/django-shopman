@@ -30,7 +30,7 @@ def test_a_pergunta_no_ar_fecha_a_mensagem_e_o_sim_de_depois_ainda_vale(talk):
     assert talk.say("pode", CLOSE).blocks[0].text == "Pedido registrado." and talk.shop.orders == 1
 
 
-@pytest.mark.parametrize("step", ["scene", "shelf", "voice", "actions", "always", "as_read", "as_written", "edited", "answer", "refuses", "still_open", "run"])
+@pytest.mark.parametrize("step", ["scene", "shelf", "voice", "actions", "always", "as_read", "as_written", "edited", "answer", "refuses", "still_open", "due", "unheard", "run"])
 @pytest.mark.parametrize("time", [1, 2, 3])
 def test_erro_nosso_em_qualquer_etapa_nao_vira_silencio(t, step, time):
     shop, count = Florist(), [0]

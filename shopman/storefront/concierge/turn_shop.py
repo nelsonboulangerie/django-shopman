@@ -77,7 +77,7 @@ class ShopmanShop(CartActions):
         """O que é verdade agora para a tabela da casa: o que está na tela e o que se fez nesta fala (``done``)."""
         bag = self._bag()
         receipts = {house_rules.CART} if bag or done else set()
-        if done & MOVES_STOCK or self.veil.orders and not bag:  # com sacola aberta, "está registrado" seria dela
+        if done & MOVES_STOCK or not bag and any(o["stage"] != "cancelado" for o in self.orders()):  # com sacola aberta, "está registrado" seria dela
             receipts |= {house_rules.CART, house_rules.ORDER}
         if done & {"ask_team", "call_person"} or verification.current(self.ctx.conversation):
             receipts |= {house_rules.VERIFY, house_rules.TEAM_NOTIFIED, house_rules.HANDOFF}
@@ -90,6 +90,17 @@ class ShopmanShop(CartActions):
         # Para a tabela, "anotei" é o pedido registrado; aqui há o que se anota de verdade (observação, horário, pagamento).
         return found.texts[0], [f"\"{v.found}\" não pode sair ({house_rules.RULES_BY_ID[v.rule].title}): não foi feito agora nem está na tela"
                                 for v in found.held if not (v.found == "anotei" and done)]
+
+    def unheard(self, asked: set[str]) -> str:
+        """Alimento que causa alergia, citado sem que ninguém o tenha tratado: pode ser nome de item, pode ser restrição dita de outro jeito."""
+        plain = re.sub(allergens.PRODUCT_NAMES_RE, " ", allergens.words(self.said[-1]))
+        foods = [name for name, _ in allergens.named_allergens(plain)[0]]
+        if not foods or "allergy" in asked or self.restricted():
+            return ""
+        return f"ele citou {', '.join(foods)}. Se é algo que alguém não pode comer ou que faz mal a alguém, use `allergy`; se é só o item que ele quer, responda igual"
+
+    def restricted(self) -> bool:
+        return any(ref.startswith(RESTRICTION) for ref in self.veil.known)
 
     def answer(self, text: str) -> str:
         """As duas leituras que a casa já tem, quando concordam: a de frases exatas tem "cancela" como sim, e a de palavras lê "quero ver" como sim."""
@@ -155,11 +166,11 @@ class ShopmanShop(CartActions):
             data = dict(session.data or {})
             self._save(session, {"order_notes": self._with_allergy(str(data.get("order_notes") or ""), data)})
         if not self.proven and (undone or before and not items and foods(concern) <= foods(" ".join(before))):  # sem o número provado não há pedido onde a equipe leia
-            return Outcome(True, says="Ele já leu a resposta da casa. Sem o número confirmado nada fica anotado para a equipe: se é grave, `call_person`.")
+            return Outcome(True, says="Ele já leu a resposta da casa. Sem o número confirmado nada fica anotado para a equipe: se é grave, `call_person`.", internal=True)
         if undone:
-            return Outcome(True, says="Anotado: a equipe lê no pedido o que ele tinha dito e o que disse agora.")
+            return Outcome(True, says="Anotado: a equipe lê no pedido o que ele tinha dito e o que disse agora.", internal=True)
         if before and not items and foods(concern) <= foods(" ".join(before)):  # voltou ao assunto, sem alimento novo: a resposta da casa ele já leu
-            return Outcome(True, says="A casa já respondeu, e a equipe lê no pedido tudo o que ele disse. Se ele desfez, refaça com `undone`; se é grave, `call_person`.")
+            return Outcome(True, says="A casa já respondeu, e a equipe lê no pedido tudo o que ele disse. Se ele desfez, refaça com `undone`; se é grave, `call_person`.", internal=True)
         asked = concern if foods(concern) else "; ".join([*before, concern])  # "e a baguete, posso?" é sobre a alergia que ele já contou
         read = ShopmanCommerceRead(channel_ref=self.ctx.channel_ref, ownership=None, safety_language=allergens.AllergenLanguage())
         found = [getattr(read.safety(None, item, asked), "value", None) for item in ([items] if isinstance(items, str) else items) or [None]]
@@ -176,12 +187,13 @@ class ShopmanShop(CartActions):
             return Outcome(True, says=person.says, handoff=person.handoff, verbatim="\n\n".join([*rows, person.verbatim]))
         rows.append(copy_message("CONCIERGE_ALLERGY_TEAM_OFFER"))
         return Outcome(True, verbatim="\n\n".join(rows), offer={"do": "call_person", "reason": f"alergia ou restrição: {self.veil.hide(concern)}"},
-                       says="A casa respondeu com o texto dela." + ("" if items else " Se ele falou de algum item do cardápio, refaça com `items`."))
+                       internal=True, says="A casa respondeu com o texto dela." + ("" if items else " Se ele falou de algum item do cardápio, refaça com `items`."))
 
     def _do_ask_cancel(self, order: str) -> Outcome:
         found = cancellation.self_cancellable(self.ctx.conversation, order_ref=order)
         if found is None:
-            return Outcome(False, says="Este pedido não se cancela por aqui; quem resolve é a equipe.")
+            line = next((o["line"] for o in self.orders() if o["order_ref"] == order and o["stage"] == "cancelado"), "")
+            return Outcome(False, says=line or "Este pedido não se cancela por aqui; quem resolve é a equipe.", blocks=(Block("state", line),) if line else ())
         text = cancellation._copy(cancellation.CONFIRM_COPY_KEY, order_ref=found.ref, items=cancellation._items_summary(found))
         return Outcome(True, says="Pergunta mostrada.", offer={"do": "cancel_order", "order": order, "request": self.veil.hide(self.said[-1])}, blocks=(Block("change", text, asks=True),))
 
@@ -266,7 +278,7 @@ class ShopmanShop(CartActions):
         given = discount.handle_request(conversation=self.ctx.conversation, channel_ref=self.ctx.channel_ref, customer_text=self.said[-1])
         if given.code != "granted":
             return Outcome(given.code == "already_given", says=given.text) if given.text else self._no_discount()
-        return Outcome(True, says="Desconto aplicado. Um resumo já mostrado não vale mais: para fechar, `review` de novo.",
+        return Outcome(True, says="Desconto aplicado. Um resumo já mostrado não vale mais: para fechar, `review` de novo.", internal=True,
                        verbatim=given.text, blocks=self._cart_block())
 
     def _no_discount(self) -> Outcome:
@@ -287,7 +299,7 @@ class ShopmanShop(CartActions):
     def _do_ask_team(self, words: str) -> Outcome:
         asked = self._copied(words)
         if "[pedido " in self.veil.hide(asked):
-            return Outcome(False, says="Este pedido não é dele, e de pedido de outra pessoa a loja não fala nem com a equipe por aqui. Diga isso a ele.")
+            return Outcome(False, says="Este pedido não é dele, e de pedido de outra pessoa a loja não fala nem com a equipe por aqui. Diga isso a ele.", internal=True)
         # O cartão de hoje passa a pergunta por um redator que corta tudo depois de "pix"; aqui só sai o que é segredo.
         with self._ours(level=False):
             record = verification.open_for(self.ctx.conversation, asked, actor="concierge", redact=for_team)

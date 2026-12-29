@@ -37,6 +37,8 @@ MISSING = {
     "delivery_address_details": "parte do endereço", "delivery_out_of_zone": "endereço dentro da área de entrega",
     "customer_phone": "telefone", "complement": "complemento do endereço, se tiver",
 }
+#: A situação do pedido numa palavra; antes destas, ele só está registrado.
+STAGES = {"preparing": "em preparo", "ready": "pronto", "dispatched": "saiu", "delivered": "entregue", "completed": "entregue", "cancelled": "cancelado", "returned": "devolvido"}
 NEAR = {0: "hoje", 1: "amanhã"}
 MODES = {"delivery": "Entrega", "pickup": "Retirada"}
 #: Como a restrição que o cliente contou fica na observação do pedido.
@@ -51,6 +53,7 @@ Você é a Nice, da {house}.
 - Alergia ou restrição alimentar: `allergy`, sempre, com os itens de que ele falou. A resposta é da casa; não acrescente nada sobre ingredientes ou segurança.
 - Reclamação ou preço contestado: explique o que a tela mostra, leve à equipe com `ask_team` e siga com o pedido que ele ainda quer.
 - Problema com pedido já feito ou pagamento, e quem pede uma pessoa: `call_person`.
+- Oferecer algo a mais: uma vez por pedido, e nunca depois de um não. Quem pergunta se há um item ou como ele é quer a resposta, não a oferta.
 - Vaga, fornecedor e parceria: `call_person`."""
 
 
@@ -259,7 +262,7 @@ class Screen:
             if cart.get("minimum_order"):
                 rows.append(f"pedido mínimo: {cart['minimum_order'].get('message') or cart['minimum_order']}")
             rows += [f"total: {cart['total']}", "falta para fechar: " + (", ".join(missing) or "nada")]
-            lines.append("Sacola (referência `cart`, campos " + ", ".join(f"`{k}`" for k in facts["cart"]) + "):\n  " + "\n  ".join(rows))
+            lines.append("Sacola aberta, que ainda não é pedido (referência `cart`, campos " + ", ".join(f"`{k}`" for k in facts["cart"]) + "):\n  " + "\n  ".join(rows))
         saved = places.saved_addresses(self.ctx.conversation.customer_ref or "") if self.proven and mode != "pickup" else []
         if saved:
             choices["addresses"] = Choices("addresses", "Em qual endereço?", tuple(
@@ -272,14 +275,14 @@ class Screen:
         if self.proven and tools._transfer_enabled() and tools.site_cart(self.ctx) is not None:
             lines.append("Há uma sacola dele aberta no site: `bring_site_cart` a traz para cá.")
         lines += [self._stock, "Outras listas: `days`, `modes` (" + ", ".join(modes) + "), `payments` (" + ", ".join(methods) + ")."]
-        for order in self.orders()[:2]:
+        for order in self.orders():
             ref = order["order_ref"]
             facts[ref] = {k: v for k, v in {
-                "ref": ref, "state": f"Pedido {ref}: {order['title']}. {order['message']}", "total": order["total"], "when": order["when"],
-                "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
-            lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}: {order['title']}. {order['message']} "
+                "ref": ref, "state": order["line"],
+                "total": order["total"], "when": order["when"], "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
+            lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}. Situação: {order['stage']}. Pagamento: {order['paid']}. A página dele diz: {order['title']}. {order['message']} "
                          f"Itens: {', '.join(order['items'])}. {'Para ' + order['when'] + '. ' if order['when'] else ''}Total {order['total']}. "
-                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(para dizer como ele está, `show`; campos `when`, `items`, `total`, `link`)")
+                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(campos `when`, `items`, `total`, `link`)")
         if not self.proven:
             facts["site"] = {"link": tools.public_site_url()}
             lines.append("O número desta conversa ainda não foi confirmado: sacola, pedidos e cadastro não abrem por aqui. Quem quer pedir "
@@ -290,8 +293,10 @@ class Screen:
         return Scene("\n".join(lines), facts, choices, about)
 
     def orders(self) -> list[dict]:
-        """Os pedidos desta pessoa, só com o número provado."""
-        return (tools.order_status(self.ctx).get("orders") or []) if self.proven else []
+        """Os últimos pedidos desta pessoa, só com o número provado: ``line``, a frase de estado da página do pedido; ``stage`` e ``paid``, a
+        situação e o pagamento numa palavra."""
+        return [order | {"line": f"Pedido {order['order_ref']}: {order['title']}. {order['message']}", "stage": STAGES.get(order["status"], "registrado")}
+                for order in (tools.order_status(self.ctx).get("orders") or [])[:2]] if self.proven else []
 
     def payments(self) -> dict[str, str]:
         """As formas de pagamento desta conversa, com o nome que a Loja dá a cada uma. O que não está aqui não vale."""

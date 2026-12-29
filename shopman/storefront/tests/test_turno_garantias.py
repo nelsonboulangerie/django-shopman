@@ -85,9 +85,8 @@ def test_o_que_mudou_depois_do_resumo_se_mostra_de_novo_antes_de_registrar(talk,
     assert order.ref in receipt and order.total_q == total_q
 
 
-def test_o_sim_sem_resumo_mostra_o_resumo_e_nao_registra(talk):  # noqa: F811
-    talk("4 pães franceses, retiro amanhã às 15h, pix", _ready(review=False))
-    [shown] = talk("sim", YES)
+def test_o_resumo_sai_sem_a_ia_pedir_e_nada_se_registra(talk):  # noqa: F811
+    [shown] = talk("4 pães franceses, retiro amanhã às 15h, pix", _ready(review=False))
     assert shown.endswith("Posso registrar?") and not Order.objects.exists()
 
 

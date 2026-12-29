@@ -14,8 +14,10 @@ class Florist:
     shelf = lambda self: "# Catálogo\n" + "\n".join(f"{r} | {n} | {p}" for r, (n, p, _) in self.prices.items())  # noqa: E731
     always = lambda self: ()  # noqa: E731
     as_read = as_written = lambda self, text: text  # noqa: E731
-    answer = lambda self, text: ""  # noqa: E731
-    still_open = lambda self, awaiting: "Posso registrar?" if awaiting and self.bag else ""  # noqa: E731
+    answer = lambda self, text: {"sim": "yes", "não": "no"}.get(text.strip().lower(), "")  # noqa: E731
+    unheard = lambda self, asked: ""  # noqa: E731
+    due = lambda self: None  # noqa: E731
+    still_open = lambda self, name: "Posso registrar?" if self.bag and name else ""  # noqa: E731
     edited = lambda self, text, done: (text, ["diz que anotou, e nada foi anotado"] if "Anotei" in text and not done else [])  # noqa: E731
 
     def scene(self):
