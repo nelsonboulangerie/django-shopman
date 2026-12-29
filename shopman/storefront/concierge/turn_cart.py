@@ -117,7 +117,7 @@ class Refused(Exception):
 
 def minutes(said: str) -> int | None:
     """A hora dita, em minutos: 15:30, 15h30 ou 15h; ou a referência de um horário da loja."""
-    found = re.match(r"\s*(\d{1,2})(?:\s*[:h]\s*(\d{2})?)?", str(window_start_time(said) or said or ""))
+    found = re.search(r"(?<!\d)(\d{1,2})(?!\d)(?:\s*[:h]\s*(\d{2})?)?", str(window_start_time(said) or said or ""))
     return int(found[1]) * 60 + int(found[2] or 0) if found else None
 
 
