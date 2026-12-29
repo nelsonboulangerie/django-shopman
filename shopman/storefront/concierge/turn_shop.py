@@ -33,7 +33,7 @@ class ShopmanShop(CartActions):
             Action("receive", "entrega ou retirada, dia (passa a sacola inteira para ele), hora e endereço. "
                    "Só o que o cliente disse; o que já estava fica", {
                        "mode": Arg("choice", required=False, values=("pickup", "delivery")), "day": day,
-                       "time": Arg("text", "a hora que o cliente disse, HH:MM de 00 a 23; a loja acha o horário que a cobre", required=False),
+                       "time": Arg("text", "a hora que o cliente disse, HH:MM de 00 a 23, ou a referência do horário que ele escolheu na lista; a loja acha o horário que a cobre", required=False),
                        "address": Arg("text", "um endereço do cadastro, pela referência da lista", required=False),
                        "street": Arg("text", "a rua que ele escreveu, com a referência como aparece (`[endereço 1]`)", required=False),
                        "number": Arg("text", 'o número (`[número 1]`), ou "s/n"', required=False),
@@ -58,7 +58,7 @@ class ShopmanShop(CartActions):
             Action("change_order", "prepara uma mudança num pedido já registrado e mostra a prévia, com a pergunta se pode mudar", {
                 "order": Arg("order", "número do pedido"),
                 "what": Arg("choice", values=("schedule", "add_item", "remove_item", "address")),
-                "day": Arg("day", "AAAA-MM-DD", required=False), "time": Arg("text", "HH:MM", required=False),
+                "day": Arg("day", "AAAA-MM-DD", required=False), "time": Arg("text", "HH:MM, ou a referência do horário", required=False),
                 "item": Arg("item", "REF", required=False), "quantity": Arg("quantity", "quantos entram ou saem", required=False),
                 "address": Arg("text", "o endereço novo, com as referências como aparecem", required=False)}, after=("confirm_change",)),
             Action("confirm_change", "faz a mudança da prévia que o cliente viu", confirm=True, preview="change_order"),
