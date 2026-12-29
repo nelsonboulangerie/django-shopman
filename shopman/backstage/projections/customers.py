@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 from functools import reduce
-from operator import and_
+from operator import and_, or_
 
 from django.db.models import Case, CharField, Count, Func, IntegerField, Q, Value, When
 from django.db.models.functions import Concat, Length, Lower, Trim
@@ -355,7 +355,7 @@ def build_customer_form_options() -> CustomerFormOptionsProjection:
 
 
 def _full_name_expr():
-    return Lower(Trim(Concat("first_name", Value(" "), "last_name")))
+    return Lower(Trim(PlainSpaces(Concat("first_name", Value(" "), "last_name"))))
 
 
 def _name_key(customer) -> str:
@@ -475,6 +475,20 @@ def _duplicate_hint(customer, names: set[str], documents: set[str]) -> str:
 _ACCENTED = "áàâãäéèêëíìîïóòôõöúùûüçñ"
 _PLAIN = "aaaaaeeeeiiiiooooouuuucn"
 SQLITE_FOLD_FUNCTION = "shopman_fold"
+#: Tabulação, quebra de linha e outros espaços que vêm num nome colado: os mesmos do ``str.split``.
+_BLANKS = "".join(char for char in map(chr, range(0x3001)) if char.isspace())
+_TO_SPACES = str.maketrans(_BLANKS, " " * len(_BLANKS))
+
+
+class PlainSpaces(Func):
+    """O texto com qualquer espaço em branco trocado pelo espaço comum."""
+
+    function = "shopman_spaces"  # a do SQLite; o Postgres tem TRANSLATE
+    output_field = CharField()
+
+    def as_postgresql(self, compiler, connection, **extra_context):
+        template = f"TRANSLATE(%(expressions)s, '{_BLANKS}', '{' ' * len(_BLANKS)}')"
+        return self.as_sql(compiler, connection, template=template, **extra_context)
 
 
 class FoldedText(Func):
@@ -494,8 +508,11 @@ class FoldedText(Func):
 
 
 def register_sqlite_fold(sender, connection, **kwargs):
-    """Instala ``shopman_fold`` em cada conexão SQLite (sinal ``connection_created``)."""
+    """Instala ``shopman_fold`` e ``shopman_spaces`` em cada conexão SQLite (sinal ``connection_created``)."""
     if connection.vendor == "sqlite":
+        connection.connection.create_function(
+            PlainSpaces.function, 1, lambda text: text and text.translate(_TO_SPACES), deterministic=True,
+        )
         connection.connection.create_function(
             SQLITE_FOLD_FUNCTION, 1, lambda text: _fold_text(text) if text is not None else None,
             deterministic=True,
@@ -507,7 +524,7 @@ def _fold_text(text: str) -> str:
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
-#: Nenhum campo da busca é maior que o e-mail (254): texto mais longo não acha ninguém.
+#: Nenhum campo da busca é maior que o e-mail (254): mais que isso em palavras distintas não acha ninguém.
 SEARCH_MAX_CHARS = 254
 
 
@@ -516,15 +533,18 @@ def search_customers(customers, query: str):
 
     1. Casa quem tem CADA palavra da busca no começo de uma palavra do nome, em qualquer
        ordem; com uma palavra só, vale também o trecho. Palavra repetida conta uma vez.
-    2. Primeiro quem tem as palavras inteiras, depois o nome mais curto, depois o alfabeto.
-    3. Código, CPF, telefone e e-mail casam pelo trecho digitado. Só CPF e telefone, que moram
+    2. Código, CPF, telefone e e-mail casam pelo trecho digitado. Só CPF e telefone, que moram
        sem pontuação, casam também pelos dígitos (4 ou mais).
+    3. Ordem, que decide quem fica nas 8 vagas do PDV: nome com as palavras inteiras, resto do
+       nome, trecho digitado num daqueles quatro, só os dígitos. O nome vem antes do contato
+       porque "Ana" também está em joana@ e mariana@; o código vem antes dos dígitos porque
+       "CLI-8765" também está em todo telefone com 8765. Empate: nome mais curto, depois alfabeto.
     """
     # Um espaço em cada ponta: começo e fim de palavra viram trecho de texto.
     spaced = Concat(Value(" "), _full_name_expr(), Value(" "))
     customers = customers.annotate(name_spaced=spaced, name_folded=FoldedText(spaced))
     words = {_fold_text(word): word.lower() for word in query.split()}
-    if len(" ".join(query.split())) > SEARCH_MAX_CHARS:
+    if len(" ".join(words)) > SEARCH_MAX_CHARS:
         return customers.none()
 
     def every_word(before: str, after: str = "") -> Q:
@@ -534,14 +554,17 @@ def search_customers(customers, query: str):
             for folded, word in words.items()
         ))
 
-    found = every_word(" " if len(words) > 1 else "")
-    for field in ("ref", "document", "phone", "email"):
-        found |= Q(**{f"{field}__icontains": query})
+    by_name = every_word(" " if len(words) > 1 else "")
+    as_typed = reduce(or_, (Q(**{f"{field}__icontains": query}) for field in ("ref", "document", "phone", "email")))
+    found = by_name | as_typed
     digits = re.sub(r"\D", "", query)
     if len(digits) >= 4:
         found |= Q(document__icontains=digits) | Q(phone__icontains=digits)
-    whole_words = Case(When(every_word(" ", " "), then=0), default=1, output_field=IntegerField())
-    return customers.filter(found).order_by(whole_words, Length("name_spaced"), "name_folded", "ref")
+    rank = Case(
+        When(every_word(" ", " "), then=0), When(by_name, then=1), When(as_typed, then=2), default=3,
+        output_field=IntegerField(),
+    )
+    return customers.filter(found).order_by(rank, Length("name_spaced"), "name_folded", "ref")
 
 
 def build_customer_list(

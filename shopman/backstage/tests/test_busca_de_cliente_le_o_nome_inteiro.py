@@ -1,8 +1,5 @@
-"""DEV-2026-2035: buscar "Maria Santos" acha a Maria Santos, no PDV e na tela Clientes.
-
-O PDV comparava a frase inteira com o nome e com o sobrenome em separado, não
-achava ninguém e oferecia cadastro novo. As duas telas leem a mesma função.
-"""
+"""DEV-2026-2035: buscar "Maria Santos" acha a Maria Santos, no PDV e na tela Clientes, pela mesma função.
+Os testes com nome em português são os casos das leituras do PR #6430; o da "Ana" fixa a ordem."""
 
 from __future__ import annotations
 
@@ -32,40 +29,52 @@ def _fold(text: str) -> str:
     return "".join(char for char in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(char))
 
 
-def _by_definition(names: dict[str, str], query: str) -> list[str]:
+def _by_definition(customers: list[Customer], query: str) -> list[str]:
     """A regra escrita do jeito mais ingênuo, sem banco."""
     words = {_fold(word) for word in query.split()}
-
-    def found(name: str) -> bool:
-        starts = all(any(part.startswith(word) for part in _fold(name).split()) for word in words)
-        return starts or (len(words) == 1 and next(iter(words)) in _fold(name))
-
-    hits = [(not words <= set(_fold(name).split()), len(name), _fold(name), ref) for ref, name in names.items() if found(name)]
+    digits = "".join(char for char in query if char.isdigit())
+    hits = []
+    for row in customers:
+        name = "".join(" " if char.isspace() else char for char in f"{row.first_name} {row.last_name}").strip()
+        parts = _fold(name).split()
+        starts = all(any(part.startswith(word) for part in parts) for word in words)
+        reasons = [
+            words <= set(parts),
+            starts or (len(words) == 1 and next(iter(words)) in _fold(name)),
+            any(query.lower() in field.lower() for field in (row.ref, row.document, row.phone, row.email)),
+            len(digits) >= 4 and (digits in row.document or digits in row.phone),
+        ]
+        if any(reasons):
+            hits.append((reasons.index(True), len(name), _fold(name), row.ref))
     return [ref for *_, ref in sorted(hits)]
 
 
-def test_drawn_names_match_the_plain_definition_on_both_screens():
-    """Nome do meio pulado, ordem trocada, pedaço de palavra, espaço a mais, acento e caixa."""
+def test_drawn_searches_match_the_plain_definition_on_both_screens():
+    """Nome pulado, trocado, cortado ou repetido, espaço esquisito, código e telefone; muitos para 8 vagas."""
     draw = random.Random(2035)
     pool = ["Ana", "Mariana", "Maria", "João", "Joana", "José", "Antônio", "da", "Silva", "Sá", "Santos", "Conceição", "Lima"]
-    names = {}
-    for index in range(80):
-        first, last = (" ".join(draw.choices(pool, k=size)) for size in (draw.randint(1, 2), draw.randint(0, 2)))
-        names[f"{index:03d}"] = f"{first} {last}".strip()
-        _customer(f"{index:03d}", first, last)
-
-    for _ in range(150):
-        words = draw.choices(pool, k=draw.randint(1, 3))
-        words = [word[draw.choice([0, 0, 0, 1]):][: draw.choice([2, 3, 20])] for word in words]
-        query = draw.choice([" ", "  "]).join(draw.choice([str, str.upper, _fold])(word) for word in words)
-        if len(query) < 2:
-            continue
-        expected = _by_definition(names, query)
-        assert _pos(query, limit=999) == expected, query
+    for index in range(120):
+        first, last = (
+            draw.choice([" ", " ", "  ", "\t", "\xa0", "\r\n", "\u2009"]).join(draw.choices(pool, k=size))
+            for size in (draw.randint(1, 3), draw.randint(0, 2))
+        )
+        _customer(
+            f"CLI-{8700 + index}", first, last, phone=f"+55439{draw.choice([8700, 8765, 9912])}{8700 + index * 7}",
+            document=draw.choice(["", f"8765{index:07d}"]), email=draw.choice(["", f"{_fold(draw.choice(pool))}{index}@x.com"]),
+        )
+    customers = list(Customer.objects.all())
+    for turn in range(240):
+        someone = draw.choice(customers)
+        phone = someone.phone[-9:]
+        words = [word[draw.choice([0, 0, 0, 1]) * (len(word) > 2):][: draw.choice([2, 3, 20])] for word in draw.choices(pool, k=draw.randint(1, 3))]
+        query = [
+            draw.choice([" ", "  ", "\t"]).join(draw.choice([str, str.upper, _fold])(word) for word in words * draw.choice([1, 1, 2, 60])),
+            draw.choice([someone.ref, someone.ref.lower(), someone.ref[2:], someone.email or someone.ref]),
+            draw.choice([phone, phone[:4], phone[-4:], f"(43) {phone[:5]}-{phone[5:]}", f"{phone[:2]}-{phone[2:5]}"]),
+        ][turn % 3]
+        expected = _by_definition(customers, query.strip())
+        assert _pos(query) == expected[:8], query
         assert build_customer_list(query).total == len(expected), query
-
-
-# Os cinco casos da leitura do PR #6430, com os nomes do revisor.
 
 
 def test_palavra_interna():
@@ -87,11 +96,11 @@ def test_palavras_repetidas():
     assert _pos("João João Silva") == _pos("João Silva") == ["CLI-A", "CLI-Z"]
 
 
-def test_ultima_palavra():
+def test_ultima_palavra_e_repeticao_acima_do_limite():
     _customer("CLI-X", "Maria", "Silva")
     assert _pos("Maria " * 20 + "Oliveira") == []
-    assert _pos("Maria " * 20 + "Silva") == ["CLI-X"]
-    assert _pos("Maria " * 60) == []  # longo demais não acha ninguém, em vez de ignorar o fim
+    assert _pos("Maria " * 42 + "Silva") == ["CLI-X"]
+    assert _pos(" ".join(f"Maria{index}" for index in range(60)) + " Silva") == []
 
 
 def test_telefone_formatado_nao_casa_com_digitos_do_email():
@@ -101,6 +110,25 @@ def test_telefone_formatado_nao_casa_com_digitos_do_email():
     assert build_customer_list("(12) 34").total == 1
     for query in ("(12) 34", "88881", "111.222.333-44", "vera@teste", "CLI-Z"):
         assert _pos(query) == ["CLI-Z"], query
+
+
+def test_codigo_exato_sobrevive_ao_corte():
+    for index in range(8):
+        _customer(f"AAA-{index}", "Ana", phone=f"+554398765{index:04d}")
+    _customer("CLI-8765", "Vera", "Lima")
+    assert _pos("CLI-8765")[:1] == ["CLI-8765"]
+
+
+def test_ana_vem_antes_de_quem_so_tem_ana_no_email():
+    for index in range(8):
+        _customer(f"AAA-{index}", "Bia", email=f"{('joana', 'mariana')[index % 2]}{index}@teste.com")
+    _customer("CLI-ANA", "Ana", "Lima")
+    assert _pos("Ana")[:1] == ["CLI-ANA"]
+
+
+def test_nome_colado_com_tabulacao():
+    _customer("CLI-Z", "Maria\tSilva")
+    assert _pos("Maria Silva") == ["CLI-Z"]
 
 
 @override_settings(SHOPMAN_SURFACE_URLS={"gestor": "https://gestor.example.test/"})
