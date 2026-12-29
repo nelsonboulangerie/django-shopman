@@ -51,13 +51,19 @@ function saleWithCroque(actionCall?: ReturnType<typeof vi.fn>) {
   return h;
 }
 
+/** O toque abre a escolha, e a confirmação só vale com ela aberta. */
+function choose(h: ReturnType<typeof saleWithCroque>, options: Parameters<typeof h.sale.addOptionsProduct>[1]) {
+  h.sale.addProduct(croque);
+  h.sale.addOptionsProduct(h.sale.optionsPrompt.value!, options);
+}
+
 describe("usePosSale · escolhas no produto", () => {
   it("o toque no produto com grupo abre a escolha e não lança nada", () => {
     const h = saleWithCroque();
     h.sale.addProduct(croque);
     expect(h.sale.optionsPrompt.value?.sku).toBe("CQMO");
     expect(h.sale.cart.items).toHaveLength(0);
-    h.sale.cancelOptionsPrompt();
+    h.sale.cancelProductQuestion(h.sale.optionsPrompt.value);
     expect(h.sale.optionsPrompt.value).toBeNull();
     expect(h.sale.cart.items).toHaveLength(0);
     h.handles.dispose();
@@ -74,8 +80,7 @@ describe("usePosSale · escolhas no produto", () => {
 
   it("confirmar lança a linha com nome resumido, preço somado e options", () => {
     const h = saleWithCroque();
-    h.sale.addProduct(croque);
-    h.sale.addOptionsProduct(croque, [ovo]);
+    choose(h, [ovo]);
     expect(h.sale.optionsPrompt.value).toBeNull();
     const [line] = h.sale.cart.items;
     expect(line!.name).toBe("Croque Monsieur (+ Ovo frito)");
@@ -86,11 +91,11 @@ describe("usePosSale · escolhas no produto", () => {
 
   it("mesma assinatura soma qty; assinatura diferente é linha nova", () => {
     const h = saleWithCroque();
-    h.sale.addOptionsProduct(croque, [ovo, salada]);
-    h.sale.addOptionsProduct(croque, [salada, ovo]);
-    h.sale.addOptionsProduct(croque, [ovo]);
-    h.sale.addOptionsProduct(croque, []);
-    h.sale.addOptionsProduct(croque, []);
+    choose(h, [ovo, salada]);
+    choose(h, [salada, ovo]);
+    choose(h, [ovo]);
+    choose(h, []);
+    choose(h, []);
     expect(h.sale.cart.items).toHaveLength(3);
     expect(h.sale.cart.items.map((item) => [item.name, item.qty, item.price_q])).toEqual([
       ["Croque Monsieur (+ Ovo frito · + Salada)", 2, 3100],
@@ -104,9 +109,9 @@ describe("usePosSale · escolhas no produto", () => {
 
   it("linha já enviada à cozinha não soma, mesmo com a mesma escolha", () => {
     const h = saleWithCroque();
-    h.sale.addOptionsProduct(croque, [ovo]);
+    choose(h, [ovo]);
     h.sale.cart.items[0]!.fired = true;
-    h.sale.addOptionsProduct(croque, [ovo]);
+    choose(h, [ovo]);
     expect(h.sale.cart.items).toHaveLength(2);
     h.handles.dispose();
   });
@@ -114,7 +119,7 @@ describe("usePosSale · escolhas no produto", () => {
   it("o save da comanda leva options {group, ref} por item", async () => {
     const actionCall = vi.fn().mockResolvedValue({});
     const h = saleWithCroque(actionCall);
-    h.sale.addOptionsProduct(croque, [ovo]);
+    choose(h, [ovo]);
     h.sale.addProduct(h.handles.posValue.value!.products[0]!);
     await h.sale.saveTab();
     const save = actionCall.mock.calls.find((call) => String(call[0]).includes("/tabs/save/"));
@@ -133,14 +138,14 @@ describe("usePosSale · escolhas no produto", () => {
       .mockResolvedValueOnce(makeTabPayload({ revision: "v1:remote", items: [remote] }))
       .mockResolvedValue({ revision: "v1:merged" });
     const h = saleWithCroque(actionCall);
-    h.sale.addOptionsProduct(croque, []);
+    choose(h, []);
     await h.sale.saveTab();
     await h.sale.reloadConflictingTab();
     expect(h.sale.cart.items).toHaveLength(1);
     expect(h.sale.cart.items[0]!.options).toEqual([ovo]);
     // Mais um igual soma na mesma linha; sem ovo, linha nova.
-    h.sale.addOptionsProduct(croque, [ovo]);
-    h.sale.addOptionsProduct(croque, []);
+    choose(h, [ovo]);
+    choose(h, []);
     expect(h.sale.cart.items.map((item) => item.qty)).toEqual([2, 1]);
     await h.sale.saveTab();
     const lastSave = actionCall.mock.calls.filter((call) => String(call[0]).includes("/tabs/save/")).at(-1)!;

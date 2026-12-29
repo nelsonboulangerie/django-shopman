@@ -2077,18 +2077,14 @@ export function usePosSale(deps: PosSaleDeps) {
    * seguintes seguem livres, porque venda começada não vira refém.
    */
   /**
-   * O produto vendido por peso que está pedindo a etiqueta (ou o peso). Tocar o
-   * tile de um queijo fracionado não soma "1": abre o diálogo, e só a confirmação
-   * lança a linha — pelo mesmo `addProduct`, com a trava da gaveta e tudo.
+   * A pergunta aberta antes de lançar um produto: a etiqueta (ou o peso) do fracionado, ou as
+   * escolhas, mesmo só opcionais. Só a confirmação lança a linha, pelo mesmo `addProduct`, com
+   * a trava da gaveta e tudo. Cada abertura é uma CÓPIA do produto, e a cópia é a identidade
+   * dela: o diálogo devolve a que recebeu, e `answerQuestion` só aceita a que está aberta agora.
    */
-  const weighedPrompt = ref<POSProductProjection | null>(null);
-  /**
-   * O produto com escolhas (sabor, adicionais) que está pedindo a escolha. A
-   * mesma trava do peso: o toque, o Enter da busca e o leitor abrem o diálogo,
-   * e só a confirmação lança a linha, pelo mesmo `addProduct`. Produto só com
-   * grupo opcional também abre: é o momento de oferecer o adicional.
-   */
-  const optionsPrompt = ref<POSProductProjection | null>(null);
+  const openQuestion = shallowRef<POSProductProjection | null>(null);
+  const weighedPrompt = computed(() => (openQuestion.value?.sold_by_weight ? openQuestion.value : null));
+  const optionsPrompt = computed(() => (openQuestion.value?.sold_by_weight ? null : openQuestion.value));
 
   function addProduct(product: POSProductProjection, weighed?: POSWeighedEntry, options?: POSCartItemOption[]) {
     if (!canUseCart.value) {
@@ -2114,12 +2110,12 @@ export function usePosSale(deps: PosSaleDeps) {
     }
     if (product.sold_by_weight && !weighed) {
       if (orderSetupPending.value) return;
-      weighedPrompt.value = product;
+      openQuestion.value = { ...product };
       return;
     }
     if (!product.sold_by_weight && hasOptionGroups(product) && options === undefined) {
       if (orderSetupPending.value) return;
-      optionsPrompt.value = product;
+      openQuestion.value = { ...product };
       return;
     }
     // Balcão sem agente não tem trava nenhuma (gaveta de chave): pular o
@@ -2133,24 +2129,41 @@ export function usePosSale(deps: PosSaleDeps) {
     pushProduct(product, weighed, options);
   }
 
-  /** A confirmação do diálogo de peso: a peça entra como linha própria. */
-  function addWeighedProduct(product: POSProductProjection, weighed: POSWeighedEntry) {
-    weighedPrompt.value = null;
-    addProduct(product, weighed);
+  /** A resposta a uma pergunta que já não é a aberta não lança nada nem fecha a outra. */
+  function answerQuestion(asked: POSProductProjection | null, launch?: () => void) {
+    if (!asked || asked !== openQuestion.value) return;
+    openQuestion.value = null;
+    launch?.();
+    if (toAsk.length) void nextTick(askNextProduct); // o diálogo fecha antes, para abrir limpo
   }
 
-  function cancelWeighedPrompt() {
-    weighedPrompt.value = null;
+  /** A confirmação do diálogo de peso: a peça entra como linha própria. */
+  function addWeighedProduct(asked: POSProductProjection, weighed: POSWeighedEntry) {
+    answerQuestion(asked, () => addProduct(asked, weighed));
   }
 
   /** A confirmação do diálogo de escolhas (lista vazia = nada do opcional). */
-  function addOptionsProduct(product: POSProductProjection, options: POSCartItemOption[]) {
-    optionsPrompt.value = null;
-    addProduct(product, undefined, options);
+  function addOptionsProduct(asked: POSProductProjection, options: POSCartItemOption[]) {
+    answerQuestion(asked, () => addProduct(asked, undefined, options));
   }
 
-  function cancelOptionsPrompt() {
-    optionsPrompt.value = null;
+  const cancelProductQuestion = (asked: POSProductProjection | null) => answerQuestion(asked);
+
+  /**
+   * Os itens do "Último pedido" que perguntam, na vez de cada um: o diálogo é um só, e abrir
+   * todos de uma vez perdia os outros. Cancelar um passa ao seguinte.
+   */
+  let toAsk: POSProductProjection[] = [];
+  /** A pergunta aberta e a fila são desta venda: outra comanda, outra venda, outro cliente ou a volta ao quadro fecha as duas. */
+  function dropQuestions() {
+    toAsk = [];
+    openQuestion.value = null;
+  }
+  watch(() => cart.tabSessionKey, dropQuestions, { flush: "sync" });
+  // O último pedido é de quem saiu. Identificar quem ainda não tinha cadastro não é troca.
+  watch(() => cart.customerRef, (_, before) => { if (before) dropQuestions(); }, { flush: "sync" });
+  function askNextProduct() {
+    while (toAsk.length && !openQuestion.value) addProduct(toAsk.shift()!);
   }
 
   /**
@@ -2414,6 +2427,7 @@ export function usePosSale(deps: PosSaleDeps) {
     tabConflict.value = false;
     receiptIdentityChoices.value = [];
     nextCustomer();
+    dropQuestions(); // a venda sem comanda não muda de `tabSessionKey`
     cart.tabRef = "";
     cart.tabDisplay = "";
     cart.tabNumber = "";
@@ -3089,8 +3103,8 @@ export function usePosSale(deps: PosSaleDeps) {
     pendingReceiptDecision.value = null;
     takeInterruptedSaleTotal();
   }
-  // Voltar ao quadro também é sair da comanda.
-  watch(showTabs, (left) => { if (left) endCustomerDecision(); });
+  // Voltar ao quadro também é sair da comanda, na hora: no tick seguinte, a resposta já teria entrado.
+  watch(showTabs, (left) => { if (left) { endCustomerDecision(); dropQuestions(); } }, { flush: "sync" });
 
   /**
    * A venda passa a ser de outro cliente, ou de ninguém: o destino e os dados de quem sai voltam
@@ -3103,6 +3117,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (previous && previous === next) return;
     const leaving = previous || (!samePerson && customerDraftPending.value);
     if (leaving) Object.assign(cart, newDeliveryPlace());
+    if (leaving) dropQuestions(); // quem está só no rascunho não muda `customerRef`
     if (leaving || !next) Object.assign(cart, newCustomerData(), { receiptChannels: cart.receiptChannels.filter((channel) => channel !== "email") });
     removedDeliveryAddress.value = null;
     nextCustomer();
@@ -3441,7 +3456,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const turn = customerTurn;
     const typed = cart.customerRef.trim() ? "" : draft();
     return {
-      current: () => turn === customerTurn && (Boolean(cart.customerRef.trim()) || typed === draft()),
+      current: () => turn === customerTurn && tap.current() && (Boolean(cart.customerRef.trim()) || typed === draft()),
       say: (kind: "info" | "warning", title: string, reason = "") => {
         const left = !tap.current() || showTabs.value;
         const description = [reason, left
@@ -4041,13 +4056,28 @@ export function usePosSale(deps: PosSaleDeps) {
 
   function repeatCustomerLastOrder() {
     const items = customerLookup.value?.memory.last_order_items || [];
+    if (!items.length) return;
+    // No assistente da encomenda nenhum produto entra ainda: diz, em vez de não fazer nada.
+    if (orderSetupPending.value) return void toast.info("Monte a encomenda antes de repetir o último pedido.");
+    const missing: string[] = [];
+    const asked: string[] = [];
+    toAsk = [];
     for (const item of items) {
       const product = productFromMemoryItem(item);
-      if (!product) continue;
-      const qty = Number.parseInt(String(item.qty || 1), 10);
-      addProductQty(product, Number.isFinite(qty) ? qty : 1);
+      const qty = Number.parseInt(String(item.qty || 1), 10) || 1;
+      if (!product) {
+        missing.push(String(item.name || item.sku));
+      } else if (product.sold_by_weight || hasOptionGroups(product)) {
+        toAsk.push(product);
+        if (qty > 1 && !product.sold_by_weight) asked.push(`${product.name} (eram ${qty})`);
+      } else {
+        addProductQty(product, qty);
+      }
     }
-    if (items.length) cart.customerMemoryAction = "last_order";
+    if (missing.length) toast.info(`Não entrou na comanda: ${missing.join(", ")}`, { description: "Estava no último pedido e não está à venda no balcão agora.", duration: 8000 });
+    if (asked.length) toast.info(`Confira a quantidade: ${asked.join(", ")}`, { description: "O produto com escolhas entra um de cada vez.", duration: 8000 });
+    cart.customerMemoryAction = "last_order";
+    askNextProduct();
   }
 
   function buildCurrentIntent() {
@@ -5826,10 +5856,9 @@ export function usePosSale(deps: PosSaleDeps) {
     productQty,
     weighedPrompt,
     addWeighedProduct,
-    cancelWeighedPrompt,
     optionsPrompt,
     addOptionsProduct,
-    cancelOptionsPrompt,
+    cancelProductQuestion,
     lineQty,
     addProduct,
     setQty,

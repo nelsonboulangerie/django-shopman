@@ -3705,7 +3705,7 @@ def customer_history_summary(customer_ref: str, *, limit: int = 5) -> dict:
         "last_order_at": stats.last_order_at,
         "favorite_product": favorite,
         "favorite_item": favorite_item,
-        "last_order_items": last_order_items[:8],
+        "last_order_items": last_order_items,
     }
 
 
