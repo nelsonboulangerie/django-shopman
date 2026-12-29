@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2073",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "revisão do servidor igual à do rascunho → volta o rascunho e grava. (Chefe de Engenharia, 29/12) Abrir a comanda também grava e muda a revisão: a resposta da abertura precisa dizer a revisão que a comanda tinha antes.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_pos_tab_revision_boundary.py (ficha DEV-2026-2073)"
+}

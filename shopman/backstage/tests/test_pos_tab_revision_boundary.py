@@ -45,6 +45,15 @@ def test_stale_save_does_not_overwrite_other_device(client, tab):
     assert current.json()["revision"] == first.json()["revision"]
 
 
+def test_opening_tells_the_revision_the_tab_had_before(client, tab):
+    _, _, body = tab
+    saved = client.post(reverse("api-backstage-pos-tab-save"), body, content_type="application/json").json()["revision"]
+    opened = client.post(reverse("api-backstage-pos-tab-open", args=["77"])).json()
+    assert opened.get("revision_before") == saved
+    assert opened["revision"] != saved, "abrir também grava: só a revisão de antes responde se alguém mexeu"
+    assert client.post(reverse("api-backstage-pos-tab-open", args=["77"])).json()["revision_before"] == opened["revision"]
+
+
 @requires_postgres
 def test_two_connections_cannot_save_same_revision(tab):
     counter, session, body = tab
