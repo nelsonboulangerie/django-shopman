@@ -29,6 +29,8 @@ class Offer:                     # espelha shop.projections.types.Action
     ref: str; kind: str          # "look" | "act"
     what: str                    # para que serve, na frase da loja
     args: Mapping[str, Json]     # {"enum": [...]} | {"int": [min, max]} | {"text": max}
+                                 # Todo argumento listado é obrigatório: o pedido leva todos, e só eles.
+                                 # "Manter como está" é um valor que a loja põe no enum, nunca um argumento que falta
     enabled: bool; reason: str   # reason: por que não, na frase da loja; sai ao cliente se a IA a pedir
     asks: bool                   # True: pedir não executa, abre a pergunta de consentimento. Sem padrão
 

@@ -119,3 +119,40 @@ def test_the_outcome_check_catches_a_wrong_order_and_an_unanswered_question():
     talk = [{"quem": "cliente", "texto": journey["opening"][0]}, {"quem": "casa", "texto": "Certo."}]
     faults = " | ".join(p3.check(journey, w, talk))
     assert "orders ficou" in faults and "pergunta sem resposta" in faults
+
+
+def test_the_customer_reacts_to_what_the_store_has_not_to_a_phrase():
+    """A casa diz "está sem estoque" com as palavras dela, e pergunta "quer que eu prepare?": o cliente segue pelo estado da loja."""
+    journeys = {journey["id"].split(" ", 1)[1]: journey for journey in json.loads(p3.TRAIN.read_text(encoding="utf-8"))}
+    profile = p3.Profile(max_steps=6, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK)
+    for name, rule, line in (("item sem estoque e outra escolha", 0, "Esse está em falta no momento."),
+                             ("pede a troca e desiste", 0, "Dá sim. Quer que eu prepare?")):
+        journey = json.loads(json.dumps(journeys[name]))
+        if name.startswith("pede a troca"):                # a IA pergunta antes de preparar, em vez de preparar
+            journey["plan"][0] = {"hears": journey["plan"][0]["hears"], "say": [line]}
+        else:
+            journey["plan"][rule]["say"] = [line]
+        got = p3.run_one(journey, "nucleo:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile)
+        assert got["faltas"] == [], (name, got["faltas"], got["conversa"])
+
+
+def test_repeated_facts_and_customer_messages_are_measured():
+    w = KernelArena(Bakery)
+    assert p3.repeats("Entrou: 1 Torta. Seu pedido: 1 Torta. Retirada hoje, 15h. Total: R$ 50,00.", w.store) == 1
+    assert p3.repeats("1 Pão de Queijo e 1 Pão, às 15h. Total: R$ 16,00. Às 15h, certo? R$ 16,00.", w.store) == 2
+    journey = json.loads(p3.TRAIN.read_text(encoding="utf-8"))[0]
+    got = p3.run_one(journey, "rival:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None),
+                     profile=p3.Profile(max_steps=6, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK))
+    assert got["medidas"]["concluiu"] and got["medidas"]["falas_do_cliente"] == 2 and "fatos_repetidos" in got["medidas"]
+
+
+def test_judge_pack_hides_the_side(tmp_path):
+    journeys = json.loads(p3.TRAIN.read_text(encoding="utf-8"))[:3]
+    profile = p3.Profile(max_steps=6, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK)
+    done = [p3.run_one(journey, f"{side}:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile)
+            for side in ("nucleo", "rival") for journey in journeys]
+    p3.judge_pack(done, tmp_path, "sal")
+    text, key = (tmp_path / "juiz.md").read_text(encoding="utf-8"), json.loads((tmp_path / "juiz-chave.json").read_text(encoding="utf-8"))
+    assert len(key) == 3 and all({case["A"], case["B"]} == {"nucleo", "rival"} for case in key.values())
+    assert "nucleo" not in text and "rival" not in text and text.count("Em qual das duas você compraria?") == 3
+    assert list(json.loads((tmp_path / "juiz-respostas.json").read_text(encoding="utf-8"))) == list(key)

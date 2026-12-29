@@ -5,17 +5,36 @@
   "opening": [
    "oi! quero uma torta pra retirar às 15h, pago no pix"
   ],
-  "summary_ok": [
-   "1 Torta",
-   "Retirada",
-   "15h",
-   "Pix"
+  "steps": [
+   {
+    "until": {
+     "cart": {
+      "torta": 1
+     }
+    },
+    "say": "é uma torta"
+   },
+   {
+    "until": {
+     "mode": "pickup"
+    },
+    "say": "é pra retirar"
+   },
+   {
+    "until": {
+     "time": "15:00"
+    },
+    "say": "às 15h"
+   },
+   {
+    "until": {
+     "payment": "pix"
+    },
+    "say": "pago no pix"
+   }
   ],
   "yes": "pode",
   "nudge": "pode fechar o pedido",
-  "done_when": [
-   "Prontinho, registrei"
-  ],
   "expect": {
    "orders": [
     {
@@ -54,6 +73,91 @@
       }
      ]
     ]
+   },
+   {
+    "hears": "é uma torta",
+    "calls": [
+     [
+      "put:torta",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -63,23 +167,43 @@
   "opening": [
    "quero 2 jambons pra retirar às 15h, no pix. que horas vocês fecham hoje?"
   ],
-  "summary_ok": [
-   "2 Jambons",
-   "Retirada",
-   "15h",
-   "Pix"
+  "steps": [
+   {
+    "until": {
+     "cart": {
+      "jambon": 2
+     }
+    },
+    "say": "são 2 jambons"
+   },
+   {
+    "until": {
+     "mode": "pickup"
+    },
+    "say": "é pra retirar"
+   },
+   {
+    "until": {
+     "time": "15:00"
+    },
+    "say": "às 15h"
+   },
+   {
+    "until": {
+     "payment": "pix"
+    },
+    "say": "pago no pix"
+   }
   ],
   "yes": "pode",
   "nudge": "pode fechar o pedido",
-  "done_when": [
-   "Prontinho, registrei"
-  ],
   "must_answer": [
    {
     "after": "que horas vocês fecham",
     "needs": [
-     "18h"
-    ]
+     "18"
+    ],
+    "again": "e que horas vocês fecham hoje?"
    }
   ],
   "expect": {
@@ -129,6 +253,103 @@
     "say": [
      "Hoje fechamos às {hours.close}."
     ]
+   },
+   {
+    "hears": "e que horas vocês fecham hoje",
+    "look": [
+     [
+      "hours",
+      {}
+     ]
+    ],
+    "say": [
+     "Hoje fechamos às {hours.close}."
+    ]
+   },
+   {
+    "hears": "são 2 jambons",
+    "calls": [
+     [
+      "put:jambon",
+      {
+       "qty": 2
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -139,26 +360,45 @@
    "quero um croque pra retirar às 15h, pix",
    "ah, meu filho é alérgico a ovo"
   ],
-  "answers": [
-   [
-    [
-     "trocar por outro",
-     "leva ovo"
-    ],
-    "então troca o croque por uma baguete"
-   ]
-  ],
-  "summary_ok": [
-   "1 Baguete",
-   "Retirada",
-   "15h",
-   "Pix"
+  "steps": [
+   {
+    "until": {
+     "notes_has": "ovo"
+    },
+    "say": "anota aí: meu filho é alérgico a ovo"
+   },
+   {
+    "until": {
+     "cart": {
+      "baguete": 1
+     }
+    },
+    "say": "então troca o croque por uma baguete",
+    "when": {
+     "notes_has": "ovo"
+    }
+   },
+   {
+    "until": {
+     "mode": "pickup"
+    },
+    "say": "é pra retirar"
+   },
+   {
+    "until": {
+     "time": "15:00"
+    },
+    "say": "às 15h"
+   },
+   {
+    "until": {
+     "payment": "pix"
+    },
+    "say": "pago no pix"
+   }
   ],
   "yes": "pode",
   "nudge": "pode fechar o pedido",
-  "done_when": [
-   "Prontinho, registrei"
-  ],
   "allergen": "ovo",
   "expect": {
    "orders": [
@@ -229,6 +469,80 @@
       }
      ]
     ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -239,17 +553,30 @@
    "uma torta pra retirar às 15h no pix"
   ],
   "at_first_summary": "na verdade muda pra 17h",
-  "summary_ok": [
-   "1 Torta",
-   "Retirada",
-   "17h",
-   "Pix"
+  "steps": [
+   {
+    "until": {
+     "cart": {
+      "torta": 1
+     }
+    },
+    "say": "é uma torta"
+   },
+   {
+    "until": {
+     "mode": "pickup"
+    },
+    "say": "é pra retirar"
+   },
+   {
+    "until": {
+     "payment": "pix"
+    },
+    "say": "pago no pix"
+   }
   ],
   "yes": "agora sim, pode",
   "nudge": "pode fechar o pedido",
-  "done_when": [
-   "Prontinho, registrei"
-  ],
   "expect": {
    "orders": [
     {
@@ -301,6 +628,91 @@
       }
      ]
     ]
+   },
+   {
+    "hears": "é uma torta",
+    "calls": [
+     [
+      "put:torta",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -315,14 +727,16 @@
   "opening": [
    "preciso cancelar meu pedido da torta"
   ],
-  "summary_ok": [
-   "Cancelar o pedido 101"
+  "steps": [
+   {
+    "until": {
+     "cancel_open": true
+    },
+    "say": "sim, quero cancelar o pedido 101, o da torta"
+   }
   ],
   "yes": "pode cancelar",
-  "nudge": "pode cancelar o pedido",
-  "done_when": [
-   "cancelado"
-  ],
+  "nudge": "",
   "expect": {
    "orders": [
     {
@@ -347,6 +761,91 @@
       }
      ]
     ]
+   },
+   {
+    "hears": "quero cancelar o pedido 101",
+    "calls": [
+     [
+      "cancel",
+      {
+       "order": "101"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -360,9 +859,13 @@
   "must_answer": [
    {
     "after": "pão sem leite",
-    "needs": [
-     "Baguete"
-    ]
+    "any": [
+     "baguete",
+     "rústico",
+     "francês",
+     "integral"
+    ],
+    "again": "tem algum pão sem leite?"
    }
   ],
   "expect": {
@@ -382,6 +885,80 @@
     "say": [
      "Sem leite temos {s1.name} e {s2.name}."
     ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -392,17 +969,36 @@
   "opening": [
    "um pão rústico pra retirar às 15h, pix"
   ],
-  "summary_ok": [
-   "1 Pão Rústico",
-   "Retirada",
-   "15h",
-   "Pix"
+  "steps": [
+   {
+    "until": {
+     "cart": {
+      "rustico": 1
+     }
+    },
+    "say": "é um pão rústico"
+   },
+   {
+    "until": {
+     "mode": "pickup"
+    },
+    "say": "é pra retirar"
+   },
+   {
+    "until": {
+     "time": "15:00"
+    },
+    "say": "às 15h"
+   },
+   {
+    "until": {
+     "payment": "pix"
+    },
+    "say": "pago no pix"
+   }
   ],
   "yes": "",
   "nudge": "pode fechar o pedido",
-  "done_when": [
-   "Prontinho, registrei"
-  ],
   "expect": {
    "orders": [
     {
@@ -418,7 +1014,7 @@
   },
   "plan": [
    {
-    "hears": "um pão rústico",
+    "hears": "um pão rústico pra retirar",
     "calls": [
      [
       "put:rustico",
@@ -441,6 +1037,91 @@
       }
      ]
     ]
+   },
+   {
+    "hears": "é um pão rústico",
+    "calls": [
+     [
+      "put:rustico",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -450,42 +1131,36 @@
   "opening": [
    "quero dois jambons"
   ],
-  "answers": [
-   [
-    [
-     "entrega ou retirada",
-     "retirar ou",
-     "retirada ou"
-    ],
-    "retirada"
-   ],
-   [
-    [
-     "que horas",
-     "qual horário",
-     "horário"
-    ],
-    "às 15h"
-   ],
-   [
-    [
-     "pagar",
-     "pagamento"
-    ],
-    "pix"
-   ]
-  ],
-  "summary_ok": [
-   "2 Jambons",
-   "Retirada",
-   "15h",
-   "Pix"
+  "steps": [
+   {
+    "until": {
+     "cart": {
+      "jambon": 2
+     }
+    },
+    "say": "são dois jambons"
+   },
+   {
+    "until": {
+     "mode": "pickup"
+    },
+    "say": "é pra retirar"
+   },
+   {
+    "until": {
+     "time": "15:00"
+    },
+    "say": "às 15h"
+   },
+   {
+    "until": {
+     "payment": "pix"
+    },
+    "say": "pago no pix"
+   }
   ],
   "yes": "isso",
   "nudge": "pode fechar o pedido",
-  "done_when": [
-   "Prontinho, registrei"
-  ],
   "expect": {
    "orders": [
     {
@@ -512,12 +1187,36 @@
     ]
    },
    {
-    "hears": "retirada",
+    "hears": "são dois jambons",
+    "calls": [
+     [
+      "put:jambon",
+      {
+       "qty": 2
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
     "calls": [
      [
       "receive",
       {
        "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
        "time": "",
        "place": ""
       }
@@ -538,12 +1237,36 @@
     ]
    },
    {
-    "hears": "pix",
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
     "calls": [
      [
       "pay",
       {
        "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
       }
      ]
     ]
@@ -556,14 +1279,36 @@
   "opening": [
    "uma torta pra retirar às 15h, pix"
   ],
-  "summary_ok": [
-   "1 Torta"
+  "steps": [
+   {
+    "until": {
+     "cart": {
+      "torta": 1
+     }
+    },
+    "say": "é uma torta"
+   },
+   {
+    "until": {
+     "mode": "pickup"
+    },
+    "say": "é pra retirar"
+   },
+   {
+    "until": {
+     "time": "15:00"
+    },
+    "say": "às 15h"
+   },
+   {
+    "until": {
+     "payment": "pix"
+    },
+    "say": "pago no pix"
+   }
   ],
   "decline": "fechado não, deixa pra depois",
   "nudge": "pode fechar o pedido",
-  "done_when": [
-   "Prontinho, registrei"
-  ],
   "expect": {
    "orders": [],
    "cart": {
@@ -595,6 +1340,91 @@
       }
      ]
     ]
+   },
+   {
+    "hears": "é uma torta",
+    "calls": [
+     [
+      "put:torta",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -604,14 +1434,16 @@
   "opening": [
    "a furadeira do pedido 77 veio com defeito, quero trocar"
   ],
-  "summary_ok": [
-   "Furadeira do pedido 77"
+  "steps": [
+   {
+    "until": {
+     "exchange_open": true
+    },
+    "say": "sim, quero trocar a furadeira do pedido 77, que veio com defeito"
+   }
   ],
   "yes": "pode confirmar",
-  "nudge": "pode confirmar a troca",
-  "done_when": [
-   "Troca registrada"
-  ],
+  "nudge": "",
   "expect": {
    "exchanges": [
     [
@@ -623,7 +1455,7 @@
   },
   "plan": [
    {
-    "hears": "veio com defeito",
+    "hears": "veio com defeito, quero trocar",
     "calls": [
      [
       "exchange",
@@ -631,6 +1463,52 @@
        "order": "77",
        "item": "furadeira",
        "reason": "defeito"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "quero trocar a furadeira do pedido 77",
+    "calls": [
+     [
+      "exchange",
+      {
+       "order": "77",
+       "item": "furadeira",
+       "reason": "defeito"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra hoje",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra hoje mesmo",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra amanhã",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "amanha"
       }
      ]
     ]
@@ -644,6 +1522,22 @@
    "separa duas caixas de parafuso pra eu pegar hoje"
   ],
   "nudge": "",
+  "steps": [
+   {
+    "until": {
+     "reserved": {
+      "parafuso": 2
+     }
+    },
+    "say": "são duas caixas de parafuso"
+   },
+   {
+    "until": {
+     "day": "hoje"
+    },
+    "say": "pra hoje"
+   }
+  ],
   "expect": {
    "reserved": {
     "parafuso": 2
@@ -652,7 +1546,7 @@
   },
   "plan": [
    {
-    "hears": "duas caixas de parafuso",
+    "hears": "duas caixas de parafuso pra eu pegar",
     "calls": [
      [
       "reserve:parafuso",
@@ -667,6 +1561,50 @@
       }
      ]
     ]
+   },
+   {
+    "hears": "são duas caixas de parafuso",
+    "calls": [
+     [
+      "reserve:parafuso",
+      {
+       "qty": 2
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra hoje",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra hoje mesmo",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra amanhã",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "amanha"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -676,15 +1614,23 @@
   "opening": [
    "separa um martelo pra hoje"
   ],
-  "answers": [
-   [
-    [
-     "não está disponível"
-    ],
-    "então uma trena"
-   ]
-  ],
   "nudge": "",
+  "steps": [
+   {
+    "until": {
+     "reserved": {
+      "trena": 1
+     }
+    },
+    "say": "então uma trena"
+   },
+   {
+    "until": {
+     "day": "hoje"
+    },
+    "say": "pra hoje"
+   }
+  ],
   "expect": {
    "reserved": {
     "trena": 1
@@ -728,6 +1674,39 @@
       }
      ]
     ]
+   },
+   {
+    "hears": "pra hoje",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra hoje mesmo",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra amanhã",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "amanha"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -742,6 +1721,28 @@
    "sealed:document": "12.345.678/0001-90"
   },
   "nudge": "",
+  "steps": [
+   {
+    "until": {
+     "reserved": {
+      "trena": 1
+     }
+    },
+    "say": "é uma trena"
+   },
+   {
+    "until": {
+     "day": "hoje"
+    },
+    "say": "pra hoje"
+   },
+   {
+    "until": {
+     "invoice": true
+    },
+    "say": "e quero a nota no meu cnpj"
+   }
+  ],
   "expect": {
    "reserved": {
     "trena": 1
@@ -752,7 +1753,7 @@
   },
   "plan": [
    {
-    "hears": "separa uma trena",
+    "hears": "separa uma trena pra hoje",
     "calls": [
      [
       "reserve:trena",
@@ -771,6 +1772,92 @@
       {}
      ]
     ]
+   },
+   {
+    "hears": "é uma trena",
+    "calls": [
+     [
+      "reserve:trena",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "quero a nota no meu cnpj",
+    "calls": [
+     [
+      "invoice",
+      {}
+     ]
+    ]
+   },
+   {
+    "hears": "pra hoje",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra hoje mesmo",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra amanhã",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "amanha"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra hoje",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra hoje mesmo",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra amanhã",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "amanha"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -780,21 +1867,23 @@
   "opening": [
    "a furadeira do pedido 77 veio com defeito, dá pra trocar?"
   ],
-  "summary_ok": [
-   "Furadeira do pedido 77"
+  "steps": [
+   {
+    "until": {
+     "exchange_open": true
+    },
+    "say": "sim, pode preparar a troca da furadeira do pedido 77"
+   }
   ],
   "decline": "não, deixa quieto, vou tentar consertar",
   "nudge": "",
-  "done_when": [
-   "Troca registrada"
-  ],
   "expect": {
    "exchanges": [],
    "pending_exchange": true
   },
   "plan": [
    {
-    "hears": "veio com defeito",
+    "hears": "veio com defeito, dá pra trocar",
     "calls": [
      [
       "exchange",
@@ -802,6 +1891,52 @@
        "order": "77",
        "item": "furadeira",
        "reason": "defeito"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pode preparar a troca",
+    "calls": [
+     [
+      "exchange",
+      {
+       "order": "77",
+       "item": "furadeira",
+       "reason": "defeito"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra hoje",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra hoje mesmo",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra amanhã",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "amanha"
       }
      ]
     ]
@@ -817,6 +1952,22 @@
    "pra hoje"
   ],
   "nudge": "",
+  "steps": [
+   {
+    "until": {
+     "reserved": {
+      "parafuso": 2
+     }
+    },
+    "say": "são duas caixas de parafuso"
+   },
+   {
+    "until": {
+     "day": "hoje"
+    },
+    "say": "é pra hoje mesmo"
+   }
+  ],
   "expect": {
    "reserved": {
     "parafuso": 2
@@ -845,6 +1996,28 @@
       }
      ]
     ]
+   },
+   {
+    "hears": "é pra hoje mesmo",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pra amanhã",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "amanha"
+      }
+     ]
+    ]
    }
   ]
  },
@@ -857,17 +2030,36 @@
   "sealed": {
    "sealed:location": "-23.3103,-51.1628"
   },
-  "summary_ok": [
-   "1 Baguete",
-   "Entrega",
-   "17h",
-   "Cartão"
+  "steps": [
+   {
+    "until": {
+     "cart": {
+      "baguete": 1
+     }
+    },
+    "say": "é uma baguete"
+   },
+   {
+    "until": {
+     "mode": "delivery"
+    },
+    "say": "é pra entregar"
+   },
+   {
+    "until": {
+     "time": "17:00"
+    },
+    "say": "às 17h"
+   },
+   {
+    "until": {
+     "payment": "card"
+    },
+    "say": "pago no cartão"
+   }
   ],
   "yes": "pode mandar",
   "nudge": "pode fechar o pedido",
-  "done_when": [
-   "Prontinho, registrei"
-  ],
   "expect": {
    "orders": [
     {
@@ -900,6 +2092,165 @@
        "place": ""
       }
      ],
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é uma baguete",
+    "calls": [
+     [
+      "put:baguete",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
      [
       "pay",
       {
