@@ -230,6 +230,21 @@ def test_a_marca_que_nao_se_sabe_qual_e_vira_pergunta_e_o_resumo_nao_pede_o_sim(
     assert house.unclear("call_person", {"reason": "[condição de saúde omitida]"}) is None  # a equipe lê a conversa
 
 
+def test_enquanto_a_casa_pergunta_o_endereco_o_resumo_nao_oferece_nem_o_antigo_nem_a_retirada(shop, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Santos", "350" if "350" in text else "12", "86020-040"))
+    house, _ = _reviewed(shop)
+    doubt = ["Rua Goiás 10", "Rua Bahia 20", "deixa no primeiro mesmo"]
+    house.veil.hide_talk(doubt)
+    assert house.unclear("receive", {"mode": "delivery", "street": "[endereço omitido]"}).blocks[0].asks
+    assert not (seen := house.run("review", {})).offer and "retirada" not in seen.says.lower(), seen
+    hour = next(options for name, options in house.scene().choices.items() if name.startswith("times:")).options[-1].ref
+    assert house.run("receive", {"mode": "delivery", "street": "Rua Santos, 350", "complement": "apto 12", "time": hour}).ok and house.run("review", {}).offer
+    assert house.run("receive", {"address": "Rua Santos, 12"}).ok and not house.run("review", {}).offer  # falta o complemento da casa 12
+    assert house.run("receive", {"complement": "fundos"}).ok and "Rua Santos, 12 - fundos" in house.run("review", {}).blocks[-1].text
+    house.veil.hide_talk(doubt)
+    assert house.unclear("receive", {"complement": "[endereço omitido], bloco b"}).blocks[0].asks and not house.run("review", {}).offer
+
+
 def test_a_etiqueta_do_cadastro_dita_por_ele_escolhe_o_endereco(shop, customer):  # noqa: F811
     from shopman.guestman.models import CustomerAddress
 
