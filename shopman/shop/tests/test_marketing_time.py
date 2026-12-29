@@ -61,6 +61,7 @@ def test_named_zone_rejects_an_offset_that_does_not_apply_on_that_date():
     ).isoformat() == valid.isoformat()
 
 
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     ("instant", "allowed", "next_allowed"),
     [

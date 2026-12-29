@@ -2497,6 +2497,7 @@
             "_POS_FIELDSETS",
             "_PRODUCTION_FIELDSETS",
             "_PURCHASE_FIELDSETS",
+            "_QUIET_HOURS_FIELDS",
             "_SEARCH_FIELDSETS",
             "_ShopSingletonAdmin",
             "_adapter_choices",
@@ -8147,6 +8148,20 @@
         "promotion.birthday-discount-taken",
         "promotion.eligibility",
         "promotion.minimum-order-eligibility"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/policies/quiet_hours.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "notification.quiet-hours"
       ],
       "responsibilities": [
         "decisão"

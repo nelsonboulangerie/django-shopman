@@ -10,14 +10,13 @@ the operator never chose.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
 from django.utils import timezone
 
-QUIET_HOURS_START = time(20, 0)
-QUIET_HOURS_END = time(8, 0)
+from shopman.shop.policies.quiet_hours import quiet_hours
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,22 +116,23 @@ def local(value: datetime, *, timezone_name: str) -> datetime:
 
 
 def delivery_window(value: datetime, *, timezone_name: str) -> DeliveryWindow:
-    """Apply the approved 20:00–08:00 direct-message quiet-hours policy."""
+    """Apply the shop's direct-message quiet hours (``policies/quiet_hours.py``)."""
 
     localized = local(value, timezone_name=timezone_name)
     if quiet_hours_suspended_for_local_simulation():
         return DeliveryWindow(True, localized, None)
     wall = localized.timetz().replace(tzinfo=None)
-    if QUIET_HOURS_END <= wall < QUIET_HOURS_START:
+    quiet = quiet_hours()
+    if quiet.end <= wall < quiet.start:
         return DeliveryWindow(True, localized, None)
 
     opening_day: date
-    if wall >= QUIET_HOURS_START:
+    if wall >= quiet.start:
         opening_day = localized.date() + timedelta(days=1)
     else:
         opening_day = localized.date()
     opening = resolve_wall_time(
-        datetime.combine(opening_day, QUIET_HOURS_END),
+        datetime.combine(opening_day, quiet.end),
         timezone_name=timezone_name,
         fold="earlier",
     )

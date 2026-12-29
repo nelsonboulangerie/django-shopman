@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2022",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "n29-fornada-de-madrugada = esperar-e-guardar.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2022: Entre 20h e 8h, o aviso da fornada da sacola espera as 8h, e a reserva vale até as 9h. Aceite shopman/shop/tests/test_fornada_de_madrugada_espera_a_manha.py vermelho-verde na CI"
+}

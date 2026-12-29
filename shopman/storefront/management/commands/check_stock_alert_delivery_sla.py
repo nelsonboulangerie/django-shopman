@@ -13,6 +13,8 @@ class Command(BaseCommand):
         parser.add_argument("--minutes", type=int, default=10)
 
     def handle(self, *args, **options):
+        from shopman.orderman.models import Directive
+
         from shopman.shop.services.observability import create_operator_alert
         from shopman.storefront.models import StockAlertDelivery
         from shopman.storefront.stock_alert_delivery import _alert_indeterminate, resolve_settled_dispatch_alerts
@@ -27,6 +29,12 @@ class Command(BaseCommand):
                 StockAlertDelivery.Status.INDETERMINATE,
             ],
             updated_at__lte=cutoff,
+        ).exclude(
+            # Aviso com hora marcada (o silêncio da noite) só atrasa depois dela; o que já falhou conta.
+            status=StockAlertDelivery.Status.QUEUED,
+            directive_id__in=Directive.objects.filter(
+                status="queued", attempts=0, available_at__gt=cutoff,
+            ).values("pk"),
         )
         counts = {status: stuck.filter(status=status).count() for status, _ in StockAlertDelivery.Status.choices}
         total = sum(counts.values())

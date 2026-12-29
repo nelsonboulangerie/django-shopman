@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import logging
 import re
+from math import ceil
 
 from django.db import transaction
 from django.utils import timezone
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 
 from shopman.shop.directives import STOCK_ALERT_DELIVER
+from shopman.shop.policies import quiet_hours
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +24,11 @@ class StockAlertDeliveryHandler:
         delivery_id = (message.payload or {}).get("delivery_id")
         if not delivery_id:
             raise DirectiveTerminalError("missing delivery_id")
+
+        # De madrugada ninguém é acordado: a conferência inteira e o envio esperam a manhã.
+        if wait := quiet_hours.quiet_wait():
+            _defer_directive(message, seconds=ceil((wait.send_at - timezone.now()).total_seconds()))
+            return
 
         outcome = _claim(int(delivery_id))
         if outcome == "indeterminate":
@@ -48,7 +55,7 @@ class _Deferred:
 def _defer_directive(message, *, seconds: int) -> None:
     """Devolver a directive à fila para depois da janela, sem gastar tentativa.
 
-    Contato ocupado não é falha do provedor: o backoff exponencial do worker (2, 4,
+    Contato ocupado e horário de silêncio não são falha do provedor: o backoff exponencial do worker (2, 4,
     8 s…) chamaria de novo DENTRO da janela de assentamento e esgotaria as tentativas
     à toa. Mesmo padrão de contenção de ``catalog_projection``.
     """

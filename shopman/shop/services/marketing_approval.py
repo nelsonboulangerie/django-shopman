@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.utils import timezone
+from shopman.utils.formatting import format_clock
 
 from shopman.shop.marketing_policy import resolve_marketing_policy
 from shopman.shop.models import (
@@ -27,6 +28,7 @@ from shopman.shop.models import (
     MarketingContentArtifact,
     MarketingOutbox,
 )
+from shopman.shop.policies.quiet_hours import quiet_hours
 from shopman.shop.services import audience as audience_service
 from shopman.shop.services import (
     audience_snapshot,
@@ -168,15 +170,17 @@ def approve_command(
             )
             if not base_window.allowed:
                 next_allowed = base_window.next_allowed_at
+                quiet = quiet_hours()
+                starts, ends = format_clock(quiet.start), format_clock(quiet.end)
                 raise RejectCommand(
                     code=("scheduled_in_quiet_hours" if normalized_publish_at is not None else "quiet_hours_active"),
-                    detail=("O WhatsApp fica em silêncio das 20h às 8h. Escolha o próximo horário permitido."),
+                    detail=f"O WhatsApp fica em silêncio das {starts} às {ends}. Escolha o próximo horário permitido.",
                     outcome={
                         "next_allowed_at": next_allowed.isoformat() if next_allowed else "",
                         "publish_timezone": effective_timezone,
                     },
                     field_errors={
-                        "publish_at": ("Escolha um horário entre 8h e 20h.",),
+                        "publish_at": (f"Escolha um horário entre {ends} e {starts}.",),
                     },
                 )
 

@@ -596,6 +596,13 @@ def _parse_prep_minutes_by_sku(raw: str) -> dict[str, int]:
     return result
 
 
+_QUIET_HOURS_FIELDS = (
+    ("start", "Silêncio: começa às", "Em branco = 20h."),
+    ("end", "Silêncio: termina às", "Em branco = 8h."),
+    ("reservation_until", "Reserva da sacola: vale até as", "Em branco = uma hora depois do fim do silêncio."),
+)
+
+
 def _defaults_form_fields() -> dict[str, forms.Field]:
     fields: dict[str, forms.Field] = {
         "defaults_notifications_backend": forms.ChoiceField(
@@ -1224,6 +1231,14 @@ def _defaults_form_fields() -> dict[str, forms.Field]:
             "a última tabela que chegou."
         ),
     )
+    for key, label, help_text in _QUIET_HOURS_FIELDS:
+        fields[f"defaults_quiet_hours_{key}"] = forms.TimeField(
+            label=label,
+            required=False,
+            input_formats=["%H:%M"],
+            widget=UnfoldAdminTimeWidget(format="%H:%M"),
+            help_text=help_text,
+        )
     fields["defaults_marketing_whatsapp_minimum_audience"] = forms.IntegerField(
         label="Mínimo de pessoas elegíveis numa campanha de WhatsApp",
         required=False,
@@ -1907,6 +1922,11 @@ class ShopForm(forms.ModelForm):
         if self._has("defaults_cest_reader_url"):
             self.fields["defaults_cest_reader_url"].initial = (defaults.get("fiscal_sources") or {}).get("cest_reader_url")
 
+        if self._has("defaults_quiet_hours_start"):
+            quiet = defaults.get("quiet_hours") if isinstance(defaults.get("quiet_hours"), dict) else {}
+            for key, _label, _help in _QUIET_HOURS_FIELDS:
+                self.fields[f"defaults_quiet_hours_{key}"].initial = quiet.get(key)
+
         if self._has("defaults_marketing_whatsapp_minimum_audience"):
             marketing = defaults.get("marketing") if isinstance(defaults.get("marketing"), dict) else {}
             # Mostra o que está GRAVADO; ausente fica em branco com o padrão no
@@ -2059,7 +2079,22 @@ class ShopForm(forms.ModelForm):
         ai_routes.clean(self, cleaned_data)
         return cleaned_data
 
+    def _typed_quiet_hours(self) -> dict[str, str]:
+        typed = {key: self.cleaned_data.get(f"defaults_quiet_hours_{key}") for key, _l, _h in _QUIET_HOURS_FIELDS}
+        return {key: _format_admin_time(value) for key, value in typed.items() if value is not None}
+
     def _clean_defaults(self, cleaned_data: dict) -> None:
+        if self._has("defaults_quiet_hours_start"):
+            from shopman.shop.policies.quiet_hours import parse_quiet_hours
+
+            try:
+                parse_quiet_hours(self._typed_quiet_hours())
+            except ValueError:
+                self.add_error(
+                    "defaults_quiet_hours_start",
+                    "O silêncio começa à noite e termina de manhã, e a reserva vale até depois do fim. Ex.: 20h, 8h e 9h.",
+                )
+
         if self._has("defaults_dynamic_collections"):
             refs = cleaned_data.get("defaults_dynamic_collections") or []
             if len(refs) != len(set(refs)):
@@ -2625,6 +2660,12 @@ class ShopForm(forms.ModelForm):
             else:
                 defaults.pop("fiscal_sources", None)
 
+        if self._has("defaults_quiet_hours_start"):
+            if quiet := self._typed_quiet_hours():
+                defaults["quiet_hours"] = quiet
+            else:
+                defaults.pop("quiet_hours", None)
+
         if self._has("defaults_marketing_whatsapp_minimum_audience"):
             marketing = defaults.get("marketing") if isinstance(defaults.get("marketing"), dict) else {}
             marketing = dict(marketing)
@@ -3049,6 +3090,18 @@ _MENU_FIELDSETS = (
                 "Se os indisponíveis aparecem no cardápio, as coleções dinâmicas (a "
                 "ordem da lista define a ordem no cardápio) e o canal padrão de "
                 "notificações. As coleções vêm do registry canônico do core."
+            ),
+        },
+    ),
+    (
+        "Horário de silêncio",
+        {
+            "fields": (
+                ("defaults_quiet_hours_start", "defaults_quiet_hours_end"), "defaults_quiet_hours_reservation_until",
+            ),
+            "description": (
+                "Nesse horário nenhuma campanha, aviso de fornada da sacola ou “Me avise” sai: tudo espera "
+                "o fim do silêncio, e a reserva da sacola espera junto. Avisos do pedido já feito saem na hora."
             ),
         },
     ),
