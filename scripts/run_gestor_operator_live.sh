@@ -70,6 +70,8 @@ export DOORMAN_MESSAGE_SENDER_CLASS=shopman.shop.tests.e2e.otp_sender.E2EFileSen
 export SHOPMAN_STOREFRONT_BASE_URL="${STORE_URL}" SHOPMAN_KDS_BASE_URL="${KDS_URL}" SHOPMAN_ORDERS_BASE_URL="${GESTOR_URL}"
 export SHOPMAN_PRODUCTION_BASE_URL="${PRODUCTION_URL}" SHOPMAN_POS_BASE_URL="${POS_URL}"
 export CSRF_TRUSTED_ORIGINS="${STORE_URL},${KDS_URL},${GESTOR_URL},${PRODUCTION_URL},${POS_URL}"
+# As telas se conhecem: o PDV abre as Entregas do Gestor, e o Gestor devolve ao PDV (E2, #6407).
+export NUXT_PUBLIC_ORDERS_URL="${GESTOR_URL}/" NUXT_PUBLIC_POS_URL="${POS_URL}/"
 unset REDIS_URL
 export TEST_STACK_CONTROL_DIR="${CONTROL_DIR}"
 # A central de entregas simulada (ensaio X4 e X10): o alpha tem a TaOn ligada, e com ela o cartão
