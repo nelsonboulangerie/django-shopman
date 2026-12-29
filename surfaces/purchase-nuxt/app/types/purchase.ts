@@ -71,6 +71,8 @@ export interface Material {
    * o Compras deixou o pedido aqui. Fecham quando o pedido sai ao fornecedor.
    */
   internalRequests?: InternalRequest[];
+  /** A casa não compra nem conta este insumo: custo zero, sem reposição. */
+  uncounted?: boolean;
 }
 
 export interface InternalRequest {
