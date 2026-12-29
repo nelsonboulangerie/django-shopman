@@ -5,35 +5,32 @@ import type { DailyLimitProjection } from "~/types/recipeBook";
 
 useHead({ title: "Limites por dia" });
 
-const { items, forbidden, pending, error, refresh, decide, undo, busyRef, failure } = useDailyLimits();
+const { items, forbidden, pending, error, refresh, decide, undo, busy, failures } = useDailyLimits();
 
-const editing = ref("");
-const typed = ref<number | null>(null);
-/** O que foi decidido nesta visita: só esse oferece Desfazer. */
-const decidedHere = ref<string[]>([]);
+/** O que cada item tem digitado em "Outro número". Existir aqui é o formulário dele estar aberto. */
+const drafts = ref<Record<string, string>>({});
+/** A decisão tomada nesta visita: só ela oferece Desfazer, e só enquanto for a que o cartão mostra. */
+const decidedHere = ref<Record<string, string>>({});
 
 const waiting = computed(() => items.value.filter((item) => item.status === "pending").length);
 const subtitle = computed(() => (items.value.length ? `${waiting.value} a aprovar` : ""));
+const saving = computed(() => Object.values(busy.value).some(Boolean));
+/** Preso só o item que grava. Atualizar prende todos: a leitura velha apagaria a decisão nova. */
+const locked = (item: DailyLimitProjection) => pending.value || !!busy.value[item.ref];
 
-function openOther(item: DailyLimitProjection) {
-  editing.value = item.ref;
-  typed.value = Number(item.suggested ?? item.current) || null;
-}
+const openOther = (item: DailyLimitProjection) => (drafts.value[item.ref] = item.suggested ?? item.current ?? "");
 
 async function approve(item: DailyLimitProjection, limit: string | null) {
-  if (!(await decide(item, limit))) return;
-  editing.value = "";
-  if (!decidedHere.value.includes(item.ref)) decidedHere.value = [...decidedHere.value, item.ref];
-}
-
-async function revert(item: DailyLimitProjection) {
-  if (await undo(item)) decidedHere.value = decidedHere.value.filter((ref) => ref !== item.ref);
+  const saved = await decide(item, limit);
+  if (!saved) return;
+  delete drafts.value[item.ref];
+  decidedHere.value[item.ref] = saved.decided_display;
 }
 </script>
 
 <template>
   <main class="flex min-h-0 flex-1 flex-col">
-    <RecipeHeader title="Limites por dia" :subtitle="subtitle" back="/recipes" :pending="pending" @refresh="refresh()" />
+    <RecipeHeader title="Limites por dia" :subtitle="subtitle" back="/recipes" :pending="pending || saving" @refresh="saving || refresh()" />
 
     <section v-if="forbidden" class="grid flex-1 place-items-center p-6 text-center">
       <div class="grid max-w-md gap-2 rounded-md border border-dashed p-10">
@@ -84,32 +81,34 @@ async function revert(item: DailyLimitProjection) {
               <p v-for="line in item.basis" :key="line" class="text-sm text-muted-foreground tabular-nums">{{ line }}</p>
               <p v-if="item.decided_display" class="text-sm">{{ item.decided_display }}</p>
 
-              <p v-if="failure.ref === item.ref" role="alert" class="text-sm font-medium text-error">{{ failure.message }}</p>
+              <p v-if="!item.on_sale" class="text-sm font-medium">Este item saiu de venda. O limite ficou gravado na ficha.</p>
+              <p v-if="failures[item.ref]" role="alert" class="text-sm font-medium text-error">{{ failures[item.ref] }}</p>
 
               <form
-                v-if="editing === item.ref"
-                class="flex flex-wrap items-end gap-2 pt-1"
-                @submit.prevent="typed && approve(item, String(typed))"
+                v-if="item.ref in drafts"
+                class="flex flex-wrap items-center gap-2 pt-1"
+                @submit.prevent="limitProblem(drafts[item.ref]!) || approve(item, drafts[item.ref]!.trim())"
               >
-                <NuxtFormField label="Limite por dia">
-                  <NuxtInputNumber v-model="typed" :min="1" :max="9999" class="w-36" />
+                <NuxtFormField label="Limite por dia" :error="drafts[item.ref] ? limitProblem(drafts[item.ref]!) : ''" class="w-full">
+                  <NuxtInput v-model="drafts[item.ref]" inputmode="decimal" class="w-36" :disabled="locked(item)" />
                 </NuxtFormField>
-                <NuxtButton type="submit" label="Aprovar este número" :disabled="!typed" :loading="busyRef === item.ref" />
-                <NuxtButton color="neutral" variant="outline" label="Voltar" @click="editing = ''" />
+                <NuxtButton type="submit" label="Aprovar este número" :loading="busy[item.ref]" :disabled="locked(item) || !!limitProblem(drafts[item.ref]!)" />
+                <NuxtButton color="neutral" variant="outline" label="Voltar" :disabled="locked(item)" @click="delete drafts[item.ref]" />
               </form>
               <div v-else class="flex flex-wrap items-center gap-2 pt-1">
                 <template v-if="item.status === 'pending'">
                   <NuxtButton
-                    v-if="item.suggested !== item.current"
+                    v-if="item.suggested && item.suggested !== item.current"
                     :label="`Aprovar ${item.suggested}`"
-                    :loading="busyRef === item.ref"
+                    :loading="busy[item.ref]"
+                    :disabled="locked(item)"
                     @click="approve(item, item.suggested)"
                   />
                   <NuxtButton
                     :color="item.suggested === item.current ? 'primary' : 'neutral'"
                     :variant="item.suggested === item.current ? 'solid' : 'outline'"
                     :label="item.current ? `Manter ${item.current}` : 'Manter sem limite'"
-                    :disabled="busyRef === item.ref"
+                    :disabled="locked(item)"
                     @click="approve(item, item.current)"
                   />
                 </template>
@@ -117,17 +116,17 @@ async function revert(item: DailyLimitProjection) {
                   color="neutral"
                   variant="outline"
                   label="Outro número"
-                  :disabled="busyRef === item.ref"
+                  :disabled="locked(item)"
                   @click="openOther(item)"
                 />
                 <NuxtButton
-                  v-if="decidedHere.includes(item.ref)"
+                  v-if="decidedHere[item.ref] && decidedHere[item.ref] === item.decided_display"
                   color="neutral"
                   variant="ghost"
                   icon="i-lucide-undo-2"
                   label="Desfazer"
-                  :loading="busyRef === item.ref"
-                  @click="revert(item)"
+                  :disabled="locked(item)"
+                  @click="undo(item)"
                 />
               </div>
             </NuxtCard>

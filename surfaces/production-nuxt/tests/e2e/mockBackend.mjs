@@ -525,7 +525,7 @@ const DAILY_LIMITS = {
     items: [
       {
         ref: "croissant", name: "Croissant", status: "pending", status_label: "A aprovar",
-        current: "144", suggested: "85", headline: "Sugestão: 85 por dia", current_label: "Vale hoje: 144 por dia",
+        current: "144", seen: "144", on_sale: true, suggested: "85", headline: "Sugestão: 85 por dia", current_label: "Vale hoje: 144 por dia",
         basis: [
           "Em 5 dias dos últimos 12 meses de movimento vendemos 85 ou mais.",
           "Média: 37,9 por dia. Melhor dia: 93, em 09/05/2026. Contado de 280 dias com venda.",
@@ -534,7 +534,7 @@ const DAILY_LIMITS = {
       },
       {
         ref: "pita", name: "Pita", status: "learning", status_label: "Provisório",
-        current: "72", suggested: null, headline: "Ainda sem sugestão", current_label: "Vale hoje: 72 por dia",
+        current: "72", seen: "72", on_sale: true, suggested: null, headline: "Ainda sem sugestão", current_label: "Vale hoje: 72 por dia",
         basis: ["A sugestão precisa de 30 dias de venda; ainda há 9."], decided_display: "",
       },
     ],

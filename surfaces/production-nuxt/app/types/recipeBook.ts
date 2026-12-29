@@ -276,10 +276,6 @@ export interface DailyLimitsResponse {
   limits: DailyLimitsProjection;
 }
 
-export interface DailyLimitDecisionResponse {
-  item: DailyLimitProjection | null;
-}
-
 export interface RecipeReviewQueueResponse {
   queue: RecipeReviewQueueProjection;
   access: RecipeBookAccessProjection;

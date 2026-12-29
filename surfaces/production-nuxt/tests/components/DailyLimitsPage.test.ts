@@ -1,4 +1,3 @@
-import { defineComponent, h } from "vue";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,46 +11,37 @@ const pages = import.meta.glob("../../app/pages/recipes/limits.vue");
 const composables = import.meta.glob("../../app/composables/useDailyLimits.ts");
 
 const stubs = {
-  ...nuxtUiStubs,
-  Icon: true,
-  NuxtFormField: { template: "<div><slot /></div>" },
+  ...nuxtUiStubs, Icon: true, NuxtEmpty: true, OperatorScreenState: true,
   NuxtCard: { template: "<div><slot /></div>" },
   NuxtBadge: { props: ["label"], template: "<span>{{ label }}</span>" },
-  NuxtInputNumber: {
-    props: ["modelValue"],
-    emits: ["update:modelValue"],
-    template: "<input :value='modelValue' @input='$emit(\"update:modelValue\", Number($event.target.value))' />",
-  },
-  NuxtEmpty: true,
-  OperatorScreenState: true,
-  RecipeHeader: defineComponent({
-    props: { title: String, subtitle: String },
-    setup: (props) => () => h("header", `${props.title} ${props.subtitle}`),
-  }),
+  RecipeHeader: { props: ["title", "subtitle"], template: "<header>{{ title }} {{ subtitle }}</header>" },
 };
 
 function croissant(over: Record<string, unknown> = {}) {
   return {
-    ref: "croissant", name: "Croissant", status: "pending", status_label: "A aprovar", current: "144", suggested: "85",
+    ref: "croissant", name: "Croissant", status: "pending", status_label: "A aprovar", current: "144", seen: "144", suggested: "85",
     headline: "Sugestão: 85 por dia", current_label: "Vale hoje: 144 por dia",
-    basis: ["Em 5 dias dos últimos 12 meses de movimento vendemos 85 ou mais."], decided_display: "", ...over,
+    basis: ["Em 5 dias dos últimos 12 meses de movimento vendemos 85 ou mais."], decided_display: "", on_sale: true, ...over,
   };
 }
 const decided = croissant({
-  status: "decided", status_label: "Decidido", current: "85", current_label: "Vale hoje: 85 por dia",
-  decided_display: "Decidido por Maysa, 29/12/2026 09:10",
+  status: "decided", current: "85", seen: "85", current_label: "Vale hoje: 85 por dia", decided_display: "Decidido por Maysa, 09:10",
 });
 
-async function open(item = croissant()) {
+const pita = croissant({ ref: "pita", name: "Pita", current: "72", seen: "72", suggested: "50" });
+
+async function open(...items: object[]) {
   expect(Object.keys(pages), "a tela Limites por dia existe").toHaveLength(1);
-  const { useDailyLimits } = (await Object.values(composables)[0]!()) as { useDailyLimits: unknown };
-  vi.stubGlobal("useDailyLimits", useDailyLimits);
+  const code = (await Object.values(composables)[0]!()) as Record<string, unknown>;
+  vi.stubGlobal("useDailyLimits", code.useDailyLimits);
+  vi.stubGlobal("limitProblem", code.limitProblem);
   vi.stubGlobal("useHead", () => {});
-  env.fetchData.value = { limits: { items: [item], pending_total: 1 } };
+  env.fetchData.value = { limits: { items: items.length ? items : [croissant()], pending_total: 1 } };
   const page = (await Object.values(pages)[0]!()) as { default: object };
   const wrapper = mount(page.default, { global: { stubs } });
   await flushPromises();
-  const button = (label: string) => wrapper.findAll("button").find((node) => node.text() === label);
+  const button = (label: string, card = "croissant") =>
+    wrapper.get(`[data-daily-limit="${card}"]`).findAll("button").find((node) => node.text() === label);
   return { wrapper, button };
 }
 
@@ -78,24 +68,59 @@ describe("Limites por dia", () => {
     env.fetchMock.mockResolvedValueOnce({ item: croissant() });
     await button("Desfazer")!.trigger("click");
     await flushPromises();
-    expect(env.fetchMock).toHaveBeenLastCalledWith(url, { method: "DELETE" });
+    expect(env.fetchMock).toHaveBeenLastCalledWith(url, { method: "DELETE", body: { seen: "85" } });
     expect(button("Aprovar 85")).toBeDefined();
   });
 
   it("manter e outro número também são decisão", async () => {
-    const { wrapper, button } = await open(croissant({ current: null, current_label: "Vale hoje: sem limite" }));
+    const { wrapper, button } = await open(croissant({ current: null, seen: "3", current_label: "Vale hoje: sem limite" }));
     env.fetchMock.mockRejectedValueOnce(new Error("offline"));
     await button("Manter sem limite")!.trigger("click");
     await flushPromises();
-    expect(env.fetchMock).toHaveBeenLastCalledWith(url, { method: "POST", body: { limit: null, seen: null } });
+    expect(env.fetchMock).toHaveBeenLastCalledWith(url, { method: "POST", body: { limit: null, seen: "3" } });
     expect(wrapper.get('[role="alert"]').text()).not.toBe("");
     expect(wrapper.text()).toContain("A aprovar");
 
     await button("Outro número")!.trigger("click");
-    await wrapper.get("input").setValue("60");
+    // O que se digita é o que vai, ou a tela diz por que não aceita antes de gravar.
+    for (const typed of ["1.000", "0", "2,555", "oi"]) {
+      await wrapper.get("input").setValue(typed);
+      expect(wrapper.get("form").text()).toContain("Digite um número maior que zero");
+      expect(button("Aprovar este número")!.attributes("disabled")).toBeDefined();
+      await wrapper.get("form").trigger("submit");
+    }
+    expect(env.fetchMock).toHaveBeenCalledTimes(1);
+    await wrapper.get("input").setValue("10000,5");
     env.fetchMock.mockResolvedValueOnce({ item: decided });
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(env.fetchMock).toHaveBeenLastCalledWith(url, { method: "POST", body: { limit: "60", seen: null } });
+    expect(env.fetchMock).toHaveBeenLastCalledWith(url, { method: "POST", body: { limit: "10000,5", seen: "3" } });
+  });
+
+  it("gravar um item não descarta nem fecha o formulário do outro", async () => {
+    const { wrapper, button } = await open(croissant(), pita);
+    const answer = Promise.withResolvers();
+    env.fetchMock.mockReturnValueOnce(answer.promise);
+    await button("Aprovar 85")!.trigger("click");
+    await button("Outro número", "pita")!.trigger("click");
+    await wrapper.get("input").setValue("60");
+    answer.resolve({ item: decided });
+    await flushPromises();
+    expect(wrapper.text()).toContain("Decidido por Maysa");
+    expect(wrapper.get("input").element.value).toBe("60");
+  });
+
+  it("some o Desfazer quando outra pessoa mudou, e diz quando o item saiu de venda", async () => {
+    const { wrapper, button } = await open();
+    env.fetchMock.mockResolvedValueOnce({ item: { ...decided, on_sale: false } });
+    await button("Aprovar 85")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Este item saiu de venda");
+    expect(wrapper.text()).toContain("Vale hoje: 85 por dia");
+    expect(button("Desfazer")).toBeDefined();
+
+    env.fetchData.value = { limits: { items: [{ ...decided, current: "60", decided_display: "Decidido por Bruno, 09:12" }] } };
+    await flushPromises();
+    expect(button("Desfazer")).toBeUndefined();
   });
 });
