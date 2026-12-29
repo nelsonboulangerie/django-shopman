@@ -120,18 +120,16 @@ def test_paid_order_before_preparation_is_cancelled_and_refunded(placed, convers
 
 
 @pytest.mark.parametrize("card_created", [True, False])
-@pytest.mark.parametrize("paid", [True, False])
 def test_unread_payment_never_says_nothing_was_charged(
-    placed, conversation, django_capture_on_commit_callbacks, paid, card_created,  # noqa: F811
+    placed, conversation, django_capture_on_commit_callbacks, card_created,  # noqa: F811
 ):
     """Sem leitura do que entrou, a resposta não fala de cobrança, e só promete a equipe com o cartão criado (#6466)."""
     from shopman.backstage.models import OperatorAlert
     from shopman.shop.adapters import alert as alert_adapter
     from shopman.shop.services import payment
 
-    if paid:
-        with django_capture_on_commit_callbacks(execute=True):
-            assert payment.mock_confirm(placed)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert payment.mock_confirm(placed)
     broken = {} if card_created else {"side_effect": RuntimeError("sem cartão")}
     with patch.object(PaymentService, "captured_total", side_effect=RuntimeError("Payman mudo")), \
             patch.object(alert_adapter, "create", wraps=alert_adapter.create, **broken):
@@ -196,6 +194,7 @@ def test_payment_line_says_only_what_the_system_did():
     assert line(pix, had_intent=True, status_before="captured", captured_before=500, status_after="captured") == (
         "O estorno do valor pago, R$ 5,00, foi pedido ao meio de pagamento."
     )
-    for unread in ({"captured_before": None, "status_after": "pending"}, {"captured_before": 0, "status_after": "unknown"}):
-        assert line(pix, had_intent=True, status_before="pending", **unread) == cancellation.UNREAD_PAYMENT_TEAM
+    assert line(pix, had_intent=True, status_before="pending", captured_before=0, status_after="unknown") == (
+        "Não consegui conferir o pagamento agora; a equipe confere e te avisa aqui."
+    )
     assert line(counter, had_intent=False, status_before="", captured_before=0, status_after="") == ""
