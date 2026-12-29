@@ -3,7 +3,7 @@
 O livro não edita (``cashman.Entry``), e o pacote só grava ``float_in`` ao abrir o turno. A
 correção do fundo digitado errado entra então como ``cash_in`` ou ``cash_out`` da diferença,
 marcada em ``payload["event"]``: ela é FUNDO, não entrada nem saída de caixa. Quem lê o livro
-pergunta aqui, e não ao ``kind``; ``test_leitores_do_livro`` reprova o leitor que não pergunta.
+pergunta aqui, e não ao ``kind``; ``test_leitores_do_livro`` compara todos os leitores.
 """
 
 from __future__ import annotations
