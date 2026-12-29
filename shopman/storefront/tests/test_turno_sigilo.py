@@ -3,6 +3,7 @@ import re
 from collections import Counter
 from importlib.util import find_spec
 from itertools import product
+from pathlib import Path
 
 import pytest
 
@@ -48,12 +49,24 @@ def test_o_que_o_atendimento_de_hoje_esconde_a_ia_nao_le(veil):
     (["sou a Ana\nRua Piauí 900\nalergia a leite"], ["sou a [nome 1]\n[endereço 1] [número 1]\n[saúde 1]"]), (["Rua Piauí 900\nalergia a leite"], ["[endereço 1]\n[saúde 1]"]), (["dia 29/12 às 10h30, total R$ 1.066,20"], ["dia 29/12 às 10h30, total R$ 1.066,20"]),
     (["quero 4 ciabattas\n10 brioches", "às 10h"], ["quero 4 ciabattas\n10 brioches", "às 10h"]), (["Rua Belo Horizonte amanhã às 10h"], ["[endereço 1] amanhã às 10h"]),
     (["Rua Belo Horizonte dinheiro"], ["[endereço 1] dinheiro"]), (["Rua Piauí 900 sala 4, pix, amanhã"], ["[endereço 1] [complemento 1], pix, amanhã"]), (["o pix não chegou"], ["o pix não chegou"]),
+    (["pix ana@x.com"], ["pix [e-mail 1]"]), (["pix 43 99912-3456"], ["pix [número 1]"]), (["pago no cartão, sou a Marta Lima"], ["pago no cartão, sou a [nome 1]"]),
     (["quero fazer um pedido para amanhã"], ["quero fazer um pedido para amanhã"]), (["cadê o pedido WHA-281226-X99?"], ["cadê o pedido [pedido 1]?"]),
     (["pago no cartão", "Rua Piauí 900"], ["pago no cartão", "[endereço 1]"]), (["[endereço 1]"], [" endereço 1 "])], ids=str)
 def test_o_que_a_ia_le_e_a_loja_recebe_identico(veil, said, read):
     one = veil()
     assert one.hide_talk(said) == read
     assert said == ["[endereço 1]"] or [one.restore(text) for text in read] == said == one.said(said)
+
+
+def test_a_lista_do_que_volta_a_vista_e_a_da_ficha(veil):
+    from django.conf import settings
+    veil()
+    from shopman.storefront.concierge import turn_veil
+    contract = (Path(settings.BASE_DIR) / "docs/frentes/DEV-2026-1811.md").read_text(encoding="utf-8")
+    listed = re.search(r"Palavras da lista fechada[^:]*:((?:\s*`[a-z]+`)+)\.", contract)
+    code = turn_veil._SEEN.pattern + turn_veil._PAID.pattern + turn_veil._ORDER_WORD.pattern
+    code = re.sub(r"\\[a-zA-Z]|\(\?i\)|n\[[^\]]*\]", " ", code.replace("[ãa]", "a").replace("horas?", "horas"))
+    assert set(re.findall(r"[a-z]+", code)) == set(re.findall(r"[a-z]+", listed[1])), "palavra que volta à vista entra no contrato antes"
 
 
 @pytest.mark.parametrize(("said", "gone"), [
