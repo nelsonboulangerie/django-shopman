@@ -67,6 +67,13 @@ def test_a_duvida_continua_sendo_alergia(warned, said):
     assert NOTICE in "\n".join(warned(said, say(""), say(""))) or _called(warned)
 
 
+@pytest.mark.parametrize("said", ["não é grave não, é gravíssima", "não é alergia comum, é grave", "não, é grave", "não é alergia, mas ela já foi parar no hospital"])
+def test_a_negativa_com_a_gravidade_na_mesma_fala_nao_segue_sem_a_equipe(warned, said):
+    warned("minha filha tem alergia a leite", do(("allergy", {})), say(""))
+    warned(said, do(("call_person", {"reason": "alergia grave"})), say(""))
+    assert _called(warned)
+
+
 @pytest.mark.parametrize("said, left", [("Não tenho alergia, pode fechar", " pode fechar"), ("não é grave", "não é grave"), ("quero 2 pães", "quero 2 pães"), ("não tem risco de alergia?", "não tem risco de alergia?")])
 def test_so_sai_da_fala_a_oracao_que_nega(said, left):
     assert undenied(said) == left

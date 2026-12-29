@@ -235,7 +235,7 @@ class ShopmanShop(CartActions):
         said = self.said[-1]
         rest = allergens.undenied(said, self._warned)
         no = rest != said or self._warned and answer_reading.answer_kind(answer_reading.words(said)) == "no"
-        return no and not self._of_allergy(rest) and not self._unknown(rest) and not re.search(allergens.OTHER_RESTRICTION_RE, allergens.words(rest))
+        return no and not _GRAVE.search(allergens.words(rest)) and not self._of_allergy(rest) and not self._unknown(rest) and not re.search(allergens.OTHER_RESTRICTION_RE, allergens.words(rest))
 
     def _do_set_item(self, item: str, quantity: int, day: str = "") -> Outcome:
         """Acima do que a linha da sacola aceita, quem responde é o estoque do dia; sem número dele, a equipe. O teto da linha não é resposta."""
