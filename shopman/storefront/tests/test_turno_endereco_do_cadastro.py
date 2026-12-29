@@ -7,6 +7,8 @@ import pytest
 from shopman.guestman.models import CustomerAddress
 from shopman.orderman.models import Session
 
+from shopman.shop.models import ConversationMessage as Message
+from shopman.shop.models import OutboundAttempt
 from shopman.shop.services import geocoding
 from shopman.shop.services.cep_lookup import CepAddress
 from shopman.storefront.concierge.address import _fold
@@ -70,11 +72,45 @@ def test_a_escolha_da_ia_nao_decide_o_endereco(home, said, new, by_saved, by_new
     assert ("Rua Santos, 350" in told) is (asks == OURS or place[0] == "Rua Santos"), told
 
 
-def test_a_conversa_da_prova_paga_nao_termina_na_rua_errada(home):
-    home.pick("é na pernambuco", address=home.saved)
-    home.pick("número 455", number="455")
-    home.pick("apto 12, bloco b", complement="[endereço omitido]")
-    assert _place() == (("Rua Pernambuco", "455", "apto 12, bloco b"), None)
+MARKED = "[endereço omitido]"
+SECOND = [{}, {"number": "455"}, {"number": MARKED}, {"number": "12"}, {"street": MARKED}]
+THIRD = [{}, {"complement": MARKED}, {"complement": "apto 12, bloco b"}, {"number": MARKED, "complement": MARKED}, {"number": "12", "complement": "bloco b"}, {"number": "12"}, {"street": MARKED, "number": "12"}]
+
+
+@pytest.mark.parametrize("picks", range(8), ids=lambda bits: f"{bits:03b}")
+def test_a_conversa_da_prova_paga_nao_termina_na_rua_errada(home, picks):
+    """A IA escolhe o do cadastro em qualquer das três falas, manda a marca como valor, ou o apartamento no lugar do número: vale a fala, lida pela loja."""
+    before, bag = Message.objects.latest("pk").pk, Session.objects.get(state="open")
+    for n in range(3):  # o que a IA pode mandar em cada fala, distribuído entre as oito escolhas
+        second, third = SECOND[(picks + n) % len(SECOND)], THIRD[(3 * picks + n) % len(THIRD)]
+        OutboundAttempt.objects.filter(message__pk__gt=before).delete()
+        Message.objects.filter(pk__gt=before).delete()  # a mesma conversa, de novo, com outra escolha da IA
+        Session.objects.filter(pk=bag.pk).update(data=bag.data)
+        for at, (said, call) in enumerate((("é na pernambuco", {}), ("numero 455", second), ("apto 12, bloco b", third))):
+            chosen = {"address": home.saved} if picks >> at & 1 else {} if call else {"address": MARKED}
+            told = home.pick(said, **chosen, **call)
+            assert "Santos" not in told and _place()[0][0] == "Rua Pernambuco", (said, chosen, call, told)
+        assert _place() == (("Rua Pernambuco", "455", "apto 12, bloco b"), None), (second, third)
+
+
+@pytest.mark.parametrize("field", ["address", "street", "number", "complement"])
+def test_a_marca_numa_fala_sem_endereco_nao_muda_o_que_ja_estava(home, field):
+    """Dois endereços na conversa, e a IA manda a marca numa fala que não traz nenhum: a loja segue com o último, sem perguntar."""
+    home.pick("rua santos 350", address="[endereço omitido]")
+    home.pick("não, é na rua pernambuco 455, apto 12", address="[endereço omitido]")
+    before = _place()
+    for said in ("tem croissant?", "quero mais 2 ciabattas", "obrigado"):
+        told = home.pick(said, **{field: "[endereço omitido]"})
+        assert _place() == before == (("Rua Pernambuco", "455", "apto 12"), None) and "endereço" not in told, (said, told)
+
+
+def test_o_do_cadastro_so_troca_o_que_ele_vinha_dizendo_com_a_escolha_dele(home):
+    home.pick("rua pernambuco 455", address="[endereço omitido]")
+    assert OURS in home.pick("o de sempre", address=home.saved) and _place()[0] == ("Rua Pernambuco", "455", None)
+    home.pick("não, deixa esse", address=home.saved)
+    assert _place()[0] == ("Rua Pernambuco", "455", None)
+    home.pick("em casa", address=home.saved)
+    assert _place()[0] == SAVED
 
 
 @pytest.mark.parametrize(("said", "call", "asks", "place"), [
@@ -100,6 +136,11 @@ def test_texto_que_a_ia_inventou_nao_vira_complemento(home):
     home.pick("em casa", address=home.saved)
     home.pick("sim", address="endereço proposto")
     assert _place()[0] == SAVED
+
+
+def test_o_nao_a_pergunta_da_casa_nao_entra_como_sim(home):
+    assert OURS in home.pick("o de sempre", address=home.saved)
+    assert WHOLE in home.pick("não", address=home.saved) and _place()[0] == NOWHERE
 
 
 def test_ele_leu_o_do_cadastro_e_disse_outro_lugar(home):
