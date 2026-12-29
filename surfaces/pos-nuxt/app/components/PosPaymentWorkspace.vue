@@ -1553,7 +1553,10 @@ defineExpose({
          abertura do atendimento, e agora moram na barra do topo, que segue
          visível durante o checkout. Perguntar de novo aqui era ter o mesmo botão
          em dois lugares da mesma tela. -->
-    <div class="flex min-h-0 w-full flex-1 flex-col gap-6 overflow-hidden lg:flex-row lg:gap-4 xl:gap-6">
+    <!-- TABLET EM PÉ (de `md` a `lg`): o valor em cima, na largura toda e com a altura dele; embaixo,
+         lado a lado, o instrumento e o pedido, na mesma largura que têm no `lg`. Empilhadas, as três
+         não cabem na altura da tela, e quem cedia era o valor, até sumir. -->
+    <div class="flex min-h-0 w-full flex-1 flex-col gap-6 overflow-hidden md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:grid-rows-[auto_minmax(18rem,1fr)] md:max-lg:gap-4 lg:flex-row lg:gap-4 xl:gap-6">
 
       <!-- LEFT · coluna de trabalho, agrupada por SEMÂNTICA (Hyper Focus: chrome
            espalhado não responde "qual é a próxima ação"). Quatro seções, na
@@ -1874,7 +1877,7 @@ defineExpose({
       <!-- `overflow-y-auto`: aviso de bloqueio grande (o CPF da nota da entrega)
            numa tela de 768px empurrava as linhas de pagamento e o RESTANTE para
            fora da coluna — cortados, sem rolagem. -->
-      <div class="order-1 flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto py-1 lg:order-none">
+      <div class="order-1 flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto py-1 md:max-lg:col-span-2 lg:order-none">
 
         <!-- AVISOS — o que finalizar VAI fazer, e o que a review RESSALVA.
              Nada aqui pede ação: o que pede ação mora no rodapé, encostado no
@@ -1995,9 +1998,11 @@ defineExpose({
              enquanto o total, três vezes maior, dominava a tela — a hierarquia
              invertida bem na hora em que o erro custa dinheiro de verdade.
              Com troco na mesa, os dois trocam de lugar; o total não some, só
-             recolhe para uma linha de conferência. -->
+             recolhe para uma linha de conferência.
+             Sem `min-h-0`: a altura do número é o piso da seção. Com ele, avisos e
+             formas de pagamento a espremiam até o número sumir. -->
         <section
-          class="flex min-h-0 flex-1 flex-col items-center justify-center text-center"
+          class="flex flex-1 flex-col items-center justify-center text-center"
           :aria-label="payState === 'change' ? 'Troco' : totalLabel"
           :aria-busy="payState === 'pending' && !reviewFailed ? 'true' : undefined"
           aria-live="polite"
