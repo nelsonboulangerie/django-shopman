@@ -8,13 +8,14 @@ pergunta aqui, e não ao ``kind``; ``test_leitores_do_livro`` compara todos os l
 
 from __future__ import annotations
 
-from django.db import models, transaction
+from django.db import transaction
 from shopman.utils.monetary import format_money
 
 from shopman.backstage.services.exceptions import POSError
 
 #: A marca da linha de correção (``Entry.payload["event"]``).
 CORRECTION_EVENT = "float_correction"
+MAX_FLOAT_Q = 10_000_000  # teto da casa: acima disso é erro de digitação, e o número travaria o caixa
 
 TOO_LATE = (
     "O fundo só muda antes da primeira venda e de qualquer entrada ou saída de dinheiro. "
@@ -64,8 +65,10 @@ def correct(*, operator, amount_q: int, reason: str, manager_approval: dict | No
     from shopman.shop.services.pos import validate_manager_override
 
     shift = pos_service._open_shift_or_raise(operator, terminal_ref)
-    if type(amount_q) is not int or not 0 <= amount_q <= models.BigIntegerField.MAX_BIGINT:
+    if type(amount_q) is not int or amount_q < 0:
         raise POSError("Informe o valor certo.")
+    if amount_q > MAX_FLOAT_Q:
+        raise POSError(f"O fundo passa de R$ {format_money(MAX_FLOAT_Q)}. Confira o valor.")
     if not isinstance(reason, str) or not reason.strip():
         raise POSError("Informe o motivo da correção.")
     # Antes do PIN: o gerente não assina o que já não pode mudar, nem o que não cabe no livro.
