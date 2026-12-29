@@ -1009,7 +1009,7 @@ Payload da tarefa assíncrona. Schema varia por `topic`.
 | `channel_ref` | `string` | stock.*, payment.capture | hooks._build_directive_payload | Ref do canal |
 | `session_key` | `string` | stock.*, payment.capture, admin checks | hooks._build_directive_payload | Chave da sessão original |
 | `origin_channel` | `string` | Directives gerados por hooks | hooks._build_directive_payload | Canal de origem (informativo) |
-| `worker_only` | `bool` | `stock.consume_made_to_order` | `shop/directives.create_persistently_deduped` (`worker_only=True`) | Só o `directive-worker` executa: o despacho do Core no request devolve a directive à fila, sem contar tentativa (`directives.return_to_worker`). Ausente = roda logo depois do commit, onde nasceu |
+| `worker_only` | `bool` | `stock.consume_made_to_order` | `shop/directives.create_persistently_deduped` (`worker_only=True`) | Só o `directive-worker` executa: o despacho do Core no request devolve a directive à fila, sem contar tentativa (`directives.return_to_worker`). Os tópicos que chamam o emissor da nota (`directives.WORKER_ONLY_TOPICS`) são do worker mesmo sem a marca. Nos demais, ausente = roda logo depois do commit, onde nasceu |
 
 ### Payloads por topic
 
