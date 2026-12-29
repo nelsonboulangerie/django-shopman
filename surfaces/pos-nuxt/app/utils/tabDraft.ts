@@ -79,14 +79,12 @@ export interface TabDraft {
    */
   localTab?: boolean;
   /**
-   * Os itens que o servidor tinha no último sim dele (`tabItemsKey`). É contra
+   * Os itens que o servidor tinha quando o rascunho começou (`tabItemsKey`). É contra
    * eles que a volta confere se outra estação mexeu na comanda. Não é a revisão:
    * abrir a comanda grava a sessão e muda a revisão a cada abertura (medido na
    * pilha: v1:4 → v1:5 entre duas aberturas seguidas).
    */
   baseItemsKey: string;
-  /** Os itens das gravações deste dispositivo sem resposta: o servidor com um deles ainda é nosso. */
-  sentItemsKeys?: string[];
   /** Quem lançava: o rascunho volta para a mesma pessoa, não para quem entrar. */
   operatorId: string;
   /** ISO de quando foi guardado. */
