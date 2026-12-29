@@ -40,6 +40,7 @@ TEXT_MIGRATIONS = [
     import_module("shopman.shop.migrations.0124_avisos_dizem_ficar_pronto"),
     import_module("shopman.shop.migrations.0143_login_celular_volta_a_aba"),
     import_module("shopman.shop.migrations.0144_login_celular_resposta_sem_botao"),
+    import_module("shopman.shop.migrations.0162_chamado_da_fila_diz_o_prazo"),
 ]
 DISPATCHED = import_module("shopman.shop.migrations.0076_saiu_para_entrega_sem_cumprimento")
 REVISED = import_module("shopman.shop.migrations.0078_frases_revisadas_das_notificacoes")
