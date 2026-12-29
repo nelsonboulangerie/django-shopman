@@ -1298,7 +1298,7 @@ def reconcile(
     Bring the total reserved qty for `(session_key, sku)` to exactly `new_qty`.
 
     ``line_qty``: quanto do SKU a sacola tem antes do ajuste (sem ele, vale o que ela segura).
-    O que saiu de venda não cresce; diminuir vale, mesmo no item sem estoque contado, que não tem reserva.
+    O que saiu de venda não cresce. Diminuir vale, mesmo no item sem estoque contado, que não tem reserva.
 
     ``ttl_minutes=None`` resolve o TTL configurado no canal
     (``ChannelConfig.stock.hold_ttl_minutes``), como o ``reserve``; sem
@@ -1353,9 +1353,9 @@ def reconcile(
     # cart-line metadata so a combo using CROIS-01 cannot consume/release a
     # shopper's separate CROIS-01 line.
     if new_qty_d > 0:
-        grows = new_qty_d > (session_line_held_qty(session_key, sku) if line_qty is None else line_qty)
         components = _expand_if_bundle(sku, new_qty_d)
         if components is not None:
+            grows = new_qty_d > (session_line_held_qty(session_key, sku) if line_qty is None else line_qty)
             if grows:
                 # O kit que cresce passa pelas pausas DELE, como o primeiro kit. Diminuir não passa por aqui.
                 paused = not get_adapter("catalog").is_sellable(sku)
@@ -1371,7 +1371,6 @@ def reconcile(
                 grows=grows,
             )
     else:
-        grows = False
         # new_qty == 0 on a potential bundle: release the component holds this
         # session reserved for the bundle, surgically (FIFO, bounded by the
         # expected per-component qty). Previously this was deferred to
@@ -1399,7 +1398,7 @@ def reconcile(
                 "substitutes": [],
             }
 
-    return _reconcile_simple(
+    result = _reconcile_simple(
         sku, new_qty_d,
         session_key=session_key,
         channel_ref=channel_ref,
@@ -1407,8 +1406,11 @@ def reconcile(
         ttl_minutes=ttl_minutes,
         hold_metadata=_cart_hold_metadata(sku),
         metadata_filters=_cart_hold_metadata(sku),
-        grows=grows,
     )
+    if not result["ok"] and line_qty is not None and new_qty_d <= line_qty:
+        # A linha diminui e a reserva dela já era menor: fica a que existe.
+        return {**result, "ok": True, "is_paused": False, "error_code": None, "substitutes": []}
+    return result
 
 
 def _load_session_holds_for_sku(
@@ -1458,13 +1460,8 @@ def _reconcile_simple(
     hold_metadata: dict[str, str] | None = None,
     metadata_filters: dict[str, str] | None = None,
     is_tracked: bool | None = None,
-    grows: bool = True,
 ) -> dict:
-    """Reconcile a simple (non-bundle) SKU to `new_qty`. ``grows``: a LINHA cresce, e não só a reserva dela."""
-    unchanged = {
-        "ok": True, "hold_ids": [], "released_ids": [], "available_qty": Decimal("0"),
-        "is_paused": False, "error_code": None, "substitutes": [],
-    }
+    """Reconcile a simple (non-bundle) SKU to `new_qty`."""
     existing = _load_session_holds_for_sku(
         session_key,
         sku,
@@ -1473,7 +1470,15 @@ def _reconcile_simple(
     current_total = sum((q for _, q in existing), Decimal("0"))
 
     if new_qty == current_total:
-        return unchanged
+        return {
+            "ok": True,
+            "hold_ids": [],
+            "released_ids": [],
+            "available_qty": Decimal("0"),
+            "is_paused": False,
+            "error_code": None,
+            "substitutes": [],
+        }
 
     adapter = get_adapter("stock")
 
@@ -1508,8 +1513,6 @@ def _reconcile_simple(
             delta,
             channel_ref=channel_ref,
         )
-        if listing_error is not None and not grows:
-            return unchanged
         if listing_error is not None:
             return {
                 "ok": False,
@@ -1544,8 +1547,6 @@ def _reconcile_simple(
 
         status = check(sku, delta, channel_ref=channel_ref, target_date=target_date)
 
-        if status.get("is_paused") and not grows:
-            return unchanged
         if status.get("is_tracked") is False and not status.get("is_paused"):
             # SKU outside Stockman scope — no hold needed, treat as ok.
             return {
@@ -1563,7 +1564,7 @@ def _reconcile_simple(
                 "ok": False,
                 "hold_ids": [],
                 "released_ids": [],
-                "available_qty": status["available_qty"],
+                "available_qty": status["available_qty"] or Decimal("0"),
                 "is_paused": status.get("is_paused", False),
                 "is_planned": status.get("is_planned", False),
                 "error_code": ReserveRefusal(
@@ -1757,8 +1758,9 @@ def _reconcile_bundle_components(
             metadata_filters=hold_metadata,
             # Pausado e sem estoque contado, o componente ainda recusa o kit que cresce.
             is_tracked=None if grows and component_status.get("is_paused") else component_status.get("is_tracked"),
-            grows=grows,
         )
+        if not result["ok"] and not grows:
+            continue  # o kit diminui: fica a reserva que já existe
         if not result["ok"]:
             # Rollback: release any new holds we've created for previous components.
             if created_ids:
