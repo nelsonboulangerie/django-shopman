@@ -8,9 +8,7 @@ pergunta aqui, e não ao ``kind``; ``test_leitores_do_livro`` compara todos os l
 
 from __future__ import annotations
 
-import re
-
-from django.db import transaction
+from django.db import models, transaction
 from shopman.utils.monetary import format_money
 
 from shopman.backstage.services.exceptions import POSError
@@ -22,9 +20,6 @@ TOO_LATE = (
     "O fundo só muda antes da primeira venda e de qualquer entrada ou saída de dinheiro. "
     "Conte certo no fechamento: a diferença aparece para o dono."
 )
-
-#: O valor lido inteiro, no formato da tela (``amountToQ``); o resto se recusa, não vira zero nem outro valor.
-_AMOUNT = re.compile(r"(?:R\$)?((?:\d{1,3}(?:\.\d{3}){0,2}|\d{1,7}),\d{0,2}|\d{1,7}(?:\.\d{1,2})?)", re.ASCII | re.IGNORECASE)
 
 
 def is_correction(entry) -> bool:
@@ -58,22 +53,23 @@ def correctable_q(shift) -> int | None:
     return None if _money_moved(entries) else float_q(entries)
 
 
-def correct(*, operator, amount_raw, reason: str, manager_approval: dict | None = None, terminal_ref: str = ""):
-    """Corrige o fundo digitado errado, com motivo e a assinatura do gerente (dono, 28/12/2026)."""
+def correct(*, operator, amount_q: int, reason: str, manager_approval: dict | None = None, terminal_ref: str = ""):
+    """Corrige o fundo digitado errado, com motivo e a assinatura do gerente (dono, 28/12/2026).
+
+    Dinheiro chega em centavos: quem interpreta o que se digita é a tela.
+    """
     from shopman.cashman.models import Entry, Shift
 
     from shopman.backstage.services import pos as pos_service
     from shopman.shop.services.pos import validate_manager_override
 
     shift = pos_service._open_shift_or_raise(operator, terminal_ref)
-    amount = _AMOUNT.fullmatch("".join(amount_raw.split())) if isinstance(amount_raw, str) else None
-    if amount is None:
+    if type(amount_q) is not int or not 0 <= amount_q <= models.BigIntegerField.MAX_BIGINT:
         raise POSError("Informe o valor certo.")
-    corrected_q = pos_service.parse_money_to_q(amount[1])
     if not isinstance(reason, str) or not reason.strip():
         raise POSError("Informe o motivo da correção.")
     # Antes do PIN: o gerente não assina o que já não pode mudar, nem o que não cabe no livro.
-    _sentence(_previous_or_raise(shift, corrected_q), corrected_q, reason)
+    _sentence(_previous_or_raise(shift, amount_q), amount_q, reason)
     approved_by = validate_manager_override(
         manager_approval or {}, operator_username=operator.get_username(), action="cash_float_correction",
     )
@@ -81,16 +77,16 @@ def correct(*, operator, amount_raw, reason: str, manager_approval: dict | None 
         # A trava é a mesma que toda linha do livro pega: a venda que chegar junto entra antes
         # (e a correção é recusada) ou depois (e já encontra o fundo certo).
         Shift.objects.select_for_update().get(pk=shift.pk)
-        previous_q = _previous_or_raise(shift, corrected_q)
+        previous_q = _previous_or_raise(shift, amount_q)
         return pos_service._record(
-            Entry.Kind.CASH_IN if corrected_q > previous_q else Entry.Kind.CASH_OUT,
+            Entry.Kind.CASH_IN if amount_q > previous_q else Entry.Kind.CASH_OUT,
             shift=shift,
             operator=operator,
             approved_by=approved_by,
-            amount_q=corrected_q - previous_q,
+            amount_q=amount_q - previous_q,
             parent=shift.entries.filter(kind=Entry.Kind.FLOAT_IN).first(),
-            reason=_sentence(previous_q, corrected_q, reason),
-            payload={"event": CORRECTION_EVENT, "previous_q": previous_q, "corrected_q": corrected_q, "reason": reason.strip()},
+            reason=_sentence(previous_q, amount_q, reason),
+            payload={"event": CORRECTION_EVENT, "previous_q": previous_q, "corrected_q": amount_q, "reason": reason},
         )
 
 
@@ -100,9 +96,9 @@ def _sentence(previous_q: int, corrected_q: int, reason: str) -> str:
 
     start = f"Correção do fundo: de R$ {format_money(previous_q)} para R$ {format_money(corrected_q)}. "
     limit = Entry._meta.get_field("reason").max_length - len(start)
-    if len(reason.strip()) > limit:
+    if len(reason) > limit:
         raise POSError(f"O motivo passa do limite de {limit} caracteres. Escreva mais curto.")
-    return start + reason.strip()
+    return start + reason
 
 
 def _previous_or_raise(shift, corrected_q: int) -> int:

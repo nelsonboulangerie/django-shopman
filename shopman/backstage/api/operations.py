@@ -7634,8 +7634,8 @@ class POSCashFloatCorrectionView(APIView):
             try:
                 entry = cash_float.correct(
                     operator=request.user,
-                    amount_raw=request.data.get("amount"),
-                    reason=request.data.get("reason") or "",
+                    amount_q=request.data.get("amount_q"),
+                    reason=request.data.get("reason"),
                     manager_approval=request.data.get("manager_approval"),
                     terminal_ref=_terminal_do_pedido(request),
                 )

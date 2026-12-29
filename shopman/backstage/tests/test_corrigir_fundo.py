@@ -41,11 +41,11 @@ class CorrigirFundoTests(TestCase):
         user.user_permissions.add(*Permission.objects.filter(content_type=tipo, codename__in=permissoes))
         return get_user_model().objects.get(pk=user.pk)
 
-    def _corrige(self, valor="150,00", motivo="Digitei errado", pin="4321", chave=""):
+    def _corrige(self, valor=15000, motivo="Digitei errado", pin="4321", chave=""):
         client = APIClient()
         client.force_authenticate(self.fran)
         bind_station(client, self.shift.terminal.ref)
-        corpo = {"amount": valor, "reason": motivo, "client_request_id": chave or f"pos-cash:{uuid.uuid4().hex}"}
+        corpo = {"amount_q": valor, "reason": motivo, "client_request_id": chave or f"pos-cash:{uuid.uuid4().hex}"}
         if pin:
             corpo["manager_approval"] = {"username": "gerente", "pin": pin}
         return client.post(URL, corpo, format="json")
@@ -66,11 +66,11 @@ class CorrigirFundoTests(TestCase):
         self.assertIn(linha.reason, entry_detail(linha))  # a linha do tempo do Admin
 
     def test_valor_e_motivo_sao_lidos_inteiros_ou_recusados_antes_do_pin(self):
-        ruins = ("", " ", "R$", "abc", "-10", "0,004", "1.500", "12,,30", "1e3", "99999999", None, 0, 150, 1.5, True, False, ["150"], {})
+        ruins = (None, "", "0", "15000", "150,00", "1\n2", "R$", -1, 150.0, 1.5, True, False, [15000], {}, 2**63)
         valor, motivo = "Informe o valor certo.", "Informe o motivo da correção."
         casos = [({"valor": ruim}, valor) for ruim in ruins]
-        casos += [({"motivo": ruim}, motivo) for ruim in ("", " ", None, 0, 42, True, ["Digitei errado"], {})]
-        casos += [({"motivo": "x" * 151}, "O motivo passa do limite de 150 caracteres. Escreva mais curto.")]
+        casos += [({"motivo": ruim}, motivo) for ruim in ("", " \n", None, 0, 42, True, ["Digitei errado"], {})]
+        casos += [({"motivo": m}, "O motivo passa do limite de 150 caracteres. Escreva mais curto.") for m in ("x" * 151, "x" * 150 + " ")]
         for corpo, frase in casos:
             for pin in ("", "0000", "4321"):  # sem PIN ou com PIN errado a recusa é a mesma: ela vem antes
                 resposta = self._corrige(pin=pin, **corpo)
@@ -80,13 +80,14 @@ class CorrigirFundoTests(TestCase):
 
         self.assertEqual(self._corrige(motivo="x" * 150).status_code, 200)
         self.assertEqual(self.shift.entries.last().reason, f"Correção do fundo: de R$ 1.500,00 para R$ 150,00. {'x' * 150}")
-        for texto, centavos in (("0", 0), ("R$ 1.500,50", 150050), ("0,00", 0), ("80,", 8000), ("80.5", 8050)):
-            self.assertEqual(self._corrige(texto).json().get("float_q"), centavos, texto)
+        for valor in (0, 150050, 2**63 - 1):
+            self.assertEqual(self._corrige(valor, "  Digitei errado  ").json().get("float_q"), valor)
+            self.assertEqual(self.shift.entries.last().payload["reason"], "  Digitei errado  ")  # como veio, sem aparar
 
     def test_sem_gerente_ou_com_o_mesmo_valor_nada_muda(self):
         self.assertIn(b"manager_approval_required", self._corrige(pin="").content)
         self.assertIn(b"manager_approval_invalid", self._corrige(pin="0000").content)
-        self.assertEqual(self._corrige("1500").status_code, 400)
+        self.assertEqual(self._corrige(150000).status_code, 400)
         self.assertEqual(self.shift.entries.count(), 1)
 
     def test_depois_da_primeira_venda_ou_movimento_o_servidor_recusa(self):
@@ -117,13 +118,13 @@ class CorrigirFundoTests(TestCase):
         self.assertEqual(self.shift.entries.count(), 2)
 
     def test_corrige_para_mais_de_novo_e_o_caixa_aberto_sem_fundo(self):
-        self.assertEqual(self._corrige("0").status_code, 200)
-        self.assertEqual(self._corrige("200,00", "Entrou mais troco").status_code, 200)
+        self.assertEqual(self._corrige(0).status_code, 200)
+        self.assertEqual(self._corrige(20000, "Entrou mais troco").status_code, 200)
         self.assertEqual((cash.balance(self.shift), pos_service.recorded_float_q(self.shift)), (20000, 20000))
         cash.close_shift(self.shift, counted_q=20000, actor=self.fran)
         self.shift = pos_service.open_cash_shift(operator=self.fran, opening_amount_raw="0")
 
-        self.assertEqual(self._corrige("80,00").status_code, 200)
+        self.assertEqual(self._corrige(8000).status_code, 200)
 
         self.assertEqual(pos_service.recorded_float_q(self.shift), 8000)
 
