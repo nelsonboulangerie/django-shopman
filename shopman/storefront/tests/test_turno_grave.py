@@ -34,7 +34,7 @@ def _called(chat):  # noqa: F811
 
 @pytest.mark.parametrize("said, reader", [
     *((said, "recusa") for said in ("sim", "Sim!", "pode", "ok", "quero", "sim, é grave", "sim, é alergia grave", "é grave", "não sei se é grave",
-                                    "ela já foi parar no hospital", "sim. e põe 1 ciabatta")),
+                                    "ela já foi parar no hospital", "não é grave não, é gravíssima", "não é alergia, mas ela já foi parar no hospital", "sim. e põe 1 ciabatta")),
     *((said, "aceita") for said in ("👍", "pode chamar", "por favor")), ("minha alergia é forte", "duvida"), ("minha alergia é forte", "")])
 def test_quem_aceita_a_oferta_tem_a_equipe_chamada_mesmo_que_a_ia_nao_peca_nada(warned, said, reader):
     """O sim claro não depende de leitura nenhuma da IA; o resto é a mesma leitura do registro, e a dúvida só chama se a fala trata da alergia."""

@@ -230,11 +230,11 @@ class ShopmanShop(CartActions):
         """A casa escreveu "se for caso de alergia grave, responda sim que eu chamo alguém": quem cumpre é ela. O sim que o código não reconhece se lê
         como o do registro; a dúvida só chama se a fala trata da alergia ("obrigada" não respondeu à oferta)."""
         offer, said = copy_message("CONCIERGE_ALLERGY_TEAM_OFFER").strip(), self.said[-1]
-        clauses = [part for part in re.split(r"[,.;:!?\n]+", said) if part.strip()]
+        clauses = [part for part in re.split(r"[,.;:!?\n]+|\b(?:mas|porém|porem)\b", said) if part.strip()]
         plain, kind = [" ".join(answer_reading.words(part)) for part in clauses], answer_reading.answer_kind(answer_reading.words(said))
-        if not self._just_read(offer) or kind == "no" or self._cleared() or any(_NOT_GRAVE.search(part) for part in plain):
+        grave = any(_GRAVE.search(part) and not _NOT_GRAVE.search(part) for part in plain)
+        if not self._just_read(offer) or kind == "no" or self._cleared() or not grave and any(_NOT_GRAVE.search(part) for part in plain):
             return None
-        grave = any(_GRAVE.search(part) for part in plain)
         if not grave and _REGISTER.search(" ".join(plain)) and self._just_read(MAY_REGISTER):
             return None  # "sim, pode registrar": o sim é do resumo que saiu na mesma mensagem
         before = "; ".join(text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION))
