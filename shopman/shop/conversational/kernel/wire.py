@@ -1,6 +1,7 @@
 """O que a IA devolve, em texto, vira ``Step``. O que está fora do formato é recusado, nunca adivinhado.
 
 Dois formatos, e só eles: ``{"calls": [{"offer": "...", "args": {...}}]}`` ou ``{"lines": ["..."]}``.
+Lista de frases vazia é a IA calando de propósito.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ def read_step(raw: str) -> Step:
     match json.loads(raw, parse_float=_refuse, parse_constant=_refuse):
         case {"calls": [_, *_] as calls, **rest} if not rest:
             return tuple(_call(item) for item in calls)
-        case {"lines": [_, *_] as lines, **rest} if not rest and all(_is_text(line) for line in lines):
+        case {"lines": [*lines], **rest} if not rest and all(_is_text(line) for line in lines):
             return Say(tuple(lines))
     raise ValueError("a resposta não é uma lista de pedidos nem uma lista de frases")
 

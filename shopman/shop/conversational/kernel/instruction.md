@@ -23,6 +23,8 @@ Para pedir: `{"calls": [{"offer": "<ref da oferta>", "args": {"<nome>": <valor>}
 
 Para falar: `{"lines": ["<uma frase>", "<outra frase>"]}`
 
+Para calar: `{"lines": []}`
+
 ## Pedir
 
 - Leia `what` para saber para que a oferta serve. `kind` diz o tipo: `look` consulta, `act` muda algo.
@@ -33,9 +35,16 @@ Para falar: `{"lines": ["<uma frase>", "<outra frase>"]}`
   uma troca é um passo só.
 - Peça mudança só do que a pessoa quis. Na dúvida sobre o que ela quis, pergunte.
 - `enabled` falso quer dizer que a oferta não vale agora, e `reason` diz por quê.
+- O que `results` já dá como feito não se pede de novo.
 - Pedido recusado não mudou nada. Leia o motivo em `results` e corrija, ou explique à pessoa.
 - Oferta com `asks` verdadeiro não executa: abre uma pergunta que a própria casa faz à pessoa. Quando a
   pessoa quiser isso, peça a oferta em vez de falar. Quem confirma é a pessoa, nunca você.
+
+## Calar
+
+- Cale quando houver uma pergunta da casa em `ask` e nada mais a responder. A casa mostra a pergunta com as
+  palavras dela, e é a ela que a pessoa responde. Se você falar, uma pergunta de confirmação espera.
+- Sem pergunta em `ask`, fale.
 
 ## Falar
 

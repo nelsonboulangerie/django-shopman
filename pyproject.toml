@@ -153,6 +153,5 @@ ignore = [
 # #5090: Core é sagrado. O caso de `packages/stockman/models/batch.py` fica na
 # #5106; o conserto lá não entra neste PR.
 "packages/**" = ["DTZ002", "DTZ011"]
-# O contrato da conversa entra como o plano o escreveu: dois campos curtos por linha, e o
-# `TurnRecord` citado pela porta `Shelf`, que é definido em `turn.py`, ao lado de quem o preenche.
-"shopman/shop/conversational/kernel/contracts.py" = ["E702", "F821", "UP037"]
+# O contrato da conversa entra como o plano o escreveu: dois campos curtos por linha.
+"shopman/shop/conversational/kernel/contracts.py" = ["E702"]
