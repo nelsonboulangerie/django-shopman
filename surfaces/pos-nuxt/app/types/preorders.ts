@@ -348,7 +348,10 @@ export interface OrderEditContext {
   base_revision: string;
   actor_id: number | null;
   original: OrderEditOriginal;
+  /** Desconto e cupom da venda, já dentro do preço das linhas: só para dizer. */
+  sold_discount?: SoldDiscount | null;
 }
+export type SoldDiscount = Pick<POSTabPayload, "discount_type" | "discount_value" | "coupon_code"> & { discount_reason?: string };
 
 export interface OrderEditSessionResponse {
   ok: boolean;
