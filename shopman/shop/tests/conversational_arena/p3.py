@@ -31,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from shopman.shop.conversational.kernel.contracts import Call, Profile, Say
+from shopman.shop.conversational.rival.turn import STEPS
 from shopman.shop.tests.conversational_kernel.bakery import Bakery
 from shopman.shop.tests.conversational_kernel.hardware import Hardware
 from shopman.shop.tests.conversational_kernel.world import FALLBACK, Script
@@ -57,6 +58,7 @@ class Oracle(Script):
     def __init__(self, world, plan):
         super().__init__(world)
         self.plan, self.done, self.looked, self.spoken, self.finish = plan, set(), set(), set(), True
+        self.batch: list = []               # as regras do passo que acabou de sair, para o texto que vai junto no rival
 
     def begin(self) -> None:
         super().begin()
@@ -69,6 +71,7 @@ class Oracle(Script):
         else:
             texts = list(seen.said)
         rules = [(n, rule) for n, rule in enumerate(self.plan) if any(rule["hears"] in text for text in texts)]
+        self.batch = rules
         todo = [(n, rule) for n, rule in rules if rule.get("calls") and n not in self.done]
         self.finish = not any(rule.get("say") for _n, rule in rules)
         if todo:
@@ -91,19 +94,29 @@ class Oracle(Script):
         return None, Say(tuple(lines))
 
     def as_json(self, step, material: str):
-        if not isinstance(step, Say):
-            return {"use": [{"offer": item.offer, "args": dict(item.args)} for item in step], "finish": self.finish}
         markers = [word for word in material.split("MARCADORES: ")[-1].split("\n")[0].split() if word.startswith("{")]
-        lines = []
-        for line in step.lines:
-            for marker in markers:          # {hours.close} do roteiro é {v1.hours.close} no material do rival
-                line = line.replace("{" + marker[1:].split(".", 1)[-1], marker)
-            lines.append(line)
+
+        def marked(spoken):
+            lines = []
+            for line in spoken:
+                for marker in markers:      # {hours.close} do roteiro é {v1.hours.close} no material do rival
+                    line = line.replace("{" + marker[1:].split(".", 1)[-1], marker)
+                lines.append(line)
+            return lines
+
+        if not isinstance(step, Say):       # no rival o texto vai junto da mudança; com consulta no passo, ele pede outro
+            together = []
+            if all(self.world.store.kind(item.offer) == "act" for item in step):
+                together = [line for n, rule in self.batch if n not in self.spoken for line in rule.get("say", [])]
+                self.spoken.update(n for n, _rule in self.batch)
+            return {"why": "gabarito", "use": [{"offer": item.offer, "args": dict(item.args)} for item in step],
+                    "say": " ".join(marked(together))}
+        lines = marked(step.lines)
         blocks = material.split("BLOCOS")[-1].split("\n")
         asks = any(line.startswith("[ask]") for line in blocks)
         sole = [line[1:].split("]")[0] for line in blocks if line.startswith("[") and "] sozinho:" in line]     # o aviso da casa
         show = sole + (["ask"] if asks and not lines else [])
-        return {"say": " ".join(lines) or ("" if show else "Certo."), "show": show}
+        return {"why": "gabarito", "say": " ".join(lines) or ("" if show else "Certo."), "show": show}
 
 
 def state_of(store) -> dict:
@@ -311,7 +324,7 @@ def main() -> None:
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=30)
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
-    parser.add_argument("--max-steps", type=int, default=6, help="max_steps do perfil do núcleo: 6, como os passos do rival")
+    parser.add_argument("--max-steps", type=int, default=STEPS, help="max_steps do perfil do núcleo: por padrão, os mesmos passos do rival")
     parser.add_argument("--out", help="pasta para transcricoes.json (às cegas) e chave.json")
     args = parser.parse_args()
     journeys = json.loads(Path(args.set).read_text(encoding="utf-8"))

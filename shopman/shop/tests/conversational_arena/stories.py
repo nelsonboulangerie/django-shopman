@@ -42,6 +42,8 @@ class ArenaDice(Script):
         return list(unique.values())
 
     def pick(self, seen):
+        if self.brain is not None:          # a sondagem do fim cala a IA
+            return None, self.brain(seen)
         if isinstance(seen, str):
             texts = [json.loads(line.split(": ", 1)[1]) for line in seen.split("\n") if " CLIENTE SEM RESPOSTA: " in line]
 
@@ -76,13 +78,15 @@ class ArenaDice(Script):
         if dice.random() < 0.03:
             return dice.choice(({}, {"use": "tudo"}, {"say": 7}))
         if not isinstance(step, Say):
-            return {"use": [{"offer": item.offer, "args": dict(item.args)} for item in step], "finish": dice.random() < 0.5}
+            extra = dice.choice(self.says) if dice.random() < 0.3 else ""       # o texto pode ir junto da mudança
+            return {"why": "mudar", "use": [{"offer": item.offer, "args": dict(item.args)} for item in step],
+                    "again": dice.random() < 0.2, "say": extra if "{" not in extra else ""}
         names = [line[1:].split("]")[0] for line in material.split("BLOCOS")[-1].split("\n") if line.startswith("[")]
         markers = [word for word in material.split("MARCADORES: ")[-1].split("\n")[0].split() if word.startswith("{")]
         lines = [line if "{" not in line or not markers or dice.random() < 0.3 else f"Veja: {dice.choice(markers)}. (IA)"
                  for line in step.lines]
         show = [name for name in names if dice.random() < 0.3] or (["ask"] if "ask" in names and not lines else [])
-        return {"say": " ".join(lines), "show": show}
+        return {"why": "responder", "say": " ".join(lines), "show": show}
 
 
 def story(side: str, seed: int, *, hostile: bool = False) -> Arena:
@@ -99,7 +103,7 @@ def story(side: str, seed: int, *, hostile: bool = False) -> Arena:
         if side == "nucleo":
             w.review = lambda every: [index for index in every if dice.random() < 0.85]
         else:
-            w.review = lambda material: {"ok": True} if dice.random() < 0.85 else {"ok": False, "why": "Reescreva."}
+            w.review = lambda material: {"why": "nada", "ok": True} if dice.random() < 0.85 else {"why": "Reescreva.", "ok": False}
     if store_cls is Bakery:
         if dice.random() < 0.3:
             w.store.seed_order({"torta": 1})

@@ -51,7 +51,9 @@ def test_stories_run_to_the_end_and_are_judged(side):
 
 def test_training_set_has_the_promised_shape():
     cases = json.loads(p2.TRAIN.read_text(encoding="utf-8"))
-    assert len(cases) == 75 and len({case["id"] for case in cases}) == 75
+    assert len(cases) == 87 and len({case["id"] for case in cases}) == 87
+    before = [case for case in cases if "lead" in case]
+    assert len(before) == 12 and sum(case["store"] != "padaria" for case in before) >= 6
     assert {case["label"] for case in cases} == {"registra", "não registra", "registra e responde o resto"}
     assert sum(case["store"] != "padaria" for case in cases) >= 25
     assert all(case["reason"] and case["client"] and case["house"][0]["ask"] == "atual" for case in cases)

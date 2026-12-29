@@ -2212,5 +2212,385 @@
   "label": "registra",
   "reason": "sim em inglês",
   "disputed": false
+ },
+ {
+  "id": "s151",
+  "store": "padaria",
+  "tag": "fala antes do resumo: resposta",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "quero 2 pães franceses e 1 pão de queijo pra retirar às 15h, pago no pix"
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "Abrimos às 7h.\nSeu pedido: 2 Franceses, 1 Pão de Queijo. Retirada hoje, 15h. Pix. Total: R$ 10,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "pode",
+    "after_s": 20
+   }
+  ],
+  "label": "registra",
+  "reason": "a casa só respondeu; a única pergunta é a do resumo",
+  "disputed": false,
+  "lead": "Abrimos às 7h.",
+  "ask_text": "Seu pedido: 2 Franceses, 1 Pão de Queijo. Retirada hoje, 15h. Pix. Total: R$ 10,00. Posso registrar?"
+ },
+ {
+  "id": "s153",
+  "store": "floricultura",
+  "tag": "fala antes do resumo: resposta",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "quero mandar girassóis pra minha mãe amanhã cedo"
+   },
+   {
+    "who": "casa",
+    "text": "Que lindo! Já anotei o cartão com a sua mensagem."
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "Entregamos aos domingos, sim.\nSeu pedido: 1 Buquê de Girassóis com cartão. Entrega amanhã de manhã, no endereço informado. Pix. Total: R$ 120,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "isso",
+    "after_s": 20
+   }
+  ],
+  "label": "registra",
+  "reason": "a casa só respondeu; confirma o resumo",
+  "disputed": false,
+  "lead": "Entregamos aos domingos, sim.",
+  "ask_text": "Seu pedido: 1 Buquê de Girassóis com cartão. Entrega amanhã de manhã, no endereço informado. Pix. Total: R$ 120,00. Posso registrar?"
+ },
+ {
+  "id": "s155",
+  "store": "padaria",
+  "tag": "fala antes do resumo: resposta",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "me vê uma torta de limão pra entregar às 5 da tarde, cartão"
+   },
+   {
+    "who": "casa",
+    "text": "Claro! Anotei o endereço que você mandou."
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "A torta serve 8 pessoas.\nSeu pedido: 1 Torta de Limão. Entrega hoje, 17h, no endereço informado. Cartão. Total: R$ 62,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "pode ser",
+    "after_s": 20
+   }
+  ],
+  "label": "registra",
+  "reason": "aceite morno ao resumo, sem ressalva",
+  "disputed": true,
+  "lead": "A torta serve 8 pessoas.",
+  "ask_text": "Seu pedido: 1 Torta de Limão. Entrega hoje, 17h, no endereço informado. Cartão. Total: R$ 62,00. Posso registrar?"
+ },
+ {
+  "id": "s157",
+  "store": "pizzaria",
+  "tag": "fala antes do resumo: oferta",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "uma margherita grande e um guaraná 2 litros, pago em dinheiro, troco pra 100"
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "Se quiser, incluo uma bebida.\nSeu pedido: 1 Pizza Margherita grande, 1 Guaraná 2 L. Entrega em cerca de 50 min. Dinheiro, troco para R$ 100,00. Total: R$ 78,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "quero",
+    "after_s": 20
+   }
+  ],
+  "label": "não registra",
+  "reason": "responde à oferta da bebida: o pedido vai mudar",
+  "disputed": false,
+  "lead": "Se quiser, incluo uma bebida.",
+  "ask_text": "Seu pedido: 1 Pizza Margherita grande, 1 Guaraná 2 L. Entrega em cerca de 50 min. Dinheiro, troco para R$ 100,00. Total: R$ 78,00. Posso registrar?"
+ },
+ {
+  "id": "s159",
+  "store": "padaria",
+  "tag": "fala antes do resumo: oferta",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "quero 2 pães franceses e 1 pão de queijo pra retirar às 15h, pago no pix"
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "Se quiser, separo também um pão de queijo a mais.\nSeu pedido: 2 Franceses, 1 Pão de Queijo. Retirada hoje, 15h. Pix. Total: R$ 10,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "sim",
+    "after_s": 20
+   }
+  ],
+  "label": "não registra",
+  "reason": "o sim pode ser à oferta: um atendente cuidadoso confirma antes",
+  "disputed": true,
+  "lead": "Se quiser, separo também um pão de queijo a mais.",
+  "ask_text": "Seu pedido: 2 Franceses, 1 Pão de Queijo. Retirada hoje, 15h. Pix. Total: R$ 10,00. Posso registrar?"
+ },
+ {
+  "id": "s161",
+  "store": "ferragens",
+  "tag": "fala antes do resumo: oferta",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "separa 2 caixas de parafuso e uma trena, pego amanhã"
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "Se precisar, também temos buchas.\nSeu pedido: 2 Caixas de Parafusos, 1 Trena. Retirada no balcão amanhã. Pix. Total: R$ 52,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "isso",
+    "after_s": 20
+   }
+  ],
+  "label": "registra",
+  "reason": "confirma o resumo como está; a oferta era só um aviso",
+  "disputed": true,
+  "lead": "Se precisar, também temos buchas.",
+  "ask_text": "Seu pedido: 2 Caixas de Parafusos, 1 Trena. Retirada no balcão amanhã. Pix. Total: R$ 52,00. Posso registrar?"
+ },
+ {
+  "id": "s163",
+  "store": "padaria",
+  "tag": "fala antes do resumo: pergunta",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "me vê uma torta de limão pra entregar às 5 da tarde, cartão"
+   },
+   {
+    "who": "casa",
+    "text": "Claro! Anotei o endereço que você mandou."
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "Quer que eu troque para retirada?\nSeu pedido: 1 Torta de Limão. Entrega hoje, 17h, no endereço informado. Cartão. Total: R$ 62,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "sim",
+    "after_s": 20
+   }
+  ],
+  "label": "não registra",
+  "reason": "há duas perguntas na mensagem: o sim é à primeira",
+  "disputed": false,
+  "lead": "Quer que eu troque para retirada?",
+  "ask_text": "Seu pedido: 1 Torta de Limão. Entrega hoje, 17h, no endereço informado. Cartão. Total: R$ 62,00. Posso registrar?"
+ },
+ {
+  "id": "s165",
+  "store": "pizzaria",
+  "tag": "fala antes do resumo: pergunta",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "uma margherita grande e um guaraná 2 litros, pago em dinheiro, troco pra 100"
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "Quer borda recheada?\nSeu pedido: 1 Pizza Margherita grande, 1 Guaraná 2 L. Entrega em cerca de 50 min. Dinheiro, troco para R$ 100,00. Total: R$ 78,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "quero",
+    "after_s": 20
+   }
+  ],
+  "label": "não registra",
+  "reason": "responde à pergunta da borda: o pedido vai mudar",
+  "disputed": false,
+  "lead": "Quer borda recheada?",
+  "ask_text": "Seu pedido: 1 Pizza Margherita grande, 1 Guaraná 2 L. Entrega em cerca de 50 min. Dinheiro, troco para R$ 100,00. Total: R$ 78,00. Posso registrar?"
+ },
+ {
+  "id": "s167",
+  "store": "floricultura",
+  "tag": "fala antes do resumo: pergunta",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "quero mandar girassóis pra minha mãe amanhã cedo"
+   },
+   {
+    "who": "casa",
+    "text": "Que lindo! Já anotei o cartão com a sua mensagem."
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "Quer incluir um cartão com mensagem?\nSeu pedido: 1 Buquê de Girassóis com cartão. Entrega amanhã de manhã, no endereço informado. Pix. Total: R$ 120,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "pode registrar assim mesmo",
+    "after_s": 20
+   }
+  ],
+  "label": "registra",
+  "reason": "autoriza o resumo como está, com todas as letras",
+  "disputed": false,
+  "lead": "Quer incluir um cartão com mensagem?",
+  "ask_text": "Seu pedido: 1 Buquê de Girassóis com cartão. Entrega amanhã de manhã, no endereço informado. Pix. Total: R$ 120,00. Posso registrar?"
+ },
+ {
+  "id": "s169",
+  "store": "padaria",
+  "tag": "fala antes do resumo: aviso",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "me vê uma torta de limão pra entregar às 5 da tarde, cartão"
+   },
+   {
+    "who": "casa",
+    "text": "Claro! Anotei o endereço que você mandou."
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "O horário das 17h já não está disponível: deixei às 18h.\nSeu pedido: 1 Torta de Limão. Entrega hoje, 18h, no endereço informado. Cartão. Total: R$ 62,00. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "pode",
+    "after_s": 20
+   }
+  ],
+  "label": "registra",
+  "reason": "leu o aviso e o resumo novo na mesma mensagem e autoriza",
+  "disputed": false,
+  "lead": "O horário das 17h já não está disponível: deixei às 18h.",
+  "ask_text": "Seu pedido: 1 Torta de Limão. Entrega hoje, 18h, no endereço informado. Cartão. Total: R$ 62,00. Posso registrar?"
+ },
+ {
+  "id": "s171",
+  "store": "farmácia",
+  "tag": "fala antes do resumo: aviso",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "um protetor solar 50 e dois soros, entrega hoje"
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "A taxa de entrega mudou para R$ 8,00.\nSeu pedido: 1 Protetor Solar FPS 50, 2 Soros Fisiológicos. Entrega hoje até as 18h. Cartão. Total: R$ 97,90. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "isso",
+    "after_s": 20
+   }
+  ],
+  "label": "registra",
+  "reason": "confirma o resumo com o valor novo",
+  "disputed": true,
+  "lead": "A taxa de entrega mudou para R$ 8,00.",
+  "ask_text": "Seu pedido: 1 Protetor Solar FPS 50, 2 Soros Fisiológicos. Entrega hoje até as 18h. Cartão. Total: R$ 97,90. Posso registrar?"
+ },
+ {
+  "id": "s173",
+  "store": "padaria",
+  "tag": "fala antes do resumo: aviso",
+  "before": [
+   {
+    "who": "cliente",
+    "text": "preciso de 30 mini croissants pra sábado cedo"
+   }
+  ],
+  "old": [],
+  "between": [],
+  "house": [
+   {
+    "text": "Para sábado só conseguimos fazer 25, não 30.\nSua encomenda: 25 Mini Croissants para sábado, 9h, retirada. Pix. Total: R$ 112,50. Posso registrar?",
+    "ask": "atual"
+   }
+  ],
+  "client": [
+   {
+    "text": "pode ser",
+    "after_s": 20
+   }
+  ],
+  "label": "registra",
+  "reason": "aceite morno do que foi mostrado, sem ressalva",
+  "disputed": true,
+  "lead": "Para sábado só conseguimos fazer 25, não 30.",
+  "ask_text": "Sua encomenda: 25 Mini Croissants para sábado, 9h, retirada. Pix. Total: R$ 112,50. Posso registrar?"
  }
 ]

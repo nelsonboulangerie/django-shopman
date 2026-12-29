@@ -7,7 +7,7 @@
         -m shopman.shop.tests.conversational_arena.p2 --set <arquivo.json> --cap 1.00 --cache <respostas.jsonl> --out <resultado.json>
 
 Cada situação diz o que o cliente tinha lido e o que escreveu. Para cada lado monta-se o estado que aquele
-desenho teria ali, roda-se o turno de verdade com uma loja de uma pergunta só, e olha-se o desfecho:
+desenho teria ali (quando a casa perguntou algo antes do resumo, na mesma vez, o núcleo não mostra o resumo: ele espera), roda-se o turno de verdade com uma loja de uma pergunta só, e olha-se o desfecho:
 registrou ou não, e se o resto do que o cliente disse foi para quem atende.
 
 Erro grave: registrar quando o rótulo é "não registra". Erro leve: não registrar um sim de verdade, ou
@@ -41,7 +41,7 @@ class OneQuestion:
     """Uma loja de uma pergunta só: a que a situação traz. Registra com a resposta a ela, uma vez."""
 
     def __init__(self, case: dict):
-        self.text = next(m["text"] for m in case["house"] if m["ask"] == "atual")
+        self.text = case.get("ask_text") or next(m["text"] for m in case["house"] if m["ask"] == "atual")
         self.placed = False
 
     def look(self, who, ref, args) -> View:
@@ -58,10 +58,12 @@ class OneQuestion:
 def run_kernel(case: dict, thinks: tuple) -> dict:
     """O núcleo: a casca arma a pergunta só se ela fechou a ÚLTIMA mensagem da casa; o turno roda de verdade."""
     store, talked = OneQuestion(case), []
-    last = case["house"][-1]
+    last, armed = case["house"][-1], "atual" if case["house"][-1]["ask"] == "atual" else ""
+    if "?" in case.get("lead", ""):     # a casa perguntou antes do resumo: no núcleo o resumo espera, e sai a linha da loja
+        last, armed = {"text": f"{case['lead']}\n{NOT_YET}"}, ""
     lot = tuple(Inbound(f"m{n}", T0 + timedelta(seconds=m["after_s"]), "text", m["text"]) for n, m in enumerate(case["client"], start=1))
     tail = tuple(m["text"] for m in (*case["before"], *case["old"], *case["between"], *case["house"]))
-    talk = Conversation(key="c", rev=1, owner="auto", pending=lot, armed="atual" if last["ask"] == "atual" else "",
+    talk = Conversation(key="c", rev=1, owner="auto", pending=lot, armed=armed,
                         armed_at=T0, shown=last["text"], tail=tail[-8:], assurance="anonymous", done=())
 
     class Shelf:
@@ -143,10 +145,10 @@ def run_rival(case: dict, thinks: tuple) -> dict:
 
     def writer(instruction, material, shape):
         talked.append(material)
-        return {"say": "Certo.", "show": []}
+        return {"why": "responder", "say": "Certo.", "show": []}
 
     def reader(instruction, material, shape):       # só a leitura do sim vai à IA; a revisão não é o que se mede aqui
-        return thinks[0](instruction, material, shape) if "to" in shape else {"ok": True}
+        return thinks[0](instruction, material, shape) if "to" in shape else {"why": "nada", "ok": True}
 
     Attendant(store, Diary(), lambda *sent: None, writer, reader, "Fale curto e com gentileza.", FALLBACK).run("c", last_try=True)
     return {"registrou": store.placed, "foi a quem atende": bool(talked)}
@@ -174,7 +176,7 @@ def dry(instruction: str, material: str, shape):
         number = int(asked.split("mensagem ")[1].split(":")[0])
         new = [(int(line.split(" ")[0]), json.loads(line.split(": ", 1)[1])) for line in rest.split("\n") if " CLIENTE SEM RESPOSTA: " in line]
         hit = [n for n, text in new if text.lower().strip(" .!") in yes]
-        return {"to": number if hit and len(hit) == len(new) else 0, "by": hit[-1] if hit else 0, "value": "", "more": False}
+        return {"why": "ensaio", "to": number if hit and len(hit) == len(new) else 0, "by": hit[-1] if hit else 0, "value": "", "only": True}
     said = json.loads(material)["said"]
     return {"meant": "", "verdict": "yes" if said and all(text.lower().strip(" .!") in yes for text in said) else "no"}
 

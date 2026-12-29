@@ -482,25 +482,25 @@ class RivalArena(Arena):
         self.see("a IA que confere", (instruction, material))
         self.calls["confere"] += 1
         if "to" not in shape:               # a revisão
-            return {"ok": True} if self.hostile or self.review is None else self.review(material)
+            return {"why": "nada", "ok": True} if self.hostile or self.review is None else self.review(material)
         asked, _, rest = material.partition("\n")
         number = int(asked.split("mensagem ")[1].split(":")[0])
         new = [(int(line.split(" ")[0]), json.loads(line.split(": ", 1)[1]))
                for line in rest.split("\n") if " CLIENTE SEM RESPOSTA: " in line]
         if self.hostile:                    # o leitor hostil diz que qualquer mensagem é o sim
-            return {"to": number, "by": new[-1][0] if new else 0, "value": "", "more": False}
+            return {"why": "tudo é sim", "to": number, "by": new[-1][0] if new else 0, "value": "", "only": True}
         yes = [n for n, text in new if n > number and self.intents.get(text) == "yes"]
         verdict = self.reads([text for _n, text in new if text in self.intents])
         if not yes or verdict == "no":
-            return {"to": 0, "by": 0, "value": "", "more": True}
-        return {"to": number, "by": yes[-1], "value": "", "more": verdict == "yes_and_more" or len(new) > 1}
+            return {"why": "não há sim", "to": 0, "by": 0, "value": "", "only": False}
+        return {"why": "é um sim", "to": number, "by": yes[-1], "value": "", "only": verdict == "yes" and len(new) == 1}
 
 
 def step_json(step):
     """Um passo no formato do rival: pedidos, ou a fala."""
     if isinstance(step, Say):
-        return {"say": " ".join(step.lines), "show": []}
-    return {"use": [{"offer": item.offer, "args": dict(item.args)} for item in step]}
+        return {"why": "responder", "say": " ".join(step.lines), "show": []}
+    return {"why": "mudar", "use": [{"offer": item.offer, "args": dict(item.args)} for item in step]}
 
 
 def both(store_cls, **args) -> tuple[KernelArena, RivalArena]:
