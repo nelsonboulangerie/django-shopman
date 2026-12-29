@@ -373,11 +373,12 @@ class CartActions(Screen):
             return Outcome(False, says=str(result.get("message") or ""))
         if zone or result.get("delivery_out_of_zone"):
             return Outcome(False, says=OUTSIDE)
+        asks = (Block("asks", result["address_question"], asks=True, read="(a casa mostra a rua que a localização deu e pergunta o que falta do endereço)"),) if said.get("use_shared_location") and result.get("address_question") else ()
         facts = {"mode": MODES[mode], "slot": result["fulfillment"]["slot_label"], "fee": result.get("delivery_fee") or ""}
         return Outcome(not late, facts={k: v for k, v in facts.items() if v},
                        says=late or f"Anotado: {', '.join(v for v in (facts['mode'], facts['slot'][:1].lower() + facts['slot'][1:]) if v)}."
                        + (f" No endereço falta: {', '.join(result['address_missing'])}." if result.get("address_missing") else ""),
-                       blocks=self._cart_block() if facts["fee"] else ())
+                       blocks=(*(self._cart_block() if facts["fee"] else ()), *asks))
 
     def _payment(self, method: str) -> str:
         """O nome da forma de pagamento que ele escolheu, se a Loja a oferece agora; senão, a recusa com as que há."""

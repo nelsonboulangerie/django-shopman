@@ -25,6 +25,7 @@ from . import (
     turn_truth,
     verification,
 )
+from .effect_site import _other_clause, _product_words
 from .service import copy_message
 from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, WITH_A_PERSON, CartActions, minutes
 from .turn_screen import RESTRICTION, day_words
@@ -34,6 +35,8 @@ from .turn_veil import for_team
 CART = ("set_item", "receive", "pay", "note", "allergy", "discount", "bring_site_cart", "repeat_order")
 
 
+#: O que limita o que ele come, mesmo sem alimento que a casa reconheça ("sem kiwi"): fica no pedido.
+_LIMIT = re.compile(r"\b(?:sem|n[aã]o|nem|nunca|evit\w*|proib\w*|passa\w* mal)\b", re.I)
 #: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
 A_PERSON = "Se preferir falar com uma pessoa da equipe, é só pedir."
 
@@ -195,7 +198,12 @@ class ShopmanShop(CartActions):
         foods = lambda text: {name for name, _ in allergens.named_allergens(allergens.words(text))[0]}  # noqa: E731
         before = [text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)]
         # A conversa não esquece, e a cozinha lê no pedido. Nem o que ele desfez some: a equipe lê as duas falas.
-        self._restrict(("depois escreveu: " if undone else "") + "; ".join(part for part in re.split(r'[."\n]+\s*', concern) if part))
+        lines = [for_team(line) for line in self.said[-1].splitlines() if line.strip()]  # cada mensagem dele; o segredo se procura na fala inteira
+        parts = [part for line in (lines if " ".join(lines) == concern else [concern]) for part in re.split(r'[."]+\s*', line) if part]
+        products = _product_words()
+        # Só sai o trecho que é do pedido ("coloca 1 ratatouille também"): na dúvida, fica o que ele disse.
+        kept = [part for part in parts if foods(part) or house_rules._entry_allergy(part) or _LIMIT.search(part) or not _other_clause(part, products)]
+        self._restrict(("depois escreveu: " if undone else "") + "; ".join(kept or parts))
         if self.proven:
             session = self._cart()
             data = dict(session.data or {})

@@ -5,18 +5,22 @@ from types import SimpleNamespace
 import pytest
 from django.utils import timezone
 from shopman.offerman.models import Product
-from shopman.orderman.models import Order
+from shopman.orderman.models import Order, Session
 
 from shopman.shop.models import Coupon, DeliveryZone, Promotion, Shop
-from shopman.storefront.concierge import order_amendment
+from shopman.storefront.concierge import address as places
+from shopman.storefront.concierge import order_amendment, tools
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
+    SKU,
     conversation,
+    ctx,
     customer,
     outbox,
     surface,
 )
 from shopman.storefront.tests.test_turno_fatos_da_loja import _read
 from shopman.storefront.tests.test_turno_ligacao import do, say, talk  # noqa: F401 - fixture
+from shopman.storefront.tests.test_turno_loja import shop  # noqa: F401 - fixture
 from shopman.storefront.tests.test_turno_roteiro import (  # noqa: F401 - fixture
     CI,
     REGISTER,
@@ -146,3 +150,30 @@ def test_a_tela_conta_os_minutos_do_pix_e_so_diz_que_mandou_o_codigo_quando_mand
     assert "(faltam " in _read(chat) and "minutos)" in _read(chat)
     chat.claims[:] = [{"pagamento": "enviado"}]
     assert "Enviamos agora mesmo." in chat("me manda o pix", do(("pay_order", {"order": order.ref}), enough=False), say("Enviamos agora mesmo."))[0]
+
+
+def test_a_cozinha_le_so_a_alergia_e_nada_do_que_limita_se_perde(shop):  # noqa: F811
+    Product.objects.filter(sku=SKU).update(name="Ciabatta")
+    house = shop()
+    assert house.run("set_item", {"item": SKU, "quantity": 2, "day": str(timezone.localdate())}).ok
+    for said in ("oi! quero 2 ciabatta pra hoje 16h, retiro aí\nmeu filho é alérgico a leite, tá?", "coloca 1 ciabatta também\nela tem leite?", "põe mais 1 ciabatta sem kiwi",
+                 "tem alergia. não come nada com corante", "coloca 1 ciabatta também\nela tem leite?"):
+        house.said = [said]
+        house.run("allergy", {})
+    assert Session.objects.get().data["order_notes"] == (
+        'Alergia ou restrição citada pelo cliente: "meu filho é alérgico a leite, tá?; ela tem leite?; põe mais 1 ciabatta sem kiwi; tem alergia; não come nada com corante".')
+
+
+def test_a_rua_que_a_localizacao_deu_aparece_para_ele_conferir(chat, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(tools, "_shared_location", lambda _: (-23.31, -51.16))
+    monkeypatch.setattr(places, "_from_pin", lambda *pin: {
+        "route": "Rua Santos", "street_number": "350", "neighborhood": "Centro", "city": "Londrina", "state_code": "PR", "postal_code": "86020-040", "latitude": -23.31, "longitude": -51.16})
+    told = chat("te mandei a localização", do(put(4), ("receive", {"mode": "delivery", "address": "location"}), enough=False), say("Certo."))
+    assert "Pela sua localização: Rua Santos" in told[-1] and told[-1].count("?") == 1, told
+
+
+@pytest.mark.parametrize("name", ["", "Ana Souza"])
+def test_sem_o_nome_do_cliente_a_ia_sabe_que_nice_e_ela(chat, name):  # noqa: F811
+    type(chat.conversation).objects.filter(pk=chat.conversation.pk).update(customer_name=name)
+    chat("obrigada", say("Por nada."))
+    assert ("Nice é o seu nome" in _read(chat)) is not bool(name) and ("customer.name" in _read(chat)) is bool(name)

@@ -323,6 +323,8 @@ class Screen:
         if self.proven and self.ctx.conversation.customer_name:
             facts["customer"] = {"name": self.ctx.conversation.customer_name.split()[0]}
             lines.append("O nome do cliente entra por `{customer.name}`; use pouco.")
+        else:
+            lines.append("Aqui não há o nome do cliente. Nice é o seu nome, o de quem atende.")
         return Scene("\n".join(lines), facts, choices, about)
 
     def orders(self) -> list[dict]:
