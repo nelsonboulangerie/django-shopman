@@ -61,6 +61,31 @@ def _reservado(order) -> tuple[Decimal, Decimal]:
     return backed, sum((hold.quantity for hold in holds if hold.quant_id is None), Decimal("0"))
 
 
+def _resposta(acao) -> str:
+    """``"vendeu"``, ou o código da recusa."""
+    try:
+        acao()
+    except (PosIntentError, ValidationError) as exc:
+        return exc.code
+    return "vendeu"
+
+
+def _vendido(acao) -> Order:
+    recusa, order = None, None
+    try:
+        order = acao()
+    except (PosIntentError, ValidationError) as exc:
+        recusa = exc
+    assert recusa is None, f"devia vender, e recusou: {recusa}"
+    return order
+
+
+def _aviso(casa, day, qty: int) -> str:
+    """O que o balcão lê do item antes de fechar o pedido de ``qty`` para ``day``."""
+    review = _review(casa.operator, _pedido(casa, day, qty))
+    return " ".join(w["message"] for w in review.warnings if w["code"] == "item_low_stock")
+
+
 def _conferido():
     """A conferência da Produção: sem o grau, o lote não é vendável em canal nenhum."""
     Batch.objects.filter(sku="CR").update(quality_grade_ref="standard")
@@ -119,7 +144,7 @@ FECHADOS = [pytest.param(_amanha, 42, id="amanha-produzido"), pytest.param(_hoje
 def test_pdv_o_que_cabe_sai_do_lote_de_verdade(casa, dia, cabe):
     casa(42, dia())
 
-    order = casa.pdv(_pedido(casa, dia(), cabe))
+    order = _vendido(lambda: casa.pdv(_pedido(casa, dia(), cabe)))
 
     assert _reservado(order) == (Decimal(cabe), Decimal("0"))
 
@@ -130,13 +155,11 @@ def test_pdv_o_que_nao_cabe_e_recusado_e_ninguem_e_chamado(casa, dia, cabe):
     payload = _pedido(casa, dia(), cabe + 1)
 
     review = _review(casa.operator, dict(payload))
-    with pytest.raises(PosIntentError) as exc:
-        casa.pdv(payload)
+    resposta = _resposta(lambda: casa.pdv(payload))
 
     assert not review.requires_manager_approval, "não há o que o gerente assinar"
-    [aviso] = [w["message"] for w in review.warnings if w["code"] == "item_low_stock"]
-    assert f"já foi produzido e ainda tem {cabe} para vender" in aviso
-    assert exc.value.code == "preorder_over_closed_lot"
+    assert f"já foi produzido e ainda tem {cabe} para vender" in _aviso(casa, dia(), cabe + 1)
+    assert resposta == "preorder_over_closed_lot"
     assert not Order.objects.exists()
 
 
@@ -147,10 +170,7 @@ def test_pdv_com_pin_o_lote_que_fechou_depois_da_assinatura_recusa(casa, joyce):
     payload["manager_approval"] = _carimbo(joyce, casa.operator, _review(casa.operator, dict(payload)))
     casa.finaliza(wo, 42)
 
-    with pytest.raises(PosIntentError) as exc:
-        casa.pdv(payload)
-
-    assert exc.value.code == "preorder_over_closed_lot"
+    assert _resposta(lambda: casa.pdv(payload)) == "preorder_over_closed_lot"
     assert not Order.objects.exists()
 
 
@@ -159,21 +179,16 @@ def test_pdv_hoje_com_pin_tambem_recusa(casa, joyce):  # noqa: F811
     payload = _pedido(casa, _hoje(), 53)
     payload["manager_approval"] = _carimbo(joyce, casa.operator, _review(casa.operator, dict(payload)))
 
-    with pytest.raises(PosIntentError) as exc:
-        casa.pdv(payload)
-
-    assert exc.value.code == "preorder_over_closed_lot"
+    assert _resposta(lambda: casa.pdv(payload)) == "preorder_over_closed_lot"
 
 
 @pytest.mark.parametrize(("dia", "cabe"), FECHADOS)
 def test_loja_o_que_cabe_sai_do_lote_e_o_que_passa_e_recusado(casa, dia, cabe):
     casa(42, dia())
 
-    with pytest.raises(ValidationError) as exc:
-        _loja(dia(), cabe + 1, "LOJA-PASSA")
-    order = _loja(dia(), cabe, "LOJA-CABE")
+    assert _resposta(lambda: _loja(dia(), cabe + 1, "LOJA-PASSA")) == "insufficient_supply"
+    order = _vendido(lambda: _loja(dia(), cabe, "LOJA-CABE"))
 
-    assert exc.value.code == "insufficient_supply"
     assert _reservado(order) == (Decimal(cabe), Decimal("0"))
     assert not Hold.objects.filter(sku="CR", quant__isnull=True).exists()
 
@@ -185,8 +200,9 @@ def test_parte_produzida_e_parte_planejada_somam_e_o_que_cabe_reserva_das_duas(c
     casa(30, _amanha())
     casa(20, _amanha(), produzido=False)
 
-    assert _reservado(casa.pdv(_pedido(casa, _amanha(), 45))) == (Decimal("45"), Decimal("0"))
-    assert _reservado(_loja(_amanha(), 5)) == (Decimal("5"), Decimal("0"))
+    order = _vendido(lambda: casa.pdv(_pedido(casa, _amanha(), 45)))
+    assert _reservado(order) == (Decimal("45"), Decimal("0"))
+    assert _reservado(_vendido(lambda: _loja(_amanha(), 5))) == (Decimal("5"), Decimal("0"))
 
 
 def test_parte_planejada_acima_dos_dois_pede_o_gerente_e_a_loja_recusa(casa, joyce):  # noqa: F811
@@ -195,14 +211,11 @@ def test_parte_planejada_acima_dos_dois_pede_o_gerente_e_a_loja_recusa(casa, joy
     payload = _pedido(casa, _amanha(), 60)
     review = _review(casa.operator, dict(payload))
 
-    with pytest.raises(ValidationError):
-        _loja(_amanha(), 51)
-    with pytest.raises(PosIntentError) as exc:
-        casa.pdv(dict(payload))
+    assert _resposta(lambda: _loja(_amanha(), 51)) == "insufficient_supply"
+    assert _resposta(lambda: casa.pdv(dict(payload))) == "manager_approval_required"
     payload["manager_approval"] = _carimbo(joyce, casa.operator, review)
-    order = casa.pdv(payload)
+    order = _vendido(lambda: casa.pdv(payload))
 
-    assert exc.value.code == "manager_approval_required"
     assert [(line["planned_qty"], line["unclaimed_qty"]) for line in review.preorder_over_plan] == [(50, 50)]
     assert _reservado(order) == (Decimal("50"), Decimal("10"))
 
@@ -226,19 +239,23 @@ def test_o_balcao_de_hoje_vende_o_que_a_sacola_segura(casa):
         Decimal("20"), Product.objects.get(sku="CR"), target_date=_hoje(), reference="sessao-aberta",
         expires_at=timezone.now() + timedelta(minutes=30),
     )
-    [line] = stock_service.closed_lot_lines([("CR", "Croissant", Decimal("1"))], _hoje(), channel_ref="pdv")
-    assert line["free_qty"] == 52
+    assert "ainda tem 52 para vender" in _aviso(casa, _hoje(), 90)
 
     _loja(_hoje(), 30)
-    [line] = stock_service.closed_lot_lines([("CR", "Croissant", Decimal("1"))], _hoje(), channel_ref="pdv")
-    assert line["free_qty"] == 22
+    assert "ainda tem 22 para vender" in _aviso(casa, _hoje(), 90)
 
 
 def test_item_sem_lote_nem_contagem_segue_sem_trava(casa):
     casa(42, _hoje())
     Product.objects.create(sku="TOTE", name="Tote", base_price_q=5000, is_published=True, is_sellable=True)
 
-    assert stock_service.closed_lot_lines([("TOTE", "Tote", 9), ("GEL", "Geleia", 99)], _hoje()) == []
+    ListingItem.objects.create(
+        listing=Listing.objects.get(ref="pdv"), product=Product.objects.get(sku="TOTE"), price_q=5000,
+    )
+    payload = _pedido(casa, _hoje(), 9)
+    payload["items"] = [{"sku": "TOTE", "name": "Tote", "qty": 9, "unit_price_q": 5000}]
+
+    assert _resposta(lambda: casa.pdv(payload)) == "vendeu"
 
 
 def test_o_reenvio_da_venda_que_levou_o_lote_devolve_o_mesmo_pedido(casa):
@@ -267,12 +284,9 @@ def test_pao_so_do_dia_fechado_na_vespera_tambem_fecha(casa):
     Product.objects.filter(sku="CR").update(shelf_life_days=0)
     casa(42, _amanha())
 
-    casa.pdv(_pedido(casa, _amanha(), 30))
-    [line] = stock_service.closed_lot_lines([("CR", "Croissant", Decimal("13"))], _amanha(), channel_ref="pdv")
-    with pytest.raises(PosIntentError) as exc:
-        casa.pdv({**_pedido(casa, _amanha(), 13), "client_request_id": "enc-2"})
-    with pytest.raises(ValidationError):
-        _loja(_amanha(), 13)
+    _vendido(lambda: casa.pdv(_pedido(casa, _amanha(), 30)))
+    segunda = {**_pedido(casa, _amanha(), 13), "client_request_id": "enc-2"}
 
-    assert line["free_qty"] == 12
-    assert exc.value.code == "preorder_over_closed_lot"
+    assert "ainda tem 12 para vender" in _aviso(casa, _amanha(), 13)
+    assert _resposta(lambda: casa.pdv(segunda)) == "preorder_over_closed_lot"
+    assert _resposta(lambda: _loja(_amanha(), 13)) == "insufficient_supply"
