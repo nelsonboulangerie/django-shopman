@@ -11,7 +11,7 @@
 import type { Action } from "~/generated/ordersContract";
 import { formatBRL } from "../../../operator-kit/app/utils/money";
 import { moneyInput } from "../../../operator-kit/app/presentation/custody";
-import { moneyToQ } from "~/presentation/courierCall";
+import { parseMoneyCell } from "../../../operator-kit/app/presentation/gridEdit";
 
 export const REFUND = "refund";
 
@@ -125,8 +125,7 @@ export function refundDialogView(
   const availableQ = preview.available_q ?? 0;
   // Com mais de uma cobrança, o pago é o DESTA cobrança: "neste pedido" insinuaria o total.
   const where = (preview.charges?.length ?? 0) > 1 ? "nesta cobrança" : "neste pedido";
-  const parsed = moneyToQ(options.amount);
-  const amountQ = parsed === null || parsed === 0 ? null : parsed;
+  const amountQ = parseMoneyCell(options.amount) || null;
   const error = blocked ? "" : amountError(amountQ, availableQ);
   const method = preview.method_label ? ` (${preview.method_label})` : "";
   return {

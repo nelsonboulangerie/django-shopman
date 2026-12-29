@@ -851,4 +851,9 @@ def _build_ops_from_data(data: dict) -> list[dict]:
     for field in data_fields:
         if field in data:
             ops.append({"op": "set_data", "path": field, "value": data[field]})
+    if "delivery_address_structured" in data:
+        # A taxa e a cobertura são do endereço: trocou, valem as que o ``DeliveryFeeModifier``
+        # resolver para o novo. Sem CEP, bairro nem ponto ele não resolve, e o envio é recusado.
+        for path in ("delivery_fee_q", "delivery_zone_error", "delivery_distance_km"):
+            ops.append({"op": "set_data", "path": path, "value": None})
     return ops

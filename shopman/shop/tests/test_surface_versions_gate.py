@@ -293,12 +293,12 @@ def test_quarentena_sem_issue_o_script_recusa(root: Path) -> None:
 
 
 # glob, terser e node-forge são transitivos: a trava acima não os vê. Piso, não igualdade,
-# para o Dependabot subir depois sem quebrar (DEV-2026-214, #3900; DEV-2026-1588).
+# para o Dependabot subir depois sem quebrar (DEV-2026-214, #3900; DEV-2026-1588, 1994).
 APPS_COM_LOCK = tuple(sorted(lock.parent.name for lock in (REPO_ROOT / "surfaces").glob("*/package-lock.json")))
 PISOS = {
     "glob": ((14, 0, 9), APPS_COM_LOCK),
     "terser": ((5, 51, 4), APPS_COM_LOCK),
-    "node-forge": ((1, 4, 5), APPS_COM_LOCK),
+    "node-forge": ((1, 5, 0), APPS_COM_LOCK),
 }
 
 
@@ -338,12 +338,12 @@ def test_piso_aceita_subida_e_recusa_descida(tmp_path: Path) -> None:
     def locks(terser_pos: str) -> None:
         for app in apps:
             terser = terser_pos if app == "pos-nuxt" else "5.51.5"
-            packages = {"node_modules/terser": {"version": terser}, "node_modules/node-forge": {"version": "1.4.10"}}
+            packages = {"node_modules/terser": {"version": terser}, "node_modules/node-forge": {"version": "1.5.10"}}
             (tmp_path / "surfaces" / app).mkdir(parents=True, exist_ok=True)
             (tmp_path / "surfaces" / app / "package-lock.json").write_text(json.dumps({"packages": packages}))
 
     locks("5.51.5")
-    assert abaixo_do_piso(tmp_path) == []  # subida do Dependabot; 1.4.10 não se compara como texto
+    assert abaixo_do_piso(tmp_path) == []  # subida do Dependabot; 1.5.10 não se compara como texto
     locks("5.51.3")
     [linha] = abaixo_do_piso(tmp_path)
     assert "pos-nuxt" in linha and "terser" in linha and "5.51.3" in linha
