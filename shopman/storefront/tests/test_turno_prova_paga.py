@@ -62,6 +62,7 @@ def test_o_complemento_escrito_na_primeira_linha_entra_inteiro(chat, passed):  #
 def test_o_complemento_vai_como_ele_escreveu_e_ele_confere_antes_do_sim(chat, said):  # noqa: F811
     chat(START, do(*STREET, enough=False), say("Tem complemento?"))
     told = chat(said, do(("receive", {"complement": "[endereço omitido]"}), ("review", {})), REVIEW)
+    said = said.removeprefix("é ")  # o verbo não é do complemento
     assert said in told[-1] and told[-1].endswith("Posso registrar?"), told
     chat("sim", do(REGISTER))
     assert _complement() == said
