@@ -89,7 +89,7 @@ class NFCeEmitHandler:
         from shopman.shop.services.observability import create_operator_alert
 
         order_ref = str((message.payload or {}).get("order_ref") or "")
-        if self._rehearsal_elsewhere(message) or self._undone_before_any_emission(order_ref, message):
+        if self._undone_before_any_emission(order_ref, message):
             return
         create_operator_alert(
             type="fiscal_emit_failed", severity="critical", order_ref=order_ref,
@@ -100,11 +100,6 @@ class NFCeEmitHandler:
             ),
             dedupe_key=f"fiscal_emit_failed:{order_ref}",
         )
-
-    def _rehearsal_elsewhere(self, message: Directive) -> bool:
-        """O ensaio (``fiscal_emit``) caiu num worker fora da homologação: recusa, sem mandar reprocessar."""
-        rehearsal = (message.payload or {}).get("homologation_only")
-        return bool(rehearsal) and getattr(self.backend, "is_homologation", False) is not True
 
     @staticmethod
     def _undone_before_any_emission(order_ref: str, message: Directive) -> bool:
@@ -138,13 +133,14 @@ class NFCeEmitHandler:
 
         payload = message.payload
         order_ref = payload["order_ref"]
-        if self._rehearsal_elsewhere(message):
-            raise DirectiveTerminalError("nota de ensaio, e o emissor deste worker não está em homologação")
 
         try:
             order = Order.objects.get(ref=order_ref)
         except Order.DoesNotExist as exc:
             raise DirectiveTerminalError("Order not found") from exc
+        rehearsal = ((order.data or {}).get("fiscal") or {}).get("homologation_only")
+        if rehearsal and getattr(self.backend, "is_homologation", False) is not True:
+            raise DirectiveTerminalError("pedido de ensaio, e o emissor deste worker não está em homologação")
 
         document = fiscal_documents.document_for(order_ref)
         if document is not None and document.access_key:
@@ -167,7 +163,7 @@ class NFCeEmitHandler:
         # ela é gravada antes do POST e só sai de ``pending`` com a nota
         # confirmada, então um processo que morreu depois da autorização, uma
         # resposta perdida ou uma recusa a deixam para trás. O reprocesso
-        # nasce com attempts=1 e, sem esta guarda, re-POSTaria.
+        # (``fiscal_emit``) nasce com attempts=1 e, sem esta guarda, re-POSTaria.
         retried = int(getattr(message, "attempts", 0) or 0) > 1
         left_pending = document is not None and document.status == FiscalDocument.Status.PENDING
 

@@ -7418,7 +7418,7 @@ class Command(BaseCommand):
         Serve de "lampejo": o cupom aparece em /fiscal/danfe/<ref>/ logo após o seed, sem
         depender de rede. É explicitamente HOMOLOGAÇÃO ("SEM VALOR FISCAL"). Para uma
         emissão REAL de ponta a ponta, configure FOCUS_NFE_CNPJ_EMITENTE e rode
-        `manage.py fiscal_emit`, com o worker no ar: ele pede a nota de um pedido que ainda não tem.
+        `manage.py fiscal_emit` — que sobrescreve com a nota autorizada de verdade.
         """
         from shopman.orderman.models import Order
 
