@@ -110,7 +110,7 @@ export const MANAGER_ACTIONS: Record<ManagerAction, ManagerActionCopy> = {
     reason: "Volta dinheiro para o cartão do cliente.",
   },
   // Conta na casa acertada em Pix, cartão ou "outro": nada passa pela gaveta, e
-  // nada no fim do turno confere que o dinheiro entrou (beta 07/11).
+  // o gerente assina (beta 07/11). Cartão e Pix entram na conferência do fechamento (28/12).
   settle_account: {
     title: "Autorizar o acerto",
     reason: "O acerto não passa pela gaveta.",

@@ -32,10 +32,6 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from shopman.shop.services.session_room import SessionRoom
 
 logger = logging.getLogger(__name__)
 
@@ -334,8 +330,7 @@ def read_promise_facts(
             from shopman.shop.services.session_room import session_room
 
             room = session_room(session_key, channel_ref=channel_ref)
-            if room.holds(short):
-                today_orderable.update(_today_orderable(short, channel_ref=channel_ref, today=today, room=room))
+            today_orderable.update({sku: True for sku in short if room.line_qty(sku, on=today) > 0})
         waiting = [sku for sku in unique if not today_orderable.get(sku, True)]
         if waiting:
             next_batch = _next_batches(waiting, channel_ref=channel_ref)
@@ -376,7 +371,6 @@ def _today_orderable(
     *,
     channel_ref: str,
     today: date,
-    room: SessionRoom | None = None,
 ) -> dict[str, bool]:
     """Por SKU: dá para vender uma unidade com o que existe para HOJE.
 
@@ -395,7 +389,7 @@ def _today_orderable(
         return {}
     out: dict[str, bool] = {}
     for sku in skus:
-        raw = room.reading(reading, sku=sku, on=today) if room is not None else reading.get(sku)
+        raw = reading.get(sku)
         if raw is None:
             out[sku] = True
             continue
