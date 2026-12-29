@@ -258,6 +258,8 @@ class CartActions(Screen):
         """Como o formulário da Loja: cada pergunta é um campo, e o que ele responde vai inteiro para ele, em ``parts``. Devolve o endereço novo, se é um; ``None``, se a casa precisa perguntar; ``False``, se ele disse outra rua, que o mapa não achou."""
         more = "" if parts.get("complement") == text else parts.get("complement", "")  # a mesma marca nos dois campos é uma resposta só
         parts.pop("complement", None)
+        if number := _HOUSE.match(parts.get("number", "")):  # "numero 455": o campo guarda 455
+            parts["number"], more = number[1], more or number[2]
         lacks = bool(kept) and not kept.get("street_number") and not parts.get("number")
         if not text and (_NEW_ADDRESS.search(places._fold(more)) or lacks and not self.placed):
             text, more = more, ""
@@ -273,7 +275,7 @@ class CartActions(Screen):
             field = {"complement": text} if "address" in field and not places.missing_words(kept) else field  # corrigindo o que já estava completo
             if not {"address"} & set(field) and not (more and "complement" in field):
                 text, more = "", more or field.pop("complement", "")
-                parts |= {{"street_number": "number"}.get(name, name): value for name, value in field.items()}
+                parts |= {{"street_number": "number"}.get(name, name): value for name, value in field.items() if name != "street_number"}
         if text:
             there = places._from_text(text) if typed or not kept else _found_in(text)
             if not there.get("route"):
