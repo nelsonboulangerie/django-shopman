@@ -54,7 +54,7 @@ class _Desk:
     looks: list[Call] = field(default_factory=list)      # as consultas abertas; a raiz é a primeira
     views: list[View] = field(default_factory=list)      # a vista de cada consulta, na mesma ordem
     said: tuple[str, ...] = ()                           # as falas do cliente que a IA lê
-    receipts: list[Receipt] = field(default_factory=list)     # o que houve com cada pedido, em ordem
+    receipts: list[tuple[str, Receipt]] = field(default_factory=list)    # (vaga, recibo) de cada pedido, em ordem
     acts: list[tuple[str, str]] = field(default_factory=list)
     steps: list[Step] = field(default_factory=list)
     cut: list[str] = field(default_factory=list)
@@ -67,7 +67,7 @@ class _Desk:
 
     @property
     def applied(self) -> int:
-        return [receipt.state for receipt in self.receipts].count("applied")
+        return [receipt.state for _slot, receipt in self.receipts].count("applied")
 
     def look(self, call: Call) -> None:
         """Abre a consulta na mesa, ou relê a que já está aberta."""
@@ -86,7 +86,7 @@ class _Desk:
         if receipt.state == "unknown":
             self.reasons.append("unknown")
         self.acts.append((slot, receipt.state))
-        self.receipts.append(receipt)
+        self.receipts.append((slot, receipt))
         for call in self.looks:
             self.look(call)
 
@@ -100,7 +100,7 @@ class _Desk:
             said=self.said,
             before=self.talk.tail,
             views=tuple(text for view in self.views for text in (view.read, *(block.read for block in view.blocks))),
-            results=tuple(receipt.block.read for receipt in self.receipts),
+            results=tuple(receipt.block.read for _slot, receipt in self.receipts),
             offers=tuple(self.offers().values()),
             ask=self.root.ask.block.read if self.root.ask else "",
         )
@@ -176,8 +176,8 @@ def _bound_answers(desk: _Desk, live: Ask | None, profile: Profile) -> None:
             else:
                 desk.reasons.append("unheard")
     desk.said = tuple(said)
-    # A resposta executada antes de uma queda devolve o mesmo recibo: já está contada em ``done``.
-    desk.receipts = [*talk.done, *(receipt for receipt in desk.receipts if receipt not in talk.done)]
+    # A resposta executada antes de uma queda volta com a mesma vaga e o mesmo recibo: é o mesmo fato.
+    desk.receipts = list(dict.fromkeys((*talk.done, *desk.receipts)))
 
 
 def _yes_in_words(desk: _Desk, live: Ask | None, accepts: tuple[Accept, ...], profile: Profile) -> bool:
@@ -235,8 +235,11 @@ def _steps(
     return ()
 
 
-def _refusals(call: Call, offer: Offer | None) -> list[Receipt]:
-    """Por que o pedido não cabe, se não cabe. A IA lê o motivo; ao cliente só sai a razão da loja."""
+def _refusals(call: Call, offer: Offer | None) -> list[tuple[str, Receipt]]:
+    """Por que o pedido não cabe, se não cabe. A IA lê o motivo; ao cliente só sai a razão da loja.
+
+    Sai sem vaga: o pedido nem chegou à loja.
+    """
     text = ""
     if offer is None:
         why = "não está na mesa"
@@ -246,7 +249,7 @@ def _refusals(call: Call, offer: Offer | None) -> list[Receipt]:
         why = "argumentos fora do esquema"
     else:
         return []
-    return [Receipt("refused", Block(text, f"recusado, nada mudou: {call.offer}: {why}"))]
+    return [("", Receipt("refused", Block(text, f"recusado, nada mudou: {call.offer}: {why}")))]
 
 
 def _fits(args: Mapping[str, Json], schema: Mapping[str, Json]) -> bool:
@@ -275,7 +278,7 @@ def _compose(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...], pro
     portrait = desk.applied or gone or "event" in _kinds(desk.talk)
 
     shop = [
-        *(receipt.block for receipt in desk.receipts),
+        *(receipt.block for _slot, receipt in desk.receipts),
         *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
     ]

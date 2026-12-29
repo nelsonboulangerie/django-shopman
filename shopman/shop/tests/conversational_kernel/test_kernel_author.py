@@ -175,7 +175,7 @@ def test_resuming_is_the_same_as_not_having_fallen():
     desk.refuses = 1
     run(store, desk, pick("Iaiá"), pick("Dom"), Say(()))
     assert store.slots == ["m1:1", "m1:1"]                  # a recusa não ocupa a vaga
-    desk.talk = replace(desk.talk, done=tuple(store.applied.values()))
+    desk.talk = replace(desk.talk, done=tuple(store.applied.items()))
     out, _, model = run(store, desk, Say(()))
     assert model.tables[0].results == ("separado Dom",) and out.parts[0] == "Separei Dom."
     run(store, desk, pick("Dom", days=2), Say(()))
@@ -234,7 +234,7 @@ def test_button_applied_before_an_interruption_keeps_its_receipt_when_speech_arr
     desk.refuses = 1
     run(store, desk)
     pending = (*desk.talk.pending, text("obrigada", id="m2"))
-    desk.talk = replace(desk.talk, pending=pending, done=tuple(store.applied.values()))
+    desk.talk = replace(desk.talk, pending=pending, done=tuple(store.applied.items()))
     out, record, _ = run(store, desk, Say(("Boa leitura!",)))
     assert out.parts[:2] == ("Boa leitura!", "Registrado para Ana Lima.") and record.reasons == ()
 
@@ -255,7 +255,7 @@ def test_loose_answer_goes_once_to_the_armed_question_even_after_an_interruption
 
     here = Inbound("l1", NOW, "sealed:place", value="Rua A")
     talk = {"armed": "place", "armed_at": NOW - timedelta(seconds=10)}
-    for done in ((), (Receipt("applied", Block("Anotei Rua A.", "lugar anotado")),)):
+    for done in ((), (("place", Receipt("applied", Block("Anotei Rua A.", "lugar anotado"))),)):
         out, record, _ = run(Place(), Desk(here, **talk, done=done))
         assert record.reasons == () and out.parts[0] == "Anotei Rua A." and out.parts.count("Anotei Rua A.") == 1
         _, _, model = run(Place(), Desk(here, text("cheguei", id="m2"), **talk, done=done), Say(("Oi.",)))
