@@ -81,7 +81,7 @@ def _place(text: str) -> set[str]:
 
 def _street(said: str) -> set[str]:
     """O que um trecho dele diz de rua e número, sem CEP nem complemento; vazio, se não traz número de rua ("no trabalho", "apto 12")."""
-    found = re.match(r"\D*\d+", re.sub(rf"\b\d{{5}}-?\d{{3}}\b|{_UNIT.pattern}", ",", said, flags=re.I))
+    found = re.match(r"\D*\d+", re.sub(rf"\b\d{{5}}-?\d{{3}}\b|\b{_UNIT}\b", ",", places._fold(said)))
     return _place(found[0]) if found else set()
 
 
