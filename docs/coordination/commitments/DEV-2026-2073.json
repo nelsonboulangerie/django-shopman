@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-05",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "shopman/backstage/tests/test_pos_tab_revision_boundary.py (ficha DEV-2026-2073)"
+  "prova": "shopman/backstage/tests/test_pos_proxima_livre_reservada.py (ficha DEV-2026-2073)"
 }
