@@ -216,11 +216,13 @@ def test_a_marca_que_nao_se_sabe_qual_e_vira_pergunta_e_o_resumo_nao_pede_o_sim(
     hour = next(options for name, options in house.scene().choices.items() if name.startswith("times:")).options[-1].ref
     assert house.run("receive", {"mode": "delivery", "address": f"address:{saved.pk}", "time": hour}).ok and house.run("review", {}).ok
     house.veil.hide_talk(["é Rua Goiás 10 ou Rua Bahia 20, avise no (43) 99912-3456", "ou (43) 99876-1234, tenho diabetes", "deixa no primeiro mesmo"])
-    [phone] = house.unclear("note", ["[telefone omitido]"]).blocks
+    [phone] = house.unclear("note", {}, ["[telefone omitido]"]).blocks
     assert phone.asks and "qual telefone usar" in phone.text and house.run("review", {}).ok
-    lost = house.unclear("receive", ["[endereço omitido]"])
+    lost = house.unclear("receive", {}, ["[endereço omitido]"])
     assert not lost.ok and "qual é o da entrega?" in lost.blocks[0].text and lost.blocks[0].asks
     later = house.run("review", {})
     assert not later.ok and not later.offer and "endereço" in later.says
-    assert house.unclear("receive", ["[endereço 9]"]).internal and house.unclear("note", ["[condição de saúde omitida]"]).internal
-    assert house.unclear("call_person", ["[condição de saúde omitida]"]) is None  # a equipe lê a conversa
+    house.veil.hide_talk(["Rua Santos, 350, 86020-040, fone (43) 99912-3456"])
+    assert house.unclear("receive", {"mode": "delivery", "address": f"address:{saved.pk}", "postal_code": "[telefone omitido]"}, ["[telefone omitido]"]).ok
+    assert house.unclear("receive", {}, ["[endereço 9]"]).internal and house.unclear("note", {}, ["[condição de saúde omitida]"]).internal
+    assert house.unclear("call_person", {}, ["[condição de saúde omitida]"]) is None  # a equipe lê a conversa
