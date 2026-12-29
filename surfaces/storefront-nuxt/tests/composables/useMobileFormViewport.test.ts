@@ -58,13 +58,17 @@ describe('useMobileFormViewport', () => {
     wrapper.unmount()
   })
 
-  // A ordem dos eventos é a do navegador. O campo perde o foco no início do clique, e o botão
-  // tocado o recebe: a barra que voltasse ali cobriria o botão, e o clique se perderia.
+  // A ordem dos eventos é a do navegador; `pointerdown 1` é o ponteiro de número 1. O campo perde o
+  // foco no início do clique e o botão tocado o recebe: a barra que voltasse ali cobriria o botão.
   it.each([
-    { gesto: 'mouse', antes: ['pointerdown', 'mousedown'], fim: ['pointerup', 'mouseup'] },
-    { gesto: 'toque', antes: ['pointerdown', 'pointerup', 'mousedown'], fim: ['mouseup'] },
-    { gesto: 'gesto que vira rolagem', antes: ['pointerdown'], fim: ['pointercancel'] }
-  ])('$gesto: o chrome só volta quando o gesto termina', async ({ antes, fim }) => {
+    ['mouse', 'pointerdown 1 mouse, mousedown, sai do campo, quadro, recolhido, pointerup 1 mouse, mouseup, quadro, de volta'],
+    ['toque', 'pointerdown 2 touch, pointerup 2 touch, quadro, mousedown, sai do campo, quadro, recolhido, mouseup, quadro, de volta'],
+    ['toque que vira rolagem', 'pointerdown 2 touch, sai do campo, quadro, recolhido, pointercancel 2 touch, quadro, de volta'],
+    ['mouse que vira arrasto', 'pointerdown 1 mouse, mousedown, sai do campo, quadro, recolhido, pointercancel 1 mouse, quadro, de volta'],
+    ['dois cliques sem quadro entre eles', 'pointerdown 1 mouse, mousedown, pointerup 1 mouse, mouseup, pointerdown 1 mouse, mousedown, sai do campo, quadro, recolhido, pointerup 1 mouse, mouseup, quadro, de volta'],
+    ['mouse preso com toque solto', 'pointerdown 1 mouse, mousedown, sai do campo, pointerdown 2 touch, pointerup 2 touch, mousedown, mouseup, quadro, recolhido, pointerup 1 mouse, mouseup, quadro, de volta'],
+    ['mouse preso com toque cancelado', 'pointerdown 1 mouse, mousedown, sai do campo, pointerdown 2 touch, pointercancel 2 touch, quadro, recolhido, pointerup 1 mouse, mouseup, quadro, de volta']
+  ])('%s: o chrome só volta com a tela solta', async (_gesto, passos) => {
     const root = ref<HTMLElement | null>(null)
     const Harness = defineComponent({
       setup () {
@@ -77,29 +81,29 @@ describe('useMobileFormViewport', () => {
       }
     })
     const wrapper = await mountSuspended(Harness, { attachTo: document.body })
-    const frame = async () => {
-      await new Promise(resolve => requestAnimationFrame(resolve))
-      await nextTick()
-    }
-    const recolhido = () => document.documentElement.classList.contains('shop-form-keyboard-open')
     const editor = wrapper.find<HTMLInputElement>('#editor')
     const manual = wrapper.find<HTMLButtonElement>('#manual')
     editor.element.focus()
     await editor.trigger('focusin')
 
-    for (const evento of antes) {
-      await manual.trigger(evento)
-      await frame()
+    for (const [n, passo] of passos.split(', ').entries()) {
+      if (passo === 'quadro') {
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        await nextTick()
+      } else if (passo === 'sai do campo') {
+        manual.element.focus()
+        await editor.trigger('focusout')
+        await manual.trigger('focusin')
+      } else if (passo === 'recolhido' || passo === 'de volta') {
+        const recolhido = document.documentElement.classList.contains('shop-form-keyboard-open')
+        expect(recolhido, `passo ${n + 1}`).toBe(passo === 'recolhido')
+      } else {
+        const [tipo = '', id, pointerType] = passo.split(' ')
+        manual.element.dispatchEvent(id
+          ? new PointerEvent(tipo, { bubbles: true, pointerId: Number(id), pointerType })
+          : new MouseEvent(tipo, { bubbles: true }))
+      }
     }
-    manual.element.focus()
-    await editor.trigger('focusout')
-    await manual.trigger('focusin')
-    await frame()
-    expect(recolhido()).toBe(true)
-
-    for (const evento of fim) await manual.trigger(evento)
-    await frame()
-    expect(recolhido()).toBe(false)
     wrapper.unmount()
   })
 })

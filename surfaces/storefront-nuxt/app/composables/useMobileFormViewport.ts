@@ -48,11 +48,12 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
   const { overlap, viewportHeight, isOpen: viewportOccluded } = useVirtualKeyboard()
   const keyboardActive = computed(() => editorFocused.value || viewportOccluded.value)
   let revealTicket = 0
-  // O dedo ou o botão do mouse está no meio de um gesto. O campo perde o foco no
-  // INÍCIO do clique: devolver a barra ali a põe por cima do botão tocado, e o
-  // clique se perde. Ela só volta quando o gesto termina. No toque, o foco sai no
-  // `mousedown` que o navegador manda depois do `pointerup`: por isso os dois pares.
-  let pressing = false
+  // Quem está apertando a tela agora: cada ponteiro pelo `pointerId`, e o par
+  // `mousedown`/`mouseup`, que no toque vem depois do `pointerup` e é quem tira o foco.
+  // O campo perde o foco no INÍCIO do clique: devolver a barra ali a põe por cima do
+  // botão tocado, e o clique se perde. Quem devolve olha este conjunto na hora.
+  const pressed = new Set<number | 'mouse'>()
+  let syncTicket = 0
 
   function activeEditor (): HTMLElement | null {
     if (!import.meta.client) return null
@@ -92,26 +93,39 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
 
   function onFocusIn (event: FocusEvent) {
     // O botão tocado também recebe o foco, no começo do gesto.
-    if (pressing && !isTextEntryControl(event.target)) return
+    if (pressed.size && !isTextEntryControl(event.target)) return
     editorFocused.value = isSmallTouchViewport() && isTextEntryControl(event.target)
     if (editorFocused.value) scheduleReveal()
   }
 
   function onFocusOut () {
     if (!import.meta.client) return
+    syncWhenReleased()
+  }
+
+  // O clique sai na mesma tarefa em que o botão sobe; o quadro seguinte já é depois dele.
+  // Com alguém ainda apertando, não faz nada: a soltura dele agenda outro.
+  function syncWhenReleased () {
+    const mine = ++syncTicket
     requestAnimationFrame(() => {
-      if (!pressing) syncFocusedEditor()
+      if (mine === syncTicket && !pressed.size) syncFocusedEditor()
     })
   }
 
-  function onPressStart () {
-    pressing = true
+  function pressKey (event: MouseEvent): number | 'mouse' {
+    return event.type.startsWith('mouse') ? 'mouse' : (event as PointerEvent).pointerId
   }
 
-  function onPressEnd () {
-    pressing = false
-    // O clique sai na mesma tarefa em que o botão sobe; o quadro seguinte já é depois dele.
-    if (editorFocused.value) requestAnimationFrame(syncFocusedEditor)
+  function onPressStart (event: MouseEvent) {
+    pressed.add(pressKey(event))
+    syncTicket++
+  }
+
+  function onPressEnd (event: MouseEvent) {
+    pressed.delete(pressKey(event))
+    // O mouse que vira arrasto é cancelado e não manda `mouseup`.
+    if (event.type === 'pointercancel' && (event as PointerEvent).pointerType === 'mouse') pressed.delete('mouse')
+    if (editorFocused.value) syncWhenReleased()
   }
 
   onMounted(() => {
@@ -131,6 +145,7 @@ export function useMobileFormViewport (root: Ref<HTMLElement | null>) {
 
   onBeforeUnmount(() => {
     revealTicket++
+    syncTicket++
     for (const start of PRESS_STARTS) window.removeEventListener(start, onPressStart, true)
     for (const end of PRESS_ENDS) window.removeEventListener(end, onPressEnd, true)
     if (import.meta.client) document.documentElement.classList.remove('shop-form-keyboard-open')
