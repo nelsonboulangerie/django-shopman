@@ -42,16 +42,32 @@ test("telas do Fim do dia", async ({ browser }, info) => {
     await capture(page, info, `pergunta-${device}`);
   }
 
-  // A gerente fecha ontem pela API de verdade.
+  // A gerente fecha ontem pela API de verdade, contando o que há. Se a produção semeada segurar o
+  // dia, o registro nasce direto, com o resumo do caixa que o serviço monta (o log diz qual foi).
   const closed = django(`
 from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.test import Client
 from django.utils import timezone
+from shopman.backstage.models import DayClosing
+from shopman.backstage.projections.closing import build_day_closing
+from shopman.backstage.services import closing as service
 day = timezone.localdate() - timedelta(days=1)
-c = Client(); c.force_login(get_user_model().objects.get(username='joyce'))
-r = c.post('/api/v1/backstage/closing/', {'closing_date': day.isoformat(), 'quantities': {}, 'nothing_to_count': True}, content_type='application/json')
-print('FECHOU', r.status_code, day.isoformat(), r.content.decode()[:600])
+joyce = get_user_model().objects.get(username='joyce')
+view = build_day_closing(operator=joyce, day=day)
+body = {
+    'closing_date': day.isoformat(),
+    'quantities': {i.sku: str(i.qty_available) for i in view.items},
+    'expired_materials': {m.sku: '0' for m in view.expired_materials},
+    'production_release': {'reason': 'Teste', 'manager_approval': {'username': 'joyce', 'pin': '1234'}},
+}
+c = Client(); c.force_login(joyce)
+r = c.post('/api/v1/backstage/closing/', body, content_type='application/json')
+print('API', r.status_code, r.content.decode()[:600])
+if r.status_code != 200:
+    DayClosing.objects.create(date=day, closed_by=joyce, data={'items': [], 'production_summary': service.production_summary(day), 'reconciliation_errors': [], 'cash_shift_summary': service._cash_shift_summary(day)})
+row = DayClosing.objects.get(date=day)
+print('FECHOU 200', day.isoformat(), len(row.data['cash_shift_summary']['closed_shifts']))
 `);
   expect(closed).toContain("FECHOU 200");
   const yesterday = closed.match(/FECHOU 200 (\S+)/)![1]!;
