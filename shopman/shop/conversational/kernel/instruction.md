@@ -40,7 +40,7 @@ Para calar: `{"lines": []}`
 - `enabled` falso: a oferta não vale agora, e `reason` diz por quê. Feito em `results` não se pede de novo.
 - Pedido recusado não mudou nada. Leia o motivo em `results` e corrija, ou siga com a pessoa.
 - Oferta com `asks` verdadeiro não executa: abre uma pergunta da casa à pessoa. Se ela quer isso, peça a oferta
-  em vez de falar. Quem confirma é ela, nunca você. Se não quer o que `ask` pergunta, peça a que retira a pergunta.
+  em vez de falar. Quem confirma é ela, nunca você.
 
 ## Falar ou calar
 

@@ -38,7 +38,7 @@ class Mind:
 def converse(store, desk, *answers):
     mind = Mind(*answers)
     turn("c1", store=store, model=Attendant(mind, "Fale manso."), shelf=desk, profile=PROFILE, clock=lambda: NOW,
-         checks=(reviewer(mind),), accepts=(consent_reader(mind), consent_reader(mind)))
+         checks=(reviewer(mind),), readers=(consent_reader(mind), consent_reader(mind)))
     assert not mind.answers
     return desk.saved[-1][2], mind
 
@@ -50,11 +50,23 @@ def test_a_written_yes_costs_two_calls():
     assert mind.seen[0][1] == {"shown": "resumo de Dom", "said": ["pode sim"]}
 
 
-@pytest.mark.parametrize("answer", [{"verdict": "no"}, {"verdict": True}, {"verdict": "sim"}, {}, None, TimeoutError()])
-def test_anything_but_a_known_yes_is_not_a_yes(answer):
+@pytest.mark.parametrize("answer", [{"verdict": "other"}, {"verdict": True}, {"verdict": "sim"}, {}, None, TimeoutError()])
+def test_anything_but_a_known_answer_is_not_an_answer(answer):
     store = Library(book="Dom")
-    converse(store, Desk(text("pode ser"), **ARMED), answer, {"lines": []})
-    assert not store.loan
+    out, _ = converse(store, Desk(text("pode ser"), **ARMED), answer, {"lines": []})
+    assert not store.loan and out.ask == store.ask
+
+
+def test_a_written_no_costs_two_calls():
+    store = Library(book="Dom")
+    out, mind = converse(store, Desk(text("não, deixa"), **ARMED), *({"meant": "recusa", "besides": "", "verdict": "no"},) * 2)
+    assert mind.roles == ["yes", "yes"] and out.parts[0] == "Tudo bem, não registrei." and not store.loan
+
+
+def test_a_yes_and_a_no_are_no_answer():
+    store = Library(book="Dom")
+    out, _ = converse(store, Desk(text("sei"), **ARMED), {"verdict": "yes"}, {"verdict": "no"}, {"lines": []})
+    assert not store.loan and out.ask == store.ask
 
 
 def test_a_yes_and_a_question_cost_four_calls():

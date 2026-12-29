@@ -29,8 +29,9 @@ from shopman.shop.conversational.kernel.wire import read_step
 
 NOW = datetime(2026, 1, 5, 12, tzinfo=UTC)
 PROFILE = Profile(max_steps=4, deadline_s=20, settle_s=3, fallback="Tive um tropeço aqui.")
-BARE = {"clock": lambda: NOW, "checks": (), "accepts": ()}
-YES = (lambda shown, said: "yes",) * 2
+BARE = {"clock": lambda: NOW, "checks": (), "readers": ()}
+YES = (lambda shown, said: (True, False),) * 2
+NO = (lambda shown, said: (False, False),) * 2
 
 
 @dataclass
@@ -40,7 +41,8 @@ class Library:
     book: str = ""
     days: int = 0
     topic: str = ""
-    left: str = ""
+    refusals: int = 0
+    closed: bool = False
     loan: str = ""
     lent: str = ""
     warning: bool = False
@@ -50,10 +52,10 @@ class Library:
 
     @property
     def ask(self) -> Ask | None:
-        if not self.book or self.loan or self.warning or self.left == self.book:
+        if not self.book or self.loan or self.warning or self.closed:
             return None
         text = f"Empréstimo de {self.book} para Ana Lima. Posso registrar?"
-        return Ask(f"loan:{self.book}", "consent", Block(text, f"resumo de {self.book}"), (("yes", "Registrar"),), self.topic)
+        return Ask(f"loan:{self.book}{self.refusals or ''}", "consent", Block(text, f"resumo de {self.book}"), (("yes", "Registrar"), ("no", "Agora não")), self.topic)
 
     def look(self, who, ref, args) -> View:
         if ref == "shelf":
@@ -63,7 +65,6 @@ class Library:
         offers = (
             Offer("shelf", "look", "ver a estante", {}, True, "", False),
             Offer("pick", "act", "escolher", {"book": {"enum": ["Dom", "Iaiá"]}, "days": {"int": [1, 7]}}, True, "", False),
-            *([Offer("leave", "act", "a pessoa não quer registrar", {}, True, "", False)] if self.ask else []),
             Offer("renew", "act", "renovar", {}, False, "Só dá para renovar na véspera.", False),
         )
         missing = "Ainda não registrei." if self.ask else "Qual livro você quer?"
@@ -75,14 +76,16 @@ class Library:
             if isinstance(change, Answer):
                 if not self.ask or change.ask != self.ask.id:
                     return Receipt("refused", Block("Essa pergunta já passou.", "pergunta vencida"))
-                self.loan = "E1"
-                self.applied[slot] = Receipt("applied", Block("Registrado para Ana Lima.", "registrado"))
-            elif change[-1].offer == "leave":
-                self.left = self.book
-                self.applied[slot] = Receipt("applied", Block("Tudo bem, não registrei.", "pergunta retirada"))
+                if change.value in (True, "yes"):
+                    self.loan = "E1"
+                    self.applied[slot] = Receipt("applied", Block("Registrado para Ana Lima.", "registrado"))
+                else:
+                    self.closed, self.refusals = True, self.refusals + 1
+                    self.applied[slot] = Receipt("applied", Block("Tudo bem, não registrei.", "recusado"))
             elif change[-1].args["book"] == self.lent:
                 return Receipt("refused", Block("Esse saiu.", "emprestado"))
             else:
+                self.closed = False
                 self.book, self.days = change[-1].args.values()
                 separated = Block(f"Separei {self.book}.", f"separado {self.book}")
                 self.applied[slot] = Receipt("applied", separated, self.topic)
@@ -217,20 +220,21 @@ def test_speech_beside_a_standing_question_does_not_arm_it():
 @pytest.mark.parametrize(("late", "readers", "registers"), [(0, 2, True), (8, 2, False), (0, 1, False)])
 def test_written_yes(late, readers, registers):
     store, armed_at = Library(book="Dom"), ARMED["armed_at"] + timedelta(seconds=late)
-    run(store, Desk(text("sim"), **{**ARMED, "armed_at": armed_at}), Say(("Certo.",)), accepts=YES[:readers])
+    run(store, Desk(text("sim"), **{**ARMED, "armed_at": armed_at}), Say(("Certo.",)), readers=YES[:readers])
     assert bool(store.loan) is registers
 
 
-def test_every_reader_must_agree():
+@pytest.mark.parametrize("other", [NO[0], lambda shown, said: None])
+def test_every_reader_must_agree(other):
     store = Library(book="Dom")
-    run(store, Desk(text("sim"), **ARMED), Say(("Certo.",)), accepts=(*YES, lambda shown, said: ""))
+    run(store, Desk(text("sim"), **ARMED), Say(("Certo.",)), readers=(*YES, other))
     assert not store.loan
 
 
 def test_a_yes_with_something_else_registers_and_the_model_answers_the_rest():
     store = Library(book="Dom")
-    readers = (*YES, lambda shown, said: "more")
-    out, _, model = run(store, Desk(text("sim; que horas abre?"), **ARMED), Say(("Das {hours}.",)), accepts=readers)
+    readers = (*YES, lambda shown, said: (True, True))
+    out, _, model = run(store, Desk(text("sim; que horas abre?"), **ARMED), Say(("Das {hours}.",)), readers=readers)
     assert store.loan and model.tables[0].results == ("registrado",)
     assert out.parts[:2] == ("Das 9h às 18h.", "Registrado para Ana Lima.")
 
@@ -375,13 +379,13 @@ PRESS = Inbound("b1", NOW, "choice", ask="loan:Dom", value="yes")
 def test_a_store_event_does_not_swallow_the_answer(answer, first):
     store = Library(book="Dom")
     lot = (EVENT, answer) if first else (answer, EVENT)
-    out, _, model = run(store, Desk(*lot, **ARMED), Say(()), accepts=YES)
+    out, _, model = run(store, Desk(*lot, **ARMED), Say(()), readers=YES)
     assert store.loan and model.tables[0].said == () and out.parts[0] == "Registrado para Ana Lima."
 
 
 def test_an_event_alone_is_never_a_yes():
     store = Library(book="Dom")
-    out, _, _ = run(store, Desk(EVENT, **ARMED), Say(()), accepts=YES)
+    out, _, _ = run(store, Desk(EVENT, **ARMED), Say(()), readers=YES)
     assert not store.loan and out.ask == store.ask
 
 
@@ -421,13 +425,25 @@ def test_a_change_states_the_result_so_asking_again_after_a_fall_changes_nothing
     assert store.slots == ["m1:1", "m1:2"] and (store.book, store.days) == ("Dom", 3)
 
 
-def test_who_does_not_want_it_takes_the_question_down_and_it_stays_down():
+@pytest.mark.parametrize("answer", [text("não, deixa"), Inbound("m1", NOW, "choice", ask="loan:Dom", value="no")])
+def test_a_refusal_goes_to_the_store_by_the_same_path_and_the_question_stays_down(answer):
     store = Library(book="Dom")
-    leave = (Call("leave", {}),)
-    out, _, _ = run(store, Desk(text("não, deixa"), **ARMED), leave, Say(()), accepts=(lambda shown, said: "",) * 2)
+    out, record, model = run(store, Desk(answer, **ARMED), readers=NO)
+    assert record.acts == (("loan:Dom", "applied"),) and not model.tables and not store.loan
     assert out.parts == ("Tudo bem, não registrei.", "Livro: Dom. Registrado: não.", "Qual livro você quer?") and not out.ask
     out, _, _ = run(store, Desk(text("obrigada")), Say(()))
     assert out.parts == ("Qual livro você quer?",) and out.ask is None
+    out, _, _ = run(store, Desk(text("pensei melhor: o Dom")), pick(), Say(()))     # quem pede de novo é perguntado de novo
+    run(store, Desk(text("sim"), **{**ARMED, "armed": out.ask.id}), readers=YES)
+    assert out.ask.id != "loan:Dom" and store.loan
+
+
+def test_a_refusal_with_something_else_is_a_refusal_and_the_model_answers_the_rest():
+    store = Library(book="Dom")
+    readers = (NO[0], lambda shown, said: (False, True))
+    out, _, model = run(store, Desk(text("não, obrigada. que horas abre?"), **ARMED), Say(("Das {hours}.",)), readers=readers)
+    assert not store.loan and model.tables[0].results == ("recusado",) and model.tables[0].ask == ""
+    assert out.parts[:2] == ("Das 9h às 18h.", "Tudo bem, não registrei.") and out.ask is None
 
 
 def test_the_question_that_tells_the_change_replaces_its_receipt():
