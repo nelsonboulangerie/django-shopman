@@ -188,6 +188,16 @@ def _open_session(ctx: ToolContext):
     return session
 
 
+def proven(ctx: ToolContext) -> bool:
+    """O número desta conversa está provado (ADR-050)?"""
+    return any(getattr(ctx.conversation, name, False) for name in ("_cart_authority", "_commercial_authority"))
+
+
+def shown_session(ctx: ToolContext):
+    """A sacola que uma leitura pode mostrar. Sem o número provado, nenhuma: vale o preço do visitante da Loja."""
+    return _open_session(ctx) if proven(ctx) else None
+
+
 def _ensure_session(ctx: ToolContext):
     """A sacola aberta desta conversa, criando se preciso.
 
@@ -289,7 +299,7 @@ def _catalog_item(ctx: ToolContext, sku: str):
     from shopman.storefront.presentation.catalog import build_catalog_items_for_skus
 
     ref = _catalog_channel_ref(ctx.channel_ref)
-    session = _open_session(ctx)  # o que a sacola já segura não faz o item parecer esgotado para ela
+    session = shown_session(ctx)  # o que a sacola já segura não faz o item parecer esgotado para ela
     items = build_catalog_items_for_skus([sku], channel_ref=ref, session=session)
     if items:
         return items[0]
@@ -460,7 +470,7 @@ def _summary_when(value: str, slot: str) -> str:
 
 def cart_day(ctx: ToolContext) -> date_type | None:
     """O dia para o qual a sacola está marcada, quando não é hoje; ``None`` se é hoje ou sem dia."""
-    session = _open_session(ctx) if ctx.conversation is not None else None
+    session = shown_session(ctx)
     day = _parse_date(str(((session.data or {}) if session is not None else {}).get("delivery_date") or ""))
     return None if day is None or day <= timezone.localdate() else day
 
@@ -646,7 +656,7 @@ def search_storefront(ctx: ToolContext, query: str = "") -> dict:
     ref = _catalog_channel_ref(ctx.channel_ref)
     try:
         # A busca e a sacola dizem o mesmo: o que esta conversa já segura conta a favor dela.
-        catalog = build_catalog(channel_ref=ref, session=_open_session(ctx) if ctx.conversation is not None else None)
+        catalog = build_catalog(channel_ref=ref, session=shown_session(ctx))
     except Exception:
         logger.exception("concierge.search_storefront catalog failed")
         issues.append({"source": "catalog", "code": "unavailable"})
@@ -863,7 +873,7 @@ def _with_open_elsewhere(ctx: ToolContext, result: dict) -> dict:
 
 def view_cart(ctx: ToolContext) -> dict:
     """A sacola desta conversa, com totais e o que falta para fechar."""
-    session = _open_session(ctx)
+    session = shown_session(ctx)
     if session is None:
         return _with_open_elsewhere(
             ctx,
@@ -1009,7 +1019,7 @@ def list_fulfillment_slots(ctx: ToolContext, delivery_date: str = "", fulfillmen
         label = "entrega" if fulfillment_type == "delivery" else "retirada"
         return _error("fulfillment_unavailable", f"Este canal não oferece {label}.")
 
-    session = _open_session(ctx)
+    session = shown_session(ctx)
     skus = [str(item.get("sku")) for item in (session.items or [])] if session else []
     when = delivery_date or _today_iso()
     day = _parse_date(when)
@@ -1914,7 +1924,7 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
             from shopman.storefront.presentation.order_tracking import build_order_tracking
 
             page_promise = build_order_tracking(order).promise
-            slot = (order.data or {}).get("delivery_time_slot")
+            day, slot = ((order.data or {}).get(key) or "" for key in ("delivery_date", "delivery_time_slot"))
         except Exception:
             logger.exception("concierge.order_status projection failed order=%s", order.ref)
             return _error("projection_unavailable", "O pedido está registrado, mas não consegui atualizar a consulta. Tente consultar novamente.", resource_ref=order.ref)
@@ -1925,7 +1935,7 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
                 "state": projection.state,
                 "title": page_promise.title,
                 "message": page_promise.message,
-                "when": _summary_when(order.data.get("delivery_date"), _slot_label("", slot)) if slot else "",
+                "when": _summary_when(day, _slot_label("", slot) if slot else ""),
                 "paid": _paid_word(order),
                 "items": list(projection.items_summary),
                 "total": projection.total_display,
