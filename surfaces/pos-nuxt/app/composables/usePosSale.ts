@@ -2734,7 +2734,7 @@ export function usePosSale(deps: PosSaleDeps) {
       scheduleAutosave();
       return;
     }
-    if (!options.preserveDraft && !options.drawerChecked && (options.nextFree || tabRef !== cart.tabRef) && !(await leavePaidSplit())) return;
+    if (!options.preserveDraft && !options.drawerChecked && (options.nextFree || tabRef !== cart.tabRef) && splitCount.value && !(await leavePaidSplit())) return;
     // A trava morde AQUI, no toque que inicia a próxima venda — e só aqui.
     // `preserveDraft` é uma venda JÁ começada escolhendo comanda: não vira refém.
     // `drawerChecked` é a volta pela trava (fechou ou o gerente liberou): não
@@ -5084,7 +5084,7 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   async function clearCurrentTab() {
-    if (!(await leavePaidSplit())) return;
+    if (splitCount.value && !(await leavePaidSplit())) return;
     if (!cart.tabSessionKey) {
       resetCart();
       return;
@@ -5148,7 +5148,7 @@ export function usePosSale(deps: PosSaleDeps) {
     seatingSpotRef?: string;
     closeSource?: boolean;
   }) {
-    if (!cart.tabSessionKey || (payload.closeSource && !(await leavePaidSplit()))) return;
+    if (!cart.tabSessionKey || (payload.closeSource && splitCount.value && !(await leavePaidSplit()))) return;
     serverError.value = "";
     busy.value = true;
     try {
