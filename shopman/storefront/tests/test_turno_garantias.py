@@ -193,8 +193,8 @@ def test_o_endereco_do_cadastro_so_vai_no_pedido_como_o_cliente_leu(talk, delive
         saved.formatted_address = "Rua Pará, 12 - Centro, Londrina - PR, 86010-100"
         saved.save()
     pick = do(("receive", {"mode": "delivery", "address": kept, "time": "15:00"}), ("review", {}))
-    if edited:  # o que ele leu não é mais o do cadastro: a casa pergunta com o de agora
-        assert "A entrega seria em Rua Pará, 12?" in talk("sim", pick, say(""), say(""))[-1] and not _bag(talk).data.get("delivery_address")
+    # Neste degrau a casa pergunta com o do cadastro, mude ele ou não; o DEV-2026-2055 dispensa a pergunta quando ele já o leu igual.
+    assert f"A entrega seria em Rua Pará, {number}?" in talk("sim", pick, say(""), say(""))[-1] and not _bag(talk).data.get("delivery_address")
     [summary] = talk("sim", pick, say(""), say(""))
     assert f"Rua Pará, {number} -" in summary and summary.endswith("Posso registrar?"), summary
     talk("sim", YES)
