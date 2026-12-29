@@ -227,7 +227,13 @@ def test_a_liberacao_do_plano_nao_volta_a_valer_depois_de_produzido(casa, joyce)
     assert order.data["delivery_date"] == depois.isoformat(), "voltou para o lote fechado, 60 sobre 42"
 
 
-# ── Parte produzida, parte planejada: o lote em aberto ainda se remaneja ─────
+def test_na_virada_do_dia_o_lote_da_vespera_segue_fechado_no_dia_dele(casa, monkeypatch):
+    casa(42, _amanha())
+    dia, virou = _amanha(), timezone.now() + timedelta(days=1)
+    _vendido(lambda: casa.pdv({**_pedido(casa, dia, 40), "client_request_id": "antes"}))
+    monkeypatch.setattr(timezone, "now", lambda: virou)
+    assert "ainda tem 2 para vender" in _aviso(casa, dia, 3), "42 do lote menos 40; o pão da vitrine de ontem não entra"
+    assert _resposta(lambda: casa.pdv(_pedido(casa, dia, 3))) == "preorder_over_closed_lot"
 
 
 def test_parte_produzida_e_parte_planejada_somam_e_o_que_cabe_reserva_das_duas(casa):
@@ -252,9 +258,6 @@ def test_parte_planejada_acima_dos_dois_pede_o_gerente_e_a_loja_recusa(casa, joy
 
     assert [(line["planned_qty"], line["unclaimed_qty"]) for line in review.preorder_over_plan] == [(50, 50)]
     assert _reservado(order) == (Decimal("50"), Decimal("10"))
-
-
-# ── O que não muda ───────────────────────────────────────────────────────────
 
 
 def test_venda_de_balcao_acima_do_que_o_sistema_ve_continua_valendo(casa):
