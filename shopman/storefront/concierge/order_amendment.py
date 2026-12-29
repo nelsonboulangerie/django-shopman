@@ -44,6 +44,8 @@ logger = logging.getLogger(__name__)
 RESCHEDULE = "reschedule_order"
 REMOVE_ITEM = "remove_item"
 CHANGE_ADDRESS = "change_address"
+#: Só pela conversa: a fala lida sem modelo (``read``) e a ferramenta antiga (``KINDS``) não acrescentam.
+ADD_ITEM = "add_item"
 KINDS = (RESCHEDULE, REMOVE_ITEM, CHANGE_ADDRESS)
 
 PENDING_FLAG = "pending_amendment"
@@ -107,16 +109,28 @@ class Request:
     minutes: int | None = None
     time_text: str = ""
     pick: int = 0
-    #: Tirar: o que o cliente disse do item e quantas unidades (0 = a linha inteira).
+    #: Tirar: o que o cliente disse do item e quantas unidades (0 = a linha inteira). Acrescentar: o SKU e quantas.
     item: str = ""
     qty: int = 0
     #: Trocar o endereço: o texto do endereço novo, e o endereço montado na prévia (a
     #: confirmação aplica o MESMO endereço, sem geocodificar de novo).
     address: str = ""
     structured: dict = field(default_factory=dict)
+    #: O que mais ele pediu no mesmo pedido, na mesma fala: uma prévia só, e o sim vale para tudo o que ela mostra.
+    also: list[dict] = field(default_factory=list)
 
     def args(self) -> dict:
-        return {key: value for key, value in self.__dict__.items() if value not in ("", None, 0) and value != {}}
+        return {key: value for key, value in self.__dict__.items() if value not in ("", None, 0) and value not in ({}, [])}
+
+    @property
+    def parts(self) -> list[Request]:
+        return [self, *(Request(**each) for each in self.also)]
+
+    @property
+    def gestures(self) -> str:
+        from . import tools
+
+        return ", ".join(dict.fromkeys(tools.AMEND_GESTURES[part.kind] for part in self.parts))
 
 
 def read(text: str, *, kind: str = "", options: list | None = None) -> Request | None:
@@ -210,6 +224,8 @@ class Result:
     confirm_code: str = ""
     team: bool = False
     team_reason: str = ""
+    #: O código da recusa do serviço, para quem chama decidir sem ler a frase.
+    why: str = ""
     #: A pergunta que fica no ar (``flags["pending_amendment"]``) quando falta o que mudar.
     pending: dict | None = None
     #: O que segue em mensagem própria: o código Pix novo (OC-05), para copiar.
@@ -349,14 +365,26 @@ def _schedule(order, request: Request, options: list) -> tuple[dict | None, Resu
     return {"date": day, "slot": chosen["ref"]}, None
 
 
-def _lines_without(order, request: Request, options: list) -> tuple[list | None, Result | None]:
-    """``(lista final, None)`` para o ``order_edit.plan``, ou a pergunta/recusa."""
-    from shopman.shop.services import order_edit
+def _lines_with(order, request: Request, lines: list) -> tuple[list | None, Result | None]:
+    """A lista final com o que entra; ou a recusa. Quem confere o estoque é o acréscimo de hoje."""
+    from . import order_addition
 
+    entries = order_addition._normalize([{"sku": request.item, "qty": request.qty or 1}])
+    if not entries:
+        return None, Result("item_not_found", order.ref, lead=order_addition._REASONS["unknown_sku"])
+    [entry] = entries
+    new = next((line for line in lines if line["sku"] == entry["sku"] and not line["line_id"]), {"qty": 0})
+    entry["qty"] += int(new["qty"])
+    if order_addition._out_of_stock(order, [entry]):
+        return None, Result("out_of_stock", order.ref, lead=order_addition._STOCK_REASON.format(items=order_addition.items_text([entry])))
+    return [line for line in lines if line is not new] + [{"line_id": "", **entry}], None
+
+
+def _lines_without(order, request: Request, options: list, lines: list) -> tuple[list | None, Result | None]:
+    """``(lista final, None)`` para o ``order_edit.plan``, ou a pergunta/recusa."""
     from . import answer_reading, tools
 
-    lines = order_edit.product_lines(order)
-    choices = [{"n": index, "name": line["name"], "line_id": line["line_id"],
+    choices = [{"n": index, "name": line["name"], "at": index - 1,
                 "label": f"{_qty_text(line['qty'])} {line['name']}"}
                for index, line in enumerate(lines, start=1)]
     listing = "; ".join(f"{choice['n']}) {choice['label']}" for choice in choices)
@@ -372,16 +400,15 @@ def _lines_without(order, request: Request, options: list) -> tuple[list | None,
         items = "; ".join(choice["label"] for choice in choices)
         return None, Result("item_not_found", order.ref, lead=tools.AMEND_REFUSED["item_not_found"].format(
             item=request.item, ref=order.ref, items=items))
-    target = picked[0]["line_id"]
     final = []
-    for line in lines:
-        if line["line_id"] != target:
-            final.append({"line_id": line["line_id"], "sku": line["sku"], "qty": line["qty"]})
+    for index, line in enumerate(lines):
+        if index != picked[0]["at"]:
+            final.append(line)
             continue
         qty = Decimal(str(line["qty"]))
         weighed = qty != qty.to_integral_value()
         if request.qty and not weighed and Decimal(request.qty) < qty:
-            final.append({"line_id": line["line_id"], "sku": line["sku"], "qty": str(qty - Decimal(request.qty))})
+            final.append({**line, "qty": str(qty - Decimal(request.qty))})
     return final, None
 
 
@@ -472,7 +499,7 @@ class Draft:
         return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def _refused(order, code: str, message: str, kind: str) -> Result:
+def _refused(order, code: str, message: str, request: Request) -> Result:
     from . import tools
 
     status_reason = tools.AMEND_STATUS_REFUSED.get(str(order.status)) if code in {
@@ -487,11 +514,11 @@ def _refused(order, code: str, message: str, kind: str) -> Result:
     # Sem motivo nenhum, a Nice não inventa: diz que não consegue e chama a equipe.
     team = code in TEAM_CODES or not reason
     reason = reason or tools.AMEND_REFUSED["generic"].format(ref=order.ref)
-    result = Result("refused", order.ref, lead=reason)
+    result = Result("refused", order.ref, lead=reason, why=code)
     if team:
         result.lead = f"{reason} {tools.AMEND_TEAM_SUFFIX}"
         result.team = True
-        result.team_reason = f"Cliente pediu para {tools.AMEND_GESTURES[kind]} no pedido {order.ref}: {reason}"[:200]
+        result.team_reason = f"Cliente pediu para {request.gestures} no pedido {order.ref}: {reason}"[:200]
     return result
 
 
@@ -502,36 +529,23 @@ def _sentence(text: str) -> str:
 
 def draft(conversation, order, request: Request, *, options=None) -> tuple[Draft | None, Result | None]:
     """A alteração calculada pelo ``order_edit.plan`` (nada gravado), ou a pergunta/recusa."""
-    from shopman.shop.services import courier, order_edit, reschedule
+    from shopman.shop.services import order_edit
 
     code, message = order_edit.state_refusal(order)
     if code:
-        return None, _refused(order, code, message, request.kind)
+        return None, _refused(order, code, message, request)
     edit_args: dict = {}
-    if request.kind == RESCHEDULE:
-        refusal = reschedule.state_refusal(order)
-        # Entregador já chamado: ao cliente vai a frase da casa e a equipe, não o toque do operador.
-        code = courier.RIDE_CALLED_CODE if refusal == courier.RIDE_CALLED_MESSAGE else "order_not_reschedulable"
-        if refusal:
-            return None, _refused(order, code, refusal, request.kind)
-        schedule, stop = _schedule(order, request, options or [])
+    for part in request.parts:
+        stop = _add_part(conversation, order, part, edit_args, options or [])
         if stop is not None:
             return None, stop
-        edit_args["schedule"] = schedule
-    elif request.kind == REMOVE_ITEM:
-        lines, stop = _lines_without(order, request, options or [])
-        if stop is not None:
-            return None, stop
-        edit_args["lines"] = lines
-    else:
-        fulfillment, stop = _fulfillment(conversation, order, request)
-        if stop is not None:
-            return None, stop
-        edit_args["fulfillment"] = fulfillment
+    if "lines" in edit_args:
+        edit_args["lines"] = [{"line_id": line["line_id"], "sku": line["sku"], "qty": str(line["qty"])} for line in edit_args["lines"]]
     try:
-        plan = order_edit.plan(order, source=order_edit.CONCIERGE_AMEND_SOURCE, reissue_open_pix=True, **edit_args)
+        plan = order_edit.plan(order, source=order_edit.CONCIERGE_AMEND_SOURCE, reissue_open_pix=True,
+                               keep_payment_method=_adds(request), **edit_args)
     except order_edit.EditRefused as exc:
-        return None, _refused(order, exc.code, exc.message, request.kind)
+        return None, _refused(order, exc.code, exc.message, request)
     if not plan.changed:
         from . import tools
 
@@ -542,9 +556,33 @@ def draft(conversation, order, request: Request, *, options=None) -> tuple[Draft
         refusal = tools.AMEND_REFUSED["manager_approval_required"].format(
             ref=order.ref, amount=_brl(plan.settlement.amount_q))
         result = Result("refused", order.ref, lead=f"{refusal} {tools.AMEND_TEAM_SUFFIX}", team=True)
-        result.team_reason = f"Cliente pediu para {tools.AMEND_GESTURES[request.kind]} no pedido {order.ref}: {refusal}"[:200]
+        result.team_reason = f"Cliente pediu para {request.gestures} no pedido {order.ref}: {refusal}"[:200]
         return None, result
     return Draft(order, request.kind, edit_args, plan), None
+
+
+def _adds(request: Request) -> bool:
+    """Com item que entra, o Pix escolhido e ainda não gerado segue Pix pelo total novo (coordenação, 02/12/2026)."""
+    return any(part.kind == ADD_ITEM for part in request.parts)
+
+
+def _add_part(conversation, order, request: Request, edit_args: dict, options: list) -> Result | None:
+    """Uma mudança somada às que já estão em ``edit_args``; ou a pergunta/recusa dela."""
+    from shopman.shop.services import courier, order_edit, reschedule
+
+    if request.kind == RESCHEDULE:
+        refusal = reschedule.state_refusal(order)
+        # Entregador já chamado: ao cliente vai a frase da casa e a equipe, não o toque do operador.
+        code = courier.RIDE_CALLED_CODE if refusal == courier.RIDE_CALLED_MESSAGE else "order_not_reschedulable"
+        if refusal:
+            return _refused(order, code, refusal, request)
+        edit_args["schedule"], stop = _schedule(order, request, options)
+    elif request.kind in (REMOVE_ITEM, ADD_ITEM):
+        lines = edit_args["lines"] if "lines" in edit_args else order_edit.product_lines(order)
+        edit_args["lines"], stop = _lines_with(order, request, lines) if request.kind == ADD_ITEM else _lines_without(order, request, options, lines)
+    else:
+        edit_args["fulfillment"], stop = _fulfillment(conversation, order, request)
+    return stop
 
 
 def _brl(value_q: int) -> str:
@@ -572,10 +610,14 @@ def effect_lines(found: Draft) -> list[str]:
             if not str(entry.get("sku") or "").startswith("__")]
     if gone:
         rows.append(tools.AMEND_EFFECT["removed"].format(items=", ".join(gone)))
+    came = [f"{_qty_text(entry['qty'])} {entry['name']}" for entry in diff.get("added") or []
+            if not str(entry.get("sku") or "").startswith("__")]
+    if came:
+        rows.append(tools.AMEND_EFFECT["added"].format(items=", ".join(came)))
     for entry in diff.get("changed") or []:
         rows.append(tools.AMEND_EFFECT["reduced"].format(
             name=entry["name"], before=_qty_text(entry["previous_qty"]), after=_qty_text(entry["qty"])))
-    if found.kind == CHANGE_ADDRESS:
+    if "fulfillment" in found.edit_args:
         rows.append(tools.AMEND_EFFECT["address"].format(address=plan.delivery_address_after))
         before, after = plan.delivery_fee_before_q, plan.delivery_fee_after_q
         if after == before:
@@ -673,8 +715,10 @@ def propose(conversation, request: Request, *, order_ref: str = "", text: str = 
         _set_pending(conversation, stop.pending)
         return stop
     previous = pending(conversation) or {}
-    if request.kind == CHANGE_ADDRESS:
-        request.structured = dict(found.edit_args["fulfillment"]["delivery_address_structured"])
+    if place := (found.edit_args.get("fulfillment") or {}).get("delivery_address_structured"):
+        if request.kind == CHANGE_ADDRESS:
+            request.structured = dict(place)
+        request.also = [{**each, "structured": dict(place)} if each["kind"] == CHANGE_ADDRESS else each for each in request.also]
     token = found.token()
     code = _code_for(token, avoid=str(previous.get("code") or ""))
     _set_pending(conversation, {
@@ -727,7 +771,7 @@ def confirm(conversation, code: str, *, channel_ref: str) -> Result:
 
         if payment_service.settle_from_gateway(order) == "indeterminate":
             clear(conversation)
-            return _refused(order, "payment_unreadable", "", request.kind)
+            return _refused(order, "payment_unreadable", "", request)
         order.refresh_from_db()
     with transaction.atomic():
         # A posse da conversa reconferida na transação que grava (#2625), e o pedido e os
@@ -753,19 +797,19 @@ def confirm(conversation, code: str, *, channel_ref: str) -> Result:
             # Uma mensagem só: a resposta da Nice leva o efeito, e o aviso ``order_updated`` não sai.
             done = order_edit.edit(
                 locked, actor=ACTOR, source=order_edit.CONCIERGE_AMEND_SOURCE, notify_customer=False,
-                reissue_open_pix=True, **found.edit_args,
+                reissue_open_pix=True, keep_payment_method=_adds(request), **found.edit_args,
             )
         except order_edit.EditRefused as exc:
             # O ``edit`` voltou inteiro (a transação dele): nada foi gravado no pedido nem
             # no pagamento. A recusa sai depois deste bloco.
-            refusal = _refused(locked, exc.code, exc.message, request.kind)
+            refusal = _refused(locked, exc.code, exc.message, request)
         else:
             refusal = None
             ConversationMessage.objects.create(
                 conversation=conversation,
                 role=ConversationMessage.Role.ASSISTANT,
                 kind=ConversationMessage.Kind.NOTE,
-                text=f"{HISTORY_NOTE}: {tools.AMEND_GESTURES[request.kind]} (pedido {ref}).",
+                text=f"{HISTORY_NOTE}: {request.gestures} (pedido {ref}).",
                 envelope={"version": 3, "order_ref": ref, "turn_fence": conversation.turn_fence},
             )
             _set_pending(conversation, {**state, "stage": STAGE_APPLIED})
@@ -917,6 +961,13 @@ def offered(order) -> list[str]:
             plan = None
         if plan is not None and not plan.requires_manager_approval:
             out.append(REMOVE_ITEM)
+        kept = [{"line_id": line["line_id"], "sku": line["sku"], "qty": line["qty"]} for line in lines]
+        try:
+            order_edit.plan(order, lines=[*kept, {"line_id": "", "sku": first["sku"], "qty": "1"}],
+                            source=order_edit.CONCIERGE_AMEND_SOURCE, reissue_open_pix=True, keep_payment_method=True)
+            out.append(ADD_ITEM)
+        except order_edit.EditRefused:  # silêncio-deliberado: o pedido não aceita, e aí não se oferece
+            pass
     if _mode(order) == "delivery":
         out.append(CHANGE_ADDRESS)
     return out

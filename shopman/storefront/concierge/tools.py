@@ -2026,10 +2026,10 @@ def _amendment_actions(conversation, order) -> list[dict]:
     """
     if not (getattr(conversation, "_cart_authority", False) or getattr(conversation, "_commercial_authority", False)):
         return []
-    from . import order_addition, order_amendment
+    from . import order_amendment
 
     try:
-        refs = order_amendment.offered(order) + [ref for ref in ("add_item",) if order_addition.offered(conversation, order)]
+        refs = order_amendment.offered(order)
     except Exception:
         logger.warning("concierge.order_status amendment offer unavailable order=%s", order.ref, exc_info=True)
         return []
@@ -2830,10 +2830,11 @@ CONVERSATION_EQUIVALENTS = {
 AMEND_GESTURES = {
     "reschedule_order": "remarcar",
     "remove_item": "tirar um item",
+    "add_item": "acrescentar um item",
     "change_address": "trocar o endereço da entrega",
 }
 #: Cancelar e as alterações, juntos na mesma oferta da consulta.
-OFFER_GESTURES = {**AMEND_GESTURES, "add_item": "acrescentar um item", "cancel_order": "cancelar"}
+OFFER_GESTURES = {**AMEND_GESTURES, "cancel_order": "cancelar"}
 AMEND_OFFER = "Posso {gestures}, se quiser."
 AMEND_MODE_WORDS = {"pickup": "retirada", "delivery": "entrega"}
 #: A prévia da alteração (OC-11): o efeito em fatos do sistema e o código que confirma.
@@ -2841,6 +2842,7 @@ AMEND_PREVIEW_LEAD = "Confira a alteração do pedido {ref}:"
 AMEND_EFFECT = {
     "when": "{mode} passa para {when}.",
     "removed": "Sai do pedido: {items}.",
+    "added": "Entra no pedido: {items}.",
     "reduced": "{name} passa de {before} para {after}.",
     "address": "Novo endereço: {address}.",
     "fee": "Taxa de entrega: {after} (era {before}).",

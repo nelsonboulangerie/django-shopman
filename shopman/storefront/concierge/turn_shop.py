@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from unicodedata import normalize
@@ -20,7 +21,6 @@ from . import (
     cancellation,
     discount,
     house_rules,
-    order_addition,
     order_amendment,
     tools,
     turn_receipts,
@@ -52,6 +52,8 @@ class ShopmanShop(CartActions):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
+        self._asked: dict[str, str] = {}  # de cada confirmação, o pedido da pergunta feita nesta mensagem
+        self._moving: list[order_amendment.Request] = []  # o que ele pediu para mudar nesse pedido, nesta mensagem
         self._warned = self.restricted()  # ele já leu o aviso de alergia inteiro
 
     def actions(self) -> tuple[Action, ...]:
@@ -308,32 +310,62 @@ class ShopmanShop(CartActions):
                        internal=True, says="A casa respondeu com o texto dela." + ("" if items else " Se ele falou de algum item do cardápio, refaça com `items`."))
 
     def _do_ask_cancel(self, order: str) -> Outcome:
+        if (other := self._asking("cancel_order", order)):
+            return other
         found = cancellation.self_cancellable(self.ctx.conversation, order_ref=order)
         if found is None:
             line = next((o["line"] for o in self.orders() if o["order_ref"] == order and o["stage"] == "cancelado"), "")
             return Outcome(False, says=line or "Este pedido não se cancela por aqui; quem resolve é a equipe.", blocks=(Block("state", line),) if line else ())
-        text = cancellation._copy(cancellation.CONFIRM_COPY_KEY, order_ref=found.ref, items=cancellation._items_summary(found))
-        return Outcome(True, says="Pergunta mostrada.", offer={"do": "cancel_order", "order": order, "request": self.veil.hide(self.said[-1])}, blocks=(Block("change", text, asks=True),))
+        text = cancellation.question(found)
+        return Outcome(True, says="Pergunta mostrada.", blocks=(Block("cancel", text, asks=True),), offer={
+            "do": "cancel_order", "order": order, "request": self.veil.hide(self.said[-1]), "proof": text})
 
-    def _do_cancel_order(self, order: str, request: str = "") -> Outcome:
-        result = cancellation._execute(self.ctx.conversation, {"order_ref": order, "request": self.as_written(request)[:300]})  # o porquê, nas palavras dele, fica no pedido
+    def _do_cancel_order(self, order: str, request: str = "", proof: str = "") -> Outcome:
+        result = cancellation._execute(self.ctx.conversation, {"order_ref": order, "request": self.as_written(request)[:300], "shown": proof})  # o porquê, nas palavras dele, fica no pedido
+        if result.code == "stale":  # mudou entre o sim e o cancelamento: ele lê como está agora
+            self._asked.pop("cancel_order", None)
+            return self._do_ask_cancel(order)
         if result.code != "cancelled":
             return Outcome(False, says="Este pedido não se cancela mais por aqui; quem resolve é a equipe.")
         return Outcome(True, says="Pedido cancelado.", verbatim=result.text)
 
+    def _asking(self, name: str, order: str) -> Outcome | None:
+        """O sim vale para uma pergunta: com a de um pedido no ar nesta mensagem, a do outro espera, e ele fica sabendo."""
+        first = self._asked.setdefault(name, order)
+        return None if first == order else Outcome(False, says=f"Primeiro o pedido {first}: depois da sua resposta, vejo o pedido {order}.")
+
     def _do_change_order(self, order: str, what: str, day: str = "", time: str = "", item: str = "", quantity: int = 0, address: str = "") -> Outcome:
-        """A prévia da casa para mudar um pedido: nada muda até o cliente aceitar (``confirm_change``)."""
-        if what == "add_item":
-            return self._added(order_addition.propose(self.ctx.conversation, order_ref=order, additions=[{"sku": item, "qty": quantity or 1}]))
+        """A prévia da casa para mudar um pedido: nada muda até o cliente aceitar (``confirm_change``). Tudo o que ele pediu no mesmo pedido, nesta
+        mensagem, sai numa prévia só, com o total de tudo; ``what="pending"``: a que ele já viu, relida como está agora."""
+        if what == "pending":
+            waiting = order_amendment.pending(self.ctx.conversation) or {}
+            if waiting.get("order_ref") != order or not waiting.get("token"):
+                return Outcome(False, says="A prévia que ele viu não vale mais. Mostre de novo.", internal=True)
+            return self._change(order_amendment.propose(self.ctx.conversation, order_amendment.Request(**{**waiting["request"], "kind": waiting["kind"]}), order_ref=order))
+        if (other := self._asking("confirm_change", order)):
+            return other
         request = order_amendment.Request(
-            {"schedule": order_amendment.RESCHEDULE, "remove_item": order_amendment.REMOVE_ITEM, "address": order_amendment.CHANGE_ADDRESS}[what],
-            day=day, minutes=minutes(time), time_text=time, item=self.items.get(item, {}).get("name", item), qty=quantity, address=address)
-        return self._change(order_amendment.propose(self.ctx.conversation, request, order_ref=order))
+            {"schedule": order_amendment.RESCHEDULE, "add_item": order_amendment.ADD_ITEM, "remove_item": order_amendment.REMOVE_ITEM, "address": order_amendment.CHANGE_ADDRESS}[what],
+            day=day, minutes=minutes(time), time_text=time, item=item if what == "add_item" else self.items.get(item, {}).get("name", item), qty=quantity, address=address)
+        result = self._together(order, [*self._moving, request])
+        if result.confirm_code:
+            self._moving.append(request)
+        elif result.why == "empty_order":  # pode ser uma troca: o que entra ainda vem
+            self._moving.append(request)
+            return Outcome(False, says="É o único item do pedido. Se é uma troca, mande também o que entra; se ele quer tirar só este, é `ask_cancel`.", internal=True)
+        elif self._moving and not result.team:  # esta não cabe; as que ele já lê nesta mensagem continuam, e a recusa vai antes delas
+            kept = self._change(self._together(order, self._moving))
+            return replace(kept, blocks=(Block("change_refused", result.lead), *kept.blocks)) if kept.offer else kept
+        return self._change(result)
+
+    def _together(self, order: str, requests: list) -> order_amendment.Result:
+        first, *more = requests
+        return order_amendment.propose(self.ctx.conversation, replace(first, also=[each.args() for each in more]), order_ref=order)
 
     def _change(self, result) -> Outcome:
         text = "\n".join([result.lead, *result.lines])
         if result.confirm_code:
-            return Outcome(True, says="Prévia mostrada.", offer={"do": "confirm_change"},
+            return Outcome(True, says="Prévia mostrada.", offer={"do": "confirm_change"}, again={"order": result.order_ref, "what": "pending"},
                            blocks=(Block("change", f"{text}\n\nPosso mudar?", asks=True, read=f"{self.as_read(text)}\n\nPosso mudar?"),))
         if result.code not in {"applied", "already_applied"}:
             asked = self._do_ask_team(self.said[-1]) if result.team else Outcome(False)  # a frase da loja diz que chamou a equipe: chama
@@ -341,23 +373,9 @@ class ShopmanShop(CartActions):
         return Outcome(True, says="Pedido mudado.", blocks=(
             Block("order", text, read=self.as_read(text)), *(Block("payment_code", code, alone=True, read=CODE) for code in result.copies)))
 
-    @staticmethod
-    def _added(result) -> Outcome:
-        """O acréscimo a um pedido: a pergunta, com o total que ele lê e que o sim leva de volta; o feito; ou a recusa."""
-        if result.code == "added":
-            return Outcome(True, says="Pedido mudado.", blocks=(Block("order", result.text),))
-        if result.code != "asked":
-            return Outcome(False, says=result.text, **({"handoff": result.handoff_reason, "verbatim": result.text} if result.handoff else {}))
-        entry = result.pending["add"][0]
-        return Outcome(True, says="Prévia mostrada.", blocks=(Block("change", result.text, asks=True),), offer={
-            "do": "confirm_change", "order": result.order_ref, "item": entry["sku"], "quantity": entry["qty"], "total_q": result.pending["total_q"]})
-
-    def _do_confirm_change(self, order: str = "", item: str = "", quantity: int = 0, total_q: int = 0) -> Outcome:
-        if not item:
-            waiting = order_amendment.pending(self.ctx.conversation) or {}
-            return self._change(order_amendment.confirm(self.ctx.conversation, str(waiting.get("code") or ""), channel_ref=self.ctx.channel_ref))
-        # O total que ele viu: se mudou desde a prévia, a casa não aplica (``order_addition.apply``) e pergunta de novo.
-        return self._added(order_addition.apply(self.ctx.conversation, {"order_ref": order, "add": [{"sku": item, "qty": quantity}], "total_q": total_q}))
+    def _do_confirm_change(self) -> Outcome:
+        waiting = order_amendment.pending(self.ctx.conversation) or {}
+        return self._change(order_amendment.confirm(self.ctx.conversation, str(waiting.get("code") or ""), channel_ref=self.ctx.channel_ref))
 
     def _tool(self, tool: str, args: dict) -> tuple[dict, str]:
         """Uma ferramenta de hoje, com o texto que a casa já escreve para o resultado dela."""

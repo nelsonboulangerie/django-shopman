@@ -81,8 +81,9 @@ def _copy(key: str, **values) -> str:
 
 
 def may_cancel(conversation) -> bool:
-    """Esta conversa pode cancelar pedido? Quem oferece e quem faz leem daqui."""
-    return bool(getattr(conversation, "_commercial_authority", False))
+    """Esta conversa pode cancelar pedido? Quem oferece e quem faz leem daqui. Basta o número provado: o sim é à prévia
+    que ele leu, e o pedido se relê travado (ADR-050 §5)."""
+    return bool(getattr(conversation, "_commercial_authority", False) or getattr(conversation, "_cart_authority", False))
 
 
 def self_cancellable(conversation, *, order_ref: str = ""):
@@ -119,6 +120,17 @@ def _items_summary(order) -> str:
     if order.items.count() > 4:
         parts.append("e mais itens")
     return ", ".join(parts)
+
+
+def question(order) -> str:
+    """O pedido e o que acontece com o dinheiro, como a página diz, antes de cancelar. Mudou um dos dois, a pergunta é outra."""
+    from shopman.shop.services.order_composition import effective_total_q
+    from shopman.storefront.presentation.order_tracking import build_order_tracking
+
+    from .order_amendment import _brl
+
+    ask = _copy(CONFIRM_COPY_KEY, order_ref=order.ref, items=_items_summary(order))
+    return "\n\n".join(filter(None, (f"Pedido {order.ref}, no total de {_brl(effective_total_q(order))}.", build_order_tracking(order).cancel_dialog_money_line, ask)))
 
 
 # ── A conversa ────────────────────────────────────────────────────────
@@ -194,9 +206,10 @@ def _execute(conversation, state: dict) -> Outcome:
 
     from .effect_authority import lock_turn_authority
     from .service import assert_turn_authority
+    from .tools import CART_LEVEL
 
     # Sem posse, nem a leitura do pedido segue; a conferência que vale é a do bloco abaixo.
-    assert_turn_authority(conversation, for_mutation=True)
+    assert_turn_authority(conversation, for_mutation=CART_LEVEL)
     order = self_cancellable(conversation, order_ref=state["order_ref"])
     if order is None:
         # Mudou de etapa entre a pergunta e o "sim" (o preparo começou):
@@ -214,7 +227,13 @@ def _execute(conversation, state: dict) -> Outcome:
     with transaction.atomic():
         # Reconferida com a conversa travada, na transação que cancela: se a equipe
         # assumiu depois da conferência acima, o pedido segue como está (#2625).
-        lock_turn_authority(conversation)
+        lock_turn_authority(conversation, level=CART_LEVEL)
+        if state.get("shown"):  # o pedido travado ainda é o que ele leu? Um Pix que caiu agora muda o que acontece com o dinheiro
+            type(order).objects.select_for_update().get(pk=order.pk)
+            order.refresh_from_db()
+            payment_service.lock_order_payment(order)
+            if not customer_orders.can_cancel(order) or question(order) != state["shown"]:
+                return Outcome("stale", order_ref=order.ref)
         if not customer_orders.cancel(order, actor=ACTOR):
             return Outcome("refused", order_ref=order.ref)
         order.emit_event(

@@ -123,8 +123,10 @@ def _copy(key: str, **values) -> str:
 
 
 def may_grant(conversation) -> bool:
-    """Esta conversa pode dar o desconto da casa? Quem oferece, quem recusa e quem dá leem daqui."""
-    return bool(not getattr(conversation, "_channel_off", False) and getattr(conversation, "_commercial_authority", False))
+    """Esta conversa pode dar o desconto da casa? Quem oferece, quem recusa e quem dá leem daqui. Mexe só na sacola, e a
+    marca nela (``SESSION_KEY``) impede dar duas vezes: basta a autoridade de sacola (ADR-050 §1)."""
+    return bool(not getattr(conversation, "_channel_off", False) and (
+        getattr(conversation, "_commercial_authority", False) or getattr(conversation, "_cart_authority", False)))
 
 
 def plan(*, conversation, channel_ref: str):
@@ -205,12 +207,13 @@ def _grant(*, conversation, session, channel_ref: str, percent: Decimal, custome
 
     from .effect_authority import lock_turn_authority
     from .service import TurnRevoked
+    from .tools import CART_LEVEL
 
     try:
         with transaction.atomic():
             # O cupom e a marca na sacola nascem aqui: a posse é reconferida na mesma
             # transação, com a conversa travada contra a transferência (#2625).
-            lock_turn_authority(conversation, channel_ref=channel_ref)
+            lock_turn_authority(conversation, channel_ref=channel_ref, level=CART_LEVEL)
             code = promotions.issue_concierge_coupon(
                 value_q=discount_q,
                 min_order_q=min_order_for(discount_q, percent),

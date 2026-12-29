@@ -76,6 +76,7 @@ class Outcome:
     verbatim: str = ""  # texto da casa que sai como está (alergia, aviso de equipe)
     blocks: tuple[Block, ...] = ()
     offer: dict | None = None  # o que um "sim" à próxima mensagem aceita (o resumo propõe registrar)
+    again: dict | None = None  # como a loja mostra de novo esta prévia, quando ela junta mais de uma chamada
     handoff: str = ""
     internal: bool = False  # `says` explica à IA e nunca chega ao cliente
 

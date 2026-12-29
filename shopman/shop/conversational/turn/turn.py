@@ -155,7 +155,7 @@ def _confirm(action: Action, call: dict, shop: Shop, scene: Scene, standing: dic
     takes = next(a.args for a in shop.actions() if a.name == action.preview)
     if not seen and any(arg.required and name not in call for name, arg in takes.items()):
         return call, Outcome(False, says="Nada que ele viu espera um sim. Mostre (a prévia, ou a proposta em `offer`) e pergunte.", internal=True)
-    done, now = _run(seen["by"] if seen else {"do": action.preview, **{k: v for k, v in call.items() if k in takes}}, shop, scene, {}, results, accepts)
+    done, now = (seen["by"], shop.run(action.preview, seen["again"])) if seen and seen.get("again") else _run(seen["by"] if seen else {"do": action.preview, **{k: v for k, v in call.items() if k in takes}}, shop, scene, {}, results, accepts)
     answer = accepts(seen) if seen and now.ok and _seen(now) == seen["seen"] else ""
     if answer == "recusa":
         return call, Outcome(False, says="Ele não aceitou isto agora. Não faça nem insista: responda ao que ele escreveu.", internal=True)
@@ -337,7 +337,7 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
                     action = catalog.get(call.get("do"))
                     if action and _waits(action, results if action.confirm else results[before:]):
                         note(call, Outcome(False, says="Outra coisa que ele pediu não deu certo: resolva com ele antes desta.", internal=True))
-                    elif call.get("do") in previews and any(block.asks for _, _, o in results[before:] for block in o.blocks):
+                    elif call.get("do") in previews and any(block.asks for _, made, o in results[before:] if made.get("do") != call["do"] for block in o.blocks):
                         note(call, Outcome(False, says="A mensagem já termina em uma pergunta: esta fica para depois da resposta dele. Diga isso.", internal=True))
                     else:
                         note(*_run(call, shop, scene, standing, results, accepts))
@@ -428,7 +428,7 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             if not outcome.ok and call.get("do") in action.after:
                 standing.pop(action.name, None)  # pediu uma mudança que não entrou: o que ele viu não é mais o que ele quer
             elif outcome.offer and outcome.offer["do"] == action.name and action.preview:
-                standing[action.name] = {"offer": outcome.offer, "by": call, "seen": _seen(outcome), "read": "\n".join(b.read or b.text for b in outcome.blocks if b.asks)}
+                standing[action.name] = {"offer": outcome.offer, "by": call, "again": outcome.again, "seen": _seen(outcome), "read": "\n".join(b.read or b.text for b in outcome.blocks if b.asks)}
     waiting = {name for name in awaited & set(standing) if not any(o.ok and call.get("do") in catalog[name].after for _, call, o in results)}  # mudou agora: não é o que ele viu
     single = len({o.offer["do"] for o in outcomes if o.offer}) == 1  # uma proposta só na mensagem: o "sim" é a ela, haja ou não texto da casa junto
     asked = next((o.offer["do"] for o in outcomes if o.offer and any(b.asks for b in o.blocks)), "") if single else ""
