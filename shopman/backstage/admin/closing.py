@@ -13,11 +13,14 @@ from unfold.decorators import display
 from shopman.backstage.models import DayClosing
 from shopman.backstage.permissions import can_audit_cash
 
-#: As chaves de ``DayClosing.data`` com dinheiro: o esperado, o contado e a quebra
-#: de cada turno, os totais do dia e o que entrou por forma de pagamento. Só quem
-#: audita caixa as vê. O Gerente fecha o dia às cegas e não lê valor somado
-#: (dono, 21/11/2026: "gerente basicamente NÃO tem permissões financeiras").
-CASH_AUDIT_KEYS = frozenset({"cash_shift_summary"})
+#: O que quem não audita o caixa lê de ``DayClosing.data``: a contagem e a produção. Lista
+#: PERMITIDA: chave nova nasce escondida. O caixa e a conciliação (esperado, contado,
+#: diferença, totais) são só do dono (29/12/2026: "Isso só pode ser visivel pelo DONO,
+#: absolutamente."); a gerência fecha o dia às cegas.
+SHARED_KEYS = frozenset({
+    "items", "nothing_to_count", "expired_materials", "reconciliation_errors",
+    "production_summary", "production_by_version", "pending_production", "pending_production_release",
+})
 
 
 @admin.register(DayClosing)
@@ -39,10 +42,16 @@ class DayClosingAdmin(ModelAdmin):
         data_field = "data" if can_audit_cash(request.user) else "operation_data_display"
         return ["date", "closed_by", "closed_at", "notes", data_field]
 
+    def lookup_allowed(self, lookup, value, request):
+        # ``?data__...__gt=100`` na lista responde sim ou não sobre o valor escondido.
+        if lookup.split("__")[0] == "data" and not can_audit_cash(request.user):
+            return False
+        return super().lookup_allowed(lookup, value, request)
+
     @display(description="dados")
     def operation_data_display(self, obj):
         data = obj.data if isinstance(obj.data, dict) else {"items": obj.data or []}
-        visible = {key: value for key, value in data.items() if key not in CASH_AUDIT_KEYS}
+        visible = {key: value for key, value in data.items() if key in SHARED_KEYS}
         return json.dumps(visible, ensure_ascii=False, indent=2, sort_keys=True, default=str)
 
     @display(description="itens")
