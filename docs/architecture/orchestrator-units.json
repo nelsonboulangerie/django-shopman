@@ -15044,6 +15044,7 @@
             "refund",
             "refund_reason",
             "overpaid_q",
+            "_RefundChanged",
             "CashRefundChanged",
             "refund_cash",
             "alert_refund_failed",
