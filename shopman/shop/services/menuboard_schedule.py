@@ -28,6 +28,9 @@ class MenuboardAutomaticState:
     state_line: str
     wakes_at: datetime | None = None
     sleeps_at: datetime | None = None
+    # Em descanso: quando a LOJA abre de novo, já como a tela fala ("amanhã às
+    # 7h"). Não é ``wakes_at``, que é a TV acordando 15 minutos antes.
+    opens_line: str = ""
 
 
 def automatic_settings(channel) -> tuple[bool, tuple[str, ...]]:
@@ -130,6 +133,7 @@ def resolve_menuboard_automatic_state(
         state_line=state_line,
         wakes_at=wakes_at,
         sleeps_at=visible_end,
+        opens_line=_moment(next_open, now=local_now) if next_open else "",
     )
 
 
