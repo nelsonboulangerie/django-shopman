@@ -90,17 +90,24 @@ def test_espacos():
 
 
 def test_palavras_repetidas():
-    """Palavra repetida na busca conta uma vez: acha os mesmos que "João Silva", na mesma ordem."""
-    _customer("CLI-A", "João", "Silva")
+    _customer("CLI-A", "João", "Silva")  # a repetida conta uma vez: os mesmos, na mesma ordem
     _customer("CLI-Z", "João Paulo", "João Silva")
     assert _pos("João João Silva") == _pos("João Silva") == ["CLI-A", "CLI-Z"]
 
 
-def test_ultima_palavra_e_repeticao_acima_do_limite():
+def test_ultima_palavra_e_repeticao():
     _customer("CLI-X", "Maria", "Silva")
     assert _pos("Maria " * 20 + "Oliveira") == []
-    assert _pos("Maria " * 42 + "Silva") == ["CLI-X"]
-    assert _pos(" ".join(f"Maria{index}" for index in range(60)) + " Silva") == []
+    assert _pos("Maria " * 60 + "Silva") == ["CLI-X"]
+
+
+def test_prefixos_distintos_da_mesma_palavra_acima_do_limite():
+    name = "Maria Aparecida Oliveira Silva Santos Pereira Fernandes Gomes"
+    _customer("CLI-Y", name)
+    query = " ".join(dict.fromkeys(word[:size] for word in name.split() for size in range(2, len(word) + 1)))
+    assert _pos(query) == _pos(query[3:]) == _pos(f"{query} sobra " * 20) == ["CLI-Y"]
+    for pasted in ("x" * 5000, "1" * 5000, "Maria Souza " * 420):  # texto colado: responde, e não acha ninguém
+        assert _pos(pasted) == [], pasted[:12]
 
 
 def test_telefone_formatado_nao_casa_com_digitos_do_email():
@@ -137,7 +144,5 @@ def test_the_suite_search_shows_the_best_match_among_the_few_it_lists(client):
     for index in range(6):
         _customer(f"CLI-NOVA{index}", "Maria Clara", "Santos")
     client.force_login(User.objects.create_superuser("operador", password="pw"))
-
     (group,) = client.get("/api/v1/backstage/search/", {"q": "maria santos"}).json()["search"]["groups"]
-
     assert group["results"][0]["key"] == "customer:CLI-CERTA"

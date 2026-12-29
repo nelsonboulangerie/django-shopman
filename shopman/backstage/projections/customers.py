@@ -524,10 +524,6 @@ def _fold_text(text: str) -> str:
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
-#: Nenhum campo da busca é maior que o e-mail (254): mais que isso em palavras distintas não acha ninguém.
-SEARCH_MAX_CHARS = 254
-
-
 def search_customers(customers, query: str):
     """Os ``customers`` que casam com ``query``, em ordem: é a busca do PDV e da tela Clientes.
 
@@ -539,13 +535,13 @@ def search_customers(customers, query: str):
        nome, trecho digitado num daqueles quatro, só os dígitos. O nome vem antes do contato
        porque "Ana" também está em joana@ e mariana@; o código vem antes dos dígitos porque
        "CLI-8765" também está em todo telefone com 8765. Empate: nome mais curto, depois alfabeto.
+    Texto longo: 12 palavras distintas de até 60 letras, e 254 no trecho. Pedir menos só pode achar MAIS gente.
     """
     # Um espaço em cada ponta: começo e fim de palavra viram trecho de texto.
     spaced = Concat(Value(" "), _full_name_expr(), Value(" "))
     customers = customers.annotate(name_spaced=spaced, name_folded=FoldedText(spaced))
-    words = {_fold_text(word): word.lower() for word in query.split()}
-    if len(" ".join(words)) > SEARCH_MAX_CHARS:
-        return customers.none()
+    words = dict(list({_fold_text(word[:60]): word[:60].lower() for word in query.split()}.items())[:12])
+    query = query[:254]
 
     def every_word(before: str, after: str = "") -> Q:
         # O texto como foi digitado também: a dobra do banco não conhece todo acento.
