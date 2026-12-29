@@ -3080,15 +3080,16 @@
             "link_active_orders_to_work_order",
             "_reconcile_pending_links",
             "order_requirement_for_work_order",
-            "_order_sku_quantity",
+            "lines_to_produce",
+            "_component_skus",
+            "_order_demand",
             "_SHELF_HOLD_STATUSES",
             "_shelf_quantities",
-            "_production_quantity",
-            "_adjusted_active_order_ids",
+            "_production_quantities",
+            "active_order_ids",
             "_append_order_work_order_link",
             "_unlink_inactive_order",
             "_ordered_candidate_work_orders",
-            "_compatible_order_work_order",
             "_match_strategy",
             "_order_skus",
             "_target_date"
@@ -3100,6 +3101,7 @@
       ],
       "domains": [
         "craftsman",
+        "offerman",
         "orderman",
         "stockman"
       ],

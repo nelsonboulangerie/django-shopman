@@ -98,7 +98,8 @@ def queue_order_items_resync(*, order, previous_skus) -> None:
         try:
             current = Order.objects.prefetch_related("items").get(pk=order_pk)
             _reconcile_pending_links(
-                output_skus=set(before) | set(_order_skus(current)),
+                # O combo que saiu leva junto os lotes dos componentes dele.
+                output_skus=set(before) | _component_skus(before) | set(_order_skus(current)),
                 order_ids=(current.pk,),
             )
         except Exception:
@@ -216,15 +217,7 @@ def _reconcile_pending_links(*, output_skus, order_ids=None) -> None:
             for work_order in work_orders
             if work_order.status in (WorkOrder.Status.PLANNED, WorkOrder.Status.STARTED)
         ]
-        active_order_ids = set(
-            Order.objects.filter(
-                status__in=ACTIVE_ORDER_STATUSES,
-                items__sku__in=skus,
-            )
-            .values_list("pk", flat=True)
-            .distinct()
-        ) | _adjusted_active_order_ids(skus)
-        relevant_order_ids = active_order_ids | set(order_ids or ())
+        relevant_order_ids = active_order_ids(skus) | set(order_ids or ())
         orders = list(
             Order.objects.select_for_update().filter(pk__in=relevant_order_ids).prefetch_related("items").order_by("pk")
         )
@@ -291,15 +284,14 @@ def order_requirement_for_work_order(work_order) -> Decimal:
     refs = linked_order_refs(work_order)
     if not refs:
         return Decimal("0")
-    total = Decimal("0")
     orders = list(Order.objects.filter(
         ref__in=refs,
         status__in=ACTIVE_ORDER_STATUSES,
     ).prefetch_related("items"))
-    shelf = _shelf_quantities(orders)
-    for order in orders:
-        total += _production_quantity(order, work_order.output_sku, shelf)
-    return total
+    return sum(
+        (max(by_sku.get(work_order.output_sku, Decimal("0")), Decimal("0")) for by_sku in _production_quantities(orders).values()),
+        Decimal("0"),
+    )
 
 
 def reconcile_production_order_links(*, apply: bool = False) -> dict[str, Any]:
@@ -544,7 +536,7 @@ def _allocate_pending_links(
     fulfilled_order_skus = {
         (order.ref, sku) for order in orders for sku in _fulfilled_order_skus(order, all_work_orders)
     }
-    shelf = _shelf_quantities(orders)
+    owed = _production_quantities(orders)
 
     if strategy == "manual":
         for work_order in pending_work_orders:
@@ -552,12 +544,12 @@ def _allocate_pending_links(
             for order in orders:
                 if (order.ref, work_order.output_sku) in fulfilled_order_skus:
                     continue
-                if _production_quantity(order, work_order.output_sku, shelf) <= 0:
+                if owed[order.ref].get(work_order.output_sku, Decimal("0")) <= 0:
                     continue
                 order_refs = set((order.data or {}).get(ORDER_AWAITING_WO_REFS_KEY) or ())
                 if order.ref not in work_order_refs and work_order.ref not in order_refs:
                     continue
-                if not _compatible_order_work_order(order, work_order):
+                if (work_order.target_date or timezone.localdate()) > _target_date(order):
                     continue
                 desired_orders_by_work_order[work_order.ref].append(order.ref)
                 desired_work_orders_by_order[order.ref].append(work_order.ref)
@@ -582,10 +574,9 @@ def _allocate_pending_links(
             candidate.pk,
         ),
     ):
-        for sku in _order_skus(order):
+        for sku, required in sorted(owed[order.ref].items()):
             if (order.ref, sku) in fulfilled_order_skus:
                 continue
-            required = _production_quantity(order, sku, shelf)
             if required <= 0:
                 continue
             order_date = _target_date(order)
@@ -625,15 +616,47 @@ def _allocate_pending_links(
     return desired_orders_by_work_order, desired_work_orders_by_order
 
 
-def _order_sku_quantity(order, sku: str) -> Decimal:
-    # Leitura composta (pedido + ajuste): a encomenda editada pede o que vale
-    # AGORA, não o que as linhas seladas diziam.
+def lines_to_produce(orders) -> dict[str, list[tuple[str, str, Decimal]]]:
+    """``{pedido: [(linha, sku, quantidade)]}`` do que cada pedido pede à produção AGORA.
+
+    Leitura composta (pedido + ajuste): a encomenda editada pede o que vale agora, não o
+    que as linhas seladas diziam. O combo pede os componentes, como na reserva: ninguém
+    produz o combo, e pelo SKU dele o lote do pão não via a encomenda (DEV-2026-1955).
+    """
+    from shopman.offerman.models import ProductComponent
+
     from shopman.shop.services import order_composition
 
-    return sum(
-        (item.qty for item in order_composition.effective_items(order) if item.sku == sku),
-        Decimal("0"),
-    )
+    items = {order.ref: [item for item in order_composition.effective_items(order) if item.sku] for order in orders}
+    parts: dict[str, list[tuple[str, Decimal]]] = {}
+    for parent, component, qty in ProductComponent.objects.filter(
+        parent__sku__in={item.sku for rows in items.values() for item in rows}
+    ).values_list("parent__sku", "component__sku", "qty"):
+        parts.setdefault(parent, []).append((component, qty))
+    return {
+        ref: [
+            (str(item.line_id), sku, item.qty * each)
+            for item in rows
+            for sku, each in parts.get(item.sku, [(item.sku, Decimal("1"))])
+        ]
+        for ref, rows in items.items()
+    }
+
+
+def _component_skus(skus) -> set[str]:
+    from shopman.offerman.models import ProductComponent
+
+    return set(ProductComponent.objects.filter(parent__sku__in=skus).values_list("component__sku", flat=True))
+
+
+def _order_demand(orders) -> dict[str, dict[str, Decimal]]:
+    """``{pedido: {sku: quantidade}}``, com o SKU de fora e o de dentro do combo somados."""
+    demand: dict[str, dict[str, Decimal]] = {}
+    for ref, lines in lines_to_produce(orders).items():
+        by_sku = demand.setdefault(ref, {})
+        for _line_id, sku, qty in lines:
+            by_sku[sku] = by_sku.get(sku, Decimal("0")) + qty
+    return demand
 
 
 #: A reserva que ainda cobre o pedido: viva ou já baixada. A liberada não cobre nada.
@@ -667,27 +690,31 @@ def _shelf_quantities(orders) -> dict[tuple[str, str], Decimal]:
     return totals
 
 
-def _production_quantity(order, sku: str, shelf: dict[tuple[str, str], Decimal]) -> Decimal:
-    """O que a produção ainda deve ao pedido: o pedido, menos o que já está na prateleira."""
-    return max(_order_sku_quantity(order, sku) - shelf.get((order.ref, sku), Decimal("0")), Decimal("0"))
+def _production_quantities(orders) -> dict[str, dict[str, Decimal]]:
+    """``{pedido: {sku: quantidade}}`` do que a produção ainda deve: o pedido, menos o que já está na prateleira."""
+    shelf = _shelf_quantities(orders)
+    return {
+        ref: {sku: qty - shelf.get((ref, sku), Decimal("0")) for sku, qty in by_sku.items()}
+        for ref, by_sku in _order_demand(orders).items()
+    }
 
 
-def _adjusted_active_order_ids(skus) -> set[int]:
-    """Pedidos ativos COM ajuste cujo pedido vigente tem algum destes SKUs.
+def active_order_ids(skus) -> set[int]:
+    """Pedidos ativos que pedem algum destes SKUs, sozinho ou dentro de um combo.
 
     A busca por ``items__sku`` olha as linhas seladas; o SKU que ENTROU numa
     edição só existe no ajuste. Ajuste é exceção, então a busca é pequena.
     """
+    from shopman.offerman.models import ProductComponent
     from shopman.orderman.models import Order
 
     from shopman.shop.services import order_composition
 
-    wanted = set(skus)
-    found: set[int] = set()
-    for pk, data in (
-        Order.objects.filter(status__in=ACTIVE_ORDER_STATUSES, data__has_key=order_composition.KEY)
-        .values_list("pk", "data")
-    ):
+    wanted = {str(sku) for sku in skus}
+    wanted |= set(ProductComponent.objects.filter(component__sku__in=wanted).values_list("parent__sku", flat=True))
+    active = Order.objects.filter(status__in=ACTIVE_ORDER_STATUSES)
+    found = set(active.filter(items__sku__in=wanted).values_list("pk", flat=True))
+    for pk, data in active.filter(data__has_key=order_composition.KEY).values_list("pk", "data"):
         items = ((data or {}).get(order_composition.KEY) or {}).get("items") or []
         if any(isinstance(item, dict) and item.get("sku") in wanted for item in items):
             found.add(pk)
@@ -846,12 +873,6 @@ def _ordered_candidate_work_orders(
     )
 
 
-def _compatible_order_work_order(order, work_order) -> bool:
-    return work_order.output_sku in _order_skus(order) and (
-        work_order.target_date or timezone.localdate()
-    ) <= _target_date(order)
-
-
 def _match_strategy() -> str:
     try:
         from shopman.shop.production_config import ProductionConfig
@@ -863,9 +884,7 @@ def _match_strategy() -> str:
 
 
 def _order_skus(order) -> tuple[str, ...]:
-    from shopman.shop.services import order_composition
-
-    return tuple(sorted({item.sku for item in order_composition.effective_items(order) if item.sku}))
+    return tuple(sorted(_order_demand([order])[order.ref]))
 
 
 def _target_date(order) -> date:
