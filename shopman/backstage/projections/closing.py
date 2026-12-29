@@ -290,8 +290,10 @@ class DayClosingProjection:
     pending_ready_orders: tuple[PendingReadyOrderProjection, ...] = ()
     pending_open_orders: tuple[PendingOpenOrderProjection, ...] = ()
     # Os turnos de caixa fechados hoje, cada um com as causas prováveis de
-    # diferença que o livro mostra (WP-E11). ``None``: dia fechado e quem lê não é o dono.
+    # diferença que o livro mostra (WP-E11). ``None``: a leitura falhou, ou o dia fechou e quem lê não é o dono.
     cash_review: tuple[ShiftCashReviewProjection, ...] | None = ()
+    # Ao dono, "ready", "empty" (nenhum turno a conferir) ou "unreadable" (a leitura falhou); aos outros, ``None``.
+    cash_review_state: str | None = None
 
 
 # ── Builder ────────────────────────────────────────────────────────────
@@ -332,6 +334,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
 
     pending_episodes = _pending_episodes(today)
 
+    cash_review = _cash_review(today, operator=operator, closed=existing is not None)
     return DayClosingProjection(
         today=today.isoformat(),
         today_display=today.strftime("%d/%m/%Y"),
@@ -355,19 +358,26 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         hourly_shape=_hourly_shape(today),
         pending_ready_orders=pending_ready,
         pending_open_orders=pending_open,
-        cash_review=_cash_review(today, operator=operator, closed=existing is not None),
+        cash_review=cash_review,
+        cash_review_state=("unreadable" if cash_review is None else "ready" if cash_review else "empty") if _audits(operator) else None,
     )
+
+
+def _audits(operator) -> bool:
+    from shopman.backstage.permissions import can_audit_cash
+
+    return operator is not None and can_audit_cash(operator)
 
 
 def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[ShiftCashReviewProjection, ...] | None:
     """Os turnos fechados no dia da tela e o que o livro de cada um mostra (WP-E11).
 
     Com o dia fechado, o quadro inteiro é só de quem audita o caixa (dono, 29/12/2026).
-    Falha de leitura vira tupla vazia: o fechamento do dia não depende disto.
+    Falha de leitura vira ``None``, nunca "nenhum turno": o fechamento do dia não depende disto.
     """
-    from shopman.backstage.permissions import can_audit_cash, can_see_cash_difference
+    from shopman.backstage.permissions import can_see_cash_difference
 
-    if closed and not (operator is not None and can_audit_cash(operator)):
+    if closed and not _audits(operator):
         return None
     try:
         from shopman.cashman.models import Shift
@@ -381,7 +391,7 @@ def _cash_review(today: date, *, operator=None, closed: bool = False) -> tuple[S
         return tuple(_shift_review(shift, audita=audita, closed=closed) for shift in shifts)
     except Exception:
         logger.warning("day_closing_cash_review_failed", exc_info=True)
-        return ()
+        return None
 
 
 def _shift_review(shift, *, audita: bool, closed: bool) -> ShiftCashReviewProjection:
