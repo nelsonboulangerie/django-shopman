@@ -58,7 +58,7 @@ class ShopmanShop(CartActions):
                        "mode": Arg("choice", required=False, values=("pickup", "delivery")), "day": day,
                        "time": Arg("text", "a hora que o cliente disse, HH:MM de 00 a 23, ou a referência do horário que ele escolheu na lista; a loja acha o horário que a cobre", required=False),
                        "address": Arg("text", "um endereço do cadastro, pela referência da lista", required=False),
-                       "street": Arg("text", "a rua que ele escreveu, com a referência como aparece (`[endereço 1]`)", required=False),
+                       "street": Arg("text", "o logradouro e o número que ele escreveu, com a referência como aparece (`[endereço 1]`)", required=False),
                        "number": Arg("text", 'o número (`[número 1]`), ou "s/n"', required=False),
                        "complement": Arg("text", 'apartamento, sala, bloco (`apto [número 2]`, `[complemento 1]`), ou "sem complemento"', required=False),
                        "neighborhood": Arg("text", "o bairro", required=False),

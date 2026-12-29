@@ -365,6 +365,7 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             passed = [o for _, _, o in results if o.handoff]
             said_parts = [part for part in said_parts if all(o.ok for o in passed) and not check.repeats(part, [b.text for b in _house_text(results)[1] if not b.asks])]  # parou no meio: só a casa fala
             parts, problems = check.message(said_parts, scene.facts, lists, about, said, lines[-1].text, answer.get("offer"))
+            parts = [part for part in parts if part is not None]
             done = {call["do"] for _, call, o in results if o.ok and not o.offer and not catalog[call["do"]].reads}  # o que se fez: ver e perguntar não é fazer
             for n, part in enumerate(parts):
                 parts[n], wrong = shop.edited(part, done)

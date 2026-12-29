@@ -31,7 +31,7 @@ from shopman.storefront.presentation.status import payment_method_label
 from . import address as places
 from . import order_closing, tools
 from .effect_authority import lock_turn_authority
-from .effect_site import address_clauses, address_parts
+from .effect_site import address_clauses, address_parts, complement_said
 from .service import TurnRevoked, _alert, copy_message
 from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words, packs
 
@@ -54,7 +54,6 @@ WITH_A_PERSON = "Chamei uma pessoa da equipe, que continua com você por aqui."
 
 #: Onde começa outra parte do complemento: na vírgula, ou em "bloco b", "apto 12".
 _NEXT_PART = re.compile(r"\s*,\s*|\s+(?=(?:ap|apto|apartamento|sala|bl|bloco|torre|casa|conjunto|cj|lote|quadra|andar)\s+(?:\d|\w\b))", re.I)
-_UNIT_SAID = re.compile(r"\b(?:(?i:bloco|torre) *(?:\d+\w*|[A-Za-z])|(?i:ap(?:to|artamento)?\.?|sala|casa|lote|quadra) *(?:\d+\w*|[A-Z]))\b")
 _WHEN = re.compile(rf"\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)\b|{order_closing._TIME_RE.pattern}")
 _SAME_PART = {"ap": "apto", "apartamento": "apto", "bl": "bloco", "cj": "conjunto"}
 
@@ -217,20 +216,21 @@ class CartActions(Screen):
 
     def _written(self, extra: str, place: tuple[str, ...]) -> str:
         """O complemento inteiro como ele o escreveu, que a IA pode ter passado aos pedaços ou esquecido: da fala dele, os trechos de endereço
-        (``address_clauses``), menos a rua, o número e o bairro (``place``), o dia e a hora."""
+        (``address_clauses``) com forma de complemento, menos a rua, o número e o bairro (``place``), o dia e a hora."""
         words = lambda text: set(re.findall(r"[^\W\d_]{2,}|\d{3,}", places._fold(text)))  # noqa: E731
-        asked = [piece for piece, ours in address_clauses(extra) if ours] or _UNIT_SAID.findall(self.said[-1])
+        asked = [unit for piece, ours in address_clauses(extra) if ours and (unit := complement_said(piece, asked=True))] or [
+            unit for unit in complement_said(self.said[-1], asked=False).split(", ") if unit]
         if places._fold(extra) in places._NO_COMPLEMENT or not asked:
-            return extra
+            return extra if places._fold(extra) in places._NO_COMPLEMENT else ""
         said = next((text for text in reversed(self.said) if places._fold(asked[0]) in places._fold(text)), extra)
         found = []
         for sentence in re.split(r"(?<!\bap)(?<!\bapto)[.!]\s+|\n", said):  # a frase do complemento; de outra, só o que se chama "bloco b", "apto 12"
             near, clauses = any(places._fold(piece) in places._fold(sentence) for piece in asked), address_clauses(", ".join(_NEXT_PART.split(sentence)))
             for (piece, ours), (after, _) in zip(clauses, [*clauses[1:], ("", None)], strict=True):
                 folded = places._fold(piece)
-                if (ours and "?" not in after and (near or _UNIT_SAID.match(piece)) and re.search("[a-z]", folded)
+                if (ours and "?" not in after and (near or complement_said(piece, asked=False)) and re.search("[a-z]", folded)
                         and not words(piece) & words(f"número bairro cep cidade {' '.join(place)}") and not _WHEN.search(folded)):
-                    found.append(piece)
+                    found += filter(None, [complement_said(piece, asked=True)])
         return ", ".join([*found, *(piece for piece in asked if places._fold(piece) not in places._fold(", ".join(found)))])
 
     def _do_receive(self, mode: str = "", day: str = "", time: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:
@@ -296,7 +296,7 @@ class CartActions(Screen):
                             return Outcome(False, says="A consulta de CEP não respondeu agora. Falta o endereço escrito: rua, número e bairro.")
                 here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
-                    said = address_parts(street, kept)
+                    said = address_parts(street, kept) or {"address": street}
             if not {"saved_address_pk", "use_shared_location"} & set(said) and (extra := self._written(parts.pop("complement", ""), (*map(str, kept.values()), street, *parts.values()))):
                 parts["complement"] = extra if said else with_part(str(kept.get("complement") or ""), extra)  # o mesmo endereço: a parte nova se soma
             said |= {{"number": "street_number"}.get(name, name): value for name, value in parts.items()}

@@ -12,8 +12,8 @@ from shopman.shop.tests.test_turno_da_conversa import CLOSE, NOTHING, PUT, t, ta
 def test_mudanca_recusada_derruba_o_resumo(talk):
     talk.say("2 lírios, fecha", {"actions": [PUT, {"do": "review"}], "enough": True})
     no = talk.say("bota 9", {"actions": [{**PUT, "quantity": 9}], "enough": True},
-                  {"say": "São {LIRIO.quantity}."})
-    assert no.parts == ["São 5."] and talk.shop.bag == {"LIRIO": 2}
+                  {"say": "São {LIRIO.quantity} lírios."})
+    assert no.parts == ["São 5 lírios."] and talk.shop.bag == {"LIRIO": 2}
     talk.say("então registra", CLOSE)
     assert talk.shop.orders == 0  # ele queria outra coisa: o código mostra de novo antes de registrar
 
