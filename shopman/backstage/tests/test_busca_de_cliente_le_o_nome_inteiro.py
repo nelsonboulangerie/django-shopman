@@ -6,116 +6,110 @@ achava ninguém e oferecia cadastro novo. As duas telas leem a mesma função.
 
 from __future__ import annotations
 
+import random
+import unicodedata
+
 import pytest
 from django.contrib.auth.models import User
-from django.core.cache import cache
 from django.test import override_settings
 from shopman.guestman.models import Customer
 
-from shopman.shop.models import Shop
+from shopman.backstage.projections.customers import build_customer_list
+from shopman.backstage.projections.pos import build_pos_customer_search
 
 pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture
-def staff(client):
-    cache.clear()
-    Shop.objects.create(name="Loja")
-    client.force_login(User.objects.create_superuser("operador", password="pw"))
-    return client
 
 
 def _customer(ref: str, first: str, last: str = "", **fields) -> None:
     Customer.objects.create(ref=ref, first_name=first, last_name=last, **fields)
 
 
-def _pos(client, query: str) -> list[str]:
-    response = client.post("/api/v1/backstage/pos/customer/search/", {"q": query}, content_type="application/json")
-    assert response.status_code == 200
-    return [row["ref"] for row in response.json()["results"]]
+def _pos(query: str, limit: int = 8) -> list[str]:
+    return [row.ref for row in build_pos_customer_search(query, limit=limit)]
 
 
-def _customers_screen(client, query: str) -> list[str]:
-    response = client.get("/api/v1/backstage/customers/", {"q": query})
-    assert response.status_code == 200
-    return [row["ref"] for row in response.json()["list"]["items"]]
+def _fold(text: str) -> str:
+    return "".join(char for char in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(char))
 
 
-@pytest.mark.parametrize("search", [_pos, _customers_screen])
-@pytest.mark.parametrize("query", [
-    "José Santos",  # nome do meio pulado
-    "José Antônio dos Santos",
-    "Santos José",
-    "  josé    santos ",
-    "JOSE ANTONIO",
-    "jose sant",
-    "ntônio dos San",  # trecho contíguo, como a tela Clientes já achava
-])
-def test_the_whole_name_finds_the_customer(staff, search, query):
-    _customer("CLI-JOSE", "José Antônio", "dos Santos")
-    _customer("CLI-OUTRO", "José", "Rosantos")
-    _customer("CLI-ANA", "Ana", "Lima")
+def _by_definition(names: dict[str, str], query: str) -> list[str]:
+    """A regra escrita do jeito mais ingênuo, sem banco."""
+    words = {_fold(word) for word in query.split()}
 
-    assert search(staff, query) == ["CLI-JOSE"]
+    def found(name: str) -> bool:
+        starts = all(any(part.startswith(word) for part in _fold(name).split()) for word in words)
+        return starts or (len(words) == 1 and next(iter(words)) in _fold(name))
+
+    hits = [(not words <= set(_fold(name).split()), len(name), _fold(name), ref) for ref, name in names.items() if found(name)]
+    return [ref for *_, ref in sorted(hits)]
 
 
-@pytest.mark.parametrize("search", [_pos, _customers_screen])
-def test_a_word_that_is_nobodys_finds_nobody(staff, search):
-    """Quem não tem cadastro segue sem resultado: a tela oferece o cadastro novo."""
-    _customer("CLI-MARIA", "Maria", "Santos")
+def test_drawn_names_match_the_plain_definition_on_both_screens():
+    """Nome do meio pulado, ordem trocada, pedaço de palavra, espaço a mais, acento e caixa."""
+    draw = random.Random(2035)
+    pool = ["Ana", "Mariana", "Maria", "João", "Joana", "José", "Antônio", "da", "Silva", "Sá", "Santos", "Conceição", "Lima"]
+    names = {}
+    for index in range(80):
+        first, last = (" ".join(draw.choices(pool, k=size)) for size in (draw.randint(1, 2), draw.randint(0, 2)))
+        names[f"{index:03d}"] = f"{first} {last}".strip()
+        _customer(f"{index:03d}", first, last)
 
-    assert search(staff, "Maria Oliveira") == []
-    assert search(staff, "Maria antos") == []
-
-
-def test_the_best_match_comes_first_and_survives_the_limit(staff):
-    for index in range(9):
-        _customer(f"CLI-A{index}", "Maria Clara", f"Santos {index}")
-    _customer("CLI-B1", "Mariana", "Santos")
-    _customer("CLI-Z9", "Maria", "Santos")
-
-    found = _pos(staff, "maria santos")
-
-    assert len(found) == 8
-    assert found[0] == "CLI-Z9"
-    assert "CLI-B1" not in found
-
-
-def test_whoever_matches_by_name_comes_before_whoever_matches_by_contact(staff):
-    _customer("CLI-A1", "Joana", "Lima", email="maria@example.com")
-    _customer("CLI-A2", "Rosamaria", "Lima")
-    _customer("CLI-B1", "Mariana", "Lima")
-    _customer("CLI-C1", "Ana Maria", "Lima")
-    _customer("CLI-D1", "Maria")
-
-    assert _pos(staff, "maria") == ["CLI-D1", "CLI-C1", "CLI-B1", "CLI-A1", "CLI-A2"]
+    for _ in range(150):
+        words = draw.choices(pool, k=draw.randint(1, 3))
+        words = [word[draw.choice([0, 0, 0, 1]):][: draw.choice([2, 3, 20])] for word in words]
+        query = draw.choice([" ", "  "]).join(draw.choice([str, str.upper, _fold])(word) for word in words)
+        if len(query) < 2:
+            continue
+        expected = _by_definition(names, query)
+        assert _pos(query, limit=999) == expected, query
+        assert build_customer_list(query).total == len(expected), query
 
 
-def test_phone_document_and_email_still_find_as_before(staff):
-    _customer(
-        "CLI-VERA", "Vera", "Lima", phone="+5543988887777", document="11122233344", email="vera@example.com",
-    )
-
-    for query in ("98888", "(43) 98888-7777", "111.222.333-44", "11122233", "vera@example", "CLI-VERA"):
-        assert _pos(staff, query) == ["CLI-VERA"], query
-    assert _pos(staff, "988") == []
+# Os cinco casos da leitura do PR #6430, com os nomes do revisor.
 
 
-def test_the_typed_code_comes_before_whoever_only_has_its_digits(staff):
+def test_palavra_interna():
+    _customer("CLI-X", "Mariana", "Silva")
+    assert _pos("Ana Silva") == []
+
+
+def test_espacos():
     for index in range(8):
-        _customer(f"AAA-{index}", "Pessoa", str(index), phone=f"+554398765{index:04d}")
-    _customer("CLI-8765", "Vera", "Lima")
+        _customer(f"CLI-A{index}", "Maria Clara", "Silva")
+    _customer("CLI-Z", "Maria  Silva")
+    assert _pos("Maria Silva")[:1] == ["CLI-Z"]
 
-    assert _pos(staff, "CLI-8765")[0] == "CLI-8765"
+
+def test_palavras_repetidas():
+    """Palavra repetida na busca conta uma vez: acha os mesmos que "João Silva", na mesma ordem."""
+    _customer("CLI-A", "João", "Silva")
+    _customer("CLI-Z", "João Paulo", "João Silva")
+    assert _pos("João João Silva") == _pos("João Silva") == ["CLI-A", "CLI-Z"]
+
+
+def test_ultima_palavra():
+    _customer("CLI-X", "Maria", "Silva")
+    assert _pos("Maria " * 20 + "Oliveira") == []
+    assert _pos("Maria " * 20 + "Silva") == ["CLI-X"]
+    assert _pos("Maria " * 60) == []  # longo demais não acha ninguém, em vez de ignorar o fim
+
+
+def test_telefone_formatado_nao_casa_com_digitos_do_email():
+    for index in range(8):
+        _customer(f"CLI-A{index}", "Outra", email=f"ana1234{index}@teste.com")
+    _customer("CLI-Z", "Vera", phone="+5543988881234", document="11122233344", email="vera@teste.com")
+    assert build_customer_list("(12) 34").total == 1
+    for query in ("(12) 34", "88881", "111.222.333-44", "vera@teste", "CLI-Z"):
+        assert _pos(query) == ["CLI-Z"], query
 
 
 @override_settings(SHOPMAN_SURFACE_URLS={"gestor": "https://gestor.example.test/"})
-def test_the_suite_search_shows_the_best_match_among_the_few_it_lists(staff):
+def test_the_suite_search_shows_the_best_match_among_the_few_it_lists(client):
     _customer("CLI-CERTA", "Maria", "Santos")
     for index in range(6):
-        _customer(f"CLI-NOVA{index}", "Maria Clara", f"Santos {index}")
+        _customer(f"CLI-NOVA{index}", "Maria Clara", "Santos")
+    client.force_login(User.objects.create_superuser("operador", password="pw"))
 
-    groups = staff.get("/api/v1/backstage/search/", {"q": "maria santos"}).json()["search"]["groups"]
-    (customers,) = [group for group in groups if group["type"] == "customers"]
+    (group,) = client.get("/api/v1/backstage/search/", {"q": "maria santos"}).json()["search"]["groups"]
 
-    assert customers["results"][0]["key"] == "customer:CLI-CERTA"
+    assert group["results"][0]["key"] == "customer:CLI-CERTA"

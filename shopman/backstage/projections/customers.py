@@ -29,7 +29,7 @@ from functools import reduce
 from operator import and_
 
 from django.db.models import Case, CharField, Count, Func, IntegerField, Q, Value, When
-from django.db.models.functions import Concat, Lower, Trim
+from django.db.models.functions import Concat, Length, Lower, Trim
 from django.utils import timezone
 from shopman.utils.formatting import format_local
 from shopman.utils.monetary import format_money
@@ -507,46 +507,41 @@ def _fold_text(text: str) -> str:
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
+#: Nenhum campo da busca é maior que o e-mail (254): texto mais longo não acha ninguém.
+SEARCH_MAX_CHARS = 254
+
+
 def search_customers(customers, query: str):
-    """O recorte de ``customers`` que casa com ``query``, com ``search_rank`` anotado.
+    """Os ``customers`` que casam com ``query``, em ordem: é a busca do PDV e da tela Clientes.
 
-    É a busca de cliente do PDV e da tela Clientes. O nome é lido inteiro, no
-    banco: casa quem tem a frase como trecho do nome, ou quem tem cada palavra
-    dela no começo de uma palavra do nome, em qualquer ordem (nome do meio
-    pulado, sobrenome antes). Código, CPF, telefone e e-mail casam por trecho; com
-    4 dígitos ou mais, também pela forma só com dígitos, que é como eles moram.
-
-    ``search_rank`` menor casa melhor: nome igual, palavras inteiras, começos de
-    palavra, trecho, só os dígitos.
+    1. Casa quem tem CADA palavra da busca no começo de uma palavra do nome, em qualquer
+       ordem; com uma palavra só, vale também o trecho. Palavra repetida conta uma vez.
+    2. Primeiro quem tem as palavras inteiras, depois o nome mais curto, depois o alfabeto.
+    3. Código, CPF, telefone e e-mail casam pelo trecho digitado. Só CPF e telefone, que moram
+       sem pontuação, casam também pelos dígitos (4 ou mais).
     """
-    # O teto é do SQL, que cresce com as palavras: nome nenhum chega a 20.
-    words = query.split()[:20]
-    phrase = " ".join(query.split())
-    digits = re.sub(r"\D", "", query)
     # Um espaço em cada ponta: começo e fim de palavra viram trecho de texto.
     spaced = Concat(Value(" "), _full_name_expr(), Value(" "))
+    customers = customers.annotate(name_spaced=spaced, name_folded=FoldedText(spaced))
+    words = {_fold_text(word): word.lower() for word in query.split()}
+    if len(" ".join(query.split())) > SEARCH_MAX_CHARS:
+        return customers.none()
 
-    def named(text: str, lookup: str = "contains") -> Q:
-        return Q(**{f"name_spaced__{lookup}": text.lower()}) | Q(**{f"name_folded__{lookup}": _fold_text(text)})
+    def every_word(before: str, after: str = "") -> Q:
+        # O texto como foi digitado também: a dobra do banco não conhece todo acento.
+        return reduce(and_, (
+            Q(name_folded__contains=f"{before}{folded}{after}") | Q(name_spaced__contains=f"{before}{word}{after}")
+            for folded, word in words.items()
+        ))
 
-    def contact(text: str) -> Q:
-        return (
-            Q(ref__icontains=text) | Q(document__icontains=text) | Q(phone__icontains=text) | Q(email__icontains=text)
-        )
-
-    word_starts = reduce(and_, (named(f" {word}") for word in words), Q())
-    matches = named(phrase) | word_starts | contact(query)
-    found = matches | contact(digits) if len(digits) >= 4 and digits != query else matches
-    return customers.annotate(name_spaced=spaced, name_folded=FoldedText(spaced)).filter(found).annotate(
-        search_rank=Case(
-            When(named(f" {phrase} ", "exact"), then=0),
-            When(reduce(and_, (named(f" {word} ") for word in words), Q()), then=1),
-            When(word_starts, then=2),
-            When(matches, then=3),
-            default=4,
-            output_field=IntegerField(),
-        )
-    )
+    found = every_word(" " if len(words) > 1 else "")
+    for field in ("ref", "document", "phone", "email"):
+        found |= Q(**{f"{field}__icontains": query})
+    digits = re.sub(r"\D", "", query)
+    if len(digits) >= 4:
+        found |= Q(document__icontains=digits) | Q(phone__icontains=digits)
+    whole_words = Case(When(every_word(" ", " "), then=0), default=1, output_field=IntegerField())
+    return customers.filter(found).order_by(whole_words, Length("name_spaced"), "name_folded", "ref")
 
 
 def build_customer_list(
@@ -579,13 +574,13 @@ def build_customer_list(
     # Duplicados em sequência: quem está comparando lê os dois lado a lado.
     if filter_ref == "possible_duplicates" or sort == "name":
         ordering = ("full_name", "ref")
-    elif query and sort == "match":
-        ordering = ("search_rank", "-created_at", "ref")
     else:
         ordering = ("-created_at", "ref")
     total = qs.count()
     start = (page - 1) * PAGE_SIZE
-    customers = list(qs.order_by(*ordering).prefetch_related("price_tiers")[start:start + PAGE_SIZE])
+    if not (query and sort == "match"):  # "match" fica na ordem da busca
+        qs = qs.order_by(*ordering)
+    customers = list(qs.prefetch_related("price_tiers")[start:start + PAGE_SIZE])
     stats = _order_stats([customer.ref for customer in customers])
     if filter_ref != "possible_duplicates" and customers:
         names, documents = _duplicate_sets(
