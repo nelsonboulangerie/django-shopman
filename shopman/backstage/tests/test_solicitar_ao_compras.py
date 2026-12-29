@@ -174,7 +174,7 @@ def test_a_solicitacao_grava_no_cadastro_de_compra_e_nao_duplica(client, ficha, 
     again = _solicitar(client, error)
 
     assert first.status_code == 200, first.json()
-    assert first.json() == {"requested_skus": [BUTTER], "detail": "Solicitado ao Compras."}
+    assert first.json() == {"requested_skus": [BUTTER], "detail": "Solicitado ao Compras.", "left_out": ""}
     assert again.status_code == 200
     [entry] = _requests()
     assert entry["status"] == "open"
@@ -234,6 +234,94 @@ def test_a_central_conta_as_solicitacoes_abertas(manteiga):
     _purchase_status(None, "", "Compras", timezone.now(), out)
 
     assert out.statuses["purchase"].summary == "1 solicitação da Produção"
+
+
+def test_insumo_marcado_depois_do_aviso_e_recusado_sem_gravar(client, ficha, producao, manteiga, quem_produz):
+    client.force_login(quem_produz)
+    error = _aviso_da_abertura(client, ficha, producao)
+    manteiga.metadata = {"uncounted": True}
+    manteiga.save(update_fields=["metadata"])
+
+    response = _solicitar(client, error)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "A casa não compra Manteiga: não há o que solicitar. "
+        "Tente a ação de novo, que a falta não aparece mais."
+    )
+    assert _requests() == []
+
+
+def test_um_insumo_marcado_fica_de_fora_e_o_outro_e_solicitado(
+    client, ficha, producao, manteiga, quem_produz
+):
+    farinha = Material.objects.create(sku="INS-FARINHA-F11B", name="Farinha", unit="kg")
+    RecipeItem.objects.create(recipe=ficha, input_sku=farinha.sku, quantity=Decimal("0.2"), unit="kg")
+    client.force_login(quem_produz)
+    error = _aviso_da_abertura(client, ficha, producao)
+    manteiga.metadata = {"uncounted": True}
+    manteiga.save(update_fields=["metadata"])
+
+    response = _solicitar(client, error)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "requested_skus": [farinha.sku],
+        "detail": "Solicitado ao Compras.",
+        "left_out": "Manteiga ficou de fora: a casa não compra.",
+    }
+    assert _requests() == []
+
+
+def test_marcar_como_nao_comprado_encerra_aberta_com_autor_e_tira_da_central(manteiga, rf):
+    from django.utils.dateparse import parse_datetime
+    from simple_history.models import HistoricalRecords
+
+    from shopman.backstage.projections.hub_queue import _Collected, _purchase_status
+
+    operator = User.objects.create_user("gerente-compras", is_staff=True)
+    _pedir("WO-NAO-COMPRA", "0.3")
+    request = rf.post("/admin/buyman/material/")
+    request.user = operator
+    manteiga.refresh_from_db()
+    manteiga.metadata = {**manteiga.metadata, "uncounted": True}
+    HistoricalRecords.context.request = request
+    try:
+        manteiga.save(update_fields=["metadata"])
+    finally:
+        del HistoricalRecords.context.request
+
+    [entry] = _requests()
+    assert entry["status"] == "not_bought"
+    assert parse_datetime(entry["status_at"]) is not None
+    assert entry["status_by"] == "gerente-compras"
+    out = _Collected()
+    _purchase_status(None, "", "Compras", timezone.now(), out)
+    assert out.statuses["purchase"].summary == "Nenhum pedido em andamento"
+
+
+def test_solicitacao_antiga_de_insumo_marcado_nao_e_contada_na_central(manteiga):
+    from shopman.backstage.projections.hub_queue import _Collected, _purchase_status
+
+    _pedir("WO-ANTIGA", "0.3")
+    manteiga.refresh_from_db()
+    Material.objects.filter(pk=manteiga.pk).update(metadata={**manteiga.metadata, "uncounted": True})
+    out = _Collected()
+
+    _purchase_status(None, "", "Compras", timezone.now(), out)
+
+    assert _requests()[0]["status"] == "open"
+    assert out.statuses["purchase"].summary == "Nenhum pedido em andamento"
+
+
+def test_salvar_insumo_sem_a_marca_nao_muda_a_solicitacao(manteiga):
+    _pedir("WO-CONTADO", "0.3")
+    before = _requests()
+    manteiga.refresh_from_db()
+
+    manteiga.save(update_fields=["metadata"])
+
+    assert _requests() == before
 
 
 def test_fecha_ao_enviar_o_pedido_volta_ao_cancelar_e_encerra_ao_receber(manteiga, monkeypatch):

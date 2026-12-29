@@ -20,10 +20,19 @@ class BackstageConfig(AppConfig):
         connection_created.connect(register_sqlite_fold, weak=False, dispatch_uid="backstage.customers.sqlite_fold")
 
         from django.db.models.signals import pre_delete, pre_save
+        from shopman.buyman.models import Material
         from shopman.craftsman.models import RecipeVersion
         from shopman.orderman.models import Fulfillment, Order
 
         from shopman.backstage.services.delivery_devices import guard_dispatch
+        from shopman.backstage.services.purchase import close_internal_requests_for_uncounted
+
+        pre_save.connect(
+            close_internal_requests_for_uncounted,
+            sender=Material,
+            weak=False,
+            dispatch_uid="backstage.purchase.close_internal_requests_for_uncounted",
+        )
 
         for model in (Order, Fulfillment):
             pre_save.connect(

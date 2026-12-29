@@ -1016,6 +1016,7 @@ export interface ProductionShortageAuthorizationResponse {
 export interface ProductionPurchaseRequestResponse {
   requested_skus: string[];
   detail: string;
+  left_out: string;
 }
 
 /** ProductionMaterialShortageItem(sku: 'str', name: 'str', unit: 'str', needed: 'str', available: 'str', shortage: 'str', shortage_display: 'str', needed_display: 'str', available_display: 'str', produced_here: 'bool') */

@@ -106,7 +106,12 @@ from shopman.backstage.permissions import ORDER_BOARD_PERMISSIONS, can_audit_cas
 from shopman.backstage.projections.cash_session import build_cash_session_report
 from shopman.backstage.projections.closing import build_day_closing
 from shopman.backstage.projections.hub import purchase_surface_url
-from shopman.backstage.projections.order_queue import build_operator_order, build_two_zone_queue, payment_link_notice
+from shopman.backstage.projections.order_queue import (
+    _join_names,
+    build_operator_order,
+    build_two_zone_queue,
+    payment_link_notice,
+)
 from shopman.backstage.projections.pos import (
     build_open_tab,
     build_pos,
@@ -6619,21 +6624,33 @@ class ProductionPurchaseRequestView(_ProductionActionBase):
             ProductionPurchaseRequestItem(sku=str(row["sku"]), quantity=Decimal(str(row["quantity"])), unit=str(row["unit"]))
             for row in snapshot.get("items") or ()
         ]
-        requested = request_purchase_from_production(
+        result = request_purchase_from_production(
             work_order_ref=work_order_ref,
             product_name=product,
             items=items,
             user=request.user,
         )
-        if not requested:
+        if not result.requested and result.left_out:
+            names = _join_names(result.left_out)
+            return _shortage_auth_refusal(
+                "purchase_request_proof",
+                f"A casa não compra {names}: não há o que solicitar. Tente a ação de novo, que a falta não aparece mais.",
+            )
+        if not result.requested:
             return _shortage_auth_refusal("purchase_request_proof", "Nenhum insumo desta falta tem cadastro de compra.")
         logger.info(
             "production_purchase_request operator=%s work_order=%s skus=%s",
             _production_actor(request),
             work_order_ref or f"avulso:{output_sku}",
-            ",".join(requested),
+            ",".join(result.requested),
         )
-        return Response({"requested_skus": requested, "detail": "Solicitado ao Compras."})
+        names = _join_names(result.left_out)
+        left_out = (
+            f"{names} {'ficou' if len(result.left_out) == 1 else 'ficaram'} de fora: a casa não compra."
+            if names
+            else ""
+        )
+        return Response({"requested_skus": result.requested, "detail": "Solicitado ao Compras.", "left_out": left_out})
 
 
 @extend_schema_view(

@@ -164,6 +164,7 @@ const authError = ref("");
 const requestBusy = ref(false);
 const requested = ref(false);
 const requestError = ref("");
+const requestLeftOut = ref("");
 
 async function requestPurchase() {
   const proof = requestPurchasePossibility.value?.proof;
@@ -171,7 +172,8 @@ async function requestPurchase() {
   requestBusy.value = true;
   requestError.value = "";
   try {
-    await requestProductionPurchase({ purchase_request_proof: proof });
+    const response = await requestProductionPurchase({ purchase_request_proof: proof });
+    requestLeftOut.value = response.left_out;
     requested.value = true;
   } catch (err) {
     requestError.value = httpErrorMessage(err, "Não deu para solicitar ao Compras. Tente de novo.");
@@ -196,6 +198,7 @@ watch(
     requestBusy.value = false;
     requested.value = false;
     requestError.value = "";
+    requestLeftOut.value = "";
   },
 );
 
@@ -310,7 +313,7 @@ async function sign(credentials: { username?: string; pin?: string; badge?: stri
           role="status"
           data-shortage-requested
         >
-          O Compras vê a solicitação no Comprar.
+          O Compras vê a solicitação no Comprar. {{ requestLeftOut }}
         </p>
         <p
           v-if="material && requestError"
