@@ -97,28 +97,33 @@ def bulk_bundle_skus(skus: list[str]) -> set[str]:
 
 
 def off_sale_skus(skus, channel_ref: str | None) -> set[str]:
-    """Quais destes itens a casa não vende agora neste canal, numa consulta só.
+    """Quais destes itens a casa não vende agora neste canal: uma consulta por nível de pacote, e não por item.
 
-    O item pausado ou fora do ar no cadastro, pausado na vitrine ou ausente dela, e o pacote que leva
-    um item pausado (no cadastro ou na vitrine). O que vai dentro do pacote pode não estar na vitrine.
+    O item pausado ou fora do ar no cadastro, pausado na vitrine ou ausente dela, e o pacote que leva um item
+    pausado (no cadastro ou na vitrine) em qualquer nível. O que vai dentro do pacote pode não estar na vitrine.
     A troca de dia da sacola, o que ela desconta em outro dia e o cardápio perguntam todos aqui.
     """
-    from django.db.models import Exists, OuterRef, Q, Subquery
+    from django.db.models import Exists, OuterRef, Subquery
     from shopman.offerman.models import Listing, ListingItem, Product, ProductComponent
 
+    asked, taken_by = set(skus), {}
+    level, seen = asked, set(asked)  # ``seen``: pacote que leve a si mesmo não prende a descida
+    while level:
+        pairs = list(ProductComponent.objects.filter(parent__sku__in=level).values_list("component__sku", "parent__sku"))
+        for part, bundle in pairs:
+            taken_by.setdefault(part, set()).add(bundle)
+        level = {part for part, _ in pairs} - seen
+        seen |= level
+
     window = Listing.objects.filter(ref=channel_ref, is_active=True)
-
-    def on_sale_here(product: str) -> Subquery:
-        return Subquery(ListingItem.objects.filter(listing__in=window, product=OuterRef(product)).values("is_sellable")[:1])
-
-    parts = ProductComponent.objects.filter(parent=OuterRef("pk")).annotate(here=on_sale_here("component"))
-    part_on_sale = Q(component__is_active=True, component__is_published=True, component__is_sellable=True)
-    items = Product.objects.filter(sku__in=skus).annotate(
-        window=Exists(window), here=on_sale_here("pk"), paused_part=Exists(parts.filter(~part_on_sale | Q(here=False))),
-    )
-    refused = ~Q(is_active=True, is_published=True, is_sellable=True) | Q(paused_part=True)
-    refused |= Q(window=True) & (Q(here=False) | Q(here__isnull=True))
-    return set(items.filter(refused).values_list("sku", flat=True))
+    here = ListingItem.objects.filter(listing__in=window, product=OuterRef("pk")).values("is_sellable")[:1]
+    items = Product.objects.filter(sku__in=seen).annotate(window=Exists(window), here=Subquery(here))
+    rows = list(items.values_list("sku", "is_active", "is_published", "is_sellable", "here", "window"))
+    rising = paused = {sku for sku, *flags, on_sale, _ in rows if not all(flags) or on_sale is False}
+    while rising:
+        rising = {bundle for sku in rising for bundle in taken_by.get(sku, ())} - paused
+        paused = paused | rising
+    return asked & (paused | {sku for sku, *_, on_sale, listed in rows if listed and on_sale is None})
 
 
 def bulk_listing_items(skus: list[str], listing_ref: str) -> dict[str, dict]:
