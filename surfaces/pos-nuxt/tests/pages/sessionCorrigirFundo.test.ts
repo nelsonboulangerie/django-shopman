@@ -19,7 +19,7 @@ mockNuxtImport("usePosTerminal", () => async () => ({
     managers: [{ username: "gerente", name: "Gerente" }],
     cash_runtime: {
       has_open_shift: true, shift_id: 1, terminal_ref: "T1", terminal_label: "Caixa 1",
-      operator_username: "ana", opened_by_username: "ana", opened_at: "2026-12-28T06:52:00-03:00", ...runtime,
+      operator_username: "ana", opened_by_username: "ana", opened_by_name: "Ana", opened_at: "2026-12-28T06:52:00-03:00", ...runtime,
     },
   } as unknown as Partial<POSProjection>)),
   shift: ref({ count: 0 }),
@@ -42,7 +42,7 @@ const button = (label: string) =>
   [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === label)!;
 
 beforeEach(() => {
-  runtime = { correctable_float_q: 150000 };
+  runtime = { float_q: 150000, float_lock: "" };
   call.mockReset();
 });
 afterEach(() => {
@@ -55,7 +55,7 @@ it("mostra o fundo, pede valor certo e motivo, e o gerente vê o que assina", as
   const card = wrapper.find("[data-float-correction]");
   expect(card.exists()).toBe(true);
   expect(card.text().replace(/\s+/g, " ")).toContain("R$ 1.500,00");
-  expect(card.text()).toContain("Nenhuma venda ainda.");
+  expect(card.text()).toContain("Aberto por Ana. Nenhuma venda ainda.");
 
   await card.find("button").trigger("click");
   await flushPromises();
@@ -82,9 +82,26 @@ it("mostra o fundo, pede valor certo e motivo, e o gerente vê o que assina", as
   expect(body).toContain("O fundo passa de R$ 1.500,00 para R$ 150,00. Motivo: Digitei errado.");
 });
 
-it("depois da primeira venda o botão sai", async () => {
-  runtime = { correctable_float_q: null };
+it("corrigido, a tela diz de quanto para quanto e por quê", async () => {
   const wrapper = await openPage();
-  expect(wrapper.text()).toContain("Gaveta");
-  expect(wrapper.find("[data-float-correction]").exists()).toBe(false);
+  await wrapper.find("[data-float-correction] button").trigger("click");
+  await flushPromises();
+  const field = dialog()!.querySelector("input")!;
+  field.value = "150,00";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  button("Digitei errado").click();
+  await flushPromises();
+  call.mockResolvedValueOnce({ ok: true });
+  button("Continuar").click();
+  await flushPromises();
+  expect(wrapper.find("[data-float-correction] [role=status]").text().replace(/\s+/g, " "))
+    .toBe("Fundo corrigido de R$ 1.500,00 para R$ 150,00. Digitei errado. Assinado pela gerência.");
+});
+
+it("depois da primeira venda o botão sai, e o fundo fica com o porquê", async () => {
+  runtime = { float_q: 150000, float_lock: "Já houve venda" };
+  const card = (await openPage()).find("[data-float-correction]");
+  expect(card.text().replace(/\s+/g, " ")).toContain("R$ 1.500,00");
+  expect(card.text()).toContain("Aberto por Ana. Já houve venda: o fundo não muda mais.");
+  expect(card.find("button").exists()).toBe(false);
 });

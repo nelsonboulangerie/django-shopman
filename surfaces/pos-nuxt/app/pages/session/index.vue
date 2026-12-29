@@ -553,19 +553,19 @@ function autorizar(aprovacao: { username?: string; pin?: string; badge?: string 
   else submitMovement(aprovacao);
 }
 
-// Corrigir o fundo (dono, 28/12/2026): só enquanto o servidor diz qual ele é, antes da
-// primeira venda. A venda sem conexão que ainda não subiu também é venda.
-const correctableFloatQ = computed(() => {
-  const q = cashRuntime.value?.correctable_float_q ?? null;
-  return q !== null && offlineSales.unsentCount.value ? null : q;
-});
+// Corrigir o fundo (dono, 28/12/2026): só antes da primeira venda, e quem diz é o servidor.
+// A venda sem conexão que ainda não subiu também é venda. Depois, o fundo fica e o botão sai.
+const floatQ = computed(() => cashRuntime.value?.float_q ?? null);
+const floatLock = computed(() => cashRuntime.value?.float_lock
+  || (floatQ.value !== null && offlineSales.unsentCount.value ? "Já houve venda" : ""));
+const floatDone = ref("");
 const floatDialogOpen = ref(false);
 const floatAmount = ref("");
 const floatReason = ref("");
-const floatChange = computed(() => `de ${formatBRL(correctableFloatQ.value ?? 0)} para ${formatBRL(amountToQ(floatAmount.value) ?? 0)}`);
+const floatChange = computed(() => `de ${formatBRL(floatQ.value ?? 0)} para ${formatBRL(amountToQ(floatAmount.value) ?? 0)}`);
 const floatError = computed(() => amountInputError(floatAmount.value));
 const canCorrectFloat = computed(() => Boolean(floatReason.value)
-  && canSubmitCashAmount(floatAmount.value) && amountToQ(floatAmount.value) !== correctableFloatQ.value);
+  && canSubmitCashAmount(floatAmount.value) && amountToQ(floatAmount.value) !== floatQ.value);
 function openFloatCorrection() {
   floatAmount.value = floatReason.value = "";
   dismissCashFailure();
@@ -581,7 +581,7 @@ async function submitFloatCorrection(managerApproval: ManagerApproval | null = n
     managerChallenge.value = null;
     managerAuthOpen.value = false;
     floatDialogOpen.value = false;
-    toast.success(`Fundo corrigido ${change}. ${floatReason.value}. Com a assinatura do gerente.`);
+    floatDone.value = `Fundo corrigido ${change}. ${floatReason.value}. Assinado pela gerência.`;
   }
 }
 
@@ -930,15 +930,16 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
           <section v-if="screen === 'open'" class="grid gap-3" aria-labelledby="drawer-actions-title">
             <h2 id="drawer-actions-title" class="text-base font-semibold">Gaveta</h2>
             <!-- O fundo digitado errado se corrige aqui, e só antes da primeira venda. -->
-            <div v-if="correctableFloatQ !== null" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4" data-float-correction>
+            <div v-if="floatQ !== null" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4" data-float-correction>
               <div class="grid gap-0.5">
                 <span class="text-sm text-muted-foreground">Fundo de troco</span>
-                <span class="text-xl font-bold tabular-nums">{{ formatBRL(correctableFloatQ) }}</span>
+                <span class="text-3xl font-bold tabular-nums">{{ formatBRL(floatQ) }}</span>
                 <span class="text-sm text-muted-foreground">
-                  <template v-if="cashRuntime?.opened_by_username">Aberto por {{ cashRuntime.opened_by_username }}. </template>Nenhuma venda ainda.
+                  <template v-if="cashRuntime?.opened_by_name">Aberto por {{ cashRuntime.opened_by_name }}. </template>{{ floatLock ? `${floatLock}: o fundo não muda mais.` : "Nenhuma venda ainda." }}
                 </span>
               </div>
-              <NuxtButton size="xl" color="neutral" variant="outline" label="Corrigir fundo" @click="openFloatCorrection" />
+              <NuxtButton v-if="!floatLock" size="xl" color="neutral" variant="outline" label="Corrigir fundo" @click="openFloatCorrection" />
+              <p v-if="floatDone" class="w-full text-sm font-semibold text-success" role="status">{{ floatDone }}</p>
             </div>
             <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <li v-for="tile in actionTiles" :key="tile.key">
@@ -1055,7 +1056,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
     <NuxtModal
       v-model:open="floatDialogOpen"
       title="Corrigir fundo"
-      :description="`Conte a gaveta de novo. O caixa foi aberto com ${formatBRL(correctableFloatQ ?? 0)}.`"
+      :description="`Conte a gaveta de novo. O caixa foi aberto com ${formatBRL(floatQ ?? 0)}.`"
       :content="dialogContent('correct_float', 'float')"
     >
       <template #body>

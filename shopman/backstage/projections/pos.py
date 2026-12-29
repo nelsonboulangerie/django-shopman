@@ -407,8 +407,10 @@ class POSCashRuntimeProjection:
     # A tela avisa operador e gerência com o dia ("14/12") e o que fazer. Falso sem turno aberto.
     opened_before_today: bool = False
     opened_day_display: str = ""  # "14/12": o dia em que a gaveta abriu; "" sem turno aberto
-    # O fundo de troco enquanto ainda se corrige (``cash_float.correctable_q``); depois, ``None``.
-    correctable_float_q: int | None = None
+    # O fundo de troco de agora, quem abriu, e por que ele já não se corrige ("" enquanto se corrige).
+    float_q: int | None = None
+    float_lock: str = ""
+    opened_by_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -2534,13 +2536,17 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
             station_devices=station_devices,
         )
     # Lidos uma vez: a tela os lista, e o pendurado do fechamento (WP-E11) os nomeia.
-    from shopman.backstage.services.cash_float import correctable_q
+    from shopman.backstage.services import cash_float
     from shopman.backstage.services.pos import pending_change_requests as _change_requests_of
     from shopman.shop.services import payment as payment_service
 
     change_requests_raw = _change_requests_of(cash_shift)
     cash_refunds_raw = payment_service.pending_cash_refunds(channel_ref=cash_shift.terminal.channel_ref)
     opened_day = timezone.localdate(cash_shift.opened_at) if cash_shift.opened_at else None
+    float_lock = ""
+    if cash_float.correctable_q(cash_shift) is None:
+        sold = cash_shift.entries.filter(kind="sale").exists()
+        float_lock = "Já houve venda" if sold else "Já houve entrada ou saída de dinheiro"
     return POSCashRuntimeProjection(
         has_open_shift=True,
         shift_id=cash_shift.pk,
@@ -2566,7 +2572,9 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
         station_devices=station_devices,
         opened_before_today=bool(opened_day and opened_day < timezone.localdate()),
         opened_day_display=opened_day.strftime("%d/%m") if opened_day else "",
-        correctable_float_q=correctable_q(cash_shift),
+        float_q=cash_float.float_q(cash_shift.entries.filter(kind__in=("float_in", "cash_in", "cash_out"))),
+        float_lock=float_lock,
+        opened_by_name=(cash_shift.opened_by.get_full_name() or cash_shift.opened_by.get_username()) if cash_shift.opened_by_id else "",
     )
 
 

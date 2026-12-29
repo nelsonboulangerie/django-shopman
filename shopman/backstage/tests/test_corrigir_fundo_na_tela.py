@@ -48,14 +48,20 @@ class CorrigirFundoNaTelaTests(TestCase):
         client = APIClient()
         client.force_authenticate(self.fran)
         bind_station(client, self.shift.terminal.ref)
-        return client.get("/api/v1/backstage/pos/").json()["pos"]["cash_runtime"].get("correctable_float_q", "sem campo")
+        caixa = client.get("/api/v1/backstage/pos/").json()["pos"]["cash_runtime"]
+        return tuple(caixa.get(campo) for campo in ("float_q", "float_lock", "opened_by_name"))
 
     def test_a_tela_recebe_o_fundo_ate_a_primeira_venda(self):
-        self.assertEqual(self._fundo_na_tela(), 150000)
+        self.assertEqual(self._fundo_na_tela(), (150000, "", "fran"))
         self.assertEqual(self._corrige().status_code, 200)
-        self.assertEqual(self._fundo_na_tela(), 15000)
+        self.assertEqual(self._fundo_na_tela(), (15000, "", "fran"))
 
         # A venda no Pix não mexe na gaveta (efeito zero) e também tira o botão.
         cash.record("sale", shift=self.shift, operator=self.fran, amount_q=0, order_ref="PDV-1")
 
-        self.assertIsNone(self._fundo_na_tela())
+        self.assertEqual(self._fundo_na_tela(), (15000, "Já houve venda", "fran"))
+
+    def test_entrada_de_caixa_tambem_tira_o_botao_e_nao_muda_o_fundo(self):
+        cash.record("cash_in", shift=self.shift, operator=self.fran, amount_q=500)
+
+        self.assertEqual(self._fundo_na_tela(), (150000, "Já houve entrada ou saída de dinheiro", "fran"))
