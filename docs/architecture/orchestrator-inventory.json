@@ -103,6 +103,7 @@
             "SafeFormatMap",
             "_MARKDOWN_BOLD",
             "_payment_deadline",
+            "_waitlist_deadline_note",
             "_with_fiscal_note",
             "_with_stock_alert_management",
             "db_template",

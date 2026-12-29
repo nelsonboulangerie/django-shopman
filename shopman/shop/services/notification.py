@@ -1039,6 +1039,8 @@ def _build_context(order, payload: dict, template: str) -> dict:
     # caber no template aprovado do WhatsApp, que não aceita variável vazia
     # (revisão do dono, 25/09/2026; texto em `shopman/shop/notification_copy.py`).
     context["status_note"] = _status_note(order, template, reason, note=payload.get("status_note"))
+    if template == "waitlist_available":
+        context["waitlist_deadline"] = payload.get("deadline") or ""
     # O nome da casa, para o aviso que se apresenta ("Aqui é da … 💛", WP-G07). A
     # chave existe sempre; a leitura da loja só acontece no aviso que a usa.
     context["shop_name"] = _shop_name() if _canonical_template(template) in _CUSTOMER_NOTICE_TEMPLATES else ""

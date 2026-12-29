@@ -252,7 +252,7 @@ CUSTOMER_COPY: dict[str, dict[str, str]] = {
         "subject": "Chegou a sua vez: confirme o pedido {order_ref_short}",
         "body": (
             "Oi{customer_name_greeting}! A fornada que você esperava ficou pronta. "
-            "Confirme seu pedido *{order_ref_short}* para garantir a sua vaga: {tracking_url}"
+            "Confirme seu pedido *{order_ref_short}*{waitlist_deadline_note} para garantir a sua vaga: {tracking_url}"
         ),
     },
     "waitlist_released": {
