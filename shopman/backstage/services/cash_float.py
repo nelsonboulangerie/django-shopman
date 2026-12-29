@@ -64,6 +64,14 @@ def require_shown(shift, shown: tuple) -> None:
             message="O caixa mudou em outro dispositivo, e nada foi gravado. Confira o fundo de agora e corrija de novo.")
 
 
+def require_amount(amount_q) -> None:
+    """A regra do valor do fundo, uma só: vale para quem abre o caixa e para quem corrige."""
+    if type(amount_q) is not int or amount_q < 0:
+        raise POSError("Informe o valor certo.")
+    if amount_q > MAX_FLOAT_Q:
+        raise POSError(f"O fundo passa de R$ {format_money(MAX_FLOAT_Q)}. Confira o valor.")
+
+
 def correct(*, operator, amount_q: int, reason: str, shown: tuple, manager_approval: dict | None = None, terminal_ref: str = ""):
     """Corrige o fundo digitado errado, com motivo e a assinatura do gerente (dono, 28/12/2026).
 
@@ -76,10 +84,7 @@ def correct(*, operator, amount_q: int, reason: str, shown: tuple, manager_appro
 
     shift = pos_service.current_shift(terminal_ref, strict=True)
     require_shown(shift, shown)
-    if type(amount_q) is not int or amount_q < 0:
-        raise POSError("Informe o valor certo.")
-    if amount_q > MAX_FLOAT_Q:
-        raise POSError(f"O fundo passa de R$ {format_money(MAX_FLOAT_Q)}. Confira o valor.")
+    require_amount(amount_q)
     if not isinstance(reason, str) or not reason.strip():
         raise POSError("Informe o motivo da correção.")
     # Antes do PIN: o gerente não assina o que já não pode mudar, nem o que não cabe no livro.

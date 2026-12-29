@@ -1059,6 +1059,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
             :disabled="busy"
             @total-q="openingAmount = formatAmountInput($event)"
           />
+          <PosCashFailureNotice :failure="cashFailure" gesture="open_shift" action-label="Tentar de novo" :busy="busy" @action="submitOpen" @dismiss="dismissCashFailure" />
         </div>
       </template>
       <template #footer>
