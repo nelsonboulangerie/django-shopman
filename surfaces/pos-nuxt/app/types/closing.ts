@@ -97,8 +97,7 @@ export interface ClosingUpcomingPreorder {
 
 /** Um dia da pergunta "Qual dia você vai fechar?". */
 export interface ClosingDayOption {
-  /** ISO "2026-12-27". */
-  date: string;
+  date: string; // ISO "2026-12-27"
   closed: boolean;
 }
 

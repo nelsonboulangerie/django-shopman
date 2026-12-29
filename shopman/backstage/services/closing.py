@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
-from datetime import date, datetime, time, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -42,8 +42,8 @@ def closing_day(raw: date | str | None) -> date:
     """O dia que se pode fechar: o que a tela mostrou, nunca o do relógio na hora do toque.
 
     A contagem é do dia que estava na tela: a de 23h58 confirmada às 00h02 fecha o dia
-    que acabou. Vale hoje, ontem ou um dia esquecido (:func:`unclosed_days`), ainda sem
-    fechamento.
+    que acabou. Vale hoje, ontem (a tela que atravessou a meia-noite) ou um dia de
+    :func:`unclosed_days`, ainda sem fechamento.
     """
     today = timezone.localdate()
     try:
@@ -63,33 +63,17 @@ def closing_day(raw: date | str | None) -> date:
     return day
 
 
-#: Achado o último dia que abriu, até quantos dias antes dele se procura outro esquecido.
-UNCLOSED_LOOKBACK = timedelta(days=7)
-
-
 def unclosed_days(today: date) -> list[date]:
-    """Os dias antes de ``today`` que abriram e ficaram sem fechamento, o mais antigo primeiro.
+    """Os dias a fechar antes de ``today``, o mais antigo primeiro.
 
-    Abriu o dia em que o caixa recebeu fundo ou vendeu: feriado e folga não entram, e o
-    último dia que abriu pode não ser ontem. Se esse último já fechou, nada se oferece.
+    Dia a fechar é o dia em que um turno de caixa abriu, sem Fim do dia gravado. A unidade é o
+    turno: vale com fundo zero e sem venda, a venda da madrugada é do dia em que ele abriu, e a
+    folga não cria dia. É a lista que a tela mostra e que :func:`closing_day` aceita.
     """
-    from shopman.cashman.models import Entry
+    from shopman.cashman.models import Shift
 
-    def midnight(day: date) -> datetime:
-        return timezone.make_aware(datetime.combine(day, time.min))
-
-    opened = Entry.objects.filter(kind__in=(Entry.Kind.FLOAT_IN, Entry.Kind.SALE), at__lt=midnight(today))
-    last = opened.order_by("-at").values_list("at", flat=True).first()
-    if last is None:
-        return []
-    since = timezone.localdate(last) - UNCLOSED_LOOKBACK
-    closed = set(DayClosing.objects.filter(date__gte=since, date__lt=today).values_list("date", flat=True))
-    days: list[date] = []
-    for moment in opened.filter(at__gte=midnight(since)).datetimes("at", "day", order="DESC"):
-        if (day := timezone.localdate(moment)) in closed:
-            break
-        days.insert(0, day)
-    return days
+    opened = Shift.objects.filter(opened_at__date__lt=today).values_list("opened_at__date", flat=True)
+    return sorted(set(opened.order_by().distinct()).difference(DayClosing.objects.values_list("date", flat=True)))
 
 
 def _already_closed(day: date) -> ClosingDayRefused:

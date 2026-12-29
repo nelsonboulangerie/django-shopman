@@ -280,15 +280,13 @@ export function noncashCorrectionView(input: {
 }
 
 // ── Qual dia fechar (#6091) ─────────────────────────────────────────────────
-// Só quando o último dia que abriu ficou sem fechamento. O servidor manda os dias
-// esquecidos, o mais antigo primeiro, e hoje por último.
+// O servidor manda os dias em que um caixa abriu e que ficaram sem fechamento, o mais
+// antigo primeiro, e hoje por último.
 
 export interface ClosingDayChoice {
   date: string;
-  /** "Ontem", "Sem fechamento", "Hoje" ou "Hoje, já fechado". */
-  badge: string;
-  /** "Domingo, 27/12" */
-  label: string;
+  badge: string; // "Ontem", "Sem fechamento", "Hoje" ou "Hoje, já fechado"
+  label: string; // "Domingo, 27/12"
   forgotten: boolean;
 }
 
@@ -320,6 +318,11 @@ export function closingDayQuestionLine(options: ClosingDayOption[]): string {
   const [day] = forgotten;
   if (!day) return "";
   return `${isYesterday(day.date, options.at(-1)!.date) ? "Ontem" : `${weekdayLine(day.date)},`} ficou sem fechamento.`;
+}
+
+/** O caixa aberto que não é do dia na tela: "O caixa aberto é de 27/12..." */
+export function closingOtherDrawerNotice(day: string): string {
+  return day ? `O caixa aberto é de ${day}: ele não é contado nem fechado aqui.` : "";
 }
 
 /** O aviso do dia na tela: antes de fechar, o que contar; depois, o que ainda falta. */

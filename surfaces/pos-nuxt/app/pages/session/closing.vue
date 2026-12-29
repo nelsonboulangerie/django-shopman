@@ -44,6 +44,7 @@ import {
   closingDayNotice,
   closingDayQuestionLine,
   closingDayShort,
+  closingOtherDrawerNotice,
   closingSteps,
   countedItems,
   firstUnfilledItemName,
@@ -127,14 +128,23 @@ const {
   correctCount,
 } = await useDayClosing({ action, day: chosenDay });
 
-// Qual dia fechar: só pergunta quando o último dia que abriu ficou sem fechamento. A
+// Qual dia fechar: só pergunta quando um dia que abriu ficou sem fechamento. A
 // pergunta é da primeira leitura: a tela que atravessa a meia-noite não a abre sozinha.
 const dayOptions = computed(() => closing.value?.days_to_close ?? []);
 const firstOptions = ref<ClosingDayOption[] | null>(null);
 watch(closing, (loaded) => { firstOptions.value ??= loaded ? (loaded.days_to_close ?? []) : null; }, { immediate: true });
 const choosingDay = computed(() => !chosenDay && (firstOptions.value?.length ?? 0) > 1);
-const dayNotice = computed(() =>
-  closingDayNotice(dayOptions.value, closing.value?.today ?? "", Boolean(closing.value?.already_closed)));
+// O dia mexe só no caixa que abriu nele: o de outro dia não se conta nem se fecha aqui.
+const otherDrawerDay = computed(() => {
+  const runtime = pos.value?.cash_runtime;
+  const day = runtime?.has_open_shift && closing.value ? (runtime.opened_day_display ?? "") : "";
+  return day === closingDayShort(closing.value?.today ?? "") ? "" : day;
+});
+const dayNotice = computed(() => {
+  const closed = Boolean(closing.value?.already_closed);
+  const day = closingDayNotice(dayOptions.value, closing.value?.today ?? "", closed);
+  return [day, closed ? "" : closingOtherDrawerNotice(otherDrawerDay.value)].filter(Boolean).join(" ");
+});
 // Endereço guardado de um dia que não se fecha mais: a tela volta à de hoje.
 if (chosenDay && closing.value && !dayOptions.value.some((option) => option.date === chosenDay)) {
   await navigateTo("/session/closing", { replace: true });
@@ -244,10 +254,7 @@ const confirm = useConfirm();
 // contar a vitrine, revisar o resumo (em peças, nunca em reais) e selar.
 const cashOpen = computed<boolean | null>(() => {
   const runtime = pos.value?.cash_runtime;
-  if (!runtime) return null;
-  // Fechando um dia que passou, o caixa aberto hoje não é dele.
-  const ofThisDay = !chosenDay || chosenDay === dayOptions.value.at(-1)?.date || runtime.opened_before_today;
-  return Boolean(runtime.has_open_shift && ofThisDay);
+  return runtime ? Boolean(runtime.has_open_shift && !otherDrawerDay.value) : null;
 });
 const savedStep = useState<"cash" | "count" | "day">(closingState("step"), () => (cashOpen.value ? "cash" : "count"));
 // O passo do caixa só existe com o caixa aberto. Fechado por outro caminho (a Sessão de
@@ -882,7 +889,10 @@ const discrepancyColumns = [
             icon="i-lucide-calendar-days"
             :title="closing.already_closed ? undefined : `Fechar o dia ${closingDayShort(closing.today)}`"
             :description="dayNotice"
-            :actions="alertActions('info', [chosenDay !== '' && !closing.already_closed && { label: 'Trocar o dia', secondary: true, to: '/session/closing' }])"
+            :actions="alertActions('info', closing.already_closed ? [] : [
+              otherDrawerDay !== '' && pos?.cash_runtime?.opened_before_today === true && { label: `Fechar o caixa de ${otherDrawerDay}`, secondary: true, to: '/session?close=1' },
+              chosenDay !== '' && { label: 'Trocar o dia', secondary: true, to: '/session/closing' },
+            ])"
             data-closing-day-notice
           />
 

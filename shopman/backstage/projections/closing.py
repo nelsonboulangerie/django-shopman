@@ -262,8 +262,8 @@ class DayClosingProjection:
     has_items: bool
     expired_materials: tuple[ClosingExpiredMaterialProjection, ...]
     nothing_to_count: bool  # fechado sem nada na vitrine nem insumo vencido
-    # Os dias esquecidos (o mais antigo primeiro) e, por último, hoje. Vazio quando a tela
-    # é a de hoje e o último dia que abriu já fechou: aí não há o que perguntar.
+    # Os dias a fechar (``unclosed_days``) e, por último, hoje. Vazio quando a tela é a de
+    # hoje e nenhum dia ficou para trás: aí não há o que perguntar.
     days_to_close: tuple[ClosingDayOption, ...]
     already_closed: bool
     existing_closing_display: str  # "" if not closed, "Fechado por X às HH:MM"

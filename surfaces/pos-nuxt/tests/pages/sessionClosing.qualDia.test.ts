@@ -96,14 +96,22 @@ describe("Fim do dia: qual dia fechar", () => {
     expect(notice(page)).toContain("Ontem, 27/12, continua sem fechamento. Dá para fechar até o fim de hoje.");
   });
 
-  it("o caixa aberto hoje não entra no fechamento de ontem", async () => {
-    options = [day("2026-12-27"), day(TODAY)];
+  // [dia escolhido, dia do caixa aberto, abriu antes de hoje, a contagem da gaveta aparece]
+  it.each([
+    ["2026-12-24", "27/12", true, false],
+    ["2026-12-24", "28/12", false, false],
+    ["2026-12-27", "27/12", true, true],
+    [TODAY, "27/12", true, false],
+    [TODAY, "28/12", false, true],
+  ])("fechar %s com o caixa de %s aberto: só o caixa do dia se conta", async (chosen, drawer, before, counts) => {
+    options = [day("2026-12-24"), day("2026-12-27"), day(TODAY)];
     terminal.value = makeProjection({
       has_open_cash_session: true, can_close_day: true,
-      cash_runtime: { has_open_shift: true, opened_before_today: false } as POSProjection["cash_runtime"],
+      cash_runtime: { has_open_shift: true, opened_before_today: before, opened_day_display: drawer } as POSProjection["cash_runtime"],
     }) as POSProjection;
-    const page = await open("/session/closing?day=2026-12-27");
-    expect(page.find("[data-closing-cash-count]").exists()).toBe(false);
-    expect(page.find("[data-closing-count]").exists()).toBe(true);
+    const page = await open(`/session/closing?day=${chosen}`);
+    expect(page.find("[data-closing-cash-count]").exists()).toBe(counts);
+    expect(notice(page).includes(`O caixa aberto é de ${drawer}: ele não é contado nem fechado aqui.`)).toBe(!counts);
+    expect(notice(page).includes(`Fechar o caixa de ${drawer}`), "o caminho para o caixa de um dia que passou").toBe(!counts && before);
   });
 });
