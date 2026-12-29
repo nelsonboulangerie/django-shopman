@@ -37,6 +37,26 @@ _MANAGEMENT_CAPABILITY_VERSION = b"stock-alert-management:v1"
 _MANAGEMENT_CAPABILITY_BYTES = 48
 
 
+#: Dita na hora do pedido a quem desligou as mensagens (dono, 28/12/2026). A política de privacidade promete isto.
+MESSAGES_OFF_DETAIL = (
+    "Suas mensagens estão desligadas, e este aviso não chegaria. Ligue o WhatsApp em Preferências para receber."
+)
+#: Dita quando a consulta falha: não se sabe se as mensagens estão ligadas, então nada se promete nem se acusa.
+MESSAGES_UNKNOWN_DETAIL = "Não foi possível anotar este aviso agora. Tente de novo em instantes."
+
+
+def messages_off(*, customer_ref: str = "", phone: str = "") -> bool | None:
+    """A pessoa desligou as mensagens? ``True`` desligou, ``False`` estão ligadas, ``None`` não sei.
+
+    A régua é a do envio (``stock_alert_delivery``). Só o ``True`` manda ligar a chave."""
+    from shopman.shop.services.notification import subscription_notification_allowed
+
+    routing: dict[str, str] = {}
+    if subscription_notification_allowed(customer_ref=customer_ref, phone=phone, routing=routing):
+        return False
+    return None if routing.get("consent_lookup_failed") else True
+
+
 @dataclass(frozen=True)
 class SubscribeOutcome:
     subscription: object | None

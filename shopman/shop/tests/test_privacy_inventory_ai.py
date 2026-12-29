@@ -264,7 +264,7 @@ def test_o_laco_e_a_triagem_por_modelo_nao_mandam_nada(settings):
 # ── A frase é a que o código monta ───────────────────────────────────────
 #
 # A frase dos leitores (Jev, pré-rótulo e leitura de partes) é a do dono (16/11/2026):
-# "Nome, documento, e-mail, telefone, endereço, pagamento, alergia ou doença que você
+# "Nome, documento, e-mail, telefone, endereço, número de cartão, alergia ou doença que você
 # escrever não são enviados". Os testes abaixo mandam uma fala com tudo isso pelo caminho
 # de verdade e conferem o que chega ao provedor falso.
 #
@@ -321,7 +321,7 @@ def _sem(trechos, enviado, quem):
     for trecho in trechos:
         assert trecho not in enviado, (
             f"{quem} recebeu {trecho!r}, e /privacidade diz que nome, documento, e-mail, "
-            "telefone, endereço, pagamento, alergia ou doença escritos na mensagem não são "
+            "telefone, endereço, número de cartão, alergia ou doença escritos na mensagem não são "
             "enviados."
         )
 
@@ -358,7 +358,7 @@ def test_a_frase_dos_leitores_e_a_do_dono():
         assert role == "ajuda o atendimento automático do WhatsApp a entender a sua mensagem"
         assert shares == (
             "só o texto da sua mensagem. Nome, documento, e-mail, telefone, endereço, "
-            "pagamento, alergia ou doença que você escrever não são enviados: a loja apaga "
+            "número de cartão, alergia ou doença que você escrever não são enviados: a loja apaga "
             "tudo isso do texto antes"
         )
         # "Anonimizado" promete, na LGPD, que não dá para saber quem é: não é o que a loja faz.
@@ -375,7 +375,7 @@ def test_o_jev_le_tambem_a_ultima_mensagem_da_loja_e_a_frase_diz():
         assert shares == (
             "só o texto da sua mensagem, a última mensagem da loja na conversa e a resposta "
             "que a loja vai enviar, para conferir antes do envio. Nome, "
-            "documento, e-mail, telefone, endereço, pagamento, alergia ou doença que você "
+            "documento, e-mail, telefone, endereço, número de cartão, alergia ou doença que você "
             "escrever não são enviados: a loja apaga tudo isso do texto antes. Das mensagens "
             "da loja, a loja também apaga o número do pedido e os valores"
         ), shares

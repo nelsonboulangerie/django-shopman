@@ -5,7 +5,7 @@ Dois contratos, os dois de /privacidade e da operação:
 - **Sem chave, ela existe.** Sem ``AIConnection``, o turno do motor lê pela regra local
   (``local_reader``) e responde, sem modelo.
 - **O leitor de IA só recebe texto redigido.** A frase pública aprovada pelo dono
-  (16/11, PR #2520): "Nome, documento, e-mail, telefone, endereço, pagamento, alergia
+  (16/11, PR #2520): "Nome, documento, e-mail, telefone, endereço, número de cartão, alergia
   ou doença que você escrever não são enviados: a loja apaga tudo isso do texto antes."
   Vale para o leitor do motor (``model_reader.NiceReader``), o Jev (``triage.jev_scores``)
   e o pré-rótulo (``labeling``).

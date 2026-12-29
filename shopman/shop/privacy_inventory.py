@@ -394,10 +394,10 @@ AI_USES: tuple[AIUse, ...] = (
 _PROFILE_STAYS = "Os dados do seu cadastro (nome, telefone e endereço) não vão"
 
 #: O que `redact_observation_text` apaga, dito pelo que o cliente escreveria. Texto do
-#: dono (16/11/2026), com "anonimizado" fora: na LGPD a palavra promete que não dá para
+#: dono (16/11/2026; em 28/12, "pagamento" virou "número de cartão"), com "anonimizado" fora: na LGPD a palavra promete que não dá para
 #: saber quem é a pessoa, e a loja só apaga dados do texto.
 _REDACTION = (
-    "Nome, documento, e-mail, telefone, endereço, pagamento, alergia ou doença que você "
+    "Nome, documento, e-mail, telefone, endereço, número de cartão, alergia ou doença que você "
     "escrever não são enviados: a loja apaga tudo isso do texto antes"
 )
 

@@ -1723,16 +1723,21 @@ def lock_subscription_channel(channel_ref: str) -> None:
     Channel.objects.select_for_update().get(ref=channel_ref)
 
 
-def subscription_notification_allowed(*, customer_ref: str, phone: str) -> bool:
-    """Reuse revocation policy; missing/failed identity resolution is fail-closed."""
+def subscription_notification_allowed(*, customer_ref: str, phone: str, routing: dict[str, str] | None = None) -> bool:
+    """Reuse revocation policy; missing/failed identity resolution is fail-closed.
+
+    ``routing`` recebe ``consent_lookup_failed`` quando o ``False`` é "não sei", e não "desligado".
+    """
     try:
         if not customer_ref:
             from shopman.guestman.services import customer as customers
             owner = customers.get_by_phone(phone)
             customer_ref = owner.ref if owner else ""
-        return not _revoked_notification_channels(customer_ref, ("whatsapp",))
+        return not _revoked_notification_channels(customer_ref, ("whatsapp",), routing=routing)
     except Exception:
         logger.warning("notification.subscription_eligibility_failed", exc_info=True)
+        if routing is not None:
+            routing["consent_lookup_failed"] = "true"
         return False
 
 
