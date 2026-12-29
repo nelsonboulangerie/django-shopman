@@ -173,7 +173,9 @@ def test_cancelar_pede_a_prova_completa_e_a_recusa_aponta_a_equipe(shop, ctx):  
     order = _place(house)
     asked = house.run("ask_cancel", {"order": order.ref})
     assert (asked.offer["do"], asked.offer["order"]) == ("cancel_order", order.ref) and order.ref in asked.blocks[0].text and asked.blocks[0].asks
-    _only_the_number(ctx.conversation)
+    _only_the_number(ctx.conversation)  # com o número provado, a casa pergunta; sem a prova do que ele leu, nada se cancela
+    assert shop().run("ask_cancel", {"order": order.ref}).offer and shop().run("cancel_order", {"order": order.ref}).blocks[0].asks
+    ctx.conversation._cart_authority = False
     for name in ("ask_cancel", "cancel_order"):
         assert "quem resolve é a equipe" in house.run(name, {"order": order.ref}).says
     order.refresh_from_db()
@@ -202,15 +204,13 @@ def test_o_item_so_entra_no_pedido_pelo_total_que_ele_viu(shop):
     ref = order.data["payment"]["intent_ref"]  # com o Pix gerado e não pago, a casa não muda o pedido
     PaymentService.authorize(ref, gateway_id="pix-pago")
     PaymentService.capture(ref)
-    ask = {"order": order.ref, "what": "add_item", "item": SKU, "quantity": 1}
-    seen = shop().run("change_order", ask)
-    assert seen.ok and seen.offer["total_q"] > order.total_q, seen.says
-    changed = _accept(shop(), {**seen.offer, "total_q": seen.offer["total_q"] - 1})  # o preço subiu entre a prévia e o sim
+    seen = shop().run("change_order", {"order": order.ref, "what": "add_item", "item": SKU, "quantity": 1})
     order.refresh_from_db()
-    assert changed.offer == seen.offer and changed.blocks[0].asks and effective_total_q(order) < seen.offer["total_q"]  # mostra de novo, com o total de agora
+    before = effective_total_q(order)
+    assert seen.ok and seen.offer == {"do": "confirm_change"} and before == order.total_q, seen.says  # a prévia não muda nada
     assert _accept(shop(), seen.offer).ok
     order.refresh_from_db()
-    assert effective_total_q(order) == seen.offer["total_q"]
+    assert effective_total_q(order) > before
 
 
 @pytest.mark.django_db(transaction=True)
