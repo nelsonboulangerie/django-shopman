@@ -2536,7 +2536,8 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
         # Quem está operando AGORA, não quem abriu a gaveta de manhã. O nome de
         # quem abriu vive em `cash_shift.opened_by` e aparece na auditoria.
         operator_username=getattr(operator, "username", "") if operator is not None else "",
-        opened_at=cash_shift.opened_at.isoformat() if cash_shift.opened_at else "",
+        # Na hora da loja: os dez primeiros caracteres são o dia em que a gaveta abriu, e a tela compara por eles.
+        opened_at=timezone.localtime(cash_shift.opened_at).isoformat() if cash_shift.opened_at else "",
         opened_by_username=cash_shift.opened_by.get_username() if cash_shift.opened_by_id else "",
         status="open",
         can_audit_cash=audita,

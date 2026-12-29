@@ -134,16 +134,19 @@ const dayOptions = computed(() => closing.value?.days_to_close ?? []);
 const firstOptions = ref<ClosingDayOption[] | null>(null);
 watch(closing, (loaded) => { firstOptions.value ??= loaded ? (loaded.days_to_close ?? []) : null; }, { immediate: true });
 const choosingDay = computed(() => !chosenDay && (firstOptions.value?.length ?? 0) > 1);
+// Hoje de verdade, em ISO: a tela pode estar num dia que passou.
+const realToday = computed(() => dayOptions.value.at(-1)?.date ?? closing.value?.today ?? "");
 // O dia mexe só no caixa que abriu nele: o de outro dia não se conta nem se fecha aqui.
+// Compara a data ISO inteira ("28/12" existe todo ano).
 const otherDrawerDay = computed(() => {
   const runtime = pos.value?.cash_runtime;
-  const day = runtime?.has_open_shift && closing.value ? (runtime.opened_day_display ?? "") : "";
-  return day === closingDayShort(closing.value?.today ?? "") ? "" : day;
+  const day = runtime?.has_open_shift && closing.value ? (runtime.opened_at ?? "").slice(0, 10) : "";
+  return day === closing.value?.today ? "" : day;
 });
 const dayNotice = computed(() => {
   const closed = Boolean(closing.value?.already_closed);
   const day = closingDayNotice(dayOptions.value, closing.value?.today ?? "", closed);
-  return [day, closed ? "" : closingOtherDrawerNotice(otherDrawerDay.value)].filter(Boolean).join(" ");
+  return [day, closed ? "" : closingOtherDrawerNotice(otherDrawerDay.value, realToday.value)].filter(Boolean).join(" ");
 });
 // Endereço guardado de um dia que não se fecha mais: a tela volta à de hoje.
 if (chosenDay && closing.value && !dayOptions.value.some((option) => option.date === chosenDay)) {
@@ -171,7 +174,7 @@ const countItems = computed(() => closingCountOrder(closing.value?.items ?? []))
 // "o que já foi contado fica na tela até você voltar", e o estado local da página
 // morria ao desmontar. Mora no estado do app (`useState`), por dia e por balcão,
 // e só se limpa quando o passo é selado.
-const closingStateKey = `pos-closing:${closing.value?.today_display || ""}:${pos.value?.terminal_ref || ""}`;
+const closingStateKey = `pos-closing:${closing.value?.today || ""}:${pos.value?.terminal_ref || ""}`;
 const closingState = (name: string) => `${closingStateKey}:${name}`;
 
 // Contagem cega: um input por SKU, começa VAZIO (contar de verdade, não
@@ -887,10 +890,10 @@ const discrepancyColumns = [
             color="info"
             variant="subtle"
             icon="i-lucide-calendar-days"
-            :title="closing.already_closed ? undefined : `Fechar o dia ${closingDayShort(closing.today)}`"
+            :title="closing.already_closed ? undefined : `Fechar o dia ${closingDayShort(closing.today, realToday)}`"
             :description="dayNotice"
             :actions="alertActions('info', closing.already_closed ? [] : [
-              otherDrawerDay !== '' && pos?.cash_runtime?.opened_before_today === true && { label: `Fechar o caixa de ${otherDrawerDay}`, secondary: true, to: '/session?close=1' },
+              otherDrawerDay !== '' && pos?.cash_runtime?.opened_before_today === true && { label: `Fechar o caixa de ${closingDayShort(otherDrawerDay, realToday)}`, secondary: true, to: '/session?close=1' },
               chosenDay !== '' && { label: 'Trocar o dia', secondary: true, to: '/session/closing' },
             ])"
             data-closing-day-notice
