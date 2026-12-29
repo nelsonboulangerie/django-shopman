@@ -645,7 +645,8 @@ def search_storefront(ctx: ToolContext, query: str = "") -> dict:
     catalog = None
     ref = _catalog_channel_ref(ctx.channel_ref)
     try:
-        catalog = build_catalog(channel_ref=ref)
+        # A busca e a sacola dizem o mesmo: o que esta conversa já segura conta a favor dela.
+        catalog = build_catalog(channel_ref=ref, session=_open_session(ctx) if ctx.conversation is not None else None)
     except Exception:
         logger.exception("concierge.search_storefront catalog failed")
         issues.append({"source": "catalog", "code": "unavailable"})

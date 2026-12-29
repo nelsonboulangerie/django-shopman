@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -20,6 +19,13 @@ from shopman.stockman.services.movements import StockMovements
 from shopman.backstage.models import DayClosing
 from shopman.backstage.projections.closing import ReconciliationError, build_day_closing
 from shopman.shop.models import Shop
+
+
+@pytest.fixture(autouse=True)
+def dez_da_manha(monkeypatch):
+    """O relógio do Django parado às 10h de hoje: a rodada que cruza a meia-noite não muda de dia no meio do teste."""
+    momento = timezone.localtime().replace(hour=10, minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(timezone, "now", lambda: momento)
 
 
 @pytest.fixture
@@ -59,7 +65,7 @@ def test_build_day_closing_exposes_empty_production_summary(setup_stock):
 @pytest.mark.django_db
 def test_build_day_closing_exposes_today_production_summary(setup_stock):
     recipe = Recipe.objects.create(ref="recon-recipe", name="Recon", output_sku="RECON-SKU", batch_size=Decimal("10"))
-    wo = craft.plan(recipe, 10, date=date.today())
+    wo = craft.plan(recipe, 10, date=timezone.localdate())
     craft.start(wo, quantity=10, expected_rev=0)
     craft.finish(wo, finished=8, actor="test")
 
@@ -76,7 +82,7 @@ def test_production_summary_keeps_fractional_quantities(setup_stock):
     recipe = Recipe.objects.create(
         ref="recon-massa", name="Massa por peso", output_sku="RECON-SKU", batch_size=Decimal("10"),
     )
-    wo = craft.plan(recipe, Decimal("2.5"), date=date.today())
+    wo = craft.plan(recipe, Decimal("2.5"), date=timezone.localdate())
     craft.start(wo, quantity=Decimal("2.5"), expected_rev=0)
     craft.finish(wo, finished=Decimal("1.75"), actor="test")
 
@@ -95,7 +101,7 @@ def test_production_summary_consolidates_quality_partition(setup_stock):
     recipe = Recipe.objects.create(
         ref="recon-qc", name="Recon QC", output_sku="RECON-SKU", batch_size=Decimal("10"),
     )
-    wo = craft.plan(recipe, 10, date=date.today())
+    wo = craft.plan(recipe, 10, date=timezone.localdate())
     craft.start(wo, quantity=10, expected_rev=0)
     craft.finish(
         wo,
@@ -118,7 +124,7 @@ def test_production_summary_consolidates_quality_partition(setup_stock):
 @pytest.mark.django_db
 def test_perform_day_closing_persists_production_summary(client, setup_stock, closing_user):
     recipe = Recipe.objects.create(ref="recon-close", name="Recon Close", output_sku="RECON-SKU", batch_size=Decimal("10"))
-    wo = craft.plan(recipe, 5, date=date.today())
+    wo = craft.plan(recipe, 5, date=timezone.localdate())
     craft.start(wo, quantity=5, expected_rev=0)
     craft.finish(wo, finished=4, actor="test")
     client.force_login(closing_user)

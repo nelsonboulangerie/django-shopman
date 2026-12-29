@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import inspect
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -72,18 +73,41 @@ def test_a_porta_e_o_site_dizem_o_mesmo_da_mesma_sacola(day):
     assert door.items == build_catalog(channel_ref="web", request=request, target_date=day).items
 
 
-def test_na_conversa_da_para_diminuir_o_que_a_propria_sacola_esgotou():
-    """Com os 9 queijos de hoje na sacola, o cartão lia zero e a conversa recusava baixar para 5."""
+def test_a_linha_corrompida_na_sacola_nao_derruba_o_cardapio():
+    from shopman.shop.projections import storefront_context
+    from shopman.storefront.presentation.catalog import build_catalog
+
+    assert "session" in inspect.signature(build_catalog).parameters, "o cardápio só conhece a sacola do site"
+    _shop("web", margin=0)
+    broken = SimpleNamespace(session_key="", items=[{"sku": "QUEIJO", "qty": 1, "line_total_q": "nao-numero"}], data={})
+    with patch.object(storefront_context.logger, "warning") as said:
+        items = build_catalog(channel_ref="web", session=broken).items
+        assert storefront_context.session_pricing_hints(None, broken) == ("", 0)
+    assert {item.sku for item in items} == {"BRIOCHE", "PACOTE", "QUEIJO"}
+    assert "session_pricing_hints_failed" in said.call_args.args[0]
+
+
+def _talk(lines: dict[str, int]):
+    """A conversa com esta sacola de hoje. Os gestos rodam sem a guarda de autoridade, que tem testes próprios."""
     from shopman.shop.models import Conversation
     from shopman.storefront.concierge import tools
 
     _shop("whatsapp", margin=0)
-    key = _cart("whatsapp", {"QUEIJO": 9}, TUESDAY)
-    ctx = tools.ToolContext(
-        conversation=Conversation.objects.create(phone="+5543999990000", channel_ref="whatsapp", session_key=key),
-        channel_ref="whatsapp",
-    )
-    # Sem a guarda de autoridade da conversa, que tem testes próprios.
+    key = _cart("whatsapp", lines, TUESDAY)
+    conversation = Conversation.objects.create(phone="+5543999990000", channel_ref="whatsapp", session_key=key)
+    return tools, key, tools.ToolContext(conversation=conversation, channel_ref="whatsapp")
+
+
+def test_a_busca_da_conversa_le_a_sacola_dela():
+    """Com os 9 queijos de hoje na sacola, perguntar "queijo" respondia que não dá para pedir."""
+    tools, _key, ctx = _talk({"QUEIJO": 9})
+    [cheese] = [item for item in tools.search_storefront.__wrapped__(ctx, "queijo")["items"] if item["sku"] == "QUEIJO"]
+    assert (cheese["can_order"], cheese["available_qty"]) == (True, 9)
+
+
+def test_na_conversa_da_para_diminuir_o_que_a_propria_sacola_esgotou():
+    """Com os 9 queijos de hoje na sacola, o cartão lia zero e a conversa recusava baixar para 5."""
+    tools, key, ctx = _talk({"QUEIJO": 9})
     got = [bool(tools.set_item.__wrapped__(ctx, "QUEIJO", qty).get("ok")) for qty in (5, 9, 10)]
     assert got == [True, True, False]
     [line] = _open("whatsapp", key).items
