@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2054",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Obs: No Croque, normalmente usamos ovos caipiras vermelhos... o custo unitario fica algo entre 1 e 1,20 reais...",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_seed_alergeno_da_ficha.py"
+}
