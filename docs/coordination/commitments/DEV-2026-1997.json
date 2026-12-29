@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1997",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A sacola aceita um pacote pausado no cadastro do produto; o cardápio, para o mesmo pacote, diz que não dá para pedir (issue #6218)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1997: o pacote pausado no cadastro é recusado na sacola (shop/services/availability.py); aceite shopman/shop/tests/test_recusa_do_kit_conta_kits.py vermelho-verde na CI"
+}

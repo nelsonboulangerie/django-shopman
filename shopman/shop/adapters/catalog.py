@@ -19,6 +19,17 @@ def expand_bundle(sku: str, qty) -> list[dict]:
     return CatalogService.expand(sku, qty)
 
 
+def is_sellable(sku: str) -> bool:
+    """O produto está à venda no cadastro? Pelo mesmo leitor do Stockman; SKU desconhecido não é julgado aqui.
+
+    Serve ao kit: ele não tem estoque próprio, e o Stockman só responde pelos componentes.
+    """
+    from shopman.shop.adapters.sku_validator import get_composed_sku_validator
+
+    product = get_composed_sku_validator().validate_sku(sku)
+    return not product.valid or (product.is_published and product.is_sellable)
+
+
 def get_listing_item(sku: str, listing_ref: str) -> dict | None:
     """Retorna os flags canônicos do vínculo sku <-> listing, ou None se não houver vínculo estrutural."""
     from shopman.offerman.models import ListingItem

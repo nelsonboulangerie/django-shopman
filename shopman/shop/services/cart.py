@@ -440,6 +440,9 @@ def add_item(
     # preço); sem ele, uma consulta.
     if product is None or getattr(product, "sku", None) != sku:
         product = _catalog_product(sku)
+    off_sale = availability.off_sale_error(sku, qty, channel_ref=channel_ref)
+    if off_sale is not None:
+        raise _unavailable(sku, qty, off_sale)
     resolved = product_options.resolve_selection(product, options) if product is not None else []
     if product is None and options:
         raise product_options.OptionSelectionError(
@@ -568,13 +571,14 @@ def update_qty(
     Quem chama só o passa no acréscimo: tirar da sacola nunca depende do dia.
     """
     session = _lock_cart_session(session_key=session_key, channel_ref=channel_ref)
-    if chosen_date is not None:
-        _apply_chosen_date(session, chosen_date, sku=str(sku or ""), qty=qty)
     parts = tuple(_split_parts(session, line_id)) if whole_product else ()
     line_sku = sku
     if line_sku is None:
         line = get_line(session_key=session_key, channel_ref=channel_ref, line_id=line_id)
         line_sku = line["sku"] if line is not None else None
+    if chosen_date is not None and availability.off_sale_error(str(line_sku or ""), qty, channel_ref=channel_ref) is None:
+        # Fora de venda, o dia não se discute: quem recusa é o ajuste da reserva, logo abaixo.
+        _apply_chosen_date(session, chosen_date, sku=str(sku or ""), qty=qty)
     if line_sku is not None:
         others = _other_lines_qty(session, sku=line_sku, line_id=line_id, exclude=parts)
         result = availability.reconcile(
@@ -583,6 +587,7 @@ def update_qty(
             session_key=session_key,
             channel_ref=channel_ref,
             target_date=_cart_date(session),
+            line_qty=_other_lines_qty(session, sku=line_sku, line_id=""),
         )
         if not result["ok"]:
             # A recusa não toca na reserva que existia: o teto da linha é o que
@@ -645,6 +650,7 @@ def remove_item(
             new_qty=_other_lines_qty(session, sku=line_sku, line_id=line_id, exclude=parts),
             session_key=session_key,
             channel_ref=channel_ref,
+            line_qty=_other_lines_qty(session, sku=line_sku, line_id=""),
         )
 
     availability.bump_session_hold_expiry(session_key, channel_ref=channel_ref)
@@ -1272,11 +1278,15 @@ def _reserve_or_raise(*, sku: str, qty: int, session_key: str, channel_ref: str,
         hold_ids = result["hold_ids"]
         lot_hold_id = hold_ids[0] if len(hold_ids) == 1 and not result.get("is_bundle") else None
         return hold_ids, lot_hold_id
+    raise _unavailable(sku, qty, result)
+
+
+def _unavailable(sku: str, qty: int, result: dict) -> CartUnavailableError:
     # No ``add`` o número é o livre; na linha nova (o caso da loja) ele é o
     # teto, porque nada é dela ainda. Inteiro quando é inteiro: o ``Decimal``
     # cru saía como "3.000" no JSON, e a folha da loja, que só aceita número,
     # sumia com o botão "Levar N".
-    raise CartUnavailableError(
+    return CartUnavailableError(
         sku=sku,
         requested_qty=qty,
         available_qty=_whole(result["available_qty"]),

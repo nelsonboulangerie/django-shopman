@@ -27,7 +27,8 @@ def product_context(
 ) -> CartProductContext | None:
     from shopman.offerman.models import Product
 
-    product = Product.objects.filter(sku=sku, is_published=True).first()
+    # Fora do ar também volta: quem recusa é a reserva, com "pausado", e só o que aumenta. Diminuir e tirar valem.
+    product = Product.objects.filter(sku=sku).first()
     if not product:
         return None
     if not for_add:
