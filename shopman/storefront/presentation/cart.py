@@ -417,12 +417,13 @@ def build_cart(
         resolve_copy("CART_WAITLIST_NOTICE", moment="*", audience="*").message or ""
     ).strip()
     notices = restriction_notices(
-        request, [*(line.sku for line in data.lines), *([data.upsell.sku] if data.upsell else [])]
+        request,
+        [*(((line.line_id, line.sku), line.sku, line.options) for line in data.lines), *([(None, data.upsell.sku, ())] if data.upsell else [])],
     )
     items = tuple(
         _present_line(
             line, image_by_sku, planned_notice_template, made_to_order_label,
-            notices=notices.get(line.sku, _NO_NOTICES),
+            notices=notices.get((line.line_id, line.sku), _NO_NOTICES),
             subscribed_skus=subscribed_skus,
             promise_facts=promise_facts,
             waitlist_notice=waitlist_notice,
@@ -434,7 +435,7 @@ def build_cart(
     min_order = present_minimum_order(data.minimum_order)
     delivery_minimum = present_minimum_order(data.delivery_minimum)
     free_delivery = present_free_delivery(data.free_delivery)
-    upsell = present_upsell(data.upsell, notices=notices.get(data.upsell.sku, _NO_NOTICES) if data.upsell else _NO_NOTICES)
+    upsell = present_upsell(data.upsell, notices=notices.get(None, _NO_NOTICES))
     ordering = (
         build_ordering(channel_ref=channel_ref, request=request).ordering if data.is_empty else None
     )

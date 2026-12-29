@@ -87,6 +87,26 @@ def option_groups(product) -> list[dict]:
     return product_options.public_groups(product)
 
 
+def option_labels(products, line_options=()) -> dict[tuple[str, str, str], tuple[dict, str]]:
+    """``{(sku, grupo, opção): (rótulo, dieta)}`` do que cada escolha acrescenta ao produto, pelo insumo que ela gasta.
+
+    ``line_options`` são os ``(sku, opção gravada na linha)`` de uma sacola: vale o cadastro de agora, e o insumo gravado
+    responde só pela opção que já saiu dele.
+    """
+    from shopman.shop import product_options
+    from shopman.shop.services import dietary_from_recipe
+
+    ingredients = {
+        (sku, str(option.get("group") or ""), str(option["ref"])): [str(entry.get("sku")) for entry in option.get("consumes") or ()]
+        for sku, option in line_options
+    }
+    for product in products:
+        for group in product_options.parse(product):
+            for option in group.options:
+                ingredients[product.sku, group.ref, option.ref] = [entry["sku"] for entry in option.consumes]
+    return dietary_from_recipe.labels_from_ingredients(ingredients)
+
+
 def commercial_identity(product) -> CommercialIdentity:
     from shopman.offerman import get_social_attributes
 

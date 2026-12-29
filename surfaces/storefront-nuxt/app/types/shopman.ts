@@ -8,7 +8,8 @@ export interface CategoryProjection {
 // Escolhas no produto (Fase 1): grupos de opções do produto (sabor obrigatório,
 // adicionais com preço). `min` = quantas são obrigatórias (0 = opcional); `max` =
 // teto de opções no grupo. Cada opção se escolhe no máximo uma vez.
-export interface ProductOption {
+// Os avisos da opção (`DietaryNotices`) dizem o que ELA acrescenta, a quem marcou restrição (#6339).
+export interface ProductOption extends DietaryNotices {
   ref: string
   label: string
   price_q: number

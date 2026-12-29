@@ -45,6 +45,7 @@ from .catalog import (
     _resolve_availability,
     build_catalog_items_for_products,
     notify_subscribed_skus,
+    option_groups_with_notices,
     pause_and_notifiability,
 )
 from .dietary import allergens_notice as _allergens_notice
@@ -436,7 +437,7 @@ def build_product_detail(
         breadcrumb_category=breadcrumb_category,
         category_color=str(primary_meta.get("color") or "") or None,
         category_icon=str(primary_meta.get("icon") or "") or None,
-        option_groups=tuple(catalog_context.option_groups(product)),
+        option_groups=option_groups_with_notices([product], food_prefs)[product.sku],
         promise=promise,
         pickup_store=_pickup_store(),
         fomo_badges=showcase_badges(
