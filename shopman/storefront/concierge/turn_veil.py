@@ -113,7 +113,9 @@ class Veil:
         return f"[{ref}]"
 
     def _hide(self, kind: str, span: str) -> str:
-        """O trecho como referência; ponta de pontuação e palavra de ligação sozinha ficam."""
+        """O trecho como referência; ponta de pontuação e palavra de ligação sozinha ficam. O complemento depois do número da rua é outra referência."""
+        if kind == "endereço" and (unit := re.search(rf"(?<=\d)[\s-]+(?={_UNIT.pattern})", _fold(span))):
+            return self._hide(kind, span[:unit.start()]) + span[unit.start():unit.end()] + self._hide("complemento", span[unit.end():])
         said = span.strip(" ,;.!?\n-")
         return span if set(_fold(said).split()) <= _LINKS else span.replace(said, self.ref(kind if re.search(r"[^\W\d_]", said) else "número", said), 1)
 
