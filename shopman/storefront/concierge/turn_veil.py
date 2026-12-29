@@ -21,7 +21,9 @@ SECRET = "[mensagem não lida: falava de senha, número de cartão ou código]"
 #: O que a loja diz a quem a escreveu.
 SECRET_SAID = "Por segurança, não leio mensagem que fala de senha, número de cartão ou código longo. Pode escrever de novo só o pedido, sem esse dado?"
 ADDRESS = next(mark for category, _, mark in privacy._DOMAIN_PATTERNS if category == "address")
-KNOWN = "[dado omitido]"  # no texto da casa, o que ela sabe dele: não é marca de fala nenhuma, e repetida a loja recusa
+KNOWN = "[dado omitido]"  # no texto da casa, o que ela sabe dele: não é marca de fala nenhuma; num campo do endereço, a loja lê a fala (``_given_now``)
+#: Ao lado da resposta do endereço em que a loja escondeu um trecho sem ter certeza.
+HELD = " (há um trecho que a loja não mostrou)"
 #: Some sem volta: crença, doença e menor de idade. A alergia volta: a cozinha precisa dela.
 _GONE = {mark: form for category, form, mark in privacy._DOMAIN_PATTERNS if category in ("sensitive_belief", "minor") or mark == "[condição de saúde omitida]"}
 _CONTACT = {privacy.NAME_PLACEHOLDER, ADDRESS, privacy.PHONE_PLACEHOLDER, privacy.EMAIL_PLACEHOLDER, "[documento omitido]", "[document]"}
@@ -72,21 +74,22 @@ def _found(text: str, mark: str, names: Iterable[str]) -> list[str]:
     return ["" if re.match(r"[:/@-]?\w", text[end:]) else text[start:end].strip(" :=,;\n") for start, end in sorted(kept)]  # cortado no meio ("123, 10" de "123, 10:30"), é dúvida
 
 
-def read(text: str, names: Iterable[str] = (), answer: bool = False) -> tuple[str, list[tuple[str, str | None]]]:
+def read(text: str, names: Iterable[str] = (), answer: bool = False, listed: int = 0) -> tuple[str, list[tuple[str, str | None]]]:
     """A mensagem como a IA a lê hoje, e cada marca com o que a loja lê no lugar dela; ``None``: sem volta, ou em dúvida.
 
-    ``answer``: é a resposta à pergunta do endereço, que hoje some inteira (``masked_for_reading``) e a loja lê por ``address_of``.
+    ``answer``: é a resposta à pergunta do endereço. Some o trecho que é endereço, ou que talvez seja, e o resto da fala chega (``turn_address``);
+    a loja diz quando escondeu na dúvida. Cada marca, ali, é o endereço que ele deu nesta fala. ``listed``: as opções da última lista da casa.
     """
-    from .effect_site import MASK, address_of, masked_for_reading
+    from . import turn_address
 
-    shown = masked_for_reading(text) if answer else text
+    shown, doubt = turn_address.shown(text, ADDRESS, listed) if answer else (text, False)
     today = privacy.redact_observation_text(shown, names=names).text
     marks, values = MARK.findall(today), {}
     for mark in set(marks):
-        found = [address_of(text)] if answer and mark == ADDRESS and MASK in shown else _found(text, mark, names)
+        found = [turn_address.told(text, doubt=True)] * marks.count(mark) if answer and mark == ADDRESS and shown != text else _found(text, mark, names)
         sure = len(found) == marks.count(mark)
         values[mark] = [each if sure and re.search(r"\w", each) and not any(form.search(each) for form in _GONE.values()) else None for each in found if sure] or [None] * marks.count(mark)
-    return today, [(mark, values[mark].pop(0)) for mark in marks]
+    return today + HELD * doubt, [(mark, values[mark].pop(0)) for mark in marks]
 
 
 def paid_by(text: str) -> str:
@@ -114,16 +117,16 @@ class Veil:
         """As falas dele como a loja as recebe: idênticas, menos as que falam de segredo."""
         return [SECRET if secret(text) else text for text in (str(each or "").replace("\0", " ") for each in texts)]
 
-    def _read(self, text: str, answer: bool = False) -> tuple[str, list[tuple[str, str | None]]]:
-        return (text, []) if text == SECRET else read(text, [value for kind, value in self.house if kind == "nome"], answer)
+    def _read(self, text: str, answer: bool = False, listed: int = 0) -> tuple[str, list[tuple[str, str | None]]]:
+        return (text, []) if text == SECRET else read(text, [value for kind, value in self.house if kind == "nome"], answer, listed)
 
-    def hide_talk(self, texts: Iterable[str], *, awaiting_address: bool = False) -> list[str]:
-        """As falas do cliente, em ordem, como a IA as lê. ``awaiting_address``: a última responde à pergunta do endereço (``awaited``)."""
+    def hide_talk(self, texts: Iterable[str], *, awaiting_address: bool = False, listed: int = 0) -> list[str]:
+        """As falas do cliente, em ordem, como a IA as lê. ``awaiting_address``: a última responde à pergunta do endereço (``awaited``); ``listed``: e a uma lista."""
         said = self.said(texts)
         if awaiting_address and said and said[-1] not in (SECRET, *self.known.values()):
             self.known[f"resposta {len(self.known) + 1}"] = said[-1]
         answers = {value for ref, value in self.known.items() if ref.startswith("resposta ")}
-        found = [self._read(text, text in answers) for text in said]
+        found = [self._read(text, text in answers, listed * (n == len(said) - 1)) for n, text in enumerate(said)]
         self.marks = [marks for _, marks in found]
         return [seen + (paid_by(text) if _PAID in dict(marks) else "") for text, (seen, marks) in zip(said, found, strict=True)]
 
@@ -134,7 +137,7 @@ class Veil:
         """O que ele escreveu no lugar de cada marca: a desta mensagem, se é uma só; a de outra, se a conversa não tem dois diferentes. Senão, fica a marca."""
         def value(m: re.Match) -> str:
             each = [found for marks in self.marks if (found := [kept for mark, kept in marks if mark == m[0]])] or [[]]
-            clear = len(each[-1]) == 1 and (m[0] in dict(self.marks[-1]) or len({" ".join((kept or "").split()) for found in each for kept in found}) == 1)
+            clear = len(set(each[-1])) == 1 and (m[0] in dict(self.marks[-1]) or len({" ".join((kept or "").split()) for found in each for kept in found}) == 1)
             return each[-1][0] or m[0] if clear else m[0]
         return MARK.sub(value, text)
 

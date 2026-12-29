@@ -45,9 +45,9 @@ def test_em_toda_mensagem_a_ia_le_o_de_hoje_e_a_loja_le_o_que_o_leitor_de_hoje_l
     one = veil(house=OURS.items())
     from types import SimpleNamespace
 
-    from shopman.storefront.concierge import effect_site, model_reader
+    from shopman.storefront.concierge import model_reader, turn_address
     from shopman.storefront.concierge import observation_privacy as privacy
-    from shopman.storefront.concierge.turn_veil import _GONE, _READERS, MARK
+    from shopman.storefront.concierge.turn_veil import _GONE, _READERS, HELD, MARK
     monkeypatch.setattr(model_reader, "address_detail_pending", lambda conversation: answering)
     readers = {mark: [form for kind, form in _READERS if kind == mark] for mark, _ in _READERS}
     compared = 0
@@ -58,14 +58,18 @@ def test_em_toda_mensagem_a_ia_le_o_de_hoje_e_a_loja_le_o_que_o_leitor_de_hoje_l
             continue
         with privacy.known_names(*OURS.values()):
             today = model_reader.reading_text(SimpleNamespace(), said)  # o que a IA de hoje lê
+            shown, doubt = turn_address.shown(said, E)
+            if answering:  # some só o que é endereço, ou talvez seja; o resto passa pela mesma redação
+                today = privacy.redact_observation_text(shown, names=OURS.values()).text
+                assert not re.search(r"(?i)(?:piau|brasil|dezembro|bela quinta)", read), (said, read)
         paid = [name for name, word in (("Pix", "pix"), ("Cartão", "cart[aã]o|cr[eé]dito|d[eé]bito|link")) if re.search(rf"(?i)\b(?:{word})\b", said)]
-        assert read == today + (f" (a loja leu: forma de pagamento {paid[0]})" if F in today and len(paid) == 1 else ""), (said, read, today)
+        assert read == today + HELD * (answering and doubt) + (f" (a loja leu: forma de pagamento {paid[0]})" if F in today and len(paid) == 1 else ""), (said, read, today)
         assert answering or one.hide(said) == today, said  # sem o fato: só a redação
         assert [mark for mark, _ in one.marks[-1]] == MARK.findall(today), (said, one.marks)
         for mark, value in ((mark, value) for mark, value in one.marks[-1] if value is not None):
             compared += 1
-            if answering and mark == E and effect_site.MASK in effect_site.masked_for_reading(said):
-                assert value == effect_site.address_of(said), (said, value)
+            if answering and mark == E and shown != said:
+                assert value == turn_address.told(said, doubt=True), (said, value)
             else:
                 assert value in said and (mark == N or any(value in m[0] for form in readers[mark] for m in form.finditer(said))), (said, mark, value)
             assert mark not in _GONE and not any(form.search(value) for form in _GONE.values()), (said, value)
@@ -96,7 +100,7 @@ def test_o_que_a_ia_le_e_o_que_a_marca_devolve(veil, said, read, back):
 
 
 @pytest.mark.parametrize(("said", "read"), [
-    ("apto 71", E), ("é na pernambuco", E), ("1340, apartamento 902, Higienópolis, o cep é 86015-010", E), ("sem complemento", E), ("apto 12 amanhã às 10h", E),
+    ("apto 71", E), ("é na pernambuco", E), ("1340, apartamento 902, Higienópolis, o cep é 86015-010", E), ("sem complemento", E), ("apto 12 amanhã às 10h", f"{E} amanhã às 10h"),
     ("apto 12, e põe mais um croissant", f"{E}, e põe mais um croissant"), ("apto 12,  bloco b e pago no pix", f"{E} e pago no pix")])
 def test_a_resposta_do_endereco_some_como_hoje_e_segue_sumida_na_mensagem_seguinte(veil, said, read):
     from types import SimpleNamespace
@@ -107,8 +111,8 @@ def test_a_resposta_do_endereco_some_como_hoje_e_segue_sumida_na_mensagem_seguin
     with pytest.MonkeyPatch.context() as house:
         house.setattr(model_reader, "address_detail_pending", lambda conversation: True)
         assert first.hide_talk([said], awaiting_address=awaited(SimpleNamespace()))[0] == read
-        assert model_reader.reading_text(SimpleNamespace(), said).startswith(E)  # a mesma máscara do atendimento de hoje
-    assert first.restore(E) == re.split(", e | e pago", said)[0].replace("  ", " ")
+        assert model_reader.reading_text(SimpleNamespace(), said).startswith(E)  # o atendimento de hoje também o esconde
+    assert first.restore(E) == re.split(", e | e pago| amanhã", said)[0].replace("  ", " ")
     then = veil(first.known)
     assert then.hide_talk([said, "obrigada"]) == [read, "obrigada"] and then.restore(E) == first.restore(E)
 

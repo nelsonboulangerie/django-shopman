@@ -34,12 +34,11 @@ from shopman.storefront.presentation.order_tracking import build_order_tracking
 from shopman.storefront.presentation.status import payment_method_label
 
 from . import address as places
-from . import order_closing, tools
+from . import answer_reading, cancellation, order_closing, tools, turn_address
 from .effect_authority import lock_turn_authority
-from .effect_site import address_clauses
 from .service import TurnRevoked, _alert, copy_message
 from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, day_words, packs, tax_id_line
-from .turn_veil import _GONE, ADDRESS, MARK, documents, for_team
+from .turn_veil import _GONE, ADDRESS, KNOWN, MARK, documents
 
 logger = logging.getLogger(__name__)
 CODE = "(código Pix para copiar)"
@@ -77,17 +76,10 @@ def _words(text: str) -> list[str]:
     return re.findall(r"\w+", places._fold(text))
 
 
-def _own(text: str, known: str = "") -> str:
+def _own(text: str, known: str = "", doubt: bool | None = None) -> str:
     """O que há de endereço no trecho, como ele escreveu: sem o CEP, a hora, o telefone, o que o mapa já sabe (``known``) e o que é de outro assunto."""
-    out, between, known = "", "", {*_words(known), "bairro", "numero"}
-    for piece, is_address in address_clauses(_CEP.sub("", re.sub(r"(?i)\bcep\b:?", "", text))):
-        if is_address is None:
-            between = piece
-            continue
-        place = set(_words(piece)) - known and not order_closing._TIME_RE.fullmatch(places._fold(piece)) and for_team(piece) == " ".join(piece.split())
-        piece = piece * bool(place) if is_address else ", ".join(unit[0] for unit in _UNIT.finditer(piece))
-        out += f"{between if out else ''}{piece}" if piece else ""
-    return out
+    own, known = turn_address.told(_CEP.sub("", re.sub(r"(?i)\bcep\b:?", "", text)), doubt), {*_words(known), "bairro", "numero"}
+    return "".join(piece for piece in re.split(r"(?<=[,;])", own) if set(_words(piece)) - known).strip(" ,;")
 
 
 def _on_map(text: str, typed: bool = False) -> dict:
@@ -98,7 +90,7 @@ def _on_map(text: str, typed: bool = False) -> dict:
 
 def _places(text: str) -> list[dict] | None:
     """Cada rua que ele escreveu, pelo mapa: ``at`` é o que o mapa leu, e ``rest`` o complemento que vem depois. ``None``: ele escreveu uma rua, e o mapa não a acha."""
-    code, own, found = " ".join(_CEP.findall(text)[:1]), _own(text), {}
+    code, own, found = " ".join(_CEP.findall(text)[:1]), _own(text, doubt=True), {}
     typed = [(street[0], piece) for piece in re.split(rf"(?i)(?={_TYPE})", text) if (street := _STREET.match(piece))]
     loose = [(each, each) for each in dict.fromkeys([*re.split(r"[;!?]|\se\s", own), own]) if re.search(r"\d", each) and re.search(r"[^\W\d]{4}", each)]
     for at, piece in typed or loose:
@@ -320,8 +312,13 @@ class CartActions(Screen):
         """A última resposta da casa trazia ``line``: ele a leu, e a fala de agora responde a ela."""
         for message in Message.objects.filter(conversation=self.ctx.conversation).order_by("-pk")[:12]:
             if message.kind != Message.Kind.INBOUND:
-                return places._fold(line) in places._fold(message.text)
+                return bool(re.search(rf"(?<!\w){re.escape(places._fold(line))}(?!\w)", places._fold(message.text)))
         return False
+
+    def answer(self, text: str) -> str:
+        """As duas leituras que a casa já tem, quando concordam: a de frases exatas tem "cancela" como sim, e a de palavras lê "quero ver" como sim."""
+        exact, words = cancellation.answer_kind(text), answer_reading.answer_kind(answer_reading.words(text))
+        return exact if exact == words else ""
 
     def _of_theirs(self, saved, noted: bool, parts: dict, kept: dict) -> dict | str | Outcome:
         """O endereço do cadastro (``noted``: já está na sacola) vale quando ele diz a etiqueta ou responde à casa, que o mostrou.
@@ -338,7 +335,8 @@ class CartActions(Screen):
             return {}
         line, tagged = ", ".join(filter(None, (saved.route, *place.values()))), tag and tag <= set(_words(self.said[-1]))
         refused = _words(self.said[-1])[:1] == ["nao"]
-        if tagged and not new or not refused and self._just_read(f"seria em {line}?") and (new or not own):
+        yes = not refused and not new and self.answer(self.said[-1]) == "yes" and self._just_read(line)  # a IA perguntou com as palavras dela, e ele disse sim
+        if tagged and not new or yes or not refused and self._just_read(f"seria em {line}?") and (new or not own):
             return {"address": f"{saved.route}, {place['street_number']}, {saved.neighborhood}, {saved.city}", **place} if new else {"saved_address_pk": saved.pk}
         if kept and not tagged and (number or parts or _UNIT.search(own)):
             return self._heard(kept, own, parts)
@@ -377,6 +375,9 @@ class CartActions(Screen):
             return fields
         if not kept.get("route"):
             return {"address": own} if _on_map(own) else WHOLE_ADDRESS
+        both = parts.get("complement", "")
+        if kept.get("complement") and both == f"{kept['complement']}, {own}":  # o de antes e o de agora
+            return fields | {"complement": both}
         number, named = _HOUSE.match(own), _NAMED.search(own)
         if named and not re.search(r"(?i)\b(?:ap\w*|bl\w*|sala|casa|torre)\b", own[:named.start()]):
             number = named
@@ -513,10 +514,25 @@ class CartActions(Screen):
         codes = {said for marks in self.veil.marks for _, said in marks if re.fullmatch(r"\d{5}-?\d{3}", said or "")}
         if MARK.fullmatch(args.get("postal_code") or "") and len(codes) == 1:  # a redação dá ao CEP a marca de telefone: o CEP se conhece pela forma
             args = {**args, "postal_code": codes.pop()}
-        if name == "receive" and self._settled():  # a marca diz "ele deu o endereço nesta fala"; se não deu, fica o que já havia
-            args = {field: value for field, value in args.items() if ADDRESS not in str(value)}
+        if name == "receive":
+            args = self._given_now(args)
         lost = [mark for value in args.values() if isinstance(value, str) for mark in re.findall(r"\[[^\[\]]*\]", value)]
         return self._attempt("unclear", {"action": name, "lost": lost, "mode": args.get("mode") or ""}) if lost else self.run(name, args)
+
+    def _given_now(self, args: dict) -> dict:
+        """Toda marca num campo do endereço diz o mesmo, seja qual for: ele o deu nesta fala, e a loja lê o que ele escreveu. A fala não traz
+        nenhum: o campo cai, e fica o que já havia. Só a de um endereço que ele deu antes, e que ainda não vale, continua sendo pergunta."""
+        there, marked = turn_address.told(self.said[-1], doubt=True), lambda value: isinstance(value, str) and (MARK.search(value) or KNOWN in value)
+        noted = ((getattr(self._session(), "data", None) or {}).get("delivery_address_structured") or {}).get("complement") or ""
+        more = str(args.get("complement") or "")
+        if there and noted and marked(more) and places._fold(there) in places._fold(more):  # a marca e, ao lado, o que ele disse agora: os dois valem
+            args = {**args, "complement": f"{noted}, {there}"}
+        if there:
+            return {field: MARK.sub(there, value.replace(KNOWN, ADDRESS)) if marked(value) else value for field, value in args.items()}
+        streets = {places._fold(said or "") for marks in self.veil.marks for mark, said in marks if mark == ADDRESS and re.search(rf"(?i){_TYPE}", said or "")}
+        back = _words(self.said[-1])[:1] == ["nao"] and len(streets) > 1  # deu dois endereços e recusou o último: a loja não adivinha qual vale
+        kept = self._settled() and not back
+        return {field: value for field, value in args.items() if not marked(value) or KNOWN not in value and not (ADDRESS in value and kept)}
 
     def _settled(self) -> bool:
         """A sacola tem endereço, e nada do que ele escreveu desde a última resposta da casa fala de outro."""

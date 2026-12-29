@@ -17,7 +17,6 @@ from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
 
 from . import (
-    answer_reading,
     cancellation,
     discount,
     house_rules,
@@ -183,11 +182,6 @@ class ShopmanShop(CartActions):
 
     def restricted(self) -> bool:
         return any(ref.startswith(RESTRICTION) for ref in self.veil.known)
-
-    def answer(self, text: str) -> str:
-        """As duas leituras que a casa já tem, quando concordam: a de frases exatas tem "cancela" como sim, e a de palavras lê "quero ver" como sim."""
-        exact, words = cancellation.answer_kind(text), answer_reading.answer_kind(answer_reading.words(text))
-        return exact if exact == words else ""
 
     def refuses(self, name: str, args: dict, scene: Scene) -> str:
         if self.off and name not in WHILE_OFF:
@@ -403,10 +397,10 @@ class ShopmanShop(CartActions):
         if code.strip().casefold() == "nenhum":
             session = self._cart()
             if not discount.is_given(session):
-                return Outcome(False, says="A casa não deu desconto nesta conversa. Promoção e cupom que ele trouxe não se tiram por aqui.")
+                return Outcome(False, says="A casa não deu desconto nesta conversa. Promoção e cupom que ele trouxe não se tiram por aqui.", internal=True)
             with self._ours():
                 discount.withdraw(session, self.ctx.channel_ref)
-            return Outcome(True, says="Desconto tirado. Um resumo já mostrado não vale mais: para fechar, `review` de novo.", blocks=self._cart_block())
+            return Outcome(True, says="Desconto tirado. Um resumo já mostrado não vale mais: para fechar, `review` de novo.", internal=True, blocks=self._cart_block())
         if code := code.strip():
             if not re.search(rf"(?<!\w){re.escape(code)}(?!\w)", "\n".join(self.said), re.I):
                 return Outcome(False, says="Ele não escreveu esse código. Pergunte qual é o cupom.", internal=True)

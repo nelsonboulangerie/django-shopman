@@ -107,7 +107,7 @@ def answer(conversation, inbound: list[Message], said: str) -> TurnOutcome:
     if shop.said[-1] == SECRET:  # nada dela foi lido, nem pela IA: a casa pede o pedido sem o dado
         return TurnOutcome(SECRET_SAID, layer=metrics.LAYER_FRAMEWORK, own_words="", as_read=[SECRET_SAID], kept={"turn": {}, "private": veil.known})
     orders, veil.fixed = shop.orders(), system_text(shop)  # os pedidos, só de quem provou o número; e o texto fixo da casa, que não esconde nada dele
-    spoken = iter(veil.hide_talk(shop.said, awaiting_address=awaited(conversation)))
+    spoken = iter(veil.hide_talk(shop.said, awaiting_address=awaited(conversation), listed=len(memory.get("shown") or [])))
     read = ((m, next(spoken) if m.kind == Message.Kind.INBOUND else (m.envelope or {}).get("as_read", veil.cover(m.text))) for m in before
             if m.kind == Message.Kind.INBOUND or m.transport_state == REACHED)
     lines = [*(Line("customer" if m.kind == Message.Kind.INBOUND else "house", text) for m, text in read if text), Line("customer", next(spoken))]

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2055",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Enquanto a loja espera um pedaço do endereço, a fala inteira some da IA; só some o trecho que a loja leu como endereço, e o resto da fala chega",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
