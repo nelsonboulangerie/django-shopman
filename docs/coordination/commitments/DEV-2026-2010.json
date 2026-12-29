@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2010",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Cubra Finalização, Qualidade e o lote avulso (#6385: recusado às 23h55 e confirmado às 0h05). Parte do lote avulso, no servidor.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2010: aceite shopman/backstage/tests/test_confirmacao_atravessa_a_meia_noite.py vermelho-verde na CI"
+}

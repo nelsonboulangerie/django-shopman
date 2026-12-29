@@ -778,6 +778,7 @@ def _preflight_quick_finish(
     partition,
     force: bool,
     override_reason: str,
+    target_date=None,
 ):
     """Validate the command before creating any persistent receipt or WO."""
     from types import SimpleNamespace
@@ -798,7 +799,7 @@ def _preflight_quick_finish(
         SimpleNamespace(
             pk=0,
             output_sku=recipe.output_sku,
-            target_date=timezone.localdate(),
+            target_date=target_date or timezone.localdate(),
         ),
         quantity=quantity,
         partition=partition,
@@ -1188,6 +1189,7 @@ def apply_quick_finish(
     approved_material_shortage: dict | None = None,
     approved_short_lot: dict | None = None,
     authorized_by: str = "",
+    target_date=None,
 ):
     """Plan and immediately finish a work order from the operator surface.
 
@@ -1250,6 +1252,7 @@ def apply_quick_finish(
             partition=partition,
             force=force,
             override_reason=override_reason,
+            target_date=target_date,
         )
         if approved_material_shortage is None:
             _ask_before_planning(recipe, quantity)
@@ -1289,6 +1292,7 @@ def apply_quick_finish(
                     partition=partition,
                     force=force,
                     override_reason=override_reason,
+                    target_date=target_date,
                 )
                 work_order = production_core.quick_plan(
                     recipe_id=recipe_id,
@@ -1296,6 +1300,7 @@ def apply_quick_finish(
                     position_id=position_id,
                     actor=actor,
                     idempotency_key=quick_key,
+                    target_date=target_date,
                 )
             _update_quick_finish_receipt(
                 receipt_pk,
