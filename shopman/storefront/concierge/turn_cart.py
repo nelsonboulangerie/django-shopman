@@ -112,7 +112,7 @@ def minutes(said: str) -> int | None:
 
 
 class CartActions(Screen):
-    asked = False  # a casa pergunta o endereço nesta mensagem
+    asked = placed = False  # nesta mensagem: a casa perguntou o endereço; o endereço entrou
     def run(self, name: str, args: dict) -> Outcome:
         """Uma ação. Perder a vez no meio (mensagem nova, equipe assumiu) atravessa como ``TurnRevoked``, mesmo que um serviço a tenha
         engolido: nunca vira recusa ao cliente. O que já foi feito volta como feito."""
@@ -339,10 +339,10 @@ class CartActions(Screen):
                         found = places._from_text(street)
                         if not found.get("route") or kept and not (code or found.get("street_number") or parts.get("number")):
                             return self._which_address(session, kept, fulfillment_type=mode, delivery_time_slot=slot)
-                        said = {"address": street}
+                        said, self.placed = {"address": street}, True
                         if not whole_complement(parts.get("complement", "")):  # veio junto com a rua, ou a IA passou a fala inteira
                             parts["complement"] = units_in(street)
-                elif street and places._fold(street) in places._fold(self.said[-1]) and (places.missing_words(kept) or "complement" not in kept):
+                elif street and not self.placed and places._fold(street) in places._fold(self.said[-1]) and (places.missing_words(kept) or "complement" not in kept):
                     return self._which_address(session, kept, fulfillment_type=mode, delivery_time_slot=slot)  # respondeu o que já está anotado: a mesma falta
             extra = whole_complement(parts.pop("complement", "")) or ""
             if extra != "sem complemento" and not {"saved_address_pk", "use_shared_location"} & set(said):  # e o que a IA esqueceu: "apto 12. Meu nome é Ana. Bloco b"
