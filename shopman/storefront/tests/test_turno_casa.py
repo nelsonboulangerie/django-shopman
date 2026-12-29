@@ -92,15 +92,15 @@ def test_a_quantidade_como_ele_a_escreveu_chega_certa_a_sacola(talk, monkeypatch
     assert got == [quantity]
 
 
-@pytest.mark.parametrize("passed", ["bloco b", "[endereço omitido], bloco b"])  # a IA passa só a parte nova, ou tudo o que leu
-def test_o_complemento_dito_em_duas_mensagens_chega_inteiro_ao_pedido(chat, passed):  # noqa: F811
+@pytest.mark.parametrize(("passed", "whole"), [("bloco b", "bloco b"), ("[endereço omitido], bloco b", "apto 12, bloco b")])  # o novo fica no lugar; com a marca de antes, vão os dois
+def test_o_complemento_novo_fica_no_lugar_do_antigo_e_ele_confere(chat, passed, whole):  # noqa: F811
     chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix",
          do(put(4), ("receive", {"mode": "delivery", "street": "[endereço omitido]", "time": "15:00"}), ("pay", {"method": "pix"}), enough=False), say("Tem complemento?"))
     chat("apto 12", do(("receive", {"complement": "[endereço omitido]"}), ("review", {})), REVIEW)
     told = chat("bloco b", do(("receive", {"complement": passed}), ("review", {})), REVIEW)
-    assert "apto 12, bloco b" in told[-1] and told[-1].endswith("Posso registrar?")
+    assert f"900 - {whole} - " in told[-1] and told[-1].endswith("Posso registrar?")
     chat("sim", do(REGISTER))
-    assert Order.objects.get().data["delivery_address_structured"]["complement"] == "apto 12, bloco b"
+    assert Order.objects.get().data["delivery_address_structured"]["complement"] == whole
 
 
 def test_quem_escreve_senha_ou_cartao_ouve_a_casa_e_a_ia_nem_e_chamada(talk):  # noqa: F811

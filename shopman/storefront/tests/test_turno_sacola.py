@@ -124,6 +124,7 @@ def test_o_complemento_e_a_resposta_inteira_e_a_nova_fica_no_lugar_da_antiga(bou
 
 def test_outro_lugar_so_troca_com_o_sim_e_a_rua_dita_troca_na_hora(bound):
     _, say = bound(street="Rua Santos, 350", complement="apto 12")
+    assert say("Rua Santos, 350, Centro, às 15h")[1] == ("Rua Santos", "350", "apto 12")  # a hora não é complemento
     told, kept = say("vou tá na madre leônia, 620", "complement")
     assert told.blocks[0].text == "Gostaria de trocar a entrega para Avenida Madre Leônia Milito, 620?" and kept == ("Rua Santos", "350", "apto 12") and "Leônia" not in str(told.offer)
     assert say("sim", **{key: value for key, value in told.offer.items() if key != "do"})[1] == ("Avenida Madre Leônia Milito", "620", None)
