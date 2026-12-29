@@ -36,6 +36,7 @@ from shopman.backstage.admin_console.operator_badge import BADGE_SESSION_KEY
 from shopman.backstage.services.operator import (
     PinChangeError,
     issue_first_pin,
+    issue_operator_badge,
     issue_own_temp_pin,
     operators_without_pin,
     reset_operator_pin,
@@ -188,9 +189,9 @@ class PinCredentialAdmin(ModelAdmin):
         temps: list[str] = []
         for cred in queryset.select_related("user"):
             try:
-                temp = reset_operator_pin(cred.user)
+                temp = reset_operator_pin(cred.user, actor=request.user)
             except (PinCredentialError, PinChangeError) as exc:
-                # `PinChangeError` é a recusa de alvo superusuário. Sem ela aqui, marcar
+                # `PinChangeError` é a recusa de quem pode mais do que quem pede. Sem ela aqui, marcar
                 # a linha do dono e mandar resetar derrubava a página com erro 500.
                 self.message_user(request, f"{cred.user.get_username()}: {exc}", level=messages.ERROR)
                 continue
@@ -271,7 +272,7 @@ class PinCredentialAdmin(ModelAdmin):
         """O primeiro PIN de quem não tem: o mesmo PIN temporário do reset do gerente."""
         operador = form.cleaned_data["operador"]
         try:
-            temp = issue_first_pin(operador)
+            temp = issue_first_pin(operador, actor=request.user)
         except (PinCredentialError, PinChangeError) as exc:
             self.message_user(request, f"{operador.get_username()}: {exc}", level=messages.ERROR)
             return _de_volta_para_a_lista(request)
@@ -304,7 +305,11 @@ class PinCredentialAdmin(ModelAdmin):
             )
             return None
         cred = creds[0]
-        token = PinCredential.issue_badge(cred.user)
+        try:
+            token = issue_operator_badge(cred.user, actor=request.user)
+        except PinChangeError as exc:
+            self.message_user(request, f"{cred.user.get_username()}: {exc}", level=messages.ERROR)
+            return None
         # O token viaja pela SESSÃO, não pela URL: credencial em querystring vaza para
         # histórico, log de proxy e ombro alheio.
         request.session[BADGE_SESSION_KEY] = {
