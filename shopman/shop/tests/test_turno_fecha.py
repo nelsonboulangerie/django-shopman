@@ -47,6 +47,20 @@ def test_o_sim_so_vale_para_a_pergunta_que_fechou_a_ultima_mensagem(house):
     assert "Pedido registrado." in house("sim", CLOSE) and house.shop.orders == 1
 
 
+@pytest.mark.parametrize(("says", "offer", "orders"), [
+    ("Consegui um arredondamento para você.", None, 1), ("Lírio pode fazer mal a gatos. Gostaria de falar com uma pessoa?", {"do": "call_person", "reason": "gatos"}, 0)])
+def test_o_sim_vale_com_texto_da_casa_junto_e_fica_em_duvida_com_duas_propostas(house, says, offer, orders):
+    from shopman.shop.conversational.turn import Action, Outcome
+    actions, run = house.shop.actions(), house.shop.run
+    house.shop.actions = lambda: (*actions, Action("ask_house", "a resposta é da casa"))
+    house.shop.run = lambda name, args: Outcome(True, verbatim=says, offer=offer) if name == "ask_house" else run(name, args)
+    house("2 lírios", {"actions": [PUT], "enough": True})
+    both = house("e aí?", {"actions": [{"do": "ask_house"}, {"do": "review"}], "enough": True})
+    assert says in both and both.endswith(ASKS)
+    house("sim", CLOSE)
+    assert house.shop.orders == orders
+
+
 def test_o_recibo_da_casa_nao_sai_duas_vezes(house):
     house("2 lírios", {"actions": [PUT], "enough": True})
     assert house("sim", {**CLOSE, "say": "Pedido registrado, obrigada! Até logo."}) == "Pedido registrado. Até logo."
