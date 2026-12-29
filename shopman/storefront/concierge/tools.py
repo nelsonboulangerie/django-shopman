@@ -403,12 +403,18 @@ def _slot_label(fulfillment_type: str, slot_ref: str) -> str:
 
 
 def _quote_token(session) -> str:
-    """Resumo estável de sacola + fulfillment + total. Mudou algo, muda o token."""
+    """Resumo estável de sacola + fulfillment + total. Mudou algo, muda o token.
+
+    A quantidade entra pelo valor (``json_quantity``), não pelo texto do ``Decimal``: a sacola
+    na memória diz ``1`` e a relida do banco diz ``1.000``, e são a mesma sacola.
+    """
+    from shopman.shop.services.order_helpers import json_quantity
+
     data = session.data or {}
     lines = sorted(
         (
             str(item.get("sku") or ""),
-            str(item.get("qty") or ""),
+            str(json_quantity(item.get("qty") or 0)),
             int(item.get("line_total_q") or 0),
         )
         for item in (session.items or [])
