@@ -222,11 +222,14 @@ class CartActions(Screen):
         if places._fold(extra) in places._NO_COMPLEMENT or not asked:
             return extra
         said = next((text for text in reversed(self.said) if places._fold(asked[0]) in places._fold(text)), extra)
-        clauses, found = address_clauses(", ".join(re.split(rf"(?<!\bap)(?<!\bapto)\.\s+|\n|{_NEXT_PART.pattern}", said, flags=re.I))), []
-        for (piece, ours), (after, _) in zip(clauses, [*clauses[1:], ("", None)], strict=True):
-            folded = places._fold(piece)
-            if ours and "?" not in after and re.search("[a-z]", folded) and not words(piece) & words(f"número bairro cep cidade {' '.join(place)}") and not _WHEN.search(folded):
-                found.append(piece)
+        found = []
+        for sentence in re.split(r"(?<!\bap)(?<!\bapto)[.!]\s+|\n", said):  # a frase do complemento; de outra, só o que se chama "bloco b", "apto 12"
+            near, clauses = any(places._fold(piece) in places._fold(sentence) for piece in asked), address_clauses(", ".join(_NEXT_PART.split(sentence)))
+            for (piece, ours), (after, _) in zip(clauses, [*clauses[1:], ("", None)], strict=True):
+                folded = places._fold(piece)
+                if (ours and "?" not in after and (near or _UNIT_SAID.match(piece)) and re.search("[a-z]", folded)
+                        and not words(piece) & words(f"número bairro cep cidade {' '.join(place)}") and not _WHEN.search(folded)):
+                    found.append(piece)
         return ", ".join([*found, *(piece for piece in asked if places._fold(piece) not in places._fold(", ".join(found)))])
 
     def _do_receive(self, mode: str = "", day: str = "", time: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:

@@ -55,6 +55,14 @@ def test_o_complemento_escrito_na_primeira_linha_nao_se_perde(chat, passed):  # 
     assert sorted(_complement().split(", ")) == ["apto 12", "bloco b", "perto da igreja"]
 
 
+def test_o_que_ele_diz_em_outra_frase_nao_vira_complemento(chat):  # noqa: F811
+    line = "Bom dia! 4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, apto 12. Meu nome é Ana, é pra presente. Bloco b. Pix"
+    told = chat(line, do(*STREET, ("receive", {"complement": "[complemento 1]"}), ("review", {})), REVIEW)
+    assert told[-1].endswith("Posso registrar?"), told
+    chat("sim", do(REGISTER))
+    assert _complement() == "apto 12, Bloco b"
+
+
 def test_o_pacote_se_conta_em_unidades_antes_do_sim(chat):  # noqa: F811
     Product.objects.filter(sku=CI).update(name="Ciabatta pc. 4un.")
     assert "(4 pacotes com 4: 16 unidades)" in _summary(chat)
@@ -112,6 +120,7 @@ def test_o_aviso_de_alergia_inteiro_sai_uma_vez(chat):  # noqa: F811
     ask = do(("allergy", {"items": [CI]}))
     first, again = ("\n".join(chat(said, ask, say(""))) for said in ("minha filha tem alergia a leite", "e a ciabatta, com a alergia a leite dela?"))
     assert "Nossa cozinha usa" in first and "Nossa cozinha usa" not in again and "Ciabatta" in again
+    assert "Nossa cozinha usa" in "\n".join(chat("e eu tenho alergia a ovo", do(("allergy", {})), say("")))  # alimento novo: o aviso inteiro
 
 
 def test_o_sim_repetido_depois_do_registro_mostra_o_pedido_uma_vez(chat):  # noqa: F811

@@ -210,7 +210,8 @@ class ShopmanShop(CartActions):
             if one["item_name"]:
                 known = "CONCIERGE_ALLERGY_PRODUCT_DECLARED" if one["item_allergens"] else "CONCIERGE_ALLERGY_PRODUCT_UNDECLARED"
                 rows.append(copy_message(known).replace("{product}", one["item_name"]).replace("{allergens}", one["item_allergens"] or ""))
-        again = self._warned and all(one["item_allergens"] for one in found if one["item_name"])  # o aviso inteiro ele já leu nesta conversa: agora, só o que é do item
+        # O aviso inteiro ele já leu nesta conversa, e o alimento é o mesmo: agora, só o que é do item. Alimento novo recebe tudo de novo.
+        again = self._warned and foods(concern) <= foods(" ".join(before)) and all(one["item_allergens"] for one in found if one["item_name"])
         rows += [] if again else [found[0]["notice"]]
         if not all(one["covered"] for one in found):  # a casa não declara nada sobre este alimento: responde uma pessoa
             person = self._do_call_person(f"alergia ou restrição: {concern}")
