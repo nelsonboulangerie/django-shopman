@@ -15,8 +15,8 @@ const SIZES = [
 async function openFulfillment(page: Page, size: { width: number; height: number }) {
   await page.setViewportSize(size);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.route("https://viacep.com.br/**", (route) => route.fulfill({
-    json: { cep: "86010-000", logradouro: "Rua Pará", bairro: "Centro", localidade: "Londrina", uf: "PR" },
+  await page.route("**/api/v1/geocode/cep/", (route) => route.fulfill({
+    json: { postal_code: "86010-000", route: "Rua Pará", neighborhood: "Centro", city: "Londrina", state_code: "PR", formatted_address: "Rua Pará, Centro, Londrina/PR" },
   }));
   await page.goto("/");
   await page.getByRole("button", { name: /#12/ }).first().click();
