@@ -19,6 +19,7 @@ from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services import cep_lookup as cep
 from shopman.shop.services import payment as payment_service
+from shopman.shop.services.fulfillment_window import window_start_time
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.order_tracking import build_order_tracking
 
@@ -48,8 +49,8 @@ class Refused(Exception):
 
 
 def minutes(said: str) -> int | None:
-    """A hora dita, em minutos: 15:30, 15h30 ou 15h."""
-    found = re.match(r"\s*(\d{1,2})(?:\s*[:h]\s*(\d{2})?)?", str(said or ""))
+    """A hora dita, em minutos: 15:30, 15h30 ou 15h; ou a referência de um horário da loja."""
+    found = re.match(r"\s*(\d{1,2})(?:\s*[:h]\s*(\d{2})?)?", str(window_start_time(said) or said or ""))
     return int(found[1]) * 60 + int(found[2] or 0) if found else None
 
 
