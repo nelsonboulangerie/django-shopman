@@ -669,6 +669,29 @@ def _claim_step(conversation_pk: int, record_id: str, *, step: str, now: datetim
         return updated
 
 
+def asked(record: dict) -> str:
+    """As perguntas do cliente que o registro guarda, numa linha."""
+    return "; ".join(q.get("text", "") for q in record.get("questions") or [] if q.get("text"))
+
+
+def overdue(conversation, *, now: datetime | None = None) -> dict | None:
+    """A verificação aberta cuja hora prometida ao cliente já passou, ou ``None``."""
+    record = current(conversation)
+    due = _parse((record or {}).get("nudge_due_at"))
+    return record if due and due <= (now or _now()) else None
+
+
+def expire(conversation) -> bool:
+    """O segundo prazo, na fala do cliente: fecha a verificação vencida (a pergunta segue no cartão de quem assume). Se havia uma."""
+    record = overdue(conversation)
+    closed = record and _claim_step(conversation.pk, record["id"], step="handoff", now=_now())
+    if not closed:
+        return False
+    _resolve_card(conversation, closed, actor=ACTOR)
+    conversation.refresh_from_db(fields=["flags"])
+    return True
+
+
 def _handoff_triage(record: dict):
     from . import triage
 
