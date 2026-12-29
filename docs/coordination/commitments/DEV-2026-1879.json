@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1879",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Apps de operador: voltar ao app desmonta a tela, apaga o que se digitava e, sem rede, deixa o Gestor sem fila e sem som",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/operator-kit/tests/composables/operatorFocusReread.test.ts"
+}
