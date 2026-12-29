@@ -20,7 +20,7 @@ UNREAD = ["Não conseguimos ler suas restrições agora"]
 def milk_bread(customer, listing_item, product):
     """Item com leite e lista conferida, para quem marcou Sem Lactose: é o que voltava como compatível."""
     attributes.set(product, "alergenos", ["leite"], source="manual")
-    account_service.toggle_food_preference(customer.ref, "sem_lactose")
+    account_service.set_food_preference(customer.ref, "sem_lactose", enabled=True)
     favorites.add(customer.ref, product.sku)
     return product
 

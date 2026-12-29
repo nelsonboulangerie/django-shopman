@@ -17,6 +17,7 @@
   "category_icon": "wheat",
   "components": [],
   "conservation": null,
+  "dietary_missing": [],
   "dietary_warnings": [],
   "fomo_badges": [
     {
@@ -44,7 +45,7 @@
   "item_condition": "new",
   "long_description": "",
   "made_to_order_label": "",
-  "max_qty": 99,
+  "max_qty": 999,
   "may_contain_notice": "",
   "mpn": "",
   "name": "Croissant do Contrato",

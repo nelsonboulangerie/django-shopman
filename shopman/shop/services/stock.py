@@ -25,6 +25,7 @@ ended up adopting only one of them.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from decimal import Decimal, InvalidOperation
@@ -252,6 +253,52 @@ def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, d
     return backing
 
 
+def closed_on(skus, day) -> set[str]:
+    """Os SKUs cujo lote de ``day`` (data FUTURA) já foi produzido, sem nenhum em aberto.
+
+    Fechado não aceita quantidade nova, nem com o gerente (dono, 29/12/2026). Não se conta
+    o que resta: a sobra vende na vitrine, no dia. Hoje devolve vazio.
+    """
+    wanted = sorted({sku for sku in skus or () if sku})
+    production = get_adapter("production")
+    if day is None or day <= timezone.localdate() or not wanted or production is None:
+        return set()
+    finished = {sku for sku, _at in production.get_finished_work_orders_for_day(wanted, day)}
+    return finished and finished - {sku for sku, _at in production.get_open_work_orders_for_day(sorted(finished), day)}
+
+
+def open_bundles(lines) -> list[tuple[str, str, Decimal]]:
+    """``[(sku, nome, quantidade)]`` com o combo aberto nos itens dele: quem tem lote é o item, não o combo."""
+    wanted = [(sku, str(name or sku), Decimal(str(qty))) for sku, name, qty in lines if sku and qty]
+    bundles = get_adapter("catalog").bulk_bundle_skus([sku for sku, _name, _qty in wanted])
+    return [
+        (part["sku"], str(part.get("name") or name), Decimal(str(part["qty"])))
+        for sku, name, qty in wanted
+        for part in (_expand_if_bundle(sku, qty) if sku in bundles else [{"sku": sku, "qty": qty}])
+    ]
+
+
+def closed_lot_message(lines, day) -> str:
+    """A frase da recusa para ``[(sku, nome, quantidade)]``, ou vazio quando nenhum lote está fechado."""
+    opened = open_bundles(lines)
+    closed = closed_on([sku for sku, _name, _qty in opened], day)
+    names = dict.fromkeys(name for sku, name, _qty in opened if sku in closed)
+    said = [f"O lote de {name} de {day:%d/%m} já foi produzido." for name in names]
+    return " ".join([*said, "Combine outra data."]) if said else ""
+
+
+def refuse_closed_lots(items: list[dict], day, *, before: list[dict] | None = None) -> None:
+    """Recusa a quantidade NOVA em lote fechado; ``before`` é o que o pedido já tinha, e isso não se perde."""
+    from shopman.orderman.exceptions import ValidationError
+
+    had = _component_quantities(before or [])
+    more = {sku for sku, qty in _component_quantities(items).items() if qty > had.get(sku, Decimal("0"))}
+    lines = open_bundles((item["sku"], item.get("name"), item["qty"]) for item in items)
+    message = closed_lot_message([line for line in lines if line[0] in more], day)
+    if message:
+        raise ValidationError(ReserveRefusal.INSUFFICIENT_SUPPLY.value, message, {"lot_closed": True})
+
+
 def unplanned_on(skus, day) -> set[str]:
     """Os SKUs que a casa produz em lote e que ainda não têm lote planejado PARA ``day``.
 
@@ -274,7 +321,7 @@ def unplanned_on(skus, day) -> set[str]:
     if not batch:
         return set()
     planned = plan_backing_on(sorted(batch), day)
-    return {sku for sku in batch if sku not in planned}
+    return {sku for sku in batch if sku not in planned} - closed_on(batch, day)
 
 
 def over_plan_approved_skus(order, day) -> set[str]:
@@ -323,7 +370,25 @@ def _positive_decimal(value) -> Decimal | None:
     return number if number.is_finite() and number > 0 else None
 
 
-def proposed_ceiling_on(skus, day) -> dict[str, dict[str, Decimal]]:
+def approved_limits(skus) -> dict[str, tuple[str, Decimal | None]]:
+    """``{sku: (modo da ficha, limite por dia)}`` dos itens cujo limite alguém decidiu em "Limites por dia".
+
+    A decisão é ``Recipe.meta.daily_limit_approved``, e capacidade em branco nela é "sem limite". Zero,
+    ou número que não se lê, é zero: nunca vira "sem limite". Item sem decisão fica de fora:
+    o ``capacity_per_day`` do cadastro é provisório e não manda sozinho.
+    """
+    from shopman.craftsman.models import Recipe
+
+    return {
+        sku: (mode, None if meta.get("capacity_per_day") in (None, "") else _positive_decimal(meta["capacity_per_day"]) or Decimal("0"))
+        for sku, mode, meta in Recipe.objects.filter(is_active=True, output_sku__in=list(skus)).values_list(
+            "output_sku", "production_mode", "meta",
+        )
+        if (meta or {}).get("daily_limit_approved") is True
+    }
+
+
+def proposed_ceiling_on(skus, day, *, readings: dict | None = None) -> dict[str, dict[str, Decimal]]:
     """O teto da encomenda para ``day`` dos SKUs ainda sem lote planejado na data.
 
     Dono, 28/11/2026 (#3687): "Vende até o teto proposto (nunca acima)". Quem diz
@@ -331,54 +396,75 @@ def proposed_ceiling_on(skus, day) -> dict[str, dict[str, Decimal]]:
 
     - ``demand_ok`` segue livre (fica de fora daqui);
     - ``stock_only`` nunca aceita encomenda: teto zero;
-    - ``planned_ok`` vende até o lote que a Produção proporia para a data, que é o
-      menor entre a capacidade da ficha (``Recipe.meta.capacity_per_day``) e a
-      sugestão da data (``production.suggest_for``), menos o que já está prometido
-      para ela. Sem sugestão (ficha sem amostra), a capacidade; sem nenhum dos
-      dois, zero.
+    - ``planned_ok`` vende até o limite por dia aprovado (``approved_limits``), menos o
+      que já está prometido para a data (dono, 29/12/2026: "sem planejamento,
+      quantidades grandes são possiveis"). Enquanto ninguém aprovou o item, vale o
+      lote que a Produção proporia: o menor entre a capacidade da ficha e a sugestão
+      da data (``production.suggest_for``); sem sugestão, a capacidade; sem nenhum
+      dos dois, zero.
+    - "Na hora" não tem lote: com limite aprovado, vale o limite menos o prometido em
+      qualquer data futura; sem aprovação, segue livre;
+    - item aprovado "sem limite" fica de fora daqui, como o livre.
 
     A sugestão já soma o prometido (``basis["committed"]``), por isso o teto é
     "lote proposto menos prometido" e não "sugestão" solta: somar as duas vezes
     deixaria cada encomenda abrir espaço para a próxima até a capacidade.
 
     Aprovar acima é planejar o lote no Planejamento; com lote, vale o plano da
-    data (``plan_locked_skus``). Só os SKUs de ``unplanned_on`` (feitos aqui em
-    lote): revenda e "Na hora" não têm lote a propor.
+    data (``plan_locked_skus``). Dos feitos em lote, só os de ``unplanned_on``.
+    ``readings``: as leituras do Stockman para a data, de quem já as fez.
 
     Devolve ``{sku: {"proposed_qty", "promised_qty", "ceiling_qty"}}``.
     """
-    unplanned = unplanned_on(skus, day)
-    if not unplanned:
+    wanted = [sku for sku in dict.fromkeys(skus or ()) if sku]
+    if day is None or day <= timezone.localdate() or not wanted:
         return {}
     from shopman.craftsman.models import ProductionMode, Recipe
-    from shopman.stockman.services.availability import _policy_promisable_qty, promise_for_sku
+    from shopman.stockman.services.availability import (
+        _policy_promisable_qty,
+        decision_from_availability,
+        promise_for_sku,
+    )
 
     from shopman.shop.adapters.demand import LedgerAwareDemandBackend
-    from shopman.shop.services.production import suggest_for
+
+    limits = approved_limits(wanted)
+    unplanned = unplanned_on(wanted, day)
+    on_demand = {
+        sku for sku, (mode, limit) in limits.items() if mode == ProductionMode.MADE_TO_ORDER and limit is not None
+    }
+    if not unplanned and not on_demand:
+        return {}
 
     # A política é do Stockman (Constituição C5): ele diz quem tem teto finito
     # (``orderable_ceiling`` None é o ``demand_ok``, livre) e quanto de um lote
     # planejado a política promete (``stock_only`` não promete nada dele).
-    decisions = {sku: promise_for_sku(sku, Decimal("0"), target_date=day) for sku in unplanned}
-    gated = sorted(sku for sku, decision in decisions.items() if decision.orderable_ceiling is not None)
+    known = readings or {}
+    decisions = {
+        sku: decision_from_availability(sku, Decimal("0"), known[sku], target_date=day) if known.get(sku)
+        else promise_for_sku(sku, Decimal("0"), target_date=day)
+        for sku in unplanned | on_demand
+    }
+    gated = sorted(sku for sku in unplanned if decisions[sku].orderable_ceiling is not None)
+    gated += sorted(sku for sku in on_demand if _sells_planned(decisions[sku].availability_policy))
     if not gated:
         return {}
+    promised_by_sku = LedgerAwareDemandBackend().committed_by_ref(gated, day)
+    ceilings: dict[str, dict[str, Decimal]] = {}
+    undecided = [sku for sku in gated if sku not in limits]
     capacity = {
         sku: _positive_decimal((meta or {}).get("capacity_per_day"))
         for sku, meta in Recipe.objects.filter(
-            is_active=True, production_mode=ProductionMode.BATCH, output_sku__in=gated,
+            is_active=True, production_mode=ProductionMode.BATCH, output_sku__in=undecided,
         ).values_list("output_sku", "meta")
     }
-    suggestion = {
-        line.recipe.output_sku: Decimal(str(line.quantity))
-        for line in suggest_for(day, output_skus=gated)
-        if int((line.basis or {}).get("sample_size") or 0) > 0
-    }
-    demand = LedgerAwareDemandBackend()
-    ceilings: dict[str, dict[str, Decimal]] = {}
+    suggestion = _suggested_lots(undecided, day, recent=readings is not None) if undecided else {}
     for sku in gated:
-        promised = Decimal(str(demand.committed(sku, day)))
-        proposals = [qty for qty in (capacity.get(sku), suggestion.get(sku)) if qty is not None]
+        if sku in limits and limits[sku][1] is None and _sells_planned(decisions[sku].availability_policy):
+            continue
+        promised = promised_by_sku.get(sku, Decimal("0"))
+        candidates = [limits[sku][1]] if sku in limits else [capacity.get(sku), suggestion.get(sku)]
+        proposals = [qty for qty in candidates if qty is not None]
         proposed = _policy_promisable_qty(
             decisions[sku].availability_policy,
             available=Decimal("0"),
@@ -393,10 +479,94 @@ def proposed_ceiling_on(skus, day) -> dict[str, dict[str, Decimal]]:
     return ceilings
 
 
+def _sells_planned(policy: str | None) -> bool:
+    """A política do item promete o que ainda vai ser feito? Quem responde é o Stockman (C5)."""
+    from shopman.stockman.services.availability import _policy_promisable_qty
+
+    zero = Decimal("0")
+    return _policy_promisable_qty(policy or "", available=zero, expected=zero, planned=Decimal("1")) > 0
+
+
+def _suggested_lots(skus: list[str], day, *, recent: bool) -> dict[str, Decimal]:
+    """O lote que a Produção sugere para ``day``, dos itens com amostra.
+
+    ``recent``: a vitrine lê o cardápio inteiro a cada abertura, e a conta varre semanas de
+    venda; ali serve a de até cinco minutos atrás. O pedido faz sempre a conta de agora.
+    """
+    from django.core.cache import cache
+
+    from shopman.shop.services.production import suggest_for
+
+    key = f"shop:suggested_lots:{day.isoformat()}:{hashlib.sha256('|'.join(sorted(skus)).encode()).hexdigest()[:16]}"
+    found = cache.get(key) if recent else None
+    if found is None:
+        found = {
+            line.recipe.output_sku: Decimal(str(line.quantity))
+            for line in suggest_for(day, output_skus=skus)
+            if int((line.basis or {}).get("sample_size") or 0) > 0
+        }
+        if recent:
+            cache.set(key, found, 300)
+    return found
+
+
+def with_open_day(readings: dict, day, *, channel_ref: str | None = None) -> dict:
+    """As leituras do Stockman para ``day``, com o que a casa aceita num dia ainda sem plano.
+
+    O Stockman responde zero no dia que ninguém planejou, e o portão do pedido aceita até
+    ``proposed_ceiling_on``: a vitrine e a sacola diziam "não tem" e o envio dizia "tem".
+    Aqui a leitura passa a dizer o número do portão, marcada ``without_plan`` (não há lote
+    a reservar na sacola: quem reserva é o pedido). Item que dura e já tem mais pronto do
+    que isso segue com o que tem. Fica como veio o item pausado, sem ledger,
+    já planejado, dentro da antecedência ou de canal que não aceita encomenda.
+    """
+    from shopman.craftsman.models import ProductionMode
+
+    from shopman.shop.config import ChannelConfig
+
+    if day is None or day <= timezone.localdate() or not readings:
+        return readings
+    if channel_ref and not ChannelConfig.for_channel(channel_ref).stock.preorder:
+        return readings
+    known = {
+        sku: info for sku, info in readings.items() if info and info.get("is_tracked") and not info.get("is_paused")
+    }
+    limits = approved_limits(known)
+    ceilings = proposed_ceiling_on(list(known), day, readings=known)
+    unlimited = unplanned_on([sku for sku, (_mode, limit) in limits.items() if limit is None], day)
+    opened = dict(readings)
+    for sku in {*ceilings, *unlimited}:
+        info = known[sku]
+        if not _sells_planned(info.get("availability_policy")) or day < lead_time_service.earliest_allowed_date(sku, channel_ref):
+            continue
+        if sku in unlimited:
+            opened[sku] = {**info, "availability_policy": "demand_ok", "without_plan": True}
+            continue
+        qty = ceilings[sku]["ceiling_qty"]
+        on_demand = limits.get(sku, ("", None))[0] == ProductionMode.MADE_TO_ORDER
+        total = qty if on_demand else max(qty, Decimal(str(info.get("total_promisable") or 0)))
+        opened[sku] = {
+            **info,
+            # O limite aprovado é teto também do "Na hora", que o Stockman deixa livre.
+            "availability_policy": "planned_ok",
+            "planned": qty, "total_promisable": total, "is_planned": qty > 0, "without_plan": True,
+            "breakdown": {**(info.get("breakdown") or {}), "planned": qty},
+        }
+    return opened
+
+
 def over_proposed_ceiling(sku: str, qty, day) -> bool:
     """A encomenda de ``qty`` para ``day`` passa do teto proposto (data sem lote)?"""
     ceiling = proposed_ceiling_on([sku], day).get(sku)
     return ceiling is not None and Decimal(str(qty)) > ceiling["ceiling_qty"]
+
+
+def over_on_demand_limit(sku: str, qty, day) -> bool:
+    """A encomenda de um item "Na hora" passa do limite por dia aprovado?"""
+    from shopman.craftsman.models import ProductionMode
+
+    mode, limit = approved_limits([sku]).get(sku, ("", None))
+    return mode == ProductionMode.MADE_TO_ORDER and limit is not None and over_proposed_ceiling(sku, qty, day)
 
 
 def over_plan_lines(lines, day, *, channel_ref: str | None = None) -> list[dict]:
@@ -524,6 +694,8 @@ def hold(order, *, require_all: bool = False) -> None:
         return
 
     target_date = get_commitment_date(order)
+    if require_all:
+        refuse_closed_lots(items, target_date)
     adopt_session_holds = target_date in (None, timezone.localdate())
     # Encomenda: pedido para data FUTURA não adota os holds da sacola que miram
     # a produção de HOJE: reserva na data-alvo, e quando não há plano para ela
@@ -637,6 +809,11 @@ def hold(order, *, require_all: bool = False) -> None:
                     known=sellability["known"].get(comp_sku),
                     availability_info=sellability["availability"].get(comp_sku),
                 )
+
+            # "Na hora" com limite por dia aprovado: o Stockman reserva demanda sem teto,
+            # e a recusa acima do limite é daqui. Em lote, quem recusa é o teto mais abaixo.
+            if require_all and allow_demand and over_on_demand_limit(comp_sku, comp_qty, target_date):
+                raise _insufficient_supply_error(item, comp_sku, comp_qty, ReserveRefusal.INSUFFICIENT_SUPPLY)
 
             # SKUs not tracked by Stockman need no hold — skip silently.
             # Exceção (canal gated): SKU fora do CATÁLOGO não pode virar
@@ -1310,6 +1487,9 @@ def _reconcile_increase(
     adapter, order, sku, qty, entries, summary, *, hold_kwargs, fulfill_now, require_all=False,
 ) -> None:
     """Reserva o que o pedido passou a pedir a mais (e baixa, se o resto já baixou)."""
+    if require_all and over_on_demand_limit(sku, qty, hold_kwargs["target_date"]):
+        # A mesma recusa do pedido novo: o Stockman aceita o "Na hora" sem teto.
+        raise _insufficient_supply_error({"sku": sku}, sku, qty, "")
     parts = list(adapter.create_holds_up_to(sku=sku, qty=qty, **hold_kwargs))
     rest = qty - sum((part_qty for _hold_id, part_qty in parts), Decimal("0"))
     if rest > 0 and not fulfill_now:

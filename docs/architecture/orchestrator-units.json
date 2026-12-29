@@ -7734,6 +7734,7 @@
             "CartUnavailableError",
             "CartDateMismatchError",
             "CartDateRefused",
+            "_open_day_of",
             "_refuse_a_second_date",
             "lock_cart_session",
             "get_open_session",
@@ -15713,7 +15714,10 @@
             "build_session_ops",
             "validate_manager_approval",
             "_payload_over_plan",
+            "_payload_product_lines",
             "_payload_over_proposed",
+            "_closed_lot_message",
+            "_refuse_closed_lot",
             "_refuse_over_proposed_ceiling",
             "over_plan_scope",
             "_scope_qty",
@@ -15748,7 +15752,8 @@
       "domains": [
         "doorman",
         "guestman",
-        "offerman"
+        "offerman",
+        "orderman"
       ],
       "ports": [],
       "events": [],
@@ -16227,6 +16232,7 @@
             "_gateway_alone",
             "_artifact_name",
             "hold_until_charge_deadline",
+            "_arm_charge_deadline",
             "charge_not_created_error",
             "release_charge_not_created",
             "_artifact_ok",
@@ -17561,9 +17567,18 @@
             "over_plan_approved_skus",
             "plan_locked_skus",
             "_positive_decimal",
+            "approved_limits",
             "proposed_ceiling_on",
+            "_sells_planned",
+            "_suggested_lots",
+            "with_open_day",
+            "over_on_demand_limit",
             "over_proposed_ceiling",
             "over_plan_lines",
+            "closed_on",
+            "open_bundles",
+            "closed_lot_message",
+            "refuse_closed_lots",
             "hold",
             "fulfill",
             "release",
@@ -17600,7 +17615,6 @@
         "adapter:catalog",
         "adapter:production",
         "adapter:stock",
-        "shopman.craftsman.protocols.demand",
         "shopman.stockman.adapters.sku_validation",
         "shopman.stockman.protocols.sku"
       ],
@@ -18725,7 +18739,7 @@
     },
     {
       "id": "account.food-preferences",
-      "question": "Quais preferências alimentares ativas pertencem ao cliente e como uma delas é alternada?",
+      "question": "Quais preferências alimentares ativas pertencem ao cliente e como uma delas é marcada ou desmarcada?",
       "owner": "account.food-preferences",
       "responsibility": "composição",
       "public_entrypoint": "shopman.shop.services.account:preferences",
@@ -18736,7 +18750,7 @@
           "symbols": [
             "preferences",
             "active_food_keys",
-            "toggle_food_preference"
+            "set_food_preference"
           ]
         }
       ],

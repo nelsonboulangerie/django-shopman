@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2039",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "A regra para produção já foi dada e ainda assim eu sugeri novamente: o prazo é a confirmação do planejamento. sem planejamento, quantidades grandes são possiveis. / Aceito o limite por item como na prévia.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2039: aceite shopman/shop/tests/test_conta_unica_da_encomenda.py vermelho-verde na CI"
+}

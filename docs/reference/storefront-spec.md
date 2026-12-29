@@ -77,7 +77,7 @@ descrições por página, códigos de verificação, dados do negócio para o JS
 a FAQ pública. Editável em Admin → Busca e compartilhamento; campo vazio cai no texto derivado da
 marca (`presentation/site.py`).
 
-**Carrinho:** `PUT /api/v1/cart/skus/<sku>/` (set qty absoluta; qty ∈ [0,99] validado no serializer
+**Carrinho:** `PUT /api/v1/cart/skus/<sku>/` (set qty absoluta; qty ∈ [0,999], trava de digitação, validado no serializer
 antes da lógica; 409 com `available_qty`+substitutos+ações em falta de estoque; 120/m), `cart/coupon/`
 (POST/DELETE). *(O endpoint legado `cart/items/` foi removido — limpeza total.)*
 

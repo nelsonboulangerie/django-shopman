@@ -19,6 +19,7 @@ from django.utils.dateparse import parse_datetime
 from shopman.orderman.exceptions import DirectiveTerminalError, DirectiveTransientError
 
 from shopman.shop.services import payment as payment_service
+from shopman.shop.services.payment_status import charge_was_tried
 
 logger = logging.getLogger(__name__)
 
@@ -542,11 +543,12 @@ def payment_is_due(order) -> bool:
     # da loja online, que cobra ao pedir. Enquanto este filtro aceitava só
     # ``accepted``, o acompanhamento mostrava "Pague com cartão" e mandava
     # ``payment_due=false`` para a mesma tela, que então nunca conferia o
-    # pagamento na volta do Stripe (beta 06/11, F1). Sem cobrança nascida,
-    # ``new`` ainda não deve nada (o Pix cobrado depois do aceite).
+    # pagamento na volta do Stripe (beta 06/11, F1). Sem cobrança tentada,
+    # ``new`` ainda não deve nada (o Pix cobrado depois do aceite). Tentada e
+    # falhada, deve: sem isto a tela comemorava um pedido sem Pix nenhum.
     if order.status not in {"new", "accepted"}:
         return False
-    if order.status == "new" and not payment.get("intent_ref"):
+    if order.status == "new" and not charge_was_tried(order):
         return False
     expires_at = _parse_payment_deadline(payment.get("expires_at"))
     if expires_at and timezone.now() >= expires_at:

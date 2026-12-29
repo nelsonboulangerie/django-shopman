@@ -127,8 +127,9 @@ def _apply_chosen_date(session: Session, chosen: date, *, sku: str, qty: int) ->
     held = availability.session_hold_dates(session.session_key)
     data = dict(session.data or {})
     if chosen <= today:
-        if held and min(held) > today:
-            raise CartDateMismatchError(sku=sku, requested_qty=qty, cart_date=min(held), item_date=today)
+        promised = min(held) if held else _open_day_of(session)
+        if promised is not None and promised > today:
+            raise CartDateMismatchError(sku=sku, requested_qty=qty, cart_date=promised, item_date=today)
         if parse_commitment_date(data.get("delivery_date")) is not None:
             data.pop("delivery_date", None)
             session.data = data
@@ -137,12 +138,23 @@ def _apply_chosen_date(session: Session, chosen: date, *, sku: str, qty: int) ->
     refusal = date_refusal(chosen, today=today)
     if refusal:
         raise CartDateRefused(refusal)
-    if held and min(held) != chosen:
-        raise CartDateMismatchError(sku=sku, requested_qty=qty, cart_date=min(held), item_date=chosen)
+    promised = min(held) if held else _open_day_of(session)
+    if promised is not None and promised != chosen:
+        raise CartDateMismatchError(sku=sku, requested_qty=qty, cart_date=promised, item_date=chosen)
     if data.get("delivery_date") != chosen.isoformat():
         data["delivery_date"] = chosen.isoformat()
         session.data = data
         session.save(update_fields=["data"])
+
+
+def _open_day_of(session: Session) -> date | None:
+    """O dia que a sacola já promete por uma linha de dia sem plano, que não tem reserva a mostrar."""
+    from shopman.shop.services.stock import unplanned_on
+
+    day = parse_commitment_date((session.data or {}).get("delivery_date"))
+    if day is None or not unplanned_on([item.get("sku") for item in session.items or []], day):
+        return None
+    return day
 
 
 class CartDayChangeRefused(Exception):
@@ -469,6 +481,7 @@ def add_item(
         session_key=resolved_key,
         channel_ref=channel_ref,
         cart_date=_cart_date(session),
+        in_cart=sum((Decimal(str(item.get("qty") or 0)) for item in session.items if item.get("sku") == sku), Decimal("0")),
     )
     _refuse_a_second_date(
         session_key=resolved_key, sku=sku, requested_qty=qty, new_hold_id=hold_ids[0] if hold_ids else None,
@@ -1237,7 +1250,10 @@ def _date_that_serves(*, sku: str, qty: int, channel_ref: str) -> date | None:
     return candidate if reading["ok"] else None
 
 
-def _reserve_or_raise(*, sku: str, qty: int, session_key: str, channel_ref: str, cart_date: date | None = None):
+def _reserve_or_raise(
+    *, sku: str, qty: int, session_key: str, channel_ref: str, cart_date: date | None = None,
+    in_cart: Decimal = Decimal("0"),
+):
     """Reserva e devolve ``(reservas criadas, reserva que ancora o LOTE da linha)``.
 
     A primeira reserva criada é a fronteira que ``session_hold_dates_around``
@@ -1254,7 +1270,24 @@ def _reserve_or_raise(*, sku: str, qty: int, session_key: str, channel_ref: str,
     data da sacola e com o item inteiro em outra data, a recusa é "outro
     pedido" sem reserva nenhuma; com um tanto na data, a recusa oferece esse
     tanto ("Levar N").
+
+    ``in_cart``: o que a sacola já tem do item. No dia sem plano não há reserva que o
+    segure, e o limite do dia é do total, não de cada toque.
     """
+    if in_cart > 0 and cart_date is not None:
+        total = availability.check(
+            sku, in_cart + qty, channel_ref=channel_ref, target_date=cart_date, session_key=session_key,
+        )
+        if total.get("without_plan") and not total["ok"]:
+            raise CartUnavailableError(
+                sku=sku,
+                requested_qty=qty,
+                available_qty=_whole(max(total["available_qty"] - in_cart, Decimal("0"))),
+                is_paused=False,
+                substitutes=[],
+                error_code=ReserveRefusal.INSUFFICIENT_SUPPLY,
+                is_planned=True,
+            )
     result = availability.reserve(
         sku,
         Decimal(str(qty)),
