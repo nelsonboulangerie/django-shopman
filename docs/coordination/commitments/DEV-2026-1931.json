@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1931",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Seed troca o relógio do processo com mock.patch para datar pagamentos (#5667)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_seed_data_pagamento.py"
+}

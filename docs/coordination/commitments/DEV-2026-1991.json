@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1991",
+  "tipo": "compromisso",
+  "origem": "PR #6135",
+  "compromisso": "Arquivar a versão 2026-12-28 dos documentos legais depois do deploy (#6134, ficou de fora do #6135)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1991: LEGAL_ARCHIVE tem a 2026-12-28, com os dois arquivos lidos do site; aceite test_legal_archive_content.py vermelho-verde na CI"
+}

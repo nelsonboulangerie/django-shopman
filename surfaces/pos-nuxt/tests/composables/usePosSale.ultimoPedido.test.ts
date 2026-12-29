@@ -37,6 +37,8 @@ function customerWhoTook(lines: Array<[sku: string, name: string, qty: number]>)
   } as unknown as NonNullable<typeof h.sale.customerLookup.value>;
   return h.sale;
 }
+type Sale = ReturnType<typeof makeSale>["sale"];
+const WEIGHED = { entry: "weight", weight_g: 300 } as Parameters<Sale["addWeighedProduct"]>[1];
 const settled = async () => { await nextTick(); await nextTick(); await nextTick(); };
 const lines = () => h.sale.cart.items.map((item) => [item.sku, item.qty]);
 
@@ -56,7 +58,7 @@ describe("usePosSale: repetir o último pedido", () => {
     expect(sale.optionsPrompt.value).toBeNull();
     expect(sale.weighedPrompt.value?.sku).toBe("QUEIJO");
 
-    sale.addWeighedProduct(QUEIJO, { entry: "weight", weight_g: 300 } as Parameters<typeof sale.addWeighedProduct>[1]);
+    sale.addWeighedProduct(QUEIJO, WEIGHED);
     await settled();
     expect(sale.optionsPrompt.value?.sku).toBe("OMELETE");
 
@@ -94,13 +96,29 @@ describe("usePosSale: repetir o último pedido", () => {
     expect(String(vi.mocked(toast.info).mock.calls.at(-1)?.[0])).toContain("Croque Monsieur (eram 3)");
   });
 
-  it("aberta outra comanda no meio, o que faltava perguntar não segue para ela", async () => {
-    const sale = customerWhoTook([["CROQUE", "Croque Monsieur", 1], ["OMELETE", "Omelete", 1]]);
+  // A pergunta aberta e a fila são da venda do toque: de onde se sai, para onde se vai e o que
+  // ainda se tenta com o diálogo que ficou na mão.
+  const LEAVING = {
+    "outra comanda": (sale: Sale) => { sale.cart.tabSessionKey = "sess-2"; },
+    "outra venda": (sale: Sale) => sale.clearCurrentTab(),
+    "outro cliente": (sale: Sale) => sale.clearCustomer(),
+  };
+  const ANSWERS = {
+    confirmar: (sale: Sale) => { sale.addOptionsProduct(CROQUE, []); sale.addWeighedProduct(QUEIJO, WEIGHED); },
+    cancelar: (sale: Sale) => { sale.cancelOptionsPrompt(); sale.cancelWeighedPrompt(); },
+  };
+  it.each(["sess-1", ""].flatMap((from) => [["CROQUE", "QUEIJO"], ["QUEIJO", "CROQUE"]].flatMap((skus) =>
+    Object.entries(LEAVING).flatMap(([to, leave]) => Object.entries(ANSWERS).map(([answer, act]) => ({ from: from || "sem comanda", key: from, skus, to, leave, answer, act }))),
+  )))("$from, perguntando $skus: aberta $to, a pergunta e a fila acabam ($answer)", async ({ key, skus, leave, act }) => {
+    const sale = customerWhoTook(skus.map((sku) => [sku, sku, 1]));
+    sale.cart.tabSessionKey = key;
     sale.repeatCustomerLastOrder();
-    sale.cart.tabSessionKey = "sess-2";
-    sale.cancelOptionsPrompt();
+    expect((sale.optionsPrompt.value ?? sale.weighedPrompt.value)?.sku).toBe(skus[0]);
+    await leave(sale);
+    expect([sale.optionsPrompt.value, sale.weighedPrompt.value]).toEqual([null, null]);
+    act(sale);
     await settled();
-    expect(sale.optionsPrompt.value).toBeNull();
+    expect([sale.optionsPrompt.value, sale.weighedPrompt.value, lines()]).toEqual([null, null, []]);
   });
 
   it("no assistente da encomenda nada entra ainda, e a tela diz", () => {

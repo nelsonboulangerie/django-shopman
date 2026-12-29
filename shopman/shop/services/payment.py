@@ -478,15 +478,19 @@ def _persist_intent(
         with transaction.atomic():
             locked = Order.objects.select_for_update().get(pk=order.pk)
             persisted_data = persist_into(locked)
+            if intent.expires_at:
+                # Na mesma transação e sob a mesma trava: quem decide o prazo do pedido
+                # (``pos_sale_recovery.hold_until_charge_deadline``) vê a cobrança já com o dela.
+                _schedule_payment_timeout(locked, intent)
     else:
         # Adapter/service unit tests intentionally use lightweight Order
         # protocols. Preserve that supported seam without attempting a DB lock.
         persisted_data = persist_into(order)
+        if intent.expires_at:
+            _schedule_payment_timeout(order, intent)
 
     order.data = persisted_data
     _ack_payment_failed_alerts(order)
-    if intent.expires_at:
-        _schedule_payment_timeout(order, intent)
 
 
 def settle_terminal_tenders(order) -> dict[str, str]:
@@ -1713,8 +1717,9 @@ def pix_switch_blocker(order) -> str:
     para cumprir agora:
 
     - o pedido é de cartão, ainda aberto (``new``/``accepted``), com a cobrança
-      nascida e a última tentativa RECUSADA (``payment.last_decline``), ou o
-      cartão online está desligado no deploy (``payment_method_disabled``);
+      nascida e a última tentativa RECUSADA (``payment.last_decline``), ou a
+      cobrança que FALHOU ao nascer (``payment.error``), ou o cartão online
+      está desligado no deploy (``payment_method_disabled``);
     - nada foi autorizado nem capturado (a autorização passa na frente);
     - o canal aceita Pix e o Pix pode nascer já (``post_commit`` com o pedido
       ainda novo só cobra depois do aceite);
@@ -1733,10 +1738,14 @@ def pix_switch_blocker(order) -> str:
 
         if charge_waits_for_the_queue(order):
             return "waits_queue"
-    elif not payment.get("intent_ref"):
-        return "no_card_charge"
-    elif not payment.get("last_decline"):
-        return "not_declined"
+    else:
+        from shopman.shop.services.payment_status import Charge, charge_state
+
+        state = charge_state(order)
+        if state is Charge.UNBORN:
+            return "no_card_charge"
+        if state is not Charge.FAILED and not payment.get("last_decline"):
+            return "not_declined"
     # Cobrança nova depois da captura recusada: a troca para Pix é a do
     # ``switch_repayment_to_pix``, que mantém o prazo único do novo pagamento.
     if awaiting_repayment(order) is not None:
@@ -2131,29 +2140,34 @@ def announce_card_machine_refund(order) -> None:
         logger.warning("payment.card_machine_refund_alert_failed order=%s", order.ref, exc_info=True)
 
 
-class CardMachineRefundChanged(OperatorRefusal):
-    """O que falta estornar na maquininha não é o que a tela mostrou: nada foi gravado.
+class _RefundChanged(OperatorRefusal):
+    """O devido não é o que a tela mostrou: nada foi gravado. A frase diz os fatos do livro, nunca deduz quem fez."""
 
-    O operador estorna NA maquininha o valor da tela; uma edição da encomenda
-    entre a tela e o toque muda o devido. Gravar o devido do toque divergiria do
-    estorno de verdade, então o gesto recusa e diz o valor de agora.
-    """
-
-    def __init__(self, *, shown_q: int, due_q: int):
+    def __init__(self, order, *, shown_q: int, due_q: int):
+        from shopman.utils.formatting import format_local
         from shopman.utils.monetary import format_money
 
-        if due_q > 0:
-            message = (
-                f"A encomenda mudou: o estorno na maquininha agora é de R$ {format_money(due_q)}, "
-                f"não de R$ {format_money(shown_q)}. Nada foi registrado."
-            )
-            recovery = "Confira na maquininha o que saiu e toque em Estornei na maquininha de novo."
-        else:
-            message = "A encomenda mudou e não tem mais estorno pendente na maquininha. Nada foi registrado."
-            recovery = f"Se o estorno de R$ {format_money(shown_q)} já saiu na maquininha, avise o gerente."
-        super().__init__(f"{message} {recovery}", code="card_machine_refund_changed", recovery=recovery)
-        self.shown_q = shown_q
+        message = (
+            f"Nada foi registrado agora. O valor a {self.verb} deste pedido mudou: "
+            f"era R$ {format_money(shown_q)}, agora é R$ {format_money(due_q)}."
+        )
+        last = order.events.filter(type=self.event).order_by("seq").last()
+        if last is not None:
+            when = format_local(last.created_at, "%d/%m às {clock}")
+            message += f" {self.last}: R$ {format_money(last.payload['amount_q'])}, {when}."
+        recovery = f"Se você já {self.done}, pare e chame o gerente."
+        super().__init__(f"{message} {recovery}", code=self.refusal_code, recovery=recovery)
         self.due_q = due_q
+
+
+class CardMachineRefundChanged(_RefundChanged):
+    refusal_code, event = "card_machine_refund_changed", "card_machine_refund_recorded"
+    verb, last, done = "estornar na maquininha", "Último estorno registrado", "fez o estorno na maquininha"
+
+
+class CashRefundChanged(_RefundChanged):
+    refusal_code, event = "cash_refund_changed", "cash_refund_recorded"
+    verb, last, done = "devolver", "Última devolução registrada", "entregou o dinheiro"
 
 
 def record_card_machine_refund(order, *, actor, amount_q: int, approved_by=None) -> int:
@@ -2191,7 +2205,7 @@ def record_card_machine_refund(order, *, actor, amount_q: int, approved_by=None)
         remaining = card_machine_refund_due(order, intents=intents)[0] if intents else 0
         # Grava o que a tela mostrou, ou nada: o operador já estornou aquele valor.
         if remaining != amount_q:
-            raise CardMachineRefundChanged(shown_q=amount_q, due_q=remaining)
+            raise CardMachineRefundChanged(order, shown_q=amount_q, due_q=remaining)
         for intent in reversed(intents):
             if remaining <= 0:
                 break
@@ -2239,7 +2253,7 @@ _PAYMAN_REFUND_REASONS = {
 }
 
 
-def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancelamento") -> int:
+def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancelamento", shown_q: int | None = None) -> int:
     """Devolve o dinheiro de uma venda: Payman e livro-caixa na MESMA transação.
 
     É o gesto físico: alguém com turno aberto entrega as notas ao cliente. Por
@@ -2250,37 +2264,49 @@ def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancela
     valor devolvido (zero se não havia saldo em dinheiro a devolver).
 
     Idempotente: o saldo reembolsável do Payman é a fonte; a segunda chamada
-    não encontra saldo e não grava linha.
+    não encontra saldo e não grava linha. ``shown_q`` é o valor que a tela
+    mostrou: se o devido de agora for outro, recusa (:class:`CashRefundChanged`).
 
     É o gesto "Devolvi em dinheiro": o pedido guarda quem devolveu (``actor`` do
     evento ``cash_refund_recorded``), quando (a hora do evento), quem autorizou,
     o motivo e o turno de onde o dinheiro saiu.
     """
     from django.db import transaction as db_transaction
-    from shopman.cashman import Entry
+    from shopman.cashman import Entry, Shift
     from shopman.cashman import services as cash_ledger
+    from shopman.orderman.models import Order
     from shopman.payman import PaymentService
     from shopman.payman.models import PaymentTransaction
 
     if shift is None or not getattr(shift, "is_open", False):
         raise ValueError(f"Abra o caixa para devolver o dinheiro da venda {order.ref}.")
 
-    cash_intents = [
-        ref
-        for method, ref in _refundable_intents(order, payment_data=(order.data or {}).get("payment") or {})
-        if method == "cash"
-    ]
-    # Venda cancelada devolve tudo; encomenda viva (editada, mais barata)
-    # devolve só o que passou do total — nunca o dinheiro do que ela ainda vale.
-    # O não retirado é a exceção do cancelado: só o devolvível sai (o retido fica).
-    limit_q = refund_ceiling_q(order) if str(order.status) in _REFUND_ALL_STATUSES else overpaid_q(order)
     with db_transaction.atomic():
+        # A gaveta antes do pedido, a ordem da casa; e o pedido relido: uma edição muda quanto se devolve.
+        Shift.objects.select_for_update().filter(pk=shift.pk).first()
+        order = Order.objects.select_for_update().get(pk=order.pk)
+        cash_intents = [
+            ref
+            for method, ref in _refundable_intents(order, payment_data=(order.data or {}).get("payment") or {})
+            if method == "cash"
+        ]
         # Trava os intents em dinheiro ANTES de ler saldo e contador: dois
         # "Devolvi em dinheiro" simultâneos (dois dispositivos, duplo toque com
         # chaves de pedido diferentes) liam o mesmo saldo e o mesmo contador, e o
         # segundo gravava uma segunda saída na gaveta para um estorno só no
         # Payman. Ordem fixa por ``ref`` para nenhuma dupla travar em cruz.
         _lock_payment_intents(cash_intents)
+        # Venda cancelada devolve tudo; encomenda viva (editada, mais barata)
+        # devolve só o que passou do total, nunca o dinheiro do que ela ainda vale.
+        # O não retirado é a exceção do cancelado: só o devolvível sai (o retido fica).
+        # Lido DEPOIS das travas, senão o segundo dispositivo devolve a mesma diferença.
+        limit_q = refund_ceiling_q(order) if str(order.status) in _REFUND_ALL_STATUSES else overpaid_q(order)
+        if shown_q is not None:
+            due_q = sum(_payman_refundable_amount(ref) or 0 for ref in cash_intents)
+            if limit_q is not None:
+                due_q = min(due_q, limit_q)
+            if due_q != shown_q:
+                raise CashRefundChanged(order, shown_q=shown_q, due_q=due_q)
         refunded_q = 0
         refunded_refs = []
         for intent_ref in cash_intents:
@@ -2316,6 +2342,8 @@ def refund_cash(order, *, shift, actor, approved_by=None, reason: str = "cancela
             refunded_q += balance_q
             refunded_refs.append(intent_ref)
         if refunded_q <= 0:
+            if shown_q is not None:
+                raise CashRefundChanged(order, shown_q=shown_q, due_q=0)
             return 0
         original = Entry.objects.filter(kind=Entry.Kind.SALE, order_ref=order.ref).order_by("id").first()
         cash_ledger.record(
@@ -3116,14 +3144,77 @@ def due_at_door(order, *, payment_reads=None) -> tuple[tuple[str, int], ...]:
     return tuple(out)
 
 
-def _ifood_balance_due_q(order, total_q: int) -> int | None:
-    from shopman.shop.services.ifood_ingest import payment_status_from_payload
+def leaves_with_courier(order, *, payment_reads=None) -> tuple[tuple[str, int], ...]:
+    """A cobrança para a qual a casa manda troco ou maquininha: :func:`due_at_door`, menos o pedido de teste.
 
+    Ninguém cobra o pedido de teste, e só aqui a cobrança na porta pergunta isso.
+    """
+    from shopman.shop.services.order_helpers import is_test_order
+
+    return () if is_test_order(order) else due_at_door(order, payment_reads=payment_reads)
+
+
+@dataclass(frozen=True)
+class DoorRegister:
+    """O que a casa lança quando o entregador volta, ou por que não dá para lançar."""
+
+    lines: tuple[tuple[str, int], ...] = ()
+    reason: str = ""
+
+
+def registers_at_door(order, *, payment_reads=None) -> DoorRegister:
+    """O que a casa registra na volta do entregador, a partir de :func:`leaves_with_courier`.
+
+    Só quando tudo é dinheiro, débito ou crédito e soma o que falta receber: é o
+    que o acerto aceita. Fora disso não há gesto que feche, e o motivo vai para
+    a tela em vez de o valor se perder calado.
+    """
+    from shopman.utils.monetary import format_money
+
+    lines = leaves_with_courier(order, payment_reads=payment_reads)
+    if not lines:
+        return DoorRegister()
+    methods = {method for method, _amount in lines}
+    by_hand = (" Se o entregador trouxer dinheiro, lance em Entrada de caixa." if "cash" in methods else "") + (
+        " O valor do cartão se confere na maquininha." if methods & {"credit", "debit"} else "")
+    if "pix" in methods:
+        where = " no portal do iFood" if order.channel_ref == "ifood" else ""
+        return DoorRegister(reason=f"O Pix na entrega não entra no caixa da loja: confira se ele entrou{where}.{by_hand}")
+    if not methods <= {"cash", "credit", "debit", "mixed"}:
+        return DoorRegister(reason="O pedido não diz se o cliente paga na entrega em dinheiro ou no cartão: confirme com ele.")
+    due, total = balance_due_q(order, payment_reads=payment_reads), sum(amount for _method, amount in lines)
+    if house_receivable_q(order) is None:
+        why = "O iFood não disse quanto falta receber"
+    elif due not in {None, total}:
+        why = f"As formas da entrega somam R$ {format_money(total)}, mas falta receber R$ {format_money(due)}"
+    else:
+        return DoorRegister(lines=lines)
+    return DoorRegister(reason=f"{why}: este valor não entra no caixa sozinho.{by_hand}")
+
+
+def house_receivable_q(order) -> int | None:
+    """Quanto deste pedido a CASA recebe: o total, menos o pago ao iFood; ``None`` se ele não prova quanto falta.
+
+    Não desconta o que já entrou (isso é :func:`balance_due_q`).
+    """
+    from shopman.shop.services import order_composition
+
+    total_q = order_composition.effective_total_q(order)
+    return _ifood_receivable_q(order, total_q) if order.channel_ref == "ifood" else total_q
+
+
+def _ifood_balance_due_q(order, total_q: int) -> int | None:
     payment = (order.data or {}).get("payment") or {}
     if payment.get("cod_settled_at"):
-        # O saldo da retirada foi recebido no balcão; o payload do iFood não é
+        # O saldo foi recebido pela casa (balcão ou porta); o payload do iFood não é
         # reescrito (é fato do marketplace), mas a casa já não tem o que cobrar.
         return 0
+    return _ifood_receivable_q(order, total_q)
+
+
+def _ifood_receivable_q(order, total_q: int) -> int | None:
+    from shopman.shop.services.ifood_ingest import payment_status_from_payload
+
     payments = ((order.data or {}).get("ifood") or {}).get("payments") or {}
     # O total EFETIVO, não o selado: o pedido que o cliente alterou no iFood é
     # pago pelo total novo (``ifood.payments`` é relido no ORDER_PATCHED).
@@ -4029,6 +4120,21 @@ def _record_initiate_error(
     # nasce. "Tente de novo por aqui" ao cliente abriria uma tentativa paralela.
     if (order.data or {}).get("origin_channel") != "pos":
         _notify_payment_failed(order)
+        _hold_until_charge_deadline(order)
+
+
+def _hold_until_charge_deadline(order) -> None:
+    """O pedido sem operador (Loja, Concierge) cuja cobrança não nasceu ganha o prazo que ela teria.
+
+    A venda do PDV arma o dela no claim; o Pix do balcão volta à forma anterior e não vence. O
+    que falhar aqui, ``rearm_charge_deadlines`` arma no ciclo seguinte.
+    """
+    try:
+        from shopman.shop.services import pos_sale_recovery
+
+        pos_sale_recovery.hold_until_charge_deadline(order, just_failed=True)
+    except Exception:
+        logger.warning("payment.charge_deadline_schedule_failed order=%s", order.ref, exc_info=True)
 
 
 def _create_payment_failed_alert(order, *, method: str, error: str) -> None:
@@ -4086,12 +4192,16 @@ def _embedded_payment_status(payment_data: dict) -> str | None:
     return status or None
 
 
+#: O prazo que saiu da fila porque outro tomou o lugar (``Directive.error_code``).
+DEADLINE_REPLACED = "superseded"
+
+
 def _schedule_payment_timeout(order, intent: PaymentIntent) -> None:
     """Queue cancellation for unpaid digital payments at the gateway deadline."""
     try:
         from shopman.orderman.models import Directive
 
-        from shopman.shop.directives import PAYMENT_TIMEOUT
+        from shopman.shop.directives import PAYMENT_TIMEOUT, create_deduped
 
         dedupe_key = f"{PAYMENT_TIMEOUT}:{order.ref}:{intent.intent_ref}"
         payload = {
@@ -4099,27 +4209,47 @@ def _schedule_payment_timeout(order, intent: PaymentIntent) -> None:
             "intent_ref": intent.intent_ref,
             "expires_at": intent.expires_at.isoformat(),
         }
-        existing = Directive.objects.filter(
-            topic=PAYMENT_TIMEOUT,
-            dedupe_key=dedupe_key,
-            status__in=[Directive.Status.QUEUED, Directive.Status.RUNNING],
-        ).first()
-        if existing:
-            existing.payload = payload
-            existing.available_at = intent.expires_at
-            existing.save(update_fields=["payload", "available_at", "updated_at"])
-            return
+        # Savepoint: a falha aqui não desfaz a cobrança que o chamador está gravando.
+        with transaction.atomic():
+            retire_replaced_deadlines(order, keep=dedupe_key)
+            existing = Directive.objects.filter(
+                topic=PAYMENT_TIMEOUT,
+                dedupe_key=dedupe_key,
+                status__in=[Directive.Status.QUEUED, Directive.Status.RUNNING],
+            ).first()
+            if existing:
+                existing.payload = payload
+                existing.available_at = intent.expires_at
+                existing.save(update_fields=["payload", "available_at", "updated_at"])
+                return
 
-        from shopman.shop.directives import create_deduped
-
-        create_deduped(
-            PAYMENT_TIMEOUT,
-            payload=payload,
-            available_at=intent.expires_at,
-            dedupe_key=dedupe_key,
-        )
+            create_deduped(
+                PAYMENT_TIMEOUT,
+                payload=payload,
+                available_at=intent.expires_at,
+                dedupe_key=dedupe_key,
+            )
     except Exception:
         logger.warning("payment.timeout_schedule_failed order=%s", order.ref, exc_info=True)
+
+
+def retire_replaced_deadlines(order, *, keep: str) -> None:
+    """Um pedido tem um prazo de pagamento só: armado um novo, o de outra cobrança sai da fila.
+
+    Menos no balcão: a venda do PDV tem despertador próprio, e o Pix do balcão volta à cobrança anterior.
+    """
+    from shopman.orderman.models import Directive
+
+    from shopman.shop.directives import PAYMENT_TIMEOUT
+    from shopman.shop.services import counter_pix
+
+    if counter_pix.governs(order) or (order.data or {}).get("origin_channel") == "pos":
+        return
+    Directive.objects.filter(
+        topic=PAYMENT_TIMEOUT, payload__order_ref=order.ref, status=Directive.Status.QUEUED,
+    ).exclude(dedupe_key=keep).update(
+        status=Directive.Status.DONE, error_code=DEADLINE_REPLACED, updated_at=timezone.now(),
+    )
 
 
 def _repayment_minutes_left(order) -> int | None:

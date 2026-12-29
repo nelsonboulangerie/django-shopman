@@ -32,7 +32,9 @@ const port = Number(process.env.OPERATOR_GESTOR_PORT || 3184);
 export default defineConfig({
   testDir: "./tests/operator",
   testIgnore: pendente,
-  testMatch: "**/*.spec.ts",
+  // As jornadas do ensaio pedem cada uma a própria pilha: só entram quando a rodada as chama
+  // (.github/workflows/ensaio-journeys.yml), e a do Gestor roda só o que está na raiz da pasta.
+  testMatch: process.env.OPERATOR_ENSAIO ? "**/ensaio/*.spec.ts" : /\/operator\/[^/]+\.spec\.ts$/,
   // Uma jornada inteira (loja, Gestor e Cozinha) numa pilha local. A máquina de quem
   // roda costuma estar carregada; o tempo aqui é de jornada, não de clique.
   timeout: 1_800_000,

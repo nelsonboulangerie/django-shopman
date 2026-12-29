@@ -693,14 +693,14 @@ def display_status_key(order) -> str:
     is_pickup = fulfillment_type == "pickup"
     payment = order_data.get("payment") or {}
     method = str(payment.get("method") or "").lower()
-    has_intent = bool(payment.get("intent_ref") or payment.get("status"))
+    charge_tried = bool(payment.get("status")) or payment_status.charge_was_tried(order)
     live_payment_status = (payment_status.get_payment_status(order) or "").lower()
     payment_captured = payment_status.has_sufficient_captured_payment(order)
 
     if _is_payment_timeout_cancelled(order):
         return "payment_expired"
     if order.status == "new" and method in _DIGITAL_PAYMENT_METHODS:
-        if payment_captured or live_payment_status == "authorized" or not has_intent:
+        if payment_captured or live_payment_status == "authorized" or not charge_tried:
             return "waiting_store_confirmation"
         return "payment_pending"
     if (
@@ -761,7 +761,7 @@ def _payment_info(order) -> tuple[bool, bool, str | None, str | None]:
         if payment_service.capture_failure(order):
             return False, False, "card_capture_failed", payment.get("expires_at") or None
         return False, False, "card_authorized", payment.get("expires_at") or None
-    if not (payment.get("intent_ref") or payment.get("status")) and order.status == "new":
+    if order.status == "new" and not (payment.get("status") or payment_status.charge_was_tried(order)):
         return False, False, None, None
     if order.status not in {"new", "accepted"}:
         return False, False, None, None
@@ -1207,7 +1207,6 @@ def _build_promise(
     pix_qr, pix_copy = _pix_payload(payment)
     has_pix_code = bool(pix_qr or pix_copy)
     checkout_url = payment.get("checkout_url") or None
-    error_message = payment.get("error") or None
     live_state = (payment_status.get_payment_status(order) or payment.get("status") or "").lower()
     is_captured = payment_status.has_sufficient_captured_payment(order)
     wait_kind, wait_until = _fulfillment_wait_context(order, is_preorder=is_preorder)
@@ -1283,11 +1282,11 @@ def _build_promise(
                 return promise(
                     state="payment_retry",
                     tone="warning",
-                    requires_active_notification=False,
                     actions=(pix_switch,),
                     payment_method=method,
+                    **_retry_deadline(order),
                 )
-        if error_message:
+        if payment_status.charge_state(order) is payment_status.Charge.FAILED:
             return _payment_retry_promise(order, method=method)
         if method == "pix" and has_pix_code:
             return promise(
@@ -1654,12 +1653,26 @@ def _pix_switch_action(order, *, priority: str = "secondary"):
     )
 
 
+def _retry_deadline(order) -> dict:
+    """Até quando dá para tentar de novo, no mesmo relógio do Pix. Sem prazo, a tela não promete um."""
+    expires_at = payment_status.charge_deadline(order)
+    if not expires_at:
+        return {"requires_active_notification": False}
+    return {
+        "deadline_at": expires_at,
+        "deadline_kind": "payment",
+        "timer_mode": "countdown",
+        "deadline_action": "cancel_order_on_timeout",
+        "requires_active_notification": True,
+    }
+
+
 def _payment_retry_promise(order, *, method: str) -> TrackingPromiseData:
     """intent_error + sessão hospedada sem URL: o POST de conferência refaz a cobrança."""
     return _promise(
         state="payment_retry",
         tone="warning",
-        requires_active_notification=False,
+        **_retry_deadline(order),
         actions=(
             _action(
                 ref="retry_payment",
@@ -1669,6 +1682,8 @@ def _payment_retry_promise(order, *, method: str) -> TrackingPromiseData:
                 method="POST",
                 idempotency="none",
             ),
+            # Do cartão que não nasceu também se sai por Pix (None quando a troca não cabe agora).
+            *(action for action in (_pix_switch_action(order),) if action is not None),
         ),
         payment_method=method,
     )

@@ -320,7 +320,7 @@ class TestCustomerProfileNotificationPrefs:
 class TestCustomerProfileFoodPrefs:
     def test_food_prefs_all_options(self, customer):
         proj = build_account(customer)
-        assert len(proj.food_pref_options) == 8
+        assert len(proj.food_pref_options) == 10
 
     def test_food_prefs_type(self, customer):
         proj = build_account(customer)

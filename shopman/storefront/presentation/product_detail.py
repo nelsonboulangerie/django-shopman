@@ -48,8 +48,7 @@ from .catalog import (
     pause_and_notifiability,
 )
 from .dietary import allergens_notice as _allergens_notice
-from .dietary import asks_diet, may_contain_conflicts, may_contain_notice
-from .dietary import dietary_warnings as _dietary_warnings
+from .dietary import asks_diet, may_contain_notice, product_notices
 
 if TYPE_CHECKING:
     from django.http import HttpRequest  # noqa: F401
@@ -159,6 +158,7 @@ class ProductDetailProjection:
     is_notify_subscribed: bool
     is_favorite: bool
     dietary_warnings: tuple[str, ...]
+    dietary_missing: tuple[str, ...]
     max_qty: int
 
     # Cart state
@@ -311,23 +311,12 @@ def build_product_detail(
         list_unit_price_q=base_q,
     )
 
-    # Availability — read raw once, resolve to canonical enum.
-    # Session-aware: add the session's own hold back to the promisable qty
-    # so the PDP matches the cart's view for the shopper themselves
-    # (AVAILABILITY-PLAN §3 max_orderable formula).
-    # Bundle: disponibilidade = min() dos componentes (o mais escasso limita),
-    # nao o quant proprio (que nao existe). Espelha o card do cardapio.
-    if is_bundle:
-        raw_avail = catalog_context.bundle_availability_for_skus(
-            [product.sku], channel_ref=channel_ref
-        ).get(product.sku)
-    else:
-        raw_avail = _availability(product.sku, channel_ref)
+    # A leitura do card do cardápio: o que ESTA sacola pode pedir, com o pacote
+    # limitado pelo componente mais escasso.
     session_key = _session_key(request)
-    own_hold = int(
-        catalog_context.own_holds_by_sku(session_key, [product.sku]).get(product.sku, 0)
-    ) if session_key else 0
-    raw_avail_session = catalog_context.availability_with_own_hold(raw_avail, own_hold)
+    raw_avail_session = _availability(
+        product.sku, channel_ref, session_key=session_key, is_bundle=is_bundle,
+    )
     # Pausa comercial tem dois níveis, e a PDP só enxergava um: `Product.is_sellable`
     # é global, o `ListingItem.is_sellable` pausa só esta vitrine. O card já lia os
     # dois — sem isto, a PDP diria "Disponível" no item que o cardápio ao lado marca
@@ -386,16 +375,11 @@ def build_product_detail(
     qty_in_cart = int(_cart_qty_by_sku(request).get(product.sku, 0))
     is_favorite = product.sku in _favorite_skus(request)
     is_notify_subscribed = is_notifiable and product.sku in notify_subscribed_skus(request)
-    # O aviso de preferência alimentar lê os mesmos valores do rótulo — e o
-    # `allergen` acima já os resolveu pelo registro. Reaproveitar evita duas
-    # leituras que poderiam divergir na mesma tela.
+    # O aviso de preferência alimentar lê o rótulo já resolvido acima, sem segunda leitura que poderia divergir.
     food_prefs = _active_food_prefs(request)
-    dietary_warns = _dietary_warnings(
-        food_prefs,
-        dietary_info=allergen.dietary_info if allergen else (),
-        allergens=allergen.allergens if allergen else (),
-        recipe_diet=catalog_context.recipe_diets([product.sku]).get(product.sku) if asks_diet(food_prefs) else None,
-    ) + tuple(f"Pode conter {name}" for name in may_contain_conflicts(food_prefs, may_contain))
+    dietary_warns, dietary_missing = product_notices(
+        food_prefs, label, catalog_context.recipe_diets([product.sku]).get(product.sku) if asks_diet(food_prefs) else None,
+    )
 
     is_made_to_order = _is_made_to_order(product)
     promise_facts = read_promise_facts([product.sku], channel_ref=channel_ref, session_key=session_key)
@@ -427,6 +411,7 @@ def build_product_detail(
         is_notify_subscribed=is_notify_subscribed,
         is_favorite=is_favorite,
         dietary_warnings=dietary_warns,
+        dietary_missing=dietary_missing,
         max_qty=99,  # storefront cap; matches v1 <input max="99">
         qty_in_cart=qty_in_cart,
         is_bundle=is_bundle,
@@ -484,11 +469,10 @@ def _pickup_store() -> PickupStoreProjection | None:
 # ──────────────────────────────────────────────────────────────────────
 
 
-def _availability(sku: str, channel_ref: str) -> dict | None:
-    # Produto simples já identificado acima: usa a mesma leitura em lote do
-    # cardápio. A leitura individual consultava holds uma vez por saldo e
-    # repetia o estoque para as datas futuras da fila de espera.
-    return catalog_context.availability_for_skus([sku], channel_ref=channel_ref).get(sku)
+def _availability(sku: str, channel_ref: str, *, session_key: str = "", is_bundle: bool = False) -> dict | None:
+    return catalog_context.orderable_for_skus(
+        [sku], channel_ref=channel_ref, session_key=session_key, bundle_skus=[sku] if is_bundle else (),
+    ).get(sku)
 
 
 def _sku_visible_in_channel(product: Any, channel_ref: str) -> bool:

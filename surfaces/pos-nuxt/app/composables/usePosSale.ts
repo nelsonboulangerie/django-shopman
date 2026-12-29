@@ -349,6 +349,19 @@ interface PosSaleDeps {
   kitchenSignal?: Ref<{ sessionKey: string; seq: number }>;
 }
 
+/** O destino de uma venda nova: onde se entrega e a taxa combinada para lá. */
+const newDeliveryPlace = () => ({
+  deliveryAddress: "",
+  deliveryAddressStructured: {} as StructuredAddressProjection,
+  deliveryStreetNumber: "",
+  deliveryNeighborhood: "",
+  deliveryComplement: "",
+  deliveryInstructions: "",
+  // A EXCEÇÃO da taxa, quando o operador a assume. Vazio: a taxa que o servidor resolveu.
+  deliveryFeeOverrideInput: "",
+  deliveryFeeOverride: false,
+});
+
 /**
  * Write-side of the POS sale: the open comanda's draft (`cart`) and every
  * session command (add/qty/discount, open/save/clear/rename/move/fire,
@@ -1377,18 +1390,9 @@ export function usePosSale(deps: PosSaleDeps) {
     fulfillmentType: "pickup" as FulfillmentType,
     fulfillmentConfirmed: true,
     salesMode: "counter" as "counter" | "order",
-    deliveryAddress: "",
-    deliveryAddressStructured: {} as StructuredAddressProjection,
-    deliveryStreetNumber: "",
-    deliveryNeighborhood: "",
-    deliveryComplement: "",
-    deliveryInstructions: "",
+    ...newDeliveryPlace(),
     deliveryDate: "",
     deliveryTimeSlot: "",
-    // A EXCEÇÃO da taxa, quando o operador a assume. Vazio = sem exceção, e a
-    // taxa é a que o servidor resolveu pelo endereço.
-    deliveryFeeOverrideInput: "",
-    deliveryFeeOverride: false,
     orderNotes: "",
     // No balcão, comer aqui ou levar (#3193). "Consumir aqui" é o que o chip já dizia.
     counterService: "here" as "here" | "to_go",
@@ -1482,14 +1486,7 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.fulfillmentType = "pickup";
       cart.deliveryDate = "";
       cart.deliveryTimeSlot = "";
-      cart.deliveryAddress = "";
-      cart.deliveryAddressStructured = {};
-      cart.deliveryStreetNumber = "";
-      cart.deliveryNeighborhood = "";
-      cart.deliveryComplement = "";
-      cart.deliveryInstructions = "";
-      cart.deliveryFeeOverride = false;
-      cart.deliveryFeeOverrideInput = "";
+      Object.assign(cart, newDeliveryPlace());
       cart.paymentCollection = "terminal";
       cart.paymentTenders = [];
       cart.changeForInput = "";
@@ -2125,7 +2122,7 @@ export function usePosSale(deps: PosSaleDeps) {
     // nunca trava — e evita atravessar um `await` no gesto mais quente do PDV.
     const startsNewSale = drawer.canKick.value && !hasOpenTab.value && !cart.items.length;
     if (startsNewSale) {
-      void drawerLock.guard(async () => pushProduct(product, weighed, options));
+      void drawerLock.guardItem(() => pushProduct(product, weighed, options));
       return;
     }
     pushProduct(product, weighed, options);
@@ -2133,6 +2130,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   /** A confirmação do diálogo de peso: a peça entra como linha própria. */
   function addWeighedProduct(product: POSProductProjection, weighed: POSWeighedEntry) {
+    if (!weighedPrompt.value) return;
     weighedPrompt.value = null;
     addProduct(product, weighed);
     askNextAfterClose();
@@ -2145,6 +2143,7 @@ export function usePosSale(deps: PosSaleDeps) {
 
   /** A confirmação do diálogo de escolhas (lista vazia = nada do opcional). */
   function addOptionsProduct(product: POSProductProjection, options: POSCartItemOption[]) {
+    if (!optionsPrompt.value) return;
     optionsPrompt.value = null;
     addProduct(product, undefined, options);
     askNextAfterClose();
@@ -2158,17 +2157,24 @@ export function usePosSale(deps: PosSaleDeps) {
   /**
    * Os itens do "Último pedido" que perguntam (peso, escolhas), na vez de cada um. O
    * diálogo é um só: abrir todos de uma vez deixava à vista o último, e os outros se
-   * perdiam. Cancelar um passa ao seguinte. A fila é da comanda do toque.
+   * perdiam. Cancelar um passa ao seguinte.
    */
   let toAsk: POSProductProjection[] = [];
-  let askingIn = "";
+  /** A pergunta aberta e a fila são desta venda: outra comanda, outra venda ou outro cliente fecha as duas. */
+  function dropQuestions() {
+    toAsk = [];
+    weighedPrompt.value = null;
+    optionsPrompt.value = null;
+  }
+  watch(() => cart.tabSessionKey, dropQuestions, { flush: "sync" });
+  // O último pedido é de quem saiu. Identificar quem ainda não tinha cadastro não é troca.
+  watch(() => cart.customerRef, (_, before) => { if (before) dropQuestions(); }, { flush: "sync" });
   /** Respondida ou cancelada uma pergunta, a seguinte. O diálogo fecha antes: assim ele
    *  abre limpo, mesmo quando o próximo é o mesmo produto. */
   function askNextAfterClose() {
     if (toAsk.length) void nextTick(askNextProduct);
   }
   function askNextProduct() {
-    if (askingIn && askingIn !== cart.tabSessionKey) toAsk = [];
     while (toAsk.length && !weighedPrompt.value && !optionsPrompt.value) addProduct(toAsk.shift()!);
   }
 
@@ -2433,6 +2439,7 @@ export function usePosSale(deps: PosSaleDeps) {
     tabConflict.value = false;
     receiptIdentityChoices.value = [];
     pendingCustomerPrefs.value = {};
+    dropQuestions(); // a venda sem comanda não muda de `tabSessionKey`
     cart.tabRef = "";
     cart.tabDisplay = "";
     cart.tabNumber = "";
@@ -2454,16 +2461,9 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.fulfillmentConfirmed = true;
     cart.salesMode = "counter";
     orderSetupComplete.value = false;
-    cart.deliveryAddress = "";
-    cart.deliveryAddressStructured = {};
-    cart.deliveryStreetNumber = "";
-    cart.deliveryNeighborhood = "";
-    cart.deliveryComplement = "";
-    cart.deliveryInstructions = "";
+    Object.assign(cart, newDeliveryPlace());
     cart.deliveryDate = "";
     cart.deliveryTimeSlot = "";
-    cart.deliveryFeeOverrideInput = "";
-    cart.deliveryFeeOverride = false;
     cart.orderNotes = "";
     cart.counterService = "here";
     cart.paymentCollection = "terminal";
@@ -2515,17 +2515,13 @@ export function usePosSale(deps: PosSaleDeps) {
   const saleDiscountKey = () => (saleIsDiscounted()
     ? JSON.stringify([cart.discountType, cart.discountValue, cart.discountReason, cart.couponCode])
     : "");
-  /** O desconto da venda e o cupom que a comanda guarda, como o Pagamento os escreve. */
-  function restoreSaleDiscount(tab: POSTabPayload) {
+  /** De volta à comanda, o desconto da venda não volta ao campo: a tela diz, em vez de cobrar cheio calada. */
+  function sayDiscountLeftBehind(tab: POSTabPayload) {
     const value = Number(tab.discount_value) || 0;
-    cart.discountType = value && tab.discount_type === "fixed" ? "fixed" : "percent";
-    cart.discountValue = value
-      ? (cart.discountType === "fixed" ? value.toFixed(2) : String(value)).replace(".", ",")
-      : "";
-    cart.discountReason = value ? tab.discount_reason || "" : "";
-    cart.couponCode = normalizeCouponCode(tab.coupon_code);
-    couponRefusal.value = "";
-    savedDiscount = saleDiscountKey();
+    const amount = tab.discount_type === "fixed" ? formatBRL(Math.round(value * 100)) : `${String(value).replace(".", ",")}%`;
+    const had = [value ? `${amount} de desconto na venda` : "", tab.coupon_code ? `o cupom ${tab.coupon_code}` : ""].filter(Boolean);
+    if (!had.length) return;
+    toast.info(`A comanda ${tab.tab_display || tab.tab_ref} tinha ${had.join(" e ")}. Se ainda vale, lance de novo no Pagamento.`);
   }
 
   /** `keepPending`: a comanda na tela relida (Cozinha, Transferir, renomear) mantém o que falta gravar. */
@@ -2540,8 +2536,13 @@ export function usePosSale(deps: PosSaleDeps) {
     // Relida com a Caixa já no quadro: a comanda se atualiza por baixo, e o quadro fica.
     const onBoard = Boolean(options.keepPending) && showTabs.value;
     assignTabIdentityFromPayload(payload);
+    // O desconto da venda que segue na tela já vem embutido no preço gravado: a linha fica com
+    // o preço de antes dele. Senão o próximo salvar tiraria os 10% do que já caiu 10%.
+    const beforeDiscount = new Map(
+      sameTab && saleIsDiscounted() ? cart.items.map((item) => [item.line_id, item.price_q]) : [],
+    );
     if (onBoard) showTabs.value = true;
-    const read = (payload.items || []).map((item) => ({ ...item }));
+    const read = (payload.items || []).map((item) => ({ ...item, price_q: beforeDiscount.get(item.line_id) ?? item.price_q }));
     const kept = options.keepPending && sameTab ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
     cart.items = kept ? kept.items : read;
     savedLines = savedLinesOf(read);
@@ -2602,8 +2603,14 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.confirmReceiptTaxId = false;
       // Recarregar a comanda que JÁ está na tela (abrir o Transferir, enviar à cozinha)
       // não tira o desconto que a pessoa lançou: ele sumia calado.
-      // De outra comanda, vale o que a comanda guarda (`price_q` já é o preço de antes dele).
-      if (!sameTab) restoreSaleDiscount(payload);
+      if (!sameTab) {
+        cart.discountType = "percent";
+        cart.discountValue = "";
+        cart.discountReason = "";
+        cart.couponCode = "";
+        couponRefusal.value = "";
+        savedDiscount = "";
+      }
       forgetManagerApproval();
     }
     if (!sameTab || !receiptIdentityChoices.value.length) cart.clientRequestId = "";
@@ -2811,7 +2818,9 @@ export function usePosSale(deps: PosSaleDeps) {
         checkoutMode.value = false;
         invalidateReview();
       } else {
+        const returning = cart.tabSessionKey !== (payload.tab_session_key || payload.session_key);
         await setFromTabPayload(payload);
+        if (returning) sayDiscountLeftBehind(payload);
         // A comanda que ESTA abertura pôs em uso é desta estação: sair dela vazia
         // a devolve ao quadro (`releaseAbandonedTab`). A que já estava em uso não.
         createdHereSessionKey = payload.created ? cart.tabSessionKey : "";
@@ -3049,17 +3058,17 @@ export function usePosSale(deps: PosSaleDeps) {
    */
   const removedDeliveryAddress = ref<{
     tabSessionKey: string;
+    customerRef: string;
     address: string;
     structured: StructuredAddressProjection;
     streetNumber: string;
     neighborhood: string;
     complement: string;
     instructions: string;
-    /** De quem era, quando saiu porque o cliente saiu; vazio quando foi o operador que tirou. */
-    ownerRef?: string;
   } | null>(null);
   /** Há um endereço recém-tirado DESTA comanda para devolver, e nada no lugar dele. */
   const canRestoreDeliveryAddress = computed(() => removedDeliveryAddress.value?.tabSessionKey === cart.tabSessionKey
+    && removedDeliveryAddress.value.customerRef === cart.customerRef
     && cart.fulfillmentType === "delivery"
     && !hasDeliveryAddress());
   // Outro endereço entrou no lugar: o que saiu antes deixa de ser "o último".
@@ -3070,6 +3079,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (!hasDeliveryAddress()) return;
     removedDeliveryAddress.value = {
       tabSessionKey: cart.tabSessionKey,
+      customerRef: cart.customerRef,
       address: cart.deliveryAddress,
       structured: { ...cart.deliveryAddressStructured },
       streetNumber: cart.deliveryStreetNumber,
@@ -3097,22 +3107,18 @@ export function usePosSale(deps: PosSaleDeps) {
   }
 
   /**
-   * A comanda passa a ser de outro cliente (ou de ninguém). O endereço da entrega era
-   * de quem estava nela: ficando, o pedido iria para a casa do anterior, e o servidor
-   * o gravaria no cadastro do novo. Ele sai com o Desfazer, e o padrão do novo entra
-   * em seguida (`preselectDefaultAddress`). Se quem volta é o próprio dono, o endereço
-   * volta com ele, inteiro. Identificar quem ainda não tinha cadastro na comanda não é
-   * troca: o endereço ditado antes do nome fica.
+   * A venda passa a ser de outro cliente, ou de ninguém: o destino volta ao da venda nova, e o
+   * Desfazer dele acaba. Identificar quem ainda não tinha cadastro não é troca, e o endereço fica.
    */
   function setTabCustomer(ref: string) {
     const previous = cart.customerRef.trim();
     const next = ref.trim();
-    if (previous && previous !== next && hasDeliveryAddress()) {
-      clearDeliveryAddress();
-      removedDeliveryAddress.value!.ownerRef = previous;
-    }
-    cart.customerRef = ref;
-    if (next && removedDeliveryAddress.value?.ownerRef === next) restoreDeliveryAddress();
+    if (previous ? previous === next : !next && !customerDraftPending.value) return;
+    if (previous || !next) Object.assign(cart, newDeliveryPlace());
+    removedDeliveryAddress.value = null;
+    // O cadastro carregado também era de quem saiu: o padrão dele não serve ao próximo.
+    if (customerLookup.value?.ref !== next) customerLookup.value = null;
+    cart.customerRef = next;
   }
 
   /** Entrega sem endereço e cliente com cadastro: o endereço padrão já vem escolhido. */
@@ -3213,7 +3219,8 @@ export function usePosSale(deps: PosSaleDeps) {
       });
     }
     if (customer.is_staff) cart.customerMemoryAction = "";
-    preselectDefaultAddress(customer);
+    // Tirado de propósito, o endereço não volta sozinho: a tela oferece o Desfazer.
+    if (!canRestoreDeliveryAddress.value) preselectDefaultAddress(customer);
   }
 
   /** Carrega o cadastro da comanda; `false` quando ele não veio (falha ou resposta velha). */
@@ -3433,34 +3440,6 @@ export function usePosSale(deps: PosSaleDeps) {
     }
   }
 
-  /**
-   * O pedido de cadastro de UM cliente, numa comanda. A resposta demora o que a rede
-   * demorar, e no caminho a Caixa abre outra comanda, tira ou troca o cliente: aí o que
-   * voltou não é mais do que está na tela, e se diz sem tocar nela.
-   */
-  function customerOfTheTap(ref: string, name: string) {
-    const tap = tabOfTheTap();
-    return {
-      stillHere: (answeredRef = "") => {
-        if (tap.sessionKey && !tap.current()) return false;
-        const now = cart.customerRef.trim();
-        if (now) return now === ref || now === answeredRef;
-        return !ref && customerDraftPending.value;
-      },
-      say: (saved: boolean, reason = "") => {
-        const who = name || "cliente sem nome";
-        const left = tap.sessionKey && !tap.current();
-        const description = [reason, left
-          ? `Você abriu outra comanda no caminho. Confira o cliente da comanda ${tap.label}.`
-          : "O cliente da comanda mudou no caminho e segue como está na tela."].filter(Boolean).join(" ");
-        toast[saved ? "info" : "warning"](saved ? `Cadastro salvo: ${who}` : `Cadastro não salvo: ${who}`, {
-          description,
-          ...(left ? { action: { label: `Abrir a comanda ${tap.label}`, onClick: () => { void openTab(tap.tabRef); } } } : {}),
-        });
-      },
-    };
-  }
-
   async function resolveCustomer(options: { contactCorrection?: boolean } = {}): Promise<boolean> {
     const customerRef = cart.customerRef.trim();
     const name = cart.customerName.trim();
@@ -3488,7 +3467,6 @@ export function usePosSale(deps: PosSaleDeps) {
       }
     }
 
-    const asked = customerOfTheTap(customerRef, name);
     lookupBusy.value = true;
     serverError.value = "";
     try {
@@ -3513,10 +3491,6 @@ export function usePosSale(deps: PosSaleDeps) {
             : {}),
         },
       });
-      if (!asked.stillHere(response.customer?.ref)) {
-        asked.say(Boolean(response.customer));
-        return false;
-      }
       customerDecision.value = null;
       if (!response.customer) return false;
       // "Criei agora" ≠ "achei": a confirmação visual do modal distingue.
@@ -3555,14 +3529,10 @@ export function usePosSale(deps: PosSaleDeps) {
           duration: 8000,
         });
       }
-      preselectDefaultAddress(response.customer);
+      if (!canRestoreDeliveryAddress.value) preselectDefaultAddress(response.customer);
       toast.success(response.created ? "Cliente cadastrado." : "Cadastro do cliente salvo.");
       return true;
     } catch (error) {
-      if (!asked.stillHere()) {
-        asked.say(false, httpErrorMessage(error, "Confira os dados e salve o cadastro de novo."));
-        return false;
-      }
       const data = (httpError(error).data || {}) as { error?: { field?: string; candidates?: ServerConflictCandidate[] } };
       if (httpErrorCode(error) === "customer_conflict") {
         const decision = conflictDecision({
@@ -3791,7 +3761,6 @@ export function usePosSale(deps: PosSaleDeps) {
     const target = value.trim() || decision.typed || decision.other?.value || "";
     if (!field || !target) return;
     const { typedField } = conflictSource(decision.field);
-    const tap = tabOfTheTap();
     customerReleaseBusy.value = true;
     try {
       const path = actionHref(
@@ -3800,11 +3769,6 @@ export function usePosSale(deps: PosSaleDeps) {
         "/api/v1/backstage/pos/customer/contact/release/",
       );
       await action.call(path, { body: { field, value: target, confirmed: true } });
-      if (!tap.current()) {
-        // O cadastro e a venda que esperavam a liberação ficaram na outra comanda.
-        toast.success(`O ${decisionFieldLabel(decision.field)} foi liberado.`, { description: `Volte à comanda ${tap.label} para salvar o cliente.` });
-        return;
-      }
       customerDecision.value = null;
       toast.success(`O ${decisionFieldLabel(decision.field)} foi liberado. A venda segue.`);
       // Liberado o contato, o mesmo gesto que falhou agora passa. Só o campo do
@@ -4064,7 +4028,6 @@ export function usePosSale(deps: PosSaleDeps) {
     const missing: string[] = [];
     const asked: string[] = [];
     toAsk = [];
-    askingIn = cart.tabSessionKey;
     for (const item of items) {
       const product = productFromMemoryItem(item);
       if (!product) {

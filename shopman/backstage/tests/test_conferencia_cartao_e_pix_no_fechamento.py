@@ -114,7 +114,7 @@ class ConferenciaCartaoEPixTests(TestCase):
         self.assertEqual(alerta.audience, "finance")
         self.assertIn("falta de R$ 20,00", alerta.message)
         self.assertIn("tolerância R$ 6,25", alerta.message)
-        self.assertNotIn("Pix da venda mista:", alerta.message)
+        self.assertNotIn("Pix conferido no balcão:", alerta.message)
 
         do_dono = _noncash(build_day_closing(operator=self.dono))
         cartao = next(row for row in do_dono if row.method == "card")

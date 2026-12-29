@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1806",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "QUAL a abordagem mais correta para APROVEITAR os mecanismos que já temos para esse tipo de questão? Ex: projections? ou o que? Não quero reinventar a roda!!!! Quero mecanismos ROBUSTOS, FLEXIVEIS e AGNÓSTICOS que sejam capazes de fazer com segurança seu papel e servir diferentes interfaces, conforme a necessidade ou situação ou demanda... Ex: Loja OU Concierge, compreende? Já estamos estruturados dessa forma? Se sim, porque esse tipo de problema ocorreu? Ou ele também ocorreria na Loja???",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1806: cardápio e página do produto leem a conta única do que a sacola pode pedir (shop/services/session_room.py); aceite shopman/storefront/tests/test_leitura_igual_a_sacola.py vermelho-verde na CI; o lado da decisão segue na #6139"
+}

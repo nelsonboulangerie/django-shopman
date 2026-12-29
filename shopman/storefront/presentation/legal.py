@@ -41,8 +41,8 @@ class LegalProjection:
 #: A versão vigente dos documentos legais. **Mexeu no texto de `privacidade.vue` ou de
 #: `termos.vue`? Mexa aqui.** `surfaces/storefront-nuxt/tests/legalVersion.test.ts`
 #: reprova se um mudar sem o outro — foi a promessa quebrada que originou a trava.
-LEGAL_VERSION = "2026-11-24"
-LEGAL_UPDATED_AT = "24 de novembro de 2026"
+LEGAL_VERSION = "2026-12-28"
+LEGAL_UPDATED_AT = "28 de dezembro de 2026"
 
 
 #: Cópias permanentes das versões publicadas: versão → SHA-256 de cada arquivo em
@@ -95,6 +95,10 @@ LEGAL_ARCHIVE: dict[str, dict[str, str]] = {
     "2026-11-24": {
         "privacy": "5894987fc5e1b0fa9ffbdf4b4503fd1d8768e871beb38f4961b1c86960facc37",
         "terms": "6573bb9ba06dce1ac31cb754a1b5fe17b7e47f56d980b74c72ae6cee046cc1fb",
+    },
+    "2026-12-28": {
+        "privacy": "a3d565a8240f6efd7cfc561630199079479a75d143317d1beb73a6402fb6d791",
+        "terms": "6f0c2b39b681d040a69e8782764f0eee300b2755980c558e3008bbaa18121141",
     },
 }
 

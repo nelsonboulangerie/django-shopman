@@ -194,6 +194,17 @@ def open_rows_with_ref() -> list[tuple[int, str, str, str, Any]]:
     )
 
 
+def open_types(types, *, order_ref: str) -> set[str]:
+    """Destes tipos, os que o pedido tem abertos agora: uma leitura para todos eles."""
+    from shopman.backstage.models import OperatorAlert
+
+    return set(
+        OperatorAlert.objects.filter(
+            type__in=tuple(types), order_ref=str(order_ref or "").strip(), resolved_at__isnull=True,
+        ).values_list("type", flat=True)
+    )
+
+
 def resolve(type: str, *, order_ref: str, actor: str) -> int:
     """Resolve active alert causes through the canonical audited service."""
     from shopman.backstage.services.alerts import resolve_alerts

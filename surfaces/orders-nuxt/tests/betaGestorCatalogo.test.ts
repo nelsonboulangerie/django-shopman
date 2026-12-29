@@ -8,6 +8,7 @@ import {
   availabilitySummary,
   cellState,
   channelPriceError,
+  parseChannelPrice,
   phoneChannelChips,
   rowStatus,
   weighedChannelsNotice,
@@ -172,6 +173,20 @@ describe("GES-05: preço do canal maior que zero, dito no campo", () => {
 
   it("preço positivo passa", () => {
     expect(channelPriceError("12,50")).toBe("");
+  });
+
+  it.each([
+    ["12.50", 1250],
+    ["12.5", 1250],
+    ["12,50", 1250],
+    ["1.234,50", 123450],
+    ["-3.50", -350],
+  ])("%s vale %d centavos: o ponto não multiplica o preço por cem", (text, cents) => {
+    expect(parseChannelPrice(text)).toBe(cents);
+  });
+
+  it("1.250 pode ser um real ou mil: pede o valor de novo em vez de escolher", () => {
+    expect(channelPriceError("1.250")).toBe("Informe o preço em reais, como 12,50.");
   });
 });
 

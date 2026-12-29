@@ -112,11 +112,10 @@ Consequências, escritas para não serem redescobertas:
   operador soube pelo painel/e-mail da Efí e lança pelo mesmo
   ``reconcile_gateway_status(chargeback_q=...)`` que o Stripe usa. Não há
   caminho automático a implementar enquanto a Efí não publicar o evento;
-* as notificações ``DEVOLUCAO_*`` que ela **manda** também não são consumidas
-  hoje: este view lê só a lista ``pix`` e trata cada item como pagamento
-  recebido (``confirm_pix``). O estorno que a loja pede já é gravado no ato da
-  chamada à API (``adapters/payment_efi.py::refund``), então a notificação
-  seria confirmação, não fonte;
+* das notificações ``DEVOLUCAO_*`` que ela **manda**, este view consome uma: a
+  devolução ``NAO_REALIZADO`` (campo ``devolucoes`` do item), que vira aviso
+  crítico. O estorno que a loja pede é gravado quando a Efí o aceita
+  (``adapters/payment_efi.py::refund``), e a recusa posterior só chega por aqui;
 * se a Efí passar a anunciar MED, o lugar de tratar é aqui, e o destino é o
   mesmo ``chargeback_q`` — o Payman não precisa de nada novo.
 """
@@ -136,7 +135,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from shopman.shop.services import webhook_idempotency
-from shopman.shop.services.pix_confirmation import confirm_pix, order_ref_for_txid
+from shopman.shop.services.pix_confirmation import confirm_pix, order_ref_for_txid, report_refund_not_made
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +200,17 @@ class EfiPixWebhookView(APIView):
             # (ausente, "8.00", "8,00", acima ou abaixo da cobrança) é
             # pergunta de quem confirma, não da borda HTTP: um dono só.
             amount = str(pix_item.get("valor") or "").strip()
+
+            # Antes da trava de repetição: o aviso da devolução traz o mesmo Pix que
+            # já foi confirmado, e a trava o descartava inteiro.
+            for refund in pix_item.get("devolucoes") or ():
+                if isinstance(refund, dict) and str(refund.get("status") or "").upper() == "NAO_REALIZADO":
+                    report_refund_not_made(
+                        txid=txid,
+                        refund_id=str(refund.get("id") or ""),
+                        amount=str(refund.get("valor") or ""),
+                        reason=str(refund.get("motivo") or "").strip(),
+                    )
 
             if not txid:
                 invalid += 1

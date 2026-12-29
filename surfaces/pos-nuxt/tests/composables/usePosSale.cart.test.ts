@@ -422,8 +422,8 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
     const tab = { tab_ref: "M1", tab_display: "M1", tab_session_key: "sess-1", session_key: "sess-1", revision: 1, items: [line] };
     h.sale.cart.items = [line] as never;
     h.sale.cart.discountValue = discount;
-    // A comanda gravada volta com o preço de antes do desconto da venda; o da promoção do servidor já vem nele.
-    const reloaded = { ...tab, items: [{ ...line, price_q: discount === "10" ? 1000 : 900, charged_price_q: 900 }] };
+    // A comanda gravada volta com o desconto (ou a promoção do servidor) já embutido no preço da linha.
+    const reloaded = { ...tab, items: [{ ...line, price_q: 900 }] };
     actionCall.mockImplementation(async (path: string) => (String(path).includes("/tabs/move-lines/") ? response : reloaded));
     await h.sale.openMoveDialog();
     expect(actionCall.mock.calls.some((c) => String(c[0]).includes("/tabs/M1/open/"))).toBe(true);
@@ -441,7 +441,7 @@ describe("usePosSale — comandos de sessão (path + body + flags)", () => {
 
   it("renomear a comanda não tira o desconto lançado", async () => {
     const { h, tab } = await opensMoveWithDiscount("10", {});
-    actionCall.mockResolvedValue({ tab: { ...tab, tab_ref: "MESA4", tab_display: "Mesa 4", items: [{ ...tab.items[0], charged_price_q: 900 }] } });
+    actionCall.mockResolvedValue({ tab: { ...tab, tab_ref: "MESA4", tab_display: "Mesa 4", items: [{ ...tab.items[0], price_q: 900 }] } });
     await h.sale.renameTab("MESA4");
     expect(h.sale.cart.tabRef).toBe("MESA4");
     expect(h.sale.cart.discountValue).toBe("10");
@@ -643,7 +643,7 @@ describe("usePosSale: desconto, observação e cliente atravessam cada gesto da 
   type Sale = ReturnType<typeof makeSale>["sale"];
   const other = makeTabPayload({ tab_ref: "M2", tab_display: "M2", session_key: "sess-2", tab_session_key: "sess-2" });
 
-  /** Um servidor pequeno: guarda o que se grava e devolve o preço de antes do desconto da venda (`build_open_tab`). */
+  /** Um servidor pequeno: guarda o que se grava e devolve a comanda com o desconto embutido no preço. */
   async function saleOnServer() {
     vi.mocked(toast.info).mockClear();
     let ref = "M1";
@@ -655,7 +655,7 @@ describe("usePosSale: desconto, observação e cliente atravessam cada gesto da 
         tab_ref: ref, tab_display: ref, customer_name: saved.customer_name || "", customer_ref: saved.customer_ref || "",
         order_notes: saved.order_notes || "", coupon_code: saved.coupon_code || "",
         discount_type: discount?.type || "percent", discount_value: String(discount?.value || ""), discount_reason: discount?.reason || "",
-        items: items.map((item) => ({ ...item, charged_price_q: discount ? 900 : 1000 })),
+        items: items.map((item) => ({ ...item, price_q: discount ? 900 : 1000 })),
       });
     };
     const actionCall = vi.fn(async (path: string, options?: { body?: Record<string, unknown> }) => {
@@ -703,33 +703,17 @@ describe("usePosSale: desconto, observação e cliente atravessam cada gesto da 
     h.handles.dispose();
   });
 
-  it("abrir outra e voltar: o desconto e o cupom voltam com a observação e o cliente", async () => {
+  it("abrir outra e voltar: observação e cliente voltam; o desconto e o cupom, a tela diz que não voltaram", async () => {
     const h = await saleOnServer();
     h.sale.cart.couponCode = "NELSON5";
     await h.sale.openTab("M2", { drawerChecked: true });
-    expect([h.sale.cart.tabRef, h.sale.cart.discountValue, h.sale.cart.couponCode, h.sale.cart.orderNotes]).toEqual(["M2", "", "", ""]);
-    await h.sale.openTab("M1", { drawerChecked: true });
-    const { discountType, discountValue, discountReason, couponCode, orderNotes, customerName, items } = h.sale.cart;
-    expect({ discountType, discountValue, discountReason, couponCode, orderNotes, customerName }).toEqual({
-      discountType: "percent", discountValue: "10", discountReason: "cortesia", couponCode: "NELSON5",
-      orderNotes: "alergia a castanha", customerName: "Ana",
-    });
-    expect(items.every((item) => item.price_q === 1000)).toBe(true);
-    // Voltou inteira: não há o que pedir ao operador.
+    expect([h.sale.cart.tabRef, h.sale.cart.discountValue, h.sale.cart.orderNotes]).toEqual(["M2", "", ""]);
     expect(toast.info).not.toHaveBeenCalled();
-    h.handles.dispose();
-  });
-
-  it("o desconto em reais volta como se digita, e a comanda sem desconto limpa o campo", async () => {
-    const h = await saleOnServer();
-    await h.sale.loadPreparedTab(makeTabPayload({
-      tab_ref: "M3", session_key: "sess-3", tab_session_key: "sess-3",
-      discount_type: "fixed", discount_value: "5.5", discount_reason: "avaria", coupon_code: "",
-    }) as never);
-    expect([h.sale.cart.discountType, h.sale.cart.discountValue, h.sale.cart.discountReason]).toEqual(["fixed", "5,50", "avaria"]);
-    await h.sale.loadPreparedTab(other as never);
-    expect([h.sale.cart.discountType, h.sale.cart.discountValue, h.sale.cart.discountReason, h.sale.cart.couponCode])
-      .toEqual(["percent", "", "", ""]);
+    await h.sale.openTab("M1", { drawerChecked: true });
+    expect([h.sale.cart.orderNotes, h.sale.cart.customerName]).toEqual(["alergia a castanha", "Ana"]);
+    expect(vi.mocked(toast.info).mock.calls.at(-1)?.[0]).toBe(
+      "A comanda M1 tinha 10% de desconto na venda e o cupom NELSON5. Se ainda vale, lance de novo no Pagamento.",
+    );
     h.handles.dispose();
   });
 });

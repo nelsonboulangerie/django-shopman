@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { fomoBadgeViews, fomoCoversLowStock } from '~/presentation/fomo'
-import { tileBadge } from '~/presentation/menu'
+import { dietaryNotices, tileBadge } from '~/presentation/menu'
 import { hasOptionGroups } from '~/presentation/productOptions'
 import type { CatalogItemProjection, ProductMutationMeta } from '~/types/shopman'
 import { compactUnitWeightLabel, formatCount } from '~/utils/display'
@@ -75,7 +75,7 @@ const badge = computed(() => {
         <UiBadge v-for="selo in fomo" :key="selo.type" :variant="selo.variant" class="font-normal" :data-fomo-badge="selo.type" data-decisive="availability">{{ selo.label }}</UiBadge>
         <UiBadge v-if="badge" :variant="badge.variant" class="font-normal" data-decisive="availability">{{ badge.label }}</UiBadge>
       </div>
-      <DietaryWarningBadges v-if="!pending" :warnings="item.dietary_warnings" class="mt-2" />
+      <DietaryWarningBadges v-if="!pending" :warnings="dietaryNotices(item)" class="mt-2" />
       <p v-if="!pending && item.is_notifiable" class="mt-2 shop-meta text-muted-foreground" data-stock-notify-recurrence>
         Avisos recorrentes pelo WhatsApp
       </p>

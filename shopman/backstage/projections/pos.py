@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from django.conf import settings
@@ -1821,7 +1821,7 @@ def _pos_actions() -> tuple[Action, ...]:
             priority="quiet",
             method="POST",
             href="/api/v1/backstage/pos/cash/refund/{order_ref}/",
-            payload_schema={"path": {"order_ref": "string"}, "required": ["manager_approval"], "optional": ["client_request_id"]},
+            payload_schema={"path": {"order_ref": "string"}, "required": ["amount_q", "manager_approval"], "optional": ["client_request_id"]},
             idempotency="client_request_id",
         ),
         Action(
@@ -3364,18 +3364,12 @@ def _tab_payload_pricing_discount(item: dict) -> dict | None:
 
 
 def _manual_discount_originals(session: Session) -> dict[str, int]:
-    """Map ``line_id -> unit price`` before the MANUAL discounts, per line.
+    """Map ``line_id -> pre-discount unit price`` for manual per-line discounts.
 
-    A manual per-line discount: sourced from ``session.pricing["discount"]["items"]``,
-    which the DiscountModifier writes precisely because the item-level
-    ``modifiers_applied`` does NOT survive the session save (extra line fields are
-    stripped on ``update_items``).
-
-    O desconto da VENDA (``ManualDiscountModifier``) é o último e baixa o unitário de
-    todas as linhas, sem carimbo na linha. O preço de antes dele é a etiqueta menos o
-    desconto automático que venceu: a conta que a revisão já faz
-    (``pos._stamp_tab_prices_from_engine_lines``). Sem ela, devolver o desconto ao
-    campo ao reabrir a comanda o descontaria duas vezes (#6117).
+    Sourced from ``session.pricing["discount"]["items"]``, which the
+    DiscountModifier writes precisely because the item-level ``modifiers_applied``
+    does NOT survive the session save (extra line fields are stripped on
+    ``update_items``).
 
     A chave é a LINHA, não o SKU: o desconto manual é digitado numa linha (a
     cortesia é "este segundo chá", não "todo chá"), e duas linhas do mesmo
@@ -3383,33 +3377,29 @@ def _manual_discount_originals(session: Session) -> dict[str, int]:
     por chave, o registro de uma sobrescrevia o da outra e o preço pré-desconto
     de uma linha voltava para a outra.
     """
-    pricing = session.pricing or {}
-    records = (pricing.get("discount") or {}).get("items") or []
-    originals = {
+    records = ((session.pricing or {}).get("discount") or {}).get("items") or []
+    return {
         rec["line_id"]: int(rec["original_price_q"])
         for rec in records
         if rec.get("type") == "manual" and rec.get("line_id") and rec.get("original_price_q")
     }
-    if pricing.get("manual_discount"):
-        for item in session.items or []:
-            meta = item.get("meta") or {}
-            list_q = _int_q(meta.get("_list_q"))
-            disc = meta.get("_disc") or {}
-            if list_q > 0 and disc.get("type") != "manual":
-                originals.setdefault(item.get("line_id", ""), max(0, list_q - _int_q(disc.get("amount_q"))))
-    return originals
 
 
 def _tab_line_display_price_q(item: dict, manual_originals: dict[str, int]) -> int:
     """Pre-discount unit price for display AND for restore.
 
-    When a manual discount (of the line or of the sale) applied, the engine baked
-    the discounted price into ``unit_price_q``. The cart reloads the PRE-discount
-    price plus the discount descriptor, so re-sending applies the discount ONCE —
-    reading back the baked price while re-sending the descriptor double-applies it
-    (bug B1-3). The original comes from :func:`_manual_discount_originals`, never
-    from the item's ``modifiers_applied`` (stripped on save)."""
-    return int(manual_originals.get(item.get("line_id", "")) or item.get("unit_price_q", 0))
+    When a manual per-line discount won, the DiscountModifier baked the discounted
+    price into ``unit_price_q``. The cart reloads the PRE-discount price plus the
+    discount descriptor, so re-sending applies the discount ONCE — reading back the
+    baked price while re-sending the descriptor double-applies it (bug B1-3). The
+    original comes from ``session.pricing`` (see ``_manual_discount_originals``),
+    never from the item's ``modifiers_applied`` (stripped on save)."""
+    manual = (item.get("meta") or {}).get("manual_discount") or {}
+    if manual.get("value"):
+        original = manual_originals.get(item.get("line_id", ""))
+        if original:
+            return int(original)
+    return int(item.get("unit_price_q", 0))
 
 
 def _tab_line_list_price_q(item: dict, manual_originals: dict[str, int]) -> int:
@@ -3885,7 +3875,21 @@ def _preorder_days() -> tuple[int, list]:
     return checkout_context.preorder_config()
 
 
-def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> dict:
+_RECENT_POSITION_FORMAT = "%Y%m%dT%H%M%S%f"
+
+
+def _recent_sale_position(order) -> str:
+    """O lugar da venda na lista: o último momento e o pk, que se comparam como texto."""
+    return f"{order.last_moment.astimezone(UTC):{_RECENT_POSITION_FORMAT}}-{order.pk:012d}"
+
+
+def parse_recent_sale_position(position: str) -> tuple[datetime, int]:
+    """O inverso de ``_recent_sale_position``; ``ValueError`` se não for uma posição da lista."""
+    moment, _, pk = position.partition("-")
+    return datetime.strptime(moment, _RECENT_POSITION_FORMAT).replace(tzinfo=UTC), int(pk)
+
+
+def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None, before: str = "") -> dict:
     """Últimas vendas do balcão, com o estado FISCAL de cada uma.
 
     A tela da venda não pode responder "a nota autorizou?" — a emissão é
@@ -3902,6 +3906,10 @@ def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> d
     concluída ou entrega despachada), e a lista se ordena pelo último desses
     momentos — senão a emissão avulsa da encomenda retirada hoje não teria onde
     ser pedida.
+
+    A janela vem em páginas: ``has_more`` diz que há venda mais antiga, e ``before``
+    (a ``position`` da última recebida) a traz. A posição não depende de quantas vendas
+    entraram depois, então a página seguinte não repete nem pula.
     """
     from django.db.models import Q
     from django.db.models.functions import Coalesce, Greatest
@@ -3930,9 +3938,15 @@ def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> d
             Coalesce("completed_at", "created_at"),
         ))
         .prefetch_related("items")
-        .order_by("-last_moment", "-created_at")[: max(1, min(int(limit), 50))]
+        .order_by("-last_moment", "-pk")
     )
-    orders = list(orders)
+    if before:
+        moment, pk = parse_recent_sale_position(before)
+        orders = orders.filter(Q(last_moment__lt=moment) | Q(last_moment=moment, pk__lt=pk))
+    size = max(1, min(int(limit), 50))
+    orders = list(orders[: size + 1])
+    has_more = len(orders) > size
+    orders = orders[:size]
     # A nota de cada venda, numa consulta: a pill, o número e as ações a leem.
     fiscal_service.prefetch_notes(orders)
 
@@ -3950,6 +3964,7 @@ def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> d
         receipt = data.get("receipt") or {}
         sales.append({
             "order_ref": order.ref,
+            "position": _recent_sale_position(order),
             "status": str(order.status),
             "created_at_display": _recent_moment_display(order.created_at),
             # A saída da mercadoria da encomenda, quando é ela que traz o pedido
@@ -3985,4 +4000,4 @@ def build_pos_recent_sales(*, limit: int = 20, actor_id: int | None = None) -> d
             "can_cancel": recent_sale_cancellable(order),
             "payment_delivery": build_pos_payment_delivery(order),
         })
-    return {"sales": sales}
+    return {"sales": sales, "has_more": has_more}

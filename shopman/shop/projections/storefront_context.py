@@ -54,16 +54,21 @@ def popular_skus(limit: int = 5) -> set[str]:
         return set()
 
 
-def session_pricing_hints(request) -> tuple[str, int]:
+def session_pricing_hints(request, session=None) -> tuple[str, int]:
     """Return ``(fulfillment_type, subtotal_q)`` from the active cart session.
+
+    ``session``: a sacola aberta, de qualquer canal, quando quem pergunta já a tem;
+    sem ela, é a do visitante do site.
 
     Feeds ``CatalogService.get_price``'s context so the menu shows the same
     discounts the checkout will apply. Returns ``("", 0)`` when there is no
     active session or when anything in the lookup fails.
     """
-    if request is None:
+    if session is None and request is None:
         return "", 0
     try:
+        if session is not None:
+            return _pricing_hints_of(session)
         from shopman.orderman.models import Session
 
         from shopman.shop.models import Channel
@@ -81,20 +86,23 @@ def session_pricing_hints(request) -> tuple[str, int]:
         ).first()
         if not sess:
             return "", 0
-        ft = (sess.data or {}).get("fulfillment_type") or ""
-        # Base do ``min_order_q`` igual à do carrinho (DiscountModifier): só linhas
-        # de MERCADORIA — exclui a taxa de entrega. Senão uma promo com mínimo
-        # apareceria no menu com base diferente da que o carrinho aplica (D1).
-        total = sum(
-            int(line.get("line_total_q", 0) or 0)
-            for line in (sess.items or [])
-            if line.get("sku") != "__DELIVERY_FEE__"
-            and (line.get("meta") or {}).get("type") != "delivery_fee"
-        )
-        return ft, total
+        return _pricing_hints_of(sess)
     except Exception as e:
         logger.warning("session_pricing_hints_failed: %s", e, exc_info=True)
         return "", 0
+
+
+def _pricing_hints_of(session) -> tuple[str, int]:
+    # Base do ``min_order_q`` igual à do carrinho (DiscountModifier): só linhas
+    # de MERCADORIA — exclui a taxa de entrega. Senão uma promo com mínimo
+    # apareceria no menu com base diferente da que o carrinho aplica (D1).
+    total = sum(
+        int(line.get("line_total_q", 0) or 0)
+        for line in (session.items or [])
+        if line.get("sku") != "__DELIVERY_FEE__"
+        and (line.get("meta") or {}).get("type") != "delivery_fee"
+    )
+    return (session.data or {}).get("fulfillment_type") or "", total
 
 
 def device_trust_period() -> str:

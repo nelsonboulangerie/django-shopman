@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.utils import timezone
 from shopman.utils.formatting import format_clock
 
-from shopman.shop.projections.opening_hours import split_by_breaks
+from shopman.shop.projections.opening_hours import closing_time, split_by_breaks
 
 logger = logging.getLogger(__name__)
 
@@ -184,7 +184,10 @@ def _closing_moment(state: BusinessCalendarState) -> datetime | None:
     if not state.is_open or not state.closes_at or state.resolved_at is None:
         return None
     resolved = state.resolved_at
-    return datetime.combine(resolved.date(), time.fromisoformat(state.closes_at), tzinfo=resolved.tzinfo)
+    closes = closing_time(state.closes_at)
+    if closes is None:
+        return None
+    return datetime.combine(resolved.date(), closes, tzinfo=resolved.tzinfo)
 
 
 def store_review_deferred_state(
@@ -538,7 +541,7 @@ def special_hours_for(day: date, closed_dates: list | tuple | None) -> tuple[tim
         if str(entry.get("date") or "") != day.isoformat():
             continue
         opens_at = _calendar_time(entry.get("open"))
-        closes_at = _calendar_time(entry.get("close"))
+        closes_at = _calendar_time(entry.get("close"), closing=True)
         if opens_at is not None and closes_at is not None and opens_at < closes_at:
             return opens_at, closes_at
     return None
@@ -673,7 +676,9 @@ def _day_shifts(shop, day: date) -> list[tuple[time, time]]:
     return split_by_breaks(window, entry)
 
 
-def _calendar_time(value) -> time | None:
+def _calendar_time(value, *, closing: bool = False) -> time | None:
+    if closing and (closes_at := closing_time(value)) is not None:
+        return closes_at
     try:
         return time.fromisoformat(str(value))
     except (TypeError, ValueError):
@@ -691,8 +696,10 @@ def _weekday_window(shop, weekday: str) -> tuple[time, time] | None:
         return None
     try:
         opens_at = time.fromisoformat(str(raw["open"]))
-        closes_at = time.fromisoformat(str(raw["close"]))
+        closes_at = closing_time(raw["close"])
     except (KeyError, TypeError, ValueError):
+        closes_at = None
+    if closes_at is None:
         # O horário do dia na grade da loja não se lê: o dia fica sem horário.
         logger.warning("business_calendar.weekday_hours_unreadable weekday=%s raw=%r", weekday, raw)
         return None

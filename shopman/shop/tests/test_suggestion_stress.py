@@ -211,12 +211,11 @@ def _unavailable(skus: set[str]):
     real = cart_projection._availability
 
     def fake(asked, session_key, channel_ref):
-        avail, own = real(asked, session_key, channel_ref)
-        avail = dict(avail)
+        avail = dict(real(asked, session_key, channel_ref))
         for sku in skus:
             if sku in asked:
                 avail[sku] = ESGOTADO
-        return avail, own
+        return avail
 
     with patch("shopman.shop.projections.cart._availability", side_effect=fake):
         yield

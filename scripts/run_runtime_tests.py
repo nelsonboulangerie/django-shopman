@@ -68,6 +68,9 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # identificadores e enderecos; a exclusao precisa vencer sem que esses
     # filhos pessoais sejam recriados por uma instancia stale.
     "shopman/shop/tests/test_pos_privacy_postgres.py",
+    # A limpeza da virada roda com os workers de pé: a gravação deles espera, em vez de
+    # reprovar a conferência e desfazer tudo. Só a trava de tabela real prova isso.
+    "shopman/shop/tests/test_purga_com_worker_de_pe_postgres.py",
     # Identity binding writes phone/name/customer_ref back to a conversation.
     # These races prove deletion cannot be followed by stale PII recreation.
     "shopman/storefront/tests/test_concierge_privacy_postgres.py",
@@ -122,6 +125,7 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # Dois "Estornei na maquininha" simultâneos: a trava dos intents antes de ler
     # o devido só se prova com duas conexões sobrepostas em banco de verdade.
     "shopman/shop/tests/test_estorno_na_maquininha_concorrente.py",
+    "shopman/shop/tests/test_devolvi_em_dinheiro_concorrente.py",  # a ordem das travas: gaveta, depois pedido
     # Edição da encomenda e "Estornei na maquininha" ao mesmo tempo: o gesto trava
     # e relê o pedido, como a edição; só duas conexões em banco de verdade provam.
     "shopman/shop/tests/test_estorno_na_maquininha_edicao_concorrente.py",

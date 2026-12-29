@@ -193,6 +193,7 @@
             "open_pk",
             "open_rows",
             "open_rows_with_ref",
+            "open_types",
             "recent_exists",
             "resolve",
             "resolve_matching",
@@ -1472,8 +1473,11 @@
             "_open",
             "_record_cancel_drift",
             "_refund_error_is_transient",
+            "_refund_id",
+            "_refund_not_made",
             "_request",
             "_request_access_token",
+            "_request_refund",
             "_require_credentials",
             "_token_cache_key",
             "_webhook_path",
@@ -3352,6 +3356,53 @@
       ]
     },
     {
+      "path": "shopman/shop/conversational/turn/__init__.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": []
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/turn/types.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Action",
+            "Arg",
+            "Block",
+            "Choices",
+            "Line",
+            "Mind",
+            "Option",
+            "Outcome",
+            "Reply",
+            "Request",
+            "Scene",
+            "Shop"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/courier_link_urls.py",
       "touchpoints": [
         "outro"
@@ -3440,7 +3491,12 @@
             "STOCK_CONSUME_MADE_TO_ORDER",
             "STOCK_SETTLE_MADE_TO_ORDER_CANCELLATION",
             "STOCK_SHELF_RECHECK",
-            "logger"
+            "WORKER_ONLY",
+            "_INLINE_ACTOR",
+            "_WORKER_ONLY_DELAY",
+            "_for_the_worker",
+            "logger",
+            "return_to_worker"
           ]
         }
       ]
@@ -4176,7 +4232,9 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "_is_delivery_fee_line",
+            "_NOT_NOTE_ITEM_SKUS",
+            "_NOT_NOTE_ITEM_TYPES",
+            "_is_note_item",
             "_is_transient",
             "_items_with_rejected_gtin",
             "logger"
@@ -5795,6 +5853,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command",
+            "UNANSWERED_INTERVAL",
+            "UNANSWERED_REPEATS",
             "logger"
           ]
         }
@@ -5947,9 +6007,11 @@
             "MARKETING_DELIVERY_WORKER_ID",
             "RSS_PEAK_STEP_MB",
             "WATCHDOG_GRACE_SECONDS",
+            "_renewals",
             "_rss_peaks_mb",
             "_time_limit",
-            "logger"
+            "logger",
+            "renew_after_cycle"
           ]
         }
       ]
@@ -8470,7 +8532,6 @@
             "availability_and_today_for_skus",
             "availability_for_sku",
             "availability_for_skus",
-            "availability_with_own_hold",
             "basic_availability",
             "bundle_availability_for_skus",
             "bundle_availability_from_components",
@@ -8504,7 +8565,7 @@
             "nutrition_facts",
             "option_groups",
             "orderable_ceiling",
-            "own_holds_by_sku",
+            "orderable_for_skus",
             "planned_supply_for_skus",
             "price_q_for_product",
             "product_exists",
@@ -8592,8 +8653,7 @@
             "logger",
             "loyalty_balance",
             "payment_methods",
-            "preorder_config",
-            "session_held_qty"
+            "preorder_config"
           ]
         }
       ]
@@ -8791,6 +8851,7 @@
           "responsibility": "leitura",
           "symbols": [
             "_time",
+            "closing_time",
             "day_breaks",
             "entry_shifts",
             "format_shifts",
@@ -8888,6 +8949,7 @@
             "_rating_followup",
             "_reorder_action",
             "_retention_receipt",
+            "_retry_deadline",
             "_sealed_discount_lines",
             "_shop_has_specific_address",
             "_show_payment_confirmed_notice",
@@ -9042,6 +9104,7 @@
           "responsibility": "leitura",
           "symbols": [
             "DEFAULT_STOREFRONT_CHANNEL_REF",
+            "_pricing_hints_of",
             "device_trust_period",
             "logger",
             "popular_skus",
@@ -9795,7 +9858,6 @@
             "_scope_key",
             "classify_planned_hold_for_session_sku",
             "classify_planned_holds_for_session",
-            "own_holds_by_sku",
             "session_hold_dates",
             "session_hold_dates_around",
             "session_line_held_qty",
@@ -10146,6 +10208,37 @@
         "decisão"
       ],
       "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/cep_lookup.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CACHE_TTL_SECONDS",
+            "CEP_LOOKUP_URL",
+            "CepAddress",
+            "CepLookupError",
+            "CepLookupUnavailable",
+            "CepNotFound",
+            "PROVIDER",
+            "REQUEST_TIMEOUT_SECONDS",
+            "_fetch",
+            "_unavailable",
+            "cep_digits",
+            "logger",
+            "lookup_cep"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/channel_addons.py",
@@ -11976,7 +12069,6 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
             "_EVENT_FAILED_MARKER",
@@ -12015,7 +12107,6 @@
             "_resolve_event_failed",
             "_resolve_not_ingested",
             "_walk_locked",
-            "conclusion_fact",
             "failed_event_end",
             "is_known_code",
             "logger",
@@ -14403,6 +14494,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "DEADLINE_REPLACED",
             "OUTSIDE_CHARGE_BOOKERS",
             "PAYMAN_REFUND_ALREADY_RECORDED",
             "REFUND_FAILED_RETRY_HERE",
@@ -14434,6 +14526,7 @@
             "_gateway_recheck_is_due",
             "_gateway_refund_intents",
             "_held_refund_balance",
+            "_hold_until_charge_deadline",
             "_hosted_intent_burned",
             "_hosted_intent_needs_creation_resume",
             "_ifood_balance_due_q",
@@ -14479,7 +14572,8 @@
             "gateway_refund_owed_q",
             "logger",
             "order_refund_gateway_key",
-            "refund_retry_available"
+            "refund_retry_available",
+            "retire_replaced_deadlines"
           ]
         }
       ]
@@ -14578,6 +14672,12 @@
         {
           "responsibility": "leitura",
           "symbols": [
+            "Charge",
+            "charge_deadline",
+            "charge_state",
+            "charge_timer",
+            "charge_was_tried",
+            "deadline_reason_key",
             "get_payment_status",
             "has_sufficient_captured_payment",
             "logger"
@@ -14650,6 +14750,7 @@
             "_book_pix_outside_charge",
             "_cancel_stale_intents",
             "_capture_charge",
+            "_capture_late_charge",
             "_captured_at_for_payment",
             "_captured_balance_q",
             "_charge_status_label",
@@ -14660,6 +14761,7 @@
             "_confirmation_source",
             "_intent_for_pix_txid",
             "_money",
+            "_order_awaits_charge",
             "_order_for_charge",
             "_record_pix_receipt",
             "_reported_amount_q",
@@ -15648,6 +15750,35 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CommitAuthority"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/session_room.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": true,
+      "unit_ids": [],
+      "responsibilities": [
+        "leitura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "SessionRoom",
+            "_ZERO",
+            "_by_stage",
+            "_has_lot_price",
+            "_line_of",
+            "_lot_facts",
+            "_number",
+            "_refilled",
+            "_shaped",
+            "_without",
+            "session_room"
           ]
         }
       ]
