@@ -4,6 +4,7 @@ from shopman.orderman.models import Session
 
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
     conversation,
+    ctx,
     customer,
     outbox,
     surface,
