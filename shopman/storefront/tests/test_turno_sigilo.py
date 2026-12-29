@@ -47,7 +47,7 @@ def test_o_que_o_atendimento_de_hoje_esconde_a_ia_nao_le(veil):
     (["900 2 croissants"], ["[número 1] 2 croissants"]), (["43 99912-3456 10h"], ["[número 1] 10h"]), (["ligar 29/12 43 99912-3456"], ["ligar 29/12 [número 1]"]),
     (["sou a Ana\nRua Piauí 900\nalergia a leite"], ["sou a [nome 1]\n[endereço 1] [número 1]\n[saúde 1]"]), (["Rua Piauí 900\nalergia a leite"], ["[endereço 1]\n[saúde 1]"]), (["dia 29/12 às 10h30, total R$ 1.066,20"], ["dia 29/12 às 10h30, total R$ 1.066,20"]),
     (["quero 4 ciabattas\n10 brioches", "às 10h"], ["quero 4 ciabattas\n10 brioches", "às 10h"]), (["Rua Belo Horizonte amanhã às 10h"], ["[endereço 1] amanhã às 10h"]),
-    (["Rua Belo Horizonte dinheiro"], ["[endereço 1] dinheiro"]), (["Rua Piauí 900 sala 4, pix, amanhã"], ["[endereço 1], pix, amanhã"]), (["o pix não chegou"], ["o pix não chegou"]),
+    (["Rua Belo Horizonte dinheiro"], ["[endereço 1] dinheiro"]), (["Rua Piauí 900 sala 4, pix, amanhã"], ["[endereço 1] [complemento 1], pix, amanhã"]), (["o pix não chegou"], ["o pix não chegou"]),
     (["quero fazer um pedido para amanhã"], ["quero fazer um pedido para amanhã"]), (["cadê o pedido WHA-281226-X99?"], ["cadê o pedido [pedido 1]?"]),
     (["pago no cartão", "Rua Piauí 900"], ["pago no cartão", "[endereço 1]"]), (["[endereço 1]"], [" endereço 1 "])], ids=str)
 def test_o_que_a_ia_le_e_a_loja_recebe_identico(veil, said, read):
@@ -73,7 +73,7 @@ def test_a_mensagem_que_fala_de_segredo_sai_inteira_da_ia_e_da_loja(veil, said, 
 
 @pytest.mark.parametrize(("said", "read"), [
     ("Rua Piauí, 120", "[endereço 1], [número 1]"), ("1340, apartamento 902, Higienópolis, o cep é 86015-010", "[número 1], [complemento 1], [endereço 1], o cep é [número 2]"),
-    ("apto 12, e põe mais um croissant", "[complemento 1], e põe mais um croissant"), ("apto 12, bloco b e pix", "[complemento 1] e pix"), ("jardim botanico", "[endereço 1]"),
+    ("apto 12, e põe mais um croissant", "[complemento 1], e põe mais um croissant"), ("apto 12, bloco b e pix", "[complemento 1] e pix"), ("jardim botanico", "[endereço 1]"), ("45 apto 12 bloco b", "[número 1] [complemento 1]"),
     ("rua belo horizonte seiscentos e vinte apartamento trinta e um", "[endereço 1] e [endereço 2] e [endereço 3]"), ("bairro bela suíça amanhã às 10h", "[endereço 1] amanhã às 10h"),
     ("sábado 29/12", "sábado 29/12"), ("amanhã às 10h", "amanhã às 10h"), ("sem complemento", "sem complemento"), ("qual bairro atende?", "qual bairro atende?")])
 def test_a_resposta_a_pergunta_do_endereco_some_inteira_e_o_dia_e_o_pagamento_ficam(veil, said, read):
