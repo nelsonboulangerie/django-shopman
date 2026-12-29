@@ -684,12 +684,22 @@ def _claim_paid_dispatch(order) -> bool:
 
 
 def _order_awaits_charge(order, db_intent) -> bool:
-    """O pedido está de pé, sem pagamento, e é ESTA a cobrança que ele espera?"""
+    """O pedido ainda anda, ainda deve, e é ESTA a cobrança que ele espera?
+
+    Espera quem está num passo do avanço do pedido (``Order.FORWARD_SEQUENCE``) que
+    o próprio pedido não declara final. Todo o resto (cancelado, devolvido,
+    concluído, estado que o Orderman venha a criar) não espera cobrança nenhuma, e o
+    dinheiro segue para o ramo que registra e avisa. Saldo que não se lê também.
+    """
+    from shopman.shop.services import payment as payment_service
+
     payment = (order.data or {}).get("payment") or {}
+    awaiting_statuses = set(Order.FORWARD_SEQUENCE).difference(order.get_terminal_statuses())
     return (
-        order.status != Order.Status.CANCELLED
+        order.status in awaiting_statuses
         and str(payment.get("intent_ref") or "") == db_intent.ref
         and not payment.get("captured_at")
+        and (payment_service.balance_due_q(order) or 0) > 0
     )
 
 
@@ -727,7 +737,7 @@ def _capture_charge(
                 return _capture_late_charge(
                     db_intent, txid=txid, e2e_id=e2e_id, confirmation_source=confirmation_source,
                 )
-            # Cobrança vencida de um pedido cancelado, já pago ou que espera
+            # Cobrança vencida de um pedido que já acabou, já foi pago ou espera
             # outra cobrança. Levantar aqui daria 500 e reentrega infinita; o
             # dinheiro vai para o ramo de cobrança morta, que registra e alerta.
             return "dead"
