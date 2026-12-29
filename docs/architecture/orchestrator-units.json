@@ -16226,6 +16226,7 @@
             "_gateway_alone",
             "_artifact_name",
             "hold_until_charge_deadline",
+            "_arm_charge_deadline",
             "charge_not_created_error",
             "release_charge_not_created",
             "_artifact_ok",

@@ -41,6 +41,7 @@ __all__ = [
     "charge_deadline",
     "charge_state",
     "charge_timer",
+    "charge_was_tried",
     "deadline_reason_key",
     "get_payment_status",
     "has_sufficient_captured_payment",
@@ -111,6 +112,15 @@ def charge_state(order) -> Charge:
     if payment.get("error"):
         return Charge.FAILED
     return Charge.WAITING if payment.get("intent_ref") else Charge.UNBORN
+
+
+def charge_was_tried(order) -> bool:
+    """A cobrança deste pedido já foi tentada, tenha nascido ou falhado?
+
+    Separa "o Pix falhou" (o cliente ainda deve) de "ainda não é hora de cobrar" (a
+    fila da fornada, o Pix de depois do aceite), que também não tem ``intent_ref``.
+    """
+    return charge_state(order) not in {Charge.NONE, Charge.UNBORN}
 
 
 def charge_timer(order):
