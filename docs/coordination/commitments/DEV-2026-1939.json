@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1939",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Auditoria da conta: o Me avise vai para o número que a conta tem hoje, e não para o número do dia do pedido",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "PR deste ramo: o aceite shopman/storefront/tests/test_aviso_segue_o_numero_da_conta.py falha no main de antes e passa aqui"
+}

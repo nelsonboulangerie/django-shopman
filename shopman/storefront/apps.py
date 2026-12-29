@@ -48,8 +48,10 @@ class StorefrontConfig(AppConfig):
         # cadastro que o perdeu, na mesma transação que o tirou.
         from shopman.shop.services import auth as auth_service
         from shopman.storefront.concierge.service import detach_reassigned_number
+        from shopman.storefront.services.stock_alerts import forget_left_number
 
         auth_service.on_number_left(detach_reassigned_number)
+        auth_service.on_number_left(forget_left_number)
         # Loja viva (#2784): o canal da loja tem vitrine pública. O shop só calcula o
         # estado público do SKU (e publica ``shelf-<canal>``) para canal registrado aqui.
         from shopman.shop.services import public_shelf
