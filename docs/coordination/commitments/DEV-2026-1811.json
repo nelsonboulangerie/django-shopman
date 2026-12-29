@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-1811: o que o atendimento de hoje esconde da IA vira referência, o segredo some com a mensagem inteira, e a loja recebe o que o cliente escreveu (concierge/turn_veil.py); aceite shopman/storefront/tests/test_turno_sigilo.py vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-1811: a IA lê a fala como a redação de hoje a deixa, a marca que ela repete vale o trecho exato que essa redação escondeu, e a mensagem com segredo some inteira (concierge/turn_veil.py); aceite shopman/storefront/tests/test_turno_sigilo.py vermelho-verde na CI"
 }
