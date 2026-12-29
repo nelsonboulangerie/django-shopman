@@ -802,11 +802,13 @@ export function availableOnlyHint (on: boolean, hiddenCount: number): string {
 // lista de alérgenos conferida. O que não tem lista sai da tela, contado, e volta por um
 // gesto do cliente, marcado no próprio card.
 // Quem marcou Vegetariano ou Vegano depende também da dieta dos ingredientes: sem ela, falta informação (#5861).
+// Sem as restrições lidas (falha), nenhum item passa por compatível nem por conflito: falta informação (#5957).
 // "Pode conter" (contato na produção, não ingrediente) também não é compatível: sai com o
 // próprio motivo e o próprio gesto.
 export type DietaryFit = 'compatible' | 'conflict' | 'mayContain' | 'uninformed'
 
-export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'dietary_may_contain' | 'dietary_unknown' | 'allergens_status'>): DietaryFit {
+export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'dietary_may_contain' | 'dietary_unknown' | 'dietary_unread' | 'allergens_status'>): DietaryFit {
+  if (item.dietary_unread) return 'uninformed'
   if (item.dietary_may_contain?.length) return 'mayContain'
   if (item.dietary_warnings?.length) return 'conflict'
   return item.allergens_status === 'informed' && !item.dietary_unknown ? 'compatible' : 'uninformed'
@@ -865,8 +867,14 @@ export function dietaryFilterHint (
   showUninformed: boolean,
   showMayContain = false,
   mayContainWhat = '',
-  missing = 'alérgenos'
+  missing = 'alérgenos',
+  unread = false
 ): string {
+  if (unread) {
+    return on && !showUninformed
+      ? 'Não conseguimos ler suas restrições agora, então nenhum item aparece como compatível. Atualize a página para tentar de novo.'
+      : 'Não conseguimos ler suas restrições agora. Confira os ingredientes de cada item antes de pedir ou atualize a página.'
+  }
   if (!on) return `Esconder itens que conflitam com suas restrições ou estão sem ${missing} conferidos. Ver quais em Conta › Preferências.`
   const { conflict, mayContain, uninformed } = counts
   if (!conflict && !mayContain && !uninformed) return 'Nenhum item desta lista conflita com suas restrições.'

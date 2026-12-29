@@ -136,6 +136,7 @@ SILENCIO = {
     "ncm_ingest": (_tabela, REPROVA),
     "cest_checked": (_tabela, REPROVA),
     "recipe_units": SEM_INTERLOCUTOR,
+    "maintenance_worker_restarts": SEM_INTERLOCUTOR,
     "fiscal_codes": SEM_INTERLOCUTOR,
 }
 
