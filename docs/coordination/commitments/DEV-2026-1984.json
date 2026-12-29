@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1984",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "quem reinicia se o dono não atender: \"outra pessoa\", com a observação \"Watchman!!!\" (resposta do dono, 28/12). Lido pela coordenação: o trabalhador do iFood preso se religa sozinho, com aviso da causa",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1984: aceite shopman/shop/tests/test_ifood_preso_se_religa.py vermelho-verde na CI"
+}

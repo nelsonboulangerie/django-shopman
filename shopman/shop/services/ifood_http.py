@@ -102,6 +102,7 @@ def request(
     last: requests.Response | None = None
 
     for attempt in range(1, total + 1):
+        ifood_edge.on_progress()
         headers, reason = ifood_auth.headers_with_reason(extra_headers)
         if not headers:
             # A razão vem do ``ifood_auth`` porque "sem token" tem três causas
