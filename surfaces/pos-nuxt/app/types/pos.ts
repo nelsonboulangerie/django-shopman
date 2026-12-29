@@ -387,6 +387,7 @@ export interface POSCashRuntimeProjection {
   terminal_ref: string;
   terminal_label: string;
   operator_username: string;
+  /** ISO na hora da loja: os dez primeiros caracteres são o dia em que a gaveta abriu. */
   opened_at: string;
   /** Quem ABRIU a gaveta; `operator_username` é quem opera agora (PDV-19). */
   opened_by_username?: string;
