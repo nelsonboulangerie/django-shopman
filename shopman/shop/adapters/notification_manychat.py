@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import timedelta
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -281,80 +280,13 @@ def _load_db_flow_ns(event: str) -> str | None:
 
 
 def sends_as_flow(template: str) -> bool:
-    """Este evento tem FLOW (template aprovado), e pode sair por ele?
+    """Este evento sai por FLOW (template aprovado), e não por texto livre?
 
     O texto do flow mora no ManyChat e é fixo: nada que o código acrescente ao
     corpo (o link da nota, por exemplo) chega ao cliente por ele. Quem quer
-    pegar carona numa mensagem pergunta isto antes. Com a conversa aberta ele sai por
-    texto (``route``), mas isso só se sabe na hora do envio.
+    pegar carona numa mensagem pergunta isto antes. Mesma ordem do ``send``.
     """
     return bool(_load_db_flow_ns(template) or _get_config().get("flow_map", {}).get(template))
-
-
-#: Quanto tempo depois da última fala do cliente o texto livre ainda chega. A Meta fecha
-#: em 24 h; a folga cobre o tempo entre a decisão e a entrega.
-_OPEN_CHAT = timedelta(hours=23, minutes=50)
-
-#: O modelo faz o que o texto livre não faz: seguem pelo flow mesmo com a conversa aberta.
-_FLOW_DOES_MORE = frozenset({
-    "order_ready_pickup",  # botão "Como chegar", direto no mapa
-    "phone_confirmation_requested",  # botão de resposta "Sim, é meu"
-    "payment_requested_card_repayment",  # diz que o cartão falhou e nada foi cobrado
-    "concierge_answer_ready",  # só existe fora da janela
-    "announcement_published",  # campanha: sai exatamente o que foi aprovado
-})
-
-
-def _conversation_open(subscriber_id) -> bool:
-    """A pessoa escreveu há menos de um dia? Sem registro ou sem leitura, não."""
-    from django.utils import timezone
-    from django.utils.dateparse import parse_datetime
-
-    if not subscriber_id:
-        return False
-    try:
-        from shopman.shop.models import ConversationBinding, ConversationMessage
-
-        binding = ConversationBinding.objects.filter(
-            provider="manychat", transport_channel="whatsapp", subject=str(subscriber_id),
-            status=ConversationBinding.Status.ACTIVE, last_inbound_at__isnull=False,
-        ).order_by("-last_inbound_at").first()
-        if binding is None:
-            return False
-        wrote_at = binding.last_inbound_at
-        # A mensagem que a varredura buscou depois chega com a hora da busca; vale a da escrita.
-        envelope = ConversationMessage.objects.filter(
-            binding=binding, kind=ConversationMessage.Kind.INBOUND,
-        ).order_by("-pk").values_list("envelope", flat=True).first()
-        written = parse_datetime(str((envelope or {}).get("occurred_at") or ""))
-        if written is not None and timezone.is_aware(written):
-            wrote_at = min(wrote_at, written)
-        return timezone.now() - wrote_at < _OPEN_CHAT
-    except Exception:
-        logger.warning("manychat.conversation_window_unreadable", exc_info=True)
-        return False
-
-
-def route(template: str, ctx: dict, subscriber_id, mc_config: dict) -> tuple[str, str | None, dict, bool]:
-    """Por onde o aviso sai: ``(template do flow, flow_ns, contexto, conversa aberta)``.
-
-    Com a conversa aberta vai o texto livre, que leva tudo (``flow_ns`` vazio). O flow
-    aprovado, de texto fixo, é para fora da janela e para os de ``_FLOW_DOES_MORE``.
-    """
-    # O flow do Admin (NotificationTemplate.whatsapp_flow_ns) tem precedência;
-    # o flow_map do settings é o fallback de bootstrap.
-    flow_ns = _load_db_flow_ns(template) or mc_config.get("flow_map", {}).get(template)
-    # O próprio evento, ou a variante: o botão de rastreio quando o `order_dispatched` tem
-    # corrida com link, a data quando o `order_accepted` é de encomenda.
-    flow_template = template
-    if template == "order_dispatched":
-        flow_template, flow_ns, ctx = _courier_tracking_variant(template, flow_ns, ctx, mc_config)
-    elif template == "order_accepted":
-        flow_template, flow_ns = _preorder_accepted_variant(template, flow_ns, ctx, mc_config)
-    elif template == "payment_requested":
-        flow_template, flow_ns = _card_repayment_variant(template, flow_ns, ctx, mc_config)
-    open_chat = flow_template not in _FLOW_DOES_MORE and _conversation_open(subscriber_id)
-    return flow_template, None if open_chat else flow_ns, ctx, open_chat
 
 
 def _flow_lacks_name(template: str, ctx: dict) -> bool:
@@ -383,8 +315,7 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         the caller must try again only after ``N`` seconds (see
         ``_reserve_flow_subscriber``). A ``payment_link_sent`` sent as free text
         without an approved flow returns ``{"success": False, "error":
-        "acceptance_unconfirmed", "outcome_unknown": True}``, unless the person wrote
-        in the last day (``route``): ManyChat accepts
+        "acceptance_unconfirmed", "outcome_unknown": True}``: ManyChat accepts
         the call even when Meta will not deliver it outside the 24 h window, so
         acceptance there is not delivery.
     """
@@ -438,13 +369,29 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
             manychat_retry.schedule(recipient)
         return False
 
-    if sandbox_flow_override:
-        flow_template, flow_ns, open_chat = template, sandbox_flow_ns, False
-    else:
-        # A prova do sandbox é do flow: sem assinante, a conversa não entra na conta.
-        flow_template, flow_ns, ctx, open_chat = route(
-            template, ctx, None if sandbox_probe else subscriber_id, mc_config
+    # Flow configurado no Admin (NotificationTemplate.whatsapp_flow_ns) tem precedência;
+    # cai no settings flow_map como fallback de bootstrap.
+    flow_ns = (
+        sandbox_flow_ns
+        if sandbox_flow_override
+        else (
+            _load_db_flow_ns(template)
+            or mc_config.get("flow_map", {}).get(template)
         )
+    )
+
+    # O template do flow: o próprio evento, ou a variante com o botão de rastreio do
+    # entregador quando o `order_dispatched` tem corrida com link, ou a variante com a
+    # data quando o `order_accepted` é de encomenda.
+    flow_template = template
+    if template == "order_dispatched" and not sandbox_flow_override:
+        flow_template, flow_ns, ctx = _courier_tracking_variant(
+            template, flow_ns, ctx, mc_config
+        )
+    elif template == "order_accepted" and not sandbox_flow_override:
+        flow_template, flow_ns = _preorder_accepted_variant(template, flow_ns, ctx, mc_config)
+    elif template == "payment_requested" and not sandbox_flow_override:
+        flow_template, flow_ns = _card_repayment_variant(template, flow_ns, ctx, mc_config)
 
     if flow_ns and _flow_lacks_name(template, ctx):
         # O template aprovado diz "Oi, {{1}}!" e a Meta recusa variável vazia; o campo
@@ -454,10 +401,10 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
         return False
 
     if flow_ns:
-        if flow_template == "waitlist_available":
+        if template == "waitlist_available":
             # "Confirme seu pedido {{2}} para garantir": o prazo vai junto do pedido, no
             # campo que o modelo já tem ("A47 até as 9h15").
-            ctx = {**ctx, "order_ref_short": f'{ctx["order_ref_short"]}{ctx["waitlist_deadline_note"]}'}
+            ctx["order_ref_short"] += ctx["waitlist_deadline_note"]
         # ⚠️ UMA mensagem com flow por assinante por vez. Os campos personalizados são
         # estado PERSISTENTE do contato e o flow os lê depois, assíncrono: sem a
         # reserva, a campanha da Baguete e o aviso do Croissant para a mesma pessoa
@@ -546,8 +493,8 @@ def send(recipient: str, template: str, context: dict | None = None, **config) -
             if result.get("success"):
                 logger.info("manychat.buttons_fallback_accepted template=%s", template)
 
-    if result.get("success") and template == "payment_link_sent" and not flow_ns and not open_chat:
-        # Sem flow aprovado e sem conversa aberta, o aviso do link sai por texto livre, que a Meta só
+    if result.get("success") and template == "payment_link_sent" and not flow_ns:
+        # Sem flow aprovado o aviso do link sai por texto livre, que a Meta só
         # entrega dentro da janela de 24 h. O ManyChat aceita a chamada mesmo
         # fora dela, então este "success" não prova que o cliente recebeu. A
         # cadeia segue para e-mail/SMS; o operador vê o aceite não confirmado e

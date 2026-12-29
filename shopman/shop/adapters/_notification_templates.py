@@ -245,6 +245,8 @@ def render_message(event: str, context: dict, fallback_templates: dict[str, str]
     tpl = body or fallback_templates.get(event)
     if tpl:
         rendered = _with_stock_alert_management(event, render_template(tpl, ctx), ctx)
+        if event == "waitlist_available":
+            rendered = _with_waitlist_deadline(tpl, rendered, ctx)
         return _with_fiscal_note(rendered, ctx)
 
     order_ref = ctx.get("order_ref", "")
@@ -260,6 +262,14 @@ def _with_stock_alert_management(event: str, rendered: str, context: dict) -> st
         return rendered
     note = str(context.get("management_note") or "").strip()
     return f"{rendered.rstrip()}\n{note}" if note else rendered
+
+
+def _with_waitlist_deadline(tpl: str, rendered: str, context: dict) -> str:
+    """O texto próprio da loja que não traz o prazo da vaga o ganha no fim, uma vez."""
+    note = context["waitlist_deadline_note"]
+    if not note or ("waitlist_deadline_note" in tpl and note in rendered):
+        return rendered
+    return f"{rendered.rstrip()}\nVocê tem{note} para confirmar."
 
 
 def _with_fiscal_note(rendered: str, context: dict) -> str:

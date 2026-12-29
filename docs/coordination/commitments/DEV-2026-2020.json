@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-05",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "trilho rápido DEV-2026-2020: SMS, e-mail e WhatsApp (dentro e fora da conversa) dizem \"Confirme seu pedido A47 até as 9h15 para garantir a sua vaga\". Aceite test_chamado_da_fila_diz_o_prazo.py e test_conversa_aberta_vai_o_texto.py (shopman/shop/tests) vermelho-verde na CI"
+  "prova": "trilho rápido DEV-2026-2020: SMS, e-mail e WhatsApp (texto livre e modelo) dizem \"Confirme seu pedido A47 até as 9h15 para garantir a sua vaga\". Aceite shopman/shop/tests/test_chamado_da_fila_diz_o_prazo.py vermelho-verde na CI"
 }

@@ -10,6 +10,7 @@ import pytest
 from django.apps import apps
 from shopman.orderman.models import Order
 
+from shopman.shop.adapters import notification_email, notification_manychat, notification_sms
 from shopman.shop.adapters._notification_templates import render_message
 from shopman.shop.models import NotificationTemplate
 from shopman.shop.notification_copy import CUSTOMER_COPY
@@ -63,3 +64,75 @@ def test_o_texto_do_banco_ganha_o_prazo_e_o_personalizado_fica(personalizado):
 
     corpo = NotificationTemplate.objects.get(event="waitlist_available").body
     assert corpo == ("Texto da casa" if personalizado else CORPO["waitlist_available"])
+
+
+#: O corpo aprovado na Meta (``fila_vaga_disponivel_v2``), com os campos que o flow lê.
+MODELO = "Oi, {customer_name}! Confirme seu pedido {order_ref_short} para garantir a sua vaga."
+TEXTOS = {
+    "padrão": None,
+    "próprio sem o prazo": "Confirme seu pedido {order_ref_short} para garantir sua vaga: {tracking_url}",
+    "próprio com o prazo": "Sua vaga abriu! Confirme{waitlist_deadline_note}: {tracking_url}",
+    # A hora do balcão não é o prazo da vaga, mesmo quando as duas coincidem.
+    "próprio com outra hora": "Confirme o {order_ref_short}. Retirada no balcão até as 9h15.",
+    "próprio com chave quebrada": "Confirme {order_ref_short {tracking_url}",
+}
+PRAZOS = {
+    "hoje": (NOVE_DA_MANHA + timedelta(minutes=15), "até as 9h15"),
+    "amanhã": (NOVE_DA_MANHA + timedelta(hours=16), "até amanhã às 1h"),
+    "sem prazo": (None, ""),
+}
+
+
+def _enviado(settings, monkeypatch, porta, contexto) -> str:
+    """O que a pessoa lê quando o chamado sai por esta porta."""
+    chamadas = []
+    if porta == "sms":
+        return notification_sms._build_message("waitlist_available", contexto)
+    if porta == "e-mail":
+        monkeypatch.setattr(notification_email, "_send_mail_with_id", lambda **dados: chamadas.append(dados) or 1)
+        notification_email.send("ana@example.org", "waitlist_available", contexto)
+        return chamadas[0]["message"]
+    flow = {"waitlist_available": "flow-1"} if porta == "modelo" else {}
+    settings.SHOPMAN_MANYCHAT = {"api_token": "teste", "flow_map": flow}
+    monkeypatch.setattr("shopman.shop.adapters._external.inert", lambda _chave: False)
+    monkeypatch.setattr(notification_manychat, "_reserve_flow_subscriber", lambda *_: None)
+    monkeypatch.setattr(
+        notification_manychat, "_api_call", lambda rota, dados, _c: chamadas.append((rota, dados)) or {"success": True},
+    )
+    assert notification_manychat.send("123", "waitlist_available", contexto) is True
+    if porta == "modelo":
+        assert chamadas[-1][0] == "/sending/sendFlow"
+        return MODELO.format(**{dados["field_name"]: dados["field_value"] for _rota, dados in chamadas[:-1]})
+    return chamadas[-1][1]["data"]["content"]["messages"][0]["text"].replace("*", "")
+
+
+@pytest.mark.parametrize("prazo", PRAZOS)
+@pytest.mark.parametrize("texto", TEXTOS)
+@pytest.mark.parametrize("porta", ["modelo", "texto livre", "sms", "e-mail"])
+def test_todo_chamado_da_fila_diz_o_prazo_uma_vez(settings, monkeypatch, porta, texto, prazo):
+    if TEXTOS[texto]:
+        NotificationTemplate.objects.update_or_create(
+            event="waitlist_available", defaults={"subject": "x", "body": TEXTOS[texto], "is_active": True},
+        )
+    ate, frase = PRAZOS[prazo]
+    contexto = {
+        "order_ref": "WEB-261229-A47", "customer_name": "Ana", "tracking_url": "LINK",
+        "waitlist_deadline": ate.isoformat() if ate else "",
+    }
+    with patch("django.utils.timezone.now", return_value=NOVE_DA_MANHA):
+        lido = _enviado(settings, monkeypatch, porta, contexto)
+
+    do_balcao = texto == "próprio com outra hora" and porta != "modelo"
+    lido = lido.replace("Retirada no balcão até as 9h15.", "") if do_balcao else lido
+    if frase:
+        assert lido.count(frase) == 1, lido
+    else:
+        assert "até" not in lido and "Você tem" not in lido, lido
+
+
+def test_o_texto_proprio_ganha_o_prazo_no_fim():
+    texto = "Confirme seu pedido {order_ref_short}: {tracking_url}"
+    contexto = {"order_ref": "A47", "tracking_url": "LINK", "waitlist_deadline": "2026-12-29T12:15:00+00:00"}
+    with patch("django.utils.timezone.now", return_value=NOVE_DA_MANHA):
+        lido = render_message("waitlist_available", contexto, {"waitlist_available": texto})
+    assert lido == "Confirme seu pedido A47: LINK\nVocê tem até as 9h15 para confirmar."

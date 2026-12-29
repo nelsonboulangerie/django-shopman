@@ -782,7 +782,7 @@ def _note_in_conversation(order, template: str, backend_name: str, recipient: st
             )
             if conversation is None:
                 return
-            approved_template = _sent_as_approved_template(backend_name, template, context, conversation)
+            approved_template = _sent_as_approved_template(backend_name, template)
             if approved_template:
                 # O template aprovado na Meta não leva o código Pix (é longo e opcional,
                 # docs/reference/whatsapp-templates-meta.md): a nota não pode dizer que levou.
@@ -808,19 +808,12 @@ def _note_in_conversation(order, template: str, backend_name: str, recipient: st
         )
 
 
-def _sent_as_approved_template(backend_name: str, template: str, context: dict, conversation) -> bool:
+def _sent_as_approved_template(backend_name: str, template: str) -> bool:
     """O aviso saiu pelo template aprovado na Meta (texto fixo), e não em texto livre?"""
     if backend_name == "manychat":
         from shopman.shop.adapters import notification_manychat
-        from shopman.shop.adapters._notification_templates import derive_context
 
-        if not notification_manychat.sends_as_flow(template):
-            return False
-        chat = conversation.transport_bindings.filter(provider="manychat", transport_channel="whatsapp", status="active")
-        subject = chat.values_list("subject", flat=True).first()
-        config = notification_manychat._get_config()
-        # A mesma decisão do envio: com a conversa aberta, foi o texto livre.
-        return not notification_manychat.route(template, derive_context(context), subject, config)[3]
+        return notification_manychat.sends_as_flow(template)
     from shopman.shop.adapters import notification_whatsapp
 
     return bool((notification_whatsapp._get_config().get("templates") or {}).get(template))
