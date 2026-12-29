@@ -55,7 +55,7 @@ def test_a_hora_sem_janela_volta_com_as_da_loja_e_nada_se_grava(shop):
     late = house.run("receive", {"time": "3h"})
     assert not late.ok and late.says.startswith("Às 3h não há retirada hoje") and "Os horários são: " in late.says
     assert not (tools._open_session(house.ctx).data or {}).get("delivery_time_slot")
-    assert house.still_open("place_order") == "Posso registrar?" and house.still_open("") == "O seu pedido ainda não foi registrado."
+    assert house.still_open("place_order") == "Posso registrar?" and house.still_open("") == "O seu pedido ainda não foi registrado. Que horário fica melhor?"
 
 
 def test_o_cep_sozinho_traz_a_rua_e_a_coordenada_e_cada_falta_tem_a_sua_frase(shop, monkeypatch):

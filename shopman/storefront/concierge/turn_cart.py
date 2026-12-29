@@ -57,6 +57,10 @@ OPEN_TO_ALL = {"look_day", "item_details", "allergy", "ask_team", "call_person"}
 WHILE_OFF = OPEN_TO_ALL | {"pay_order", "send_link"}
 OFF = "Não estamos recebendo pedidos por aqui agora."
 WHOLE_ADDRESS = "Para eu não errar o endereço: qual é o da entrega? Pode escrever inteiro, com rua, número, bairro e complemento."
+#: Cada coisa que falta, como a casa a pergunta; o que falta do endereço, quem pergunta é ``address.question``.
+NEXT = {MISSING["fulfillment_type"]: "Seria para entrega ou retirada?", MISSING["delivery_date"]: "Para que dia seria?", MISSING["delivery_time_slot"]: "Que horário fica melhor?",
+        MISSING["delivery_address"]: "Qual é o endereço da entrega?", MISSING["delivery_out_of_zone"]: "Gostaria de informar outro endereço ou prefere retirar?",
+        MISSING["payment_method"]: "Qual seria a forma de pagamento?"}
 ASKED = "endereço perguntado"  # em ``Veil.known``: a casa já perguntou, e a resposta ainda não veio
 WHICH_NUMBER = "É o número da casa ou o complemento?"
 WITH_A_PERSON = "Chamei uma pessoa da equipe, que continua com você por aqui."
@@ -207,7 +211,17 @@ class CartActions(Screen):
         return {"do": "review"} if ready else None
 
     def still_open(self, name: str) -> str:
-        return (MAY_REGISTER if name == "place_order" else NOT_YET if not name else "") if self._bag() else ""
+        return (MAY_REGISTER if name == "place_order" else " ".join(filter(None, (NOT_YET, self._next_question()))) if not name else "") if self._bag() else ""
+
+    def _next_question(self) -> str:
+        """O primeiro que falta para fechar, perguntado: quem sabe o que falta é a loja, e nenhuma resposta dela termina sem saída."""
+        session = self._session()
+        data = dict(session.data or {})
+        missing = self._missing(session, data, tools._cart_payload(self.ctx, session))
+        first, parts = missing[0] if missing else "", data.get("delivery_address_structured") or {}
+        if first.startswith("outro horário"):
+            first = MISSING["delivery_time_slot"]
+        return NEXT.get(first) or (places.question(parts, from_pin=False) if first and parts and data.get("fulfillment_type") == "delivery" else "")
 
     def _stopped(self, what: str) -> Outcome:
         """Caiu depois de talvez ter feito. A conferência só se promete com o aviso da equipe criado."""

@@ -17,19 +17,21 @@ from shopman.shop.services.auth import customer_by_ref
 from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
 
+from . import address as places
 from . import (
     cancellation,
     discount,
     house_rules,
     order_amendment,
     tools,
+    turn_address,
     turn_receipts,
     turn_truth,
     verification,
 )
 from .effect_site import _other_clause, _product_words
 from .service import copy_message
-from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, WITH_A_PERSON, CartActions, minutes
+from .turn_cart import CODE, MOVES_STOCK, OFF, WHILE_OFF, WITH_A_PERSON, CartActions, Refused, minutes
 from .turn_screen import RESTRICTION, day_name, day_words, weekday
 from .turn_veil import for_team
 
@@ -182,8 +184,18 @@ class ShopmanShop(CartActions):
             told = allergens.words(" ".join(text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)))
             foods = [name for name in foods if name not in dict(allergens.named_allergens(told)[0])] + allergens.unknown_foods(self.said[-1], _product_words())
         if not foods or "allergy" in asked:
-            return ""
+            return self._address_unheard(asked)
         return f"ele citou {', '.join(foods)}. Se é algo que alguém não pode comer ou que faz mal a alguém, use `allergy`; se é só o item que ele quer, responda igual"
+
+    def _address_unheard(self, asked: set[str]) -> str:
+        """Ele escreveu um pedaço do endereço que a sacola espera, e a IA respondeu sem anotá-lo."""
+        data = dict(getattr(self._session(), "data", None) or {})
+        if asked & {"receive", "change_order", "ask_team", "call_person"} or data.get("fulfillment_type") != "delivery":
+            return ""
+        parts = data.get("delivery_address_structured") or {}
+        there, noted = allergens.words(turn_address.told(self.said[-1])), allergens.words(" ".join(str(parts.get(name) or "") for name in ("route", "street_number", "complement", "neighborhood", "postal_code")))
+        waits = not parts or places.missing_words(parts) or "complement" not in parts
+        return "ele escreveu um pedaço do endereço da entrega, e ninguém o anotou: use `receive` com a marca no campo dele" if waits and there and there not in noted else ""
 
     def restricted(self) -> bool:
         return any(ref.startswith(RESTRICTION) for ref in self.veil.known)
@@ -413,9 +425,11 @@ class ShopmanShop(CartActions):
         result, text = self._tool("repeat_order", {"order_ref": order})
         if not result.get("cart"):
             return Outcome(False, says=text or "Este pedido não se monta de novo por aqui.")
-        if asked:
-            self._save(self._cart(), {"delivery_date": "", "delivery_time_slot": ""})
-        return Outcome(True, says=result["lead"], blocks=(*self._cart_block(), *((Block("asks", asked, asks=True),) if asked else ())))
+        if not asked:
+            return Outcome(True, says=result["lead"], blocks=self._cart_block())
+        self._save(self._cart(), {"delivery_date": "", "delivery_time_slot": ""})
+        bag = self._cart_block()[0]  # a pergunta leva a sacola junto: a mensagem que pergunta não repete a sacola à parte
+        return Outcome(True, says=result["lead"], blocks=(Block("asks", f"{bag.text}\n\n{asked}", asks=True, read=f"{bag.read}\n\n{asked}"),))
 
     def _do_send_link(self, page: str, order: str = "") -> Outcome:
         if page != "checkout" and not tools._full_authority(self.ctx):

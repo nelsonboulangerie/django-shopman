@@ -26,6 +26,7 @@ from shopman.storefront.tests.test_turno_garantias import (  # noqa: F401 - fixt
 from shopman.storefront.tests.test_turno_ligacao import do, say, talk  # noqa: F401 - fixture
 from shopman.storefront.tests.test_turno_roteiro import CI, _order, chat, put  # noqa: F401 - fixture
 
+MARK = "[endereço omitido]"
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("service_hours_clock")]
 
 
@@ -77,3 +78,22 @@ def test_quem_pede_mais_um_com_a_sacola_no_site_ouve_uma_vez_que_a_outra_esta_la
     abandon_session(session_key=web.session_key, channel_ref=WEB)
     bridge("tira tudo", do(("set_item", {"item": SKU, "quantity": 0})))
     assert "no site" not in "\n".join(bridge("1 pão", do(("set_item", {"item": SKU, "quantity": 1}))))
+
+
+def test_a_resposta_de_reserva_termina_com_a_pergunta_do_que_falta(chat):  # noqa: F811
+    """A IA fez e não escreveu nada: a casa diz o que fez e pergunta o primeiro que falta, sem beco."""
+    empty = say("")
+    assert "\n".join(chat("4 ciabattas pra amanhã", do(put(4)), empty, empty)).endswith("Seria para entrega ou retirada?")
+    assert "\n".join(chat("entrega", do(("receive", {"mode": "delivery"})), empty, empty)).endswith("?")
+    told = "\n".join(chat("Rua Belo Horizonte, às 15h, pix", do(("receive", {"street": MARK, "time": "15:00"}), ("pay", {"method": "pix"})), empty, empty))
+    assert "Para a entrega, me diga" in told and "número" in told.splitlines()[-1], told
+
+
+def test_o_pedaco_do_endereco_que_a_ia_nao_anotou_volta_para_ela_uma_vez(chat):  # noqa: F811
+    chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix",
+         do(put(4), ("receive", {"mode": "delivery", "street": MARK, "time": "15:00"}), ("pay", {"method": "pix"}), enough=False), say("Tem complemento?"))
+    chat("apto 12, bloco b", say("Qual é o complemento?"), do(("receive", {"complement": MARK})), say(""))
+    assert Session.objects.get(state="open").data["delivery_address_structured"]["complement"] == "apto 12, bloco b"
+    before = len(chat.asked)
+    chat("obrigada", say("Nós que agradecemos!"))
+    assert len(chat.asked) == before + 1
