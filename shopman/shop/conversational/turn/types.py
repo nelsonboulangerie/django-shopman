@@ -115,7 +115,7 @@ class Shop(Protocol):
     def scene(self) -> Scene: ...
     def actions(self) -> tuple[Action, ...]: ...
     def always(self) -> tuple[dict, ...]: ...  # o que a casa faz por esta fala mesmo que a IA não peça (segurança)
-    def promised(self) -> tuple[str, dict] | None: ...  # o que a casa escreveu na última mensagem que faria com o sim dele, e a ação; texto vazio, se a loja já sabe que é sim
+    def promised(self) -> tuple[str, dict, bool] | None: ...  # a oferta que a casa escreveu na última mensagem (vazia, se já se sabe que ele aceitou), a ação que a cumpre, e se a dúvida também a pede
     def as_read(self, text: str) -> str: ...  # o texto como a IA pode ler: o que é pessoal vira marca ("[endereço omitido]")
     def as_written(self, text: str) -> str: ...  # o original de volta no lugar das marcas; a que a loja não sabe qual é fica como está
     def edited(self, text: str, done: set[str]) -> tuple[str, list[str]]: ...  # a frase da IA pelas regras de saída da casa: como sai, e o que não pode sair pelo que se fez
