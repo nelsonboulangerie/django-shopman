@@ -2,38 +2,36 @@
 
 import codecs
 import json
+import logging
 import math
 
 from django.conf import settings
-from rest_framework.exceptions import ParseError, ValidationError
+from rest_framework.exceptions import ParseError
 from rest_framework.parsers import JSONParser
+
+logger = logging.getLogger(__name__)
 
 
 class FiniteJSONParser(JSONParser):
-    """``JSONParser`` que recusa ``1e400``, ``NaN`` e ``Infinity`` com 400, e diz o campo se der.
+    """``JSONParser`` que recusa ``1e400``, ``NaN`` e ``Infinity`` com 400, sem repetir nada do corpo.
 
-    O do DRF deixa passar ``1e400`` (o Python lê infinito) e não abre lugar para o ``parse_float``.
+    O do DRF deixa passar ``1e400`` (o Python lê infinito), não abre lugar para o ``parse_float`` e
+    responde com o texto da exceção. A recusa segue sendo ``ParseError``, que uma rota já trata.
     """
 
     def parse(self, stream, media_type=None, parser_context=None):
-        encoding, refused = (parser_context or {}).get("encoding", settings.DEFAULT_CHARSET), []
+        # Aqui dentro: o ``api_errors`` importa as views do DRF, que carregam este leitor.
+        from shopman.shop.api_errors import FALLBACK_DETAIL, validation_error_payload
 
-        def number(text):  # a trava: o ``json`` passa por aqui todo número do texto, mesmo o de chave repetida
+        def finite(text):  # o ``json`` passa por aqui todo número do texto; o primeiro ruim encerra a leitura
             value = float(text)
             if not math.isfinite(value):
-                refused.append(text)
+                raise ParseError(validation_error_payload(["Número inválido. Confira o valor."]))
             return value
 
+        encoding = (parser_context or {}).get("encoding", settings.DEFAULT_CHARSET)
         try:
-            data = json.load(codecs.getreader(encoding)(stream), parse_constant=number, parse_float=number)
+            return json.load(codecs.getreader(encoding)(stream), parse_constant=finite, parse_float=finite)
         except (ValueError, RecursionError) as exc:
-            raise ParseError(f"JSON parse error - {exc}") from exc
-        field, pending = "", [("", data)] if refused else []
-        while pending and not field:  # pilha, e não recursão: corpo muito aninhado não estoura
-            path, value = pending.pop()
-            field = path if isinstance(value, float) and not math.isfinite(value) else ""
-            items = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
-            pending.extend((f"{path}.{key}" if path else str(key), item) for key, item in items)
-        if refused:
-            raise ValidationError({field or "non_field_errors": ["Número inválido. Confira o valor."]})
-        return data
+            logger.warning("api_json_unreadable type=%s: %s", type(exc).__name__, exc)
+            raise ParseError(validation_error_payload([FALLBACK_DETAIL])) from exc
