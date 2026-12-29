@@ -18,7 +18,8 @@ async function measure(page: Page) {
       const box = { top: Math.max(own.top, 0), bottom: Math.min(own.bottom, window.innerHeight), left: Math.max(own.left, 0), right: Math.min(own.right, window.innerWidth) };
       for (let parent = el.parentElement; parent; parent = parent.parentElement) {
         parent.scrollTop = 0;
-        if (getComputedStyle(parent).overflow === "visible") continue;
+        // Linha que vaza da seção do valor está por cima do vizinho: conta como cortada.
+        if (getComputedStyle(parent).overflow === "visible" && !parent.matches("[data-pos-total]")) continue;
         const clip = parent.getBoundingClientRect();
         box.top = Math.max(box.top, clip.top);
         box.bottom = Math.min(box.bottom, clip.bottom);
