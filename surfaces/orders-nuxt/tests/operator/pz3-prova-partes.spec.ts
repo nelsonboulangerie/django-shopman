@@ -5,7 +5,7 @@ import { capture, settled } from "./support/stack";
 
 const seen = (page: Page, selector: string) => page.locator(selector).filter({ visible: true }).first();
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).filter({ visible: true }).first();
-const says = (page: Page, text: string) => expect(page.getByLabel("Avisos").filter({ visible: true }).first()).toContainText(text.replace(/R\$ /g, "R$\u00a0"));
+const says = (page: Page, text: string) => expect(page.locator('[role="group"][aria-label="Avisos"]').filter({ visible: true }).first()).toContainText(text.replace(/R\$ /g, "R$\u00a0"));
 const change = (page: Page, value: string) => expect(seen(page, "[data-pos-total]")).toContainText(value);
 
 for (const [size, width, height] of [["375", 375, 812], ["820", 820, 1180], ["1366", 1366, 768]] as const) {
