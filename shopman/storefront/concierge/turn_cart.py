@@ -73,14 +73,14 @@ def with_part(kept: str, said: str) -> str:
 
 def whole_complement(said: str) -> str | None:
     """O complemento, se cada pedaço entre vírgulas é um por inteiro; ``None``, se algum não é: aí se pergunta (``effect_site.address_parts``)."""
-    if _NONE.fullmatch(folded := places._fold(said := said.strip(" .!"))):
+    if _NONE.fullmatch(folded := places._fold(said := said.strip(" .!"))) or folded in places._NO_COMPLEMENT:
         return "sem complemento"
     return said if not said or all(_COMPLEMENT.fullmatch(piece.strip()) for piece in folded.split(",")) else None
 
 
 def units_in(street: str) -> str:
     """O complemento que veio com a rua: o pedaço que é complemento por inteiro, sozinho ou depois do número ("Rua Santos 350 sala 4")."""
-    found = ((piece.split(), re.fullmatch(rf"(?:(?:.*\D)?\d{{1,5}} )?({_UNIT}(?:(?: e| -)? {_UNIT})*)", places._fold(piece))) for piece in street.split(","))
+    found = ((piece.split(), re.fullmatch(rf"(?:(?:.*?\D)?\d{{1,5}} )??({_UNIT}(?:(?: e| -)? {_UNIT})*)", places._fold(piece))) for piece in street.split(","))
     return ", ".join(" ".join(words[-len(unit[1].split()):]) for words, unit in found if unit)
 
 
