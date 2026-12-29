@@ -406,10 +406,10 @@ const dayClosing = {
   ].map(([sku, name, classification]) => ({ sku, name, classification })),
   has_items: true, already_closed: DAY_CLOSED,
   existing_closing_display: DAY_CLOSED ? "Fechado às 19:40 por Ana" : "",
-  production_summary: DAY_CLOSED ? {
-    CROISSANT: { recipe_ref: "r-cro", output_sku: "CROISSANT", planned: 120, finished: 118, loss: 2 },
-    BAGUETE: { recipe_ref: "r-bag", output_sku: "BAGUETE", planned: 60, finished: 60, loss: 0 },
-  } : undefined,
+  production_lines: DAY_CLOSED ? [
+    { recipe_ref: "r-bag", sku: "BAGUETE", name: "BAGUETE", planned: 60, finished: 60, loss: 0 },
+    { recipe_ref: "r-cro", sku: "CROISSANT", name: "CROISSANT", planned: 120, finished: 118, loss: 2 },
+  ] : [],
   reconciliation_errors: DAY_CLOSED ? [{ sku: "PAIN-CHOC", sold_qty: 40, available_qty: 37, deficit_qty: 3 }] : [],
   pending_production: [{
     ref: "WO-042", output_sku: "BAGUETE", recipe_name: "Baguete", status: "started", status_label: "Iniciada",
