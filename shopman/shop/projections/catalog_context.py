@@ -606,14 +606,12 @@ def session_line_promise(
     sku: str,
     qty,
     reading: dict,
-    own_held=Decimal("0"),
 ) -> tuple[bool, Decimal | None]:
     """A decisão do Stockman para uma linha da sacola, sobre uma leitura já feita.
 
-    A reserva da própria sessão já é dela, e o Stockman a desconta da promessa
-    de todo mundo: pergunta-se só pelo que falta (``qty - own_held``) e o teto
-    devolvido soma a reserva de volta. A regra (``demand_ok``, pausa, SKU sem
-    ledger, teto finito) não é refeita aqui: é ``decision_from_availability``.
+    ``reading`` é a de :func:`orderable_for_skus`: a reserva da própria sacola já
+    voltou para ela, e ``qty`` é o total da linha. A regra (``demand_ok``, pausa,
+    SKU sem ledger, teto finito) não é refeita aqui: é ``decision_from_availability``.
 
     Devolve ``(approved, ceiling)``: ``ceiling`` é o máximo que esta sessão
     pode ter, ``None`` sem teto finito (sem ledger, ``demand_ok``) e ``0``
@@ -621,15 +619,13 @@ def session_line_promise(
     """
     from shopman.stockman.services.availability import decision_from_availability
 
-    own = Decimal(str(own_held or 0))
-    asked = max(Decimal(str(qty)) - own, Decimal("0"))
-    decision = decision_from_availability(sku, asked, reading)
+    decision = decision_from_availability(sku, max(Decimal(str(qty)), Decimal("0")), reading)
     if decision.is_paused:
         return False, Decimal("0")
     ceiling = decision.orderable_ceiling
     from shopman.shop.services.weighed_sale import sellable_qty
 
-    return decision.approved, (None if ceiling is None else max(Decimal("0"), sellable_qty(sku, ceiling + own)))
+    return decision.approved, (None if ceiling is None else max(Decimal("0"), sellable_qty(sku, ceiling)))
 
 
 def availability_for_sku(
@@ -819,6 +815,7 @@ def availability_and_today_for_skus(
     *,
     channel_ref: str,
     also_today: list[str] | tuple[str, ...] = (),
+    room: Any = None,
 ) -> tuple[dict[str, dict | None], dict[str, dict]]:
     """Disponibilidade do cardápio (hoje + fila de espera) e o pronto de HOJE cru.
 
@@ -835,6 +832,8 @@ def availability_and_today_for_skus(
     (:func:`availability_for_skus_on_dates`), em vez de uma leitura inteira
     por data. As datas candidatas continuam sendo as dos ``skus`` do
     cardápio: ``also_today`` só pega carona na leitura de hoje.
+
+    ``room``: a sacola de quem pergunta. A disponibilidade sai como ela pode pedir; ``hoje`` segue cru.
     """
     if not skus:
         return {}, {}
@@ -846,7 +845,7 @@ def availability_and_today_for_skus(
 
         kwargs = _channel_scope_kwargs(channel_ref)
         today = timezone.localdate()
-        read_skus = list(dict.fromkeys([*skus, *(sku for sku in also_today if sku)]))
+        read_skus = list(dict.fromkeys([*skus, *(sku for sku in also_today if sku), *(room.skus if room else ())]))
 
         combined = _read_today_and_next_batches(
             skus,
@@ -854,6 +853,7 @@ def availability_and_today_for_skus(
             channel_ref=channel_ref,
             today=today,
             kwargs=kwargs,
+            room=room,
         )
         if combined is not None:
             current, next_batches = combined
@@ -864,6 +864,8 @@ def availability_and_today_for_skus(
                 channel_ref=channel_ref,
             )
         today_raw = {sku: current[sku] for sku in read_skus}
+        if room is not None:
+            current = {sku: room.reading(today_raw, sku=sku, on=today, keep=True) for sku in skus}
         if not next_batches:
             return {sku: current[sku] for sku in skus}, today_raw
         return (
@@ -888,6 +890,7 @@ def _read_today_and_next_batches(
     channel_ref: str,
     today: date,
     kwargs: dict,
+    room: Any = None,
 ) -> tuple[dict[str, dict], dict[str, tuple[date, dict]]] | None:
     """Hoje e as fornadas candidatas da fila numa leitura só do Stockman.
 
@@ -912,7 +915,10 @@ def _read_today_and_next_batches(
         if not _same_scope_kwargs(waitlist.scope_kwargs(channel_ref), kwargs):
             return None
         by_date = stock_on_dates(read_skus, [today, *candidates], **kwargs)
-        next_batches = waitlist.first_batch_with_planned(skus, candidates, by_date)
+        ahead = by_date if room is None else {
+            on: {sku: room.reading(by_date[on], sku=sku, on=on) for sku in skus} for on in candidates
+        }
+        next_batches = waitlist.first_batch_with_planned(skus, candidates, ahead)
     except Exception:
         logger.warning("catalog_availability.single_read_failed; reading separately", exc_info=True)
         return None
@@ -1021,15 +1027,17 @@ def bundle_availability_from_components(
 
 
 def bundle_components_for_skus(bundle_skus: list[str]) -> dict[str, list[dict]]:
-    """Componentes de cada bundle (``expand_bundle``); falha de expansão vira lista vazia."""
-    expanded: dict[str, list[dict]] = {}
-    for sku in bundle_skus:
-        try:
-            components = expand_bundle(sku)
-        except Exception:
-            logger.warning("bundle_expand_failed sku=%s", sku, exc_info=True)
-            components = []
-        expanded[sku] = components
+    """Componentes de cada pacote, numa consulta; produto simples e falha de leitura viram lista vazia."""
+    from shopman.offerman.models import ProductComponent
+
+    expanded: dict[str, list[dict]] = {sku: [] for sku in bundle_skus}
+    try:
+        for row in ProductComponent.objects.filter(parent__sku__in=expanded).select_related("parent", "component"):
+            expanded[row.parent.sku].append(
+                {"sku": row.component.sku, "name": row.component.name, "qty": row.qty}
+            )
+    except Exception:
+        logger.warning("bundle_expand_failed skus=%s", bundle_skus, exc_info=True)
     return expanded
 
 
@@ -1102,6 +1110,46 @@ def bundle_availability_for_skus(
     return result
 
 
+def orderable_for_skus(
+    skus: list[str], *, channel_ref: str, session_key: str = "", target_date: date | None = None,
+    bundle_skus: list[str] | tuple[str, ...] = (),
+) -> dict[str, dict | None]:
+    """O que ESTA sacola pode pedir de cada SKU: o total que a linha pode TER, não o que falta somar.
+
+    A disponibilidade do canal com o que a sacola já reservou voltando para ela
+    (``services.session_room``). ``bundle_skus``: quais destes são pacotes, que valem o
+    componente mais escasso. Com ``target_date``, é a leitura DAQUELE dia e só dele; sem
+    ela, é hoje (com a fila), e o que a sacola já segura para outro dia segue dela.
+    """
+    from django.utils import timezone
+
+    from shopman.shop.services.session_room import session_room
+
+    room = session_room(session_key, channel_ref=channel_ref) if session_key else None
+    components = bundle_components_for_skus(list(bundle_skus)) if bundle_skus else {}
+    parts = bundle_component_skus(components)
+    day = target_date or timezone.localdate()
+    if target_date is not None:
+        raw = availability_for_skus(
+            list(dict.fromkeys([*skus, *parts, *(room.skus if room else ())])), channel_ref=channel_ref, target_date=target_date,
+        )
+        found = {sku: room.reading(raw, sku=sku, on=day) if room else raw.get(sku) for sku in skus}
+    else:
+        found, raw = availability_and_today_for_skus(skus, channel_ref=channel_ref, also_today=parts, room=room)
+    for sku, parts_of in components.items():
+        if (found.get(sku) or {}).get("is_paused"):
+            continue  # o próprio pacote está pausado: nenhum componente o reabre
+        known = {
+            part: room.reading(raw, sku=part, on=day, line=sku, keep=target_date is None) if room else raw.get(part)
+            for part in bundle_component_skus({sku: parts_of})
+        }
+        found.update(bundle_availability_for_skus(
+            [sku], channel_ref=channel_ref, expanded={sku: parts_of}, target_date=target_date,
+            today_availability={part: info for part, info in known.items() if info is not None},
+        ))
+    return found
+
+
 def planned_supply_for_skus(skus: list[str], *, horizon_days: int = 2) -> dict[str, int]:
     """Suprimento planejado (fornadas futuras) por SKU até ``horizon_days`` dias.
 
@@ -1134,30 +1182,6 @@ def planned_supply_for_skus(skus: list[str], *, horizon_days: int = 2) -> dict[s
     except Exception as exc:
         logger.warning("planned_supply_failed: %s", exc, exc_info=True)
         return {}
-
-
-def availability_with_own_hold(raw_avail: dict | None, own_hold: int) -> dict | None:
-    if raw_avail is None or own_hold <= 0:
-        return raw_avail
-    adjusted = dict(raw_avail)
-    if adjusted.get("total_promisable") is not None:
-        adjusted["total_promisable"] = Decimal(str(adjusted["total_promisable"])) + Decimal(own_hold)
-    if adjusted.get("total_available") is not None:
-        adjusted["total_available"] = Decimal(str(adjusted["total_available"])) + Decimal(own_hold)
-    return adjusted
-
-
-def own_holds_by_sku(session_key: str, skus: list[str]) -> dict[str, Decimal]:
-    """This session's active hold quantity per SKU (read facade).
-
-    Lets the storefront read paths (cart, PDP) tell "unavailable to the
-    public" apart from "this session already holds all of it" without
-    reaching into the write-side; delegates to the canonical availability
-    read helper.
-    """
-    from shopman.shop.services import availability
-
-    return availability.own_holds_by_sku(session_key, skus)
 
 
 def _stock_ceiling(raw_avail: dict) -> Decimal | None:
