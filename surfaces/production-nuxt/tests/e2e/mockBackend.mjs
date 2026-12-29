@@ -520,6 +520,28 @@ const RECIPE_CARDS = RECIPES.map((recipe, index) => ({
 }));
 
 // A fila do padeiro: do que mais sai para o que menos sai, a massa da peça em destaque.
+const DAILY_LIMITS = {
+  limits: {
+    items: [
+      {
+        ref: "croissant", name: "Croissant", status: "pending", status_label: "A aprovar",
+        current: "144", suggested: "85", headline: "Sugestão: 85 por dia", current_label: "Vale hoje: 144 por dia",
+        basis: [
+          "Em 5 dias dos últimos 12 meses de movimento vendemos 85 ou mais.",
+          "Média: 37,9 por dia. Melhor dia: 93, em 09/05/2026. Contado de 280 dias com venda.",
+        ],
+        decided_display: "",
+      },
+      {
+        ref: "pita", name: "Pita", status: "learning", status_label: "Provisório",
+        current: "72", suggested: null, headline: "Ainda sem sugestão", current_label: "Vale hoje: 72 por dia",
+        basis: ["A sugestão precisa de 30 dias de venda; ainda há 9."], decided_display: "",
+      },
+    ],
+    pending_total: 1,
+  },
+};
+
 const RECIPE_REVIEW = {
   queue: {
     items: [
@@ -1078,6 +1100,7 @@ function populatedResponse(url, { kg = false } = {}) {
   if (/\/production\/qc\/?(\?|$)/.test(url)) return QC_POPULATED;
   if (/\/production\/weighing\/?(\?|$)/.test(url)) return WEIGHING_POPULATED;
   if (/\/recipes\/review\/?(\?|$)/.test(url)) return RECIPE_REVIEW;
+  if (/\/recipes\/limits\/?(\?|$)/.test(url)) return DAILY_LIMITS;
   if (/\/recipes\/compare\/?(\?|$)/.test(url)) return recipeCompare(url);
   if (/\/recipes\/ingredients\/?(\?|$)/.test(url)) return recipeIngredients(url);
   if (/\/recipes\/reference\/?(\?|$)/.test(url)) return RECIPE_REFERENCE;

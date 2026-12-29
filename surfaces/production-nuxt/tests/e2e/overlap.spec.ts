@@ -29,6 +29,7 @@ const ROUTES: ReadonlyArray<{ path: string; scenario: string }> = [
   { path: "/reports", scenario: "reports-populated" },
   { path: "/recipes", scenario: "populated" },
   { path: "/recipes/review", scenario: "populated" },
+  { path: "/recipes/limits", scenario: "populated" },
   { path: "/recipes/new", scenario: "populated" },
   { path: "/recipes/compare", scenario: "populated" },
   { path: "/recipes/pao-frances", scenario: "populated" },

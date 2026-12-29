@@ -2197,6 +2197,29 @@
           "status": "pending"
         },
         {
+          "id": "recipe-limits",
+          "source_files": [
+            "app/pages/recipes/limits.vue"
+          ],
+          "routes": [
+            "/recipes/limits"
+          ],
+          "variants": [
+            "list",
+            "editing",
+            "empty",
+            "forbidden"
+          ],
+          "families": [
+            "action",
+            "field",
+            "navigation",
+            "data-display",
+            "feedback"
+          ],
+          "status": "pending"
+        },
+        {
           "id": "recipe-review",
           "source_files": [
             "app/pages/recipes/review.vue"

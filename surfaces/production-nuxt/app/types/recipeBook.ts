@@ -7,6 +7,8 @@
 // shape the surface authors, everything else arrives screen-ready (ADR-014).
 
 import type {
+  DailyLimitProjection,
+  DailyLimitsProjection,
   FormulaLensProjection,
   IngredientOptionProjection,
   RecipeBookAccessProjection,
@@ -22,6 +24,8 @@ import type {
 } from "~/generated/recipeBookContract";
 
 export type {
+  DailyLimitProjection,
+  DailyLimitsProjection,
   CaptureItemProjection,
   CriterionAverageProjection,
   ExternalReferenceProjection,
@@ -266,6 +270,14 @@ export interface CaptureImagePayload {
 export interface RecipeBookListResponse {
   book: RecipeBookListProjection;
   access: RecipeBookAccessProjection;
+}
+
+export interface DailyLimitsResponse {
+  limits: DailyLimitsProjection;
+}
+
+export interface DailyLimitDecisionResponse {
+  item: DailyLimitProjection | null;
 }
 
 export interface RecipeReviewQueueResponse {

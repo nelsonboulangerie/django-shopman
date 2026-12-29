@@ -22,6 +22,8 @@ const props = defineProps<{
   hideRefresh?: boolean;
   /** A ação primária da tela: botão na mesa, ícone fixo (ou topo do ⋯) no celular. */
   primary?: OperatorHeaderAction;
+  /** Outras ações da tela: moram no ⋯, na mesa e no celular, antes de Atualizar. */
+  more?: OperatorHeaderAction[];
   activeFilters?: OperatorActiveFilter[];
   clearFilters?: () => void;
 }>();
@@ -37,11 +39,12 @@ const refreshAction = computed<OperatorHeaderAction[]>(() =>
     ? []
     : [{ label: "Atualizar", icon: "i-lucide-refresh-cw", onSelect: () => emit("refresh") }],
 );
-// Mesa: a primária é botão no `#actions` e o ⋯ só leva Atualizar. Celular: a primária
+// Mesa: a primária é botão no `#actions` e o ⋯ leva o resto. Celular: a primária
 // disputa a vaga de ícone (priority 1) e Atualizar vai para o ⋯.
-const deskActions = computed(() => (refreshAction.value.length ? refreshAction.value : undefined));
+const menuActions = computed(() => [...(props.more ?? []), ...refreshAction.value]);
+const deskActions = computed(() => (menuActions.value.length ? menuActions.value : undefined));
 const phoneActions = computed(() => {
-  const list = [...(props.primary ? [{ ...props.primary, priority: 1 }] : []), ...refreshAction.value];
+  const list = [...(props.primary ? [{ ...props.primary, priority: 1 }] : []), ...menuActions.value];
   return list.length ? list : undefined;
 });
 </script>
