@@ -50,3 +50,12 @@ def test_o_endereco_escrito_agora_vence_o_do_cadastro(chat, customer):  # noqa: 
 
 def test_a_frase_que_nega_se_confere_com_o_item_negado(chat):  # noqa: F811
     assert "Ciabatta está disponível" in _denied(chat, "Pão tem, mas ciabatta não.", "tem ciabatta?", estoque="não tem")
+
+
+@pytest.mark.parametrize(("said", "line", "same"), [
+    ("Rua Santos 350, Centro, sem complemento", "Rua Santos, 350 - Centro", True), ("rua santos 350 cep 86020-040", "Rua Santos, 350 - Centro", True),
+    ("Rua Santos 350 apto 12", "Rua Bahia, 350 - Centro", False), ("Rua Santos 10", "Rua Santos, 350 - Centro", False), ("350", "Rua Santos, 350", True)])
+def test_o_trecho_escrito_e_o_endereco_anotado_se_comparam_pela_rua_e_pelo_numero(said, line, same):
+    from shopman.storefront.concierge.turn_screen import _is_there, _street
+
+    assert _is_there(said, line) is same and not _street("no trabalho") and not _street("apto 12, bloco b")
