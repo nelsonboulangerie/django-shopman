@@ -1,0 +1,129 @@
+"""Os contratos da conversa: o que entra, o que muda e o que espera resposta. Python puro, só stdlib."""
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+
+Json = str | int | bool | None | list["Json"] | dict[str, "Json"]
+
+# ── Loja: 2 operações ────────────────────────────────────────────────────────
+@dataclass(frozen=True, slots=True)
+class Party:
+    conversation: str            # nunca nasce de texto do cliente
+    assurance: str               # "anonymous" | "transported" | "verified"
+    rev: int                     # a revisão da conversa que este turno leu
+
+@dataclass(frozen=True, slots=True)
+class Block:                     # texto da loja; sai como está
+    text: str                    # o que o cliente lê
+    read: str                    # o que a IA e os conferentes leem. Obrigatório, sem padrão
+    sole: bool = False           # com ele na mensagem, nenhuma frase da IA sai
+
+@dataclass(frozen=True, slots=True)
+class Offer:                     # espelha shop.projections.types.Action
+    ref: str; kind: str          # "look" | "act"
+    what: str                    # para que serve, na frase da loja
+    args: Mapping[str, Json]     # {"enum": [...]} | {"int": [min, max]} | {"text": max}
+    enabled: bool; reason: str   # reason: por que não, na frase da loja; sai ao cliente se a IA a pedir
+    asks: bool                   # True: pedir não executa, abre a pergunta de consentimento. Sem padrão
+
+@dataclass(frozen=True, slots=True)
+class Ask:                       # a pergunta da loja que está de pé: no máximo uma por cliente
+    id: str                      # fechado: o que a resposta faz, com que argumentos, sobre qual estado.
+                                 # Muda se qualquer coisa mudar. Vale uma vez
+    kind: str                    # "consent" | "sealed:<tipo>"
+    block: Block                 # a pergunta como o cliente a lê
+    options: tuple[tuple[str, str], ...]    # (valor, rótulo) para canal com botão; () se não há
+
+@dataclass(frozen=True, slots=True)
+class View:
+    ref: str
+    read: str                    # a vista como a IA a lê
+    facts: Mapping[str, str]     # id -> valor escrito como a casa escreve
+    blocks: tuple[Block, ...]
+    offers: tuple[Offer, ...]
+    ask: Ask | None              # só a raiz a traz
+    missing: str                 # a pergunta da loja para o que falta; só sai se a IA não falou
+    complete: bool               # o que não está aqui não existe nesta vista
+
+@dataclass(frozen=True, slots=True)
+class Call:
+    offer: str; args: Mapping[str, Json]
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    ask: str                     # Ask.id
+    value: Json                  # o valor do botão, o conteúdo lacrado, ou None para o sim
+    evidence: tuple[str, ...]    # ids das entradas, nunca o texto
+
+@dataclass(frozen=True, slots=True)
+class Receipt:
+    state: str                   # "applied" | "refused" | "unknown"
+    block: Block                 # o que a loja diz do que foi pedido: feito, ou por que não
+
+class Store(Protocol):
+    def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View: ...
+    def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt: ...
+        # tudo ou nada; confere who.rev sob a trava da conversa, na transação;
+        # a mesma vaga (slot) devolve sempre o primeiro recibo aplicado nela, peça o que pedir
+
+# ── IA: 1 operação ───────────────────────────────────────────────────────────
+@dataclass(frozen=True, slots=True)
+class Say:
+    lines: tuple[str, ...]       # uma frase por item; número só por {id} de fato
+
+Step = tuple[Call, ...] | Say    # pedidos OU fala
+
+@dataclass(frozen=True, slots=True)
+class Table:                     # só texto: nenhum Block chega aqui
+    said: tuple[str, ...]        # as falas do lote
+    before: tuple[str, ...]      # o fim da conversa
+    views: tuple[str, ...]       # View.read e Block.read das vistas na mesa
+    results: tuple[str, ...]     # Receipt.block.read deste turno
+    offers: tuple[Offer, ...]
+    ask: str                     # a pergunta da loja que existe agora, como se lê; "" se não há
+
+class Model(Protocol):
+    def step(self, table: Table) -> Step: ...
+
+# ── Casca: 2 operações ───────────────────────────────────────────────────────
+@dataclass(frozen=True, slots=True)
+class Inbound:
+    id: str; at: datetime        # id local e hora de chegada, dados pela casca
+    kind: str                    # "text" | "choice" | "sealed:<tipo>" | "event" | "took" | "returned"
+    text: str = ""
+    ask: str = ""; value: Json = None       # "choice" e "sealed": a pergunta e o conteúdo
+
+@dataclass(frozen=True, slots=True)
+class Conversation:
+    key: str; rev: int
+    owner: str                   # "auto" | "person"
+    pending: tuple[Inbound, ...] # o lote: o que chegou e ainda não foi respondido, em ordem
+    armed: str                   # id da pergunta que fechou a última mensagem entregue; "" se nenhuma
+    armed_at: datetime | None    # quando a última parte foi aceita pelo canal
+    shown: str                   # essa mensagem inteira, como entregue e como a IA pode ler
+    tail: tuple[str, ...]        # o fim da conversa, só como a IA pode ler
+
+@dataclass(frozen=True, slots=True)
+class Out:
+    parts: tuple[str, ...]; read: str       # o que o cliente lê; e a mesma mensagem como a IA a lê
+    ask: Ask | None              # a pergunta que fecha a mensagem
+
+class Shelf(Protocol):
+    def load(self, key: str) -> Conversation: ...
+    def save(self, expected_rev: int, consumed: tuple[str, ...], out: Out | None, record: "TurnRecord") -> bool: ...
+        # grava junto: lote consumido, saída e registro. A casca entrega a saída por partes,
+        # com repetição; só arma quando a última parte foi aceita e rev não mudou; qualquer outra
+        # mensagem entregue desarma. É a casca que grava `took` e `returned`, muda `owner` e desarma
+
+# ── Núcleo: 1 função ─────────────────────────────────────────────────────────
+Check = Callable[[tuple[str, ...], Table], frozenset[int]]     # frases a tirar
+Accept = Callable[[str, tuple[str, ...]], bool]                # (última mensagem entregue, falas do lote)
+
+@dataclass(frozen=True, slots=True)
+class Profile:
+    max_steps: int; deadline_s: float
+    settle_s: float              # resposta sem id que chegou antes disto, contado da pergunta, não vale
+    fallback: str                # a frase da casa; não termina em pergunta
