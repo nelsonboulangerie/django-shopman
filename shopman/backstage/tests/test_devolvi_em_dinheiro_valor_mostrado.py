@@ -21,8 +21,8 @@ from shopman.backstage.tests.test_estorno_na_maquininha_valor_mostrado import _e
 pytestmark = pytest.mark.django_db
 
 GESTOS = {
-    "cash": ("cash-refund", "devolver", "Última devolução registrada", "entregou o dinheiro"),
-    "credit": ("card-machine-refund", "estornar na maquininha", "Último estorno registrado", "fez o estorno na maquininha"),
+    "cash": ("cash_refund", "devolver", "Última devolução registrada", "entregou o dinheiro"),
+    "credit": ("card_machine_refund", "estornar na maquininha", "Último estorno registrado", "fez o estorno na maquininha"),
 }
 # Entre a tela (R$ 15 a devolver) e o toque: a quantidade nova da encomenda, ou outra devolução; e o devido de agora.
 MUDANCAS = {
@@ -40,15 +40,16 @@ def _no_livro(order) -> tuple[int, int]:
 
 
 def _recusa(client, operator, manager, meio, mudanca, pedidos=1):  # noqa: F811
-    rota, verbo, ultima, ja_fez = GESTOS[meio]
+    gesto, verbo, ultima, ja_fez = GESTOS[meio]
     passos, devido_q = MUDANCAS[mudanca]
     cash.open_shift(operator=operator, float_q=20000)
     client.force_login(operator)
     bind_station(client, Terminal.default().ref)
 
     def toca(order, **valor):
+        rota = reverse(f"api-backstage-pos-{gesto.replace('_', '-')}", args=[order.ref])
         corpo = {"client_request_id": str(uuid4()), "manager_approval": {"username": manager.username, "pin": MANAGER_PIN}}
-        return client.post(reverse(f"api-backstage-pos-{rota}", args=[order.ref]), data=corpo | valor, content_type="application/json")
+        return client.post(rota, data=corpo | valor, content_type="application/json")
 
     for order in [_order(f"VM-{n}", qty=3, method=meio, paid=True) for n in range(pedidos)]:  # R$ 45
         for passo in [2, *passos]:
@@ -59,7 +60,10 @@ def _recusa(client, operator, manager, meio, mudanca, pedidos=1):  # noqa: F811
         antes, sem_valor, response = _no_livro(order), toca(order), toca(order, amount_q=1500)
         assert _no_livro(order) == antes, "o sistema gravou um valor diferente do que a tela mostrou"
         assert (sem_valor.status_code, response.status_code) == (422, 409), response.json()
-        registrada = rf" {ultima}: R\$ 15,00, \d\d/\d\d às \d+h(\d\d)?, por {operator.username}\." if antes[0] else ""
+        erros = [sem_valor.json().get("error", {}), response.json().get("error", {})]
+        assert [erro.get("code") for erro in erros] == [f"{gesto}_amount_required", f"{gesto}_changed"]
+        assert meio != "cash" or erros[1].get("context") == {"due_q": devido_q}
+        registrada = rf" {ultima}: R\$ 15,00, \d\d/\d\d às \d+h(\d\d)?\." if antes[0] else ""
         frase = (
             rf"Nada foi registrado agora\. O valor a {verbo} deste pedido mudou: era R\$ 15,00, agora é "
             rf"R\$ {devido_q // 100},00\.{registrada} Se você já {ja_fez}, pare e chame o gerente\."

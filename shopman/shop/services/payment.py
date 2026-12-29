@@ -2135,7 +2135,6 @@ class _RefundChanged(OperatorRefusal):
     """O devido não é o que a tela mostrou: nada foi gravado. A frase diz os fatos do livro, nunca deduz quem fez."""
 
     def __init__(self, order, *, shown_q: int, due_q: int):
-        from django.contrib.auth import get_user_model
         from shopman.utils.formatting import format_local
         from shopman.utils.monetary import format_money
 
@@ -2145,10 +2144,8 @@ class _RefundChanged(OperatorRefusal):
         )
         last = order.events.filter(type=self.event).order_by("seq").last()
         if last is not None:
-            who = last.actor.rpartition(":")[2]
-            user = get_user_model().objects.filter(username=who).first()
             when = format_local(last.created_at, "%d/%m às {clock}")
-            message += f" {self.last}: R$ {format_money(last.payload['amount_q'])}, {when}, por {user and user.get_full_name() or who}."
+            message += f" {self.last}: R$ {format_money(last.payload['amount_q'])}, {when}."
         recovery = f"Se você já {self.done}, pare e chame o gerente."
         super().__init__(f"{message} {recovery}", code=self.refusal_code, recovery=recovery)
         self.due_q = due_q
