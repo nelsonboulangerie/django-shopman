@@ -1553,10 +1553,10 @@ defineExpose({
          abertura do atendimento, e agora moram na barra do topo, que segue
          visível durante o checkout. Perguntar de novo aqui era ter o mesmo botão
          em dois lugares da mesma tela. -->
-    <!-- TABLET EM PÉ (de `md` a `lg`): o valor em cima, na largura toda e com a altura dele; embaixo,
-         lado a lado, o instrumento e o pedido, na mesma largura que têm no `lg`. Empilhadas, as três
-         não cabem na altura da tela, e quem cedia era o valor, até sumir. -->
-    <div class="flex min-h-0 w-full flex-1 flex-col gap-6 overflow-hidden md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:grid-rows-[auto_minmax(18rem,1fr)] md:max-lg:gap-4 lg:flex-row lg:gap-4 xl:gap-6">
+    <!-- DE `md` PARA CIMA o valor e o Validar estão sempre inteiros e à vista: o resto rola dentro da
+         própria coluna. De `md` a `lg`, o valor em cima, na largura toda e com a altura dele (no máximo
+         metade da tela); embaixo, lado a lado, o instrumento e o pedido. -->
+    <div class="flex min-h-0 w-full flex-1 flex-col gap-6 overflow-hidden md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:grid-rows-[fit-content(50%)_minmax(0,1fr)] md:max-lg:gap-4 lg:flex-row lg:gap-4 xl:gap-6">
 
       <!-- LEFT · coluna de trabalho, agrupada por SEMÂNTICA (Hyper Focus: chrome
            espalhado não responde "qual é a próxima ação"). Quatro seções, na
@@ -1890,7 +1890,7 @@ defineExpose({
              a última linha, e abre a frase no toque. -->
         <div
           v-if="notices.length || remarks.length"
-          class="flex shrink-0 flex-col gap-2"
+          class="flex shrink-0 flex-col gap-2 md:min-h-0 md:shrink md:overflow-y-auto"
           role="group"
           aria-label="Avisos"
           aria-live="polite"
@@ -1999,10 +1999,10 @@ defineExpose({
              invertida bem na hora em que o erro custa dinheiro de verdade.
              Com troco na mesa, os dois trocam de lugar; o total não some, só
              recolhe para uma linha de conferência.
-             Sem `min-h-0`: a altura do número é o piso da seção. Com ele, avisos e
-             formas de pagamento a espremiam até o número sumir. -->
+             A altura do número é o piso da seção: quem cede são os avisos e as formas
+             de pagamento, que rolam. -->
         <section
-          class="flex flex-1 flex-col items-center justify-center text-center"
+          class="flex flex-1 flex-col items-center justify-center text-center md:flex-[1_0_auto]"
           :aria-label="payState === 'change' ? 'Troco' : totalLabel"
           :aria-busy="payState === 'pending' && !reviewFailed ? 'true' : undefined"
           aria-live="polite"
@@ -2050,7 +2050,7 @@ defineExpose({
         </section>
 
         <!-- linhas de pagamento + troco/restante -->
-        <div v-if="tenderLines.length" class="shrink-0 border-t pt-3">
+        <div v-if="tenderLines.length" class="shrink-0 border-t pt-3 md:min-h-0 md:shrink md:overflow-y-auto" data-pos-tender-lines>
           <ul class="flex flex-col gap-1.5">
             <!-- SELECIONAR e REMOVER são irmãos, não pai e filho. O remover
                  era um `<button>` dentro do `<button>` da linha: markup
@@ -2137,13 +2137,15 @@ defineExpose({
            "CPF na nota?". Agora as três colunas empilham em vez de sumir: o
            corte de layout virou `lg`, e abaixo dele a tela é uma coluna só. -->
       <div class="order-3 flex min-h-0 flex-col gap-3 overflow-y-auto lg:order-none lg:w-[clamp(16rem,28%,22.5rem)] lg:shrink-0">
+        <!-- O que rola: o pedido e a nota. O Validar fica fora, no pé da coluna. -->
+        <div class="flex min-h-0 flex-1 flex-col gap-3 max-md:contents md:overflow-y-auto">
         <!-- RESUMO DO PEDIDO — a lista, e o que a soma dela vira. Sem stepper e
              sem lixeira: aqui não se edita o pedido (para isso existe o Voltar),
              só se confere. Rola quando a comanda é grande; subtotal, desconto e
              taxa ficam colados embaixo, fora da rolagem. -->
         <!-- A ENCOMENDA, no saldo: de quem é, o que foi pedido e a conta que fecha
              no que falta receber. Os números são do servidor; aqui só se confere. -->
-        <section v-if="balance" class="flex min-h-0 flex-1 flex-col gap-1.5" aria-label="Resumo da encomenda" data-balance-summary>
+        <section v-if="balance" class="flex min-h-0 flex-1 flex-col gap-1.5 md:max-lg:flex-[1_0_auto]" aria-label="Resumo da encomenda" data-balance-summary>
           <h3 class="flex items-baseline gap-2 px-1">
             <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Encomenda {{ balance.orderRef }}</span>
           </h3>
@@ -2183,7 +2185,7 @@ defineExpose({
             </dl>
           </div>
         </section>
-        <section v-else class="flex min-h-0 flex-1 flex-col gap-1.5" aria-label="Resumo do pedido">
+        <section v-else class="flex min-h-0 flex-1 flex-col gap-1.5 md:max-lg:flex-[1_0_auto]" aria-label="Resumo do pedido">
           <h3 class="flex items-baseline gap-2 px-1">
             <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Resumo do pedido</span>
             <span v-if="summaryUnits" class="ml-auto text-xs tabular-nums text-muted-foreground">
@@ -2432,6 +2434,7 @@ defineExpose({
 
           </div>
         </section>
+        </div>
 
         <!-- VALIDAR — fixo no fim da COLUNA DO PEDIDO, e não numa barra que
              atravessa a tela. A barra inteira roubava a largura das três colunas
