@@ -20,6 +20,8 @@ from shopman.storefront.concierge.order_changes import NiceOrderChanges
 from shopman.storefront.concierge.ports import subject_of
 from shopman.storefront.tests.test_concierge_cancellation import placed  # noqa: F401 (fixture)
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixtures)
+    _claim_conversation,
+    _create_inbound,
     conversation,
     ctx,
     customer,
@@ -51,7 +53,8 @@ def _change(conversation, action, said="", *, confirmed=True):  # noqa: F811
 
 
 def _amend(conversation, text, *, order_ref=""):  # noqa: F811
-    return order_amendment.propose(conversation, order_amendment.read(text), text=text, order_ref=order_ref)
+    _create_inbound(conversation, text, f"{order_ref} {text}")
+    return order_amendment.propose(_claim_conversation(conversation), order_amendment.read(text), text=text, order_ref=order_ref)
 
 
 def _said(found):
