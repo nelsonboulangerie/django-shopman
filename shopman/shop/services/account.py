@@ -12,11 +12,10 @@ import uuid
 
 from django.db import transaction
 
+from shopman.shop.policies.order_notices import keep_order_notices
 from shopman.shop.projections.customer_context import (
     MARKETING_PROMPT_ANSWERED_AT,
     MARKETING_PROMPT_CHANNEL,
-    ORDER_NOTICES_CATEGORY,
-    blocked_order_notice_channels,
 )
 
 logger = logging.getLogger(__name__)
@@ -570,7 +569,7 @@ def set_notification_consent(customer_ref: str, channel: str, *, enabled: bool, 
         raise ValueError("Invalid consent state")
     with transaction.atomic():
         Customer.objects.select_for_update().get(ref=customer_ref, is_active=True)
-        _keep_order_notices(customer_ref)
+        keep_order_notices(customer_ref, NOTIFICATION_CONSENT_CHANNELS)
         if not enabled:
             ConsentService.revoke_consent(customer_ref, channel)
         elif not ConsentService.has_consent(customer_ref, channel):
@@ -578,32 +577,6 @@ def set_notification_consent(customer_ref: str, channel: str, *, enabled: bool, 
                 customer_ref, channel, source="storefront_settings", legal_basis="consent", ip_address=ip_address
             )
         return _complete_notification_preferences(customer_ref)
-
-
-def set_order_notices(customer_ref: str, channel: str, *, enabled: bool) -> None:
-    """A chave "Avisos do meu pedido" de um canal. Não mexe em "Novidades"."""
-    from shopman.guestman import PreferenceService
-
-    if type(enabled) is not bool or channel not in NOTIFICATION_CONSENT_CHANNELS:
-        raise ValueError("Invalid order notices state")
-    with transaction.atomic():
-        lock_active_customer(customer_ref=customer_ref)
-        PreferenceService.set_preference(
-            customer_ref, ORDER_NOTICES_CATEGORY, channel, value=enabled, source="storefront_settings",
-        )
-
-
-def _keep_order_notices(customer_ref: str) -> None:
-    """Antes de "Novidades" mudar, grava como estão os avisos do pedido: uma chave não mexe na outra."""
-    from shopman.guestman import PreferenceService
-
-    blocked = blocked_order_notice_channels(customer_ref, NOTIFICATION_CONSENT_CHANNELS)
-    chosen = {pref.key for pref in preferences(customer_ref, ORDER_NOTICES_CATEGORY)}
-    for channel in NOTIFICATION_CONSENT_CHANNELS:
-        if channel not in chosen:
-            PreferenceService.set_preference(
-                customer_ref, ORDER_NOTICES_CATEGORY, channel, value=channel not in blocked, source="kept_as_it_was",
-            )
 
 
 def toggle_notification_consent(customer_ref: str, channel: str, *, ip_address: str = "") -> set[str]:
@@ -772,7 +745,7 @@ def answer_marketing_prompt(
         if whatsapp:
             if not is_known_minor(getattr(customer, "birthday", None)):
                 if not ConsentService.has_consent(customer_ref, MARKETING_PROMPT_CHANNEL):
-                    _keep_order_notices(customer_ref)
+                    keep_order_notices(customer_ref, NOTIFICATION_CONSENT_CHANNELS)
                     ConsentService.grant_consent(
                         customer_ref,
                         MARKETING_PROMPT_CHANNEL,

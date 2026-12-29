@@ -20,6 +20,7 @@ from typing import Protocol
 from django.utils import timezone
 from shopman.utils.formatting import format_local
 
+from shopman.shop.policies import order_notices
 from shopman.shop.projections import customer as customer_projection
 from shopman.shop.projections import customer_context
 from shopman.shop.projections.types import SavedAddressProjection
@@ -339,7 +340,7 @@ def _build_notification_prefs(
     try:
         channels = tuple(key for key, _label, _description in NOTIFICATION_CHANNELS)
         enabled_channels = customer_context.enabled_notification_channels(customer.ref, channels)
-        blocked = customer_context.blocked_order_notice_channels(customer.ref, channels)
+        blocked = order_notices.blocked_order_notice_channels(customer.ref, channels)
         return present_notification_prefs(enabled_channels, blocked_order_channels=blocked)
     except Exception:
         # A conta mostra os avisos como desligados.

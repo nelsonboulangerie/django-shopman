@@ -233,7 +233,7 @@ def revoked_notification_channels(
     os dois existe o canal SEM registro, de quem nunca abriu Preferências. Só
     esta leitura distingue "a pessoa desligou" de "a pessoa nunca foi
     perguntada", e é dessa distinção que depende o aviso do pedido de quem ainda
-    não mexeu na chave própria dele (`blocked_order_notice_channels`).
+    não mexeu na chave própria dele (`policies/order_notices.py`).
     """
     from shopman.guestman.contrib.consent import ConsentService
     from shopman.guestman.contrib.consent.models import ConsentStatus
@@ -245,25 +245,6 @@ def revoked_notification_channels(
         if consent.channel in wanted and consent.status == ConsentStatus.OPTED_OUT
     }
     return frozenset(revoked)
-
-
-#: Categoria da preferência "Avisos do meu pedido": chave = canal, valor = ligado ou desligado.
-ORDER_NOTICES_CATEGORY = "order_notices"
-
-
-def blocked_order_notice_channels(customer_ref: str, channels: tuple[str, ...]) -> frozenset[str]:
-    """Os canais em que a pessoa não quer os avisos do próprio pedido.
-
-    Vale a chave "Avisos do meu pedido"; quem nunca mexeu nela segue como estava quando
-    a chave era uma só: canal recusado continua recusado (dono, 29/12/2026).
-    """
-    from shopman.guestman.contrib.preferences import PreferenceService
-
-    chosen = {pref.key: pref.value for pref in PreferenceService.get_preferences(customer_ref, ORDER_NOTICES_CATEGORY)}
-    revoked = revoked_notification_channels(customer_ref, channels)
-    return frozenset(
-        channel for channel in channels if (chosen[channel] is not True if channel in chosen else channel in revoked)
-    )
 
 
 def active_preference_keys(customer_ref: str, category: str) -> frozenset[str]:

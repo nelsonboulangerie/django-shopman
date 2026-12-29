@@ -2397,9 +2397,9 @@ proprios, nao aqui.
 
 Uma linha por canal (`key` = `whatsapp`, `email`, `sms`, `push`; `value` = `true` ou `false`), separada de
 "Novidades" (`CommunicationConsent`) por decisão do dono de 29/12/2026. Escrita por
-`shop/services/account.set_order_notices` (tela Preferências) e, com `source="kept_as_it_was"`, por
-`_keep_order_notices`, que grava o estado vigente antes de "Novidades" mudar. Lida por
-`projections/customer_context.blocked_order_notice_channels`; sem linha, canal recusado segue recusado.
+`shop/policies/order_notices.set_order_notices` (tela Preferências) e, com `source="kept_as_it_was"`, por
+`keep_order_notices`, que grava o estado vigente antes de "Novidades" mudar. Lida por
+`blocked_order_notice_channels`, no mesmo módulo; sem linha, canal recusado segue recusado.
 
 ---
 

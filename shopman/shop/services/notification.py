@@ -1698,9 +1698,10 @@ def _revoked_notification_channels(
     if not channels:
         return frozenset()
     try:
-        from shopman.shop.projections import customer_context
+        from shopman.shop.policies.order_notices import blocked_order_notice_channels
+        from shopman.shop.projections.customer_context import revoked_notification_channels
 
-        read = customer_context.blocked_order_notice_channels if order_notices else customer_context.revoked_notification_channels
+        read = blocked_order_notice_channels if order_notices else revoked_notification_channels
         return read(customer_ref, channels)
     except Exception:
         logger.warning(

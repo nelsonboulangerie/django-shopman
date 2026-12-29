@@ -21,7 +21,7 @@ from shopman.utils.formatting import format_local
 
 from shopman.shop.observability import ServerTimingMixin
 from shopman.shop.omotenashi import resolve_copy
-from shopman.shop.projections import customer_context
+from shopman.shop.policies import order_notices
 from shopman.shop.projections.types import Action
 from shopman.shop.services import account as account_service
 from shopman.shop.services import auth as auth_service
@@ -1082,7 +1082,7 @@ class NotificationPreferenceToggleView(APIView):
         # A receipt is historical; show the current preference after a later opt-out.
         prefs = present_notification_prefs(
             account_service.enabled_notification_channels(customer.ref),
-            blocked_order_channels=customer_context.blocked_order_notice_channels(customer.ref, account_service.NOTIFICATION_CONSENT_CHANNELS),
+            blocked_order_channels=order_notices.blocked_order_notice_channels(customer.ref, account_service.NOTIFICATION_CONSENT_CHANNELS),
         )
         return Response({"notification_preferences": [{"key": p.key, "label": p.label, "description": p.description, "enabled": p.enabled, "order_notifications_enabled": p.order_notifications_enabled} for p in prefs]})
 
@@ -1101,7 +1101,7 @@ class NotificationPreferenceToggleView(APIView):
         if request.data.get("topic") == "order":
             if type(enabled) is not bool:
                 return Response({"detail": "Informe ligado ou desligado.", "field": "enabled"}, status=400)
-            account_service.set_order_notices(customer.ref, channel, enabled=enabled)
+            order_notices.set_order_notices(customer.ref, channel, enabled=enabled)
             return Response({})  # o ``post`` responde com as chaves de agora
         service = account_service.set_notification_consent if "enabled" in request.data else account_service.toggle_notification_consent
         prefs = present_notification_prefs(
@@ -1114,7 +1114,7 @@ class NotificationPreferenceToggleView(APIView):
                 ip_address=auth_service.client_ip(request),
                 **({"enabled": enabled} if "enabled" in request.data else {}),
             ),
-            blocked_order_channels=customer_context.blocked_order_notice_channels(customer.ref, account_service.NOTIFICATION_CONSENT_CHANNELS),
+            blocked_order_channels=order_notices.blocked_order_notice_channels(customer.ref, account_service.NOTIFICATION_CONSENT_CHANNELS),
         )
         return Response({
             "notification_preferences": [
