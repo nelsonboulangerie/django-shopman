@@ -795,11 +795,13 @@ def _build_items(
     availability_copy = build_copy("AVAILABILITY")
 
     # A promessa de quando: os fatos em lote, a mesma leitura de estoque (memo
-    # do request) e a mesma grade que o checkout usa. No dia escolhido o dia é
-    # sabido (``day_known``): só a prontidão e a grade.
+    # do request) e a mesma grade que o checkout usa. No dia escolhido depois de
+    # hoje o dia é sabido (``day_known``): só a prontidão e a grade. Hoje escolhido
+    # lê o que o cardápio sem data lê, com a hora do lote que ainda não fechou.
     with catalog_stage("availability"):
         promise_facts = read_promise_facts(
-            skus, channel_ref=channel_ref, session_key=session_key, day_known=target_date is not None,
+            skus, channel_ref=channel_ref, session_key=session_key,
+            day_known=target_date not in (None, timezone.localdate()),
         )
 
     # Selos de urgência (#2807): a fornada de cada SKU numa query só; estoque e
@@ -843,8 +845,10 @@ def _build_items(
             )
             availability = availability_with_promise(availability, promise, today=promise_facts.today)
         else:
-            availability, promise = _on_day(p.sku, availability, promise_facts, day=target_date)
-            can_add = promise is not None
+            availability, promise = _on_day(
+                p.sku, availability, promise_facts, day=target_date, made_to_order=bool(meta.get("made_to_order")),
+            )
+            can_add = availability in ORDERABLE_AVAILABILITY
             # "Me avise quando disponível" é do estoque de agora, não de um dia escolhido.
             is_notifiable = False
         avail_label = availability_label(availability, copy=availability_copy)
@@ -924,19 +928,29 @@ def _on_day(
     facts,
     *,
     day: date,
+    made_to_order: bool = False,
 ) -> tuple[Availability, PromiseProjection | None]:
     """Disponibilidade e promessa de ``sku`` no dia escolhido (OC-33 B1).
 
     A leitura já é a do dia: a fornada planejada para ele É o que ele tem, então
     "lista de espera" vira disponível. O item só se oferece com um horário NO dia
     (:func:`promise_on_day`); sem ele, fica indisponível naquele dia, sem motivo.
+
+    Hoje a promessa é a do cardápio sem data (:func:`promise_for`): a vitrine de
+    agora ou a hora em que o lote de hoje fecha, a mesma que a revisão exige. Sem
+    promessa, o item segue à venda sem hora, como lá; promessa de outro dia não é hoje.
     """
     if availability == Availability.PLANNED_OK:
         availability = Availability.AVAILABLE
     if availability not in ORDERABLE_AVAILABILITY:
         return availability, None
-    promise = promise_on_day(sku, facts, day=day, orderable=True)
-    if promise is None:
+    if day == facts.today:
+        promise = promise_for(sku, facts, orderable=True, made_to_order=made_to_order)
+        there = promise is None or promise.date == day.isoformat()
+    else:
+        promise = promise_on_day(sku, facts, day=day, orderable=True)
+        there = promise is not None
+    if not there:
         return Availability.UNAVAILABLE, None
     return availability, promise
 
