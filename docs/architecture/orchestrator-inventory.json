@@ -8804,6 +8804,7 @@
           "responsibility": "leitura",
           "symbols": [
             "_time",
+            "closing_time",
             "day_breaks",
             "entry_shifts",
             "format_shifts",
