@@ -21,7 +21,6 @@ class RedactedObservation:
 #: ``[email]`` e ``[phone]``; na fala de cliente que aparece em tela, tudo em português.
 PHONE_PLACEHOLDER = "[telefone omitido]"
 EMAIL_PLACEHOLDER = "[e-mail omitido]"
-CARD_PLACEHOLDER = "[número identificador omitido]"
 
 # O boundary canônico remove contatos e segredos comuns. Aqui ficam somente
 # formas próprias de fala comercial que precisam ser omitidas do corpus.
@@ -41,7 +40,7 @@ _DOMAIN_PATTERNS = (
     (
         "numeric_identifier",
         re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)"),
-        CARD_PLACEHOLDER,
+        "[número identificador omitido]",
     ),
     (
         "financial",
@@ -92,58 +91,6 @@ _DOMAIN_PATTERNS = (
     ),
 )
 _URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
-
-# ── Cartão ────────────────────────────────────────────────────────────
-#
-# Começa num grupo de quatro ou mais dígitos com início de bandeira, soma de 13 a 19 dígitos em
-# grupos inteiros e passa na conta do dígito verificador (Luhn). Entre os grupos vale qualquer
-# sinal que não seja letra nem dígito, até três. Na dúvida, esconder vale mais que mostrar.
-
-#: Visa 4; Mastercard 5 e 2221 a 2720; Elo 4, 5 e 6; Hipercard 6 e 38; Amex 34 e 37; Diners 30, 36, 38 e
-#: 39; JCB 35; vale-refeição 5 e 6. Nenhuma bandeira usa 31, 32 e 33, que abrem telefone fixo. Data abre
-#: com um ou dois dígitos, ano com 19 ou 20, e celular com o DDD ou 9.
-_CARD_BRAND = re.compile(r"3[04-9]|[4-6]|222[1-9]|22[3-9]|2[3-6]|27[01]|2720")
-#: O primeiro grupo. A segunda metade de um telefone ("99999-4111", "3322-4111") não abre cartão.
-_CARD_OPENING = re.compile(r"(?<!9\d{4}-)(?<!3[1-3]\d\d-)(?<!\d)\d{4,}")
-_DIGIT_GROUP = re.compile(r"[\W_]{0,3}(\d+)")
-#: O que as formas de número da casa aceitam no meio ("(43) 3322-1100", "4111 1111").
-_NUMBER_SIGN = re.compile(r"[\d\s().+-]")
-
-
-def _passes_luhn(digits: str) -> bool:
-    doubled = (int(digit) * 2 for digit in digits[-2::-2])
-    return (sum(map(int, digits[-1::-2])) + sum(n - 9 if n > 9 else n for n in doubled)) % 10 == 0
-
-
-def _card_end(text: str, start: int) -> int:
-    """Onde termina o cartão que começa em ``start``, no trecho mais longo que fecha a conta; 0 se não é cartão."""
-    digits, end = "", 0
-    group = _DIGIT_GROUP.match(text, start)
-    while group and len(digits) + len(group[1]) <= 19:
-        digits += "".join(str(int(digit)) for digit in group[1])
-        if len(digits) >= 13 and _passes_luhn(digits):
-            end = group.end()
-        group = _DIGIT_GROUP.match(text, group.end())
-    return end if _CARD_BRAND.match(digits) else 0
-
-
-def _redact_cards(text: str) -> str:
-    """Apaga cada cartão, com os números colados nele por espaço, ponto ou hífen (validade, código)."""
-    kept, done = "", 0
-    for opening in _CARD_OPENING.finditer(text):
-        start, end = opening.start(), _card_end(text, opening.start())
-        if end <= done:
-            continue
-        while start > done and _NUMBER_SIGN.match(text[start - 1]):
-            start -= 1
-        while end < len(text) and _NUMBER_SIGN.match(text[end]):
-            end += 1
-        start += len(text[start:end]) - len(text[start:end].lstrip(" \n.-)"))
-        end -= len(text[start:end]) - len(text[start:end].rstrip(" \n.-("))
-        kept += text[done:max(start, done)] + (CARD_PLACEHOLDER if start >= done else "")
-        done = end
-    return kept + text[done:]
-
 
 # ── Nome ──────────────────────────────────────────────────────────────
 #
@@ -278,11 +225,6 @@ def redact_observation_text(value: str, *, names: Iterable[str] = ()) -> Redacte
     text, named = _redact_known_names(text, [*names, *_known_names.get()])
     if named or patterned:
         found.append("name")
-    # Antes das outras formas: o CPF e o telefone comeriam um pedaço do cartão e deixariam o resto.
-    without_cards = _redact_cards(text)
-    if without_cards != text:
-        text = without_cards
-        found.append("numeric_identifier")
     for category, pattern, replacement in _DOMAIN_PATTERNS:
         text, count = pattern.subn(replacement, text)
         if count and category not in found:
