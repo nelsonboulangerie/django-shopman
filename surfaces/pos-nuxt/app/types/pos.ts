@@ -883,6 +883,8 @@ export interface POSPaymentTenderDraft {
   /** Internal: amount is still the untouched system auto-fill (first cédula
    *  replaces it). Stripped before the intent — never sent to the server. */
   _virgin?: boolean;
+  /** Internal: a parte que as notas desta linha pagam, na conta dividida. O que passa dela é troco. */
+  _part_q?: number;
 }
 
 export interface POSSeatingSpotOption {

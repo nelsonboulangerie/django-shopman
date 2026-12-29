@@ -87,12 +87,17 @@ export function tenderSumQ(tenders: POSPaymentTenderDraft[]): number {
   return tenders.reduce((sum, tender) => sum + (tender.amount_q || 0), 0);
 }
 
+/** Quanto a linha paga da conta: na dividida, a nota maior que a parte paga só a parte, e o resto é troco. */
+export function tenderPartQ(tender: POSPaymentTenderDraft): number {
+  return Math.min(tender.amount_q || 0, tender._part_q ?? Infinity);
+}
+
 /**
  * Amount still due. Can go negative once overpaid (cash change) — clamp at the
  * call site for display. Driven by the authoritative `totalQ` from the review.
  */
 export function paymentRemainingQ(tenders: POSPaymentTenderDraft[], totalQ: number): number {
-  return totalQ - tenderSumQ(tenders);
+  return totalQ - tenders.reduce((sum, tender) => sum + tenderPartQ(tender), 0);
 }
 
 /** Soma das linhas em espécie — a única origem possível de troco. */
@@ -107,7 +112,8 @@ export function cashTenderSumQ(tenders: POSPaymentTenderDraft[]): number {
  * Cartão e Pix cobram o que foi passado na maquininha; não há troco neles.
  */
 export function paymentChangeQ(tenders: POSPaymentTenderDraft[], totalQ: number): number {
-  return Math.min(Math.max(0, tenderSumQ(tenders) - totalQ), cashTenderSumQ(tenders));
+  const beyondPartQ = tenders.reduce((sum, tender) => sum + (tender.amount_q || 0) - tenderPartQ(tender), 0);
+  return Math.min(beyondPartQ + Math.max(0, -paymentRemainingQ(tenders, totalQ)), cashTenderSumQ(tenders));
 }
 
 /**

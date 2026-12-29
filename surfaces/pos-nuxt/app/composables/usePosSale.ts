@@ -52,7 +52,7 @@ import type { DrawerLockState } from "~/presentation/terminalHealth";
 import { hasOptionGroups, lineUnitPriceQ, optionLineName, optionsSignature } from "~/presentation/productOptions";
 import { sanitizeTabRef as sanitizeTabRefShape, sortTabs } from "~/presentation/tabBoard";
 import { lastBookableDate, resolveWindowLabel, scheduleLabel, type ScheduleWindow } from "~/presentation/schedule";
-import { collectionsForFulfillment, paymentProofView } from "~/presentation/payment";
+import { collectionsForFulfillment, paymentProofView, tenderPartQ } from "~/presentation/payment";
 import { pixAskLocked, pixBeingSettled, usePixStatusPoll, type PixStatusRead } from "~/composables/usePixStatusPoll";
 import { usePosTenders } from "~/composables/usePosTenders";
 import {
@@ -1398,7 +1398,7 @@ export function usePosSale(deps: PosSaleDeps) {
     counterService: "here" as "here" | "to_go",
     paymentMethod: "",
     paymentCollection: "terminal" as PaymentCollection,
-    paymentTenders: [] as Array<{ method: string; amount_q: number; collection: PaymentCollection; reference?: string; pix_confirmed?: boolean; _virgin?: boolean }>,
+    paymentTenders: [] as Array<{ method: string; amount_q: number; collection: PaymentCollection; reference?: string; pix_confirmed?: boolean; _virgin?: boolean; _part_q?: number }>,
     tenderedAmountInput: "",
     /** "Troco para quanto?" do dinheiro na entrega (entrada livre, "50" / "50,00"). */
     changeForInput: "",
@@ -1833,6 +1833,7 @@ export function usePosSale(deps: PosSaleDeps) {
     if (tenders.length === 1 && cart.paymentCollection === "on_delivery") {
       tenders[0]!.amount_q = total;
       tenders[0]!._virgin = true;
+      delete tenders[0]!._part_q;
       return;
     }
     const virgins = tenders.map((line, idx) => ({ line, idx })).filter(({ line }) => line._virgin);
@@ -1841,7 +1842,7 @@ export function usePosSale(deps: PosSaleDeps) {
       ? { line: selected, idx: selectedTenderIndex.value }
       : virgins.length === 1 ? virgins[0]! : null;
     if (!target) return;
-    const others = tenders.reduce((sum, line, idx) => (idx === target.idx ? sum : sum + line.amount_q), 0);
+    const others = tenders.reduce((sum, line, idx) => (idx === target.idx ? sum : sum + tenderPartQ(line)), 0);
     target.line.amount_q = Math.max(0, total - others);
   });
   watch(checkoutMode, (open) => {

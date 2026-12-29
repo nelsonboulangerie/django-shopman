@@ -54,6 +54,7 @@ import {
   splitBaseRemainingQ,
   splitShareQ,
   tenderLineView,
+  tenderPartQ,
 } from "~/presentation/payment";
 import { firedKitchenQty, kitchenHandoffNote, kitchenSurplusQty, unfiredCount } from "~/presentation/kitchen";
 import { lineQtyLabel, lineUnits } from "~/presentation/weighed";
@@ -602,6 +603,12 @@ function setReceiptChannel(ref: string, on: boolean) {
     : props.receiptChannels.filter((c) => c !== ref);
   emit("update:receiptChannels", next);
 }
+
+/** O troco de quem está na frente: o da linha aberta, quando ela tem o seu (conta dividida). Senão, o da venda. */
+const changeToGiveQ = computed(() => {
+  const open = props.paymentTenders[props.selectedTenderIndex];
+  return (open && open.amount_q - tenderPartQ(open)) || props.paymentChangeQ;
+});
 
 // The adaptive live readout under the hero — one line that carries the state the
 // operator needs right now, so the big number stays the (stable) sale total.
@@ -2036,7 +2043,7 @@ defineExpose({
               class="text-4xl font-bold tabular-nums tracking-tight xl:text-6xl 2xl:text-8xl"
               :class="payState === 'change' ? 'text-primary' : ''"
             >
-              {{ payState === "change" ? formatBRL(paymentChangeQ) : totalDisplay }}
+              {{ payState === "change" ? formatBRL(changeToGiveQ) : totalDisplay }}
             </p>
             <p v-if="payState === 'change'" class="mt-2 text-sm tabular-nums text-muted-foreground">
               {{ totalLabel }} {{ totalDisplay }}
@@ -2089,14 +2096,15 @@ defineExpose({
                que falta, então o rótulo é "Restante".
                Com troco na mesa esta linha se cala — o troco virou o herói ali
                em cima, e o mesmo número em dois tamanhos na mesma coluna é o
-               operador procurando qual dos dois vale. -->
+               operador procurando qual dos dois vale. Na conta dividida o troco de
+               um não quita os outros: aí ela continua dizendo o que falta. -->
           <!-- ⚠️ `flex-wrap`: o número é grande e a coluna do meio encolhe. Em
                1024px (e em qualquer zoom que aperte a coluna) "RESTANTE" mais um
                valor em `text-3xl` não cabiam na linha — e como texto não quebra
                nem encolhe sozinho, o valor VAZAVA por cima do botão Validar, na
                coluna vizinha. Quebrando, o número desce para a própria linha em
                vez de invadir o botão que fecha a venda. -->
-          <div v-if="payState !== 'change' && paymentCollection !== 'on_delivery'" class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1">
+          <div v-if="(payState !== 'change' || !paymentCovered) && paymentCollection !== 'on_delivery'" class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1">
             <span class="shrink-0 text-sm font-medium uppercase tracking-wide text-muted-foreground">Restante</span>
             <strong
               class="ml-auto text-3xl font-bold tabular-nums"
