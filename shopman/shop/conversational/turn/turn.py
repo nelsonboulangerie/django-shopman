@@ -427,7 +427,8 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             elif outcome.offer and outcome.offer["do"] == action.name and action.preview:
                 standing[action.name] = {"offer": outcome.offer, "by": call, "seen": _seen(outcome), "read": "\n".join(b.read or b.text for b in outcome.blocks if b.asks)}
     waiting = {name for name in awaited & set(standing) if not any(o.ok and call.get("do") in catalog[name].after for _, call, o in results)}  # mudou agora: não é o que ele viu
-    asked = next((o.offer["do"] for o in outcomes if o.offer and any(b.asks for b in o.blocks)), "") if not verbatim else ""
+    single = len({o.offer["do"] for o in outcomes if o.offer}) == 1  # uma proposta só na mensagem: o "sim" é a ela, haja ou não texto da casa junto
+    asked = next((o.offer["do"] for o in outcomes if o.offer and any(b.asks for b in o.blocks)), "") if single else ""
     if not (handoff or choices or offer or any(block.asks for block in blocks) or any(part.endswith("?") for part in parts)):
         asked = next((name for name in waiting if shop.still_open(name)), "")
         blocks += [Block("asks", left, asks=True)] if (left := shop.still_open(asked)) and not any(left in part for part in parts) else []
