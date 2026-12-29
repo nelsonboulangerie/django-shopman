@@ -13,10 +13,12 @@ Aqui se prova o executor, com a conversa no turno (a posse conferida no efeito).
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from django.utils import timezone
 from shopman.orderman.models import Order
+from shopman.payman import PaymentService
 
 from shopman.shop.models import Conversation, ConversationMessage
 from shopman.storefront.concierge import cancellation, tools
@@ -117,6 +119,40 @@ def test_paid_order_before_preparation_is_cancelled_and_refunded(placed, convers
     assert "estorn" in done.text
 
 
+@pytest.mark.parametrize("card_created", [True, False])
+@pytest.mark.parametrize("paid", [True, False])
+def test_unread_payment_never_says_nothing_was_charged(
+    placed, conversation, django_capture_on_commit_callbacks, paid, card_created,  # noqa: F811
+):
+    """Sem leitura do que entrou, a resposta não fala de cobrança, e só promete a equipe com o cartão criado (#6466)."""
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.adapters import alert as alert_adapter
+    from shopman.shop.services import payment
+
+    if paid:
+        with django_capture_on_commit_callbacks(execute=True):
+            assert payment.mock_confirm(placed)
+    broken = {} if card_created else {"side_effect": RuntimeError("sem cartão")}
+    with patch.object(PaymentService, "captured_total", side_effect=RuntimeError("Payman mudo")), \
+            patch.object(alert_adapter, "create", wraps=alert_adapter.create, **broken):
+        done = _cancel(conversation, "Quero cancelar meu pedido", django_capture_on_commit_callbacks, order_ref=placed.ref)
+
+    said = "Não consegui conferir o pagamento agora" + ("; a equipe confere e te avisa aqui." if card_created else ".")
+    assert done.text == f"Pronto, cancelei o pedido {placed.ref}, como você pediu. {said}"
+    cards = OperatorAlert.objects.filter(type="concierge_effect_unconfirmed", order_ref=placed.ref)
+    assert [bool(card.respond_by) and "ler o pagamento" in card.message for card in cards] == [True] * card_created
+
+
+def test_a_pix_paid_on_an_older_code_is_money_of_the_order(placed, conversation, django_capture_on_commit_callbacks):  # noqa: F811
+    older = PaymentService.create_intent(placed.ref, placed.total_q, "pix", gateway="mock", gateway_id="gw-antigo")
+    PaymentService.authorize(older.ref)
+    PaymentService.capture(older.ref)
+
+    done = _cancel(conversation, "Quero cancelar meu pedido", django_capture_on_commit_callbacks, order_ref=placed.ref)
+
+    assert "nada foi cobrado" not in done.text.lower() and "estorn" in done.text
+
+
 def test_someone_elses_order_is_never_cancelled(placed, conversation, django_capture_on_commit_callbacks):  # noqa: F811
     # O pedido é de outra pessoa (outro cliente, outro telefone); a fala cita o número dele.
     data = dict(placed.data)
@@ -160,4 +196,6 @@ def test_payment_line_says_only_what_the_system_did():
     assert line(pix, had_intent=True, status_before="captured", captured_before=500, status_after="captured") == (
         "O estorno do valor pago, R$ 5,00, foi pedido ao meio de pagamento."
     )
+    for unread in ({"captured_before": None, "status_after": "pending"}, {"captured_before": 0, "status_after": "unknown"}):
+        assert line(pix, had_intent=True, status_before="pending", **unread) == cancellation.UNREAD_PAYMENT_TEAM
     assert line(counter, had_intent=False, status_before="", captured_before=0, status_after="") == ""

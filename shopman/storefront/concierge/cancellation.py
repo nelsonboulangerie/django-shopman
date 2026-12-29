@@ -48,6 +48,10 @@ CONFIRM_COPY_KEY = "CONCIERGE_CANCEL_CONFIRM"
 DONE_COPY_KEY = "CONCIERGE_CANCEL_DONE"
 KEPT_COPY_KEY = "CONCIERGE_CANCEL_KEPT"
 
+#: Pagamento sem leitura é "não sei": nada se afirma sobre dinheiro, e só se promete a equipe com o cartão dela criado.
+UNREAD_PAYMENT = "Não consegui conferir o pagamento agora"
+UNREAD_PAYMENT_TEAM = f"{UNREAD_PAYMENT}; a equipe confere e te avisa aqui."
+
 _YES = {"sim", "s", "pode", "pode cancelar", "sim pode", "sim, pode", "sim, cancela", "sim cancela",
         "cancela", "pode sim", "confirmo", "isso", "sim por favor", "sim, por favor"}
 _NO = {"nao", "n", "nao cancela", "nao precisa", "deixa", "deixa assim", "nao, deixa", "melhor nao",
@@ -60,6 +64,8 @@ class Outcome:
     code: str
     text: str = ""
     order_ref: str = ""
+    #: Cancelado sem leitura do pagamento: a parte de ``text`` que diz isso, para quem monta a própria frase.
+    unread_payment: str = ""
 
 
 def _fold(text: str) -> str:
@@ -200,7 +206,8 @@ def _execute(conversation, state: dict) -> Outcome:
 
     had_intent = bool(((order.data or {}).get("payment") or {}).get("intent_ref"))
     status_before = (payment_service.get_payment_status(order) or "").lower()
-    captured_before = int(payment_service.captured_balance_q(order) or 0)
+    # Todos os Pix e cartões do pedido, como o estorno faz, e não só o da vez: o Pix antigo pago também é dinheiro dele.
+    captured_before = payment_service.held_by_order_q(order)
 
     request = str(state.get("request") or "").strip()
     note = "Cancelado pela Concierge a pedido do cliente"
@@ -235,16 +242,38 @@ def _execute(conversation, state: dict) -> Outcome:
         captured_before=captured_before,
         status_after=(payment_service.get_payment_status(order) or "").lower(),
     )
+    unread = payment_line == UNREAD_PAYMENT_TEAM
+    if unread and not _call_team(conversation, order):
+        payment_line = f"{UNREAD_PAYMENT}."
     text = _copy(DONE_COPY_KEY, order_ref=order.ref)
     if payment_line:
         text = f"{text} {payment_line}"
-    return Outcome("cancelled", text, order.ref)
+    return Outcome("cancelled", text, order.ref, unread_payment=payment_line if unread else "")
 
 
-def _payment_line(order, *, had_intent: bool, status_before: str, captured_before: int, status_after: str) -> str:
+def _call_team(conversation, order) -> bool:
+    """O cartão "Cliente espera a confirmação da Concierge", com prazo, para a equipe conferir o pagamento."""
+    from shopman.shop.services.observability import create_operator_alert
+
+    from .turn_framework import EFFECT_HELD_ALERT, EFFECT_HELD_MINUTES
+
+    return create_operator_alert(
+        type=EFFECT_HELD_ALERT, severity="warning",
+        message=(f"A Concierge cancelou o pedido {order.ref} a pedido do cliente e não conseguiu ler o pagamento. "
+                 "Confira se entrou dinheiro e se ele voltou, e avise o cliente."),
+        stamp_dedupe=False, order_ref=order.ref, conversation_id=conversation.pk, owner_role="atendimento",
+        respond_by=timezone.now() + timedelta(minutes=EFFECT_HELD_MINUTES),
+    ) is not None
+
+
+def _payment_line(
+    order, *, had_intent: bool, status_before: str, captured_before: int | None, status_after: str,
+) -> str:
     """O que aconteceu com o pagamento, lido do sistema (R6: só o que foi feito)."""
     from shopman.utils.monetary import format_money
 
+    if captured_before is None or (not captured_before and "unknown" in {status_before, status_after}):
+        return UNREAD_PAYMENT_TEAM
     if captured_before > 0:
         amount = f"R$ {format_money(captured_before)}"
         if status_after == "refunded":
