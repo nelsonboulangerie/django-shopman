@@ -31,7 +31,7 @@ def _recipe(output_sku: str, items: dict[str, str | None]) -> None:
 def _see(client: Client, customer, sku: str, pref: str) -> tuple[list[str], bool]:
     """O aviso, igual no cardápio e na página, e se o cardápio diz que a dieta não foi informada."""
     _login_as_customer(client, customer)
-    account_service.toggle_food_preference(customer.ref, pref)
+    account_service.set_food_preference(customer.ref, pref, enabled=True)
     menu = client.get("/api/v1/storefront/catalog/").json()["catalog"]["items"]
     item = next(i for i in menu if i["sku"] == sku)
     page = client.get(f"/api/v1/storefront/products/{sku}/").json()["product"]

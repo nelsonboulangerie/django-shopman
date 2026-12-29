@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1884",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Auditoria da compra na Loja: quando o Pix não nasce, a tela solta confete e diz que está aguardando a loja",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/web/test_pix_que_nao_nasceu_nao_se_comemora.py (vermelho no main, verde no PR) e docs/frentes/DEV-2026-1884.md"
+}

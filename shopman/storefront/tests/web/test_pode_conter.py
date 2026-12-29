@@ -72,7 +72,7 @@ def test_who_avoids_it_is_warned_with_its_own_reason(
 ):
     _declare(product, contains, may_contain)
     _login_as_customer(client, customer)
-    account_service.toggle_food_preference(customer.ref, pref)
+    account_service.set_food_preference(customer.ref, pref, enabled=True)
     item, page = _menu_and_page(client, product.sku)
     assert item["dietary_warnings"] == page["dietary_warnings"] == warnings
     assert item.get("dietary_may_contain") == traces

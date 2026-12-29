@@ -526,16 +526,19 @@ def active_food_keys(customer_ref: str) -> set[str]:
     return {pref.key for pref in preferences(customer_ref, "alimentar")}
 
 
-def toggle_food_preference(customer_ref: str, key: str) -> set[str]:
-    """Toggle one dietary preference; return the active preference keys."""
+def set_food_preference(customer_ref: str, key: str, *, enabled: bool) -> set[str]:
+    """Mark or unmark one dietary preference, as asked; return the active preference keys.
+
+    Repeating the same request changes nothing: marking twice (another tab, another phone, a resend) never erases the
+    restriction. Only an explicit ``enabled=False`` does.
+    """
     from shopman.guestman import PreferenceService
 
     with transaction.atomic():
         lock_active_customer(customer_ref=customer_ref)
-        existing = PreferenceService.get_preference(customer_ref, "alimentar", key)
-        if existing is not None:
+        if not enabled:
             PreferenceService.delete_preference(customer_ref, "alimentar", key)
-        else:
+        elif PreferenceService.get_preference(customer_ref, "alimentar", key) is None:
             PreferenceService.set_preference(
                 customer_ref,
                 "alimentar",

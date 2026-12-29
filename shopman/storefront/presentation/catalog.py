@@ -39,7 +39,14 @@ from shopman.shop.projections.types import (
     CategoryProjection,
 )
 from shopman.storefront.identity import customer_pricing_hints
-from shopman.storefront.presentation.dietary import asks_diet, diet_unknown, has_restriction, may_contain_conflicts
+from shopman.storefront.presentation.dietary import (
+    asks_diet,
+    diet_unknown,
+    has_restriction,
+    may_contain_conflicts,
+    missing_information,
+    product_notices,
+)
 from shopman.storefront.presentation.dietary import dietary_warnings as _dietary_warnings
 from shopman.storefront.presentation.fomo import FomoBadge, showcase_badges
 from shopman.storefront.presentation.icons import collection_icon
@@ -151,8 +158,14 @@ class CatalogItemProjection:
     # O que o item pode conter e o cliente evita ("soja"), quando a composição não conflita: sai do filtro com
     # contagem própria. O aviso no card ("Pode conter soja") vem em ``dietary_warnings``, com os outros.
     dietary_may_contain: tuple[str, ...] = field(default_factory=tuple)
+    # As restrições do cliente não foram lidas (falha): ninguém sabe se o item serve, e ele não é compatível (#5957).
+    # O aviso no card vem em ``dietary_warnings``.
+    dietary_unread: bool = False
     # O cliente marcou Vegetariano ou Vegano, e nem a ficha nem a etiqueta de dieta respondem: não é compatível (#5861).
     dietary_unknown: bool = False
+    # O que ninguém informou sobre o item, para quem marcou restrição ("Alérgenos não informados"): vai no card, com os
+    # avisos, porque o silêncio quer dizer "conferido e sem conflito" (#5868).
+    dietary_missing: tuple[str, ...] = field(default_factory=tuple)
 
     # Apresentação da coleção PRIMÁRIA (Collection.metadata): cor hex da paleta
     # NB e nome de ícone Lucide. Vestem o card-fallback de produto sem foto
@@ -323,6 +336,7 @@ def build_catalog(
     collection_ref: str | None = None,
     request: HttpRequest | None = None,
     target_date: date | None = None,
+    session: Any | None = None,
 ) -> CatalogProjection:
     """Build a ``CatalogProjection`` for the given channel.
 
@@ -339,6 +353,10 @@ def build_catalog(
       promessa respondem para ESSE dia, pela régua da reserva: só a fornada e o
       estoque válidos no dia, nunca a sobra de hoje (a margem de validade é a
       do dia). Só lê.
+    - ``session`` é a sacola aberta de quem pergunta, de qualquer canal: a porta
+      para quem não tem request do site (a conversa). Quantidade na sacola, teto de
+      cada item e base de preço saem dela. Sem ela, vale a sacola do ``request``. O
+      que é da PESSOA (favoritos, grupo, restrições) segue vindo só do ``request``.
     """
     from shopman.shop.omotenashi.context import OmotenashiContext
 
@@ -361,12 +379,12 @@ def build_catalog(
 
     popular = popular_skus(limit=5)
     with catalog_stage("personalization"):
-        ft_hint, sub_hint = session_pricing_hints(request)
+        ft_hint, sub_hint = session_pricing_hints(request, session)
         tier_hint, segment_hint = customer_pricing_hints(request)
-        qty_in_cart_by_sku = _cart_qty_by_sku(request)
+        qty_in_cart_by_sku = _cart_qty_by_sku(request, session)
         favorite_skus = _favorite_skus(request)
         subscribed_skus = notify_subscribed_skus(request)
-        session_key = _session_key(request)
+        session_key = _session_key(request, session)
         active_food_prefs = _active_food_prefs(request)
         has_food_restrictions = has_restriction(active_food_prefs)
 
@@ -532,6 +550,7 @@ def build_catalog_items_for_skus(
     *,
     channel_ref: str,
     request: HttpRequest | None = None,
+    session: Any | None = None,
 ) -> tuple[CatalogItemProjection, ...]:
     """Build ``CatalogItemProjection``s for an ad-hoc list of SKUs.
 
@@ -539,6 +558,7 @@ def build_catalog_items_for_skus(
     "Direto do Forno" rail) that need the same card shape as the menu but for an
     explicit SKU set rather than a collection section. Preserves the caller's
     SKU order, silently drops SKUs whose ``Product`` is missing or unpublished.
+    ``session``: a sacola de quem pergunta, como em :func:`build_catalog`.
     """
     if not skus:
         return ()
@@ -546,7 +566,7 @@ def build_catalog_items_for_skus(
     products_by_sku = catalog_context.products_by_sku(skus, only_published=True)
     return build_catalog_items_for_products(
         [products_by_sku[sku] for sku in skus if sku in products_by_sku],
-        channel_ref=channel_ref, request=request,
+        channel_ref=channel_ref, request=request, session=session,
     )
 
 
@@ -555,6 +575,7 @@ def build_catalog_items_for_products(
     *,
     channel_ref: str,
     request: HttpRequest | None = None,
+    session: Any | None = None,
     limit: int | None = None,
 ) -> tuple[CatalogItemProjection, ...]:
     """Cards de produtos já lidos, na ordem da seleção, pelo portão do canal.
@@ -571,7 +592,7 @@ def build_catalog_items_for_products(
         ordered = ordered[:limit]
     if not ordered:
         return ()
-    return _build_cards(ordered, channel_ref=channel_ref, request=request)
+    return _build_cards(ordered, channel_ref=channel_ref, request=request, session=session)
 
 
 def fresh_from_oven_skus(channel_ref: str) -> tuple[str, ...]:
@@ -704,13 +725,14 @@ def _build_cards(
     channel_ref: str,
     request: HttpRequest | None,
     popular: set[str] | None = None,
+    session: Any | None = None,
 ) -> tuple[CatalogItemProjection, ...]:
     """Cards de uma lista explícita de produtos, com o contexto do request."""
     if popular is None:
         popular = popular_skus(limit=5)
-    ft_hint, sub_hint = session_pricing_hints(request)
+    ft_hint, sub_hint = session_pricing_hints(request, session)
     tier_hint, segment_hint = customer_pricing_hints(request)
-    qty_in_cart_by_sku = _cart_qty_by_sku(request)
+    qty_in_cart_by_sku = _cart_qty_by_sku(request, session)
 
     return tuple(
         _build_items(
@@ -724,7 +746,7 @@ def _build_cards(
             qty_in_cart_by_sku=qty_in_cart_by_sku,
             favorite_skus=_favorite_skus(request),
             subscribed_skus=notify_subscribed_skus(request),
-            session_key=_session_key(request),
+            session_key=_session_key(request, session),
             active_food_prefs=_active_food_prefs(request),
         )
     )
@@ -882,7 +904,12 @@ def _build_items(
                 is_favorite=p.sku in favorite_skus,
                 dietary_warnings=(*conflicts, *(f"Pode conter {name}" for name in may_contain)),
                 dietary_may_contain=() if conflicts else may_contain,
+                dietary_unread=active_food_prefs is None,
                 dietary_unknown=diet_unknown(active_food_prefs, dietary_info=dietary, recipe_diet=recipe_diet),
+                dietary_missing=missing_information(
+                    active_food_prefs, allergens_status=rotulo.get("allergens_status") or "unknown",
+                    dietary_info=dietary, recipe_diet=recipe_diet,
+                ),
                 allergens=allergens,
                 allergens_status=rotulo.get("allergens_status") or "unknown",
                 category_color=str(primary_meta.get("color") or "") or None,
@@ -1304,8 +1331,8 @@ def notify_subscribed_skus(request: HttpRequest | None) -> set[str]:
         return set()
 
 
-def _active_food_prefs(request: HttpRequest | None):
-    """Active food-preference keys for the logged-in customer (empty otherwise)."""
+def _active_food_prefs(request: HttpRequest | None) -> frozenset[str] | None:
+    """Active food-preference keys for the logged-in customer: empty when none is marked, ``None`` when unread."""
     if request is None:
         return frozenset()
     try:
@@ -1317,9 +1344,20 @@ def _active_food_prefs(request: HttpRequest | None):
             return frozenset()
         return customer_context.active_preference_keys(customer.ref, "alimentar")
     except Exception:
-        # O cardápio ignora a preferência alimentar do cliente.
+        # O cardápio e a página do produto dizem que não leram as restrições (``dietary.PREFERENCES_UNREAD``).
         logger.warning("catalog.active_food_prefs_failed", exc_info=True)
-        return frozenset()
+        return None
+
+
+def restriction_notices(request: HttpRequest | None, skus) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
+    """``{sku: (warnings, missing)}`` for the customer looking (``dietary.product_notices``); empty when nothing is marked."""
+    prefs, skus = _active_food_prefs(request), list(skus)
+    if not skus or not (prefs is None or has_restriction(prefs)):
+        return {}
+    products = catalog_context.products_by_sku(skus, only_published=False)
+    labels = catalog_context.label_attributes_by_sku(list(products.values()))
+    diets = catalog_context.recipe_diets(skus) if asks_diet(prefs) else {}
+    return {sku: product_notices(prefs, label, diets.get(sku)) for sku, label in labels.items()}
 
 
 def _food_safety_notice() -> str:
@@ -1333,8 +1371,10 @@ def _food_safety_notice() -> str:
         return ""
 
 
-def _session_key(request: HttpRequest | None) -> str:
+def _session_key(request: HttpRequest | None, session: Any | None = None) -> str:
     """Chave de sessão do carrinho, ou string vazia (navegação anônima)."""
+    if session is not None:
+        return session.session_key
     if request is None:
         return ""
     try:
@@ -1345,20 +1385,24 @@ def _session_key(request: HttpRequest | None) -> str:
         return ""
 
 
-def _cart_qty_by_sku(request: HttpRequest | None) -> dict[str, int]:
+def _cart_qty_by_sku(request: HttpRequest | None, session: Any | None = None) -> dict[str, int]:
     """Map ``sku → current qty`` for the visitor's open cart.
 
     Returns an empty dict when there is no request or no active session —
     the stepper then falls back to the "Adicionar" state.
     """
-    if request is None:
+    if request is None and session is None:
         return {}
     from shopman.storefront.cart import CartService
 
     try:
         # Only sku→qty is needed here; the cheap summary avoids paying for
         # full availability/discount resolution on every menu render.
-        cart = CartService.get_cart_summary(request, include_items=True)
+        cart = (
+            CartService.summary_from_session(session, include_items=True)
+            if session is not None
+            else CartService.get_cart_summary(request, include_items=True)
+        )
     except Exception:
         logger.warning("cart_qty_lookup_failed", exc_info=True)
         return {}

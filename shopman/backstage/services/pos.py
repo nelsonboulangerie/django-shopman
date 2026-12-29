@@ -584,7 +584,7 @@ _CASH_REFUND_LEDGER_REASONS = {
 
 
 def refund_cash(
-    *, operator, order_ref: str, manager_approval: dict | None = None, terminal_ref: str = ""
+    *, operator, order_ref: str, amount_q, manager_approval: dict | None = None, terminal_ref: str = ""
 ) -> int:
     """Devolve ao cliente o dinheiro de uma venda cancelada ou devolvida (toda ou em parte), ou a
     diferença de uma encomenda reduzida. É o "Devolvi em dinheiro" da Sessão de caixa.
@@ -592,13 +592,21 @@ def refund_cash(
     Cancelar não é devolver: o cancel (PDV fora da janela, gestor, de noite)
     deixa o dinheiro pendente; este é o gesto físico, com turno aberto e PIN de
     gerente (dinheiro sai da gaveta com segunda assinatura, como a sangria). O
-    shop grava o Payman e a linha ``refund`` na mesma transação.
+    shop grava o Payman e a linha ``refund`` na mesma transação. ``amount_q`` é o
+    valor que a tela mostrou: se o devido já é outro, 409 ``cash_refund_changed``.
     """
     from shopman.orderman.models import Order
 
     from shopman.shop.services import payment as payment_service
     from shopman.shop.services.pos import validate_manager_override
+    from shopman.shop.services.pos_intent import PosIntentError
 
+    if type(amount_q) is not int or amount_q <= 0:
+        raise PosIntentError(
+            code="cash_refund_amount_required",
+            message="A tela não mandou o valor da devolução. Atualize a tela e toque em Devolvi em dinheiro de novo.",
+            field="amount_q",
+        )
     shift = _open_shift_or_raise(operator, terminal_ref)
     approved_by = validate_manager_override(
         manager_approval or {},
@@ -608,19 +616,16 @@ def refund_cash(
     order = Order.objects.filter(ref=str(order_ref or "").strip()).first()
     if order is None:
         raise POSError("Pedido não encontrado.")
-    cancelled = order.status in {Order.Status.CANCELLED, Order.Status.RETURNED}
-    if not cancelled and payment_service.overpaid_q(order) <= 0:
-        raise POSError("Só se devolve dinheiro de venda cancelada, devolvida ou de encomenda que ficou mais barata.")
-    refunded_q = payment_service.refund_cash(
-        order,
-        shift=shift,
-        actor=operator,
-        approved_by=approved_by,
-        reason=_CASH_REFUND_LEDGER_REASONS.get(payment_service.refund_reason(order), "devolução de venda cancelada"),
-    )
-    if refunded_q <= 0:
-        raise POSError("Esta venda não tem dinheiro pendente de devolução.")
-    return refunded_q
+    try:
+        return payment_service.refund_cash(
+            order, shift=shift, actor=operator, approved_by=approved_by, shown_q=amount_q,
+            reason=_CASH_REFUND_LEDGER_REASONS.get(payment_service.refund_reason(order), "devolução de venda cancelada"),
+        )
+    except payment_service.CashRefundChanged as exc:
+        raise PosIntentError(
+            code=exc.code, message=exc.message, field="amount_q", status=409, recovery=exc.recovery,
+            context={"due_q": exc.due_q},
+        ) from exc
 
 
 def record_card_machine_refund(
@@ -685,10 +690,11 @@ def settle_account(
     antigos inteiros até o valor e grava ``account_settled`` no livro na mesma
     transação.
 
-    Pix, cartão e "outro" NÃO passam pela gaveta: nada no fim do turno confere
-    que o dinheiro entrou. Sem segunda assinatura, a Caixa zerava a conta de
-    qualquer cliente tocando "Pix" (beta 07/11: R$ 156,00 quitados sem cobrança
-    nenhuma). Fora do dinheiro, o gerente assina, como na devolução e no estorno.
+    Pix, cartão e "outro" NÃO passam pela gaveta. Sem segunda assinatura, a Caixa
+    zerava a conta de qualquer cliente tocando "Pix" (beta 07/11: R$ 156,00 quitados
+    sem cobrança nenhuma). Fora do dinheiro, o gerente assina, como na devolução e no
+    estorno. Com o caixa aberto, o cartão e o Pix também entram no valor esperado do
+    fechamento às cegas (dono, 28/12/2026; antes nada no fim do turno os conferia).
     """
 
     from shopman.shop.services import house_account
@@ -704,9 +710,9 @@ def settle_account(
             message="Acerto fora do dinheiro precisa de um gerente.",
             recovery_required="Confira o Pix ou o comprovante da maquininha e chame um gerente para aprovar.",
         )
-    # Em dinheiro isto GRAVA no livro da gaveta, então vale a mesma recusa das outras
-    # mutações. Nos outros meios não há gaveta envolvida, e não há o que desambiguar.
-    shift = current_shift(terminal_ref, strict=True) if method == "cash" else None
+    # Isto GRAVA no livro do turno (o dinheiro, na gaveta; o cartão e o Pix, na nota que
+    # o fechamento confere), então vale a mesma recusa das outras mutações. "Outro" não.
+    shift = current_shift(terminal_ref, strict=True) if method != "external" else None
     try:
         return house_account.settle_account(
             customer_ref,
