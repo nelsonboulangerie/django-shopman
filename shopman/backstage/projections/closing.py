@@ -74,11 +74,40 @@ class ReconciliationError:
     @classmethod
     def from_dict(cls, raw: dict) -> ReconciliationError:
         return cls(
-            sku=str(raw.get("sku", "")),
-            sold_qty=int(raw.get("sold", 0)),
-            available_qty=int(raw.get("available", 0)),
-            deficit_qty=int(raw.get("deficit", 0)),
+            sku=_text(raw, "sku"),
+            sold_qty=int(_qty(raw, "sold")),
+            available_qty=int(_qty(raw, "available")),
+            deficit_qty=int(_qty(raw, "deficit")),
         )
+
+
+@dataclass(frozen=True)
+class ClosedCountProjection:
+    sku: str
+    reported: Decimal
+    lost: Decimal
+
+
+@dataclass(frozen=True)
+class ClosedProductionProjection:
+    recipe_ref: str
+    output_sku: str
+    planned: Decimal
+    finished: Decimal
+    loss: Decimal
+
+
+@dataclass(frozen=True)
+class ClosedDayProjection:
+    """O registro de um dia fechado para quem não audita o caixa: a contagem e a produção (29/12/2026).
+
+    Só campos com nome e tipo: o que ``DayClosing.data`` tiver além deles não existe para a gerência.
+    """
+
+    counts: tuple[ClosedCountProjection, ...]
+    expired_materials: tuple[ClosingExpiredMaterialProjection, ...]
+    production: tuple[ClosedProductionProjection, ...]
+    reconciliation_errors: tuple[ReconciliationError, ...]
 
 
 @dataclass(frozen=True)
@@ -706,6 +735,42 @@ def _episode_options() -> tuple:
     )
 
 
+def build_closed_day(closing: DayClosing) -> ClosedDayProjection:
+    data = _closing_data(closing)
+    # A chave do resumo é a receita, e a linha diz a mesma: sem isso não é linha de produção.
+    made = data.get("production_summary") if isinstance(data.get("production_summary"), dict) else {}
+    return ClosedDayProjection(
+        counts=tuple(
+            ClosedCountProjection(
+                _text(row, "sku"), _qty(row, "qty_reported"),
+                # ``qty_loss`` é o nome antigo da soma das outras duas.
+                _qty(row, "qty_expired") + _qty(row, "qty_nonconforming") + _qty(row, "qty_loss"))
+            for row in _rows(data, "items")
+        ),
+        expired_materials=_expired_materials(closing, closing.date),
+        production=tuple(
+            ClosedProductionProjection(
+                _text(row, "recipe_ref"), _text(row, "output_sku"), _qty(row, "planned"), _qty(row, "finished"), _qty(row, "loss"))
+            for ref, row in made.items() if isinstance(row, dict) and row.get("recipe_ref") == ref
+        ),
+        reconciliation_errors=tuple(map(ReconciliationError.from_dict, _rows(data, "reconciliation_errors"))),
+    )
+
+
+def _rows(data: dict, key: str) -> list[dict]:
+    rows = data.get(key)
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
+def _text(row: dict, key: str) -> str:
+    return row[key] if isinstance(row.get(key), str) else ""
+
+
+def _qty(row: dict, key: str) -> Decimal:
+    value = row.get(key)
+    return Decimal(str(value)) if isinstance(value, (int, float)) else Decimal("0")
+
+
 def _build_items(today: date) -> list[ClosingItemProjection]:
     """SKUs PRODUZIDOS NA CASA com estoque vendável — o que se conta no fechamento.
 
@@ -800,7 +865,7 @@ def _expired_materials(existing: DayClosing | None, today: date) -> tuple[Closin
             for material, _quants in expired_materials(today)
         )
     rows = []
-    for row in _closing_data(existing).get("expired_materials") or ():
+    for row in _rows(_closing_data(existing), "expired_materials"):
         def amount(value, unit=row["unit"]) -> str:
             return _amount_display(unit, Decimal(str(value)))
 
@@ -810,7 +875,7 @@ def _expired_materials(existing: DayClosing | None, today: date) -> tuple[Closin
             parts.append(
                 f"Ficou no estoque {amount(row['qty_remaining'])}" + (f", com {amount(held)} em reserva." if held else ".")
             )
-        rows.append(ClosingExpiredMaterialProjection(row["sku"], row["name"], row["unit"], " ".join(parts)))
+        rows.append(ClosingExpiredMaterialProjection(_text(row, "sku"), _text(row, "name"), _text(row, "unit"), " ".join(parts)))
     return tuple(rows)
 
 

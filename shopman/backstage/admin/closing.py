@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 from django.conf import settings
 from django.contrib import admin
 from shopman.utils import unfold_badge_numeric, unfold_link
@@ -12,59 +10,7 @@ from unfold.decorators import display
 
 from shopman.backstage.models import DayClosing
 from shopman.backstage.permissions import can_audit_cash
-from shopman.shop.models import QualityGrade
-
-#: ``VALUE``: um valor solto, nunca lista ou dicionário. ``EACH``: a chave é um dado (a receita).
-VALUE, HIDDEN, EACH = object(), object(), "*"
-
-
-def _fields(*names: str) -> dict:
-    return dict.fromkeys(names, VALUE)
-
-
-def shared_shape() -> dict:
-    """O que quem não audita o caixa lê de ``DayClosing.data``: a contagem e a produção.
-
-    A forma é declarada inteira, em cada nível, e o que não está aqui não aparece: chave
-    nova nasce escondida. O caixa e a conciliação são só do dono (29/12/2026: "Isso só pode
-    ser visivel pelo DONO, absolutamente."); a gerência fecha o dia às cegas.
-    """
-    reserved = [_fields("order_ref", "qty")]
-    quality = _fields(*QualityGrade.objects.values_list("ref", flat=True))
-    made = {**_fields("recipe_ref", "output_sku", "planned", "finished", "loss"), "quality": quality}
-    return {
-        "items": [{**_fields(
-            "sku", "qty_reported", "qty_before", "qty_applied", "qty_discrepancy", "qty_remaining",
-            "qty_expired", "qty_nonconforming", "qty_kept", "qty_d1", "qty_loss", "qty_fraction_lost",
-        ), "reserved": reserved}],
-        "nothing_to_count": VALUE,
-        "expired_materials": [{**_fields(
-            "sku", "name", "unit", "qty_reported", "qty_before", "qty_expired", "qty_remaining",
-        ), "reserved": reserved}],
-        "reconciliation_errors": [_fields("sku", "sold", "available", "deficit")],
-        "production_summary": {EACH: made},
-        "production_by_version": {"caveats": [VALUE], "rows": [
-            {**made, **_fields("version_ref", "versioned", "batches", "executed")},
-        ]},
-        "pending_production": [_fields("ref", "output_sku", "recipe_ref", "status", "quantity", "target_date")],
-        "pending_production_release": {
-            **_fields("approved_by", "approved_by_id", "requested_by", "reason", "at"), "work_orders": [VALUE],
-        },
-    }
-
-
-def only_declared(value, shape):
-    """``value`` só com o que ``shape`` declara, em qualquer profundidade; ``HIDDEN`` se nada cabe."""
-    if shape is VALUE:
-        return HIDDEN if isinstance(value, (dict, list)) else value
-    if shape is HIDDEN or not isinstance(value, (type(shape), type(None))):
-        return HIDDEN
-    if value is None:
-        return None
-    if isinstance(shape, list):
-        return [kept for item in value if (kept := only_declared(item, shape[0])) is not HIDDEN]
-    rows = {key: only_declared(item, shape.get(key, shape.get(EACH, HIDDEN))) for key, item in value.items()}
-    return {key: kept for key, kept in rows.items() if kept is not HIDDEN and (kept or EACH not in shape)}
+from shopman.backstage.projections.closing import build_closed_day
 
 
 @admin.register(DayClosing)
@@ -80,9 +26,8 @@ class DayClosingAdmin(ModelAdmin):
     list_fullwidth = True
 
     def get_fields(self, request, obj=None):
-        # Quem audita caixa vê o registro inteiro; o resto vê o fechamento sem o
-        # dinheiro. Trocar o campo inteiro (em vez de esconder uma linha na tela)
-        # garante que o valor nem sai no HTML.
+        # Quem audita caixa vê o registro bruto; o resto lê a projeção da contagem e da
+        # produção, que não tem campo para o caixa: o valor nem sai no HTML.
         data_field = "data" if can_audit_cash(request.user) else "operation_data_display"
         return ["date", "closed_by", "closed_at", "notes", data_field]
 
@@ -92,10 +37,25 @@ class DayClosingAdmin(ModelAdmin):
             return False
         return super().lookup_allowed(lookup, value, request)
 
-    @display(description="dados")
+    @display(description="contagem e produção")
     def operation_data_display(self, obj):
-        data = obj.data if isinstance(obj.data, dict) else {"items": obj.data or []}
-        return json.dumps(only_declared(data, shared_shape()), ensure_ascii=False, indent=2, sort_keys=True, default=str)
+        def qty(value) -> str:
+            return f"{value:f}".replace(".", ",")
+
+        day = build_closed_day(obj)
+        blocks = {
+            "Contagem": [f"{row.sku}: contado {qty(row.reported)}, perda {qty(row.lost)}" for row in day.counts],
+            "Insumos vencidos": [f"{row.name}: {row.outcome}" for row in day.expired_materials],
+            "Produção": [
+                f"{row.recipe_ref} ({row.output_sku}): planejado {qty(row.planned)}, feito {qty(row.finished)}, perda {qty(row.loss)}"
+                for row in day.production
+            ],
+            "Discrepâncias": [
+                f"{row.sku}: vendido {row.sold_qty}, disponível {row.available_qty}, déficit {row.deficit_qty}"
+                for row in day.reconciliation_errors
+            ],
+        }
+        return "\n\n".join("\n".join([title, *rows]) for title, rows in blocks.items() if rows) or "Nada contado nem produzido."
 
     @display(description="itens")
     def items_count_display(self, obj):
