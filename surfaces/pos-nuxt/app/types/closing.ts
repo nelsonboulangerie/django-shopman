@@ -28,6 +28,7 @@ export interface ClosingExpiredMaterial {
 export interface ClosingProductionRow {
   recipe_ref: string;
   output_sku: string;
+  name?: string;
   planned: number;
   finished: number;
   loss?: number;

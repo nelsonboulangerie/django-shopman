@@ -724,7 +724,7 @@ const pendingColumns = [
   { accessorKey: "target_date_display", header: "Alvo" },
 ];
 const productionColumns = [
-  { accessorKey: "sku", header: "SKU" },
+  { accessorKey: "name", header: "Produto" },
   { accessorKey: "planned", header: "Planejado", meta: NUM },
   { accessorKey: "finished", header: "Feito", meta: NUM },
   { accessorKey: "loss", header: "Perda", meta: NUM },
@@ -1137,7 +1137,12 @@ const discrepancyColumns = [
               :columns="productionColumns"
               :row-key="(row) => row.sku"
               caption="Produção do dia"
-            />
+            >
+              <template #name-cell="{ row }">
+                {{ row.original.name }}
+                <span v-if="row.original.name !== row.original.sku" class="op-micro text-muted-foreground">{{ row.original.sku }}</span>
+              </template>
+            </OperatorTable>
           </section>
 
           <!-- Encomendas dos próximos dias -->

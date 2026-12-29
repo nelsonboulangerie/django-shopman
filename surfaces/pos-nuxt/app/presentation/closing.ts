@@ -32,19 +32,20 @@ export function closingBadge(classification: string): ClosingBadge {
   return { label: "Fica", css: "border-border bg-muted text-muted-foreground" };
 }
 
-/** Linhas da tabela "Produção do dia" (SKU · planejado · feito · perda). */
+/** Linhas da tabela "Produção do dia" (produto · planejado · feito · perda). */
 export function productionRows(
   summary: Record<string, ClosingProductionRow> | null | undefined,
-): Array<{ sku: string; planned: number; finished: number; loss: number }> {
+): Array<{ sku: string; name: string; planned: number; finished: number; loss: number }> {
   if (!summary) return [];
   return Object.entries(summary)
     .map(([recipeRef, row]) => ({
       sku: row.output_sku || recipeRef,
+      name: row.name || row.output_sku || recipeRef,
       planned: row.planned ?? 0,
       finished: row.finished ?? 0,
       loss: row.loss ?? 0,
     }))
-    .sort((a, b) => a.sku.localeCompare(b.sku));
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Status da produção pendente, marcando atraso como o Admin fazia. */
