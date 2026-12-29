@@ -19,6 +19,8 @@ GIVES: dict[str, frozenset[str]] = {name: frozenset(receipts) for name, receipts
     "allergy": {NOTED}, "discount": {CUT}, "place_order": {ORDER, PUT, LINK}, "cancel_order": {CANCEL}, "confirm_change": {PUT, TOOK, WHEN},
     "pay_order": {PAID, LINK}, "send_link": {LINK}, "ask_team": {TEAM}, "call_person": {TEAM}}.items()}
 EVERY = frozenset().union(*GIVES.values())
+#: O que a sacola aberta, ou o pedido dela, já mostra.
+OF_THE_CART = frozenset({PUT, WHEN, PAID, NOTED})
 
 
 def given(name: str, args: dict, outcome) -> frozenset[str]:

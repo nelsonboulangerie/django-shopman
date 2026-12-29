@@ -7,8 +7,15 @@ import pytest
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.conversational.turn import Outcome
 from shopman.shop.models import Shop
-from shopman.storefront.concierge import verification
-from shopman.storefront.tests.test_concierge_engine import conversation, ctx, customer, surface  # noqa: F401
+from shopman.storefront.concierge import order_amendment, service, verification
+from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401
+    _claim_conversation,
+    _create_inbound,
+    conversation,
+    ctx,
+    customer,
+    surface,
+)
 
 BAG, OUT, HOW, PAY, NOTE, OFF, MADE, OVER, LINK, TEAM = (
     "pôs na sacola", "tirou", "entrega ou retirada", "pagamento", "observação", "desconto", "pedido registrado", "cancelamento", "link", "equipe")
@@ -98,3 +105,16 @@ def test_a_sexta_pergunta_nao_some_calada(opened, conversation):  # noqa: F811
 def test_sem_o_cartao_ninguem_recebeu(opened, conversation, monkeypatch):  # noqa: F811
     monkeypatch.setattr("shopman.shop.adapters.alert.create", lambda *args, **kwargs: 1 / 0)
     assert _open(conversation, "Tem estacionamento?") is None and not OperatorAlert.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_previa_de_uma_mudanca_nao_se_grava_depois_que_a_equipe_assumiu(conversation):  # noqa: F811
+    _create_inbound(conversation, "muda para as 10h", "previa-1")
+    claimed = _claim_conversation(conversation)
+    type(conversation).objects.filter(pk=conversation.pk).update(turn_fence=99)
+    try:
+        order_amendment._set_pending(claimed, {"order_ref": "X"})
+    except service.TurnRevoked:
+        pass
+    conversation.refresh_from_db()
+    assert order_amendment.PENDING_FLAG not in (conversation.flags or {})
