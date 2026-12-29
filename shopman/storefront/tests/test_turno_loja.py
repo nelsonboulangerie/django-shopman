@@ -39,8 +39,7 @@ def _place(house):
     assert house.run("receive", {"mode": "pickup", "day": house._days[0].isoformat()}).ok
     slots = next(options for name, options in house.scene().choices.items() if name.startswith("times:"))
     assert house.run("receive", {"time": slots.options[-1].ref}).ok
-    assert house.run("pay", {"method": "pix"}).ok and house.run("review", {}).ok
-    assert house.run("place_order", {}).ok
+    assert house.run("pay", {"method": "pix"}).ok and _accept(house, house.run("review", {}).offer).ok
     return Order.objects.get()
 
 
@@ -74,14 +73,50 @@ def test_a_restricao_so_se_soma_e_o_que_ele_desfez_a_equipe_le(shop):
     house.run("allergy", {})
     shop("minha filha é alérgica a leite", "me enganei, leite pode").run("allergy", {"undone": "leite pode"})
     kept = Session.objects.get().data["order_notes"]
-    assert [word in kept for word in ("amendoim", "alérgica a leite", "depois escreveu: leite pode")] == [True] * 3
+    assert [word in kept for word in ("amendoim", "alérgica a leite", "depois escreveu: me enganei, leite pode")] == [True] * 3
 
 
-@pytest.mark.parametrize(("said", "done", "passes"), [
-    ("Coloquei na sua sacola.", set(), False), ("Coloquei na sua sacola.", {"set_item"}, True), ("Já avisei a equipe.", set(), False),
-    ("Anotei.", {"note"}, True), ("Pedido registrado.", {"set_item"}, False), ("Temos ciabatta hoje.", set(), True)])
-def test_o_texto_da_ia_so_sai_com_o_recibo_do_que_diz(shop, said, done, passes):
-    assert (shop().edited(said, done)[1] == []) is passes
+def test_a_restricao_vai_inteira_sempre_a_desta_mensagem_e_o_que_a_casa_nao_conhece_vai_a_uma_pessoa(shop):
+    old = "Tenho alergia a amendoim."
+    house = shop(old)
+    assert house.run("allergy", {}).verbatim
+    house.said.append("Tenho alergia. Não posso comer kiwi.")
+    told = house.run("allergy", {})
+    assert "Nossa cozinha usa" in told.verbatim and "kiwi" in told.handoff
+    assert shop(old, "Tenho alergia a leite.").run("allergy", {"undone": old}).verbatim
+    kept = Session.objects.get().data["order_notes"]
+    assert [word in kept for word in ("amendoim", "Não posso comer kiwi", "Tenho alergia a leite")] == [True] * 3 and kept.count("amendoim") == 1
+
+
+BAG, ASK = ("set_item", {"item": SKU, "quantity": 1}), ("ask_team", {"words": "Tem estacionamento?"})
+
+
+@pytest.mark.parametrize(("said", "does", "passes"), [
+    ("Coloquei na sua sacola.", None, False), ("Coloquei na sua sacola.", BAG, True), ("Coloquei na sua sacola.", ASK, False), ("Já avisei a equipe.", BAG, False),
+    ("Já perguntei à equipe.", None, False), ("Já perguntei à equipe.", ASK, True), ("Anotei.", ("pay", {"method": "pix"}), True), ("Pedido registrado.", BAG, False), ("Temos ciabatta hoje.", None, True)])
+def test_o_texto_da_ia_so_sai_com_o_recibo_do_que_diz(shop, said, does, passes):
+    house = shop("Tem estacionamento?")
+    assert does is None or house.run(*does).ok
+    assert (house.edited(said, {does[0]} if does else set())[1] == []) is passes
+
+
+def test_o_aviso_que_falhou_nao_vira_recibo_e_a_pergunta_vai_inteira_a_uma_pessoa(shop, conversation, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("shopman.shop.adapters.alert.create", lambda *args, **kwargs: 1 / 0)
+    asked = "Meu CPF é 529.982.247-25, fazem nota?"
+    done = shop(asked).run("ask_team", {"words": asked})
+    assert done.handoff == "Meu CPF é [documento], fazem nota?" and "Já perguntei" not in done.verbatim
+    conversation.refresh_from_db()
+    assert shop("e aí?").edited("Já avisei a equipe.", set())[1]
+
+
+def test_a_pergunta_a_equipe_nao_se_corta_nem_se_descarta(shop):
+    long = "Vocês fazem bolo com recheio de frutas e cobertura de chantilly para o salão da minha filha na próxima quinta-feira depois do almoço, por favor, e conseguem fazer sem açúcar?"
+    assert shop(long).run("ask_team", {"words": "Vocês fazem bolo"}).ok and long in OperatorAlert.objects.get().message
+    asked = [f"Vocês fazem bolo com {n} andares?" for n in range(2, 8)]
+    last = [shop(text).run("ask_team", {"words": text}) for text in asked][-1]
+    assert last.handoff == asked[-1]  # não coube no cartão: a conversa passa para uma pessoa
+    assert shop("pão " * 200).run("ask_team", {"words": "pão"}).handoff == ("pão " * 200).strip()
+    assert shop().run("call_person", {"reason": "reclamação do pedido"}).handoff == "reclamação do pedido"
 
 
 @pytest.mark.parametrize(("said", "read"), [("sim", "yes"), ("pode", "yes"), ("não", "no"), ("quero ver", ""), ("cancela", ""), ("sim, e que horas abre?", "")])
@@ -151,6 +186,7 @@ def _accept(house, offer):
 @pytest.mark.django_db(transaction=True)
 def test_o_cancelamento_guarda_no_pedido_as_palavras_do_cliente(shop):
     order = _place(shop())
+    assert shop().edited("Seu pedido está registrado.", set())[1] == [] != shop().edited("Seu pedido foi cancelado.", set())[1]
     offer = shop("cancela, vou viajar").run("ask_cancel", {"order": order.ref}).offer
     assert _accept(shop("cancela, vou viajar", "sim"), offer).ok
     order.refresh_from_db()
@@ -190,14 +226,3 @@ def test_a_fala_que_chega_durante_a_acao_nada_grava_e_nao_vira_recusa(shop, conv
     with pytest.raises(service.TurnRevoked, match="new_input"):
         house.run(name, {key: order.ref if value == "ESTE" else value for key, value in args.items()})
     assert state() == before
-
-
-def test_a_pergunta_so_vai_a_equipe_se_o_cartao_dela_nasce(shop, monkeypatch):
-    monkeypatch.setattr("shopman.shop.adapters.alert.create", lambda *args, **kwargs: 1 / 0)
-    asked = shop("tem estacionamento?").run("ask_team", {"words": "tem estacionamento?"})
-    assert asked.handoff and "Já perguntei" not in asked.verbatim  # sem o cartão, a conversa inteira passa para uma pessoa
-
-
-def test_a_equipe_chamada_recebe_a_conversa(shop):
-    called = shop().run("call_person", {"reason": "reclamação do pedido"})
-    assert called.handoff == "reclamação do pedido" and called.verbatim
