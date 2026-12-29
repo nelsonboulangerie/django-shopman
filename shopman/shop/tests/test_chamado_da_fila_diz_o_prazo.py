@@ -12,7 +12,7 @@ from shopman.orderman.models import Order
 
 from shopman.shop.adapters import notification_email, notification_manychat, notification_sms
 from shopman.shop.adapters._notification_templates import render_message
-from shopman.shop.models import NotificationTemplate
+from shopman.shop.models import Conversation, NotificationTemplate
 from shopman.shop.notification_copy import CUSTOMER_COPY
 from shopman.shop.services import notification
 
@@ -68,6 +68,7 @@ def test_o_texto_do_banco_ganha_o_prazo_e_o_personalizado_fica(personalizado):
 
 #: O corpo aprovado na Meta (``fila_vaga_disponivel_v2``), com os campos que o flow lê.
 MODELO = "Oi, {customer_name}! Confirme seu pedido {order_ref_short} para garantir a sua vaga."
+PEDIDO = {"order_ref": "WEB-261229-A47", "customer_name": "Ana", "tracking_url": "LINK", "payment_url": "LINK"}
 TEXTOS = {
     "padrão": None,
     "próprio sem o prazo": "Confirme seu pedido {order_ref_short} para garantir sua vaga: {tracking_url}",
@@ -83,27 +84,31 @@ PRAZOS = {
 }
 
 
+def _whatsapp(settings, monkeypatch, evento, contexto, flows) -> list:
+    """O que o envio pediu ao ManyChat, na ordem."""
+    chamadas = []
+    settings.SHOPMAN_MANYCHAT = {"api_token": "teste", "flow_map": {nome: nome for nome in flows}}
+    monkeypatch.setattr("shopman.shop.adapters._external.inert", lambda _chave: False)
+    monkeypatch.setattr(notification_manychat, "_reserve_flow_subscriber", lambda *_: None)
+    monkeypatch.setattr(notification_manychat, "_api_call", lambda *c: chamadas.append(c[1]) or {"success": True})
+    assert notification_manychat.send("123", evento, contexto) is True
+    return chamadas
+
+
 def _enviado(settings, monkeypatch, porta, contexto) -> str:
     """O que a pessoa lê quando o chamado sai por esta porta."""
-    chamadas = []
     if porta == "sms":
         return notification_sms._build_message("waitlist_available", contexto)
     if porta == "e-mail":
-        monkeypatch.setattr(notification_email, "_send_mail_with_id", lambda **dados: chamadas.append(dados) or 1)
+        saiu = {}
+        monkeypatch.setattr(notification_email, "_send_mail_with_id", lambda **dados: saiu.update(dados) or 1)
         notification_email.send("ana@example.org", "waitlist_available", contexto)
-        return chamadas[0]["message"]
-    flow = {"waitlist_available": "flow-1"} if porta == "modelo" else {}
-    settings.SHOPMAN_MANYCHAT = {"api_token": "teste", "flow_map": flow}
-    monkeypatch.setattr("shopman.shop.adapters._external.inert", lambda _chave: False)
-    monkeypatch.setattr(notification_manychat, "_reserve_flow_subscriber", lambda *_: None)
-    monkeypatch.setattr(
-        notification_manychat, "_api_call", lambda rota, dados, _c: chamadas.append((rota, dados)) or {"success": True},
-    )
-    assert notification_manychat.send("123", "waitlist_available", contexto) is True
-    if porta == "modelo":
-        assert chamadas[-1][0] == "/sending/sendFlow"
-        return MODELO.format(**{dados["field_name"]: dados["field_value"] for _rota, dados in chamadas[:-1]})
-    return chamadas[-1][1]["data"]["content"]["messages"][0]["text"].replace("*", "")
+        return saiu["message"]
+    flows = ["waitlist_available"] if porta == "modelo" else []
+    *campos, envio = _whatsapp(settings, monkeypatch, "waitlist_available", contexto, flows)
+    if flows:
+        return MODELO.format(**{campo["field_name"]: campo["field_value"] for campo in campos})
+    return envio["data"]["content"]["messages"][0]["text"].replace("*", "")
 
 
 @pytest.mark.parametrize("prazo", PRAZOS)
@@ -115,10 +120,7 @@ def test_todo_chamado_da_fila_diz_o_prazo_uma_vez(settings, monkeypatch, porta, 
             event="waitlist_available", defaults={"subject": "x", "body": TEXTOS[texto], "is_active": True},
         )
     ate, frase = PRAZOS[prazo]
-    contexto = {
-        "order_ref": "WEB-261229-A47", "customer_name": "Ana", "tracking_url": "LINK",
-        "waitlist_deadline": ate.isoformat() if ate else "",
-    }
+    contexto = {**PEDIDO, "waitlist_deadline": ate.isoformat() if ate else ""}
     with patch("django.utils.timezone.now", return_value=NOVE_DA_MANHA):
         lido = _enviado(settings, monkeypatch, porta, contexto)
 
@@ -132,7 +134,33 @@ def test_todo_chamado_da_fila_diz_o_prazo_uma_vez(settings, monkeypatch, porta, 
 
 def test_o_texto_proprio_ganha_o_prazo_no_fim():
     texto = "Confirme seu pedido {order_ref_short}: {tracking_url}"
-    contexto = {"order_ref": "A47", "tracking_url": "LINK", "waitlist_deadline": "2026-12-29T12:15:00+00:00"}
+    contexto = {**PEDIDO, "waitlist_deadline": "2026-12-29T12:15:00+00:00"}
     with patch("django.utils.timezone.now", return_value=NOVE_DA_MANHA):
         lido = render_message("waitlist_available", contexto, {"waitlist_available": texto})
     assert lido == "Confirme seu pedido A47: LINK\nVocê tem até as 9h15 para confirmar."
+
+
+VARIANTES = {
+    "order_dispatched": ("order_dispatched_courier", {"courier_tracking_url": "https://rota.test/abc"}),
+    "order_accepted": ("order_accepted_preorder", {"status_note": "retirada amanhã às 9h"}),
+    "payment_requested": ("payment_requested_card_repayment", {
+        "payment": {"method": "card", "expires_at": "2099-01-01T12:00:00+00:00", "repayment": {"pix_allowed": True}},
+    }),
+}
+
+
+@pytest.mark.parametrize("ligados", ["variante", "básico", "os dois", "nenhum"])
+@pytest.mark.parametrize("evento", VARIANTES)
+def test_a_nota_diz_o_mesmo_que_saiu(settings, monkeypatch, evento, ligados):
+    variante, extra = VARIANTES[evento]
+    flows = {"variante": [variante], "básico": [evento], "os dois": [evento, variante], "nenhum": []}[ligados]
+    settings.SHOPMAN_MACHINE = {"tracking_link_base": "https://rota.test/"}
+    conversa = Conversation.objects.create(phone="+5543981234567")
+    order = Order.objects.create(ref="WEB-261229-A47", status="new", total_q=1000, data={})
+    contexto = {**PEDIDO, **extra}
+
+    rota = _whatsapp(settings, monkeypatch, evento, contexto, flows)[-1].get("flow_ns")
+    notification._note_in_conversation(order, evento, "manychat", "+5543981234567", contexto)
+
+    assert rota == (flows[-1] if flows else None)
+    assert conversa.messages.get(kind="note").envelope["approved_template"] is (rota is not None)

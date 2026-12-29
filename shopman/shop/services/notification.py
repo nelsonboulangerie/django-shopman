@@ -782,7 +782,7 @@ def _note_in_conversation(order, template: str, backend_name: str, recipient: st
             )
             if conversation is None:
                 return
-            approved_template = _sent_as_approved_template(backend_name, template)
+            approved_template = _sent_as_approved_template(backend_name, template, context)
             if approved_template:
                 # O template aprovado na Meta não leva o código Pix (é longo e opcional,
                 # docs/reference/whatsapp-templates-meta.md): a nota não pode dizer que levou.
@@ -808,12 +808,12 @@ def _note_in_conversation(order, template: str, backend_name: str, recipient: st
         )
 
 
-def _sent_as_approved_template(backend_name: str, template: str) -> bool:
+def _sent_as_approved_template(backend_name: str, template: str, context: dict) -> bool:
     """O aviso saiu pelo template aprovado na Meta (texto fixo), e não em texto livre?"""
     if backend_name == "manychat":
         from shopman.shop.adapters import notification_manychat
 
-        return notification_manychat.sends_as_flow(template)
+        return notification_manychat.sends_as_flow(template, context)
     from shopman.shop.adapters import notification_whatsapp
 
     return bool((notification_whatsapp._get_config().get("templates") or {}).get(template))
@@ -1153,7 +1153,7 @@ def _fiscal_note_carriage(order, template: str, backend_chain: list[str], contex
     # O texto de um flow aprovado é fixo no ManyChat: o link não chegaria.
     from shopman.shop.adapters import notification_manychat
 
-    can_carry = not ("manychat" in backend_chain and notification_manychat.sends_as_flow(template))
+    can_carry = not ("manychat" in backend_chain and notification_manychat.sends_as_flow(template, context))
     send_fallback = False
     with transaction.atomic():
         # Pelo ref (único): pedido que não está no banco não tem nota a levar.

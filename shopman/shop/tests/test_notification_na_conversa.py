@@ -44,7 +44,7 @@ def order(monkeypatch):
         "tracking_url": f"https://loja.test/pedido/{order.ref}",
         "payment_url": f"https://loja.test/pedido/{order.ref}",
     })
-    monkeypatch.setattr("shopman.shop.adapters.notification_manychat.sends_as_flow", lambda template: False)
+    monkeypatch.setattr("shopman.shop.adapters.notification_manychat.sends_as_flow", lambda template, context: False)
     return order
 
 
@@ -156,7 +156,7 @@ def test_template_aprovado_nao_leva_o_codigo_pix_e_a_nota_nao_diz_que_levou(orde
     conversation = _conversation()
     _chain(monkeypatch, ["manychat"])
     _backends(monkeypatch)
-    monkeypatch.setattr("shopman.shop.adapters.notification_manychat.sends_as_flow", lambda template: True)
+    monkeypatch.setattr("shopman.shop.adapters.notification_manychat.sends_as_flow", lambda template, context: True)
 
     notification.deliver_order_notification(order, "payment_requested", {"order_ref": order.ref})
 

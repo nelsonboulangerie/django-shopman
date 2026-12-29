@@ -1286,6 +1286,7 @@
             "_resolve_subscriber",
             "_safe_field_value",
             "_shareable_context",
+            "approved_flow",
             "is_available",
             "logger",
             "send",
