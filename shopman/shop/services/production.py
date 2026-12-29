@@ -558,8 +558,9 @@ def quick_plan(
     position_id,
     actor: str = "",
     idempotency_key: str | None = None,
+    target_date=None,
 ):
-    """Plan a same-day ad-hoc work order (fornada avulsa).
+    """Plan a same-day ad-hoc work order (fornada avulsa), hoje ou no dia em que o gesto começou.
 
     Nasce sem previsto herdado de plano nenhum — o previsto É o que o operador
     declarou. Quem fecha é sempre o ``apply_finish`` do backstage, com ou sem
@@ -622,7 +623,7 @@ def quick_plan(
             work_order = CraftPlanning.plan(
                 recipe,
                 qty,
-                date=timezone.localdate(),
+                date=target_date or timezone.localdate(),
                 position_ref=position_ref,
                 source_ref="quick_production",
                 actor=actor,
