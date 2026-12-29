@@ -114,7 +114,7 @@ class Screen:
         self.veil = veil or Veil()  # o que a IA lê no lugar do que é pessoal
         self.as_read, self.as_written = self.veil.cover, self.veil.restore  # o texto da casa; as palavras dele passam por ``hide``
         #: O número provado (ADR-050): sem ele, nem pedido, nem endereço, nem nome desta pessoa aparecem.
-        self.proven = any(getattr(ctx.conversation, name, False) for name in ("_cart_authority", "_commercial_authority"))
+        self.proven = tools.proven(ctx)
         #: Desligado no Gestor: aqui se informa, e nada se vende nem se muda. A trava de verdade é a do registro.
         self.off = not is_channel_active(ctx.channel_ref)
         self._shelf = None
@@ -127,7 +127,7 @@ class Screen:
 
     def _session(self):
         """A sacola desta conversa, só com o número provado: a que ficou aberta de antes pode ser de outra pessoa."""
-        return tools._open_session(self.ctx) if self.proven else None
+        return tools.shown_session(self.ctx)
 
     def _catalogs(self, days: list[date]) -> dict[date, tuple]:
         """O cardápio de cada dia como esta sacola pode pedir."""
