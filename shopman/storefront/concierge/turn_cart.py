@@ -104,7 +104,7 @@ class CartActions(Screen):
         except TurnRevoked as revoked:
             if str(revoked) != UNPROVEN:
                 raise
-            raise Refused("O número desta conversa ainda não foi confirmado, e por isso sacola, pedido e cadastro não abrem por aqui. "
+            raise Refused(OFF if self.proven else "O número desta conversa ainda não foi confirmado, e por isso sacola, pedido e cadastro não abrem por aqui. "
                           f"Dá para pedir pelo site: {tools.public_site_url()}") from None
 
     def still_open(self, awaiting: set[str]) -> str:
