@@ -8,6 +8,7 @@ from shopman.guestman.models import CustomerAddress
 from shopman.orderman.models import Session
 
 from shopman.shop.services import geocoding
+from shopman.shop.services.cep_lookup import CepAddress
 from shopman.storefront.concierge.address import _fold
 from shopman.storefront.tests.test_concierge_authority import _located
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
@@ -35,6 +36,7 @@ def home(chat, customer, monkeypatch):  # noqa: F811
         return _located(street[0], next((n for n in ("350", "455") if n in text), ""), street[1]) if street else None
 
     monkeypatch.setattr(geocoding, "forward_geocode_structured", found)
+    monkeypatch.setattr("shopman.shop.services.cep_lookup.lookup_cep", lambda code: CepAddress("Rua Pernambuco", "Centro", "Londrina", "PR", code, "Rua Pernambuco, Centro, Londrina/PR"))
     saved = CustomerAddress.objects.create(customer=customer, label="home", formatted_address="Rua Santos, 350 - Centro, Londrina - PR, 86020-040", route="Rua Santos", street_number="350",
                                            complement="apto 31", neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-040", latitude="-23.31", longitude="-51.16")
     chat("4 ciabattas pra amanhã, pra entrega", do(put(4), ("receive", {"mode": "delivery"}), enough=False), say("Qual é o endereço?"))
@@ -51,14 +53,15 @@ def _place():
 
 @pytest.mark.parametrize(("said", "new", "by_saved", "by_new"), [
     # o que ele escreveu; o que a IA manda se não escolhe o do cadastro; (endereço na sacola, o que a casa diz) em cada caso
-    ("rua santos 350", {"address": "[endereço omitido]"}, (SAVED, ""), (("Rua Santos", "350", None), "")),
+    ("rua santos 350", {"address": "[endereço omitido]"}, (("Rua Santos", "350", None), ""), (("Rua Santos", "350", None), "")),
     ("é na pernambuco", {"address": "é na pernambuco"}, (("Rua Pernambuco", None, None), ""), (("Rua Pernambuco", None, None), "")),
     ("rua pernambuco 455", {"address": "[endereço omitido]"}, (("Rua Pernambuco", "455", None), ""), (("Rua Pernambuco", "455", None), "")),
     ("número 455", {"number": "455"}, (NOWHERE, "A entrega seria em Rua Santos, 455?"), (NOWHERE, WHOLE)),
+    ("86020-120", {"postal_code": "86020-120"}, (("Rua Pernambuco", None, None), ""), (("Rua Pernambuco", None, None), "")),
     ("o de sempre", {"address": "o de sempre"}, (NOWHERE, OURS), (NOWHERE, WHOLE)),
     ("pra amanhã mesmo", {}, (NOWHERE, OURS), (NOWHERE, "")),
     ("em casa", {"address": "em casa"}, (SAVED, ""), (SAVED, "")),
-], ids=["rua igual", "rua diferente", "rua e número diferentes", "só número", "o de sempre", "nada", "a etiqueta"])
+], ids=["rua igual", "rua diferente", "rua e número diferentes", "só número", "CEP", "o de sempre", "nada", "a etiqueta"])
 @pytest.mark.parametrize("picks", ["o do cadastro", "um novo"])
 def test_a_escolha_da_ia_nao_decide_o_endereco(home, said, new, by_saved, by_new, picks):
     told = home.pick(said, **({"address": home.saved} if picks == "o do cadastro" else new))
@@ -81,7 +84,7 @@ def test_a_conversa_da_prova_paga_nao_termina_na_rua_errada(home):
 def test_numero_ou_complemento_novo_so_muda_o_do_cadastro_com_o_sim(home, said, call, asks, place, again):
     home.pick("em casa", address=home.saved)
     assert asks in home.pick(said, **call) and _place()[0] == SAVED
-    home.pick(said, **call) if again else home.pick("sim", address="endereço proposto")
+    home.pick(said, **call) if again else home.pick("sim", address=home.saved, **call)
     assert _place()[0][:2] == place[:2] and (_place()[0][2] or None) == place[2] and not _place()[1], _place()
 
 
@@ -90,6 +93,12 @@ def test_a_casa_pergunta_uma_vez_e_o_sim_basta(home):
     assert "Santos" not in home.asked[-1]["messages"][0]["content"]
     assert OURS not in home.pick("isso", address=home.saved) and _place()[0] == SAVED and _place()[1]
     home.pick("e a taxa, já tá nesse valor?", address=home.saved)
+    assert _place()[0] == SAVED
+
+
+def test_texto_que_a_ia_inventou_nao_vira_complemento(home):
+    home.pick("em casa", address=home.saved)
+    home.pick("sim", address="endereço proposto")
     assert _place()[0] == SAVED
 
 
