@@ -580,7 +580,6 @@ function showCurrentFloat() {
   floatDialogOpen.value = false;
   floatNotice.value = floatShown.value ? `${floatLock.value}: o fundo não muda mais.` : "O caixa foi fechado em outro dispositivo. O fundo não mudou.";
 }
-// Os centavos que o gerente vê são os que vão no pedido: uma leitura só do que se digitou.
 const floatAmountQ = computed(() => amountToQ(floatAmount.value));
 const floatChange = computed(() => floatShown.value ? `de ${formatBRL(floatShown.value.previous_q)} para ${formatBRL(floatAmountQ.value ?? 0)}` : "");
 const floatError = computed(() => amountInputError(floatAmount.value));
@@ -601,8 +600,7 @@ async function submitFloatCorrection(managerApproval: ManagerApproval | null = n
   const done = recordedCorrection.value;
   if (ok && done) {
     managerChallenge.value = null;
-    managerAuthOpen.value = false;
-    floatDialogOpen.value = false;
+    managerAuthOpen.value = floatDialogOpen.value = false;
     floatDone.value = `Fundo corrigido de ${formatBRL(done.previous_q)} para ${formatBRL(done.float_q)}. ${done.reason}. Assinado pela gerência.`;
   }
 }
@@ -951,7 +949,6 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
                vez de sumir. -->
           <section v-if="screen === 'open'" class="grid gap-3" aria-labelledby="drawer-actions-title">
             <h2 id="drawer-actions-title" class="text-base font-semibold">Gaveta</h2>
-            <!-- O fundo digitado errado se corrige aqui, e só antes da primeira venda. -->
             <div v-if="floatQ !== null" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4" data-float-correction>
               <div class="grid gap-0.5">
                 <span class="text-sm text-muted-foreground">Fundo de troco</span>
@@ -1074,7 +1071,6 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
       </template>
     </NuxtModal>
 
-    <!-- Corrigir o fundo: o valor certo, o motivo, e o gerente assina por cima. -->
     <NuxtModal
       v-model:open="floatDialogOpen"
       title="Corrigir fundo"
@@ -1085,12 +1081,8 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
         <div class="grid gap-3">
           <NuxtFormField label="Valor certo" :error="floatError || undefined" :help="amountEcho(floatAmount) || undefined">
             <NuxtInput
-              ref="floatAmountField"
-              v-model="floatAmount"
-              size="xl"
-              class="w-full"
-              inputmode="decimal"
-              placeholder="0,00"
+              ref="floatAmountField" v-model="floatAmount" size="xl" class="w-full"
+              inputmode="decimal" placeholder="0,00"
               :ui="{ base: 'text-right tabular-nums' }"
               :aria-invalid="floatError ? 'true' : undefined"
             />
@@ -1102,9 +1094,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
                 v-for="reason in FLOAT_CORRECTION_REASONS" :key="reason" size="xl"
                 :color="floatReason === reason ? 'primary' : 'neutral'"
                 :variant="floatReason === reason ? 'solid' : 'outline'"
-                :label="reason"
-                :aria-pressed="floatReason === reason"
-                @click="floatReason = reason"
+                :label="reason" :aria-pressed="floatReason === reason" @click="floatReason = reason"
               />
             </div>
           </div>
@@ -1112,8 +1102,9 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
       </template>
       <template #footer>
         <div class="grid w-full gap-3">
-          <PosCashFailureNotice :failure="cashFailure" gesture="correct_float" :action-label="!floatShown ? 'Atualizar' : cashFailure?.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy || pending" @action="floatShown ? retryCashGesture('correct_float') : refresh().then(showCurrentFloat)" @dismiss="dismissCashFailure" />
-          <NuxtButton size="xl" block label="Continuar" :disabled="busy || !canCorrectFloat" :loading="busy" @click="submitFloatCorrection()" />
+          <PosCashFailureNotice :failure="cashFailure" gesture="correct_float" :action-label="cashFailure?.resolution === 'review_amount' ? undefined : 'Tentar de novo'" :busy="busy" @action="retryCashGesture('correct_float')" @dismiss="dismissCashFailure" />
+          <NuxtButton v-if="!floatShown" size="xl" block label="Atualizar" :disabled="busy || pending" :loading="pending" @click="refresh().then(showCurrentFloat)" />
+          <NuxtButton v-else size="xl" block label="Continuar" :disabled="busy || !canCorrectFloat" :loading="busy" @click="submitFloatCorrection()" />
           <NuxtButton size="xl" block color="neutral" variant="outline" label="Cancelar" :disabled="busy" @click="floatDialogOpen = false" />
         </div>
       </template>

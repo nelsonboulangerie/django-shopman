@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from django.test import TestCase
 from rest_framework.test import APIClient
 from shopman.cashman import services as cash
@@ -30,6 +33,9 @@ class CorrigirFundoNaTelaTests(TestCase):
         cash.record("sale", shift=self.shift, operator=self.fran, amount_q=0, order_ref="PDV-1")
 
         self.assertEqual(self._fundo_na_tela(), (15000, "Já houve venda", "fran"))
+        recusa = self._corrige(valor=20000, previous_q=15000)  # a venda entrou durante o PIN: o teste da tela usa a mesma resposta
+        gravada = Path(__file__).parents[3] / "surfaces/pos-nuxt/tests/fixtures/correcao-do-fundo-recusada.json"
+        self.assertEqual({"status": recusa.status_code, "data": recusa.json()}, json.loads(gravada.read_text()))
 
     def test_entrada_de_caixa_tambem_tira_o_botao_e_nao_muda_o_fundo(self):
         cash.record("cash_in", shift=self.shift, operator=self.fran, amount_q=500)

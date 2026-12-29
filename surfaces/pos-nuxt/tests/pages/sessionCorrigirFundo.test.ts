@@ -7,11 +7,9 @@ import SessionPage from "~/pages/session/index.vue";
 import type { POSProjection } from "~/types/pos";
 import { makeProjection } from "../composables/_posSaleHarness";
 
-// "Corrigir fundo" (prévia aprovada pelo dono em 28/12/2026, DEV-2026-1967): o fundo
-// aparece com o botão enquanto o servidor diz que ainda se corrige, e o gerente assina
-// vendo de quanto para quanto.
-const call = vi.fn();
-const refresh = vi.fn();
+// "Corrigir fundo" (prévia aprovada pelo dono em 28/12/2026): o botão aparece enquanto o servidor diz
+// que ainda se corrige, e o gerente assina vendo de quanto para quanto.
+const [call, refresh] = [vi.fn(), vi.fn()];
 const runtime = ref<Record<string, unknown> | null>({}); // `null`: a leitura falhou
 
 mockNuxtImport("usePosTerminal", () => async () => ({
@@ -76,7 +74,6 @@ it("mostra o fundo, pede valor certo e motivo, e o gerente vê o que assina", as
   await card.find("button").trigger("click");
   await flushPromises();
   expect(dialog()?.textContent).toContain("Conte a gaveta de novo.");
-  expect(button("Continuar").disabled).toBe(true);
   await fillIn();
   expect(button("Continuar").disabled).toBe(true);
   await press("Digitei errado");
@@ -89,8 +86,10 @@ it("mostra o fundo, pede valor certo e motivo, e o gerente vê o que assina", as
   for (const text of ["Autorizar a correção do fundo", "O fundo passa de R$ 1.500,00 para R$ 150,00. Motivo: Digitei errado."]) expect(plain(document.body.textContent)).toContain(text);
 });
 
-// Depois de uma recusa, a tela é o que a releitura diz.
-async function refusedWhileSigning(reread: Record<string, unknown> | null) {
+// A resposta real do servidor, que test_corrigir_fundo_na_tela.py confere no mesmo arquivo.
+const [SOLD] = Object.values(import.meta.glob("../fixtures/correcao-do-fundo-recusada.json", { eager: true, import: "default" }));
+const MOVED = { status: 409, data: { detail: "O caixa mudou.", error: { code: "cash_float_changed" } } };
+async function refusedWhileSigning(reread: Record<string, unknown> | null, refusal: unknown = MOVED) {
   const wrapper = await openCorrection();
   await fillIn();
   await press("Digitei errado");
@@ -100,7 +99,7 @@ async function refusedWhileSigning(reread: Record<string, unknown> | null) {
   await flushPromises();
   expect(plain(document.body.textContent)).toContain("O fundo passa de R$ 1.500,00 para R$ 150,00."); // o que ele assina não troca sozinho
   refresh.mockImplementation(async () => { runtime.value = reread; });
-  call.mockRejectedValueOnce({ data: { detail: "O caixa mudou.", error: { code: "cash_float_changed" } } });
+  call.mockRejectedValueOnce(refusal);
   await sign(wrapper);
   expect(call.mock.calls[1]![1].body).toMatchObject({ amount_q: 15000, shift: 1, previous_q: 150000, manager_approval: { pin: "4321" } });
   return wrapper;
@@ -122,24 +121,32 @@ it.each([["o turno", 2, 30000, "R$ 300,00"], ["o fundo", 1, 20000, "R$ 200,00"]]
 });
 
 it.each([
-  ["fechou o turno", { shift_id: null, float_q: null, float_lock: "" }, "O caixa foi fechado em outro dispositivo. O fundo não mudou."],
-  ["já vendeu", { shift_id: 1, float_q: 20000, float_lock: "Já houve venda" }, "Já houve venda: o fundo não muda mais."],
-])("outro dispositivo %s durante o PIN: a correção fecha e a tela diz por quê", async (_, reread, notice) => {
-  const wrapper = await refusedWhileSigning(reread);
+  ["fechou o turno", { shift_id: null, float_q: null, float_lock: "" }, "O caixa foi fechado em outro dispositivo. O fundo não mudou.", MOVED],
+  ["já vendeu", { shift_id: 1, float_q: 150000, float_lock: "Já houve venda" }, "Já houve venda: o fundo não muda mais.", SOLD],
+])("outro dispositivo %s durante o PIN: a correção fecha e a tela diz por quê", async (_, reread, notice, refusal) => {
+  const wrapper = await refusedWhileSigning(reread, refusal);
   expect(dialog()).toBeNull();
   expect(wrapper.find("[data-session-screen]").text()).toContain(notice);
   expect(wrapper.find("[data-float-correction]").exists()).toBe(reread.shift_id !== null);
 });
 
-it("a releitura falhou: nenhum fundo inventado, e o aviso traz o Atualizar", async () => {
+it("a releitura falhou: nenhum fundo inventado, e o Atualizar fica depois que o aviso se fecha", async () => {
   await refusedWhileSigning(null);
   expect(plain(dialog()!.textContent)).toContain("Não deu para reler o caixa.");
   expect(plain(dialog()!.textContent)).not.toMatch(/aberto com|R\$ 0,00/);
-  expect(button("Continuar").disabled).toBe(true);
   refresh.mockImplementation(async () => { runtime.value = { shift_id: 2, float_q: 30000, float_lock: "" }; });
+  dialog()!.querySelector<HTMLButtonElement>("[data-cash-failure] button[aria-label]")!.click();
+  await flushPromises();
   await press("Atualizar");
   expect(plain(dialog()!.textContent)).toContain("aberto com R$ 300,00");
-  expect(button("Continuar").disabled).toBe(false);
+  expect(button("Continuar").disabled).toBe(false); // o que foi digitado ficou
+});
+
+it("a rede caiu: nada se relê, e tentar de novo repete o mesmo pedido", async () => {
+  await refusedWhileSigning(null, new TypeError("Failed to fetch"));
+  expect(refresh).not.toHaveBeenCalled();
+  await press("Tentar de novo");
+  expect(call.mock.calls[2]![1].body).toMatchObject({ amount_q: 15000, shift: 1, previous_q: 150000 });
 });
 
 it("depois da primeira venda o botão sai, e o fundo fica com o porquê", async () => {
