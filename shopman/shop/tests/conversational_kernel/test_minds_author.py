@@ -45,7 +45,7 @@ def converse(store, desk, *answers):
 
 def test_a_written_yes_costs_two_calls():
     store = Library(book="Dom")
-    _, mind = converse(store, Desk(text("pode sim"), **ARMED), {"meant": "aceita", "verdict": "yes"}, {"meant": "aceita", "verdict": "yes"})
+    _, mind = converse(store, Desk(text("pode sim"), **ARMED), *({"meant": "aceita", "besides": "", "verdict": "yes"},) * 2)
     assert store.loan and mind.roles == ["yes", "yes"]
     assert mind.seen[0][1] == {"shown": "resumo de Dom", "said": ["pode sim"]}
 
@@ -58,7 +58,7 @@ def test_anything_but_a_known_yes_is_not_a_yes(answer):
 
 
 def test_a_yes_and_a_question_cost_four_calls():
-    more = {"meant": "aceita e pergunta", "verdict": "yes_and_more"}
+    more = {"meant": "aceita", "besides": "a hora", "verdict": "yes_and_more"}
     store = Library(book="Dom")
     out, mind = converse(store, Desk(text("pode; que horas abre?"), **ARMED), more, more, {"lines": ["Das {hours}."]},
                          {"approved": [0]})
