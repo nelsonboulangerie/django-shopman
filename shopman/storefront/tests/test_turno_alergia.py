@@ -1,4 +1,5 @@
 """Cada alimento que ele cita tem resposta (DEV-2026-2032): o que a casa declara, ou que ela não tem a informação, com uma pessoa. Nunca silêncio."""
+import random
 from itertools import permutations
 
 import pytest
@@ -86,3 +87,31 @@ def test_quem_ja_contou_uma_restricao_e_cita_outro_alimento_nao_ouve_so_a_ia(tal
                                   "é grave, ela pode passar mal só com o contato", "me enganei, leite pode"])
 def test_fala_sem_alimento_novo_nao_inventa_um(said):
     assert unknown_foods(said, {"ciabatta", "baguete"}) == []
+
+
+WARNS = ("", "lembrando que ", "só lembrando que ", "avisando que ", "não esquece que ", "só pra constar, ", "só pra constar ", "coloca 1 baguete também. lembrando que ", "ah, e ")
+AFTER = ("ele é alérgico a {}", "ela tem alergia a {}", "ele não pode comer {}", "minha filha é intolerante a {}")
+BEFORE = ("{} me faz mal", "{} faz mal pra ele", "{} não posso comer", "{} me faz mal, tenho alergia")
+
+
+def test_o_aviso_na_frente_nunca_vira_alimento_e_o_desconhecido_sempre_se_diz():
+    """Sorteio: o alimento antes ou depois do gatilho, ou nos dois, conhecido ou não, com qualquer aviso na frente."""
+    draw, known, strange = random.Random(2032), ("leite", "ovo", "amendoim", "soja"), ("kiwi", "pêssego", "tamarindo", "morango")
+    for _ in range(2000):
+        foods = draw.sample(known + strange, draw.randint(1, 3))
+        listed = ", ".join(foods[:-1]) + " e " + foods[-1] if len(foods) > 1 else foods[0]
+        said = draw.choice(WARNS) + draw.choice(AFTER + BEFORE).format(listed)
+        if draw.random() < 0.3:  # os dois lados na mesma fala
+            foods = [*foods, more := draw.choice([food for food in known + strange if food not in foods])]
+            said += draw.choice((" e ", ", ", ". ")) + draw.choice(AFTER).format(more)
+        assert sorted(unknown_foods(said, {"ciabatta", "baguete"})) == sorted(food for food in foods if food in strange), said
+
+
+@pytest.mark.parametrize("said", ["o kiwi que comi com leite me fez mal", "kiwi me da coceira leite me faz mal", "não pode comer kiwi é alérgico a leite"])
+def test_na_duvida_o_alimento_nunca_se_cala(said):
+    assert "kiwi" in " ".join(unknown_foods(said))
+
+
+def test_o_alimento_que_a_casa_conhece_nao_leva_a_conversa_a_equipe(talk):
+    told = talk("coloca 1 ratatouille tambem. lembrando que ele é alergico a leite", items=[SKU])
+    assert "lembrando" not in told.verbatim and "não tem essa informação" not in told.verbatim and not told.handoff, told
