@@ -428,7 +428,12 @@ class StockAlertSubscribeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         # Nenhuma inscrição nasce para não chegar: a pessoa sabe agora, e não descobre quando o produto volta.
-        if stock_alerts.messages_off(customer_ref=str(customer.ref)):
+        messages_off = stock_alerts.messages_off(customer_ref=str(customer.ref))
+        if messages_off is None:
+            return Response(
+                {"detail": stock_alerts.MESSAGES_UNKNOWN_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+        if messages_off:
             return Response(
                 {"detail": stock_alerts.MESSAGES_OFF_DETAIL, "field": "whatsapp"},
                 status=status.HTTP_400_BAD_REQUEST,
