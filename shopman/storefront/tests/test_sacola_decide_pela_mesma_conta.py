@@ -211,9 +211,9 @@ def test_a_reserva_so_volta_se_o_stockman_ainda_conta_o_saldo(change):
                 sku, target_date=on, expiry_margin_days=expiry_margin_for_target(margin, on), **scope,
             ).values_list("pk", flat=True))
             for hold in room._by_sku[sku]:
-                assert room._counts(hold, on) is (hold.quant_id in counted), (sku, on)
+                assert room._counts(hold, hold.quant, on) is (hold.quant_id in counted), (sku, on)
     [brioche] = room._by_sku["BRIOCHE"]
-    assert room._counts(brioche, TUESDAY) is (change == "nada")
+    assert room._counts(brioche, brioche.quant, TUESDAY) is (change == "nada")
 
 
 def test_quem_decide_um_item_so_tambem_sabe_das_outras_linhas():
@@ -236,3 +236,31 @@ def test_quem_decide_um_item_so_tambem_sabe_das_outras_linhas():
     assert (fits(8), fits(9)) == (True, False)
     _count(quant, 0)
     assert (fits(10), fits(11)) == (True, False)
+
+
+@pytest.mark.parametrize(("held_for", "says_today"), [(TUESDAY, True), (WEDNESDAY, False)])
+@pytest.mark.parametrize("others", [{}, {"BRIOCHE": 1}])
+def test_a_promessa_de_hoje_so_conta_o_que_a_sacola_reservou_para_hoje(held_for, says_today, others):
+    """Os 9 queijos da vitrine são desta sacola. Reservados para amanhã, a ficha não diz que saem hoje (DEV-2026-1235)."""
+    from shopman.stockman.models import Hold
+
+    from shopman.shop.projections.ready_promise import read_promise_facts
+
+    _shop("web", margin=0)
+    key = _cart("web", {"QUEIJO": 9, **others}, TUESDAY)
+    Hold.objects.filter(sku="QUEIJO").update(target_date=held_for)
+    cache.clear()
+    assert read_promise_facts(["QUEIJO"], channel_ref="web", session_key=key).today_orderable["QUEIJO"] is says_today
+
+
+def test_o_proximo_dia_conta_a_reserva_da_propria_sacola():
+    """Com 72h de antecedência, amanhã só serve se os 9 queijos que a sacola já segura contarem para ela."""
+    from shopman.offerman.models import Product
+
+    from shopman.shop.services import cart
+
+    _shop("web", margin=0)
+    Product.objects.update(metadata={"lead_time_hours": 72})
+    key = _cart("web", {"QUEIJO": 9}, TUESDAY)
+    session = cart.get_open_session(session_key=key, channel_ref="web")
+    assert cart._next_day_that_serves(session, channel_ref="web", after=TUESDAY) == WEDNESDAY
