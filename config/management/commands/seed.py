@@ -5548,7 +5548,8 @@ class Command(BaseCommand):
             "SALSICHA-VIENNA": ("strass", "Strass", []),
             "PRESUNTO-DEFUMADO": ("strass", "Strass", []),
             "FARINHA-NOVARA-T55": ("embramex", "Novara/Pasini", ["anaconda"]),
-            "FARINHA-ANACONDA-PREMIUM": ("embramex", "Novara/Pasini", ["anaconda"]),
+            # A marca é a do nome; o fornecedor o dono ainda não declarou (#5994).
+            "FARINHA-ANACONDA-PREMIUM": (None, "Anaconda", []),
             "FARINHA-BAGATELLE-T45": ("france-panificacao", "Foricher", []),
             "FARINHA-INTEGRAL-ORGANICA": ("paullinia", "Integral orgânica Paullinia", []),
             "FARINHA-CENTEIO-INTEGRAL-ORGANICA": ("paullinia", "Centeio orgânico Paullinia", []),
