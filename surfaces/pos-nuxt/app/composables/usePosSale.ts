@@ -2514,6 +2514,7 @@ export function usePosSale(deps: PosSaleDeps) {
     const read = (payload.items || []).map((item) => ({ ...item, price_q: beforeDiscount.get(item.line_id) ?? item.price_q }));
     const kept = options.keepPending && sameTab ? keepPendingLines(read, cart.items, savedLines, newLineId) : null;
     cart.items = kept ? kept.items : read;
+    const asWeSaved = sameTab && !hasPendingLines(read, savedLines) ? savedFields : null;
     savedLines = savedLinesOf(read);
     const typed = options.keepPending && sameTab ? pendingFields(pickTabDraftFields(cart), savedFields) : {};
     const setupComplete = orderSetupComplete.value;
@@ -2547,6 +2548,8 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.orderNotes = payload.order_notes || "";
     cart.counterService = payload.counter_service === "to_go" ? "to_go" : "here";
     savedFields = pickTabDraftFields(cart);
+    // Outra estação mexeu: o servidor já não tem a nossa última gravação, e voltar a ela é mudança a gravar.
+    if (!asWeSaved || Object.keys(pendingFields(savedFields, asWeSaved)).length) lastPersistedContent = "";
     Object.assign(cart, typed);
     if (typed.salesMode) orderSetupComplete.value = setupComplete;
     // preserveCheckout: o operador pode JÁ estar lançando o pagamento (método,
@@ -4016,8 +4019,14 @@ export function usePosSale(deps: PosSaleDeps) {
   function intentContent(): string {
     return contentOf(buildCurrentIntent());
   }
-  /** O conteúdo da última gravação que o servidor aceitou. */
+  /** O conteúdo da última gravação que o servidor aceitou; vazio = não se sabe o que ele tem. */
   let lastPersistedContent = "";
+  /** Há gravação a caminho: o que ela leva ainda vai por cima do que o servidor tem. */
+  let sending = false;
+  /** O servidor tem o que está na tela? Só uma gravação que voltou aceita, e nenhuma a caminho, diz que sim. */
+  function serverHasScreen(): boolean {
+    return !sending && Boolean(lastPersistedContent) && intentContent() === lastPersistedContent;
+  }
 
   // Serialize all tab persistence so the debounced autosave can never race the
   // explicit save inside checkout/fire/move (concurrent save_tab → DB lock).
@@ -4050,13 +4059,19 @@ export function usePosSale(deps: PosSaleDeps) {
       const sentDiscount = saleDiscountKey();
       let saved: SavedTab | undefined;
       const path = actionHref(actions.value, "save_tab", "/api/v1/backstage/pos/tabs/save/");
+      sending = true;
       try {
         // `?review=1`: o servidor salva e devolve a revisão na mesma resposta (uma
         // ida, não duas). É o caminho do Pagamento, onde o total é o que se espera.
         saved = await action.call<SavedTab>(options.review ? `${path}${path.includes("?") ? "&" : "?"}review=1` : path, { body });
       } catch (error) {
+        // Sem resposta, a gravação pode ter chegado: o que se sabia do servidor já não vale.
+        lastPersistedContent = "";
+        if (cart.tabSessionKey === sessionKey) unsaved.value = true;
         if (refusedByVersion(error) && cart.tabSessionKey === sessionKey) holdTab(error);
         throw error;
+      } finally {
+        sending = false;
       }
       if (cart.tabSessionKey !== sessionKey) return saved;
       cart.expectedRevision = saved?.revision || cart.expectedRevision;
@@ -4138,15 +4153,33 @@ export function usePosSale(deps: PosSaleDeps) {
       if (!hasOpenTab.value || customerDraftPending.value || checkoutMode.value || (orderSetupPending.value && cart.items.length)) return;
       // O eco do servidor (autoria, preço cobrado) também mexe nas linhas e passa
       // por aqui; gravar de novo a mesma comanda seria uma ida à toa.
-      if (lastPersistedContent && intentContent() === lastPersistedContent) return;
+      if (serverHasScreen()) return;
       persistTab(true).catch((error) => onAutosaveFailed(error));
     }, 1200);
   }
   /** Falta gravar algo desta comanda? Vale com a gravação agendada, pulada, recusada ou impedida. */
   function pendingToSave(): boolean {
-    if (!hasOpenTab.value || (lastPersistedContent && intentContent() === lastPersistedContent)) return false;
-    return Boolean(autosaveTimer || autosaveRetryTimer) || unsaved.value
-      || hasPendingLines(cart.items, savedLines) || saleDiscountKey() !== savedDiscount;
+    if (!hasOpenTab.value || serverHasScreen()) return false;
+    return sending || Boolean(autosaveTimer || autosaveRetryTimer) || unsaved.value
+      || hasPendingLines(cart.items, savedLines) || saleDiscountKey() !== savedDiscount
+      || Object.keys(pendingFields(pickTabDraftFields(cart), savedFields)).length > 0;
+  }
+  /**
+   * A comanda na mão está guardada no servidor? Espera a gravação a caminho, grava o que faltar e só
+   * então responde. Toda saída da comanda pergunta aqui; `false` = ainda falta.
+   */
+  async function savePending(): Promise<boolean> {
+    if (!pendingToSave()) return true;
+    if (!offlineNow()) {
+      busy.value = true;
+      if (tabInAction.value) await new Promise<void>((done) => { watch(tabInAction, () => done(), { once: true }); });
+      await persistQueue.catch(() => undefined); // silêncio-deliberado: quem gravou já disse; aqui só se espera
+      if (pendingToSave() && !customerDraftPending.value) {
+        await persistTab(true).catch(() => undefined); // silêncio-deliberado: quem pergunta diz, com a comanda e a saída
+      }
+      busy.value = false;
+    }
+    return !pendingToSave();
   }
   /**
    * Trocar de comanda leva antes ao servidor o que falta gravar da que fica para trás. Se não dá
@@ -4155,17 +4188,10 @@ export function usePosSale(deps: PosSaleDeps) {
    */
   let leaveWarnedFor = "";
   async function savedBeforeLeaving(): Promise<boolean> {
-    if (!pendingToSave()) return true;
-    if (!offlineNow()) {
-      busy.value = true;
-      if (tabInAction.value) await new Promise<void>((done) => { watch(tabInAction, () => done(), { once: true }); });
-      await persistQueue.catch(() => undefined); // silêncio-deliberado: quem gravou já disse; aqui só se espera
-      if (pendingToSave() && !customerDraftPending.value) {
-        await persistTab(true).catch(() => undefined); // silêncio-deliberado: dito logo abaixo, com a comanda e a saída
-      }
-      busy.value = false;
+    if (await savePending()) {
+      leaveWarnedFor = "";
+      return true;
     }
-    if (!pendingToSave()) return true;
     const content = intentContent();
     if (leaveWarnedFor === content) return true;
     leaveWarnedFor = content;
@@ -4253,7 +4279,7 @@ export function usePosSale(deps: PosSaleDeps) {
       return;
     }
     if (!hasOpenTab.value || !cart.tabSessionKey) return;
-    if (lastPersistedContent && intentContent() === lastPersistedContent) {
+    if (serverHasScreen()) {
       clearTabDraft();
       return;
     }
