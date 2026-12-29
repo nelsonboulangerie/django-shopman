@@ -40,11 +40,8 @@ describe("Voltar ao PDV nas Entregas", () => {
     expect(backLinks({ from: "pos", tab: "Mesa 3" })).toEqual([comanda, comanda]);
   });
 
-  it("sem comanda, volta ao PDV", () => {
+  it("sem comanda, volta ao PDV; um endereço posto na URL não vira destino", () => {
     expect(new Set(backLinks({ from: "pos" }))).toEqual(new Set(["https://sistema.loja.test/pdv/"]));
-  });
-
-  it("um endereço posto na URL não vira destino", () => {
     for (const href of backLinks({ from: "pos", tab: "https://fora.test/" })) {
       expect(new URL(href).origin).toBe("https://sistema.loja.test");
     }

@@ -4166,20 +4166,25 @@ export function usePosSale(deps: PosSaleDeps) {
     return false;
   }
   /**
-   * Sair do PDV para as Entregas (a outra tela recarrega a janela): devolve a comanda que a
-   * volta reabre ("" = o quadro), ou `null` quando a venda não está guardada, e aí não sai.
-   * Diferente da troca de comanda, insistir não passa por cima: aqui não há venda à espera.
+   * Guarda a venda para sair às Entregas (a janela recarrega): devolve a comanda que a volta reabre
+   * ("" = o quadro), ou `null` se não está guardada. Insistir não passa por cima: aqui não há venda à espera.
    */
   async function leaveForDeliveries(retry: () => void): Promise<string | null> {
-    const again = { label: "Tentar de novo", onClick: retry };
-    if (busy.value) await new Promise<void>((done) => { watch(busy, () => done(), { once: true }); });
-    if (cart.localTab && cart.items.length) {
-      // Sem comanda no servidor, a cópia do dispositivo é a única, e é ela que volta sozinha.
-      recordTabDraft();
-      const draft = readTabDraft();
-      if (draft?.localTab && draft.tabRef === cart.tabRef) return "";
-      toast.error("Esta venda ainda não está guardada. Tente de novo, ou termine a venda antes de abrir as Entregas.", { action: again });
+    const stay = (what: string) => {
+      toast.error(`${what} e tente de novo.`, {
+        description: "As Entregas não abriram para você não perder a venda.", action: { label: "Tentar de novo", onClick: retry },
+      });
       return null;
+    };
+    if (busy.value) await new Promise<void>((done) => { watch(busy, () => done(), { once: true }); });
+    const tab = cart.tabDisplay || cart.tabRef;
+    if (cart.localTab) {
+      // A cópia do dispositivo é a única e volta sozinha: só está guardada se é igual à tela, inteira.
+      recordTabDraft();
+      const kept = readTabDraft();
+      const screen = JSON.stringify([true, cart.tabRef, currentOperatorId(), pickTabDraftFields(cart)]);
+      if (JSON.stringify([kept?.localTab, kept?.tabRef, kept?.operatorId, kept?.fields]) === screen) return "";
+      return stay(`O dispositivo não conseguiu guardar a comanda ${tab}. Termine a venda, ou libere espaço no dispositivo`);
     }
     if (hasDraftWithoutTab.value) {
       requestTabAssociation("save");
@@ -4192,16 +4197,12 @@ export function usePosSale(deps: PosSaleDeps) {
       await releaseAbandonedTab({ resetAfter: true });
       return "";
     }
-    if (!(await savePending())) {
-      unsaved.value = true;
-      scheduleAutosave();
-      toast.error(`O que você lançou por último na comanda ${cart.tabDisplay || cart.tabRef} não foi salvo.`, {
-        description: "As Entregas não abriram para você não perder a venda. Confira a comanda e tente de novo.",
-        action: again,
-      });
-      return null;
-    }
-    return inSaleView.value ? cart.tabRef : "";
+    // Campo mudado com a encomenda pela metade não agenda gravação, e também é venda a guardar.
+    if (Object.keys(pendingFields(pickTabDraftFields(cart), savedFields)).length) unsaved.value = true;
+    if (await savePending()) return inSaleView.value ? cart.tabRef : "";
+    unsaved.value = true;
+    scheduleAutosave();
+    return stay(`O que você lançou por último na comanda ${tab} não foi salvo. Confira a comanda`);
   }
   /** Leva ao servidor o que falta gravar da comanda na mão; `false` = ainda falta. */
   async function savePending(): Promise<boolean> {
