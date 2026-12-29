@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { toast } from "vue-sonner";
 
-import { makeProjection, makeSale } from "./_posSaleHarness";
+import { makeProjection, makeSale, makeTabPayload } from "./_posSaleHarness";
 
 // O toast é efeito colateral do watcher de serverError — silenciamos.
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
+const { confirm } = vi.hoisted(() => ({ confirm: vi.fn() }));
+vi.mock("../../../operator-kit/app/composables/useConfirm", () => ({ useConfirm: () => confirm }));
 
 // Projeção que dispensa comanda p/ usar o carrinho, isolando a matemática do
 // pagamento (sem o gate de associação de comanda no caminho).
@@ -363,6 +365,28 @@ describe("usePosSale — dividir a conta", () => {
   });
 });
 
+it("a divisão é da comanda: volta com ela, e trocar de comanda com alguém pago pergunta antes", async () => {
+  const tab = (ref: string) => makeTabPayload({ session_key: ref, tab_session_key: ref, tab_ref: ref, items: [{ line_id: "L1", sku: "PAO", name: "Pão", price_q: 500, qty: 2, notes: "" }] });
+  const h = makeSale({ projection: freeCartProjection(), actionCall: vi.fn(async (path: string) => tab(path.includes("M2") ? "M2" : "M1")) });
+  const { sale } = h;
+  const seen = () => [sale.cart.tabRef, sale.splitCount.value, sale.paymentRemainingQ.value, confirm.mock.calls.length];
+  await sale.openTab("M1");
+  confirmTotal(h);
+  sale.checkoutMode.value = true;
+  sale.setSplitCount(2);
+  sale.tenderAdd(2000);
+  sale.checkoutMode.value = false; // aos itens, e de volta à mesma comanda
+  await sale.openTab("M1");
+  expect(seen()).toEqual(["M1", 2, 500, 0]);
+  confirm.mockResolvedValue(false);
+  for (const leave of [() => sale.openTab("M2"), sale.clearCurrentTab, () => sale.submitMove({ mode: "split", lineIds: ["L1"], toTabRef: "M2", closeSource: true })]) await leave();
+  expect([...seen(), confirm.mock.lastCall![0].description]).toEqual(["M1", 2, 500, 3, expect.stringMatching(/^Pessoa 1 pagou R\$\s5,00\./)]);
+  sale.removeTender(0); // ninguém pago: sai calado
+  await sale.openTab("M2");
+  expect(seen()).toEqual(["M2", 0, 1000, 3]);
+  h.handles.dispose();
+});
+
 describe("usePosSale — a divisão conta PESSOAS, não linhas", () => {
   let h: ReturnType<typeof saleWithTotal1000>;
 
@@ -384,10 +408,8 @@ describe("usePosSale — a divisão conta PESSOAS, não linhas", () => {
     sale.tenderDigit("2");           // ...paga só R$ 2,00 em dinheiro
     expect(sale.cart.paymentTenders[0]!.amount_q).toBe(200);
 
-    // A segunda forma da MESMA pessoa entra pelo teclado/cédula, não por
-    // addTender — então a fila não anda.
-    expect(sale.splitPaidCount.value).toBe(1);
-    expect(sale.splitNote.value).toContain("pessoa 2 de 3");
+    sale.addTender("card"); // a segunda forma completa a MESMA pessoa; só então a fila anda
+    expect([sale.cart.paymentTenders[1]!.amount_q, sale.splitPaidCount.value]).toEqual([133, 1]);
   });
 
   it("remover uma linha devolve a pessoa para a fila", () => {
@@ -399,19 +421,6 @@ describe("usePosSale — a divisão conta PESSOAS, não linhas", () => {
 
     sale.removeTender(1);
     expect(sale.splitNote.value).toContain("pessoa 2 de 3");
-  });
-
-  it("trocar o número de pessoas recomeça a fila", () => {
-    // "Na verdade somos quatro" é dito ANTES de alguém pagar; herdar a contagem
-    // faria a próxima parcela sair do lugar errado da fila.
-    const { sale } = h;
-    sale.setSplitCount(2);
-    sale.addTender("cash");
-    expect(sale.splitPaidCount.value).toBe(1);
-
-    sale.setSplitCount(4);
-    expect(sale.splitPaidCount.value).toBe(0);
-    expect(sale.splitNote.value).toContain("pessoa 1 de 4");
   });
 
   it("e a conta continua fechando exatamente", () => {

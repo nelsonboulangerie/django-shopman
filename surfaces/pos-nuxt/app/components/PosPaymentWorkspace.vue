@@ -51,10 +51,9 @@ import {
   paymentConfirmView,
   paymentIcon,
   SPLIT_PRESETS,
-  splitBaseRemainingQ,
-  splitShareQ,
   tenderLineView,
 } from "~/presentation/payment";
+import { divideInto, sumQ, type SplitPart } from "~/presentation/splitBill";
 import { firedKitchenQty, kitchenHandoffNote, kitchenSurplusQty, unfiredCount } from "~/presentation/kitchen";
 import { lineQtyLabel, lineUnits } from "~/presentation/weighed";
 import { deliveryFeeWaiverShort } from "~/presentation/deliveryFeeWaiver";
@@ -153,6 +152,7 @@ const props = defineProps<{
   splitPaidCount: number;
   /** "R$ 33,15 · pessoa 1 de 3" — quanto pedir a quem está na frente. */
   splitNote: string;
+  splitParts?: SplitPart[];
   selectedTenderIndex: number;
   selectedTenderMethod: string;
   /** Conta interna do pagamento (review viva → total retido → estimativa local).
@@ -374,7 +374,7 @@ const STALE_BY_CONSTRUCTION = new Set([
 // o operador precisa vê-lo NA HORA em que digita. Conta local (`nonCashExcessQ`)
 // sobre o `paymentTotalQ` — com a review em trânsito, o total 0 fazia toda linha
 // digital virar "excedente" por meio segundo.
-const nonCashExcess = computed(() => nonCashExcessQ(props.paymentTenders, props.paymentTotalQ));
+const nonCashExcess = computed(() => (props.splitParts?.length ? sumQ(props.splitParts.map((part) => part.excessQ)) : nonCashExcessQ(props.paymentTenders, props.paymentTotalQ)));
 // O troco grande que o operador JÁ conferiu, pelo valor: mudar o recebido pede a
 // conferência de novo (ver `isImplausibleChange`).
 const confirmedBigChangeQ = ref<number | null>(null);
@@ -603,6 +603,11 @@ function setReceiptChannel(ref: string, on: boolean) {
   emit("update:receiptChannels", next);
 }
 
+/** O troco a entregar agora: enquanto se cobra a conta dividida, o de quem está na frente; coberta, a soma de todos. */
+const changeToGiveQ = computed(() => {
+  if (!props.splitParts?.length || props.paymentCovered) return props.paymentChangeQ;
+  return props.splitParts[props.paymentTenders[props.selectedTenderIndex]?._part ?? -1]?.changeQ ?? 0;
+});
 // The adaptive live readout under the hero — one line that carries the state the
 // operator needs right now, so the big number stays the (stable) sale total.
 const payState = computed<"pending" | "idle" | "short" | "change" | "ready">(() => {
@@ -611,7 +616,7 @@ const payState = computed<"pending" | "idle" | "short" | "change" | "ready">(() 
   // Na retirada (ou na entrega) nada é recebido agora: não há troco nesta tela.
   // O troco de quem leva mora no "Troco para quanto?" (beta test de 05/11/2026:
   // "TROCO R$ 23,00" numa encomenda que só se paga na retirada).
-  if (props.paymentChangeQ > 0) return props.paymentCollection === "on_delivery" ? "ready" : "change";
+  if (changeToGiveQ.value > 0) return props.paymentCollection === "on_delivery" ? "ready" : "change";
   if (props.paymentCovered) return "ready";
   if (props.paymentTenders.length) return "short";
   return "idle";
@@ -652,12 +657,8 @@ const splitBadge = computed(() => (
 /** Quanto ficaria cada parte se a conta fosse dividida em `n` — preview do modal. */
 function splitShareLabel(n: number): string {
   if (!totalConfirmed.value) return "calculando";
-  return formatBRL(splitShareQ(
-    props.paymentTotalQ,
-    n,
-    props.splitPaidCount,
-    splitBaseRemainingQ(props.paymentTenders, props.paymentTotalQ, props.paymentRemainingQ),
-  ));
+  const plan = divideInto(n, props.paymentTenders, props.paymentTotalQ);
+  return plan ? formatBRL(Math.min(...plan.owed)) : "já pagaram";
 }
 
 // O RESUMO DO PEDIDO — o que está sendo cobrado. No checkout o operador via só
@@ -1156,12 +1157,13 @@ const ctaBlock = computed<{
   // de "Restante R$ 0,00" e de um Validar verde — três estados discordando.
   if (nonCashExcess.value > 0) {
     return {
-      message: `Cartão ou Pix ${formatBRL(nonCashExcess.value)} acima do total.`,
+      message: `Cartão ou Pix ${formatBRL(nonCashExcess.value)} acima ${splitActive.value ? "da parte" : "do total"}.`,
       hint: "Não há troco para forma digital; ajuste a linha.",
     };
   }
   if (!props.paymentCovered) {
-    return { message: `Faltam ${formatBRL(Math.max(0, props.paymentRemainingQ))} para validar.` };
+    const missing = `Faltam ${formatBRL(Math.max(0, props.paymentRemainingQ))} para validar.`;
+    return props.splitNote ? { message: `${props.splitNote}.`, hint: missing } : { message: missing };
   }
   if (isImplausibleChange(props.paymentChangeQ) && confirmedBigChangeQ.value !== props.paymentChangeQ) {
     const changeQ = props.paymentChangeQ;
@@ -2036,7 +2038,7 @@ defineExpose({
               class="text-4xl font-bold tabular-nums tracking-tight xl:text-6xl 2xl:text-8xl"
               :class="payState === 'change' ? 'text-primary' : ''"
             >
-              {{ payState === "change" ? formatBRL(paymentChangeQ) : totalDisplay }}
+              {{ payState === "change" ? formatBRL(changeToGiveQ) : totalDisplay }}
             </p>
             <p v-if="payState === 'change'" class="mt-2 text-sm tabular-nums text-muted-foreground">
               {{ totalLabel }} {{ totalDisplay }}
@@ -2096,7 +2098,7 @@ defineExpose({
                nem encolhe sozinho, o valor VAZAVA por cima do botão Validar, na
                coluna vizinha. Quebrando, o número desce para a própria linha em
                vez de invadir o botão que fecha a venda. -->
-          <div v-if="payState !== 'change' && paymentCollection !== 'on_delivery'" class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1">
+          <div v-if="(payState !== 'change' || !paymentCovered) && paymentCollection !== 'on_delivery'" class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1">
             <span class="shrink-0 text-sm font-medium uppercase tracking-wide text-muted-foreground">Restante</span>
             <strong
               class="ml-auto text-3xl font-bold tabular-nums"

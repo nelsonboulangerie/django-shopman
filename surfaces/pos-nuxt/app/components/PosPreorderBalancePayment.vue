@@ -91,6 +91,7 @@ const {
   paymentCovered,
   selectedTenderIndex,
   selectedTenderMethod,
+  splitParts,
   splitCount,
   splitPaidCount,
   splitNote,
@@ -288,6 +289,7 @@ watch(() => props.detail.counter.hand_over.amount_q, (amount, before) => {
       :fulfillment-confirmed="true"
       payment-collection="terminal"
       :payment-tenders="lines"
+      :split-parts="splitParts"
       :split-count="splitCount"
       :split-paid-count="splitPaidCount"
       :split-note="splitNote"
