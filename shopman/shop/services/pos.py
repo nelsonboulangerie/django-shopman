@@ -2366,6 +2366,33 @@ def _refuse_edit_session_move(session: Session, *, field: str) -> None:
         )
 
 
+#: O combinado de uma encomenda, em ``Session.data``: quem compra, para quando, como recebe
+#: e o que pediu por escrito. A exceção da taxa de entrega não está aqui: ela foi combinada
+#: e assinada para aquele pedido.
+_ORDER_AGREEMENT_KEYS = (
+    "customer", "customer_ref", "delivery_date", "delivery_time_slot",
+    "fulfillment_type", "delivery_address", "delivery_address_structured", "order_notes",
+)
+
+
+def _order_agreement(source: Session) -> dict:
+    """O que a comanda nova herda ao dividir uma encomenda. Vazio no balcão, que não combina nada."""
+    from shopman.shop.services.pos_sales_mode import sales_mode
+
+    data = source.data or {}
+    if sales_mode(data) != "order":
+        return {}
+    return {
+        **{key: copy.deepcopy(data[key]) for key in _ORDER_AGREEMENT_KEYS if data.get(key)},
+        "pos": {"sales_mode": "order"},
+    }
+
+
+def _sale_items(session: Session) -> list[dict]:
+    return [item for item in session.items or [] if not _is_delivery_fee_item(item)]
+
+
+@transaction.atomic
 def move_pos_tab_lines(
     *,
     channel_ref: str,
@@ -2383,11 +2410,15 @@ def move_pos_tab_lines(
 
     - transfer: ``to_session_key`` points at an existing open comanda.
     - split: ``to_tab_ref`` names a new comanda; it is created, then the lines
-      move into it (suggested child handle is editable on the surface).
+      move into it (suggested child handle is editable on the surface). An order
+      ("encomenda") splits into another order with the same agreement.
     - merge: pass every ``line_id`` plus ``close_source_when_empty`` so the
       emptied source comanda is released.
 
     Prices carry over verbatim via the kernel ``move_lines`` op.
+
+    Tudo ou nada: as recusas vêm antes de criar a comanda nova, e o gesto inteiro é uma
+    transação. Recusado ou falhado, não sobra sessão, comanda no quadro nem número ocupado.
     """
     channel, _config = _channel_and_config(channel_ref)
     line_ids = list(dict.fromkeys(str(line_id) for line_id in (line_ids or []) if str(line_id).strip()))
@@ -2472,17 +2503,16 @@ def move_pos_tab_lines(
                     field="seating_spot_ref",
                     focus="cart",
                 )
-        tab_display = _ensure_pos_tab(ref, display=_tab_label_from_input(to_tab_ref, ref))
         source_data = source.data or {}
-        target = session_service.create_session(
-            channel.ref,
-            handle_type="pos_tab",
-            handle_ref=ref,
+        target_created = True
+        # Ainda só na memória: as recusas abaixo leem o que a comanda nova vai ser.
+        target = Session(
+            channel_ref=channel.ref,
             data={
                 "origin_channel": "pos",
                 "fulfillment_type": "pickup",
+                **_order_agreement(source),
                 "tab_ref": ref,
-                "tab_display": tab_display,
                 "pos_operator": operator_username,
                 "last_touched_at": timezone.now().isoformat(),
                 # O RASTRO (dono, T1=1, 13/10/2026): a comanda nova guarda de onde veio.
@@ -2500,9 +2530,6 @@ def move_pos_tab_lines(
                 **({"seating_spot_ref": spot_ref} if spot_ref else {}),
             },
         )
-        if spot_ref:
-            target.emit_event("tab_seated", actor=operator_username, payload={"seating_spot_ref": spot_ref})
-        target_created = True
     else:
         raise PosIntentError(
             code="missing_target",
@@ -2519,33 +2546,39 @@ def move_pos_tab_lines(
             focus="cart",
         )
 
-    if close_source_when_empty and {str(item.get("line_id") or "") for item in source.items or []} <= set(line_ids):
+    if close_source_when_empty and {str(item.get("line_id") or "") for item in _sale_items(source)} <= set(line_ids):
         _refuse_notes_that_do_not_fit(source, target)
 
     from shopman.shop.services.pos_sales_mode import sales_mode, session_sales_payload, validate_sales_mode
 
     if sales_mode(source.data or {}) != sales_mode(target.data or {}):
-        if target_created:
-            session_service.abandon_session(session_key=target.session_key, channel_ref=channel.ref)
         raise PosIntentError(
             "sales_mode_transfer_mismatch", "Mova itens apenas entre atendimentos do mesmo modo.",
             field="to_session_key", focus="cart",
         )
     validate_sales_mode(session_sales_payload(target), require_ready=True)
 
+    if target_created:
+        ref = target.data["tab_ref"]
+        tab_display = _ensure_pos_tab(ref, display=_tab_label_from_input(to_tab_ref, ref))
+        target = session_service.create_session(
+            channel.ref, handle_type="pos_tab", handle_ref=ref, data={**target.data, "tab_display": tab_display},
+        )
+        if spot_ref:
+            target.emit_event("tab_seated", actor=operator_username, payload={"seating_spot_ref": spot_ref})
+
     try:
-        with transaction.atomic():
-            session_service.move_session_lines(
-                from_session_key=source.session_key,
-                to_session_key=target.session_key,
-                channel_ref=channel.ref,
-                line_ids=line_ids,
-            )
-            _carry_kitchen_state(
-                source_session_key=source.session_key,
-                target_session_key=target.session_key,
-                line_ids=line_ids,
-            )
+        session_service.move_session_lines(
+            from_session_key=source.session_key,
+            to_session_key=target.session_key,
+            channel_ref=channel.ref,
+            line_ids=line_ids,
+        )
+        _carry_kitchen_state(
+            source_session_key=source.session_key,
+            target_session_key=target.session_key,
+            line_ids=line_ids,
+        )
     except Exception as exc:  # noqa: BLE001 - surface kernel errors as a recoverable POS error
         # A frase do Core ou do Python ("line_id não encontrado na origem: ...") é de
         # máquina: vai ao log com o detalhe, e a tela lê a frase da casa. A comanda que
@@ -2555,16 +2588,6 @@ def move_pos_tab_lines(
             source.session_key, target.session_key, getattr(exc, "code", "") or type(exc).__name__,
             exc_info=True,
         )
-        if target_created:
-            # Roll back the freshly-created split target so no empty comanda lingers.
-            # Guard the cleanup: a failure abandoning the target must not mask the
-            # original move error the operator needs to see.
-            try:
-                session_service.abandon_session(session_key=target.session_key, channel_ref=channel.ref)
-            except Exception:  # noqa: BLE001 - cleanup is best-effort; original error wins
-                logger.exception(
-                    "pos_move_tab_lines_rollback_failed target=%s", target.session_key
-                )
         raise PosIntentError(
             code="move_failed",
             message="Falha ao mover itens entre comandas.",
@@ -2592,7 +2615,9 @@ def move_pos_tab_lines(
     source.emit_event("lines_transferred_out", actor=operator_username, payload=event_payload)
     target.emit_event("lines_transferred_in", actor=operator_username, payload=event_payload)
 
-    if close_source_when_empty and not source.items:
+    # A linha da taxa de entrega não é item: sozinha, ela não segura a comanda aberta.
+    emptied = close_source_when_empty and not _sale_items(source)
+    if emptied:
         # A comanda que fica vazia é liberada (Juntar, ou Transferir/Dividir de tudo; dono,
         # T2=1, 13/10/2026) e leva o cliente ao destino que não tem nenhum: a comanda que
         # some não pode levar embora quem estava nela. Nunca sobrescreve o cliente que o
@@ -2601,7 +2626,7 @@ def move_pos_tab_lines(
         _carry_order_notes_on_merge(source=source, target=target)
 
     source_closed = False
-    if close_source_when_empty and not source.items:
+    if emptied:
         source_closed = session_service.abandon_session(
             session_key=source.session_key,
             channel_ref=channel.ref,

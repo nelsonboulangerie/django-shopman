@@ -16014,6 +16014,9 @@
             "set_pos_tab_seating",
             "move_pos_tab_lines",
             "_refuse_edit_session_move",
+            "_ORDER_AGREEMENT_KEYS",
+            "_order_agreement",
+            "_sale_items",
             "fire_pos_tab",
             "cancel_fired_pos_tab_lines"
           ]
