@@ -206,6 +206,44 @@ export async function kitchenFinishes(card: Locator): Promise<void> {
   await action.click();
 }
 
+/** O assistente da encomenda, do quadro até a busca de produto: cliente do cadastro, o dia
+ *  (`Hoje`, `Amanhã`), o primeiro horário que cabe e como recebe. */
+export async function startsPreorder(
+  pos: Page,
+  order: { customer: { name: string; phone: string }; day: "Hoje" | "Amanhã"; fulfillment: "Retirada" | "Entrega" },
+): Promise<void> {
+  await visible(pos.getByRole("link", { name: /^Encomendas/ })).click();
+  // A tela da encomenda registrada também tem "Nova encomenda": espera a seção abrir antes do toque.
+  await expect(pos).toHaveURL((url) => url.pathname === "/preorders");
+  await expect(pos.locator("[data-sale-result]").filter({ visible: true })).toHaveCount(0); // o endereço muda antes da tela
+  await settled(pos);
+  await visible(pos.getByRole("button", { name: /^Nova( encomenda)?$/ })).click();
+  const start = pos.getByRole("dialog", { name: "Iniciar nova encomenda?" });
+  await expect(async () => {
+    if (await start.isVisible().catch(() => false)) await start.getByRole("button", { name: "Iniciar encomenda", exact: true }).click({ timeout: 2_000 });
+    await expect(pos.getByRole("heading", { name: /Nova encomenda|Preparar encomenda/ })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+
+  const customer = pos.locator("[data-order-step='customer']");
+  const search = customer.getByRole("combobox", { name: "Buscar cliente" });
+  await search.click();
+  await search.pressSequentially(order.customer.phone);
+  await customer.getByRole("option", { name: new RegExp(order.customer.name) }).first().click({ timeout: 30_000 });
+  await customer.getByText(`Cadastro existente · ${order.customer.name}`).waitFor({ timeout: 30_000 });
+  await pos.locator("[data-order-continue]").click();
+  await expect(customer).toBeHidden({ timeout: 30_000 });
+
+  const schedule = pos.locator("[data-order-step='schedule']");
+  await visible(pos.getByRole("radio", { name: new RegExp(`^${order.day}`) })).click();
+  await visible(
+    schedule.getByRole("button").filter({ hasText: /\d{1,2}h|\d{2}:\d{2}|^O quanto antes/ }).and(pos.locator(":enabled")),
+  ).click();
+  await pos.getByRole("button", { name: "Continuar", exact: true }).click();
+  await pos.locator("[data-order-fulfillment-options]").getByRole("radio", { name: new RegExp(`^${order.fulfillment}`) }).click();
+  await pos.getByRole("button", { name: /Montar encomenda/ }).click();
+  await expect(visible(pos.getByPlaceholder(/Buscar produto/))).toBeVisible({ timeout: 60_000 });
+}
+
 /** Valida a venda ou a encomenda e devolve o número do pedido. */
 export async function validates(pos: Page): Promise<string> {
   const closed = pos.waitForResponse((r) => r.url().includes("/sale/close/") && r.request().method() === "POST", { timeout: 90_000 });

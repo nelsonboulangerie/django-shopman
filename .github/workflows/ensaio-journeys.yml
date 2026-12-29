@@ -47,9 +47,13 @@ jobs:
           - x1-caixa-velho-trava-e-dinheiro
           - x2-cartao-nota-e-cancelamento
           - x3-lanche-alterado-na-cozinha
+          - x4-entrega-com-a-maquininha
+          - x5-entrega-com-dinheiro-na-porta
           - x6-rede-e-dois-terminais
+          - x7-encomenda-paga-antes
           - x8-pix-da-venda
           - x9-fim-do-dia
+          - x10-entrega-pela-central
 
     services:
       postgres:
@@ -102,7 +106,8 @@ jobs:
         env:
           JOURNEY: ${{ matrix.journey }}
           OPERATOR_ENSAIO: "1"
-          # Na X8 o Pix de teste confirma sozinho.
+          # O alpha tem a central de entregas ligada, e o Pix de teste confirma sozinho.
+          OPERATOR_TAON: ${{ contains(fromJSON('["x4-entrega-com-a-maquininha", "x10-entrega-pela-central"]'), matrix.journey) && '1' || '0' }}
           SHOPMAN_MOCK_PIX_AUTO_CONFIRM: ${{ startsWith(matrix.journey, 'x8-') && 'true' || 'false' }}
           SHOPMAN_MOCK_PIX_CONFIRM_DELAY_SECONDS: "30"
           GESTOR_LIVE_LOG_DIR: /tmp/shopman-gestor-live
