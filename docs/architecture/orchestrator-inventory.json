@@ -273,6 +273,7 @@
           "symbols": [
             "bulk_bundle_skus",
             "bulk_listing_items",
+            "bulk_names",
             "bulk_sku_to_collection_id",
             "expand_bundle",
             "find_substitutes",

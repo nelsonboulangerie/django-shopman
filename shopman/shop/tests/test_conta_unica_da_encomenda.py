@@ -16,14 +16,14 @@ from decimal import Decimal
 import pytest
 from django.utils import timezone
 from shopman.craftsman.models import ProductionMode, Recipe
-from shopman.offerman.models import AvailabilityPolicy, Listing, ListingItem, Product
+from shopman.offerman.models import AvailabilityPolicy, Listing, ListingItem, Product, ProductComponent
 from shopman.orderman.exceptions import ValidationError
 from shopman.orderman.models import Order, Session
 from shopman.stockman.models import Hold
 
 from shopman.shop.models import Channel
 from shopman.shop.projections import catalog_context
-from shopman.shop.services import availability
+from shopman.shop.services import availability, order_edit
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services import stock as stock_service
 from shopman.shop.services.pos_intent import PosIntentError
@@ -91,7 +91,7 @@ def _recusa(acao):
         acao()
     except cart_service.CartUnavailableError as exc:
         return exc.available_qty
-    except (PosIntentError, ValidationError) as exc:
+    except (PosIntentError, ValidationError, order_edit.EditRefused) as exc:
         return exc.code
     return None
 
@@ -141,6 +141,24 @@ def test_aprovado_sem_limite_nao_recusa_nada(loja):
     session, _key = _aceita(lambda: _sacola(400))
     assert Decimal(str(session.items[0]["qty"])) == 400
     _aceita(lambda: _enviar(400))
+
+
+def test_limite_zero_e_zero_e_nao_sem_limite(loja):
+    _aprovar("CR", 0)
+
+    assert _leitura("CR", _dia()) == 0
+    assert _recusa(lambda: _enviar(1)) == "insufficient_supply"
+
+
+def test_no_pdv_o_combo_conta_no_limite_do_item(loja):
+    kit = Product.objects.create(sku="KIT", name="Caixa", base_price_q=8000, is_published=True, is_sellable=True)
+    ProductComponent.objects.create(parent=kit, component=Product.objects.get(sku="CR"), qty=Decimal("10"))
+    ListingItem.objects.create(listing=Listing.objects.get(ref="pdv"), product=kit, price_q=8000)
+    caixas = {**_croissants(8)[0], "sku": "KIT", "name": "Caixa", "unit_price_q": 8000}
+
+    passa = _encomenda(loja[1], [*_croissants(6), caixas])
+    assert _recusa(lambda: _fechar(loja[0], passa)) == "preorder_over_proposed"
+    _aceita(lambda: _fechar(loja[0], _encomenda(loja[1], [*_croissants(5), caixas])))
 
 
 def test_hoje_e_a_leitura_sem_dia_escolhido_nao_mudam(loja):
@@ -237,3 +255,15 @@ def test_na_hora_com_limite_aprovado_vale_em_todos(croque):
     line = session.items[0]["line_id"]
     assert _recusa(lambda: cart_service.update_qty(session_key=key, channel_ref="web", line_id=line, qty=9)) == 6
     _aceita(lambda: _enviar(6, sku="CQMO", key="CABE"))
+
+
+def test_na_hora_a_encomenda_editada_tambem_para_no_limite(croque):
+    """O acréscimo passa pela mesma pergunta do pedido novo: com 1 prometido e limite 7, cabem 6."""
+    _aprovar("CQMO", 7)
+    order = _aceita(lambda: _enviar(4, sku="CQMO"))
+
+    def muda(qty):
+        return order_edit.edit(order, lines=[{"line_id": "L1", "sku": "CQMO", "qty": qty}], actor="pos:marina")
+
+    assert _recusa(lambda: muda(7)) is not None
+    _aceita(lambda: muda(6))
