@@ -5,6 +5,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 const appAlias = {
   "~": fileURLToPath(new URL("./app", import.meta.url)),
   "@": fileURLToPath(new URL("./app", import.meta.url)),
+  "#imports": fileURLToPath(new URL("./tests/support/nuxtImports.ts", import.meta.url)),
 };
 
 // Aceite pendente (esquema §3.4): a suíte não coleta `pendente_*`;

@@ -1293,6 +1293,7 @@ async function saveDetail(patch: ProductDetailPatch) {
 async function setDetailActive(active: boolean) {
   const current = detail.value;
   if (!current || !detailSku.value) return;
+  const request = detailRequest;
   const undo = Boolean(
     detailArchiveReceipt.value?.applied.some(
       (row) => row.sku === current.sku && row.before_is_active === active,
@@ -1302,8 +1303,10 @@ async function setDetailActive(active: boolean) {
     [{ sku: current.sku, base_is_active: current.is_active }],
     active,
   );
-  if (!receipt?.applied.length) return;
-  detail.value = { ...current, is_active: active };
+  // Só o estado muda, no mesmo detalhe: trocar o objeto reidrataria o painel e apagaria o
+  // rascunho. Se outro produto abriu no meio, a resposta não é dele.
+  if (!receipt?.applied.length || !detail.value || request !== detailRequest) return;
+  Object.assign(detail.value, { is_active: active });
   detailArchiveReceipt.value = undo ? null : receipt;
 }
 
