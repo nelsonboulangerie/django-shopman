@@ -1,76 +1,41 @@
 name: Preflight na nuvem
 
-# DEV-2026-122: o mesmo `make preflight` (scripts/local_ci.py run preflight) num runner
-# da nuvem, para tirar o teste pesado do Mac do dono. Não é check obrigatório, não roda
-# em pull_request nem na fila: só sob demanda.
-#
-# Disparo:
-#   gh workflow run preflight-nuvem.yml --ref <branch> [-f runner=<rótulo>]
-#   (workflow_dispatch exige o arquivo no main) ou push num branch `ci-preflight/**`,
-#   que usa o arquivo do próprio branch e mede antes de entrar no main.
-#
-# Saída: o artefato `preflight-<hash da árvore>` com a evidência JSON no formato que o
-# `make ready` já lê. O repositório é público: o runner padrão não gera cobrança.
-# Runner pago (ex. ubicloud-standard-8) só entra por `-f runner=`, com a palavra do dono.
-
+# RAMO DESCARTÁVEL (TFILA, 29/12): nunca vira PR. Nome dos testes que falham no trem e o PR que os trouxe.
 "on":
-  workflow_dispatch:
-    inputs:
-      runner:
-        description: Rótulo do runner (padrão ubuntu-latest, grátis)
-        default: ubuntu-latest
   push:
-    branches: ["ci-preflight/**"]
-
-concurrency:
-  group: preflight-nuvem-${{ github.ref }}
-  cancel-in-progress: true
-
+    branches: ["ci-preflight/trem-culpado"]
 permissions:
   contents: read
-
 env:
-  # Fetch parado não falha sozinho; com isto o git desiste e o checkout tenta de novo.
-  GIT_HTTP_LOW_SPEED_LIMIT: "1000000"
-  GIT_HTTP_LOW_SPEED_TIME: "60"
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-  PYTHONUNBUFFERED: "1"
-
+  DJANGO_DEBUG: "true"
+  DJANGO_SECRET_KEY: ci-runtime-gate-local-secret-key
+  DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+  PYTHONUTF8: "1"
 jobs:
-  preflight:
-    name: Preflight (${{ inputs.runner || 'ubuntu-latest' }})
-    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
-    timeout-minutes: 120
+  culpado:
+    name: "${{ matrix.modo }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        modo: [nomes, bisseca]
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: 4abc0a92cdb6254168cd03609928d2771de359e7
           fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-      - name: Instala dependências
-        run: |
+      - run: |
           python -m venv .venv
           make install
-      - name: Preflight
-        id: preflight
-        env:
-          SHOPMAN_LOCAL_CI_HOME: ${{ runner.temp }}/local-ci
-          GH_TOKEN: ${{ github.token }}
+      - if: matrix.modo == 'nomes'
+        run: .venv/bin/python -m pytest shopman/backstage/tests -q -n auto -rf --tb=short 2>&1 | tail -120
+      - if: matrix.modo == 'bisseca'
         run: |
-          git fetch --no-tags origin main:refs/remotes/origin/main
-          set -o pipefail
-          .venv/bin/python scripts/local_ci.py run preflight 2>&1 | tee preflight.log
-      - name: Evidência
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: preflight-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/local-ci/evidence/*.json
-            preflight.log
-          if-no-files-found: warn
+          git bisect start --first-parent 4abc0a92cdb6254168cd03609928d2771de359e7 8f9818bdf6efb71b6682d70f49f722b9c98e284c
+          git bisect run .venv/bin/python -m pytest shopman/backstage/tests/test_pos_fechar_venda_consultas.py -q -x -p no:cacheprovider || true
+          git bisect log
