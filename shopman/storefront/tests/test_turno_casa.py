@@ -1,4 +1,5 @@
 """As regras da casa pela conversa nova: dia fechado, fora da área, dinheiro e a situação do pedido, com a loja de verdade."""
+import json
 from datetime import timedelta
 
 import pytest
