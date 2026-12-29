@@ -43,6 +43,7 @@ it("no dia que passou: o quadro, a volta e nenhum \"hoje\" que fale daquele dia"
   const page = await open("2026-12-28", "/session/closing?day=2026-12-28");
   expect(page.find("[data-closing-cash-review]").exists(), "o quadro está na tela").toBe(true);
   expect(page.find("[data-closing-cash-review]").text()).toContain("Esperado: R$ 100,00");
+  expect(page.find("[data-closing-review-day]").exists(), "a volta está na tela").toBe(true);
   expect(page.find("[data-closing-review-day]").text()).toBe("Voltar para hoje");
   expect(page.find("[data-closing-review-day]").attributes("href")).toBe("/session/closing");
   expect(page.text()).toContain("Sem produção registrada nesse dia.");
