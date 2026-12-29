@@ -1727,7 +1727,7 @@ def _pos_actions() -> tuple[Action, ...]:
             priority="quiet",
             method="POST",
             href="/api/v1/backstage/pos/cash/float-correction/",
-            payload_schema={"required": ["amount", "reason", "manager_approval", "client_request_id"]},
+            payload_schema={"required": ["amount", "reason", "shift_id", "previous_q", "manager_approval", "client_request_id"]},
             idempotency="client_request_id",
         ),
         Action(

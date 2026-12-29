@@ -35,11 +35,12 @@ class CorrigirFundoNaTelaTests(TestCase):
         user.user_permissions.add(*Permission.objects.filter(content_type=tipo, codename__in=permissoes))
         return get_user_model().objects.get(pk=user.pk)
 
-    def _corrige(self, valor="150,00", motivo="Digitei errado", pin="4321", chave=""):
+    def _corrige(self, valor="150,00", motivo="Digitei errado", pin="4321", chave="", **mostrado):
         client = APIClient()
         client.force_authenticate(self.fran)
         bind_station(client, self.shift.terminal.ref)
         corpo = {"amount": valor, "reason": motivo, "client_request_id": chave or f"pos-cash:{uuid.uuid4().hex}"}
+        corpo |= {"shift_id": self.shift.pk, "previous_q": 150000} | mostrado
         if pin:
             corpo["manager_approval"] = {"username": "gerente", "pin": pin}
         return client.post(URL, corpo, format="json")
