@@ -51,16 +51,19 @@ def _is_transient(error_code: str | None) -> bool:
 # A SEFAZ aponta o item pelo número dele na nota: "[nItem:3]" / "[nItem: 3]".
 _ITEM_NUMBER = re.compile(r"nItem\s*:\s*(\d+)", re.IGNORECASE)
 
+_NOT_NOTE_ITEM_SKUS = frozenset({"__DELIVERY_FEE__", "__OTHER_EXPENSE__"})
+_NOT_NOTE_ITEM_TYPES = frozenset({"delivery_fee", "other_expense"})
 
-def _is_delivery_fee_line(item: dict) -> bool:
-    """A taxa de entrega não é item da nota (vira frete) e não conta no nItem.
 
-    Mesma regra do adapter (``fiscal_focusnfe._is_delivery_fee_item``), que
-    numera só a mercadoria. Se as duas divergirem, o item apontado não leva
-    GTIN e a reemissão cai no caminho seguro: tira o GTIN de todos.
+def _is_note_item(item: dict) -> bool:
+    """A linha vira item da nota e conta no nItem? A taxa de entrega nunca conta.
+
+    Ela vira frete ou, na nota presencial, outras despesas. Mesma regra do adapter
+    (``fiscal_focusnfe._build_nfce_payload``), que numera só a mercadoria: contar a
+    taxa apontava o produto vizinho, e o GTIN certo dele é que saía da nota.
     """
     meta = item.get("meta") or {}
-    return item.get("sku") == "__DELIVERY_FEE__" or meta.get("type") == "delivery_fee"
+    return item.get("sku") not in _NOT_NOTE_ITEM_SKUS and meta.get("type") not in _NOT_NOTE_ITEM_TYPES
 
 
 def _items_with_rejected_gtin(items: list[dict], sefaz_message: str) -> list[dict]:
@@ -68,7 +71,7 @@ def _items_with_rejected_gtin(items: list[dict], sefaz_message: str) -> list[dic
     with_gtin = [item for item in items if str(item.get("gtin") or "").strip()]
     match = _ITEM_NUMBER.search(sefaz_message)
     if match:
-        merchandise = [item for item in items if not _is_delivery_fee_line(item)]
+        merchandise = [item for item in items if _is_note_item(item)]
         number = int(match.group(1))
         if 1 <= number <= len(merchandise):
             pointed = merchandise[number - 1]
