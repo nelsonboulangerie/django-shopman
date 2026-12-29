@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2032",
+  "tipo": "solicitacao",
+  "origem": "Chefe de Engenharia, 29/12/2026, sobre a Concierge",
+  "compromisso": "para cada alimento que ele disser, a casa ou responde pelo que está declarado, ou diz com clareza que não tem essa informação e oferece uma pessoa. Nunca silêncio, seja o primeiro ou o quinto, na mesma mensagem ou em outra.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}

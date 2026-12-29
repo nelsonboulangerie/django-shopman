@@ -82,6 +82,42 @@ def named_allergens(folded: str) -> tuple[list[tuple[str, str]], str]:
     return found, rest
 
 
+#: Onde a fala de restrição diz o alimento: depois destas palavras.
+_CUE = re.compile(r"\b(?:alergi\w*|intoleran\w*|sensibilidade|reacao|sem|tem|leva\w*|contem|vai|vem|usa\w*|come\w*|ingeri\w*|consum\w*|posso|pode\w*|evit\w*|proibi\w*|mal)\b")
+#: O resto da fala, que não é alimento.
+_SPEECH = frozenset("""
+    a o as os ao aos um uma uns umas de da do das dos em no na nos nas por para pra pro pros com sem que se e ou nem eu ele ela eles elas voce voces vc vcs
+    meu minha meus minhas seu sua seus suas dele dela isso isto esse essa este esta esses essas desse dessa neste nesta nesse nessa nele nela aqui ali la ai
+    ja tambem tb tbm mesmo mesma so muito muita mais menos bem nao sim nada nunca algum alguma alguns algumas algo alguem quem pessoa gente familia
+    filho filha filhos filhas crianca criancas bebe marido esposa mulher homem mae pai avo irmao irma sogra sogro neto neta amigo amiga namorado namorada
+    ano anos mes meses sou somos e eh estou esta estao sao era foi tenho temos ter tinha tive ser estar fica ficam ficar faz fazem fazer mal passa passo passar passou da dao deu coceira urticaria choque inchaco falta ar
+    poder poderia deve devo comer comendo comida beber tomar dar quer quero queria gostaria preciso saber dizer pedir pedido comprar levar
+    alergico alergica alergia alergias grave graves gravissima severa leve forte seria alimentar restricao restricoes alimento alimentos ingrediente
+    ingredientes receita massa recheio cobertura item itens produto produtos coisa coisas outra outro outras outros contato traco tracos contaminacao
+    cruzada risco problema certeza duvida perigo cuidado verdade opcao opcoes tipo caso feito feita dentro composicao lista
+    qual quais quanto quantos como quando onde tudo todo toda todos todas entao agora antes depois ainda alem ate hoje amanha dia tarde noite manha
+    oi ola bom boa favor obrigado obrigada tudo pao paes paozinho bolo doce salgado lanche cafe unidade unidades duas dois tres
+""".split())
+
+
+def unknown_foods(text: str, products: Iterable[str] = ()) -> list[str]:
+    """O que ele citou como alimento numa fala de restrição, e a tabela não conhece, com as palavras dele: "alérgica a leite e kiwi" dá "kiwi".
+
+    ``products``: as palavras do cardápio, que são item, e não alimento de que ele pergunte."""
+    products, found, going = set(products), [], False
+    for piece in re.split(r"[,;:.!?\n()/]+|\s(?:e|ou|nem|mas)\s", str(text or ""), flags=re.I):
+        rest = re.sub(OTHER_RESTRICTION_RE, " ", named_allergens(re.sub(PRODUCT_NAMES_RE, " ", words(piece)))[1])
+        cues = list(_CUE.finditer(rest))
+        after = rest[cues[-1].end():] if cues else rest
+        going = bool(cues) or going and len(rest.split()) < 5  # "leite, ovo e kiwi": a lista continua sem repetir "alergia a"
+        foods = {word for word in (after if set(after.split()) - _SPEECH else _CUE.sub(" ", rest)).split()
+                 if len(word) > 2 and not word.isdigit() and word not in _SPEECH and not {word, word.rstrip("s")} & products}
+        at = [place for place, word in enumerate(piece.split()) if set(words(word).split()) & foods]
+        if going and at:
+            found.append(re.sub(r"^\W+|\W+$", "", " ".join(piece.split()[at[0]:at[-1] + 1])))
+    return list(dict.fromkeys(found))
+
+
 def covered(text: str, sources: Iterable[str]) -> bool:
     """Cada alérgeno citado em ``text`` aparece em alguma das fontes (o aviso, os alérgenos declarados)."""
     named, _rest = named_allergens(re.sub(PRODUCT_NAMES_RE, " ", words(text)))

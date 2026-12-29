@@ -77,6 +77,7 @@ class ShopmanShop(CartActions):
             Action("item_details", "ficha do item: ingredientes, conservação, tamanho", {"item": item}, reads=True),
             Action("allergy", "a resposta da casa sobre a alergia ou restrição que o cliente contou, com os alérgenos declarados de cada item citado", {
                 "items": Arg("items", "[REF, ...] os itens de que ele falou", required=False),
+                "foods": Arg("text", "os alimentos que ele citou nesta mensagem, separados por vírgula, como ele escreveu", required=False),
                 "undone": Arg("text", "só se ele desfez o que tinha dito: as palavras dele, copiadas", required=False)}),
             Action("discount", "o desconto que a casa dá a quem pede, sobre a sacola como está; com `code`, o cupom que ele disse ter", {"code": Arg("text", "o código do cupom, como ele escreveu", required=False)}),
             Action("ask_cancel", "mostra que pedido seria cancelado, com a pergunta se cancela", {"order": Arg("order", "número do pedido")}),
@@ -140,7 +141,10 @@ class ShopmanShop(CartActions):
         """Alimento que causa alergia, citado sem que ninguém o tenha tratado: pode ser nome de item, pode ser restrição dita de outro jeito."""
         plain = re.sub(allergens.PRODUCT_NAMES_RE, " ", allergens.words(self.said[-1]))
         foods = [name for name, _ in allergens.named_allergens(plain)[0]]
-        if not foods or "allergy" in asked or self.restricted():
+        if self.restricted():  # quem já contou uma restrição pergunta dela: vale também o alimento que a casa não conhece, e não o que já foi respondido
+            told = allergens.words(" ".join(text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)))
+            foods = [name for name in foods if name not in dict(allergens.named_allergens(told)[0])] + allergens.unknown_foods(self.said[-1], _product_words())
+        if not foods or "allergy" in asked:
             return ""
         return f"ele citou {', '.join(foods)}. Se é algo que alguém não pode comer ou que faz mal a alguém, use `allergy`; se é só o item que ele quer, responda igual"
 
@@ -191,11 +195,20 @@ class ShopmanShop(CartActions):
                        says=f"Ficha de {found.name}. `shelf_life` é o prazo do item como sai da loja, inteiro ou fechado; `storage`, como guardar. "
                             "Depois de aberto, cortado ou descongelado, o prazo é outro: se a ficha não o diz, você não sabe.")
 
-    def _do_allergy(self, items: list | None = None, undone: str = "") -> Outcome:
+    def _unknown(self, text: str, cited: str = "") -> list[str]:
+        """Os alimentos que ele citou e a casa não conhece: os que a loja lê na fala e os que a IA aponta nela (``cited``)."""
+        found, said = allergens.unknown_foods(text, _product_words()), allergens.words(text)
+        for food in filter(None, map(str.strip, re.split(r"[,;]", cited))):
+            plain = allergens.words(food)
+            if plain and plain in said and not allergens.named_allergens(plain)[0] and not re.search(allergens.OTHER_RESTRICTION_RE, plain):
+                found += [food] if not any(plain in allergens.words(one) or allergens.words(one) in plain for one in found) else []
+        return found
+
+    def _do_allergy(self, items: list | None = None, foods: str = "", undone: str = "") -> Outcome:
         """A resposta da casa, a mesma leitura do caminho de hoje (``commerce_read.safety``), sem redação da IA. A fala desta mensagem vai inteira, já
         sem o que é segredo: nem frase recortada, nem trecho de antes (``undone`` só diz que ele se desfez de algo)."""
         concern = for_team(self.said[-1])
-        foods = lambda text: {name for name, _ in allergens.named_allergens(allergens.words(text))[0]}  # noqa: E731
+        cited, foods = foods, lambda text: {name for name, _ in allergens.named_allergens(allergens.words(text))[0]}  # noqa: E731
         before = [text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)]
         # A conversa não esquece, e a cozinha lê no pedido. Nem o que ele desfez some: a equipe lê as duas falas.
         lines = [for_team(line) for line in self.said[-1].splitlines() if line.strip()]  # cada mensagem dele; o segredo se procura na fala inteira
@@ -209,11 +222,12 @@ class ShopmanShop(CartActions):
             data = dict(session.data or {})
             self._save(session, {"order_notes": self._with_allergy(data)})
         # Só é assunto já respondido o alimento que a casa reconhece e de que já falou: o que ela não reconhece tem o texto dela e uma pessoa.
-        told = foods(concern) and foods(concern) <= foods(" ".join(before))
+        new = self._unknown(concern, cited)
+        told = foods(concern) and not new and foods(concern) <= foods(" ".join(before))
         if not items and told and (undone or not self.proven):
             return Outcome(True, says="Ele já leu a resposta da casa. Sem o número confirmado nada fica anotado para a equipe: se é grave, `call_person`."
                            if not self.proven else "Anotado: a equipe lê no pedido o que ele tinha dito e o que disse agora.", internal=True)
-        about_item = items and not foods(concern) and not house_rules._entry_allergy(self.said[-1])  # "e a baguete, posso?" é da alergia que ele já contou
+        about_item = items and not foods(concern) and not new and not house_rules._entry_allergy(self.said[-1])  # "e a baguete, posso?" é da alergia que ele já contou
         asked = "; ".join([*before, concern]) if about_item else concern
         read = ShopmanCommerceRead(channel_ref=self.ctx.channel_ref, ownership=None, safety_language=allergens.AllergenLanguage())
         found = [getattr(read.safety(None, item, asked), "value", None) for item in ([items] if isinstance(items, str) else items) or [None]]
@@ -224,10 +238,16 @@ class ShopmanShop(CartActions):
             if one["item_name"]:
                 known = "CONCIERGE_ALLERGY_PRODUCT_DECLARED" if one["item_allergens"] else "CONCIERGE_ALLERGY_PRODUCT_UNDECLARED"
                 rows.append(copy_message(known).replace("{product}", one["item_name"]).replace("{allergens}", one["item_allergens"] or ""))
+        # Cada alimento citado tem resposta: o que as fontes da casa declaram, ou que ela não tem a informação.
+        sources = [allergens.words(f"{one['notice']} {one['item_allergens'] or ''}") for one in found]
+        cited = [*allergens.named_allergens(re.sub(allergens.PRODUCT_NAMES_RE, " ", allergens.words(asked)))[0], *((food, allergens.words(food)) for food in (self._unknown(asked) if about_item else new))]
+        silent = [food for food, written in cited if not all(re.search(rf"\b(?:{written})", source) for source in sources)]
+        silent += ["essa restrição"] if re.search(allergens.OTHER_RESTRICTION_RE, allergens.words(asked)) else []
         # O aviso inteiro ele já leu nesta conversa, e o alimento é o mesmo: agora, só o que é do item. Alimento novo recebe tudo de novo.
-        again = self._warned and (told or about_item) and all(one["item_allergens"] for one in found if one["item_name"])
+        again = self._warned and (told or about_item or new and not foods(concern)) and all(one["item_allergens"] for one in found if one["item_name"])
         rows += [] if again else [found[0]["notice"]]
-        if not all(one["covered"] for one in found):  # a casa não declara nada sobre este alimento: responde uma pessoa
+        rows += [f"Sobre {allergens.join_names(silent)}, a casa não tem essa informação por escrito."] if silent else []
+        if silent or not all(one["covered"] for one in found):  # a casa não declara nada sobre este alimento: responde uma pessoa
             person = self._do_call_person(f"alergia ou restrição: {concern}")
             return Outcome(True, says=person.says, handoff=person.handoff, verbatim="\n\n".join([*rows, person.verbatim]))
         if again:
