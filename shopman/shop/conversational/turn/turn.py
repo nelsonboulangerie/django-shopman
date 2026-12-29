@@ -260,19 +260,23 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
             made.append(outcome)  # já aconteceu na loja: a IA pode cair, isto não se desfaz nem se cala
         trace["actions"].append({"ref": results[-1][0], "call": call, "ok": outcome.ok, "says": outcome.says})
 
+    def read_yes(shown: str) -> str:
+        """Ele aceitou ``shown``? ``aceita``, ``recusa`` ou qualquer outra coisa, que é dúvida."""
+        before = next((line.text for line in reversed(lines[:-1]) if line.who == "house"), "")
+        user = accept_text(shown, before, lines[-1].text)
+        try:
+            raw = mind(Request(ACCEPT, user, "accept")) or ""
+        except Exception:  # noqa: BLE001 - sem esta leitura é dúvida, e quem perguntou decide o que ela vale
+            logging.getLogger(__name__).exception("turno: a leitura do sim falhou")
+            raw = ""
+        trace["calls"].append({"purpose": "accept", "system": len(ACCEPT), "user": len(user), "answer": len(raw)})
+        return raw.strip().strip('."').lower()
+
     def accepts(seen: dict) -> str:
         """``aceita``, ``recusa`` ou qualquer outra coisa, que é dúvida."""
         if plain := shop.answer(lines[-1].text):  # só sim ou só não: vale para a pergunta que fechou a última mensagem, e para nenhuma outra
             return {"yes": "aceita", "no": "recusa"}[plain] if memory.get("asked") == seen["offer"]["do"] else "duvida"
-        before = next((line.text for line in reversed(lines[:-1]) if line.who == "house"), "")
-        user = accept_text(seen["read"], before, lines[-1].text)
-        try:
-            raw = mind(Request(ACCEPT, user, "accept")) or ""
-        except Exception:  # noqa: BLE001 - sem esta leitura é dúvida, e a casa mostra de novo
-            logging.getLogger(__name__).exception("turno: a leitura do sim falhou")
-            raw = ""
-        trace["calls"].append({"purpose": "accept", "system": len(ACCEPT), "user": len(user), "answer": len(raw)})
-        found = raw.strip().strip('."').lower()
+        found = read_yes(seen["read"])
         if found == "recusa":
             awaited.clear()
         return found
@@ -302,13 +306,17 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
         busy = any(o.offer or o.handoff for _, o in outcomes) or name and _waits(name, results)
         return call if name and (name.name not in standing or changed) and not busy else None
 
-    def house_duty(first: bool = False) -> None:
-        """O que a casa faz por esta fala e a IA não fez. ``first``: o que ela prometeu ao cliente, feito antes de a IA ler a fala."""
+    def house_duty() -> None:
+        """O que a casa faz por esta fala e a IA não fez."""
         for call in shop.always():
-            if (call.get("first") or not first) and not any(done["do"] == call["do"] and outcome.ok for _, done, outcome in results if "do" in done):
-                note(call, shop.run(call["do"], {key: value for key, value in call.items() if key not in ("do", "first")}))
+            if not any(done["do"] == call["do"] and outcome.ok for _, done, outcome in results if "do" in done):
+                note(call, shop.run(call["do"], {key: value for key, value in call.items() if key != "do"}))
 
-    house_duty(first=True)
+    if promise := shop.promised():  # a casa cumpre o que escreveu, sem esperar a IA pedir; a dúvida é um sim, e só o "não" desobriga
+        text, call = promise
+        plain = shop.answer(lines[-1].text)
+        if not text or plain == "yes" or not plain and read_yes(text) != "recusa":
+            note(call, shop.run(call["do"], {key: value for key, value in call.items() if key != "do"}))
     try:
         left = MAX_CALLS
         while left:
