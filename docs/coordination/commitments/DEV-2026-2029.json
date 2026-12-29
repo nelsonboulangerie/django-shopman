@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2029",
+  "tipo": "achado",
+  "origem": "#6395",
+  "compromisso": "O leitor de JSON da API aceita 1e400 como infinito, e a rota quebra em 500 (visto no Corrigir fundo com previous_q=1e400)",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_api_numero_nao_finito.py"
+}

@@ -7446,22 +7446,25 @@ def _no_dialeto(corpo: dict) -> dict:
     return corpo
 
 
-def _cash_idempotent(request, *, acao: str, executar):
+def _cash_idempotent(request, *, acao: str, executar, porta=None):
     """Efeito interno e recibo compartilham a transação e o conteúdo da tentativa."""
     return _local_idempotent(
         request,
         scope=f"{CASH_IDEMPOTENCY_SCOPE}.{acao}",
         terminal_ref=_terminal_do_pedido(request),
         executar=executar,
+        porta=porta,
     )
 
 
 #: Escopo da trava de replay das mutações do PDV que não são do caixa (hoje,
 #: cancelar venda recente). Mesma tabela ``IdempotencyKey``, outro escopo.
 POS_IDEMPOTENCY_SCOPE = "pos.sale"
+TENTATIVA_DE_OUTRO = {"detail": "Esta tentativa pertence a outro conteúdo ou operador. Confira o resultado.",
+    "error": {"code": "idempotency_conflict"}}
 
 
-def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = ""):
+def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = "", porta=None):
     """Claim + replay por ``client_request_id`` de uma mutação local do PDV.
 
     O mesmo ``client_request_id`` com o mesmo conteúdo devolve a resposta
@@ -7487,6 +7490,8 @@ def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = ""):
     }
     fingerprint = mutation_fingerprint({"actor": request.user.pk, "terminal": terminal_ref,
         "path": request.path, "payload": payload})
+    if porta is not None and (resposta := _antes_do_pin(porta, scope=scope, chave=chave, fingerprint=fingerprint)):
+        return resposta
 
     aprovacao = request.data.get("manager_approval")
     esgotado = _orcamento_de_pin_esgotado(request, aprovacao)
@@ -7496,6 +7501,22 @@ def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = ""):
         request, aprovacao, _local_idempotent_com_pin(request, scope=scope, chave=chave,
                                                       fingerprint=fingerprint, executar=executar),
     )
+
+
+def _antes_do_pin(porta, *, scope: str, chave: str, fingerprint: str) -> Response | None:
+    """O recibo fala primeiro (o idêntico recebe o que gravou; outro conteúdo é conflito); só a chave nova ouve a ``porta``."""
+    from shopman.shop.services.remote_mutations import RemoteMutationConflict, lookup_local_mutation
+    recusa = None
+    try:
+        porta()
+    except PosIntentError as exc:
+        recusa = Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
+    # A porta roda antes só para a leitura: se foi este mesmo pedido que mudou o caixa, o recibo já está gravado.
+    try:
+        recibo = lookup_local_mutation(scope=scope, key=chave, fingerprint=fingerprint)
+    except RemoteMutationConflict:
+        return Response(TENTATIVA_DE_OUTRO, status=409)
+    return Response(recibo.response_body["data"], status=recibo.response_code) if recibo else recusa
 
 
 def _local_idempotent_com_pin(request, *, scope: str, chave: str, fingerprint: str, executar):
@@ -7530,8 +7551,7 @@ def _local_idempotent_com_pin(request, *, scope: str, chave: str, fingerprint: s
     except CashMutationRejected as exc:
         return _resposta_no_dialeto(exc.response)
     except RemoteMutationConflict:
-        return Response({"detail": "Esta tentativa pertence a outro conteúdo ou operador. Confira o resultado.",
-            "error": {"code": "idempotency_conflict"}}, status=409)
+        return Response(TENTATIVA_DE_OUTRO, status=409)
     except RemoteMutationInProgress:
         return Response(
             {
@@ -7663,12 +7683,14 @@ class POSCashFloatCorrectionView(APIView):
     required_permission = "cashman.operate_pos"
 
     def post(self, request):
+        shown = (request.data.get("shift"), request.data.get("previous_q"))
         def _executar():
             try:
                 entry = cash_float.correct(
                     operator=request.user,
                     amount_q=request.data.get("amount_q"),
                     reason=request.data.get("reason"),
+                    shown=shown,
                     manager_approval=request.data.get("manager_approval"),
                     terminal_ref=_terminal_do_pedido(request),
                 )
@@ -7679,9 +7701,10 @@ class POSCashFloatCorrectionView(APIView):
                 # silêncio-deliberado: a resposta leva o motivo ao operador; a falha do sistema vai ao log com traceback no helper (_falha_do_caixa ou public_error_detail)
                 logger.debug("pos_cash_float_correction_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu corrigir o fundo de troco.")
-            return Response({"ok": True, "previous_q": entry.payload["previous_q"], "float_q": entry.payload["corrected_q"]})
+            return Response({"ok": True, "previous_q": entry.payload["previous_q"], "float_q": entry.payload["corrected_q"], "reason": entry.payload["reason"]})
 
-        return _cash_idempotent(request, acao="correct_cash_float", executar=lambda: _executar())
+        return _cash_idempotent(request, acao="correct_cash_float", executar=lambda: _executar(),
+            porta=lambda: cash_float.require_shown(pos_service.current_shift(_terminal_do_pedido(request), strict=True), shown))
 
 
 @extend_schema_view(
@@ -7832,11 +7855,12 @@ class POSCashReceiptView(APIView):
         return Response(payload)
 
     def post(self, request, entry_id: int):
+        data = request.data  # fora do try: a recusa do leitor não vira falha do comprovante
         try:
             result = pos_service.record_receipt_result(
                 operator=request.user,
                 entry_id=entry_id,
-                status=(request.data.get("status") or "").strip(),
+                status=(data.get("status") or "").strip(),
                 detail=request.data.get("detail") or "",
                 terminal_ref=_terminal_do_pedido(request),
                 reprint=request.data.get("reprint") is True,

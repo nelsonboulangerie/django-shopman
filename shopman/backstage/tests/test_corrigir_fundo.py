@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import uuid
+from itertools import product
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -15,7 +17,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from shopman.cashman import services as cash
 from shopman.cashman.contrib.admin_unfold.admin import entry_detail
-from shopman.cashman.models import Shift
+from shopman.cashman.models import Entry, Shift
 from shopman.doorman.models import PinCredential
 
 from shopman.backstage.projections.closing import _shift_causes
@@ -41,11 +43,12 @@ class CorrigirFundoTests(TestCase):
         user.user_permissions.add(*Permission.objects.filter(content_type=tipo, codename__in=permissoes))
         return get_user_model().objects.get(pk=user.pk)
 
-    def _corrige(self, valor=15000, motivo="Digitei errado", pin="4321", chave=""):
+    def _corrige(self, valor=15000, motivo="Digitei errado", pin="4321", chave="", **mostrado):
         client = APIClient()
         client.force_authenticate(self.fran)
         bind_station(client, self.shift.terminal.ref)
-        corpo = {"amount_q": valor, "reason": motivo, "client_request_id": chave or f"pos-cash:{uuid.uuid4().hex}"}
+        corpo = {"amount_q": valor, "reason": motivo, "client_request_id": chave or f"pos-cash:{uuid.uuid4().hex}",
+            "shift": self.shift.pk, "previous_q": 150000} | mostrado
         if pin:
             corpo["manager_approval"] = {"username": "gerente", "pin": pin}
         return client.post(URL, corpo, format="json")
@@ -79,8 +82,8 @@ class CorrigirFundoTests(TestCase):
 
         self.assertEqual(self._corrige(motivo="x" * 150).status_code, 200)
         self.assertEqual(self.shift.entries.last().reason, f"Correção do fundo: de R$ 1.500,00 para R$ 150,00. {'x' * 150}")
-        for valor in (0, 150050, 10_000_000):
-            self.assertEqual(self._corrige(valor, "  Digitei errado  ").json().get("float_q"), valor)
+        for antes, valor in ((15000, 0), (0, 150050), (150050, 10_000_000)):
+            self.assertEqual(self._corrige(valor, "  Digitei errado  ", previous_q=antes).json().get("float_q"), valor)
             self.assertEqual(self.shift.entries.last().payload["reason"], "  Digitei errado  ")  # como veio, sem aparar
         cash.record("cash_in", shift=self.shift, operator=self.fran, amount_q=100)
         self.assertFalse(cash.close_shift(self.shift, counted_q=0, actor=self.gerente).shift.is_open)  # no teto, o caixa fecha
@@ -120,12 +123,12 @@ class CorrigirFundoTests(TestCase):
 
     def test_corrige_para_mais_de_novo_e_o_caixa_aberto_sem_fundo(self):
         self.assertEqual(self._corrige(0).status_code, 200)
-        self.assertEqual(self._corrige(20000, "Entrou mais troco").status_code, 200)
+        self.assertEqual(self._corrige(20000, "Entrou mais troco", previous_q=0).status_code, 200)
         self.assertEqual((cash.balance(self.shift), pos_service.recorded_float_q(self.shift)), (20000, 20000))
         cash.close_shift(self.shift, counted_q=20000, actor=self.fran)
         self.shift = pos_service.open_cash_shift(operator=self.fran, opening_amount_raw="0")
 
-        self.assertEqual(self._corrige(8000).status_code, 200)
+        self.assertEqual(self._corrige(8000, previous_q=0).status_code, 200)
 
         self.assertEqual(pos_service.recorded_float_q(self.shift), 8000)
 
@@ -134,3 +137,43 @@ class CorrigirFundoTests(TestCase):
         cash.record("change_requested", shift=self.shift, operator=self.fran, payload={"amount_q": 5000})
 
         self.assertEqual(self._corrige().status_code, 200)
+
+    def _mudou(self, **corpo):
+        """O caixa não é o que a tela mostrou: nada se grava, nem a tentativa do PIN errado."""
+        linhas = Entry.objects.count()
+        resposta = self._corrige(pin="0000", **corpo)
+        self.assertEqual((resposta.status_code, resposta.json().get("error", {}).get("code")), (409, "cash_float_changed"), corpo)
+        self.assertEqual((Entry.objects.count(), PinCredential.objects.get(user=self.gerente).attempts), (linhas, 0), corpo)
+
+    def test_o_que_a_tela_mostrou_ja_nao_e_o_caixa_de_agora(self):
+        for campo, ruim in product(("shift", "previous_q"), (None, "", str(150000), 150000.0, True, [150000])):
+            self._mudou(**{campo: ruim})
+        self.assertEqual(self._corrige(20000).status_code, 200)
+        self._mudou(valor=20000)  # nem para o valor que já está lá
+        relido = {"ok": True, "previous_q": 20000, "float_q": 15000, "reason": "Digitei errado"}
+        self.assertEqual(self._corrige(previous_q=20000).json(), relido)  # assinado de novo, vale
+        cash.record("cash_in", shift=self.shift, operator=self.fran, amount_q=100)
+        self._mudou()  # trocado e com movimento: diz que mudou, não que passou da hora
+        cash.close_shift(self.shift, counted_q=15100, actor=self.fran)
+        self._mudou()  # nenhum caixa aberto
+        pos_service.open_cash_shift(operator=self.fran, opening_amount_raw="300")
+        self._mudou(previous_q=30000)  # o fundo de agora com o turno de antes também não vale
+
+    def test_troca_durante_a_conferencia_do_pin_e_pega_sob_a_trava(self):
+        with patch("shopman.shop.services.pos.validate_manager_override", side_effect=lambda *_, **__: cash.close_shift(self.shift, counted_q=150000, actor=self.fran) and self.gerente):
+            self.assertIn(b"cash_float_changed", self._corrige().content)
+
+    def test_o_recibo_fala_primeiro_depois_o_caixa_mostrado_e_so_entao_o_pin(self):
+        do_pin = {"certo": (200, None), "errado": (422, "manager_approval_invalid"), "travado": (429, "manager_approval_throttled")}
+        for pedido, pin, trocou in product(("repetido", "outro conteúdo", "novo"), do_pin, (False, True)):
+            self._corrige(150000, previous_q=cash.balance(self.shift))  # cada caso parte dos R$ 1.500,00 da tela
+            gravado = self._corrige(chave=(chave := f"pos-cash:{uuid.uuid4().hex}")).json()
+            if not trocou:
+                self.assertEqual(self._corrige(150000, previous_q=15000).status_code, 200)
+            linhas, uso = self.shift.entries.count(), {"count": 5 if pin == "travado" else 0, "limit": 5}
+            with patch("shopman.backstage.api.operations._uso_do_pin_errado", return_value=uso):
+                resposta = self._corrige(20000 if pedido == "outro conteúdo" else 15000, pin="0000" if pin == "errado" else "4321", chave="" if pedido == "novo" else chave)
+            esperado = {"repetido": (200, None), "outro conteúdo": (409, "idempotency_conflict"), "novo": (409, "cash_float_changed") if trocou else do_pin[pin]}[pedido]
+            caso, corpo, tentativas = (pedido, pin, trocou), resposta.json(), PinCredential.objects.get(user=self.gerente).attempts
+            self.assertEqual((resposta.status_code, corpo.get("error", {}).get("code")), esperado, caso)
+            self.assertEqual((tentativas, self.shift.entries.count() - linhas, corpo == gravado), (int(caso == ("novo", "errado", False)), int(caso == ("novo", "certo", False)), esperado[0] == 200), caso)
