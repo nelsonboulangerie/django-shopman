@@ -125,4 +125,4 @@ def test_cancelar_a_venda_nao_chama_o_emissor(emissor, django_capture_on_commit_
 
 def test_todo_topico_que_fala_com_o_emissor_e_do_worker():
     topics = {h.topic for h in vars(fiscal_handlers).values() if isinstance(getattr(h, "topic", None), str)}
-    assert topics == directives.WORKER_ONLY_TOPICS
+    assert topics == getattr(directives, "WORKER_ONLY_TOPICS", None)
