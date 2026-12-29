@@ -328,6 +328,7 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     ),
     "CONCIERGE_ENGINE_CART_ELSEWHERE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
+        ("shopman/storefront/concierge/turn_cart.py", "WhatsApp", "Concierge: sacola e registro do pedido"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
     ),
     "CONCIERGE_ENGINE_CART_ELSEWHERE_OFFER": (
