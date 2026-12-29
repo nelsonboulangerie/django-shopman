@@ -1346,21 +1346,13 @@ def build_pos_customer_search(query: str, limit: int = 8) -> tuple[POSCustomerSe
         return ()
     if not re.search(r"[^\W\d_]", query) and len(re.sub(r"\D", "", query)) < CUSTOMER_SEARCH_MIN_DIGITS:
         return ()
-    from shopman.guestman.services import customer as customer_service
+    from shopman.guestman.models import Customer
 
-    customers = list(customer_service.search(query, limit=limit))
-    # Telefone e CPF são armazenados só com dígitos; a query FORMATADA
-    # ("(43) 99999-0000", "111.222.333-44") não encontra nada por icontains.
-    # Com ≥4 dígitos na query, busca também pela forma só-dígitos e mescla os
-    # resultados sem duplicar.
-    digits = re.sub(r"\D", "", query)
-    if len(digits) >= 4 and digits != query:
-        seen = {customer.pk for customer in customers}
-        for extra in customer_service.search(digits, limit=limit):
-            if extra.pk not in seen:
-                seen.add(extra.pk)
-                customers.append(extra)
-        customers = customers[:limit]
+    from shopman.backstage.projections.customers import search_customers
+
+    found = search_customers(Customer.objects.filter(is_active=True), query)[:limit]
+    by_pk = Customer.objects.in_bulk(found)
+    customers = [by_pk[pk] for pk in found if pk in by_pk]
 
     results: list[POSCustomerSearchResult] = []
     for customer in customers:

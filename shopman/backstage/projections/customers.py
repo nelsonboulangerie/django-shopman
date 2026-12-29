@@ -22,11 +22,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import CharField, Count, Func, Q, Value
+from django.db.models import Count, Q, Value
 from django.db.models.functions import Concat, Lower, Trim
 from django.utils import timezone
 from shopman.utils.formatting import format_local
@@ -352,12 +353,18 @@ def build_customer_form_options() -> CustomerFormOptionsProjection:
     )
 
 
-def _full_name_expr():
-    return Lower(Trim(Concat("first_name", Value(" "), "last_name")))
+def _fold_text(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _full_name(first_name: str, last_name: str) -> str:
+    """O nome como a busca e os duplicados o comparam: sem acento nem maiúscula, um espaço entre as palavras."""
+    return " ".join(_fold_text(f"{first_name} {last_name}").split())
 
 
 def _name_key(customer) -> str:
-    return re.sub(r"\s+", " ", f"{customer.first_name} {customer.last_name}").strip().lower()
+    return _full_name(customer.first_name, customer.last_name)
 
 
 def _customer_name(customer) -> str:
@@ -438,12 +445,8 @@ def _duplicate_sets(
     """Nomes completos e documentos que aparecem em MAIS de um cadastro ativo."""
     Customer = _customer_model()
     active = Customer.objects.filter(is_active=True)
-    name_rows = active.annotate(key=_full_name_expr()).exclude(key="")
-    if names is not None:
-        name_rows = name_rows.filter(key__in=names)
-    duplicate_names = set(
-        name_rows.values("key").annotate(n=Count("id")).filter(n__gt=1).values_list("key", flat=True)
-    )
+    counted = Counter(_full_name(*row) for row in active.values_list("first_name", "last_name"))
+    duplicate_names = {name for name, n in counted.items() if name and n > 1 and (names is None or name in names)}
 
     document_rows = active.exclude(document="")
     if documents is not None:
@@ -465,61 +468,45 @@ def _duplicate_hint(customer, names: set[str], documents: set[str]) -> str:
     return ""
 
 
-# Busca sem acento (GES-12): "joao" acha "João". A dobra é feita no banco, numa
-# expressão só (``FoldedText``): ``TRANSLATE(LOWER(...))`` no Postgres, e no
-# SQLite a função ``shopman_fold`` que ``register_sqlite_fold`` instala na
-# conexão (o SQLite não tem ``TRANSLATE``, e o ``REPLACE`` encadeado letra a
-# letra estoura a pilha do parser dele). Não pede a extensão ``unaccent``.
-_ACCENTED = "áàâãäéèêëíìîïóòôõöúùûüçñ"
-_PLAIN = "aaaaaeeeeiiiiooooouuuucn"
-SQLITE_FOLD_FUNCTION = "shopman_fold"
+def search_customers(customers, query: str) -> list[int]:
+    """As chaves dos ``customers`` que casam com ``query``, em ordem: a busca do PDV e da tela Clientes.
 
+    1. Casa quem tem CADA palavra da busca no começo de uma palavra do nome, em qualquer
+       ordem e sem acento; com uma palavra só, vale também o trecho. Palavra repetida conta uma vez.
+    2. Código, CPF, telefone e e-mail casam pelo trecho digitado. Só CPF e telefone, que moram
+       sem pontuação, casam também pelos dígitos (4 ou mais).
+    3. Ordem, que decide quem fica nas 8 vagas do PDV: nome com as palavras inteiras, resto do
+       nome, trecho digitado num daqueles quatro, só os dígitos. O nome vem antes do contato
+       porque "Ana" também está em joana@ e mariana@; o código vem antes dos dígitos porque
+       "CLI-8765" também está em todo telefone com 8765. Empate: nome mais curto, depois alfabeto.
 
-class FoldedText(Func):
-    """O texto em minúsculas e sem acento, igual a ``_fold_text`` no Python."""
-
-    output_field = CharField()
-
-    def as_postgresql(self, compiler, connection, **extra_context):
-        return self.as_sql(
-            compiler, connection,
-            template=f"TRANSLATE(LOWER(%(expressions)s), '{_ACCENTED}', '{_PLAIN}')",
-            **extra_context,
-        )
-
-    def as_sqlite(self, compiler, connection, **extra_context):
-        return self.as_sql(compiler, connection, function=SQLITE_FOLD_FUNCTION, **extra_context)
-
-
-def register_sqlite_fold(sender, connection, **kwargs):
-    """Instala ``shopman_fold`` em cada conexão SQLite (sinal ``connection_created``)."""
-    if connection.vendor == "sqlite":
-        connection.connection.create_function(
-            SQLITE_FOLD_FUNCTION, 1, lambda text: _fold_text(text) if text is not None else None,
-            deterministic=True,
-        )
-
-
-def _fold_text(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(char for char in decomposed if not unicodedata.combining(char))
-
-
-def _search_q(query: str) -> Q:
-    q = (
-        Q(ref__icontains=query)
-        | Q(full_name__icontains=query.lower())
-        | Q(full_name_folded__icontains=_fold_text(query))
-        | Q(document__icontains=query)
-        | Q(phone__icontains=query)
-        | Q(email__icontains=query)
-    )
-    # Telefone e CPF moram só com dígitos: "(43) 99999-0000" não acha nada por
-    # icontains. Mesma regra da busca do PDV.
+    Lê seis campos de cada cadastro do recorte e compara aqui, sem corte no texto digitado. Medido
+    com 5 mil cadastros: 0,2 s. Acima de 20 mil cadastros, reveja.
+    """
+    words = set(_fold_text(query).split())
+    typed = query.lower()
     digits = re.sub(r"\D", "", query)
-    if len(digits) >= 4 and digits != query:
-        q |= Q(document__icontains=digits) | Q(phone__icontains=digits)
-    return q
+    hits = []
+    for pk, first, last, *contact in customers.values_list(
+        "pk", "first_name", "last_name", "document", "phone", "ref", "email",
+    ):
+        name = _full_name(first, last)
+        parts = name.split()
+        if words and words <= set(parts):
+            rank = 0
+        elif words and (
+            words <= {part[:size] for part in parts for size in range(1, len(part) + 1)}
+            or (len(words) == 1 and min(words) in name)
+        ):
+            rank = 1
+        elif any(typed in field.lower() for field in contact):
+            rank = 2
+        elif len(digits) >= 4 and any(digits in field for field in contact[:2]):
+            rank = 3
+        else:
+            continue
+        hits.append((rank, len(name), name, contact[2], pk))
+    return [hit[-1] for hit in sorted(hits)]
 
 
 def build_customer_list(
@@ -530,33 +517,42 @@ def build_customer_list(
     group_ref = (group_ref or "").strip()[:50]
     filter_ref = filter_ref if filter_ref in _FILTER_REFS else "all"
     page = max(int(page or 1), 1)
-    sort = sort if sort in {"recent", "name"} else "recent"
+    sort = sort if sort in {"recent", "name", "match"} else "recent"
 
-    qs = Customer.objects.filter(is_active=True).annotate(full_name=_full_name_expr())
+    qs = Customer.objects.filter(is_active=True)
     names: set[str] = set()
     documents: set[str] = set()
+    ranked: list[int] | None = None  # a ordem que não sai do banco
 
     if filter_ref == "no_phone":
         qs = qs.filter(phone="")
     elif filter_ref == "ifood":
         qs = qs.filter(Q(source_system="ifood") | Q(ref__startswith="IF-"))
-    elif filter_ref == "possible_duplicates":
-        names, documents = _duplicate_sets()
-        qs = qs.filter(Q(full_name__in=names) | Q(document__in=documents))
-    if query:
-        qs = qs.annotate(full_name_folded=FoldedText(_full_name_expr())).filter(_search_q(query))
     if group_ref:
         # Recorte por grupo: é por aqui que se acha quem tirar de um grupo em lote.
         qs = qs.filter(price_tiers__ref=group_ref)
-
-    # Duplicados em sequência: quem está comparando lê os dois lado a lado.
-    if filter_ref == "possible_duplicates" or sort == "name":
-        ordering = ("full_name", "ref")
-    else:
-        ordering = ("-created_at", "ref")
+    if query:
+        found = search_customers(qs, query)
+        qs = qs.filter(pk__in=found)
+        ranked = found if sort == "match" else None
+    if filter_ref == "possible_duplicates":
+        names, documents = _duplicate_sets()
+        rows = (
+            (_full_name(first, last), ref, pk, document)
+            for pk, ref, first, last, document in qs.values_list("pk", "ref", "first_name", "last_name", "document")
+        )
+        # Em sequência pelo nome: quem está comparando lê os dois lado a lado.
+        ranked = [pk for name, _ref, pk, document in sorted(rows) if name in names or document in documents]
+        qs = qs.filter(pk__in=ranked)
+    ordering = (Lower(Trim(Concat("first_name", Value(" "), "last_name"))), "ref") if sort == "name" else ("-created_at", "ref")
     total = qs.count()
     start = (page - 1) * PAGE_SIZE
-    customers = list(qs.order_by(*ordering).prefetch_related("price_tiers")[start:start + PAGE_SIZE])
+    page_qs = qs.order_by(*ordering).prefetch_related("price_tiers")
+    if ranked is not None:
+        wanted = ranked[start:start + PAGE_SIZE]
+        customers = sorted(page_qs.filter(pk__in=wanted), key=lambda customer: wanted.index(customer.pk))
+    else:
+        customers = list(page_qs[start:start + PAGE_SIZE])
     stats = _order_stats([customer.ref for customer in customers])
     if filter_ref != "possible_duplicates" and customers:
         names, documents = _duplicate_sets(
@@ -657,9 +653,8 @@ def build_customer_candidates(customer) -> tuple[CustomerCandidateProjection, ..
             reasons.setdefault(ref, "Mesmo e-mail")
     key = _name_key(customer)
     if key:
-        for ref in (
-            others.annotate(full_name=_full_name_expr()).filter(full_name=key).values_list("ref", flat=True)[:10]
-        ):
+        same = [ref for ref, *name in others.values_list("ref", "first_name", "last_name") if _full_name(*name) == key]
+        for ref in same[:10]:
             reasons.setdefault(ref, "Mesmo nome")
 
     if not reasons:

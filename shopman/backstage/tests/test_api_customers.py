@@ -217,7 +217,7 @@ def test_regular_list_limits_duplicate_scan_to_the_visible_page(client, manager,
     assert client.get(LIST_URL).status_code == 200
 
     assert len(calls) == 1
-    assert calls[0]["names"] == {"maria souza", "maria s.", "joão lima"}
+    assert calls[0]["names"] == {"maria souza", "maria s.", "joao lima"}
     assert calls[0]["documents"] == {"11122233344"}
 
 
