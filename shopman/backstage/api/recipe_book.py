@@ -443,7 +443,6 @@ class RecipeReviewQueueView(_RecipeBookBase):
 @extend_schema_view(get=extend_schema(tags=["backstage"], summary="List each sellable item's daily limit and suggestion"))
 class DailyLimitsView(_RecipeBookBase):
     """Os limites por dia. Ver e decidir é da gestão da produção (Gerente e Dono)."""
-
     requires_edit = True
 
     def get(self, request):
@@ -456,7 +455,6 @@ class DailyLimitsView(_RecipeBookBase):
 )
 class DailyLimitDecisionView(_RecipeBookBase):
     """Aprovar a sugestão, manter o que vale ou escolher outro número; e desfazer."""
-
     requires_edit = True
 
     def _respond(self, change, ref: str, **values) -> Response:

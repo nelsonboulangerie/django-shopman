@@ -357,11 +357,9 @@ class RecipeReviewQueueProjection:
 @dataclass(frozen=True)
 class DailyLimitProjection:
     """One item's daily limit: what the sales history suggests, what holds today, who decided."""
-
     ref: str
     name: str
-    #: "pending" (a aprovar) · "decided" · "learning" (menos de 30 dias de venda, com ou sem decisão).
-    status: str
+    status: str  # "pending" (a aprovar) · "decided" · "learning" (menos de 30 dias de venda, com ou sem decisão)
     status_label: str
     current: str | None  # None = sem limite
     seen: str  # o número cru da ficha: a tela o devolve ao decidir e ao desfazer
@@ -1659,8 +1657,7 @@ def _daily_limit(recipe, name: str, evidence, change: dict | None, *, on_sale: b
     current, suggested = daily_limits.limit_of(recipe), evidence.suggested if evidence else None
     days, changed = evidence.days if evidence else 0, ""
     if change:
-        who = change["user"].get_full_name() or change["user"].get_username()
-        changed = f"{_LIMIT_CHANGE_LABELS[change['kind']]} {who}, {_datetime_display(change['at'])}"
+        changed = f"{_LIMIT_CHANGE_LABELS[change['kind']]} {change['by_name']}, {_datetime_display(change['at'])}"
     if days < daily_limits.MIN_DAYS:
         status, headline = "learning", "Ainda sem sugestão"
         basis = (f"A sugestão precisa de {daily_limits.MIN_DAYS} dias de venda; ainda há {days}.",)

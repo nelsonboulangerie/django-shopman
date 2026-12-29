@@ -1321,7 +1321,7 @@ def create_sheet_from_payload(data: dict, *, actor: str = "") -> Recipe:
             recipe.full_clean()
     except IntegrityError as exc:
         raise _fail("Já existe uma ficha com essa referência. Tente novamente.", field="ref") from exc
-    return daily_limits.change_in_sheet(recipe, data, actor=actor)
+    return daily_limits.change_in_sheet(recipe, data, actor=actor, new=True)
 
 
 @transaction.atomic
@@ -1416,4 +1416,4 @@ def duplicate_sheet(sheet: Recipe, data: dict, *, actor: str = "") -> Recipe:
             copy.full_clean()
     except IntegrityError as exc:
         raise _fail("Já existe uma ficha com essa referência. Tente novamente.", field="ref") from exc
-    return daily_limits.change_in_sheet(copy, data, actor=actor)
+    return daily_limits.change_in_sheet(copy, data, actor=actor, new=True)

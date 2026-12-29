@@ -1,13 +1,12 @@
 """O limite por item e por dia: sugerido pelo histórico, aprovado num toque (n29-mais-de-99).
 
-O número é o que a ficha já guarda, ``Recipe.meta["capacity_per_day"]``. Aqui nasce a
-sugestão dele e mora a única porta que o muda, ``set_daily_limit``: cada mudança deixa
-uma linha em ``LogEntry``, e nenhuma linha se apaga nem se reescreve.
+O número é ``Recipe.meta["capacity_per_day"]``. A única porta que o muda, ``set_daily_limit``, deixa uma linha
+em ``LogEntry`` por mudança, com o nome de quem mudou. A linha é do usuário do sistema: o Django apaga as
+linhas junto com a conta da pessoa.
 
-**A conta (#5095).** O 5º melhor dia de venda dos 12 últimos meses fechados de movimento:
-um dia fora da curva não manda no número. Abaixo da média, as vendas são irregulares e
-não há sugestão; com menos de 30 dias de venda também não, e o número é provisório. O pão
-da véspera, a 60% do preço usual ou menos, não soma quantidade, mas o dia dele conta.
+**A conta (#5095).** O 5º melhor dia de venda dos 12 últimos meses fechados de movimento. Abaixo da média, as
+vendas são irregulares e não há sugestão; com menos de 30 dias de venda também não. O pão da véspera, a 60% do
+preço usual ou menos, não entra na conta, nem o dia que só teve ele.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ import re
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from statistics import median
 
 from django.contrib.admin.models import CHANGE, LogEntry
@@ -36,9 +35,10 @@ MIN_DAYS, RANK, MONTHS = 30, 5, 12
 #: Fração das vendas do maior mês que faz um mês de movimento; fração do preço usual que marca o pão da véspera.
 MIN_MONTH_SHARE, MARKDOWN = Decimal("0.1"), Decimal("0.6")
 VALUE_KEY = "capacity_per_day"
-#: Verdadeiro = alguém decidiu o limite. Sem ela, o número da ficha é só o do cadastro inicial.
+CENT = Decimal("0.01")  # as casas que ``parse_limit`` aceita
+#: Verdadeiro = alguém escolheu o número, na tela ou na ficha. Sem ela, é só o do cadastro inicial.
 APPROVED_KEY = "daily_limit_approved"
-_ACTION = "recipe.daily_limit"
+_ACTION, _SYSTEM_USER = "recipe.daily_limit", "sistema"
 
 
 def _plain(number) -> str:
@@ -52,7 +52,6 @@ def _plain(number) -> str:
 @dataclass(frozen=True)
 class SalesEvidence:
     """O que a casa vendeu de um item, dia a dia, nos meses de movimento."""
-
     days: int
     mean: Decimal
     best_qty: Decimal
@@ -63,9 +62,11 @@ class SalesEvidence:
 def evidence_from(daily: dict[date, Decimal]) -> SalesEvidence:
     ranked = sorted(daily.items(), key=lambda pair: (-pair[1], pair[0]))
     best_day, best_qty = ranked[0]
-    mean = (sum(daily.values(), Decimal("0")) / len(daily)).quantize(Decimal("0.01"))
-    regular = len(ranked) >= MIN_DAYS and ranked[RANK - 1][1] >= mean
-    return SalesEvidence(len(ranked), mean, best_qty, best_day, _plain(ranked[RANK - 1][1]) if regular else None)
+    total, suggested = sum(daily.values(), Decimal("0")), None
+    # Compara os números exatos; só a sugestão se arredonda, para baixo.
+    if len(ranked) >= MIN_DAYS and (fifth := ranked[RANK - 1][1]) * len(ranked) >= total and fifth >= CENT:
+        suggested = _plain(fifth.quantize(CENT, ROUND_DOWN))
+    return SalesEvidence(len(ranked), (total / len(ranked)).quantize(CENT), best_qty, best_day, suggested)
 
 
 def movement_months(*, today: date) -> list[tuple[int, int]]:
@@ -73,7 +74,6 @@ def movement_months(*, today: date) -> list[tuple[int, int]]:
     from shopman.orderman.models import Order
 
     from shopman.backstage.models import HistoricalSale
-
     void, sales = (Order.Status.CANCELLED, Order.Status.RETURNED), defaultdict(int)
     orders = Order.objects.exclude(status__in=void).filter(snapshot__seed__isnull=True)
     for rows, moment in ((HistoricalSale.objects.all(), "occurred_at"), (orders, "created_at")):
@@ -109,8 +109,10 @@ def _read_evidence(today: date) -> dict[str, SalesEvidence]:
     for sku, rows in lines.items():
         usual, daily = median(price for _day, _qty, price in rows), defaultdict(Decimal)
         for day, qty, price in rows:
-            daily[day] += qty if not usual or price > usual * MARKDOWN else 0
-        evidence[sku] = evidence_from(daily)
+            if not usual or price > usual * MARKDOWN:
+                daily[day] += qty
+        if daily:
+            evidence[sku] = evidence_from(daily)
     return evidence
 
 
@@ -122,74 +124,71 @@ def sales_evidence() -> dict[str, SalesEvidence]:
 
 def stored_limit(recipe: Recipe) -> str:
     """O número cru da ficha. É ele que a tela viu e devolve ao mudar."""
-    raw = (recipe.meta or {}).get(VALUE_KEY)
-    return "" if raw is None else str(raw)
+    return "" if (raw := (recipe.meta or {}).get(VALUE_KEY)) is None else str(raw)
 
 
 def limit_of(recipe: Recipe) -> str | None:
-    """O limite que vale, para mostrar. "Na hora" sem decisão segue sem limite: o número veio do cadastro inicial."""
-    undecided = recipe.production_mode == "made_to_order" and not (recipe.meta or {}).get(APPROVED_KEY)
-    return None if undecided else _plain(stored_limit(recipe)) or None
+    """O limite que vale, para mostrar. "Na hora" sem escolha segue sem limite: o número veio do cadastro inicial."""
+    chosen = recipe.production_mode != "made_to_order" or (recipe.meta or {}).get(APPROVED_KEY)
+    return (_plain(stored_limit(recipe)) or None) if chosen else None
 
 
 def parse_limit(value, *, field: str) -> str | None:
     """O número digitado, inteiro ou com até duas casas; vazio é sem limite. O que não se lê é recusado, nunca ajustado."""
     typed = "" if value is None else str(value).strip().replace(",", ".")
     if typed and (not re.fullmatch(r"[0-9]{1,9}([.][0-9]{1,2})?", typed) or not Decimal(typed)):
-        raise RecipeBookServiceError(
-            "Digite um número maior que zero, sem ponto de milhar. Exemplo: 1200 ou 2,5.", field=field,
-        )
+        raise RecipeBookServiceError("Digite um número maior que zero, sem ponto de milhar. Exemplo: 1200 ou 2,5.", field=field)
     return _plain(typed) or None
 
 
 def last_changes(recipes) -> dict[int, dict]:
-    """A última linha de cada ficha, com quem (``user``) e quando (``at``), se o número ainda é o que ela gravou."""
+    """A última linha de cada ficha, com quem (``by``, ``by_name``) e quando (``at``), se o número ainda é o que ela gravou."""
     stored = {str(recipe.pk): stored_limit(recipe) for recipe in recipes}
     rows = LogEntry.objects.filter(
         content_type=ContentType.objects.get_for_model(Recipe), object_id__in=list(stored),
         change_message__startswith=json.dumps({"action": _ACTION})[:-1],
-    ).select_related("user").order_by("pk")
-    last = {row.object_id: {**json.loads(row.change_message), "user": row.user, "at": row.action_time} for row in rows}
+    ).order_by("pk")
+    last = {row.object_id: {**json.loads(row.change_message), "at": row.action_time} for row in rows}
     return {int(pk): line for pk, line in last.items() if stored[pk] == ("" if line["to"] is None else str(line["to"]))}
 
 
 @transaction.atomic
-def set_daily_limit(recipe: Recipe, value, *, seen, actor: str, kind: str, approved: bool) -> Recipe:
+def set_daily_limit(recipe: Recipe, value, *, seen, actor: str, kind: str, approved: bool = True) -> Recipe:
     """A única porta que muda o limite: confere o número cru visto na tela, grava o novo e escreve a linha."""
     recipe = Recipe.objects.select_for_update().get(pk=recipe.pk)
-    if ("" if seen is None else str(seen)) != stored_limit(recipe):
+    if seen is None or str(seen) != stored_limit(recipe):
         raise RecipeBookServiceError(
             "O limite deste item mudou desde que você abriu a tela. Atualize e confira.", code="RECIPE_CHANGED",
         )
-    user = get_user_model().objects.filter(username=actor).first()
-    if user is None:
+    if (user := get_user_model().objects.filter(username=actor).first()) is None:
         raise RecipeBookServiceError("Entre com o seu usuário: a mudança do limite guarda quem a fez.")
     meta = dict(recipe.meta or {})
     evidence = sales_evidence().get(recipe.output_sku)
     line = {
-        "action": _ACTION, "kind": kind, "from": meta.pop(VALUE_KEY, None), "to": value, "approved": approved,
+        "action": _ACTION, "kind": kind, "by": actor, "by_name": user.get_full_name() or actor, "from": meta.pop(VALUE_KEY, None), "to": value, "approved": approved,
         "was_approved": bool(meta.pop(APPROVED_KEY, False)), "basis": asdict(evidence) if evidence else {"suggested": None},
     }
     recipe.meta = meta | ({} if value is None else {VALUE_KEY: value}) | ({APPROVED_KEY: True} if approved else {})
     recipe.save()
-    LogEntry.objects.log_actions(user.pk, [recipe], CHANGE, change_message=json.dumps(line, default=str))
+    system = get_user_model().objects.get_or_create(username=_SYSTEM_USER, defaults={"is_active": False, "password": "!"})[0]
+    LogEntry.objects.log_actions(system.pk, [recipe], CHANGE, change_message=json.dumps(line, default=str))
     return recipe
 
 
-def change_in_sheet(recipe: Recipe, data: dict, *, actor: str) -> Recipe:
-    """``capacityPerDay`` do corpo da ficha, pela mesma porta. Salvar a ficha sem mexer no número não é mudança."""
+def change_in_sheet(recipe: Recipe, data: dict, *, actor: str, new: bool = False) -> Recipe:
+    """``capacityPerDay`` da ficha, pela mesma porta. Ficha que já existe pede a revisão, que quem chama conferiu."""
     stored, sent = stored_limit(recipe), data.get("capacityPerDay")
     typed, shown = "" if sent is None else str(sent).strip().replace(",", "."), _plain(stored)
     # O formulário da ficha mostra o zero como vazio.
     if "capacityPerDay" not in data or typed == ("" if shown == "0" else shown):
         return recipe
-    value, approved = parse_limit(sent, field="capacityPerDay"), bool((recipe.meta or {}).get(APPROVED_KEY))
-    return set_daily_limit(recipe, value, seen=stored, actor=actor, kind="sheet", approved=approved)
+    value, seen = parse_limit(sent, field="capacityPerDay"), stored if new or data.get("expectedRevision") else None
+    return set_daily_limit(recipe, value, seen=seen, actor=actor, kind="sheet")
 
 
 def decide(recipe: Recipe, *, limit, seen, actor: str) -> Recipe:
     """A decisão de quem gere: ``limit`` por dia, ou ``None`` para vender sem limite."""
-    return set_daily_limit(recipe, parse_limit(limit, field="limit"), seen=seen, actor=actor, kind="decide", approved=True)
+    return set_daily_limit(recipe, parse_limit(limit, field="limit"), seen=seen, actor=actor, kind="decide")
 
 
 @transaction.atomic
@@ -197,7 +196,7 @@ def undo(recipe: Recipe, *, seen, actor: str) -> Recipe:
     """Volta o número de antes da última decisão, se foi a própria pessoa que a tomou. Deixa a sua linha também."""
     recipe = Recipe.objects.select_for_update().get(pk=recipe.pk)
     last = last_changes([recipe]).get(recipe.pk)
-    if last is None or last["kind"] != "decide" or last["user"].username != actor:
+    if last is None or last["kind"] != "decide" or last["by"] != actor:
         raise RecipeBookServiceError(
             "A última mudança deste limite não é a sua decisão. Atualize e confira.", code="RECIPE_CHANGED",
         )
