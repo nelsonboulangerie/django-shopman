@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from shopman.stockman import Quant
 from shopman.stockman.models import Move
@@ -77,44 +78,39 @@ def unclosed_days(today: date) -> list[date]:
     return sorted(set(opened.order_by().distinct()).difference(DayClosing.objects.values_list("date", flat=True)))
 
 
-def _recorded_shift_ids(day: date, summary) -> set[int] | None:
-    """Os turnos que o registro de ``day`` guardou; ``None`` se a lista não dá para ler. Sem a lista, não guardou ninguém."""
-    rows = summary.get("closed_shifts", []) if isinstance(summary, dict) else [] if summary is None else None
-    ids = [row.get("id") if isinstance(row, dict) else None for row in rows] if isinstance(rows, list) else [None]
-    readable = all(type(pk) is int for pk in ids)
-    if summary is None or not readable:
-        logger.warning("closing.recorded_shifts_%s day=%s", "missing" if readable else "unreadable", day)
-    return set(ids) if readable else None
+def _recorded_shifts() -> dict[date, set[int] | None]:
+    """Os turnos que cada registro guardou: todo ``id`` é de um turno contado que existe, ou ``None``, não deu para ler."""
+    from shopman.cashman.models import Shift
+
+    listed = Q(data__has_key="cash_shift_summary")  # sem a lista, não guardou ninguém
+    summaries = {day: {} if isinstance(data, dict) else None for day, data in DayClosing.objects.exclude(listed).values_list("date", "data")}
+    summaries |= dict(DayClosing.objects.filter(listed).values_list("date", "data__cash_shift_summary"))
+    counted, records = set(Shift.objects.filter(status=Shift.Status.CLOSED).values_list("pk", flat=True)), {}
+    for day, summary in summaries.items():
+        rows = summary.get("closed_shifts", []) if isinstance(summary, dict) else None
+        ids = [row.get("id") if isinstance(row, dict) else None for row in rows] if isinstance(rows, list) else [None]
+        records[day] = set(ids) if all(type(pk) is int and pk in counted for pk in ids) else None
+        if records[day] is None:
+            logger.error("closing.unreadable_record day=%s", day)
+    return records
 
 
 def shifts_of_day(day: date, *, lock: bool = False) -> list:
-    """Os turnos contados que são de ``day``, na ordem em que fecharam. Cada turno entra em um registro só.
-
-    Dia gravado: os turnos que o registro guardou, e ponto; lista ilegível é ``ValueError``, nunca vazio. Dia por gravar: os que
-    nenhum registro guardou, abertos nele ou em dia já gravado, menos os que um registro ilegível pode ter guardado (ficam com ele).
+    """Os turnos contados de ``day``. Dia gravado: os que o registro guardou, e ponto. Dia por gravar: os que nenhum
+    registro guardou, abertos nele ou em dia já gravado; se algum registro não deu para ler, a resposta é a recusa.
     """
-    from django.db.models import Q
     from shopman.cashman.models import Shift
 
-    records = DayClosing.objects.values_list("date", "closed_at", "data__cash_shift_summary")
-    counted = Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__isnull=False)
-    def free():
-        kept, late = set(), Q(opened_at__date__lt=day, opened_at__date__in=DayClosing.objects.values("date"))
-        for recorded, recorded_at, summary in records.all():
-            ids = _recorded_shift_ids(recorded, summary)
-            kept |= ids or set()
-            if ids is None:
-                late &= ~Q(opened_at__date__lte=recorded, closed_at__lte=recorded_at)
-        return counted.filter(Q(opened_at__date=day) | late).exclude(pk__in=kept)
-    if record := records.filter(date=day).first():
-        if (ids := _recorded_shift_ids(day, record[2])) is None:
-            raise ValueError(f"Fim do dia {day}: a lista de turnos do registro não dá para ler.")
-        shifts = counted.filter(pk__in=ids)
-    else:
-        shifts = free()
-        if lock:  # primeiro a trava, depois ler os registros de novo: quem esperou vê o que o outro dia gravou
-            locked = list(shifts.order_by("pk").select_for_update().values_list("pk", flat=True))
-            shifts = free().filter(pk__in=locked)
+    counted = Shift.objects.filter(status=Shift.Status.CLOSED)
+    opened = counted.filter(opened_at__date__lte=day)
+    if lock:  # primeiro a trava, depois ler os registros: quem esperou vê o que o outro dia gravou
+        opened = counted.filter(pk__in=list(opened.order_by("pk").select_for_update().values_list("pk", flat=True)))
+    records = _recorded_shifts()
+    if unread := [recorded for recorded in ([day] if day in records else sorted(records)) if records[recorded] is None]:
+        raise ClosingDayRefused(f"Não consegui ler o Fim do dia de {unread[0]:%d/%m/%Y}, e nenhum dia fecha antes de ele ser corrigido. Chame o suporte.",
+                                code="closing_day_refused")
+    shifts = counted.filter(pk__in=records[day]) if day in records else opened.filter(
+        Q(opened_at__date=day) | Q(opened_at__date__in=list(records))).exclude(pk__in=set().union(*records.values()))
     return list(shifts.select_related("terminal", "opened_by").order_by("closed_at", "pk"))
 
 

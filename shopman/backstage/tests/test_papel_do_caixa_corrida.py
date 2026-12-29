@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from threading import Barrier, Thread
 
 import pytest
@@ -19,9 +19,9 @@ from django.utils import timezone
 from shopman.cashman import services as cash
 from shopman.cashman.models import Entry, Shift, Terminal
 
-from shopman.backstage.models import DayClosing, OperatorAlert
+from shopman.backstage.models import OperatorAlert
 from shopman.backstage.services import cash_paper
-from shopman.backstage.services import closing as service
+from shopman.backstage.tests.test_o_turno_e_do_dia_em_que_abriu import _grava
 
 requires_postgres = pytest.mark.skipif(
     connection.vendor != "postgresql", reason="a trava de linha entre duas conexões só existe no PostgreSQL"
@@ -65,15 +65,13 @@ def test_duas_varreduras_ao_mesmo_tempo_dao_um_alerta_so(monkeypatch):
 
 def test_o_turno_atrasado_entra_em_um_dos_dois_dias_que_fecham_juntos():
     user, ids = get_user_model().objects.create_user("duas-gerentes"), {}
-    DayClosing.objects.create(date=date(2026, 12, 27), closed_by=user, data={})
+    _grava(user, 27)
     abriu, contou = (timezone.make_aware(datetime(2026, 12, dia, 8)) for dia in (27, 29))
     turno = Shift.objects.create(terminal=Terminal.default(), opened_by=user, opened_at=abriu, closed_at=contou, status="closed")
 
     def fecha(dia: int) -> None:
         with transaction.atomic():
-            resumo = service._cash_shift_summary(date(2026, 12, dia))
-            DayClosing.objects.create(date=date(2026, 12, dia), closed_by=user, data={"cash_shift_summary": resumo})
-            ids[dia] = [linha["id"] for linha in resumo["closed_shifts"]]
+            ids[dia] = _grava(user, dia)
             if dia == 28:
                 outra.start()
                 outra.join(timeout=2)  # sem a trava, o 29 lê e grava aqui, antes de o 28 aparecer
