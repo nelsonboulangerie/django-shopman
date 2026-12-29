@@ -18,6 +18,7 @@ from shopman.storefront.presentation import allergen_language as allergens
 from shopman.storefront.presentation.product_detail import build_product_detail
 
 from . import (
+    answer_reading,
     cancellation,
     discount,
     house_rules,
@@ -43,6 +44,10 @@ CART = ("set_item", "receive", "pay", "note", "tax_id", "allergy", "discount", "
 _CANNOT = re.compile(r"\b(?:sem|evit\w*|proib\w*|passa\w* mal|faz\w* mal|n[aã]o (?:pode\w*|posso|deve\w*|come\w*|consom\w*|consum\w*|ingere\w*|tolera\w*))\b", re.I)
 _LEVA = re.compile(r"\b(?:tem|t[eê]m|leva\w*|cont[eé]m|vai|usa\w*)\b[^?]*\?", re.I)
 _LIMIT = re.compile(r"\b(?:sem|n[aã]o|nem|nunca|evit\w*|proib\w*|passa\w* mal)\b", re.I)
+_GRAVE = re.compile(r"\b(?:grav|sever|anafila|hospital)\w*")
+#: Quem come e passa mal: aí o nome do item também é queixa ("incha com baguete de gergelim").
+_HARM = re.compile(r"\b(?:mal|inch\w*|coceira|cocando|urticaria|reacao|choque|falta de ar|crise|vomit\w*|empol\w*)\b")
+DENIED = "Ele disse que não é caso de alergia: siga com o pedido, sem o aviso e sem chamar a equipe."
 #: Fecha a mensagem que ninguém pôde conferir: o cliente nunca fica sem saída.
 LATE = "A equipe ainda não me respondeu sobre a sua pergunta."
 A_PERSON = "Se preferir falar com uma pessoa da equipe, é só pedir."
@@ -176,11 +181,13 @@ class ShopmanShop(CartActions):
 
     def unheard(self, asked: set[str]) -> str:
         """Alimento que causa alergia, citado sem que ninguém o tenha tratado: pode ser nome de item, pode ser restrição dita de outro jeito."""
-        plain = re.sub(allergens.PRODUCT_NAMES_RE, " ", allergens.words(self.said[-1]))
+        plain, products = re.sub(allergens.PRODUCT_NAMES_RE, " ", allergens.words(self.said[-1])), _product_words()
+        if not self.restricted() and not _HARM.search(plain):  # "2 baguetes de gergelim" é o nome do item
+            plain = re.sub(r"\b(\w+) (?:de|com) (\w+)", lambda m: " " if all({word, word.rstrip("s")} & products for word in m.groups()) else m[0], plain)
         foods = [name for name, _ in allergens.named_allergens(plain)[0]]
         if self.restricted():  # quem já contou uma restrição pergunta dela: vale também o alimento que a casa não conhece, e não o que já foi respondido
             told = allergens.words(" ".join(text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)))
-            foods = [name for name in foods if name not in dict(allergens.named_allergens(told)[0])] + allergens.unknown_foods(self.said[-1], _product_words())
+            foods = [name for name in foods if name not in dict(allergens.named_allergens(told)[0])] + allergens.unknown_foods(self.said[-1], products)
         if not foods or "allergy" in asked:
             return ""
         return f"ele citou {', '.join(foods)}. Se é algo que alguém não pode comer ou que faz mal a alguém, use `allergy`; se é só o item que ele quer, responda igual"
@@ -196,11 +203,20 @@ class ShopmanShop(CartActions):
             there = self._stock_on(args["item"], day)
             if there is not None and args["quantity"] > there:
                 return f"só há {there} de {scene.facts[args['item']]['name']}"
+        about = str(args.get("reason") or "")
+        if name == "call_person" and (house_rules._entry_allergy(about) or _GRAVE.search(allergens.words(about))) and self._cleared() and not house_rules._entry_team(self.said[-1]):
+            return DENIED
         return ""
 
     def always(self) -> tuple[dict, ...]:
         """A alergia não depende da leitura da IA: a casa a reconhece antes, pela trava de hoje (``house_rules``) ou pelo alérgeno dito com um limite. O
         alimento que também é nome de item ("não quero o de amêndoas") pede o limite de quem não pode comer; o resto, a IA relê (``unheard``)."""
+        said, late = self.said[-1], verification.overdue(self.ctx.conversation)
+        allergy = ({"do": "allergy"},) if self._of_allergy(allergens.undenied(said, self._warned)) else ()
+        return (*allergy, *(({"do": "call_person", "reason": f"a equipe não respondeu no prazo: {verification.asked(late)}"},) if late else ()))
+
+    @staticmethod
+    def _of_allergy(said: str) -> bool:
         products = _product_words()
 
         def limited(part: str) -> bool:
@@ -212,9 +228,14 @@ class ShopmanShop(CartActions):
             return bool(_CANNOT.search(part) or allergens.named_allergens(foods)[0] and (
                 _LIMIT.search(re.sub(r"^\W*n[aã]o\s*,", "", part, flags=re.I)) or _LEVA.search(part) and allergens.named_allergens(asked)[0]))
 
-        said, late = self.said[-1], verification.overdue(self.ctx.conversation)
-        allergy = ({"do": "allergy"},) if house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said))) else ()
-        return (*allergy, *(({"do": "call_person", "reason": f"a equipe não respondeu no prazo: {verification.asked(late)}"},) if late else ()))
+        return house_rules._entry_allergy(said) or any(map(limited, re.findall(r"[^.!?\n]+[.!?]*", said)))
+
+    def _cleared(self) -> bool:
+        """Ele disse, com clareza, que não é o caso ("não é alergia grave, pode seguir", "não tenho alergia"), e não contou restrição nenhuma na mesma fala."""
+        said = self.said[-1]
+        rest = allergens.undenied(said, self._warned)
+        no = rest != said or self._warned and answer_reading.answer_kind(answer_reading.words(said)) == "no"
+        return no and not self._of_allergy(rest) and not self._unknown(rest) and not re.search(allergens.OTHER_RESTRICTION_RE, allergens.words(rest))
 
     def _do_set_item(self, item: str, quantity: int, day: str = "") -> Outcome:
         """Acima do que a linha da sacola aceita, quem responde é o estoque do dia; sem número dele, a equipe. O teto da linha não é resposta."""
@@ -267,16 +288,21 @@ class ShopmanShop(CartActions):
         cited, foods = foods, lambda text: {name for name, _ in allergens.named_allergens(allergens.words(text))[0]}  # noqa: E731
         before = [text for ref, text in self.veil.known.items() if ref.startswith(RESTRICTION)]
         # A conversa não esquece, e a cozinha lê no pedido. Nem o que ele desfez some: a equipe lê as duas falas.
+        cleared = self._cleared()
+        if cleared and not before:
+            return Outcome(True, says=DENIED, internal=True)
         lines = [for_team(line) for line in self.said[-1].splitlines() if line.strip()]  # cada mensagem dele; o segredo se procura na fala inteira
         parts = [part for line in (lines if " ".join(lines) == concern else [concern]) for part in re.split(r'[."]+\s*', line) if part]
         products = _product_words()
         # Só sai o trecho que é do pedido ("coloca 1 ratatouille também"): na dúvida, fica o que ele disse.
         kept = [part for part in parts if foods(part) or house_rules._entry_allergy(part) or _LIMIT.search(part) or not _other_clause(part, products)]
-        self._restrict(("depois escreveu: " if undone else "") + "; ".join(kept or parts))
+        self._restrict(("depois escreveu: " if undone or cleared else "") + "; ".join(kept or parts))
         if self.proven:
             session = self._cart()
             data = dict(session.data or {})
             self._save(session, {"order_notes": self._with_allergy(data)})
+        if cleared:  # quem nega segue com o pedido: nem aviso, nem equipe; no pedido, a negativa fica ao lado do que ele contou antes
+            return Outcome(True, says=DENIED, internal=True)
         # Só é assunto já respondido o alimento que a casa reconhece e de que já falou: o que ela não reconhece tem o texto dela e uma pessoa.
         new = self._unknown(concern, cited)
         told = foods(concern) and not new and foods(concern) <= foods(" ".join(before))
