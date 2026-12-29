@@ -24,6 +24,7 @@ class PaymentTimeoutHandler:
         from shopman.orderman.models import Order
 
         from shopman.shop.services import payment as payment_service
+        from shopman.shop.services import payment_status
         from shopman.shop.services.cancellation import cancel
 
         payload = message.payload or {}
@@ -65,7 +66,7 @@ class PaymentTimeoutHandler:
         if payload.get("reason") == "charge_not_created":
             from shopman.shop.services import pos_sale_recovery
 
-            if str(payment_data.get("method") or "").lower() not in {"pix", "card", "link"}:
+            if payment_status.charge_state(order) is payment_status.Charge.NONE:
                 # O pedido passou a ser pago de outra forma (na retirada, no balcão):
                 # não espera mais cobrança nenhuma.
                 return
@@ -95,8 +96,6 @@ class PaymentTimeoutHandler:
             # outro ou recebe de outra forma, que cancela este antes.
             return
         method = str(payment_data.get("method") or "").lower()
-        # O Pix que não chegou a nascer não "venceu": a frase é a do prazo.
-        never_charged = payload.get("reason") == "charge_not_created" and not payment_data.get("intent_ref")
         status = (payment_service.get_payment_status(order) or "").lower()
         if payment_service.has_sufficient_captured_payment(order) is True:
             return
@@ -123,8 +122,6 @@ class PaymentTimeoutHandler:
                 "gateway indisponível para verificar pagamento antes do cancel"
             )
 
-        from shopman.shop.services import cancel_reasons
-
         # O PEDIDO cancela primeiro, e a cobrança morre depois, no
         # ``on_cancelled`` (``_settle_cancelled_payment``, com o mesmo motivo).
         # A ordem inversa abria uma janela sem dono (beta 06/11, PIXEXP-01): a
@@ -147,7 +144,7 @@ class PaymentTimeoutHandler:
             actor="payment.timeout",
             extra_data={
                 "payment_timeout_at": timezone.now().isoformat(),
-                "cancellation_reason_key": cancel_reasons.payment_deadline_reason_key("" if never_charged else method),
+                "cancellation_reason_key": payment_status.deadline_reason_key(order),
             },
             expected_unpaid_intent_ref=str(payment_data.get("intent_ref") or ""),
         )

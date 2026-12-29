@@ -14435,6 +14435,7 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
+            "DEADLINE_REPLACED",
             "OUTSIDE_CHARGE_BOOKERS",
             "PAYMAN_REFUND_ALREADY_RECORDED",
             "REFUND_FAILED_RETRY_HERE",
@@ -14512,7 +14513,8 @@
             "gateway_refund_owed_q",
             "logger",
             "order_refund_gateway_key",
-            "refund_retry_available"
+            "refund_retry_available",
+            "retire_replaced_deadlines"
           ]
         }
       ]
@@ -14611,6 +14613,11 @@
         {
           "responsibility": "leitura",
           "symbols": [
+            "Charge",
+            "charge_deadline",
+            "charge_state",
+            "charge_timer",
+            "deadline_reason_key",
             "get_payment_status",
             "has_sufficient_captured_payment",
             "logger"

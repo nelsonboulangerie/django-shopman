@@ -107,7 +107,6 @@ class TestCopyCoversObligations:
                 },
             ),
             ("payment_retry", {"actions": (_action("retry_payment"),)}),
-            # A cobrança que não nasceu, com o prazo da reserva correndo.
             (
                 "payment_retry",
                 {

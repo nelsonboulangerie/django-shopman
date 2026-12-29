@@ -1207,7 +1207,6 @@ def _build_promise(
     pix_qr, pix_copy = _pix_payload(payment)
     has_pix_code = bool(pix_qr or pix_copy)
     checkout_url = payment.get("checkout_url") or None
-    error_message = payment.get("error") or None
     live_state = (payment_status.get_payment_status(order) or payment.get("status") or "").lower()
     is_captured = payment_status.has_sufficient_captured_payment(order)
     wait_kind, wait_until = _fulfillment_wait_context(order, is_preorder=is_preorder)
@@ -1285,10 +1284,10 @@ def _build_promise(
                     tone="warning",
                     actions=(pix_switch,),
                     payment_method=method,
-                    **_retry_deadline(order, payment_expires_at),
+                    **_retry_deadline(order),
                 )
-        if error_message:
-            return _payment_retry_promise(order, method=method, expires_at=payment_expires_at)
+        if payment_status.charge_state(order) is payment_status.Charge.FAILED:
+            return _payment_retry_promise(order, method=method)
         if method == "pix" and has_pix_code:
             return promise(
                 state="payment_pix_ready",
@@ -1363,7 +1362,7 @@ def _build_promise(
         if is_hosted:
             # Sessão hospedada sem URL ainda (o botão do Stripe está nascendo): a
             # mesma ação "tentar de novo" pede a conferência, que regenera o intent.
-            return _payment_retry_promise(order, method=method, expires_at=payment_expires_at)
+            return _payment_retry_promise(order, method=method)
         # Pix sem código ainda → não é a bola do cliente; cai para a loja.
 
     # ── 3b. BOLA DO CLIENTE — a loja está chamando a fila (#2771) ───
@@ -1654,19 +1653,9 @@ def _pix_switch_action(order, *, priority: str = "secondary"):
     )
 
 
-def _retry_deadline(order, expires_at: str | None) -> dict:
-    """Até quando dá para tentar de novo, no mesmo relógio do Pix (``deadline_*`` da promessa).
-
-    O prazo é o da cobrança (``expires_at``) quando ela chegou a existir; sem ela, o do
-    ``payment.timeout`` que segura a reserva. Sem nenhum dos dois, a tela não promete prazo.
-    """
-    if not expires_at:
-        timer = (
-            Directive.objects.filter(topic="payment.timeout", payload__order_ref=order.ref, status="queued")
-            .order_by("available_at", "id")
-            .first()
-        )
-        expires_at = timer.available_at.isoformat() if timer else None
+def _retry_deadline(order) -> dict:
+    """Até quando dá para tentar de novo, no mesmo relógio do Pix. Sem prazo, a tela não promete um."""
+    expires_at = payment_status.charge_deadline(order)
     if not expires_at:
         return {"requires_active_notification": False}
     return {
@@ -1678,12 +1667,12 @@ def _retry_deadline(order, expires_at: str | None) -> dict:
     }
 
 
-def _payment_retry_promise(order, *, method: str, expires_at: str | None = None) -> TrackingPromiseData:
-    """intent_error + sessão hospedada sem URL: o POST de conferência refaz a cobrança"""
+def _payment_retry_promise(order, *, method: str) -> TrackingPromiseData:
+    """intent_error + sessão hospedada sem URL: o POST de conferência refaz a cobrança."""
     return _promise(
         state="payment_retry",
         tone="warning",
-        **_retry_deadline(order, expires_at),
+        **_retry_deadline(order),
         actions=(
             _action(
                 ref="retry_payment",
