@@ -7,22 +7,18 @@ from django.utils import timezone
 from shopman.guestman.models import CustomerAddress
 from shopman.offerman.models import Collection, CollectionItem, Listing, ListingItem, Product
 
-from shopman.shop.models import DeliveryZone, Promotion, Shop
+from shopman.shop.models import Channel, DeliveryZone, Promotion, Shop
+from shopman.shop.services import cart, copy_assist
 from shopman.storefront.concierge import tools
-from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401
-    CHANNEL,
-    SKU,
-    conversation,
-    ctx,
-    customer,
-    surface,
-)
+from shopman.storefront.tests import test_concierge_engine as engine
 
+CHANNEL, SKU = engine.CHANNEL, engine.SKU
+conversation, ctx, customer, surface = engine.conversation, engine.ctx, engine.customer, engine.surface
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 
 @pytest.fixture
-def screen(ctx, surface):  # noqa: F811
+def screen(ctx, surface):
     shop = Shop.load()
     shop.opening_hours = {day: {"open": "07:00", "close": "19:00"} for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")}
     shop.save(update_fields=["opening_hours"])
@@ -34,12 +30,12 @@ def screen(ctx, surface):  # noqa: F811
 
 
 @pytest.fixture
-def home(customer):  # noqa: F811
+def home(customer):
     return CustomerAddress.objects.create(customer=customer, label="home", formatted_address="Rua Santos, 350 - Centro", route="Rua Santos", street_number="350",
                                           neighborhood="Centro", city="Londrina", state_code="PR", postal_code="86020-040", complement="apto 1")
 
 
-def test_a_quantidade_e_a_da_loja_no_dia_e_o_que_ja_esta_na_sacola_continua_contando(screen, ctx):  # noqa: F811
+def test_a_quantidade_e_a_da_loja_no_dia_e_o_que_ja_esta_na_sacola_continua_contando(screen, ctx):
     today = timezone.localdate()
     item = screen().scene().facts[SKU]
     assert (item["name"], item["price"], item[f"quantity@{today}"]) == ("Pão Francês", "R$ 0,90", "10")
@@ -49,7 +45,7 @@ def test_a_quantidade_e_a_da_loja_no_dia_e_o_que_ja_esta_na_sacola_continua_cont
     assert "PAO-FRANCES Pão Francês: 4 por R$ 3,60" in found.text
 
 
-def test_o_texto_fixo_nao_muda_com_a_sacola(screen, ctx):  # noqa: F811
+def test_o_texto_fixo_nao_muda_com_a_sacola(screen, ctx):
     fixed = (empty := screen()).shelf(), empty.voice()
     assert tools.execute("set_item", {"sku": SKU, "qty": 4}, ctx)["ok"]
     assert ((full := screen()).shelf(), full.voice()) == fixed
@@ -57,7 +53,6 @@ def test_o_texto_fixo_nao_muda_com_a_sacola(screen, ctx):  # noqa: F811
 
 
 def test_a_voz_e_a_da_casa_sem_a_ordem_de_formato_que_nao_e_voz(screen):
-    from shopman.shop.services import copy_assist
     house = Shop.load()
     house.brand_voice = 'Tom acolhedor. Dizemos "Seria para entrega ou retirada?". Responda APENAS com o texto pedido, sem comentário. Obrigada, no feminino.'
     house.save(update_fields=["brand_voice"])
@@ -66,18 +61,15 @@ def test_a_voz_e_a_da_casa_sem_a_ordem_de_formato_que_nao_e_voz(screen):
     assert "Responda APENAS com o texto pedido" in copy_assist.brand_voice()  # quem pede um texto só continua lendo a ordem
 
 
-def test_as_opcoes_dizem_entrega_e_retirada(screen):
-    modes = screen().scene().choices["modes"]
-    assert (modes.title, [option.label for option in modes.options]) == ("Seria para entrega ou retirada?", ["Entrega", "Retirada"])
-
-
-def test_toda_ref_que_a_tela_oferece_a_loja_aceita(screen, ctx, home, monkeypatch):  # noqa: F811
+def test_toda_ref_que_a_tela_oferece_a_loja_aceita(screen, ctx, home, monkeypatch):
     monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode", lambda _: (-23.31, -51.16))
     DeliveryZone.objects.create(shop=Shop.load(), name="Centro", zone_type=DeliveryZone.ZONE_TYPE_CEP_PREFIX, match_value="860", fee_q=500, is_active=True)
     assert tools.execute("set_item", {"sku": SKU, "qty": 1}, ctx)["ok"]
     goes = {"pickup": {"fulfillment_type": "pickup"}, "delivery": {"fulfillment_type": "delivery", "saved_address_pk": home.pk}}
     seen = set()
-    for name, offered in screen().scene().choices.items():
+    choices = screen().scene().choices
+    assert (choices["modes"].title, [option.label for option in choices["modes"].options]) == ("Seria para entrega ou retirada?", ["Entrega", "Retirada"])
+    for name, offered in choices.items():
         group, day, mode = (name.split(":") + ["", ""])[:3]
         seen |= {(group, mode)}
         for ref in [option.ref for option in offered.options]:
@@ -90,18 +82,22 @@ def test_toda_ref_que_a_tela_oferece_a_loja_aceita(screen, ctx, home, monkeypatc
 
 
 @pytest.mark.parametrize("asks", [False, True], ids=["sem limite", "com escolha"])
-def test_o_preco_desta_sacola_vale_para_todo_item(screen, ctx, asks):  # noqa: F811
+def test_o_preco_desta_sacola_vale_para_todo_item_e_so_para_quem_provou_o_numero(screen, ctx, asks):
     group = {"ref": "sabor", "label": "Sabor", "min": 1, "max": 1, "options": [{"ref": "mel", "label": "Mel", "price_q": 0}]}
     made = Product.objects.create(sku="BOLO", name="Bolo", base_price_q=1000, is_published=True, is_sellable=True, metadata={"option_groups": [group]} if asks else {})
     CollectionItem.objects.create(collection=Collection.objects.get(ref="paes"), product=made, sort_order=2)
     for listing in Listing.objects.all():
         ListingItem.objects.create(listing=listing, product=made, price_q=1000, is_published=True, is_sellable=True)
-    since, until = (timezone.now() + timedelta(days=days) for days in (-1, 9))
-    Promotion.objects.create(ref="so-entrega", name="Só entrega", type="percent", value=10, fulfillment_types=["delivery"], valid_from=since, valid_until=until)
+    Promotion.objects.create(ref="so-entrega", name="Só entrega", type="percent", value=10, fulfillment_types=["delivery"], valid_from=timezone.now() - timedelta(days=1), valid_until=timezone.now() + timedelta(days=9))
     assert tools.execute("set_item", {"sku": SKU, "qty": 1}, ctx)["ok"] and screen().scene().facts["BOLO"]["price"] == "R$ 10,00"
-    tools._set_session_data(ctx, tools._open_session(ctx).session_key, {"fulfillment_type": "delivery"})
+    tools._set_session_data(ctx, tools._open_session(ctx).session_key, {"fulfillment_type": "delivery", "order_notes": "interfone 302"})
     found = screen().scene()
     assert found.facts["BOLO"]["price"] == "R$ 9,00" and "preço nesta sacola: R$ 9,00" in next(row for row in found.text.split("\n") if "BOLO |" in row)
+    ctx.conversation._cart_authority = ctx.conversation._commercial_authority = False  # a sacola aberta pode ser de outro: o preço é o do visitante
+    bare = (one := screen()).scene()
+    assert bare.facts["BOLO"]["price"] == "R$ 10,00" and tools.search_storefront(ctx, "bolo")["items"][0]["price_q"] == 1000
+    assert tools._catalog_item(ctx, "BOLO").quote.final_unit_price_q == 1000 and tools.view_cart(ctx)["empty"] and tools.cart_day(ctx) is None
+    assert "cart" not in bare.facts and "Sacola: vazia." in bare.text and one._bag() == {} and "302" not in bare.text
 
 
 def test_as_formas_de_pagamento_sao_as_que_a_loja_oferece_agora(screen, settings):
@@ -113,7 +109,7 @@ def test_as_formas_de_pagamento_sao_as_que_a_loja_oferece_agora(screen, settings
     assert offered() == [("pix", "Pix")]
 
 
-def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, home, monkeypatch):  # noqa: F811
+def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, home, monkeypatch):
     monkeypatch.setattr(tools, "order_status", lambda ctx: {"orders": [{
         "order_ref": "WHA-281226-M50", "title": "Falta só o pagamento", "message": "Pague para confirmar.", "total": "R$ 9,00", "items": ["10 Pão"],
         "when": "amanhã, a partir das 9h", "tracking_url": "/x", "created_at": "28/12 10h", "needs_payment": True, "status": "new", "paid": "aguardando"}]})
@@ -130,9 +126,14 @@ def test_numero_nao_provado_nao_ve_nome_endereco_nem_pedido(screen, ctx, home, m
     assert SKU in stranger.facts  # o cardápio é público
 
 
-def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):  # noqa: F811
-    from shopman.shop.services import cart
-    personal = ("99912", "3456", "123.456", "302")
+def test_o_pedido_com_dia_e_sem_horario_diz_o_dia(ctx):
+    from shopman.orderman.models import Order
+    for ref, more in (("COM-DIA", {"delivery_date": "2026-12-29"}), ("SEM-DIA", {})):
+        Order.objects.create(ref=ref, channel_ref=CHANNEL, session_key=ref, data={"customer_ref": ctx.conversation.customer_ref, "fulfillment_type": "delivery", **more})
+    assert {o["order_ref"]: o.get("when") for o in tools.order_status(ctx)["orders"]} == {"COM-DIA": "terça-feira, 29/12", "SEM-DIA": ""}
+
+
+def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):
     assert tools.execute("set_item", {"sku": SKU, "qty": 4}, ctx)["ok"]
     session = tools._open_session(ctx)
     cart.set_line_notes(session_key=session.session_key, channel_ref=CHANNEL, line_id=tools._line_for_sku(session, SKU)["line_id"],
@@ -140,21 +141,11 @@ def test_a_observacao_chega_a_ia_sem_telefone_nem_documento(screen, ctx):  # noq
     tools._set_session_data(ctx, session.session_key, {"order_notes": "deixar com a dona Marta do 302. CPF 123.456.789-09"})
     text = (one := screen()).scene().text
     assert "observações: sem fatiar, avisar [número 1] (Pão Francês); deixar com a dona Marta do [número 3]. CPF [número 2]" in text
-    assert not [each for each in personal if each in text]
+    assert not [each for each in ("99912", "3456", "123.456", "302") if each in text]
     assert one.as_written("[número 1]") == "(43) 99912-3456"
 
 
-def test_o_numero_nao_provado_nao_ve_a_sacola_que_ficou_aberta(screen, ctx):  # noqa: F811
-    assert tools.execute("set_item", {"sku": SKU, "qty": 4}, ctx)["ok"]
-    tools._set_session_data(ctx, tools._open_session(ctx).session_key, {"order_notes": "interfone 302"})
-    ctx.conversation._commercial_authority = ctx.conversation._cart_authority = False
-    found = (one := screen()).scene()
-    assert "cart" not in found.facts and "Sacola: vazia." in found.text and one._bag() == {}
-    assert "302" not in found.text and "4 por" not in found.text
-
-
 def test_com_os_pedidos_desligados_no_gestor_a_ia_sabe_antes_de_montar_a_sacola(screen):
-    from shopman.shop.models import Channel
     said = "A loja desligou os pedidos por esta conversa agora"
     assert said not in screen().scene().text
     Channel.objects.filter(ref=CHANNEL).update(is_active=False)
