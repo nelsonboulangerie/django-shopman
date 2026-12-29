@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from pathlib import Path
 
@@ -268,7 +269,8 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
         user = accept_text(seen["read"], before, lines[-1].text)
         try:
             raw = mind(Request(ACCEPT, user, "accept")) or ""
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - sem esta leitura é dúvida, e a casa mostra de novo
+            logging.getLogger(__name__).exception("turno: a leitura do sim falhou")
             raw = ""
         trace["calls"].append({"purpose": "accept", "system": len(ACCEPT), "user": len(user), "answer": len(raw)})
         found = raw.strip().strip('."').lower()
