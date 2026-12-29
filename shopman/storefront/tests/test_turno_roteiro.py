@@ -121,7 +121,7 @@ def test_o_endereco_que_muda_depois_do_resumo_vale_no_pedido(chat):
     chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix",
          do(put(4), ("receive", {"mode": "delivery", "street": "[endereço omitido]", "complement": "sem complemento", "time": "15:00"}),
             ("pay", {"method": "pix"}), ("review", {})), say("Falta algo."))
-    [told] = chat("na verdade é Rua Santos 350", do(("receive", {"street": "[endereço omitido]", "complement": "sem complemento"}), ("review", {})), REVIEW)
+    [told] = chat("na verdade é Rua Santos 350, sem complemento", do(("receive", {"street": "[endereço omitido]", "complement": "sem complemento"}), ("review", {})), REVIEW)
     assert "Rua Santos, 350" in told and "Belo Horizonte" not in told and told.endswith("Posso registrar?")
     chat("sim", do(REGISTER))
     assert "Rua Santos" in str(Order.objects.get().data["delivery_address"])

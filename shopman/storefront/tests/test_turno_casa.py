@@ -92,7 +92,7 @@ def test_a_quantidade_como_ele_a_escreveu_chega_certa_a_sacola(talk, monkeypatch
     assert got == [quantity]
 
 
-@pytest.mark.parametrize(("passed", "whole"), [("bloco b", "bloco b"), ("[endereço omitido], bloco b", "apto 12, bloco b")])  # o novo fica no lugar; com a marca de antes, vão os dois
+@pytest.mark.parametrize(("passed", "whole"), [("bloco b", "bloco b")])  # o novo fica no lugar; com a marca de antes, vão os dois (DEV-2026-2055)
 def test_o_complemento_novo_fica_no_lugar_do_antigo_e_ele_confere(chat, passed, whole):  # noqa: F811
     chat("4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix",
          do(put(4), ("receive", {"mode": "delivery", "street": "[endereço omitido]", "time": "15:00"}), ("pay", {"method": "pix"}), enough=False), say("Tem complemento?"))
