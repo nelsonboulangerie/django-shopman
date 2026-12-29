@@ -401,9 +401,21 @@ class ShopmanShop(CartActions):
         return Outcome(True, says="Pagamento mostrado.", blocks=(Block("order", "\n".join(x for x in (text, self._until(order)) if x), read="(o pagamento do pedido, com o código ou o link)"), *(Block("payment_code", code, alone=True, read=CODE) for code in codes[:1])))
 
     def _do_repeat_order(self, order: str) -> Outcome:
+        from .subject_order import subject_order
+
+        asked, session = "", self._session()
+        if session is None or not session.items:  # o dia que ele tinha escolhido vale, se a loja ainda o aceita; senão, quem diz o dia é ele
+            old = tools._parse_date(str(((getattr(subject_order(self.ctx.conversation, order_ref=order).order, "data", None) or {}).get("delivery_date")) or ""))
+            try:
+                self._day_first(old.isoformat()) if old else None
+            except Refused:
+                asked = f"Este pedido era para {day_words(old, timezone.localdate())}, e esse dia não dá mais. Para que dia seria?"
         result, text = self._tool("repeat_order", {"order_ref": order})
-        return Outcome(True, says=result["lead"], blocks=self._cart_block()) if result.get("cart") else Outcome(
-            False, says=text or "Este pedido não se monta de novo por aqui.")
+        if not result.get("cart"):
+            return Outcome(False, says=text or "Este pedido não se monta de novo por aqui.")
+        if asked:
+            self._save(self._cart(), {"delivery_date": "", "delivery_time_slot": ""})
+        return Outcome(True, says=result["lead"], blocks=(*self._cart_block(), *((Block("asks", asked, asks=True),) if asked else ())))
 
     def _do_send_link(self, page: str, order: str = "") -> Outcome:
         if page != "checkout" and not tools._full_authority(self.ctx):

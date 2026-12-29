@@ -277,9 +277,10 @@ class CartActions(Screen):
         if day and quantity:
             self._day_first(day)
         self._cited.add(item)
+        first = not set(bag) - {"day"}
         result = tools.execute("set_item", {"sku": item, "qty": quantity}, self.ctx)
         if result.get("ok"):
-            return Outcome(True, says=f"{name}: {quantity} na sacola{packs(name, quantity)}.", blocks=self._cart_block())
+            return Outcome(True, says=f"{name}: {quantity} na sacola{packs(name, quantity)}.", blocks=(*self._cart_block(), *(self._elsewhere() if first and quantity else ())))
         facts, chosen = {"name": name, "asked": str(quantity)}, chosen or tools.cart_day(self.ctx)
         available = self._stock_on(item, chosen) if result.get("available_qty") is None or chosen else result.get("available_qty")
         if available is not None:
@@ -289,6 +290,15 @@ class CartActions(Screen):
         # Sem nada nesse dia, o rótulo da loja ("Lista de espera") fala de outro dia: aqui se diz o do dia pedido.
         why = "não está disponível nesse dia." if available == 0 else str(result.get("message") or "")
         return Outcome(False, facts=facts, says=why if name in why else f"{name}: {why}")
+
+    def _elsewhere(self) -> tuple[Block, ...]:
+        """Nasceu uma sacola aqui, e a que ele já tinha está no site: a casa diz, para ele não achar que uma tomou o lugar da outra."""
+        there = tools.site_cart(self.ctx) if self.proven else None
+        if there is None:
+            return ()
+        kind, found = "CONCIERGE_ENGINE_CART_ELSEWHERE" + "_OFFER" * tools._transfer_enabled(), tools.cart_elsewhere_summary(there)
+        text = copy_message(kind).replace("{elsewhere}", "no site").replace("{count}", found["items"]).replace("{subtotal}", found["subtotal"])
+        return (Block("elsewhere", text),)
 
     def _which_address(self, session, text: str = WHOLE_ADDRESS, **data) -> Outcome:
         """Não se sabe para onde vai: a sacola fica sem endereço, o resumo espera, e a casa pergunta. Na segunda vez, uma pessoa."""
