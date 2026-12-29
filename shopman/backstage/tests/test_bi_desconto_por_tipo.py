@@ -1,5 +1,8 @@
 """O B.I. lê o desconto por TIPO de grupo (equipe/parceiro) do snapshot do pedido.
 
+O pedido daqui é montado à mão, no lugar em que o commit grava (``Order.snapshot``); a
+venda de verdade, do balcão ao B.I., está em ``test_bi_desconto_do_grupo_vendido.py``.
+
 A spec §7.1 item 4 do dono pede o desconto "registrado por tipo para o B.I.". O
 motor de preço grava o tipo por linha em pricing.discount.items[] e o total do
 grupo em pricing.discount.savings.amount_q (shop/modifiers.py). Aqui a soma por
@@ -49,6 +52,7 @@ def _native(
     include_untyped_record: bool = False,
 ):
     data: dict = {"payment": {"method": "pix"}}
+    snapshot: dict = {}
     records = []
     if kind:
         records.append(_record(kind=kind, per_unit_q=per_unit_q, qty=qty))
@@ -65,7 +69,7 @@ def _native(
                 "kind": kind,
                 "message": "Hoje você economizou por ser do grupo",
             }
-        data["pricing"] = {
+        snapshot["pricing"] = {
             "discount": {
                 "total_discount_q": recorded_total + (per_unit_q * qty if include_untyped_record else 0),
                 "items": records,
@@ -78,6 +82,7 @@ def _native(
         status=Order.Status.COMPLETED,
         total_q=1000,
         data=data,
+        snapshot=snapshot,
     )
     Order.objects.filter(pk=order.pk).update(created_at=_at(days_ago))
     return order
@@ -103,7 +108,7 @@ def test_the_sum_by_kind_equals_the_total_the_order_recorded():
     _native(kind="equipe", per_unit_q=100, qty=2, savings_q=200)
     report = build_bi_sales(date_from=_at(2).date(), date_to=_at(0).date())
 
-    recorded = Order.objects.get().data["pricing"]["discount"]["savings"]["amount_q"]
+    recorded = Order.objects.get().snapshot["pricing"]["discount"]["savings"]["amount_q"]
     assert recorded == 200
     assert report.discount_kind_total_q == recorded
     assert sum(row.amount_q for row in report.discount_by_kind) == recorded
