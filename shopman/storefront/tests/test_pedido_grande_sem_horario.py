@@ -61,7 +61,7 @@ def cliente(monkeypatch):
     )
     Recipe.objects.create(
         ref="ficha-cr", name="CR", output_sku="CR", batch_size=Decimal("1"), is_active=True,
-        production_mode=ProductionMode.BATCH, meta={"capacity_per_day": 85, "daily_limit": {"limit": 85}},
+        production_mode=ProductionMode.BATCH, meta={"capacity_per_day": 85, "daily_limit_approved": True},
     )
     position = Position.objects.create(ref="loja", name="Loja", kind=PositionKind.PHYSICAL, is_saleable=True)
     stock.receive(quantity=Decimal("5"), sku="CR", position=position, reason="vitrine de hoje")
