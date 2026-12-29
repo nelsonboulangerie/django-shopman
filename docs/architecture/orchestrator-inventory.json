@@ -3442,6 +3442,7 @@
             "STOCK_SETTLE_MADE_TO_ORDER_CANCELLATION",
             "STOCK_SHELF_RECHECK",
             "WORKER_ONLY",
+            "WORKER_ONLY_TOPICS",
             "_INLINE_ACTOR",
             "_WORKER_ONLY_DELAY",
             "_for_the_worker",
