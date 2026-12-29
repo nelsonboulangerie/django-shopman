@@ -7413,13 +7413,14 @@ def _no_dialeto(corpo: dict) -> dict:
     return corpo
 
 
-def _cash_idempotent(request, *, acao: str, executar):
+def _cash_idempotent(request, *, acao: str, executar, porta=None):
     """Efeito interno e recibo compartilham a transação e o conteúdo da tentativa."""
     return _local_idempotent(
         request,
         scope=f"{CASH_IDEMPOTENCY_SCOPE}.{acao}",
         terminal_ref=_terminal_do_pedido(request),
         executar=executar,
+        porta=porta,
     )
 
 
@@ -7428,7 +7429,7 @@ def _cash_idempotent(request, *, acao: str, executar):
 POS_IDEMPOTENCY_SCOPE = "pos.sale"
 
 
-def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = ""):
+def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = "", porta=None):
     """Claim + replay por ``client_request_id`` de uma mutação local do PDV.
 
     O mesmo ``client_request_id`` com o mesmo conteúdo devolve a resposta
@@ -7454,6 +7455,8 @@ def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = ""):
     }
     fingerprint = mutation_fingerprint({"actor": request.user.pk, "terminal": terminal_ref,
         "path": request.path, "payload": payload})
+    if porta is not None and (resposta := _antes_do_pin(porta, scope=scope, chave=chave, fingerprint=fingerprint)):
+        return resposta
 
     aprovacao = request.data.get("manager_approval")
     esgotado = _orcamento_de_pin_esgotado(request, aprovacao)
@@ -7463,6 +7466,22 @@ def _local_idempotent(request, *, scope: str, executar, terminal_ref: str = ""):
         request, aprovacao, _local_idempotent_com_pin(request, scope=scope, chave=chave,
                                                       fingerprint=fingerprint, executar=executar),
     )
+
+
+def _antes_do_pin(porta, *, scope: str, chave: str, fingerprint: str) -> Response | None:
+    """O pedido idêntico que já gravou recebe o recibo; o que a ``porta`` recusa, a recusa. Nenhum gasta PIN."""
+    from shopman.shop.services.remote_mutations import RemoteMutationConflict, lookup_local_mutation
+    recusa = None
+    try:
+        porta()
+    except PosIntentError as exc:
+        recusa = Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
+    # O recibo se lê depois da porta: se foi este mesmo pedido que mudou o estado, ele já está gravado.
+    try:
+        recibo = lookup_local_mutation(scope=scope, key=chave, fingerprint=fingerprint)
+    except RemoteMutationConflict:
+        return recusa
+    return Response(recibo.response_body["data"], status=recibo.response_code) if recibo else recusa
 
 
 def _local_idempotent_com_pin(request, *, scope: str, chave: str, fingerprint: str, executar):
@@ -7630,17 +7649,7 @@ class POSCashFloatCorrectionView(APIView):
     required_permission = "cashman.operate_pos"
 
     def post(self, request):
-        from shopman.shop.services.remote_mutations import lookup_local_mutation
-
         shown = (request.data.get("shift"), request.data.get("previous_q"))
-        try:
-            cash_float.require_shown(pos_service.current_shift(_terminal_do_pedido(request), strict=True), shown)
-        except PosIntentError as exc:
-            # Repetir o pedido que já gravou não é caixa trocado: quem mudou o fundo foi ele, e o recibo responde.
-            key = str(request.data.get("client_request_id") or "").strip()
-            if lookup_local_mutation(scope=f"{CASH_IDEMPOTENCY_SCOPE}.correct_cash_float", key=key) is None:
-                return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
-
         def _executar():
             try:
                 entry = cash_float.correct(
@@ -7651,17 +7660,17 @@ class POSCashFloatCorrectionView(APIView):
                     manager_approval=request.data.get("manager_approval"),
                     terminal_ref=_terminal_do_pedido(request),
                 )
-            # O desafio de PIN chega à tela COM o código, para o PDV abrir "Quem autoriza?"; o caixa que mudou, 409.
+            # O desafio de PIN chega à tela COM o código, para o PDV abrir "Quem autoriza?".
             except PosIntentError as exc:
                 return Response({"detail": exc.message, "error": exc.as_dict()}, status=exc.status)
             except Exception as exc:
                 # silêncio-deliberado: a resposta leva o motivo ao operador; a falha do sistema vai ao log com traceback no helper (_falha_do_caixa ou public_error_detail)
                 logger.debug("pos_cash_float_correction_failed user=%s", _actor(request), exc_info=True)
                 return _falha_do_caixa(exc, "O sistema não conseguiu corrigir o fundo de troco.")
-            done = entry.payload
-            return Response({"ok": True, "previous_q": done["previous_q"], "float_q": done["corrected_q"], "reason": done["reason"]})
+            return Response({"ok": True, "previous_q": entry.payload["previous_q"], "float_q": entry.payload["corrected_q"], "reason": entry.payload["reason"]})
 
-        return _cash_idempotent(request, acao="correct_cash_float", executar=lambda: _executar())
+        return _cash_idempotent(request, acao="correct_cash_float", executar=lambda: _executar(),
+            porta=lambda: cash_float.require_shown(pos_service.current_shift(_terminal_do_pedido(request), strict=True), shown))
 
 
 @extend_schema_view(
