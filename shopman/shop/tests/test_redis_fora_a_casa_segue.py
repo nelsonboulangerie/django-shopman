@@ -75,9 +75,10 @@ def test_o_cache_que_volta_e_usado_de_novo(shop, redis_fora, monkeypatch):
 
     monkeypatch.setattr(shared_cache, "_reads_paused_until", 0.0, raising=False)  # a pausa venceu
     stored = {}
-    monkeypatch.setattr(cache, "get", stored.get)
-    monkeypatch.setattr(cache, "set", lambda key, value, timeout: stored.__setitem__(key, value))
-    Shop.load()
+    with pytest.MonkeyPatch.context() as volta:  # desfeito antes da queda; depois dela, o cache ficaria trocado
+        volta.setattr(cache, "get", stored.get)
+        volta.setattr(cache, "set", lambda key, value, timeout: stored.__setitem__(key, value))
+        Shop.load()
 
     assert "shop_singleton" in stored
 
