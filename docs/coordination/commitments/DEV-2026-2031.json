@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2031",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Jornada ao vivo: do PDV às Entregas do Gestor e de volta à mesma comanda, com os mesmos itens (issue #6407, deixada de fora do #6406; pedido do Chefe em 29/12)",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/orders-nuxt/tests/operator/e2-entregas-e-volta-ao-pdv.spec.ts e scripts/tests/test_jornada_e2_do_pdv_as_entregas.py (ficha DEV-2026-2031)"
+}

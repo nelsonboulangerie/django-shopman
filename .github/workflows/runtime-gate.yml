@@ -187,7 +187,7 @@ jobs:
       # A J-P1 da Produção roda pelo mesmo harness, num passo próprio (DEV-2026-1463).
       # As do ensaio, cada uma na própria pilha, moram na matriz de ensaio-journeys.yml (DEV-2026-1766).
       - name: "Jornadas do Gestor, do ensaio e J-P1 da Produção: toda jornada roda numa CI"
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_jornadas_do_gestor_na_ci.py scripts/tests/test_jornada_da_producao_na_ci.py scripts/tests/test_jornadas_do_ensaio_na_ci.py -q
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p no:django -W ignore::pytest.PytestConfigWarning scripts/tests/test_jornadas_do_gestor_na_ci.py scripts/tests/test_jornada_da_producao_na_ci.py scripts/tests/test_jornada_e2_do_pdv_as_entregas.py scripts/tests/test_jornadas_do_ensaio_na_ci.py -q
 
       # #5120, causa 3 (DEV-2026-1578): a madrugada roda estes mesmos shards com o relógio deslocado;
       # shard novo aqui sem entrar lá reprova, e o vermelho de lá vira issue.
