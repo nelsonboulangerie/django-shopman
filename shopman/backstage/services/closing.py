@@ -42,7 +42,8 @@ def closing_day(raw: date | str | None) -> date:
     """O dia que se pode fechar: o que a tela mostrou, nunca o do relógio na hora do toque.
 
     A contagem é do dia que estava na tela: a de 23h58 confirmada às 00h02 fecha o dia
-    que acabou. Vale hoje ou ontem, ainda sem fechamento.
+    que acabou. Vale hoje, ontem (a tela que atravessou a meia-noite) ou um dia de
+    :func:`unclosed_days`, ainda sem fechamento.
     """
     today = timezone.localdate()
     try:
@@ -52,7 +53,7 @@ def closing_day(raw: date | str | None) -> date:
     closed = set(DayClosing.objects.filter(date__in=(today, day)).values_list("date", flat=True))
     if day in closed:
         raise _already_closed(day)
-    if day not in (today, today - timedelta(days=1)):
+    if day not in (today, today - timedelta(days=1), *unclosed_days(today)):
         # Só hoje se oferece: é o dia que a tela mostra ao atualizar.
         way_out = (
             "O dia de hoje já foi fechado."
@@ -60,6 +61,43 @@ def closing_day(raw: date | str | None) -> date:
         )
         raise ClosingDayRefused(f"O dia {day:%d/%m} não pode ser fechado agora. {way_out}", code="closing_day_refused")
     return day
+
+
+def unclosed_days(today: date) -> list[date]:
+    """Os dias a fechar antes de ``today``, o mais antigo primeiro.
+
+    Dia a fechar é o dia em que um turno de caixa abriu, sem Fim do dia gravado. A unidade é o
+    turno: vale com fundo zero e sem venda, a venda da madrugada é do dia em que ele abriu, e a
+    folga não cria dia. É a lista que a tela mostra e que :func:`closing_day` aceita.
+    """
+    from shopman.cashman.models import Shift
+
+    opened = Shift.objects.filter(opened_at__date__lt=today).values_list("opened_at__date", flat=True)
+    return sorted(set(opened.order_by().distinct()).difference(DayClosing.objects.values_list("date", flat=True)))
+
+
+def shifts_of_day(day: date) -> list:
+    """Os turnos fechados que são de ``day``, na ordem em que fecharam. Cada turno é de um dia só.
+
+    O turno é do dia em que ABRIU, como em :func:`unclosed_days`. Se a gaveta foi contada depois
+    de gravado o Fim do dia da abertura, o turno é do dia da contagem: aquele registro não o viu.
+    """
+    from django.db.models import Q
+    from shopman.cashman.models import Shift
+
+    shifts = list(
+        Shift.objects.filter(Q(opened_at__date=day) | Q(closed_at__date=day), status=Shift.Status.CLOSED, closed_at__isnull=False)
+        .select_related("terminal", "opened_by")
+        .order_by("closed_at", "pk")
+    )
+    opened = {shift.pk: timezone.localdate(shift.opened_at) for shift in shifts}
+    recorded = dict(DayClosing.objects.filter(date__in=opened.values()).values_list("date", "closed_at"))
+
+    def day_of(shift) -> date:
+        recorded_at = recorded.get(opened[shift.pk])
+        return timezone.localdate(shift.closed_at) if recorded_at and recorded_at < shift.closed_at else opened[shift.pk]
+
+    return [shift for shift in shifts if day_of(shift) == day]
 
 
 def _already_closed(day: date) -> ClosingDayRefused:
@@ -619,9 +657,8 @@ def _alert_open_cash_shifts(closing_date: date, open_shifts: list[dict]) -> None
     fechar a gaveta de outro por conta de um alerta seria contar dinheiro que
     ninguém contou.
 
-    ⚠️ Isto NÃO muda a contabilidade do turno que atravessa a meia-noite: ele
-    continua entrando inteiro no dia em que FECHOU (``closed_at__date`` em
-    ``_cash_shift_summary``). O alerta só torna visível o que já acontecia.
+    ⚠️ Isto NÃO muda a contabilidade do turno: contado depois deste registro, ele
+    entra inteiro no dia da contagem (:func:`shifts_of_day`).
     """
     if not open_shifts:
         return
@@ -1126,12 +1163,10 @@ def _cash_shift_summary(closing_date: date) -> dict:
 
     from shopman.shop.services import pos_offline_sale
 
-    closed = (
-        Shift.objects.filter(status=Shift.Status.CLOSED, closed_at__date=closing_date)
-        .select_related("terminal", "opened_by")
-        .order_by("closed_at")
-    )
-    open_shifts = Shift.objects.filter(status=Shift.Status.OPEN).select_related("terminal", "opened_by")
+    # O caixa aberto depois deste dia não é dele: fechar ontem de manhã não acusa o de hoje.
+    open_shifts = Shift.objects.filter(
+        status=Shift.Status.OPEN, opened_at__date__lte=closing_date,
+    ).select_related("terminal", "opened_by")
 
     shift_rows = []
     totals = {
@@ -1140,7 +1175,7 @@ def _cash_shift_summary(closing_date: date) -> dict:
         "expected_amount_q": 0,
         "difference_q": 0,
     }
-    for shift in closed:
+    for shift in shifts_of_day(closing_date):
         float_q = sum(e.amount_q for e in cash.timeline(shift) if e.kind == Entry.Kind.FLOAT_IN)
         row = {
             "id": shift.pk,

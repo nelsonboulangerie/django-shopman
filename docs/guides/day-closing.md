@@ -22,11 +22,13 @@ especial de véspera.
 
 ## Qual dia se fecha
 
-O dia que a tela mostrou: ela manda `closing_date`, e a régua mora em `closing_day()` (`shopman/backstage/services/closing.py`). Vale hoje ou ontem, ainda sem fechamento; sem o dia, ou com outro, o servidor recusa (409 `closing_day_refused`) e diz o que fazer.
+O dia que a tela mostrou: ela manda `closing_date`, e a régua mora em `closing_day()` (`shopman/backstage/services/closing.py`). Vale hoje, ontem ou um dia esquecido, ainda sem fechamento; sem o dia, ou com outro, o servidor recusa (409 `closing_day_refused`) e diz o que fazer.
+
+A tela só pergunta "Qual dia você vai fechar?" quando um dia ficou para trás (`unclosed_days()`): dia a fechar é o dia em que um turno de caixa abriu, sem Fim do dia gravado. Feriado e folga não contam; a venda da madrugada é do dia em que o turno abriu. A lista vem do mais antigo para o mais novo, com hoje por último, e não tem limite de dias. Fechar um dia só conta e fecha o caixa que abriu nele; se o caixa aberto é de outro dia, a tela diz. A pergunta mora só no fim do dia: a venda nunca espera por ela.
 
 A validade, a perda, a produção, os pedidos e o caixa se medem pelo dia do fechamento (`closing_date`), nunca pelo relógio na hora do toque. O movimento de estoque guarda a hora do toque; o dia da perda se lê do motivo (`loss_day()`).
 
-O caixa segue a regra dele: o turno conta no dia em que **fechou**.
+O turno de caixa é do dia em que **abriu** (`shifts_of_day()`), mesmo contado na manhã seguinte: quem esqueceu o dia 28 e conta a gaveta no 29 fecha o 28 com o caixa dele. Se o Fim do dia da abertura já estava gravado quando a gaveta foi contada, o turno entra no dia da contagem. Todo turno fechado aparece em um dia só, e o Fim do dia gravado não se reescreve.
 
 ---
 

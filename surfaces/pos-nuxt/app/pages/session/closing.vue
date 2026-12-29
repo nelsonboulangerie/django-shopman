@@ -40,6 +40,12 @@ import {
   closingBadge,
   closingCountOrder,
   closingCountSummary,
+  closingDayChoices,
+  closingDayNotice,
+  closingDayQuestionLine,
+  closingDayShort,
+  closingOtherDrawerNotice,
+  closingReviewLabel,
   closingSteps,
   countedItems,
   firstUnfilledItemName,
@@ -54,7 +60,7 @@ import {
   noncashReviewLine,
 } from "~/presentation/closing";
 import { oldestPendingDate, orderUrl, productionGridUrl, productionWorkOrderUrl } from "~/presentation/crossAppLinks";
-import type { ClosingItemProjection, ClosingPendingProduction, ClosingShiftCashReview } from "~/types/closing";
+import type { ClosingDayOption, ClosingItemProjection, ClosingPendingProduction, ClosingShiftCashReview } from "~/types/closing";
 import {
   DRAWER_DENOMINATIONS,
   closeShiftDevicesWarning,
@@ -74,6 +80,10 @@ import {
 import { toast } from "vue-sonner";
 
 useHead({ title: "Fim do dia" });
+// O dia escolhido (#6091) mora no endereço, e a página renasce a cada dia: contagem,
+// rascunho e passo são de um dia só, e recarregar não perde a escolha.
+definePageMeta({ key: (route) => `closing:${String(route.query.day ?? "")}` });
+const chosenDay = String(useRoute().query.day ?? "");
 
 const action = usePosAction();
 const runtimeConfig = useRuntimeConfig();
@@ -117,7 +127,35 @@ const {
   countChallenge,
   countCorrectionError,
   correctCount,
-} = await useDayClosing({ action });
+} = await useDayClosing({ action, day: chosenDay });
+
+// Qual dia fechar: só pergunta quando um dia que abriu ficou sem fechamento. A
+// pergunta é da primeira leitura: a tela que atravessa a meia-noite não a abre sozinha.
+const dayOptions = computed(() => closing.value?.days_to_close ?? []);
+const firstOptions = ref<ClosingDayOption[] | null>(null);
+watch(closing, (loaded) => { firstOptions.value ??= loaded ? (loaded.days_to_close ?? []) : null; }, { immediate: true });
+const choosingDay = computed(() => !chosenDay && (firstOptions.value?.length ?? 0) > 1);
+// O dia mexe só no caixa que abriu nele: o de outro dia não se conta nem se fecha aqui.
+const otherDrawerDay = computed(() => {
+  const runtime = pos.value?.cash_runtime;
+  const day = runtime?.has_open_shift && closing.value ? (runtime.opened_day_display ?? "") : "";
+  return day === closingDayShort(closing.value?.today ?? "") ? "" : day;
+});
+const dayNotice = computed(() => {
+  const closed = Boolean(closing.value?.already_closed);
+  if (reviewing.value && !justClosedDay.value) return "";
+  const day = closingDayNotice(dayOptions.value, closing.value?.today ?? "", closed);
+  return [day, closed ? "" : closingOtherDrawerNotice(otherDrawerDay.value)].filter(Boolean).join(" ");
+});
+// O dono lê a conferência do último dia fechado nesta mesma tela; só ele recebe o dia.
+const reviewDay = computed(() => closing.value?.last_closed_day ?? "");
+const reviewing = computed(() => chosenDay !== "" && chosenDay === reviewDay.value);
+// O dia que passou não é "hoje": os textos da tela dizem de que dia falam.
+const pastDay = computed(() => chosenDay !== "" && chosenDay !== dayOptions.value.at(-1)?.date);
+// Endereço guardado de um dia que não se fecha mais: a tela volta à de hoje.
+if (chosenDay && closing.value && !reviewing.value && !dayOptions.value.some((option) => option.date === chosenDay)) {
+  await navigateTo("/session/closing", { replace: true });
+}
 
 const dayProduction = computed(() => productionRows(closing.value?.production_summary));
 
@@ -223,7 +261,7 @@ const confirm = useConfirm();
 // contar a vitrine, revisar o resumo (em peças, nunca em reais) e selar.
 const cashOpen = computed<boolean | null>(() => {
   const runtime = pos.value?.cash_runtime;
-  return runtime ? Boolean(runtime.has_open_shift) : null;
+  return runtime ? Boolean(runtime.has_open_shift && !otherDrawerDay.value) : null;
 });
 const savedStep = useState<"cash" | "count" | "day">(closingState("step"), () => (cashOpen.value ? "cash" : "count"));
 // O passo do caixa só existe com o caixa aberto. Fechado por outro caminho (a Sessão de
@@ -620,7 +658,7 @@ async function confirmSubmit() {
 type ClosingBar = { kind: "cash" | "count" | "day"; action: OperatorActionBarAction; secondary?: OperatorActionBarAction };
 const bar = computed<ClosingBar | null>(() => {
   const current = closing.value;
-  if (!current || accessDenied.value || current.already_closed) return null;
+  if (!current || accessDenied.value || choosingDay.value || current.already_closed) return null;
   if (step.value === "cash" && cashOpen.value) {
     return {
       kind: "cash",
@@ -733,7 +771,7 @@ const discrepancyColumns = [
           :short-label="liveStatus.view.value.shortLabel"
           :detail="liveStatus.view.value.detail"
         />
-        <span v-if="pos" class="text-xs text-muted-foreground">{{ pos.terminal_label }}<template v-if="closing"> · {{ closing.today_display }}</template></span>
+        <span v-if="pos" class="text-xs text-muted-foreground">{{ pos.terminal_label }}<template v-if="closing && !choosingDay"> · {{ closing.today_display }}</template></span>
       </template>
       <template #phone-actions>
         <NuxtButton
@@ -793,7 +831,7 @@ const discrepancyColumns = [
     </OperatorPageHeader>
 
     <!-- Os três passos (o stepper do kit, só leitura): o estado, nunca valor. -->
-    <div v-if="closing && !accessDenied" class="shrink-0 border-b border-border bg-card px-4 py-3" data-closing-steps>
+    <div v-if="closing && !accessDenied && !choosingDay" class="shrink-0 border-b border-border bg-card px-4 py-3" data-closing-steps>
       <UiStepper :model-value="stepperIndex" :items="stepperItems" label="Passos do fim do dia" size="compact" disabled />
     </div>
 
@@ -812,14 +850,69 @@ const discrepancyColumns = [
           </template>
         </OperatorScreenState>
 
+        <!-- Só aparece com um dia esquecido; nos outros, a tela abre direto na contagem. -->
+        <section v-else-if="closing && choosingDay" class="grid gap-4" data-closing-day-choice>
+          <div class="grid gap-1">
+            <h2 class="op-heading">Qual dia você vai fechar?</h2>
+            <p class="op-body text-muted-foreground">{{ closingDayQuestionLine(dayOptions) }}</p>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <NuxtButton
+              v-for="(choice, index) in closingDayChoices(dayOptions)"
+              :key="choice.date"
+              color="neutral"
+              variant="outline"
+              block
+              class="min-h-26 justify-start px-5 py-4"
+              :class="index === 0 ? 'ring-2 ring-primary' : ''"
+              :to="{ path: '/session/closing', query: { day: choice.date } }"
+              :aria-label="`${choice.badge}: ${choice.label}`"
+              :data-closing-day="choice.date"
+            >
+              <span class="grid justify-items-start gap-1 text-left">
+                <NuxtBadge
+                  :color="choice.forgotten ? 'primary' : 'neutral'"
+                  :label="choice.badge"
+                />
+                <span class="op-title">{{ choice.label }}</span>
+              </span>
+            </NuxtButton>
+          </div>
+        </section>
+
         <template v-else-if="closing">
+          <NuxtButton
+            v-if="reviewing || (reviewDay && reviewDay !== closing.today)"
+            color="neutral"
+            variant="outline"
+            block
+            class="order-first"
+            :icon="reviewing ? 'i-lucide-arrow-left' : 'i-lucide-search-check'"
+            :label="reviewing ? 'Voltar para hoje' : closingReviewLabel(reviewDay, closing.today)"
+            :to="reviewing ? '/session/closing' : { path: '/session/closing', query: { day: reviewDay } }"
+            data-closing-review-day
+          />
           <NuxtAlert
             v-if="closing.already_closed"
+            class="order-first"
             color="success"
             variant="subtle"
             icon="i-lucide-circle-check"
             title="Dia fechado"
             :description="closing.existing_closing_display"
+          />
+          <NuxtAlert
+            v-if="dayNotice"
+            color="info"
+            variant="subtle"
+            icon="i-lucide-calendar-days"
+            :title="closing.already_closed ? undefined : `Fechar o dia ${closingDayShort(closing.today)}`"
+            :description="dayNotice"
+            :actions="alertActions('info', closing.already_closed ? [] : [
+              otherDrawerDay !== '' && pos?.cash_runtime?.opened_before_today === true && { label: `Fechar o caixa de ${otherDrawerDay}`, secondary: true, to: '/session?close=1' },
+              chosenDay !== '' && { label: 'Trocar o dia', secondary: true, to: '/session/closing' },
+            ])"
+            data-closing-day-notice
           />
 
           <!-- Fim de dia encadeado: registrado o fechamento, o próximo passo vem
@@ -1032,10 +1125,12 @@ const discrepancyColumns = [
             </a>
           </section>
 
+          <p v-if="reviewing && !cashReview.length" class="order-first op-body text-muted-foreground" data-closing-no-cash-review>Sem conferência de caixa nesse dia.</p>
+
           <!-- Produção do dia (pós-contagem: é a resposta da prova) -->
           <section v-if="closing.already_closed" class="grid gap-2" aria-labelledby="day-production-title">
             <h2 id="day-production-title" class="op-title">Produção do dia</h2>
-            <p v-if="!dayProduction.length" class="text-sm text-muted-foreground">Sem produção registrada hoje.</p>
+            <p v-if="!dayProduction.length" class="text-sm text-muted-foreground">Sem produção registrada {{ pastDay ? "nesse dia" : "hoje" }}.</p>
             <OperatorTable
               v-else
               :data="dayProduction"
@@ -1052,7 +1147,7 @@ const discrepancyColumns = [
               <OperatorCountChip :count="closing.upcoming_preorders.length" />
             </div>
             <p class="text-sm text-muted-foreground">
-              Todas as encomendas confirmadas ou a confirmar com data depois de hoje, qualquer que seja o dia em que foram feitas. Saem do estoque na data combinada.
+              Todas as encomendas confirmadas ou a confirmar com data depois {{ pastDay ? "desse dia" : "de hoje" }}, qualquer que seja o dia em que foram feitas. Saem do estoque na data combinada.
             </p>
             <OperatorTable
               :data="closing.upcoming_preorders"
@@ -1311,8 +1406,11 @@ const discrepancyColumns = [
                 </ul>
               </div>
             </NuxtCard>
-            <div class="grid gap-3 md:grid-cols-2">
-              <NuxtCard data-closing-cash>
+          </template>
+          <!-- Dia fechado: o servidor só manda a conferência ao dono, e ela vem logo abaixo de "Dia fechado". -->
+          <template v-if="closing.already_closed ? cashReview.length : step === 'day'">
+            <div class="grid gap-3 md:grid-cols-2" :class="{ 'order-first': closing.already_closed }">
+              <NuxtCard v-if="!closing.already_closed" data-closing-cash>
                 <div class="grid content-start gap-2">
                   <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:wallet" class="size-3.5" />Caixa</p>
                   <div class="flex items-center gap-3">
@@ -1368,7 +1466,7 @@ const discrepancyColumns = [
                     </ul>
                     <p v-else class="op-micro text-muted-foreground">Nada no livro deste turno que costume explicar diferença.</p>
                     <p v-if="shiftReview.counted_display" class="op-body tnum" data-closing-cash-counted>
-                      Contado: {{ shiftReview.counted_display }}
+                      <template v-if="shiftReview.expected_display">Esperado: {{ shiftReview.expected_display }}. </template>Contado: {{ shiftReview.counted_display }}
                     </p>
                     <p v-if="shiftReview.correction_display" class="op-micro text-muted-foreground" data-closing-cash-correction>
                       {{ shiftReview.correction_display }}
@@ -1394,7 +1492,7 @@ const discrepancyColumns = [
                     >
                       {{ shiftReview.noncash_correction_display }}
                     </p>
-                    <div class="flex flex-wrap gap-2">
+                    <div v-if="!closing.already_closed" class="flex flex-wrap gap-2">
                       <NuxtButton
                         v-if="typeof shiftReview.counted_q === 'number'"
                         color="neutral"
@@ -1417,7 +1515,7 @@ const discrepancyColumns = [
                   </section>
                 </div>
               </NuxtCard>
-              <NuxtCard data-closing-showcase>
+              <NuxtCard v-if="!closing.already_closed" data-closing-showcase>
                 <div class="grid content-start gap-2">
                   <p class="flex items-center gap-1.5 op-eyebrow text-muted-foreground"><Icon name="lucide:store" class="size-3.5" />Vitrine</p>
                   <dl class="grid gap-1.5 op-body">
@@ -1448,7 +1546,8 @@ const discrepancyColumns = [
                 </div>
               </NuxtCard>
             </div>
-
+          </template>
+          <template v-if="!closing.already_closed && step === 'day'">
             <NuxtCard data-closing-production>
               <div class="flex items-center gap-3">
                 <Icon
@@ -1459,7 +1558,7 @@ const discrepancyColumns = [
                 <p class="min-w-0 flex-1 op-body">
                   {{ closing.has_pending_production
                     ? `${pendingProductionLine} Fechar o dia pede a liberação de um gerente.`
-                    : "Produção: todos os lotes de hoje fechados" }}
+                    : `Produção: todos os lotes ${pastDay ? "desse dia" : "de hoje"} fechados` }}
                 </p>
                 <NuxtButton
                   v-if="closing.has_pending_production"

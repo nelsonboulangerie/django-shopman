@@ -95,6 +95,12 @@ export interface ClosingUpcomingPreorder {
   orders_count: number;
 }
 
+/** Um dia da pergunta "Qual dia você vai fechar?". */
+export interface ClosingDayOption {
+  date: string; // ISO "2026-12-27"
+  closed: boolean;
+}
+
 export interface DayClosingProjection {
   today: string;
   today_display: string;
@@ -124,6 +130,10 @@ export interface DayClosingProjection {
   pending_ready_orders?: ClosingPendingReadyOrder[];
   /** Pedidos abertos que não ficaram prontos (#3169). Aviso: não seguram o dia. */
   pending_open_orders?: ClosingPendingOpenOrder[];
+  /** Os dias esquecidos, o mais antigo primeiro, e hoje por último. Vazio: nada a perguntar. */
+  days_to_close?: ClosingDayOption[];
+  /** O último dia fechado antes de hoje: só o dono recebe. */
+  last_closed_day?: string;
   /** Os turnos de caixa fechados hoje, com as causas prováveis de diferença (WP-E11). */
   cash_review?: ClosingShiftCashReview[];
 }
@@ -149,6 +159,7 @@ export interface ClosingShiftCashReview {
   correction_display?: string;
   /** Contado menos esperado, só para quem a loja deixa ver (padrão: o dono); "" para o resto. */
   difference_display?: string;
+  expected_display?: string; // o esperado da gaveta: só com o dia fechado, e só o dono recebe
   /** O veredito da tolerância, junto da diferença: "within" · "outside" · "". */
   verdict?: "within" | "outside" | "" | string;
   /** "Dentro da tolerância de R$ 2,00" */
