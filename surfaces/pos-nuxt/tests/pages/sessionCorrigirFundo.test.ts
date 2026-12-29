@@ -84,6 +84,7 @@ it("mostra o fundo, pede valor certo e motivo, e o gerente vê o que assina", as
 
 it("corrigido, a tela diz de quanto para quanto e por quê", async () => {
   const wrapper = await openPage();
+  expect(wrapper.find("[data-float-correction] button").exists()).toBe(true);
   await wrapper.find("[data-float-correction] button").trigger("click");
   await flushPromises();
   const field = dialog()!.querySelector("input")!;
@@ -101,6 +102,7 @@ it("corrigido, a tela diz de quanto para quanto e por quê", async () => {
 it("depois da primeira venda o botão sai, e o fundo fica com o porquê", async () => {
   runtime = { float_q: 150000, float_lock: "Já houve venda" };
   const card = (await openPage()).find("[data-float-correction]");
+  expect(card.exists()).toBe(true);
   expect(card.text().replace(/\s+/g, " ")).toContain("R$ 1.500,00");
   expect(card.text()).toContain("Aberto por Ana. Já houve venda: o fundo não muda mais.");
   expect(card.find("button").exists()).toBe(false);
