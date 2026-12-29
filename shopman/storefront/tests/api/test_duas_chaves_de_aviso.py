@@ -120,7 +120,7 @@ def test_o_me_avise_chega_porque_a_pessoa_pediu(ana, muda, me_avise, novidades, 
     for topic, enabled in NOVIDADES[novidades]:
         muda(topic, enabled)
     resposta = me_avise()
-    assert (resposta.status_code, resposta.json()["active"]) == (200, True)
+    assert (resposta.status_code, resposta.json().get("active")) == (200, True)
     assert stock_alerts.subscribed_skus(customer=ana) == {"PAO"}
     ref = resposta.json()["subscription_ref"]
     if depois == "pausado":
@@ -138,7 +138,7 @@ def test_menor_de_idade_nao_ativa_o_me_avise(ana, muda, me_avise, novidades):
         muda(topic, enabled)
     ana.birthday = timezone.localdate() - timedelta(days=16 * 365)
     resposta = me_avise()
-    assert (resposta.status_code, resposta.json()["field"]) == (400, "birthday")
+    assert (resposta.status_code, resposta.json().get("field")) == (400, "birthday")
 
 
 def test_whatsapp_desligado_nas_duas_chaves_diz_na_hora_e_nao_anota(ana, muda, me_avise):
