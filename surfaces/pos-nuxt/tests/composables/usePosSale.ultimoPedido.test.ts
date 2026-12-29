@@ -44,6 +44,7 @@ const WEIGHED = { entry: "weight", weight_g: 300 } as Parameters<Sale["addWeighe
 const settled = async () => { await nextTick(); await nextTick(); await nextTick(); };
 /** Responde com o que o diálogo tem na mão: a pergunta que ele recebeu. */
 const confirm = (sale: Sale, asked: Asked) => (asked.sold_by_weight ? sale.addWeighedProduct(asked, WEIGHED) : sale.addOptionsProduct(asked, []));
+const cancel = (sale: Sale, asked: Asked) => { expect(typeof sale.cancelProductQuestion).toBe("function"); sale.cancelProductQuestion(asked); };
 const open = (sale: Sale) => (sale.optionsPrompt.value ?? sale.weighedPrompt.value)!;
 const lines = () => h.sale.cart.items.map((item) => [item.sku, item.qty]);
 
@@ -67,7 +68,7 @@ describe("usePosSale: repetir o último pedido", () => {
   it("cancelar um não cancela os seguintes, e o mesmo produto duas vezes pergunta duas vezes", async () => {
     const sale = customerWhoTook([["CROQUE", "Croque com ovo", 1], ["CROQUE", "Croque Monsieur", 1]]);
     sale.repeatCustomerLastOrder();
-    sale.cancelProductQuestion(open(sale));
+    cancel(sale, open(sale));
     await settled();
     confirm(sale, open(sale));
     await settled();
@@ -124,8 +125,7 @@ describe("usePosSale: a resposta atrasada não entra onde não foi pedida", () =
     await settled();
     const late = async () => {
       const before = open(sale);
-      if (answer === "confirmar") confirm(sale, old);
-      else sale.cancelProductQuestion(old);
+      (answer === "confirmar" ? confirm : cancel)(sale, old);
       await settled();
       expect([lines(), open(sale)]).toEqual([[], before]);
     };
