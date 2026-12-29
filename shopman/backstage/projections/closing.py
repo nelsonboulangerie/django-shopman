@@ -73,41 +73,7 @@ class ReconciliationError:
 
     @classmethod
     def from_dict(cls, raw: dict) -> ReconciliationError:
-        return cls(
-            sku=_text(raw, "sku"),
-            sold_qty=int(_qty(raw, "sold")),
-            available_qty=int(_qty(raw, "available")),
-            deficit_qty=int(_qty(raw, "deficit")),
-        )
-
-
-@dataclass(frozen=True)
-class ClosedCountProjection:
-    sku: str
-    reported: Decimal
-    lost: Decimal
-
-
-@dataclass(frozen=True)
-class ClosedProductionProjection:
-    recipe_ref: str
-    output_sku: str
-    planned: int | float
-    finished: int | float
-    loss: int | float
-
-
-@dataclass(frozen=True)
-class ClosedDayProjection:
-    """O registro de um dia fechado para quem não audita o caixa: a contagem e a produção (29/12/2026).
-
-    Só campos com nome e tipo: o que ``DayClosing.data`` tiver além deles não existe para a gerência.
-    """
-
-    counts: tuple[ClosedCountProjection, ...]
-    expired_materials: tuple[ClosingExpiredMaterialProjection, ...]
-    production: tuple[ClosedProductionProjection, ...]
-    reconciliation_errors: tuple[ReconciliationError, ...]
+        return cls(sku=raw["sku"], sold_qty=int(raw["sold"]), available_qty=int(raw["available"]), deficit_qty=int(raw["deficit"]))
 
 
 @dataclass(frozen=True)
@@ -286,7 +252,7 @@ class DayClosingProjection:
     already_closed: bool
     existing_closing_display: str  # "" if not closed, "Fechado por X às HH:MM"
     total_available: int
-    production_summary: dict[str, ClosedProductionProjection]
+    production_summary: dict
     reconciliation_errors: tuple[ReconciliationError, ...]
     pending_production: tuple[PendingProductionProjection, ...]
     has_pending_production: bool
@@ -327,7 +293,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
     total_available = sum(it.qty_available for it in items)
 
     closing_display = ""
-    production_summary = _production(_today_production_summary(today))
+    production_summary = _today_production_summary(today)
     reconciliation_errors: tuple[ReconciliationError, ...] = ()
     if existing:
         by = existing.closed_by.get_username() if existing.closed_by else "?"
@@ -335,8 +301,8 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         # (beta 05/11, PDV-05). O Admin converte; a projeção também.
         at = format_clock(existing.closed_at) if existing.closed_at else ""
         closing_display = f"Fechado por {by} às {at}"
-        production_summary = _production(_closing_data(existing).get("production_summary")) or production_summary
-        reconciliation_errors = tuple(map(ReconciliationError.from_dict, _rows(_closing_data(existing), "reconciliation_errors")))
+        production_summary = _recorded_production(existing) or production_summary
+        reconciliation_errors = tuple(map(ReconciliationError.from_dict, _read_lines(existing, "reconciliation_errors")[0]))
 
     pending_production = _pending_production(today)
     upcoming_preorders = _upcoming_preorders(today)
@@ -731,45 +697,68 @@ def _episode_options() -> tuple:
     )
 
 
-def build_closed_day(closing: DayClosing) -> ClosedDayProjection:
-    data = _closing_data(closing)
-    return ClosedDayProjection(
-        counts=tuple(
-            ClosedCountProjection(
-                _text(row, "sku"), _qty(row, "qty_reported"),
-                # ``qty_loss`` é o nome antigo da soma das outras duas.
-                _qty(row, "qty_expired") + _qty(row, "qty_nonconforming") + _qty(row, "qty_loss"))
-            for row in _rows(data, "items")
-        ),
-        expired_materials=_expired_materials(closing, closing.date),
-        production=tuple(_production(data.get("production_summary")).values()),
-        reconciliation_errors=tuple(map(ReconciliationError.from_dict, _rows(data, "reconciliation_errors"))),
-    )
+def read_closed_day(closing: DayClosing) -> tuple[dict[str, list[dict]], int]:
+    """O dia fechado para quem não audita o caixa: só o que está em ``_LINE_FIELDS``, e quantas linhas não deu para ler."""
+    read = {key: _read_lines(closing, key) for key in _LINE_FIELDS}
+    return {key: lines for key, (lines, _) in read.items()}, sum(unreadable for _, unreadable in read.values())
 
 
-def _production(summary) -> dict[str, ClosedProductionProjection]:
-    """O resumo da produção por receita, só com os campos que têm nome, na tela e no Admin."""
-    from shopman.backstage.services.closing import _json_qty
-
-    # A chave do resumo é a receita, e a linha diz a mesma: sem isso não é linha de produção.
-    return {
-        ref: ClosedProductionProjection(ref, _text(row, "output_sku"), *(_json_qty(_qty(row, key)) for key in ("planned", "finished", "loss")))
-        for ref, row in (summary.items() if isinstance(summary, dict) else ()) if isinstance(row, dict) and row.get("recipe_ref") == ref
-    }
+def _text(value) -> str:
+    if not isinstance(value, str):
+        raise ValueError("não é texto")
+    return value
 
 
-def _rows(data: dict, key: str) -> list[dict]:
-    rows = data.get(key)
-    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+def _number(value) -> Decimal:
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal, str)):
+        raise ValueError("não é número")
+    number = Decimal(str(value))
+    # ``1e999999`` é finito, e escrito por extenso teria um milhão de dígitos.
+    if not number.is_finite() or number.adjusted() > 12 or number.as_tuple().exponent < -20:
+        raise ValueError("não é quantidade")
+    return number
 
 
-def _text(row: dict, key: str) -> str:
-    return row[key] if isinstance(row.get(key), str) else ""
+def _held(value) -> Decimal:
+    if not isinstance(value, list):
+        raise ValueError("não é lista de reservas")
+    return sum((_read_line(line, {"qty": _number}, {})["qty"] for line in value), Decimal("0"))
 
 
-def _qty(row: dict, key: str) -> Decimal:
-    value = row.get(key)
-    return Decimal(str(value)) if isinstance(value, (int, float)) else Decimal("0")
+# As listas de ``DayClosing.data`` que a gerência lê, e quem valida cada campo.
+_LINE_FIELDS = {
+    "items": {"sku": _text, "qty_reported": _number, "qty_expired": _number, "qty_nonconforming": _number, "qty_loss": _number},
+    "expired_materials": {"sku": _text, "name": _text, "unit": _text, "qty_expired": _number, "qty_remaining": _number, "reserved": _held},
+    "production_summary": {"recipe_ref": _text, "output_sku": _text, "planned": _number, "finished": _number, "loss": _number},
+    "reconciliation_errors": {"sku": _text, "sold": _number, "available": _number, "deficit": _number},
+}
+# A perda mudou de nome com o tempo: cada registro tem só os da época dele. Fora daqui, campo que falta reprova a linha.
+_ZERO_WHEN_ABSENT = {"items": {"qty_expired": 0, "qty_nonconforming": 0, "qty_loss": 0}}
+
+
+def _read_line(row, fields: dict, absent: dict) -> dict:
+    """Valida todos os campos e só então devolve a linha; quem formata nunca recebe valor não validado."""
+    if not isinstance(row, dict):
+        raise ValueError("não é linha")
+    return {name: read((absent | row)[name]) for name, read in fields.items()}
+
+
+def _read_lines(closing: DayClosing, key: str) -> tuple[list[dict], int]:
+    """As linhas válidas de uma lista do registro, e quantas não puderam ser lidas."""
+    raw = _closing_data(closing).get(key, [])
+    by_recipe = key == "production_summary" and isinstance(raw, dict)
+    lines, unreadable = [], 0
+    for place, row in raw.items() if by_recipe else enumerate(raw if isinstance(raw, list) else [raw]):
+        try:
+            line = _read_line(row, _LINE_FIELDS[key], _ZERO_WHEN_ABSENT.get(key, {}))
+            if by_recipe and line["recipe_ref"] != place:
+                raise ValueError("a receita da linha não é a da chave")
+        except (ArithmeticError, KeyError, ValueError) as exc:
+            logger.warning("closing.unreadable_line day=%s list=%s line=%r reason=%r", closing.date, key, place, exc)
+            unreadable += 1
+        else:
+            lines.append(line)
+    return lines, unreadable
 
 
 def _build_items(today: date) -> list[ClosingItemProjection]:
@@ -857,7 +846,6 @@ def _build_items(today: date) -> list[ClosingItemProjection]:
 
 def _expired_materials(existing: DayClosing | None, today: date) -> tuple[ClosingExpiredMaterialProjection, ...]:
     """O que perguntar, com o dia aberto; o que saiu e o que ficou, com ele fechado."""
-    from shopman.backstage.projections.production import _amount_display
     from shopman.backstage.services.closing import expired_materials
 
     if existing is None:
@@ -865,19 +853,18 @@ def _expired_materials(existing: DayClosing | None, today: date) -> tuple[Closin
             ClosingExpiredMaterialProjection(material.sku, material.name, material.unit)
             for material, _quants in expired_materials(today)
         )
-    rows = []
-    for row in _rows(_closing_data(existing), "expired_materials"):
-        def amount(value, unit=row["unit"]) -> str:
-            return _amount_display(unit, Decimal(str(value)))
+    return tuple(map(expired_material, _read_lines(existing, "expired_materials")[0]))
 
-        parts = [f"Baixou {amount(row['qty_expired'])}." if row["qty_expired"] else "Nada baixado."]
-        if row["qty_remaining"]:
-            held = sum(Decimal(str(line["qty"])) for line in row["reserved"])
-            parts.append(
-                f"Ficou no estoque {amount(row['qty_remaining'])}" + (f", com {amount(held)} em reserva." if held else ".")
-            )
-        rows.append(ClosingExpiredMaterialProjection(_text(row, "sku"), _text(row, "name"), _text(row, "unit"), " ".join(parts)))
-    return tuple(rows)
+
+def expired_material(row: dict) -> ClosingExpiredMaterialProjection:
+    from shopman.backstage.projections.production import _amount_display
+
+    unit = row["unit"]
+    parts = [f"Baixou {_amount_display(unit, row['qty_expired'])}." if row["qty_expired"] else "Nada baixado."]
+    if row["qty_remaining"]:
+        held = f", com {_amount_display(unit, row['reserved'])} em reserva." if row["reserved"] else "."
+        parts.append(f"Ficou no estoque {_amount_display(unit, row['qty_remaining'])}{held}")
+    return ClosingExpiredMaterialProjection(row["sku"], row["name"], unit, " ".join(parts))
 
 
 def _closing_data(closing: DayClosing) -> dict:
@@ -1034,6 +1021,16 @@ def _upcoming_date_display(commitment: date, today: date) -> str:
     if commitment == today + timedelta(days=1):
         return "amanhã"
     return f"{formats.date_format(commitment, 'D')}, {formats.date_format(commitment, 'd/m')}"
+
+
+def _recorded_production(existing: DayClosing) -> dict[str, dict]:
+    """O resumo gravado, por receita, só com os campos de ``_LINE_FIELDS``; quantidade sai como número, não como texto."""
+    from shopman.backstage.services.closing import _json_qty
+
+    return {
+        row["recipe_ref"]: {key: _json_qty(value) if isinstance(value, Decimal) else value for key, value in row.items()}
+        for row in _read_lines(existing, "production_summary")[0]
+    }
 
 
 def _today_production_summary(selected_date: date) -> dict:

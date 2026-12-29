@@ -18,7 +18,6 @@ from shopman.stockman.services.movements import StockMovements
 
 from shopman.backstage.models import DayClosing
 from shopman.backstage.projections.closing import ReconciliationError, build_day_closing
-from shopman.backstage.services.closing import production_summary
 from shopman.shop.models import Shop
 
 
@@ -72,9 +71,9 @@ def test_build_day_closing_exposes_today_production_summary(setup_stock):
 
     closing = build_day_closing()
 
-    assert closing.production_summary["recon-recipe"].planned == 10
-    assert closing.production_summary["recon-recipe"].finished == 8
-    assert closing.production_summary["recon-recipe"].loss == 2
+    assert closing.production_summary["recon-recipe"]["planned"] == 10
+    assert closing.production_summary["recon-recipe"]["finished"] == 8
+    assert closing.production_summary["recon-recipe"]["loss"] == 2
 
 
 @pytest.mark.django_db
@@ -90,7 +89,9 @@ def test_production_summary_keeps_fractional_quantities(setup_stock):
     closing = build_day_closing()
 
     row = closing.production_summary["recon-massa"]
-    assert (row.planned, row.finished, row.loss) == (2.5, 1.75, 0.75)
+    assert row["planned"] == 2.5
+    assert row["finished"] == 1.75
+    assert row["loss"] == 0.75
 
 
 @pytest.mark.django_db
@@ -112,7 +113,9 @@ def test_production_summary_consolidates_quality_partition(setup_stock):
         actor="test",
     )
 
-    row = production_summary(timezone.localdate())["recon-qc"]
+    closing = build_day_closing()
+
+    row = closing.production_summary["recon-qc"]
     assert row["finished"] == 9
     assert row["loss"] == 1
     assert row["quality"] == {"standard": 7, "minimal": 2}
