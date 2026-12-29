@@ -1171,7 +1171,7 @@ Write-back: `transaction_id` (string)
 | `intent_ref` | `string` | hooks | PaymentTimeoutHandler |
 | `expires_at` | `string` | hooks | PaymentTimeoutHandler |
 | `method` | `string` | hooks | PaymentTimeoutHandler (default `"card"`) |
-| `reason` | `string` | `pos_sale_recovery.hold_until_charge_deadline` (no claim de cada tentativa do Pix sozinho do PDV, antes do gateway) e `rearm_charge_deadlines` (varredura `sweep_pos_charge_deadlines`) | PaymentTimeoutHandler. Só `"charge_not_created"`: o prazo do estoque da venda só Pix do PDV (`intent_ref` vazio, `dedupe_key = payment.timeout:<pedido>:charge_not_created`, prazo = o do QR, `pix_timeout_minutes` de `payment._adapter_config`). Com QR no pedido, o handler a descarta (vale a directive do QR); com cobrança `pending` no Payman dentro do `expires_at`, reagenda para ele; sem nenhuma das duas, cancela a venda que nada cobrou e solta o estoque |
+| `reason` | `string` | `pos_sale_recovery.hold_until_charge_deadline` (no claim de cada tentativa do Pix sozinho do PDV, antes do gateway) , `payment._record_initiate_error` (pedido da Loja ou da Concierge cuja cobrança falhou) e `rearm_charge_deadlines` (varredura `sweep_pos_charge_deadlines`) | PaymentTimeoutHandler e o prazo do "Tentar novamente" no acompanhamento. Só `"charge_not_created"`: o prazo do estoque do pedido cuja cobrança não nasceu (`intent_ref` vazio, `dedupe_key = payment.timeout:<pedido>:charge_not_created`, prazo = o do QR, `pix_timeout_minutes` de `payment._adapter_config`). Com QR no pedido, o handler a descarta (vale a directive do QR); com cobrança `pending` no Payman dentro do `expires_at`, reagenda para ele; sem nenhuma das duas, cancela a venda que nada cobrou e solta o estoque |
 
 #### `payment.card_authorization_watch`
 
