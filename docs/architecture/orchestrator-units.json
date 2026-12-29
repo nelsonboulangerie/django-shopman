@@ -19049,6 +19049,7 @@
             "balances",
             "AccountSettlement",
             "settle_account",
+            "sales_covered",
             "SETTLE_METHODS"
           ]
         }

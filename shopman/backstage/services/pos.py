@@ -701,6 +701,13 @@ def settle_account(
     from shopman.shop.services.pos import validate_manager_override
 
     method = str(method or "").strip().lower()
+    amount_q = parse_money_to_q(amount_raw)
+    if amount_q > 0:
+        # Antes do PIN: o valor que não fecha em vendas inteiras não gasta a assinatura.
+        try:
+            house_account.sales_covered(str(customer_ref or "").strip(), amount_q)
+        except house_account.HouseAccountError as exc:
+            raise POSError(str(exc)) from exc
     approved_by = None
     if method and method != "cash":
         approved_by = validate_manager_override(
@@ -716,7 +723,7 @@ def settle_account(
     try:
         return house_account.settle_account(
             customer_ref,
-            parse_money_to_q(amount_raw),
+            amount_q,
             method,
             shift=shift,
             actor=operator,

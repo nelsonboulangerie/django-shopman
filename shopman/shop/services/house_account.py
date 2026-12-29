@@ -14,7 +14,7 @@ Três perguntas, três donos, sem tabela de saldo:
 - **Quanto deve** é do Payman: Σ dos intents ``account`` autorizados e não
   capturados do cliente (``PaymentService.account_balance_q``). Derivado.
 - **O acerto** é deste orquestrador: captura os intents mais antigos até o
-  valor (FIFO, intents inteiros; o resto fica autorizado) e, quando o cliente
+  valor (FIFO, intents inteiros; valor que não fecha é recusado) e, quando o cliente
   pagou em dinheiro, grava ``account_settled`` no turno de quem recebeu, uma
   linha por intent (``order_ref`` + ``payment_ref``), na MESMA transação: o
   dinheiro consta nos dois livros ou em nenhum. Em cartão ou Pix, o turno ganha
@@ -176,6 +176,39 @@ class AccountSettlement:
     remaining_q: int
 
 
+def sales_covered(customer_ref: str, amount_q: int, *, lock: bool = False) -> list:
+    """As vendas em aberto, da mais antiga para a mais nova, que somam EXATAMENTE ``amount_q``.
+
+    Valor que não fecha em vendas inteiras, ou passa do que o cliente deve, é
+    recusado antes de gravar, com os valores que servem: baixar menos do que se
+    recebeu deixava dinheiro a mais no caixa e o cliente achando que pagou.
+    """
+    from shopman.payman import PaymentService
+    from shopman.utils.monetary import format_money
+
+    open_intents = PaymentService.account_open_intents(customer_ref)
+    open_intents = list(open_intents.select_for_update() if lock else open_intents)
+    if not open_intents:
+        raise HouseAccountError("Este cliente não tem saldo em aberto.")
+    covered: list = []
+    total_q = 0
+    for intent in open_intents:
+        if total_q + intent.amount_q > amount_q:
+            break
+        covered.append(intent)
+        total_q += intent.amount_q
+    if total_q == amount_q:
+        return covered
+    options = [f"R$ {format_money(total_q)}"] if covered else []
+    if len(covered) == len(open_intents):
+        raise HouseAccountError(f"O valor passa do que o cliente deve. Receba {options[0]}.")
+    options.append(f"R$ {format_money(total_q + open_intents[len(covered)].amount_q)}")
+    raise HouseAccountError(
+        "O acerto é por venda inteira, da mais antiga para a mais nova. "
+        f"Receba {' ou '.join(options)}."
+    )
+
+
 def settle_account(
     customer_ref: str,
     amount_q: int,
@@ -187,9 +220,9 @@ def settle_account(
 ) -> AccountSettlement:
     """O cliente acertou (parte d)a conta: captura FIFO e, em dinheiro, a gaveta recebe.
 
-    ``amount_q`` é o que o cliente trouxe; capturam-se os intents mais antigos
-    inteiros até esse valor (parcial = intents inteiros; o que não couber fica
-    autorizado). Em dinheiro, ``shift`` é o turno ABERTO de quem recebeu e cada
+    ``amount_q`` é o que se recebeu; capturam-se os intents mais antigos que somam
+    esse valor, e o que não fecha em vendas inteiras é recusado sem gravar
+    (:func:`sales_covered`). Em dinheiro, ``shift`` é o turno ABERTO de quem recebeu e cada
     intent capturado vira uma linha ``account_settled`` (``order_ref``,
     ``payment_ref``) no livro, na mesma transação. Sem segunda assinatura:
     entrada não exige PIN (suprimento também não).
@@ -220,14 +253,8 @@ def settle_account(
 
     actor_name = actor.get_username() if hasattr(actor, "get_username") else str(actor or "")
     with transaction.atomic():
-        open_intents = list(PaymentService.account_open_intents(ref).select_for_update())
-        if not open_intents:
-            raise HouseAccountError("Este cliente não tem saldo em aberto.")
-        remaining_q = amount_q
-        captured: list = []
-        for intent in open_intents:
-            if intent.amount_q > remaining_q:
-                break
+        captured = sales_covered(ref, amount_q, lock=True)
+        for intent in captured:
             PaymentService.capture(
                 intent.ref,
                 gateway_data={
@@ -235,12 +262,6 @@ def settle_account(
                     "settled_by": actor_name,
                     **({"approved_by": approved_by.get_username()} if approved_by is not None else {}),
                 },
-            )
-            captured.append(intent)
-            remaining_q -= intent.amount_q
-        if not captured:
-            raise HouseAccountError(
-                "O valor não cobre nem a venda mais antiga em aberto; o acerto é por venda inteira."
             )
         if method == "cash":
             for intent in captured:

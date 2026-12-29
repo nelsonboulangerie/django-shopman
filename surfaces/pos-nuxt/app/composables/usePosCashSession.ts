@@ -685,7 +685,7 @@ export function usePosCashSession({ pos, actions, refresh, action }: CashSession
 
   // Conta na casa: o cliente acerta (parte d)a conta. Em dinheiro, entra neste
   // turno; pix/cartão é atestado no balcão. O servidor captura por venda inteira
-  // (FIFO) e recusa valor que não cobre nem a mais antiga.
+  // (FIFO) e recusa valor que não fecha em vendas inteiras, dizendo quanto receber.
   const accountBalances = computed(() => pos.value?.cash_runtime?.account_balances ?? []);
 
   function settleAccount(payload: {

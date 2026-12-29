@@ -1256,7 +1256,7 @@ async function confirmClose(managerApproval: ManagerApproval | null = null) {
                   @dismiss="dismissCashFailure"
                 />
                 <p class="text-xs text-muted-foreground">
-                  O acerto é por venda inteira, da mais antiga para a mais nova; o que não couber fica em aberto.
+                  O acerto é por venda inteira, da mais antiga para a mais nova. Se o valor não fechar, o aviso diz quanto receber.
                 </p>
               </template>
               <NuxtButton

@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1943",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Conta da casa: o acerto com valor que não fecha em vendas inteiras baixa menos do que foi recebido, sem dizer",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_acerto_de_conta_por_venda_inteira.py"
+}
