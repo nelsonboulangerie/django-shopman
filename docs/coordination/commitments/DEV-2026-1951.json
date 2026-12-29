@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1951",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Devolvi em dinheiro grava valor diferente do que a tela mostrou, e dois dispositivos gravam duas saídas",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/backstage/tests/test_devolvi_em_dinheiro_valor_mostrado.py"
+}
