@@ -7,7 +7,6 @@
 // shape the surface authors, everything else arrives screen-ready (ADR-014).
 
 import type {
-  DailyLimitProjection,
   DailyLimitsProjection,
   FormulaLensProjection,
   IngredientOptionProjection,

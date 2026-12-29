@@ -7,7 +7,7 @@ useHead({ title: "Limites por dia" });
 const { items, forbidden, pending, error, refresh, decide, undo, busy, failures } = useDailyLimits();
 
 /** O que cada item tem digitado em "Outro número". Existir aqui é o formulário dele estar aberto. */
-const drafts = ref<Record<string, string>>({});
+const drafts = ref<Record<string, string | undefined>>({});
 /** A decisão tomada nesta visita: só ela oferece Desfazer, e só enquanto for a que o cartão mostra. */
 const decidedHere = ref<Record<string, string>>({});
 
@@ -23,7 +23,7 @@ const openOther = (item: DailyLimitProjection) => (drafts.value[item.ref] = item
 async function approve(item: DailyLimitProjection, limit: string | null) {
   const saved = await decide(item, limit);
   if (!saved) return;
-  delete drafts.value[item.ref];
+  drafts.value[item.ref] = undefined;
   decidedHere.value[item.ref] = saved.decided_display;
 }
 </script>
@@ -85,7 +85,7 @@ async function approve(item: DailyLimitProjection, limit: string | null) {
               <p v-if="failures[item.ref]" role="alert" class="text-sm font-medium text-error">{{ failures[item.ref] }}</p>
 
               <form
-                v-if="item.ref in drafts"
+                v-if="drafts[item.ref] !== undefined"
                 class="flex flex-wrap items-center gap-2 pt-1"
                 @submit.prevent="problem(item) || approve(item, drafts[item.ref]!.trim())"
               >
@@ -93,7 +93,7 @@ async function approve(item: DailyLimitProjection, limit: string | null) {
                   <NuxtInput v-model="drafts[item.ref]" inputmode="decimal" class="w-36" :disabled="locked(item)" />
                 </NuxtFormField>
                 <NuxtButton type="submit" label="Aprovar este número" :loading="busy[item.ref]" :disabled="locked(item) || !!problem(item)" />
-                <NuxtButton color="neutral" variant="outline" label="Voltar" :disabled="locked(item)" @click="delete drafts[item.ref]" />
+                <NuxtButton color="neutral" variant="outline" label="Voltar" :disabled="locked(item)" @click="drafts[item.ref] = undefined" />
               </form>
               <div v-else class="flex flex-wrap items-center gap-2 pt-1">
                 <template v-if="item.status === 'pending'">
