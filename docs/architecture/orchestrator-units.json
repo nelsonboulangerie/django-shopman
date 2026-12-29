@@ -11333,6 +11333,8 @@
             "deep_link",
             "late_check_at",
             "ticket_promised_at",
+            "ticket_without_set_time",
+            "_ticket_source",
             "KDS_TICKET_NEW",
             "KDS_TICKET_LATE",
             "CONDITIONS",
@@ -20626,7 +20628,8 @@
           "symbols": [
             "NO_SET_TIME",
             "is_no_set_time",
-            "no_set_time_until"
+            "no_set_time_until",
+            "no_set_time_deadline"
           ]
         }
       ],

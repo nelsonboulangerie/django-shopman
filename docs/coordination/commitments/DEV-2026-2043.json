@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2043",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "geralmente falamos 'sem horario', ou seja, avisamos assim que ficar pronto (dentro do expediente, claro).",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2043: aceite shopman/backstage/tests/test_sem_horario_na_equipe.py vermelho-verde na CI"
+}

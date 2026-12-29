@@ -337,23 +337,27 @@ def _agreed_goal(order: Order, kind: str, since_iso: str, goal: int, channel_con
     - **balcão**: a meta do balcão contada do combinado, não do pronto. Pronto
       antes da hora não é cliente atrasado.
 
+    "Sem horário marcado" (pedido grande) tem prazo no fechamento do dia combinado.
     ``None`` quando o pedido não combinou hora: vale a meta da etapa.
     """
     if kind not in _AGREED_STAGES:
         return None
+    from shopman.shop.policies.no_set_time import no_set_time_deadline
     from shopman.shop.services.fulfillment_window import promised_at
 
-    promised = promised_at(order)
+    closing = no_set_time_deadline(order)
+    promised = closing or promised_at(order)
     since = _parse(since_iso)
     if promised is None or since is None:
         return None
     clock = timezone.localtime(promised)
-    goal_label = f"combinado para as {format_clock(clock)}"
+    until = "combinado para" if closing is None else "sem horário marcado, prazo até"
+    goal_label = f"{until} as {format_clock(clock)}"
     today = today or timezone.localdate()
     if clock.date() != today:
         # Outro dia diz o dia, com a mesma palavra do selo do combinado
         # ("Era para ontem · ..." ao lado de "combinado para ontem às 15h").
-        goal_label = f"combinado para {commitment_day_label(clock.date(), today=today)} às {format_clock(clock)}"
+        goal_label = f"{until} {commitment_day_label(clock.date(), today=today)} às {format_clock(clock)}"
     if kind == "start":
         deadline = promised - timedelta(minutes=stage_goal("station", channel_config))
     elif kind == "handoff":
