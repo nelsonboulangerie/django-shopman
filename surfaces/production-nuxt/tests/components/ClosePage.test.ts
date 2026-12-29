@@ -287,6 +287,17 @@ const mountPage = () => {
   return wrapper;
 };
 
+/** O segundo argumento do `useQcKiosk`: se há lote aberto segurando o dia da tela. */
+function heldDay() {
+  const held: { gesture?: { value: boolean } } = {};
+  const kiosk = (globalThis as unknown as { useQcKiosk: () => unknown }).useQcKiosk;
+  vi.stubGlobal("useQcKiosk", (_date: string, gesture: { value: boolean }) => {
+    held.gesture = gesture;
+    return kiosk();
+  });
+  return held;
+}
+
 describe("Finalização", () => {
   it("mostra só os lotes em produção, sem a revisão de qualidade", () => {
     const wrapper = mountPage();
@@ -813,6 +824,32 @@ describe("Finalização: toda confirmação vai junto em todo reenvio", () => {
 
     expect(await answerAll(wrapper)).toEqual(askedOnce(causes));
     expect(success).toHaveBeenCalledTimes(1);
+  });
+
+  it("lote aberto ou avulso esperando resposta segura o dia da tela, e diz de que dia é (#6385)", async () => {
+    const held = heldDay();
+    quickFinish.mockReset().mockResolvedValue({ ok: false, shortage: { cause: "shortage" } });
+    const wrapper = mountPage();
+    const alerts = () => (wrapper.findComponent({ name: "ProductionHeader" }).props("alerts") as Array<{ id: string }>).map((item) => item.id);
+    expect(held.gesture?.value).toBe(false);
+    route.query = { lot: "4" };
+    await flushPromises();
+    expect(held.gesture?.value).toBe(true);
+    route.query = {};
+    await flushPromises();
+    expect(held.gesture?.value).toBe(false);
+
+    wrapper.findComponent({ name: "NuxtDrawer" }).vm.$emit("update:open", true);
+    await flushPromises();
+    await wrapper.findAll("button").find((button) => button.text().includes("Massa avulsa"))!.trigger("click");
+    await confirmCount(wrapper);
+    expect(held.gesture?.value).toBe(true);
+    expect(alerts()).toEqual(["other-day-lot"]);
+    // Passou do prazo: a contagem fica na tela, e a próxima confirmação já é do dia novo.
+    quickFinish.mockResolvedValue({ ok: false, blocked: { code: "action_disabled" } });
+    await answer(wrapper, "shortage");
+    expect(held.gesture?.value).toBe(false);
+    expect(wrapper.findComponent({ name: "QcCloseScreen" }).exists()).toBe(true);
   });
 
   it("mudar a quantidade depois de confirmar pergunta tudo de novo", async () => {

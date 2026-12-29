@@ -1,9 +1,15 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { nextTick } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick, ref } from "vue";
 import { installNuxtGlobals } from "../../../operator-kit/tests/support/composableEnv";
 import { useQcKiosk } from "~/composables/useQcKiosk";
 
 const env = installNuxtGlobals();
+// O dia de verdade; o tique de 15 s só existe com a tela montada, então aqui o teste o dá.
+let tick = () => {};
+vi.mock("~/composables/useProductionDay", async (original) => {
+  const { useProductionDay } = await original<typeof import("~/composables/useProductionDay")>();
+  return { useProductionDay: () => { const day = useProductionDay(); tick = day.tick; return day; } };
+});
 
 function qcPayload(overrides: Record<string, unknown> = {}) {
   return {
@@ -347,5 +353,47 @@ describe("useQcKiosk — dado velho visível (WP-F15)", () => {
     selectedDate.value = "2026-11-25";
     await nextTick();
     expect(kiosk.value).toBeNull();
+  });
+});
+
+// Recusado às 23h55 e confirmado às 0h05: em "hoje", a releitura trocava o dia debaixo do lote.
+describe("useQcKiosk: a meia-noite com um lote aberto (#6385)", () => {
+  beforeEach(() => {
+    env.reset();
+    vi.setSystemTime("2026-09-08T23:55:00-03:00");
+    env.fetchData.value = qcPayload();
+  });
+  afterEach(() => void vi.useRealTimers());
+  const afterMidnight = () => {
+    vi.setSystemTime("2026-09-09T00:05:00-03:00");
+    tick();
+    return nextTick();
+  };
+  const sent = () => env.useFetchMock.mock.lastCall![1].query.value;
+
+  it("a releitura leva o dia que a tela mostra, e o dia só vira quando o lote sai", async () => {
+    const gestureOpen = ref(true);
+    useQcKiosk("", gestureOpen);
+    expect(sent()).toEqual({ date: "2026-09-08" });
+
+    await afterMidnight();
+    expect(sent()).toEqual({ date: "2026-09-08" });
+    expect(env.refresh).not.toHaveBeenCalled();
+
+    gestureOpen.value = false;
+    await nextTick();
+    expect(sent()).toEqual({});
+    expect(env.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("sem lote aberto, a tela em hoje vira o dia sozinha; em outro dia, fica nele", async () => {
+    const { selectedDate } = useQcKiosk();
+    await afterMidnight();
+    expect(sent()).toEqual({});
+    expect(env.refresh).toHaveBeenCalledTimes(1);
+    selectedDate.value = "2026-09-07";
+    await nextTick();
+    expect(sent()).toEqual({ date: "2026-09-07" });
+    expect(env.refresh).toHaveBeenCalledTimes(2);
   });
 });

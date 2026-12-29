@@ -6,7 +6,7 @@
 // corrige a partição de um lote (QcCloseScreen em modo de correção). Mesma
 // projeção da Finalização (o quiosque de QC), outra pergunta.
 import type { QCOrderCardProjection } from "~/types/production";
-import { isStale } from "~/presentation/production";
+import { isStale, otherDayLotNotice } from "~/presentation/production";
 import { useProductionDay } from "~/composables/useProductionDay";
 import type { QcPartitionGroup } from "~/presentation/qc";
 import { qualityGate } from "~/presentation/qualityGate";
@@ -20,6 +20,7 @@ import {
 
 const route = useRoute();
 const routeDate = typeof route.query.date === "string" ? route.query.date : "";
+const correcting = ref<QCOrderCardProjection | null>(null);
 const {
   kiosk,
   selectedDate,
@@ -32,7 +33,7 @@ const {
   reviewQuality,
   reviewQualityBatch,
   correctQuality,
-} = useQcKiosk(routeDate);
+} = useQcKiosk(routeDate, computed(() => correcting.value !== null));
 
 const stale = computed(() =>
   isStale({ error: !!error.value, hasData: !!kiosk.value }),
@@ -41,8 +42,12 @@ const stale = computed(() =>
 // novo", em vez de ficar em branco (P1-18). Havendo dado, o aviso de dado velho mora
 // nos `alerts` do cabeçalho, com X (P2-07).
 const offline = computed(() => !!error.value && !kiosk.value);
-const qualityAlerts = computed<OperatorScreenAlert[]>(() =>
-  stale.value
+// O lote em correção diz de que dia é, como na Finalização.
+const otherDay = computed(() =>
+  correcting.value && kiosk.value ? otherDayLotNotice(kiosk.value.selected_date, todayISO.value) : "",
+);
+const qualityAlerts = computed<OperatorScreenAlert[]>(() => [
+  ...(stale.value
     ? [
         staleReadAlert(
           "os lotes",
@@ -50,8 +55,11 @@ const qualityAlerts = computed<OperatorScreenAlert[]>(() =>
           "Confira antes de confirmar: outro tablet pode ter mudado um lote.",
         ),
       ]
-    : [],
-);
+    : []),
+  ...(otherDay.value
+    ? [{ id: "other-day-lot", color: "info" as const, icon: "i-lucide-calendar", title: otherDay.value }]
+    : []),
+]);
 
 useHead({ title: "Qualidade" });
 
@@ -70,7 +78,7 @@ watch(
 );
 
 // Mesmo "Período" da Finalização: o lote de ontem se revisa a um toque de ‹.
-// "Hoje" vira à meia-noite (WP-F19); vazio é hoje e o servidor resolve.
+// "Hoje" vira à meia-noite (WP-F19), quando não há lote em correção.
 const { todayISO } = useProductionDay();
 const period = computed<PeriodSelection>({
   get: () => periodOfDay("day", selectedDate.value, todayISO.value),
@@ -82,7 +90,7 @@ const period = computed<PeriodSelection>({
 
 // O subtítulo diz o que a tela mostra; o dia, o seletor do cabeçalho mostra (#3676).
 const qualitySubtitle = computed(() =>
-  selectedDate.value === "" ? "lotes finalizados hoje" : "lotes finalizados no dia",
+  selectedDate.value === "" && !otherDay.value ? "lotes finalizados hoje" : "lotes finalizados no dia",
 );
 
 // O portão vê TODOS os lotes do dia, sem o filtro da busca: o cartão "N lotes
@@ -180,7 +188,6 @@ function goClose() {
 // Finalização: o voltar do navegador volta ao portão, e o anterior e o próximo
 // andam entre os lotes que o portão mostra com Corrigir.
 const QUALITY_LOTS_TRAIL = "production-quality-lots";
-const correcting = ref<QCOrderCardProjection | null>(null);
 const routeLot = computed(() =>
   typeof route.query.lot === "string" ? route.query.lot : "",
 );

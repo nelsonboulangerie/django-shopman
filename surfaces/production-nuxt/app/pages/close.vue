@@ -42,6 +42,7 @@ const CLOSE_LOTS_TRAIL = "production-close-lots";
 
 const route = useRoute();
 const routeDate = typeof route.query.date === "string" ? route.query.date : "";
+const gestureOpen = ref(false);
 const {
   kiosk,
   selectedDate,
@@ -53,7 +54,7 @@ const {
   fallbackPollMs,
   finish,
   quickFinish,
-} = useQcKiosk(routeDate);
+} = useQcKiosk(routeDate, gestureOpen);
 
 // Tolerante a dado velho: poll falhou com painel na tela = chip de degradação
 // (dado velho visível > painel em branco). No quiosque isso importa dobrado:
@@ -84,7 +85,7 @@ watch(
 // ── Data: o "Período" do kit em Dia (Tipo 2). A fornada esquecida de ontem
 // fecha por aqui, a um toque de ‹. Vazio é hoje (o servidor resolve), e o
 // futuro não tem lote para fechar. "Hoje" vira à meia-noite (WP-F19): vazio segue
-// o dia novo sozinho, porque o servidor resolve.
+// o dia novo sozinho, quando não há lote na mão (`useQcKiosk`).
 const { todayISO } = useProductionDay();
 // O seletor mostra o dia da rota: o Planejamento de amanhã abre a Finalização do lote de
 // amanhã, e o `max` de hoje o faria dizer "Hoje" (#3667). Não deixa ir além dele.
@@ -347,7 +348,7 @@ async function sendAttempt() {
     return;
   }
   // Resposta que o servidor não aceita mais (venceu, ou o lote mudou): a próxima pergunta de novo.
-  if (result.invalid) attempt.value = null;
+  if (result.invalid || result.blocked?.code === "action_disabled") attempt.value = null;
   if (result.shortage) shortage.value = result.shortage;
 }
 
@@ -411,7 +412,7 @@ const closeAlerts = computed<OperatorScreenAlert[]>(() => {
   const current = kiosk.value;
   if (!current) return staleAlerts;
   // Abrir um lote de outro dia diz de que dia ele é (o painel do lote não mostra a data).
-  if (selectedOrder.value) {
+  if (selectedOrder.value || attempt.value) {
     const notice = otherDayLotNotice(current.selected_date, todayISO.value);
     return notice
       ? [...staleAlerts, { id: "other-day-lot", color: "info", icon: "i-lucide-calendar", title: notice }]
@@ -465,6 +466,13 @@ const closeActions = computed(() =>
 const ovenFacts = useOvenFacts(kiosk, refresh);
 const ovenOrder = ref<QCOrderCardProjection | null>(null);
 const ovenMinutes = ref("0");
+// Lote na tela, timer aberto, ou lote avulso esperando resposta: a tela fica no dia dele.
+watch(
+  () => Boolean(selectedOrder.value || ovenOrder.value || attempt.value),
+  (open) => {
+    gestureOpen.value = open;
+  },
+);
 const ovenFresh = ref(true);
 const ovenKey = (order: QCOrderCardProjection) => String(order.pk);
 
