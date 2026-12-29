@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from django.db import connection
@@ -53,7 +54,7 @@ def _change(conversation, action, said="", *, confirmed=True):  # noqa: F811
 
 
 def _amend(conversation, text, *, order_ref=""):  # noqa: F811
-    _create_inbound(conversation, text, f"{order_ref} {text}")
+    _create_inbound(conversation, text, str(uuid4()))
     return order_amendment.propose(_claim_conversation(conversation), order_amendment.read(text), text=text, order_ref=order_ref)
 
 
