@@ -83,8 +83,8 @@ def disabled_reason() -> str:
 
     Contrato, modo e a chave de ligar (``SHOPMAN_CONCIERGE_ENABLED``), cada um com nome:
     um ``disabled`` sem motivo custou uma noite. A conexão de IA NÃO é motivo (WP-03 do
-    plano da Concierge): sem ela, ou com o freio cortando, o turno segue pelo caminho sem
-    modelo (porteiro, divisão local, executores) e o check avisa ``sem leitura por modelo``.
+    plano da Concierge): sem ela, ou com o freio cortando, o cliente é avisado, a conversa vai
+    para a equipe e o check avisa ``sem leitura por modelo``.
     """
     if config().get("contract_version") != 3:
         return "contract_gate"
@@ -1100,11 +1100,11 @@ ENGINE_ABSTAINED_REASON = "A Concierge não conseguiu responder; a equipe assume
 
 
 def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
-    """Processa as entradas do vínculo pelo motor do framework (O7, D-045: só o novo).
+    """Processa as entradas do vínculo e responde.
 
-    Antes do motor, só as portas que não são conversa: mídia, o teto de turnos do dia, o pedido de entrada no
-    site e a sacola da loja que chega pelo código ``NB-``. O resto é o turno do motor (``turn_framework.run``).
-    Quando o motor não diz nada ao cliente, a conversa vai à equipe, com o aviso da casa e o cartão.
+    Antes, só as portas que não são conversa: mídia, o teto de turnos do dia, o pedido de entrada no site e a sacola
+    da loja que chega pelo código ``NB-``. O resto é a conversa (``turn_run.answer``). Quando ela cai, a equipe assume,
+    com o aviso da casa e o cartão.
     """
     conversation, binding, inbound = _claim(conversation_id, binding_id)
     result = TurnResult(
@@ -1115,6 +1115,7 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
         return result
     ids = [message.pk for message in inbound]
     window_evidence = _best_window_evidence(binding, inbound)
+    from . import turn_run
     from .turn_outcome import TurnOutcome, collapse_repeats
 
     # A régua (OBS0310-K): custo e tempo do turno, gravados no primeiro bloco
@@ -1185,39 +1186,17 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
             # aceite é do serviço de transferência, e a frase é da casa, sem modelo.
             outcome = arrival
         else:
-            # O turno é o do motor: a resposta já saiu pelo mesmo caminho do envio; aqui só se fecha o turno.
-            if any((message.envelope or {}).get("correlation_ref") == LATE_SOURCE for message in inbound):
-                # A mensagem chegou pela varredura (o webhook a perdeu): a resposta sai atrasada, e a casa diz,
-                # numa frase, antes da resposta do motor (dono, 24/11/2026). A chave de envio a faz sair uma vez.
-                apology = (copy_message(LATE_REPLY_COPY_KEY) or "").strip()
-                if apology:
-                    send_out_of_turn(conversation, apology, send_key=f"late:{ids[-1]}")
-            framework = _framework_turn(conversation, inbound)
-            assert_turn_authority(conversation, for_mutation=False)
-            if framework is None:
-                # O motor não disse nada ao cliente: o caminho nobre, a equipe com o aviso da casa e o cartão.
-                logger.warning("concierge.turn_abstained conversation=%s", conversation.pk)
+            # A conversa (dono, 28/12/2026): o turno lê a fala, a loja faz e a resposta sai pelo caminho comum, abaixo.
+            try:
+                outcome = turn_run.answer(conversation, inbound, turn_text)
+            except TurnRevoked:
+                raise
+            except Exception:
+                logger.exception("concierge.turn_failed conversation=%s", conversation.pk)
+                turn_run.tell_what_was_done(conversation, inbound)
                 meter.layer = metrics.LAYER_TEAM
                 mark_handoff(conversation, binding, ENGINE_ABSTAINED_REASON, consumed_ids=ids, meter=meter)
                 return TurnResult(conversation.pk, handoff=True, processed_message_ids=ids)
-            meter.layer = metrics.LAYER_FRAMEWORK
-            _close_turn(conversation, binding, ids)
-            result.processed_message_ids = ids
-            result.replies = [framework.text] if framework.text else []
-            handoff = getattr(conversation, "_framework_handoff", None)
-            if handoff:
-                # O motor encaminhou (``handoff``): a entrega à equipe depois do turno fechado, com o cartão
-                # de "cliente esperando atendente". O aviso ao cliente foi a frase do motor.
-                # O cartão vai ao lugar certo pela triagem do motivo (``turn_framework.handoff_triage``): outra mesa,
-                # ou o pedido de pessoa com o título dele.
-                from .turn_framework import handoff_triage
-
-                mark_handoff(conversation, binding, FRAMEWORK_HANDOFF_REASONS.get(handoff, FRAMEWORK_HANDOFF_REASON),
-                             triage=handoff_triage(handoff))
-                result.handoff = True
-                return result
-            result.pending_more = bool(unanswered_inbound(conversation, binding))
-            return result
         meter.layer = outcome.layer
         from . import house_rules
         from .transport import semantic_blocks
@@ -1236,9 +1215,10 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
 
         # Regras da casa (OBS0310-M): a resposta das portas da casa passa pela tabela antes
         # de ser gravada. O que ela segura não sai: a conversa vai para a equipe.
-        receipts = house_rules.receipts_for(outcome)
+        receipts = outcome.receipts or house_rules.receipts_for(outcome)
+        written = [outcome.reply_text, *outcome.extra_replies]
         reviewed = house_rules.review(
-            [outcome.reply_text, *outcome.extra_replies],
+            written if outcome.own_words is None else [outcome.own_words],
             house_rules.ReplyContext(
                 receipts=receipts,
                 customer_text=turn_text,
@@ -1251,6 +1231,7 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                 conversation.pk,
                 ",".join(sorted({v.rule for v in reviewed.held})),
             )
+            turn_run.tell_what_was_done(conversation, inbound)
             meter.layer = metrics.LAYER_HOUSE_RULE
             mark_handoff(
                 conversation,
@@ -1261,7 +1242,8 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                 house_rules_held=reviewed.as_envelope(),
             )
             return TurnResult(conversation.pk, handoff=True, processed_message_ids=ids)
-        reply_text, *extra_replies = reviewed.texts
+        # No turno, a tabela confere o que a IA escreveu; o recibo da loja cita o cliente e sai como está.
+        reply_text, *extra_replies = reviewed.texts if outcome.own_words is None else written
         if reply_text and any((message.envelope or {}).get("correlation_ref") == LATE_SOURCE for message in inbound):
             # A mensagem chegou pela varredura (o webhook a perdeu): a resposta sai atrasada,
             # e a casa diz, numa frase, antes de responder (dono, 24/11/2026).
@@ -1278,7 +1260,7 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
         with transaction.atomic():
             Conversation.objects.select_for_update().get(pk=conversation.pk)
             assert_turn_authority(conversation, for_mutation=False)
-            prepared = []
+            prepared, kept = [], turn_run.envelopes(outcome, texts)
             for index, text in enumerate(texts):
                 prepared.append(
                     _prepare_reply(
@@ -1302,7 +1284,8 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                         receipts=receipts,
                         customer_text=turn_text,
                         # O que a tabela já consertou no turno vai no primeiro bloco.
-                        house_rules_found=reviewed.violations if index == 0 else (),
+                        house_rules_found=reviewed.violations if index == 0 and outcome.own_words is None else (),
+                        kept=kept[index],
                     )
                 )
             if not prepared:
@@ -1315,6 +1298,8 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                     state=Conversation.State.HANDOFF
                 )
                 return result
+            if outcome.team is not None:  # a frase diz que a equipe foi chamada: o cartão dela nasce antes de a frase sair
+                _triage_alert(conversation, outcome.team, synced=True)
             if stored is not None:
                 flags = dict(Conversation.objects.get(pk=conversation.pk).flags or {})
                 Conversation.objects.filter(pk=conversation.pk).update(
@@ -1327,11 +1312,18 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
                 last_order_ref=outcome.order_ref or conversation.last_order_ref,
             )
         result.processed_message_ids = ids
-        for message in prepared:
-            _dispatch_reply(conversation, message)
+        sent = [_dispatch_reply(conversation, message) for message in prepared]
+        if any(message.transport_state == "not_applied" for message in sent):  # escreveram entre o preparo e o envio
+            turn_run.tell_what_was_done(conversation, inbound, heard={m.text for m in sent if m.transport_state != "not_applied"})
         result.replies = texts
+        if outcome.team is not None:
+            # A conversa passou para uma pessoa: a frase já saiu acima, com o cartão da equipe criado.
+            mark_handoff(conversation, binding, outcome.team.summary, triage=outcome.team)
+            result.handoff = True
+            return result
     except TurnRevoked:
         result.fallback = "revoked"
+        turn_run.tell_what_was_done(conversation, inbound)
     finally:
         observation_privacy.release_known_names(names_token)
         Conversation.objects.filter(
@@ -1368,6 +1360,7 @@ def _prepare_reply(
     house_rules_held=None,
     house_rules_found=(),
     send_key="",
+    kept=None,
 ):
     """Grava a resposta para envio. Toda resposta passa aqui, e aqui passa pelas regras da casa.
 
@@ -1428,6 +1421,7 @@ def _prepare_reply(
             # A chave de envio do motor do framework (``send:<decisão>``): a mesma chave nunca
             # envia duas vezes (``send_out_of_turn``).
             **({"send_key": send_key} if send_key else {}),
+            **(kept or {}),
         },
         usage=_turn_usage(meter),
     )

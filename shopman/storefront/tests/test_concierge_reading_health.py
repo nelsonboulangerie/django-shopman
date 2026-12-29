@@ -16,7 +16,7 @@ from shopman.watchman.contracts import Status
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.tests.ai_support import configure_ai
-from shopman.storefront.concierge import reading_health
+from shopman.storefront.concierge import reading_health, turn_mind
 from shopman.storefront.tests.test_concierge_engine import CONCIERGE_SETTINGS
 from shopman.storefront.watchman_checks import ConciergeReadingCheck
 
@@ -38,6 +38,13 @@ def test_with_a_reader_the_concierge_reads_with_a_model_and_nothing_is_on_screen
     assert reading_health.current() == reading_health.ReadingState(True)
     assert reading_health.sync_alert() == {"opened": 0, "resolved": 0}
     assert _open() == []
+
+
+def test_the_alert_asks_about_the_same_purpose_the_conversation_uses(monkeypatch):
+    """Se a finalidade sumir ou mudar de lugar, este teste cai: o aviso perguntaria por outra coisa e ficaria calado."""
+    asked = []
+    monkeypatch.setattr("shopman.shop.ai.resolve", asked.append)
+    assert reading_health.current().active and asked == [turn_mind.PURPOSE] == ["concierge_turn"]
 
 
 def test_without_a_key_one_error_alert_names_the_cause_and_does_not_repeat():

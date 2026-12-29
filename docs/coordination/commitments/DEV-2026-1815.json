@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1815",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "não preciso da concierge atual. assim que for possivel meu teste, ligue a nova, apenas para o meu contato, claro! e ponto final. \"retirar\" ou \"receber\" não é a linguagem que se fala! falamos \"se é ou se seria para entrega ou retirada\"! é assim que falamos (o atendimento passa pelo turno novo)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_turno_ligacao.py"
+}

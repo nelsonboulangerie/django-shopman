@@ -16,8 +16,6 @@ A volta continua atrás de ``human_return_enabled`` (desligada em produção).
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 from django.utils import timezone
 from shopman.orderman.models import Directive, Order, Session
@@ -25,13 +23,14 @@ from shopman.orderman.models import Directive, Order, Session
 from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage
 from shopman.shop.services.notification import ORDER_NOTICE_NOTE
 from shopman.shop.tests.ai_support import configure_ai
-from shopman.storefront.concierge import cancellation, service, turn_framework
+from shopman.storefront.concierge import cancellation, service
 from shopman.storefront.tests.support.concierge_transport_v3 import (
     adapter_class,
     connection,
     event,
     reset_adapter,
 )
+from shopman.storefront.tests.support.concierge_turn import stub_answer as stub_turn
 
 pytestmark = pytest.mark.django_db
 
@@ -55,17 +54,6 @@ def enabled(settings, monkeypatch):
     }
     reset_adapter()
     monkeypatch.setattr(service, "_alert", lambda *args, **kwargs: None)
-
-
-def stub_turn(monkeypatch, respond) -> None:
-    """O turno do motor trocado por um dublê: ``respond(conversation, inbound)`` devolve o texto que
-    o motor disse ao cliente, ou ``None`` (o motor não disse nada, e a conversa vai à equipe)."""
-
-    def run(conversation, inbound, *, channel=None, interrupted=None):
-        text = respond(conversation, inbound)
-        return None if text is None else SimpleNamespace(text=text)
-
-    monkeypatch.setattr(turn_framework, "run", run)
 
 
 def _inbound(text: str, event_id: str):

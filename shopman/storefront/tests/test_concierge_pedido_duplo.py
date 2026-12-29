@@ -16,8 +16,9 @@ import pytest
 from django.test import override_settings
 from django.utils import timezone
 
-from shopman.shop.models import ConversationBinding, Shop
+from shopman.shop.models import ConversationBinding
 from shopman.storefront.concierge import inbound_sweep, service
+from shopman.storefront.tests.support.concierge_turn import stub_answer
 from shopman.storefront.tests.test_concierge_engine import (
     CONCIERGE_SETTINGS,
     PROVIDER,
@@ -36,11 +37,8 @@ THANKS = "obrigada!"
 
 
 @pytest.fixture
-def nice_on():
-    """As três classes da Nice ligadas na loja, como no ar: o motor responde."""
-    shop = Shop.load()
-    shop.conversational_live_inform = shop.conversational_live_handoff = shop.conversational_live_order = True
-    shop.save()
+def nice_on(monkeypatch):
+    stub_answer(monkeypatch, lambda conversation, inbound: "Nós que agradecemos!")
 
 
 def _recovered_by_the_sweep(conversation, monkeypatch, text):

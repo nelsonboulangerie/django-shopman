@@ -9,7 +9,8 @@ porta da sacola (``service._cart_arrival``) por uma função que recebe ``conver
 
 from __future__ import annotations
 
-from shopman.storefront.concierge import service
+from shopman.storefront.concierge import service, turn_run
+from shopman.storefront.concierge.turn_outcome import TurnOutcome
 
 
 def stub_turn(monkeypatch, respond) -> None:
@@ -21,3 +22,15 @@ def stub_turn(monkeypatch, respond) -> None:
             conversation=conversation, binding=binding, turn_text=turn_text
         ),
     )
+
+
+def stub_answer(monkeypatch, respond) -> None:
+    """O turno trocado por um dublê: ``respond(conversation=..., inbound=...)`` devolve o texto, ou ``None`` (o turno caiu)."""
+
+    def answer(conversation, inbound, said):
+        text = respond(conversation=conversation, inbound=inbound)
+        if text is None:
+            raise RuntimeError("o turno caiu")
+        return TurnOutcome(reply_text=text)
+
+    monkeypatch.setattr(turn_run, "answer", answer)

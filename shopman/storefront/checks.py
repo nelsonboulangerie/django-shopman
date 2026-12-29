@@ -124,21 +124,20 @@ def concierge_findings(config: dict | None = None) -> list[tuple[str, str, str]]
 def concierge_notices(config: dict | None = None) -> list[tuple[str, str, str]]:
     """O que funciona pior, mas não impede a Concierge de responder.
 
-    Sem conexão de IA a Concierge responde pelo caminho sem modelo (WP-03 do plano da
-    Concierge): é aviso, nunca pendência que reprova o ``concierge_check``.
+    Sem conexão de IA a Concierge avisa o cliente e passa a conversa à equipe: é aviso, nunca
+    pendência que reprova o ``concierge_check``.
     """
     config = config if config is not None else _concierge_config()
     if not config.get("enabled"):
         return []
     notices: list[tuple[str, str, str]] = []
-    for purpose, what in (("intents", "a leitura de partes"),):
+    for purpose, what in (("concierge_turn", "a conversa"),):
         problem = _ai_problem(purpose)
         if problem:
             notices.append((
                 "SHOPMAN_W022",
                 f"Concierge sem leitura por modelo: {what} está sem conexão de IA utilizável "
-                f"({problem}). Ela responde pelo caminho sem modelo (porteiro, divisão local e "
-                "executores).",
+                f"({problem}). Quem escrever vai para a equipe.",
                 "Para ler com modelo, cadastre a conexão em Admin → Conexões de IA e libere-a "
                 "para mensagem de cliente.",
             ))

@@ -159,15 +159,17 @@ def test_the_integrations_admin_saves_the_manychat_account(surface, admin_client
 
 
 @override_settings(SHOPMAN_CONCIERGE={**CONCIERGE_SETTINGS, "human_return_enabled": True})
-def test_the_card_says_who_and_what_she_wrote_and_nothing_else(conversation, outbox):  # noqa: F811
+def test_the_card_says_who_and_what_she_wrote_and_nothing_else(conversation, outbox, monkeypatch):  # noqa: F811
     """Coordenação, 20/11/2026: título "Ana pediu para falar com alguém da equipe"; corpo só
     com o que ela escreveu, entre aspas, e há quanto tempo. Nada de "urgência: agora",
     "Cliente: Ana" ou "Responda pelo Live Chat"."""
     from shopman.backstage.projections.alerts import build_operator_alerts_projection
     from shopman.backstage.services import alerts as alert_service
     from shopman.shop.models import Shop
+    from shopman.storefront.concierge import turn_run
 
-    # O pedido de pessoa é lido pelo motor (O7): as classes da Nice ligadas, como no ar.
+    asks = '{"actions": [{"do": "call_person", "reason": "pediu uma pessoa"}], "enough": true}'
+    monkeypatch.setattr(turn_run.Mind, "__call__", lambda mind, request: asks)
     shop = Shop.load()
     shop.conversational_live_inform = shop.conversational_live_handoff = shop.conversational_live_order = True
     shop.save()

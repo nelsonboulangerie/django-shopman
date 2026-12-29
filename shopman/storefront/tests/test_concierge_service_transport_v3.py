@@ -18,7 +18,7 @@ from shopman.shop.models import (
     OutboundAttempt,
 )
 from shopman.shop.tests.ai_support import configure_ai
-from shopman.storefront.concierge import service, transport, turn_framework
+from shopman.storefront.concierge import service, transport
 from shopman.storefront.concierge.contracts import HandoffOutcome, SendOutcome, WindowEvidence
 from shopman.storefront.concierge.handler import ConciergeTurnHandler
 from shopman.storefront.tests.support.concierge_transport_v3 import (
@@ -27,6 +27,7 @@ from shopman.storefront.tests.support.concierge_transport_v3 import (
 from shopman.storefront.tests.support.concierge_transport_v3 import connection as _connection
 from shopman.storefront.tests.support.concierge_transport_v3 import event as _event
 from shopman.storefront.tests.support.concierge_transport_v3 import reset_adapter
+from shopman.storefront.tests.support.concierge_turn import stub_answer as stub_turn
 
 pytestmark = pytest.mark.django_db
 
@@ -57,23 +58,6 @@ def concierge_v3(settings, monkeypatch):
     }
     reset_adapter()
     monkeypatch.setattr(service, "_alert", lambda *args, **kwargs: None)
-
-
-def stub_turn(monkeypatch, respond) -> None:
-    """O motor trocado por um dublê que fala pelo mesmo caminho dele (O7, D-045).
-
-    ``respond(conversation=..., inbound=...)`` devolve o texto do turno. Como o motor, o dublê confere
-    ``interrupted`` antes de enviar e envia pelo canal da Nice (``service.send_out_of_turn``).
-    """
-
-    def run(conversation, inbound, *, channel=None, interrupted=None):
-        text = respond(conversation=conversation, inbound=inbound)
-        if not text or (interrupted is not None and interrupted()):
-            return None
-        service.send_out_of_turn(conversation, text, send_key=f"send:{conversation.turn_fence}")
-        return SimpleNamespace(text=text)
-
-    monkeypatch.setattr(turn_framework, "run", run)
 
 
 def _intake(event=None):

@@ -18,7 +18,7 @@ from django.test import override_settings
 
 from shopman.shop.models import Conversation, ConversationMessage, Shop
 from shopman.shop.tests.ai_support import configure_ai
-from shopman.storefront.concierge import model_reader, observation_privacy, service, triage
+from shopman.storefront.concierge import observation_privacy, service, triage, turn_run
 from shopman.storefront.concierge.intent_benchmark import Prediction
 from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixtures)
     CONCIERGE_SETTINGS,
@@ -104,27 +104,6 @@ def test_without_ai_connection_the_concierge_is_not_disabled(conversation, witho
     assert service.disabled_reason() == ""
 
 
-@pytest.mark.django_db
-def test_without_ai_connection_a_whole_turn_answers_courtesy_and_product(
-    conversation, outbox, without_ai  # noqa: F811 (fixtures)
-):
-    """Sem chave, o motor lê pela regra local e responde sem modelo."""
-    _all_classes_on()
-    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
-        _receive(conversation, "bom dia", "sem-chave-1")
-        first = service.run_turn(conversation.pk, _binding(conversation).pk)
-        _receive(conversation, "tem pão francês?", "sem-chave-2")
-        second = service.run_turn(conversation.pk, _binding(conversation).pk)
-
-    assert not first.handoff and not second.handoff
-    assert first.fallback == "" and second.fallback == ""
-    assert len(outbox.sent) == 2
-    assert outbox.sent[0] == service.copy_message("CONCIERGE_SMALL_TALK_OFFER").strip()  # o cumprimento (O7)
-    assert "Pão Francês" in outbox.sent[1]
-    stamps = ConversationMessage.objects.filter(conversation=conversation, kind="reply")
-    assert all(not (stamp.usage or {}).get("calls") for stamp in stamps)
-
-
 # ── (b) O leitor de IA só recebe texto redigido ───────────────────────
 
 
@@ -167,10 +146,9 @@ def test_a_whole_turn_sends_neither_the_name_nor_personal_data_to_jev_or_reading
     conversation.customer_name = CUSTOMER_NAME
     conversation.save(update_fields=["customer_name"])
     jev = JevFalso()
-    ai = FakeAI([{"act": "ask_item", "span": "tem pão francês?", "product": "pão francês"}])
+    read = []
     monkeypatch.setattr(intent_benchmark, "JevContender", lambda **kwargs: jev)
-    real = model_reader.NiceReader
-    monkeypatch.setattr(model_reader, "NiceReader", lambda **kwargs: real(client=ai, model="m"))
+    monkeypatch.setattr(turn_run.Mind, "__call__", lambda mind, request: read.append(request.system + request.user) or "")
     text = "Maria aqui, meu CPF é 123.456.789-09. tem pão francês?"
     _receive(conversation, text, "nome-no-turno")
     with override_settings(
@@ -178,11 +156,9 @@ def test_a_whole_turn_sends_neither_the_name_nor_personal_data_to_jev_or_reading
     ):
         service.run_turn(conversation.pk, _binding(conversation).pk)
 
-    assert jev.sent and ai.requests
-    sent = [*jev.sent, *(str(request["messages"]) for request in ai.requests)]
-    for each in sent:
+    assert read and "tem pão francês?" in read[0]
+    for each in [*jev.sent, *read]:
         _assert_without(("Maria", "Souza", "123.456.789-09"), each, "O leitor de IA")
-    assert "Pão Francês" in outbox.sent[-1]
     # O nome não ficou preso no redator depois do turno.
     assert "Maria" in observation_privacy.redact_observation_text("Maria aqui").text
 

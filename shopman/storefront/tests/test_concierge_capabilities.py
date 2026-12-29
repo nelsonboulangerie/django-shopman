@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from django.utils import timezone
 
-from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage, OutboundAttempt, Shop
+from shopman.shop.models import Channel, Conversation, ConversationBinding, ConversationMessage, OutboundAttempt, Shop
 from shopman.shop.tests.ai_support import configure_ai
 from shopman.storefront.concierge import service, transport
 from shopman.storefront.concierge.contracts import WindowEvidence
@@ -46,6 +46,7 @@ def channel(request, settings, monkeypatch):
     }
     reset_adapter()
     monkeypatch.setattr(service, "_alert", lambda *args, **kwargs: None)
+    Channel.objects.create(ref="web", name="Loja online")
     Shop.objects.create(
         name="Casa",
         conversational_live_inform=True,
@@ -177,11 +178,11 @@ def test_human_escape_acks_on_causal_binding(channel):
     result = service.run_turn(conversation.pk, binding.pk)
     conversation.refresh_from_db()
     ack = conversation.messages.get(kind=ConversationMessage.Kind.REPLY)
+    assert ack.text == "Chamei uma pessoa da equipe, que continua com você por aqui."
     assert result.handoff and conversation.state == Conversation.State.HANDOFF
     assert ack.binding == binding
-    assert ack.envelope["purpose"] == "handoff_ack"
     assert ack.transport_state == "accepted"
-    assert adapter_class().sent == [(channel.key, channel.subject, service.copy_message("CONCIERGE_HANDOFF_ACK"))]
+    assert adapter_class().sent == [(channel.key, channel.subject, ack.text)]
 
 
 def test_identity_gate_is_closed_even_when_profile_claims_phone(channel, settings):

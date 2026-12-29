@@ -273,6 +273,11 @@ templates}`. `path`: `ia` (a IA da rota `intents` leu), `portao` (o Jev ou outro
 outras leituras (o portão que discordou); `fallbacks`: as quedas do motor (`conference:*`,
 `reference_failed:*`); `moves` e `templates`: o que o motor escolheu e disse. Escrita só pelo turno vivo;
 diagnóstico, não muda a decisão; vence com a mensagem.
+O turno novo (28/12/2026; `concierge/turn_run.py`) grava a mesma chave: `path` é `ia`, ou `regra_local:<falha>` quando a resposta saiu sem a IA (`max_tokens`, a classe do erro, `resposta_ilegivel`);
+`acts`, as ações pedidas, com `{recusado}` na que a loja recusou; `fallbacks`, as falhas e os problemas de conferência; `moves`, `facts` ou `person` quando houve queda.
+Memória do turno novo: cada resposta dele (`kind=reply`) leva `envelope["as_read"]`, o texto como a IA o relê (sem endereço nem código de pagamento), e `envelope["turn"]`, `{}` em todas menos a última,
+que traz `{offer, standing, shown}`: a proposta da pergunta, as prévias mostradas (`{<ação>: {offer, by, seen}}`) e as opções listadas. A última leva também `envelope["private"]` = `{"resposta 1": <a fala>, "restrição 2": <a alergia contada>, ...}`,
+o que as marcas escondem da IA: dado pessoal, que some com a mensagem na exclusão da conta e nunca vai à IA. Só conta o que chegou ao cliente antes de ele escrever, e a volta da equipe zera `turn`.
 Régua da Concierge (OBS0310-K, fatia 1 do `docs/plans/CONCIERGE-ARQUITETURA-ALVO.md`;
 `shopman/storefront/concierge/metrics.py`): o PRIMEIRO bloco de resposta de cada turno (`kind=reply`,
 inclusive o aviso de handoff `purpose=handoff_ack`) grava em `ConversationMessage.usage` =
@@ -282,7 +287,7 @@ Os outros blocos do mesmo turno ficam com `usage = {}` (um registro por turno, s
 `layer` é quem respondeu: `framework` (o turno do motor), `media`, `turn_limit`, `context` (a porta da
 casa, sem modelo: a entrada no site, a sacola da loja pelo código NB), `team` (o motor não respondeu e a equipe assumiu),
 `handoff` (uma porta da casa chamou a equipe) ou `house_rule` (regra da casa: frase fixa de R7/R8, ou resposta segurada que virou handoff). `triage.classifier` é `jev` (registros anteriores ao WP-08 podem ter `anthropic`, `agent` e `agent_handoff`); `source` como
-`envelope["triage"]`. `calls` tem uma linha por (etapa, modelo): `{stage: intents|jev, model,
+`envelope["triage"]`. `calls` tem uma linha por (etapa, modelo): `{stage: turn|intents|jev, model,
 provider: anthropic|typesafe, calls, input_tokens, output_tokens, cache_read_input_tokens,
 cache_creation_input_tokens, cost_usd}`; os totais somam as linhas. `cost_usd` é estimativa em US$ pela
 tabela de `shop/services/ai_pricing.py` (leitura de cache a 0,1 e escrita a 1,25 do preço de entrada;

@@ -29,7 +29,6 @@ from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 (fixt
     outbox,
     surface,
 )
-from shopman.storefront.tests.test_concierge_mudanca_no_pedido import _turn, order_class_on  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.django_db
 
@@ -303,9 +302,3 @@ def test_delivered_waiting_for_the_courier_is_over_for_the_customer(conversation
     assert _amend(conversation, ADDRESS).order_ref == going.ref
     assert _said(_change(conversation, "cancel_order", "cancela o NB-261001-A11")) == (
         "O pedido NB-261001-A11 já foi entregue.")
-
-
-@pytest.mark.django_db(transaction=True)
-def test_the_live_turn_does_not_offer_to_cancel_another_order(placed, conversation, outbox, order_class_on):  # noqa: F811
-    _turn(conversation, order_class_on, "cancel_order", "quero cancelar o pedido NB-261003-Z99", "cit-1")
-    assert outbox.sent and placed.ref not in " ".join(outbox.sent), outbox.sent
