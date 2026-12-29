@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2047",
+  "tipo": "solicitacao",
+  "origem": "Chefe de Engenharia, 29/12/2026, sobre a auditoria da Concierge",
+  "compromisso": "Hora, data, prazo, estoque e saúde: só o que a loja sustenta sai para o cliente. Reproduza os quatro em vermelho primeiro.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/storefront/tests/test_turno_estado.py"
+}

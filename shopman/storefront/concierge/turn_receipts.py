@@ -3,10 +3,14 @@
 O texto diz que algo foi feito de três jeitos: quem fez ("coloquei"), quem vai fazer ("vou colocar") e a coisa feita ("está anotado"). Os dois
 primeiros só saem com o recibo da ação. O terceiro também vale para o que a tela mostra (a sacola que já havia, o pedido registrado), menos o que é
 da equipe: aviso antigo, ou que falhou, não é recibo. O que esta lista de verbos não alcança, a conferência por sentido lê depois.
+
+O que a frase diz do estado confere-se com o estado, e não com a ação nem com o que o cliente disse: o que está na sacola ou no total (item e quantos,
+taxa, cupom, desconto) e quanto há de um item. "O total já inclui a taxa" é verdade se a taxa está nele, feita agora ou não, e mentira se não está.
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from .house_rules import fold
 
@@ -34,7 +38,7 @@ def given(name: str, args: dict, outcome) -> frozenset[str]:
 #: O que se diz que foi feito, pela palavra que vem com o verbo.
 _THINGS = (
     (TAX, r"cpf|cnpj|documento|nota"), (NOTED, r"observac\w+|recado|restric\w+|alergi\w+"), (WHEN, r"horario|dia|data|entrega|retirada|endereco|\d{1,2}h(?:\d\d)?|amanha"),
-    (PAID, r"pagamento|pix|cartao"), (TEAM, r"pergunta|duvida|reclamac\w+|queixa"), (CUT, r"desconto"), (ORDER, r"pedido|encomenda|compra"),
+    (PAID, r"pagamento|pix|cartao"), (TEAM, r"pergunta|duvida|reclamac\w+|queixa"), (CUT, r"desconto|cupom"), (ORDER, r"pedido|encomenda|compra"),
     (PUT, r"\d+|dois|duas|tres|quatro|itens?|sacola|carrinho"))
 _THING = re.compile("|".join(rf"(?P<t{n}>\b(?:{words})\b)" for n, (_, words) in enumerate(_THINGS)))
 _SMALL = r"\W*(?:(?:o|a|os|as|seus?|suas?|ess[ea]|est[ea]|uma?|n[oa]|para|pra|como|ja|aqui|tambem)\W+)*"
@@ -56,14 +60,18 @@ def _did(stems: str, more: str = "") -> re.Pattern:
 def _done(stems: str) -> re.Pattern:
     """A coisa feita: "foi colocado", "já está anotado", "Anotado", "pedido registrado"; e "anotamos", que tanto é o feito quanto o que a casa faz."""
     return re.compile(rf"(?:(?<!\bnao )\b(?:foi|foram|esta|estao|ta|ficou|ficaram|ja|tudo)\s+(?:\w+\s+){{0,2}}|^\W*"
-                      rf"|\b(?:itens?|sacola|horario|entrega|retirada|observacao|pedido|encomenda|compra)\s+(?:\S*\d\S*\s+)?)(?:{stems})[ai]d[oa]s?\b"
+                      rf"|\b(?:itens?|sacola|horario|entrega|retirada|observacao|pedido|encomenda|compra|taxa|cupom|desconto)\s+(?:\S*\d\S*\s+)?)(?:{stems})[ai]d[oa]s?\b"
                       rf"|(?<!\bnao )(?<!\be )(?<!\bque )\b(?:{stems})[ai]mos\b(?!\s+se\b)")
 
 
 _ACTS = ((_did(_PUT, r"pus|pusemos|trouxe"), "put"), (_did(_TAKE), "take"), (_did(_CHANGE, "fiz"), "change"), (_did(_CLOSE), "close"),
          (_did("cancel"), "cancel"), (_did("aplic|apliqu|arredond"), "cut"))
 _STATES = ((_done(_PUT), "put"), (re.compile(r"(?<!\bnao )\b(?:esta|estao|ta|tao|ficou|ficaram|tem|temos)\b[^,:]*\bna\s+(?:sua\s+)?sacola\b"), "put"),
-            (_done(_TAKE.replace("retir|", "")), "take"), (_done(_CHANGE), "change"), (_done(_CLOSE + "|realiz|efetu"), "close"), (_done("cancel"), "cancel"))
+            (_done(_TAKE.replace("retir|", "")), "take"), (_done(_CHANGE), "change"), (_done(_CLOSE + "|realiz|efetu"), "close"), (_done("cancel"), "cancel"), (_done("aplic"), "cut"))
+#: Quanto há: "temos 50 baguetes", "50 baguetes disponíveis". Número que ele disse não é estoque.
+_STOCK = re.compile(r"(?<!\bnao )\b(?:temos|tem|ha|restam?|sobra(?:m|ram)?|sobrou|vendemos|consigo|conseguimos)\b[^,;]*?\d[^,;]*|\d+ [^,;\d]*\bdisponive(?:l|is)\b")
+#: Onde acaba o que o verbo pôs: "coloquei 4 ciabattas, mas o croissant acabou". "E 2 croissants" ainda é dele.
+_CLAUSE = re.compile(r",|\b(?:mas|porem|so que|se|porque|quando)\b|\be\b(?!\s+(?:\d|uma?|dois|duas|tres|quatro)\b)")
 _SENT = re.compile(r"(?<!\bnao )(?<!\bque )(?<!\bque te )\b(?:mandei|enviei|mandamos|enviamos)\b.*\b(?:link|codigo|pix|pagina)\b")
 _TO_TEAM = tuple(re.compile(pattern) for pattern in (
     rf"(?<!\bnao )(?<!\bte )(?<!\blhe )\b(?:{_TELL})(?:ei|amos|arei|aremos)\b|\b(?:vou|vamos|acabei\s+de|acabamos\s+de|estou)\s+(?:\w+\s+){{0,2}}(?:{_TELL})(?:ar|ando)\b",
@@ -94,15 +102,25 @@ def _needs(kind: str, sentence: str, hit: re.Match) -> frozenset[str]:
     return frozenset({thing(near)}) if near else EVERY
 
 
-def unbacked(text: str, did: set[str], seen: set[str]) -> list[str]:
-    """O que o texto diz que se fez e não tem recibo: ``did`` é o das ações desta fala, ``seen``, o que a tela já mostra (nunca a equipe)."""
+def unbacked(text: str, did: set[str], seen: set[str], has: Callable[[str, bool], bool | None] = lambda said, stock: None) -> list[str]:
+    """O que o texto diz que se fez e não tem recibo: ``did`` é o das ações desta fala, ``seen``, o que a tela já mostra (nunca a equipe).
+    ``has`` confere o trecho com o estado, que é a sacola ou o estoque; ``None``, se ele não nomeia nada dele, e aí vale o recibo."""
     wrong = []
+
+    def true(kind: str, sentence: str, hit: re.Match, backed: set[str]) -> bool:
+        there = None
+        if kind in ("put", "cut"):
+            there = has(_CLAUSE.split(sentence[hit.end():])[0], False)
+            there = has(_CLAUSE.split(sentence[:hit.end()])[-1], False) if there is None else there
+        return bool(_needs(kind, sentence, hit) & backed) if there is None else there
+
     for sentence in re.split(r"(?<!\d)[.!?;\n]+|[.!?;]+(?!\d)", fold(text)):
         for patterns, backed in ((_ACTS, did), (_STATES, did | seen)):
-            wrong += [hit.group(0).strip() for pattern, kind in patterns for hit in pattern.finditer(sentence) if not _needs(kind, sentence, hit) & backed]
+            wrong += [hit.group(0).strip() for pattern, kind in patterns for hit in pattern.finditer(sentence) if not true(kind, sentence, hit, backed)]
         acts = [hit.span() for pattern, _ in _ACTS for hit in pattern.finditer(sentence)]
         told = [hit for pattern in _TO_TEAM for hit in pattern.finditer(sentence)]
         told += [hit for hit in _ANY_ACT.finditer(sentence) if re.search(_WHO, sentence) and not any(a <= hit.start() < b for a, b in acts)]
         wrong += [hit.group(0) for hit in told if TEAM not in did]
+        wrong += [hit.group(0).strip() for hit in _STOCK.finditer(sentence) if not re.search(r"\b(?:sacola|pedido|encomenda|resumo)\b", sentence) and has(hit.group(0), True) is False]
         wrong += [hit.group(0) for hit in _SENT.finditer(sentence) if LINK not in did]
     return list(dict.fromkeys(wrong))

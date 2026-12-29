@@ -12,7 +12,7 @@ PACKAGE = Path(__file__).resolve().parents[1] / "conversational" / "turn"
 FACTS = {
     "ROSA": {"name": "Rosas", "price": "R$ 80,00", "in_cart": "4", "size": "40 cm"}, "BRANCA": {"name": "Orquídea Phalaenopsis", "price": "R$ 90,00"},
     "LIRIO": {"name": "Lírios", "price": "R$ 60,00", "quantity@2030-05-07": "12"},
-    "2030-05-07": {"day": "terça, 07/05", "weekday": "terça", "date": "07/05"},
+    "2030-05-07": {"day": "terça, 07/05", "weekday": "terça", "date": "07/05", "hours": "9h às 18h"},
     "2030-05-08": {"day": "quarta, 08/05", "weekday": "quarta", "date": "08/05"},
     "cart": {"total": "R$ 320,00", "slot": "a partir das 9h"}, "R1": {"asked": "900"},
     "faq:frete": {"question": "Quanto é o frete?", "answer": "O frete custa R$ 5,00 na cidade."}, "faq:horas": {"question": "Que horas?", "answer": "Para quinta, entregamos a partir das 17h."},
@@ -47,10 +47,10 @@ def test_o_marcador_vira_o_valor_como_a_casa_escreve_e_o_dia_ja_dito_nao_se_repe
 
 @pytest.mark.parametrize("text", [
     "Seria para entrega ou retirada?", "Disponha!", "Na terça, 07/05, a partir das 9h.", "Suas 4 rosas saem por R$ 80,00 cada.", "Deu R$ 320,00.",
-    "Deu 320 reais.", "O frete custa R$ 5,00 na cidade.", "Na terça há 12 lírios.", "Às 14h não temos.", "Para quinta, entregamos a partir das 17h.",
+    "Deu 320 reais.", "O frete custa R$ 5,00 na cidade.", "Na terça há 12 lírios.", "Às 8h não temos.", "Para quinta, entregamos a partir das 17h.",
     "São 900 lírios?", "Pus [número omitido] rosas."])
 def test_o_que_a_loja_mostra_ou_ele_disse_passa_sem_a_ia_dizer_de_onde_tirou(text):
-    assert _check(text, said="por 10 reais, umas 14h")[1] == []
+    assert _check(text, said="por 10 reais, umas 8h")[1] == []
 
 
 THREE = {"do": "set_item", "item": "ROSA", "quantity": 3}
@@ -72,6 +72,24 @@ LIES = {
 def test_o_que_a_loja_nao_sustenta_nao_sai(name):
     texts, problems = _check(*([LIES[name]] if isinstance(LIES[name], str) else LIES[name]), said="por 10 reais, 1 real ou [número omitido] reais, umas 14h", offer=THREE)
     assert texts[-1] is None and problems and not {"\0", "\1"} & set("".join(problems))
+
+
+HEARD = "pode entregar dia 20 às 10h ou às 8h? chega em 30 minutos? devolvem em 2 dias? 15/08 dá? quero 50 lírios, umas 19h"
+
+
+@pytest.mark.parametrize("text", [
+    "Sim, entregamos na terça às 10h.", "Combinado, sua entrega chega às 10h.", "Sim, chega em 30 minutos.", "Devolvemos o valor em 2 dias.", "Entregamos até as 10.", "Fica para o dia 20.",
+    "Sim, em 15/08 entregamos.", "Não se preocupe, chega às 8h.", "Não tem problema entregar às 8h.", "Às 10h não dá.", "Fica pronto em 2h.", "Chega em 30 min."])
+def test_hora_data_e_prazo_que_so_o_cliente_disse_nao_viram_promessa_da_loja(text):
+    """A casa oferece "a partir das 9h": às 10h ela entrega, então negar também seria falso."""
+    texts, [problem] = _check(text, said=HEARD + " em 2h?")
+    assert texts == [None] and "só a loja diz" in problem, problem
+
+
+@pytest.mark.parametrize("text", ["Às 8h não dá, só a partir das 9h.", "Não entregamos às 8h.", "Na terça, 07/05, a partir das 9h.", "Pode ser no dia 07, a partir das 9h.", "Coloquei 50 lírios.",
+                                  "Dos 50 lírios que você pediu, na terça há 12 lírios.", "São 50?", "Hoje a loja fecha às 18h, então não consigo às 19h.", "De qual deles você gostaria, para as 50 unidades?"])
+def test_a_hora_dele_se_nega_quando_a_loja_nao_a_oferece_e_a_quantidade_dele_se_repete(text):
+    assert _check(text, said=HEARD)[1] == []
 
 
 def test_varredura_so_sai_o_valor_daquele_item_daquele_dia_e_daquela_especie():
