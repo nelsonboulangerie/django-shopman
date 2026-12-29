@@ -67,6 +67,15 @@ def whole_complement(said: str) -> str | None:
     return said if not said or all(_COMPLEMENT.fullmatch(piece.strip()) for piece in folded.split(",")) else None
 
 
+def house_number(said: str) -> tuple[str, str]:
+    """Faltando o número da casa: o primeiro pedaço que é só um número, e o complemento que sobra ("455, apto 12"); vazio, se o resto não é complemento."""
+    pieces = [piece.strip(" .!") for piece in said.split(",")]
+    found = [re.fullmatch(r"(?:(?:e|o|n|no|numero)\.? ?)*(\d{1,6} ?[a-gi-z]?|s/?n|sem numero)", places._fold(piece)) for piece in pieces]
+    at = next((at for at, number in enumerate(found) if number), None)
+    rest = whole_complement(", ".join(pieces[:at] + pieces[at + 1:])) if at is not None else None
+    return ("", "") if rest is None else (found[at][1], rest)
+
+
 class Refused(Exception):
     """A loja recusou; a mensagem é a dela."""
 
@@ -264,6 +273,10 @@ class CartActions(Screen):
                     except cep.CepLookupUnavailable:
                         if not kept:  # a falha é nossa: nada de pedir que ele confira
                             return Outcome(False, says="A consulta de CEP não respondeu agora. Falta o endereço escrito: rua, número e bairro.")
+                if kept and not (kept.get("street_number") or parts.get("number")):  # a resposta vale para o que a casa perguntou
+                    number, rest = house_number(street or parts.get("complement", ""))
+                    if number:
+                        street, parts = "", parts | {"number": number, "complement": rest}
                 here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
                     said = address_parts(street, kept)
@@ -274,6 +287,8 @@ class CartActions(Screen):
                         if not found.get("route") or kept and not (code or found.get("street_number") or parts.get("number")):
                             return self._which_address(session, kept, fulfillment_type=mode, delivery_time_slot=slot)
                         said = {"address": street}
+                elif street and places._fold(street) in places._fold(self.said[-1]) and (places.missing_words(kept) or "complement" not in kept):
+                    return self._which_address(session, kept, fulfillment_type=mode, delivery_time_slot=slot)  # respondeu o que já está anotado: a mesma falta
             extra = whole_complement(parts.pop("complement", "")) or ""
             parts |= {"complement": extra if said else with_part(str(kept.get("complement") or ""), extra)} if extra else {}  # o mesmo endereço: a parte nova se soma
             self.veil.known.pop(ASKED if said or parts else "", None)  # ele respondeu, e a casa entendeu
