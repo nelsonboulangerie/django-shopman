@@ -4,6 +4,7 @@ Não decide nada de conversa. A IA lê esta tela; o que é pessoal ela lê como 
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import date, timedelta
 
@@ -29,7 +30,7 @@ from shopman.storefront.presentation.public_information import build_public_faq
 from shopman.storefront.presentation.status import payment_method_label
 
 from . import address as places
-from . import tools
+from . import tools, verification
 from .turn_veil import REF, Veil
 
 DAYS_AHEAD = 4
@@ -44,6 +45,7 @@ MISSING = {
 STAGES = {"preparing": "em preparo", "ready": "pronto", "dispatched": "saiu", "delivered": "entregue", "completed": "entregue", "cancelled": "cancelado", "returned": "devolvido"}
 NEAR = {0: "hoje", 1: "amanhã"}
 MODES = {"delivery": "Entrega", "pickup": "Retirada"}
+MENU, OTHER_TIME = 5, "Se preferir outro horário, é só dizer."  # mais opções que isto não cabem numa mensagem
 #: Como a restrição que o cliente contou fica na observação do pedido.
 ALLERGY = "Alergia ou restrição citada pelo cliente: "
 #: O nome da referência dela no sigilo: a conversa a guarda, em cada pedido dela.
@@ -58,6 +60,12 @@ Você é a Nice, da {house}.
 - Problema com pedido já feito ou pagamento, e quem pede uma pessoa: `call_person`.
 - Oferecer algo a mais: uma vez por pedido, e nunca depois de um não. Quem pergunta se há um item ou como ele é quer a resposta, não a oferta.
 - Vaga, fornecedor e parceria: `call_person`."""
+
+
+def packs(name: str, qty) -> str:
+    """O item que o cardápio vende em pacote ("pc. 4un."), contado também em unidades: é o que o cliente confere antes do sim."""
+    each = re.search(r"\bpc\.? ?(\d+) ?un", name)
+    return f" ({qty} {'pacote' if int(qty) == 1 else 'pacotes'} com {each[1]}: {int(qty) * int(each[1])} unidades)" if each and int(qty) else ""
 
 
 def money(value_q) -> str:
@@ -110,6 +118,7 @@ class Screen:
         #: Desligado no Gestor: aqui se informa, e nada se vende nem se muda. A trava de verdade é a do registro.
         self.off = not is_channel_active(ctx.channel_ref)
         self._shelf = None
+        self.sent, self.limited = False, []  # se o link ou o código para pagar vai nesta resposta; o que a loja recusou nesta fala
         self._was, self._cited = self._bag(), set()  # a sacola no começo desta fala, e os itens de que ela tratou
 
     def voice(self) -> str:
@@ -138,12 +147,12 @@ class Screen:
         for item in plain:
             adjustment = item.quote.adjustments[0] if item.quote.adjustments else None
             facts = {"name": item.name, "price": money(item.quote.final_unit_price_q),
-                     "size": (item.unit_weight_label or "").replace("peça de ", ""),
+                     "size": (item.unit_weight_label or "").replace("peça de ", ""), "about": (item.short_description or "").rstrip("."),
                      "promotion": str(adjustment.badge_label or adjustment.label) if adjustment else ""}
             rows.append(" | ".join(part for part in (
                 item.sku, item.name, facts["price"], facts["size"], facts["promotion"] and f"promoção: {facts['promotion']}",
                 "precisa de uma escolha que se faz pelo site (`send_link`)" if item.sku in choose else "",
-                (item.short_description or "").rstrip("."), "acha-se por: " + ", ".join(item.tags) if item.tags else "") if part))
+                facts["about"], "acha-se por: " + ", ".join(item.tags) if item.tags else "") if part))
             self.items[item.sku] = {k: v for k, v in facts.items() if v}
         others = sorted(p.name for p in CatalogService.search(limit=1000) if p.sku not in self.items)
         faq = build_public_faq(channel_ref=self.ctx.channel_ref, shop=Shop.load())
@@ -203,7 +212,9 @@ class Screen:
         facts = {**{sku: dict(item) for sku, item in self.items.items()}, **self.answers}
         choices: dict[str, Choices] = {}
         about: dict[str, set[str]] = {}
-        lines = [f"Agora: {day_words(today, today)}, {clock(now.strftime('%H:%M'))}. A loja está "
+        waits = ChannelConfig.for_channel(self.ctx.channel_ref).payment.timeout_minutes
+        facts["now"] = {"hour": clock(now.strftime("%H:%M")), "pix": f"{waits} minutos"}
+        lines = [f"Agora: {day_words(today, today)}, {facts['now']['hour']}. A loja está "
                  f"{'aberta' if calendar.current_business_state().is_open else 'fechada'}."]
         if self.off:
             lines.append("A loja desligou os pedidos por esta conversa agora: nada entra na sacola, e pedido não se registra nem se muda por aqui. "
@@ -240,7 +251,7 @@ class Screen:
             for day in days:  # um nome por dia, que não muda quando ele escolhe entrega ou retirada
                 names = [f"times:{day}:{option}" for option in options] + ([f"times:{day}"] if len(options) == len(shown) else [])
                 about.setdefault(day.isoformat(), set()).update(names)
-                choices |= {name: Choices(name, "Que horário?", tuple(Option(ref, label) for ref, label in slots)) for name in names}
+                choices |= {name: Choices(name, "Que horário?", tuple(Option(ref, label) for ref, label in slots), OTHER_TIME if len(slots) > MENU else "") for name in names}
             name = "times:DIA" + ("" if len(options) == len(shown) else f":{options[0]}")
             lines.append(f"Horários de {' e '.join(MODES[o].lower() for o in options)} para {', '.join(day_words(d, today) for d in days)}: "
                          f"{'; '.join(label[:1].lower() + label[1:] for _, label in slots)} (para mostrar, lista `{name}`, como `{name.replace('DIA', str(days[0]))}`)")
@@ -250,13 +261,13 @@ class Screen:
         else:
             missing = self._missing(session, data, cart)
             facts["cart"] = {k: v for k, v in {
-                "total": cart["total"], "subtotal": cart["subtotal"], "fee": cart["delivery_fee"],
+                "total": cart["total"], "fee": cart["delivery_fee"],
                 "count": str(cart["count"]), "day": day_words(chosen, today) if chosen else "",
                 "slot": cart["fulfillment"]["slot_label"], "missing": ", ".join(missing),
                 "minimum": str((cart.get("minimum_order") or {}).get("message") or ""),
             }.items() if v}
             view = self._cart_view(session)
-            facts["cart"] |= {"promotion": view["promoted"]} if view["promoted"] else {}
+            facts["cart"] |= {k: v for k, v in (("promotion", view["promoted"]), ("subtotal", view["subtotal"]), ("adjusted", "; ".join(view["order"]))) if v}
             for sku, _, qty, total, _ in view["lines"]:
                 facts.setdefault(sku, {}).update(in_cart=str(qty), in_cart_total=total)
             rows = [f"{sku} {name}: {qty} por {total}" + (f" ({short})" if short else "") for sku, name, qty, total, short in view["lines"]] + view["order"]
@@ -284,15 +295,18 @@ class Screen:
         if self.proven and tools._transfer_enabled() and tools.site_cart(self.ctx) is not None:
             lines.append("Há uma sacola dele aberta no site: `bring_site_cart` a traz para cá.")
         lines += [self._stock, "Outras listas: `days`, `modes` (" + ", ".join(modes) + "), `payments` (" + ", ".join(methods)
-                  + f"; cobrados ao registrar, e o Pix sem pagamento em {ChannelConfig.for_channel(self.ctx.channel_ref).payment.timeout_minutes} minutos solta a reserva)."]
+                  + f"; cobrados ao registrar, e o Pix sem pagamento em {waits} minutos solta a reserva)."]
+        if asked := verification.current(self.ctx.conversation):
+            facts["team"] = {"until": verification.promised_label(asked)}
+            lines.append(f"A equipe já está com a pergunta dele, e a casa disse que responde até {facts['team']['until']}. Ele leu isso: não anuncie de novo.")
         for order in self.orders():
             ref = order["order_ref"]
             facts[ref] = {k: v for k, v in {
-                "ref": ref, "state": order["line"], "received": order["received"], "due": order["due"],
+                "ref": ref, "state": order["line"], "received": order["received"], "due": order["due"], "until": order["until"], "mode": MODES["delivery" if order["delivery"] else "pickup"],
                 "total": order["total"], "when": order["when"], "items": ", ".join(order["items"]), "link": order["tracking_url"], "made": order["created_at"]}.items() if v}
             lines.append(f"Pedido do cliente {ref}, feito {order['created_at']}. Situação: {order['stage']}. Pagamento: {order['money']}. A página dele diz: {order['title']}. {order['message']} "
-                         f"Itens: {', '.join(order['items'])}. {'Para ' + order['when'] + '. ' if order['when'] else ''}Total {order['total']}. "
-                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(campos `when`, `items`, `total`, `received`, `due`, `link`)")
+                         f"Itens: {', '.join(order['items'])}. {facts[ref]['mode'] + ': ' + order['when'] + '. ' if order['when'] else ''}Total {order['total']}. "
+                         f"{'Falta pagar: `pay_order` manda o código ou o link. ' if order['needs_payment'] else ''}(campos `when`, `items`, `total`, `received`, `due`, `until`, `link`)")
         if not self.proven:
             facts["site"] = {"link": tools.public_site_url()}
             lines.append("O número desta conversa ainda não foi confirmado: sacola, pedidos e cadastro não abrem por aqui. Quem quer pedir "
@@ -308,10 +322,12 @@ class Screen:
         found = []
         for order in (tools.order_status(self.ctx).get("orders") or [])[:2] if self.proven else []:
             limit = parse_datetime(str(order["deadline_at"] or "")) if order["needs_payment"] else None
-            partly, until = f"já pago {order['received']}, falta {order['due']}" if order["due"] else "", f" até {calendar.format_deadline(limit)}" if limit else ""
+            left = max(0, math.ceil((limit - timezone.now()).total_seconds() / 60)) if limit else 0
+            until = calendar.format_deadline(limit) + (f" (falta{'m' * (left > 1)} {left} minuto{'s' * (left > 1)})" if 0 < left < 60 else "") if limit else ""
+            partly = f"já pago {order['received']}, falta {order['due']}" if order["due"] else ""
             found.append(order | {
-                "line": f"Pedido {order['order_ref']}: {order['title']}{until and ',' + until}." + ("" if order["needs_payment"] else f" {order['message']}") + (f" Pagamento: {partly}." if partly else ""),
-                "stage": STAGES.get(order["status"], "registrado"), "money": partly or order["paid"] + until,
+                "line": f"Pedido {order['order_ref']}: {order['title']}{until and ', até ' + until}." + ("" if order["needs_payment"] else f" {order['message']}") + (f" Pagamento: {partly}." if partly else ""),
+                "stage": STAGES.get(order["status"], "registrado"), "money": partly or order["paid"] + (until and " até " + until), "until": until,
                 "sure": order["paid"] == "recebido" or order["status"] not in {Order.Status.NEW, *Order.TERMINAL_STATUSES} and not order["needs_payment"]})
         return found
 
@@ -367,9 +383,10 @@ class Screen:
                  for row in summary.order_discount_lines]
         order += [f"Taxa de entrega: {fee.lower() if fee == 'Grátis' else fee}"] if fee else []
         promoted = "; ".join(dict.fromkeys(f"{percent} ({promo})" for promo, percent in self._promoted(data).values()))
-        return {"promoted": promoted, "order": [f"Subtotal: {money(summary.lines_subtotal_q)}", *order] if order else [], "total": money(data.grand_total_q),
+        subtotal = money(summary.lines_subtotal_q) if order else ""
+        return {"promoted": promoted, "subtotal": subtotal, "order": [f"Subtotal: {subtotal}", *order] if order else [], "total": money(data.grand_total_q),
                 "lines": [(line.sku, line.name, line.qty,
-                           line.line_total_display + (f" (antes {line.line_total_struck_display})" if line.line_total_struck_display else ""),
+                           line.line_total_display + (f" (antes {line.line_total_struck_display})" if line.line_total_struck_display else "") + packs(line.name, line.qty),
                            (line.availability_warning or "").lower()) for line in lines]}
 
     @staticmethod
@@ -405,15 +422,13 @@ class Screen:
         saved = [f"address:{s.pk}" for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if _place(places.short_line(s)) <= _place(line)]
         return f"{saved[0]}, do cadastro" if saved else f"[{written[-1]}], que ele escreveu" if written else "outro que ele informou"
 
-    def _elsewhere(self, address: str) -> str:
-        """O endereço que ele escreveu nesta fala, quando o escolhido do cadastro é outro lugar."""
-        line = next((places.short_line(s) for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if f"address:{s.pk}" == address), "")
-        return "" if not line or self.kept(line) else next(f"[{ref}]" for ref in reversed(REF.findall(self.as_read(self.said[-1]))) if ref.startswith("endereço "))
+    def _there(self) -> str:
+        """A referência do endereço que ele escreveu nesta fala, se escreveu algum."""
+        return next((ref for ref in reversed(REF.findall(self.as_read(self.said[-1]))) if ref.startswith("endereço ")), "")
 
     def kept(self, line: str) -> bool:
         """O endereço que ele escreveu nesta fala, se escreveu algum, é este."""
-        written = [ref for ref in REF.findall(self.as_read(self.said[-1])) if ref.startswith("endereço ")]
-        return not written or _place(self.veil.known.get(written[-1], "")) <= _place(line)
+        return _place(self.veil.known.get(self._there(), "")) <= _place(line)
 
     def _notes_read(self, notes: str) -> str:
         """A observação como a IA a lê: o que é pessoal vira referência, e que há restrição ela sabe; qual é, só a cozinha e o cliente."""

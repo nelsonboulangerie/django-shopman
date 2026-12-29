@@ -86,3 +86,12 @@ def test_o_texto_fixo_vem_antes_e_e_o_mesmo_em_toda_chamada(talk, t):
     assert len({request.system for request in talk.asked}) == 1
     system = import_module(t.turn.__module__).system_text(Florist())
     assert system == talk.asked[0].system and system.startswith("# Quem você é") and "Sacola:" not in system
+
+
+def test_tudo_ou_nada_nenhum_pedaco_de_resposta_reprovada_sai(talk):
+    put = {"actions": [{**PUT, "quantity": 2}]}
+    again = talk.say("tenho 50 reais, dá 2 lírios?", put, {"actions": [{"do": "set_item", "item": "NADA", "quantity": 1}]}, {"say": "Passa: dá R$ 7,00. Gostaria de seguir assim?"},
+                     {"say": "O lírio sai por {LIRIO.price}. Gostaria de manter?"})
+    assert again.parts[-1:] == ["Gostaria de manter?"] and "seguir assim" not in " ".join(again.parts)
+    lost = talk.say("quanto é a rosa?", *({"say": f"Sai por R$ {n},00. Gostaria de seguir assim?"} for n in (7, 8, 9)))
+    assert "seguir assim" not in " ".join(lost.parts) and lost.handoff

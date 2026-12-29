@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from . import check, confer
@@ -23,10 +24,7 @@ Result = tuple[str, dict, Outcome]
 
 
 def _action_line(action: Action) -> str:
-    args = []
-    for name, arg in action.args.items():
-        values = "|".join(arg.values) if arg.values else arg.what or arg.kind
-        args.append(f'"{name}"{"" if arg.required else "?"}: {values}')
+    args = [f'"{name}"{"" if arg.required else "?"}: {"|".join(arg.values) or arg.what or arg.kind}' for name, arg in action.args.items()]
     asks = " (só depois do sim do cliente à proposta)" if action.confirm else ""
     return f'- `{action.name}` {{{", ".join(args)}}}: {action.what}{asks}'
 
@@ -129,7 +127,7 @@ def _choices(show, scene: Scene) -> Choices | None:
         found = Choices("items", "", tuple(Option(ref, scene.facts[ref]["name"]) for ref in refs))
     else:
         return None
-    return found if found.options else None
+    return (replace(found, options=found.options[:1]) if found.more else found) if found.options else None
 
 
 def _seen(outcome: Outcome) -> str:
@@ -309,23 +307,23 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
                 note(call, shop.run(call["do"], {key: value for key, value in call.items() if key != "do"}))
 
     try:
-        for number in range(1, MAX_CALLS + 1):
-            last = number == MAX_CALLS
+        left = MAX_CALLS
+        while left:
+            left -= 1
+            last = not left
             user = user_text(shop, scene, lines, memory, offered, results, problems, last, standing)
             system = system_text(shop)  # o mesmo texto, a não ser que uma ação tenha mudado o cardápio
             raw = mind(Request(system, user)) or ""
             trace["calls"].append({"system": len(system), "user": len(user), "answer": len(raw)})
-            problems = []
             try:
-                answer = _parse(raw)
+                answer, problems = _parse(raw), []
             except (ValueError, TypeError, RecursionError):
-                problems = ["a resposta não é um JSON no formato pedido"]
-                trace["problems"].append(problems)
-                continue
+                answer, problems = {}, ["a resposta não é um JSON no formato pedido"]
             calls = [{k: v for k, v in c.items() if v not in (None, "")} for c in answer.get("actions") or [] if isinstance(c, dict)][:MAX_ACTIONS]
             asked, before = {call.get("do") for call in calls}, len(results)
-            if not (last or reread) and (reread := shop.unheard(asked)):
+            if not (problems or last or reread) and (reread := shop.unheard(asked)):
                 problems = [reread]
+            if problems:
                 trace["problems"].append(problems)
                 continue
             # O sim e a prévia dele na mesma resposta são uma coisa só: com prévia de pé, o sim a refaz; sem, ela pergunta.
@@ -360,48 +358,44 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
                         break
                     continue
             show = answer.get("show")
-            choices = _choices(show, scene)
             about = scene.about | {ref: {v for given in call.values() for v in check._list(given)} for ref, call, _ in results}
             lists = {c.id: {str(n): o.label for n, o in enumerate(c.options)} for c in scene.choices.values()}
             said_parts = _phrases(answer.get("say"))
-            if any(o.handoff for _, _, o in results) or any(block.asks for block in _house_text(results)[1]):  # a casa já pergunta, ou já passou a conversa
-                said_parts = [part for part in said_parts if not part.endswith("?") and all(o.ok for _, _, o in results if o.handoff)]  # parou no meio: só a casa fala
-            said_parts = [part for part in said_parts if not check.repeats(part, [b.text for b in _house_text(results)[1] if not b.asks])]
+            passed = [o for _, _, o in results if o.handoff]
+            said_parts = [part for part in said_parts if all(o.ok for o in passed) and not check.repeats(part, [b.text for b in _house_text(results)[1] if not b.asks])]  # parou no meio: só a casa fala
             parts, problems = check.message(said_parts, scene.facts, lists, about, said, lines[-1].text, answer.get("offer"))
             done = {call["do"] for _, call, o in results if o.ok and not o.offer and not catalog[call["do"]].reads}  # o que se fez: ver e perguntar não é fazer
             for n, part in enumerate(parts):
-                if part is not None:
-                    parts[n], wrong = shop.edited(part, done)
-                    problems += wrong
-                    parts[n] = None if wrong else parts[n]
-            if show and not choices and not last and not any(o.handoff for _, _, o in results):
-                problems.append(f"não há lista {show} na tela agora: em `show`, uma destas, ou null: {', '.join(scene.choices)}")
-            parts = [shop.as_written(part) for part in parts if part is not None]
+                parts[n], wrong = shop.edited(part, done)
+                problems += wrong
+            if any(part.endswith("?") for part in parts) and (passed or any(block.asks for block in _house_text(results)[1])):
+                problems.append("a mensagem já termina na pergunta da casa, ou a conversa já é da equipe: responda sem perguntar")
+            parts = [shop.as_written(part) for part in parts]
             problems += [f"não existe {ref}" for part in parts for ref in check.HIDDEN.findall(part)]
             if not said_parts and not any(_house_text(results)):
                 problems.append("faltou escrever a resposta")
             offer, reason = _offer(answer.get("offer"), shop, scene, standing, results)
             if offer and memory.get("proposed") and any(offer["do"] in catalog[name].after for name in standing):
-                parts, offer = [part for part in parts if not part.endswith("?")], None  # já ofereceu uma vez, e o resumo espera o sim
+                reason = "você já ofereceu uma vez, e o resumo espera o sim: responda sem oferecer de novo"
             many = offer.get("quantity") if offer and not catalog[offer["do"]].preview else None  # a prévia já mostra a dela
             if many not in (None, 1) and str(many) not in check._numbers(" ".join(parts)) and not problems:
                 reason = f"a pergunta não diz ao cliente que são {many}"  # o sim aceita o que ele leu
-            if reason:
-                problems.append(reason)
-                parts = []
-            wrong, instead = unbacked(" ".join(parts), done) if parts and (last or not problems) else ({}, None)  # na última, o que sobrou sai
+            problems += [reason] if reason else []
+            wrong, instead = unbacked(" ".join(parts), done) if parts and not problems else ({}, None)
             if instead is not None:
                 parts, show, offer = instead, None, None
             elif wrong:
                 trace["denied"] = trace.get("denied", 0) + 1
-                if last or trace["denied"] > 1:  # insistiu: diz a loja, com a frase dela
-                    parts, show, offer, trace["fallback"] = list(wrong.values()), None, None, "facts"
+                if trace["denied"] > 1 or last and trace["problems"]:  # insistiu: diz a loja, com a recusa desta fala ou o fato do assunto; sem nenhum, uma pessoa
+                    parts, show, offer, trace["fallback"] = list(filter(None, dict.fromkeys(wrong.values()))), None, None, "facts"
                 else:
-                    problems = [f"o texto afirma, sobre {topic}, o que a loja não tem. O que ela tem: {fact}" for topic, fact in wrong.items()]
+                    problems = [f"o texto afirma, sobre {topic}, o que a loja não tem. " + (f"O que ela tem: {fact}" if fact else "Não diga; se importa para ele, pergunte à equipe") for topic, fact in wrong.items()]
             if not problems:
                 closed = True
                 break
+            parts = []  # tudo ou nada: nenhum pedaço de uma resposta reprovada sai
             trace["problems"].append(problems)
+            left += last and len(trace["problems"]) - bool(reread) == 1  # a primeira reprovação veio na última: a IA reescreve uma vez
     except Exception as failure:  # a IA caiu, ou o que ela mandou derrubou o turno
         house_duty()
         if not made:
@@ -412,18 +406,18 @@ def _turn(lines: list[Line], shop: Shop, mind: Mind, memory: dict | None, result
     outcomes = [outcome for _, _, outcome in results]
     verbatim, blocks = _house_text(results)
     handoff = next((o.handoff for o in outcomes if o.handoff), "")
-    silent = not (verbatim or blocks)
-    if not parts or not closed:
+    silent = not verbatim and (not blocks or "fallback" in trace)
+    if not parts or not closed or "fallback" in trace:
         # Queda: o fato seco do domínio, a recusa inclusive; sem fato nenhum, uma pessoa.
         dry = {(call["do"], call.get("item")): o for _, call, o in results if not o.internal and not (o.ok and catalog[call["do"]].reads)}
         alone = silent or not closed and not any(block.asks for block in blocks)  # o resumo já conta tudo o que se fez
-        parts = [*dict.fromkeys(o.says for o in dry.values()
-                                if o.says and o.says not in verbatim and (not o.ok or alone and not (o.verbatim or o.blocks))), *parts]
+        told = {*verbatim, *(block.text for block in blocks)}  # o que já sai na mesma mensagem não se repete
+        parts = [part for part in dict.fromkeys([*(o.says for o in dry.values() if not o.ok or alone and not (o.verbatim or o.blocks)), *parts]) if part and part not in told]
         silent = silent and not parts
         trace["fallback"] = "person" if silent else "facts" if parts or not closed else ""
         if silent:
             outcome = shop.run("call_person", {"reason": "a conversa precisa de uma pessoa"})
-            verbatim, handoff = [outcome.verbatim], outcome.handoff
+            (verbatim, blocks), handoff = _house_text([*results, ("", {"do": "call_person"}, outcome)]), outcome.handoff
     choices = _choices(show, scene) if not handoff else None
     offer = next((o.offer for o in reversed(outcomes) if o.offer), None) or (offer if closed else None)  # a pergunta reprovada não saiu
     for _, call, outcome in results:

@@ -1,0 +1,128 @@
+"""O que a prova com a IA de verdade corrigiu na loja (DEV-2026-2008): complemento inteiro, pacote, cupom, área de entrega e o que já foi dito uma vez."""
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+from django.utils import timezone
+from shopman.offerman.models import Product
+from shopman.orderman.models import Order
+
+from shopman.shop.models import Coupon, DeliveryZone, Promotion, Shop
+from shopman.storefront.concierge import order_amendment
+from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
+    conversation,
+    customer,
+    outbox,
+    surface,
+)
+from shopman.storefront.tests.test_turno_fatos_da_loja import _read
+from shopman.storefront.tests.test_turno_ligacao import do, say, talk  # noqa: F401 - fixture
+from shopman.storefront.tests.test_turno_roteiro import (  # noqa: F401 - fixture
+    CI,
+    REGISTER,
+    REVIEW,
+    _order,
+    _summary,
+    chat,
+    put,
+)
+from shopman.storefront.tests.test_turno_verdade import _denied
+
+pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("service_hours_clock")]
+START = "4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, pix"
+STREET = put(4), ("receive", {"mode": "delivery", "street": "[endereço 1]", "time": "15:00"}), ("pay", {"method": "pix"})
+
+
+def _complement():
+    return Order.objects.get().data["delivery_address_structured"]["complement"]
+
+
+@pytest.mark.parametrize("whole", ["apto 12, bloco b", "apto 12, torre b, perto da igreja", "casa dos fundos", "sala 12, 3º andar, torre norte"])
+def test_o_complemento_chega_inteiro_mesmo_que_a_ia_passe_so_um_pedaco(chat, whole):  # noqa: F811
+    chat(START, do(*STREET, enough=False), say("Tem complemento?"))
+    told = chat(whole, do(("receive", {"complement": "[complemento 1]"}), ("review", {})), REVIEW)
+    assert whole in told[-1] and told[-1].endswith("Posso registrar?"), told
+    chat("sim", do(REGISTER))
+    assert _complement() == whole
+
+
+@pytest.mark.parametrize("passed", [[("receive", {"complement": "[complemento 1]"})], []])
+def test_o_complemento_escrito_na_primeira_linha_nao_se_perde(chat, passed):  # noqa: F811
+    line = "4 ciabattas pra amanhã às 15h, entrega na Rua Belo Horizonte 900, perto da igreja, apto 12 bloco b, pix"
+    told = chat(line, do(*STREET, *passed, ("review", {})), REVIEW)
+    assert told[-1].endswith("Posso registrar?"), told
+    chat("sim", do(REGISTER))
+    assert sorted(_complement().split(", ")) == ["apto 12", "bloco b", "perto da igreja"]
+
+
+def test_o_pacote_se_conta_em_unidades_antes_do_sim(chat):  # noqa: F811
+    Product.objects.filter(sku=CI).update(name="Ciabatta pc. 4un.")
+    assert "(4 pacotes com 4: 16 unidades)" in _summary(chat)
+
+
+def _coupon(code="AMIGO10"):
+    now = timezone.now()
+    promotion = Promotion.objects.create(name="Amigos", type="percent", value=10, valid_from=now - timedelta(days=1), valid_until=now + timedelta(days=30))
+    return Coupon.objects.create(code=code, promotion=promotion)
+
+
+def test_o_cupom_que_ele_escreveu_entra_pelas_portas_da_loja(chat):  # noqa: F811
+    _coupon()
+    told = chat("4 ciabattas pra amanhã, tenho o cupom amigo10", do(put(4), ("discount", {"code": "amigo10"})), say("Anotado."))
+    assert "R$ 54,00" in "\n".join(told), told
+    told = chat("e o cupom NATAL?", do(("discount", {"code": "NATAL"}), enough=False), say(""), say(""))
+    assert "não vale para esta compra" in "\n".join(told), told
+
+
+def test_cupom_que_ele_nao_escreveu_a_loja_nao_aplica(chat):  # noqa: F811
+    _coupon()
+    told = "\n".join(chat("4 ciabattas pra amanhã, tem desconto?", do(put(4), ("discount", {"code": "AMIGO10"}), enough=False), say("Qual é o cupom?")))
+    assert "R$ 60,00" in told and "Subtotal" not in told and "não escreveu esse código" in _read(chat)
+
+
+def test_o_bairro_fora_da_area_recebe_a_recusa_certa_antes_do_endereco_inteiro(chat):  # noqa: F811
+    DeliveryZone.objects.create(shop=Shop.load(), name="Longe", zone_type=DeliveryZone.ZONE_TYPE_NEIGHBORHOOD, match_value="Warta", mode="exclude", fee_q=0, is_active=True)
+    chat("4 ciabattas pra amanhã", do(put(4)), say("Anotado."))
+    told = chat("entrega na Warta?", do(("receive", {"mode": "delivery", "neighborhood": "Warta"}), enough=False), say(""), say(""))
+    assert "fora da área de entrega" in "\n".join(told), told
+    assert "fora da área de entrega" in _denied(chat, "Atendemos o seu endereço.", entrega="atende")
+
+
+def test_a_equipe_se_anuncia_uma_vez(chat):  # noqa: F811
+    first = "\n".join(chat("vocês fazem bolo de casamento?", do(("ask_team", {"words": "vocês fazem bolo de casamento?"}), enough=False), say("")))
+    again = "\n".join(chat("e de aniversário?", do(("ask_team", {"words": "e de aniversário?"}), enough=False), say("Incluí a pergunta.")))
+    assert "Já perguntei à equipe" in first and "Já perguntei" not in again and "não anuncie de novo" in _read(chat)
+
+
+def test_a_mudanca_que_a_loja_manda_para_a_equipe_chega_a_ela(chat, monkeypatch):  # noqa: F811
+    from shopman.storefront.concierge import verification
+
+    order = _order(chat)
+    monkeypatch.setattr(order_amendment, "propose", lambda *a, **k: SimpleNamespace(lead="Isso quem muda é a equipe.", lines=[], confirm_code="", code="refused", team=True, copies=[]))
+    chat("muda a entrega para outro lugar", do(("change_order", {"order": order.ref, "what": "schedule", "day": ""})), say(""), say(""))
+    chat.conversation.refresh_from_db()
+    assert verification.current(chat.conversation)
+
+
+def test_o_aviso_de_alergia_inteiro_sai_uma_vez(chat):  # noqa: F811
+    store = Shop.load()
+    store.food_safety_notice = "Nossa cozinha usa trigo, leite e ovos."
+    store.save(update_fields=["food_safety_notice"])
+    Product.objects.filter(sku=CI).update(metadata={"allergens": ["leite"]})
+    ask = do(("allergy", {"items": [CI]}))
+    first, again = ("\n".join(chat(said, ask, say(""))) for said in ("minha filha tem alergia a leite", "e a ciabatta, com a alergia a leite dela?"))
+    assert "Nossa cozinha usa" in first and "Nossa cozinha usa" not in again and "Ciabatta" in again
+
+
+def test_o_sim_repetido_depois_do_registro_mostra_o_pedido_uma_vez(chat):  # noqa: F811
+    order = _order(chat)
+    told = "\n".join(chat("sim", REVIEW, say(""), say("")))
+    assert told.count(order.ref) == 1 and Order.objects.count() == 1, told
+
+
+def test_a_tela_conta_os_minutos_do_pix_e_so_diz_que_mandou_o_codigo_quando_mandou(chat):  # noqa: F811
+    order = _order(chat)
+    assert order.ref in _denied(chat, "Mandei o código agora.", pagamento="enviado")
+    assert "(faltam " in _read(chat) and "minutos)" in _read(chat)
+    chat.claims[:] = [{"pagamento": "enviado"}]
+    assert "Enviamos agora mesmo." in chat("me manda o pix", do(("pay_order", {"order": order.ref}), enough=False), say("Enviamos agora mesmo."))[0]

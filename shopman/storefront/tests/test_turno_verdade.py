@@ -42,10 +42,13 @@ def test_cada_afirmacao_se_compara_com_a_loja(chat):  # noqa: F811
     assert "Não há desconto neste pedido." in _denied(chat, "Fiz um desconto.", desconto="concedido")
     assert "Ciabatta está disponível" in _denied(chat, "A ciabatta acabou.", "tem ciabatta?", estoque="não tem")
     assert "precisamos do endereço completo" in _denied(chat, "Entregamos aí.", entrega="atende")
-    assert "quem confirma é a equipe" in _denied(chat, "Aceitamos vale.", regras="vale")
-    assert "Ainda não falei com a equipe" in _denied(chat, "A equipe já sabe.", equipe="avisada")
     assert _denied(chat, "Pode comer tranquilo.", receita="garante")
     assert not _denied(chat, "Temos ciabatta.", estoque="tem") and not _denied(chat, "Falta registrar.", pedido="não registrado")
+
+
+@pytest.mark.parametrize("text, claims", [("Aceitamos vale.", {"regras": "vale"}), ("A equipe já sabe.", {"equipe": "avisada"})])
+def test_o_que_a_loja_nao_tem_como_responder_vai_a_uma_pessoa(chat, text, claims):  # noqa: F811
+    assert "Chamei uma pessoa da equipe" in _denied(chat, text, **claims)
 
 
 def test_depois_do_pedido_a_verdade_e_a_dele(chat):  # noqa: F811

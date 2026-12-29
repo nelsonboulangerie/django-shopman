@@ -25,7 +25,7 @@ def house(talk):
 
 
 def test_nada_falta_e_o_resumo_sai_sozinho_uma_vez(house):
-    first = house("2 lírios", {"actions": [PUT], "enough": True, "say": "Combinado. Gostaria que eu mostrasse o resumo?"})
+    first = house("2 lírios", {"actions": [PUT], "enough": True, "say": "Combinado. Gostaria que eu mostrasse o resumo?"}, {"say": "Combinado."})
     assert first.count("Seu pedido") == 1 and first.endswith(ASKS) and "Combinado." in first and "Gostaria" not in first
     again = house("que horas abre?", {"say": "Abre cedo."})
     assert again == f"Abre cedo. {ASKS}"

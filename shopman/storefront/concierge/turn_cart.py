@@ -21,6 +21,7 @@ from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services import cep_lookup as cep
 from shopman.shop.services import payment as payment_service
+from shopman.shop.services import promotions
 from shopman.shop.services.fulfillment_window import window_start_time
 from shopman.storefront.presentation import cart as page
 from shopman.storefront.presentation.order_tracking import build_order_tracking
@@ -29,15 +30,15 @@ from shopman.storefront.presentation.status import payment_method_label
 from . import address as places
 from . import order_closing, tools
 from .effect_authority import lock_turn_authority
-from .effect_site import address_parts
+from .effect_site import address_clauses, address_parts
 from .service import TurnRevoked, _alert, copy_message
-from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
+from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words, packs
 
 logger = logging.getLogger(__name__)
 CODE = "(código Pix para copiar)"
 #: Como a casa pergunta antes de registrar.
 MAY_REGISTER = "Posso registrar?"
-NOT_YET = "O seu pedido ainda não foi registrado."
+NOT_YET, OUTSIDE = "O seu pedido ainda não foi registrado.", "Esse endereço está fora da área de entrega."
 #: O pedido leva a reserva com ele: depois destas, o cardápio desta conversa é outro.
 MOVES_STOCK = {"place_order", "cancel_order", "confirm_change"}
 #: O motivo de ``TurnRevoked`` quando falta prova de quem fala; os outros param o turno.
@@ -52,6 +53,8 @@ WITH_A_PERSON = "Chamei uma pessoa da equipe, que continua com você por aqui."
 
 #: Onde começa outra parte do complemento: na vírgula, ou em "bloco b", "apto 12".
 _NEXT_PART = re.compile(r"\s*,\s*|\s+(?=(?:ap|apto|apartamento|sala|bl|bloco|torre|casa|conjunto|cj|lote|quadra|andar)\s+(?:\d|\w\b))", re.I)
+_UNIT_SAID = re.compile(r"\b(?:(?i:bloco|torre) *(?:\d+\w*|[A-Za-z])|(?i:ap(?:to|artamento)?\.?|sala|casa|lote|quadra) *(?:\d+\w*|[A-Z]))\b")
+_WHEN = re.compile(rf"\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)\b|{order_closing._TIME_RE.pattern}")
 _SAME_PART = {"ap": "apto", "apartamento": "apto", "bl": "bloco", "cj": "conjunto"}
 
 
@@ -81,6 +84,7 @@ class CartActions(Screen):
         """Uma ação. Perder a vez no meio (mensagem nova, equipe assumiu) atravessa como ``TurnRevoked``, mesmo que um serviço a tenha
         engolido: nunca vira recusa ao cliente. O que já foi feito volta como feito."""
         outcome = self._attempt(name, args)
+        self.limited += [] if outcome.ok or outcome.internal else [outcome.says]
         if not outcome.ok:
             tools._assert_authority(self.ctx, for_mutation=False)
         return outcome
@@ -199,7 +203,7 @@ class CartActions(Screen):
         self._cited.add(item)
         result = tools.execute("set_item", {"sku": item, "qty": quantity}, self.ctx)
         if result.get("ok"):
-            return Outcome(True, says=f"{name}: {quantity} na sacola.", blocks=self._cart_block())
+            return Outcome(True, says=f"{name}: {quantity} na sacola{packs(name, quantity)}.", blocks=self._cart_block())
         facts, chosen = {"name": name, "asked": str(quantity)}, chosen or tools.cart_day(self.ctx)
         available = self._stock_on(item, chosen) if result.get("available_qty") is None or chosen else result.get("available_qty")
         if available is not None:
@@ -209,6 +213,21 @@ class CartActions(Screen):
         # Sem nada nesse dia, o rótulo da loja ("Lista de espera") fala de outro dia: aqui se diz o do dia pedido.
         why = "não está disponível nesse dia." if available == 0 else str(result.get("message") or "")
         return Outcome(False, facts=facts, says=why if name in why else f"{name}: {why}")
+
+    def _written(self, extra: str, place: tuple[str, ...]) -> str:
+        """O complemento inteiro como ele o escreveu, que a IA pode ter passado aos pedaços ou esquecido: da fala dele, os trechos de endereço
+        (``address_clauses``), menos a rua, o número e o bairro (``place``), o dia e a hora."""
+        words = lambda text: set(re.findall(r"[^\W\d_]{2,}|\d{3,}", places._fold(text)))  # noqa: E731
+        asked = [piece for piece, ours in address_clauses(extra) if ours] or _UNIT_SAID.findall(self.said[-1])
+        if places._fold(extra) in places._NO_COMPLEMENT or not asked:
+            return extra
+        said = next((text for text in reversed(self.said) if places._fold(asked[0]) in places._fold(text)), extra)
+        clauses, found = address_clauses(", ".join(re.split(rf"(?<!\bap)(?<!\bapto)\.\s+|\n|{_NEXT_PART.pattern}", said, flags=re.I))), []
+        for (piece, ours), (after, _) in zip(clauses, [*clauses[1:], ("", None)], strict=True):
+            folded = places._fold(piece)
+            if ours and "?" not in after and re.search("[a-z]", folded) and not words(piece) & words(f"número bairro cep cidade {' '.join(place)}") and not _WHEN.search(folded):
+                found.append(piece)
+        return ", ".join([*found, *(piece for piece in asked if places._fold(piece) not in places._fold(", ".join(found)))])
 
     def _do_receive(self, mode: str = "", day: str = "", time: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:
         """Os mesmos campos do formulário da Loja, que se somam ao que já está anotado."""
@@ -249,9 +268,10 @@ class CartActions(Screen):
         kept = dict(data.get("delivery_address_structured") or {}) if same else {}
         if mode == "delivery":
             if address.startswith("address:"):
-                if address not in self._cited and (written := self._elsewhere(address)):
+                line = next((places.short_line(s) for s in places.saved_addresses(self.ctx.conversation.customer_ref or "") if f"address:{s.pk}" == address), "")
+                if address not in self._cited and line and not self.kept(line):
                     self._cited.add(address)  # pedido de novo, vale: ele pode ter citado um lugar e escolhido o outro
-                    return Outcome(False, says=f"Ele escreveu {written}, que é outro lugar, e não {address}. Use o que ele escreveu, em `address`.", internal=True)
+                    return Outcome(False, says=f"Ele escreveu [{self._there()}], que é outro lugar, e não {address}. Use o que ele escreveu, em `address`.", internal=True)
                 said = {"saved_address_pk": int(address.split(":")[1])}
             elif address == "location":
                 said = {"use_shared_location": True}
@@ -273,8 +293,8 @@ class CartActions(Screen):
                 here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
                     said = address_parts(street, kept)
-            if parts.get("complement") and kept.get("complement") and not {"address", "saved_address_pk", "use_shared_location"} & set(said):
-                parts["complement"] = with_part(str(kept["complement"]), parts["complement"])  # o mesmo endereço: a parte nova se soma
+            if not {"saved_address_pk", "use_shared_location"} & set(said) and (extra := self._written(parts.pop("complement", ""), (*map(str, kept.values()), street, *parts.values()))):
+                parts["complement"] = extra if said else with_part(str(kept.get("complement") or ""), extra)  # o mesmo endereço: a parte nova se soma
             said |= {{"number": "street_number"}.get(name, name): value for name, value in parts.items()}
         tools._assert_authority(self.ctx, for_mutation=tools.CART_LEVEL)  # a consulta do CEP pode ter demorado
         result = tools.set_fulfillment(self.ctx, fulfillment_type=mode, delivery_date=when, slot_ref=slot, **said)
@@ -282,10 +302,11 @@ class CartActions(Screen):
         if nowhere or result.get("code") in {"saved_address_offer", "saved_addresses"}:
             self._save(session, {"fulfillment_type": mode, "delivery_time_slot": slot})
             return Outcome(not late, says=late or "Entrega anotada. " + ("Falta o endereço." if nowhere else "Falta dizer se é no endereço do cadastro ou em outro."))
-        if not result.get("ok"):
+        zone = promotions.match_delivery_zone(re.sub(r"\D", "", parts.get("postal_code", "")), parts.get("neighborhood", "")) if not result.get("ok") else None
+        if not result.get("ok") and getattr(zone, "mode", "") != "exclude":
             return Outcome(False, says=str(result.get("message") or ""))
-        if result.get("delivery_out_of_zone"):
-            return Outcome(False, says="Esse endereço está fora da área de entrega.")
+        if zone or result.get("delivery_out_of_zone"):
+            return Outcome(False, says=OUTSIDE)
         facts = {"mode": MODES[mode], "slot": result["fulfillment"]["slot_label"], "fee": result.get("delivery_fee") or ""}
         return Outcome(not late, facts={k: v for k, v in facts.items() if v},
                        says=late or f"Anotado: {', '.join(v for v in (facts['mode'], facts['slot'][:1].lower() + facts['slot'][1:]) if v)}."
@@ -364,7 +385,7 @@ class CartActions(Screen):
             result = tools.place_order(self.ctx, token, method)
         if not result.get("ok"):
             return Outcome(False, says=str(result.get("message") or "Não consegui registrar."))
-        self._was, copy = {}, tuple(Block("payment_code", code, alone=True, read=CODE) for code in self.ctx.extra_replies[:1])
+        self.sent, self._was, copy = not result["payment"]["pending_setup"], {}, tuple(Block("payment_code", code, alone=True, read=CODE) for code in self.ctx.extra_replies[:1])
         paying = "O código Pix vai na próxima mensagem." if copy else (
             f"Para pagar: {result['payment']['checkout_url']}" if result["payment"]["checkout_url"] else "")
         until, pays, offer = self._until(result["order_ref"]), "e como pagar e acompanhar", None

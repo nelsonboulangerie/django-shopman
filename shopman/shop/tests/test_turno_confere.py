@@ -50,8 +50,8 @@ def test_a_leitura_nao_leva_dinheiro_nem_codigo_e_diz_so_os_assuntos_da_loja(tal
     assert json.dumps({"pedido": "nada", "pagamento": "nada"}) in read.system
 
 
-def test_na_ultima_chamada_a_frase_que_sobra_da_resposta_reprovada_tambem_se_confere(talk):
-    """O preço errado cai pela conferência de números; a frase ao lado dele sobraria sem ninguém ler."""
+def test_nenhuma_frase_ao_lado_de_um_numero_reprovado_sai(talk):
+    """O preço errado leva a mensagem inteira: a frase ao lado dele sobraria sem ninguém ler."""
     lie = {"say": "Registramos o seu pedido. Fica por R$ 70,00."}
-    assert hear(talk, "e aí?", lie, lie, lie, claims=['{"pedido": "registrado", "pagamento": "nada"}']).parts == [NOT_YET]
-    assert hear(talk, "e aí?", lie, lie, lie, claims=["", ""]).parts == [NOT_YET]
+    reply = hear(talk, "e aí?", lie, lie, lie)
+    assert reply.parts == [] and reply.handoff

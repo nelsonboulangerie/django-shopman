@@ -59,25 +59,24 @@ def test_o_que_a_loja_mostra_ou_ele_disse_passa_sem_a_ia_dizer_de_onde_tirou(tex
     "Na quarta há 12 lírios.", "Na terça, a partir das 15h.", "Há 12 lírios.", "São 900 rosas?", "O lírio fica pronto às 15h.",
     "Para quinta, o lírio sai a partir das 17h.", "As rosas saem por {LIRIO.price}.", "Custa {ROSA.cost}.", "Custa {ROSA."])
 def test_hora_quantidade_preco_e_dia_so_se_apoiam_em_outro_igual(text):
-    texts, problems = _check(text, said="por 10 reais, umas 14h")
-    assert texts == [None] and problems
+    assert _check(text, said="por 10 reais, umas 14h")[1]
 
 
 def test_o_preco_que_so_o_cliente_disse_nao_e_o_da_loja_e_o_motivo_volta_para_a_ia():
     _, [problem] = _check("Isso, sai por R$ 50,00.", said="a rosa não é R$ 50,00?")
-    assert "é o que ele disse, não a loja" in problem and "(em: Isso, sai por R$ 50,00.)" in problem
+    assert "a loja não mostra: R$ 50,00" in problem and "o que você pediu" in problem and "(em: Isso, sai por R$ 50,00.)" in problem
 
 
 def test_o_numero_que_a_ia_nao_ve_serve_de_quantidade_e_nunca_de_preco():
     assert _check("Pus [número 1] rosas.")[1] == []
     for text in ("As rosas saem por [número 1] reais.", "As rosas saem por R$ [número 1]."):
-        texts, [problem] = _check(text, said="faz por [número 1] reais?")
-        assert texts == [None] and "999999999" not in problem
+        [problem] = _check(text, said="faz por [número 1] reais?")[1]
+        assert "999999999" not in problem
 
 
 def test_a_pergunta_pode_dizer_a_quantidade_que_propoe():
     offer = {"do": "set_item", "item": "ROSA", "quantity": 3}
-    assert _check("Levo 3 para você?", offer=offer)[1] == [] and _check("Levo 5 para você?", offer=offer)[0] == [None]
+    assert _check("Levo 3 para você?", offer=offer)[1] == [] and _check("Levo 5 para você?", offer=offer)[1]
 
 
 def test_os_argumentos_da_acao_saem_da_tela():

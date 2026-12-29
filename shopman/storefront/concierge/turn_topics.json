@@ -10,7 +10,7 @@
    "pronto": "diz que o pedido já está pronto para ele pegar", "saiu": "diz que o pedido já saiu para entrega", "entregue": "diz que o pedido já foi entregue", "cancelado": "diz que o pedido foi cancelado"}},
  "pagamento": {"ask": "o pagamento do pedido",
   "free": {"forma": "pergunta, anota ou explica a forma de pagamento (Pix, cartão)"},
-  "labels": {"aguardando": "diz que falta pagar um pedido já registrado", "recebido": "diz que o pagamento foi recebido ou que o Pix caiu", "devolvido": "diz que o dinheiro foi devolvido"}},
+  "labels": {"aguardando": "diz que falta pagar um pedido já registrado", "enviado": "diz que mandou agora o link ou o código para pagar", "recebido": "diz que o pagamento foi recebido ou que o Pix caiu", "devolvido": "diz que o dinheiro foi devolvido"}},
  "desconto": {"ask": "preço menor",
   "free": {"não dá": "diz que não há desconto, que não consegue ou que quem decide é a equipe"},
   "labels": {"promoção": "diz que um item está em promoção ou já tem desconto", "concedido": "diz que conseguiu, fez ou deu a este cliente um desconto, um preço melhor, um brinde ou a entrega de graça"}},

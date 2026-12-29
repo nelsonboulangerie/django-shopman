@@ -14,7 +14,7 @@ def messages(reply: Reply, as_read: Callable[[str], str] | None = None) -> list[
     body = [block(b) for b in shown if not b.asks]  # a sacola antes, para a pergunta ficar por último
     body += [*reply.house, clean(" ".join(reply.parts)), *(block(b) for b in shown if b.asks)]
     if reply.choices:
-        rows = "\n".join(f"{n}. {clean(o.label)}" for n, o in enumerate(reply.choices.options, 1))
+        rows = "\n".join(f"{n}. {clean(o.label)}" for n, o in enumerate(reply.choices.options, 1)) + (f"\n{reply.choices.more}" if reply.choices.more else "")
         body.append("\n".join(x for x in ("" if reply.parts else reply.choices.title, rows) if x))
     found = ["\n\n".join(x for x in body if x)] if any(body) else []
     return [*found, *[block(b) for b in reply.blocks if b.alone]]
