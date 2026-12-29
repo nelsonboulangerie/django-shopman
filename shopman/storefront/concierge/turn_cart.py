@@ -33,6 +33,7 @@ from .effect_authority import lock_turn_authority
 from .effect_site import address_parts, complement_said
 from .service import TurnRevoked, _alert, copy_message
 from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
+from .turn_veil import _GONE, ADDRESS
 
 logger = logging.getLogger(__name__)
 CODE = "(código Pix para copiar)"
@@ -42,6 +43,8 @@ MAY_REGISTER = "Posso registrar?"
 MOVES_STOCK = {"place_order", "cancel_order", "confirm_change"}
 #: O motivo de ``TurnRevoked`` quando falta prova de quem fala; os outros param o turno.
 UNPROVEN = "commercial_authority_missing"
+#: O que se grava como ele escreveu: aqui, trecho que a loja não reconhece vira pergunta a ele.
+EXACT = {"receive", "note", "change_order"}
 #: O que um número ainda não provado pode pedir. O resto mexe em sacola, pedido ou cadastro (ADR-050).
 OPEN_TO_ALL = {"look_day", "item_details", "allergy", "ask_team", "call_person"}
 #: O que segue valendo com os pedidos desligados no Gestor: informar, e pagar o que já está registrado.
@@ -318,6 +321,29 @@ class CartActions(Screen):
         else:
             self._save(session, {"order_notes": self._with_allergy(dict(session.data or {}), text)})
         return Outcome(True, says="Observação anotada." if text else "Observação tirada. O que ele contou de alergia ou restrição fica: é a equipe que lê.")
+
+    def unclear(self, name: str, lost: list[str]) -> Outcome | None:
+        """Uma marca que a loja não sabe a qual trecho se refere: quem diz é ele, e a IA não tenta adivinhar. Nas palavras para a equipe, não atrapalha."""
+        return self._attempt("unclear", {"action": name, "lost": lost}) if name in EXACT else None
+
+    def _do_unclear(self, action: str, lost: list[str]) -> Outcome:
+        said = {mark for marks in self.veil.marks for mark, _ in marks}
+        if not (lost := [mark for mark in lost if mark in said - set(_GONE)]):
+            return Outcome(False, says="Este trecho a loja não anota nem reconhece: refaça sem ele. Alergia ou restrição é `allergy`.", internal=True)
+        if ADDRESS not in lost:
+            what = kind[1] if (kind := re.fullmatch(r"\[(nome|telefone|e-mail|documento|pedido|link) omitido\]", lost[0])) else "dado"
+            return Outcome(False, says="A casa perguntou a ele qual é.", blocks=(Block("asks", f"Fiquei em dúvida sobre qual {what} usar. Pode escrever de novo só esse?", asks=True),))
+        if action == "receive" and (session := self._session()) is not None and (session.data or {}).get("fulfillment_type") == "delivery":
+            with self._ours():  # sem saber qual vale, não fica nenhum: o resumo só volta a pedir o sim com o que ele escrever
+                cart_service.set_delivery_draft(session_key=session.session_key, channel_ref=self.ctx.channel_ref, fulfillment_type="pickup")
+            self._save(session, {"fulfillment_type": "delivery", "saved_address_id": None})
+        return Outcome(False, says="A casa perguntou a ele qual é o endereço.", blocks=(
+            Block("asks", "Para eu não errar o endereço: qual é o da entrega? Pode escrever inteiro, com rua, número, bairro e complemento.", asks=True),))
+
+    def _restrict(self, said: str) -> None:
+        """A restrição que ele contou fica com a conversa (``Veil.known``), mesmo dita em resposta a outra pergunta."""
+        if said not in (kept for ref, kept in self.veil.known.items() if ref.startswith(RESTRICTION)):
+            self.veil.known[f"{RESTRICTION} {len(self.veil.known) + 1}"] = said
 
     def _with_allergy(self, data: dict, text: str | None = None) -> str:
         """A observação com todas as restrições que o cliente contou na conversa, em cada pedido dela; ``text`` troca o que ele pediu.
