@@ -36,6 +36,7 @@ let page: VueWrapper | null = null;
 async function openPage() {
   page = await mountSuspended(SessionPage) as unknown as VueWrapper;
   await flushPromises();
+  expect(page.find("[data-float-correction]").exists()).toBe(true);
   return page;
 }
 const plain = (text?: string | null) => (text ?? "").replace(/\s+/g, " ");
@@ -72,7 +73,6 @@ it("mostra o fundo, pede valor certo e motivo, e o gerente vê o que assina", as
   const card = (await openPage()).find("[data-float-correction]");
   expect(plain(card.text())).toContain("R$ 1.500,00");
   expect(card.text()).toContain("Aberto por Ana. Nenhuma venda ainda.");
-
   await card.find("button").trigger("click");
   await flushPromises();
   expect(dialog()?.textContent).toContain("Conte a gaveta de novo.");
