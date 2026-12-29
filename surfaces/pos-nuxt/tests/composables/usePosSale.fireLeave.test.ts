@@ -1,8 +1,12 @@
+import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 import { toast } from "vue-sonner";
 
 import { makeSale, makeTabPayload } from "./_posSaleHarness";
 
+const { lookup } = vi.hoisted(() => ({ lookup: vi.fn() })); // a leitura do cadastro do cliente
+mockNuxtImport("$fetch", () => lookup);
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
 // "Enviar à cozinha" e sair (DEV-2026-1396, achado na J4 ao vivo da Cozinha): a Caixa
@@ -61,6 +65,36 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
 
     expect(h.sale.showTabs.value, "a resposta do envio reabriu a venda por cima do quadro").toBe(true);
     expect(h.sale.inSaleView.value).toBe(false);
+  });
+
+  it.each([
+    ["a mesma conta: o total segue valendo", {}, "confirmed"],
+    ["a conta mudou no caminho: o total se refaz", { items: [{ ...line, qty: 2, fired: true }] }, "calculating"],
+  ])("abriu o Pagamento durante o envio: ele fica aberto, com o que já foi lançado. %s", async (_name, extra, total) => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    h.sale.checkoutMode.value = true;
+    await nextTick();
+    h.sale.review.value = { total_q: 1200, total_display: "R$ 12,00" } as never;
+    h.sale.addTender("cash");
+    answer(extra);
+    expect(await firing).toBe(true);
+    await nextTick();
+
+    expect(h.sale.checkoutMode.value, "a resposta do envio fechou o Pagamento").toBe(true);
+    expect(h.sale.cart.paymentTenders.map((tender) => tender.amount_q)).toEqual([1200]);
+    expect([h.sale.cart.items[0]?.fired, h.sale.totalStatus.value]).toEqual([true, total]);
+  });
+
+  it("abriu o Pagamento com a resposta já chegando, enquanto o cadastro do cliente carrega: ele fica aberto", async () => {
+    const { h, firing, answer } = await saleWithFireInFlight();
+    let loaded!: (value: unknown) => void;
+    lookup.mockImplementationOnce(() => new Promise((resolve) => { loaded = resolve; }));
+    answer({ customer_ref: "CLI-9", customer_phone: "43999990009" });
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
+    h.sale.checkoutMode.value = true;
+    loaded({ customer: null });
+    expect(await firing).toBe(true);
+    expect(h.sale.checkoutMode.value, "a resposta do envio fechou o Pagamento").toBe(true);
   });
 
   it("abriu outra comanda durante o envio: a tela fica na comanda nova", async () => {

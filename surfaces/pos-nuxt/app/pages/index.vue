@@ -760,7 +760,6 @@ async function payOnSheet(method: string) {
 // item 3): a linha nova de uma estação com o interruptor ligado vai sozinha quando
 // o operador sai da comanda ou ela fica parada. Nunca no meio do lançamento, nunca
 // na encomenda (que espera a data) e nunca na edição.
-const AUTO_FIRE_IDLE_MS = 90_000;
 const autoFireSkus = computed(() => new Set((pos.value?.products || []).filter((p) => p.kitchen_auto_fire).map((p) => p.sku)));
 const autoFireOn = computed(() => cart.items.some((item) => autoFireSkus.value.has(item.sku)));
 async function autoFireLeftovers() {
@@ -797,24 +796,17 @@ async function changeAutoFire(on: boolean) {
     autoFireBusy.value = false;
   }
 }
-let autoFireTimer: ReturnType<typeof setTimeout> | null = null;
 // A coluna segura o relógio enquanto há rascunho aberto (desconto, observação) ou
 // linhas marcadas: a linha não vai à cozinha no meio da observação sendo escrita.
 const autoFireHeld = ref(false);
 const autoFireSkuList = computed(() => [...autoFireSkus.value]);
-watch(
-  () => [cart.tabSessionKey, cart.items.map((item) => `${item.line_id}:${item.qty}:${item.fired ? 1 : 0}`).join("|"), autoFireHeld.value],
-  () => {
-    if (autoFireTimer) clearTimeout(autoFireTimer);
-    autoFireTimer = null;
-    if (!autoFireSkus.value.size || !inSaleView.value || autoFireHeld.value) return;
-    autoFireTimer = setTimeout(() => { void autoFireLeftovers(); }, AUTO_FIRE_IDLE_MS);
-  },
-);
-watch(inSaleView, (now, was) => {
-  if (was && !now) void autoFireLeftovers();
+// Com o Pagamento aberto ele também espera: enviar no meio da cobrança mexe na conta.
+useAutoFireClock({
+  lines: () => [cart.tabSessionKey, ...cart.items.map((item) => `${item.line_id}:${item.qty}:${item.fired ? 1 : 0}`)].join("|"),
+  waits: () => !autoFireSkus.value.size || !inSaleView.value || autoFireHeld.value || checkoutMode.value,
+  inSale: () => inSaleView.value,
+  send: () => { void autoFireLeftovers(); },
 });
-onBeforeUnmount(() => { if (autoFireTimer) clearTimeout(autoFireTimer); });
 function leaveCounterThen(next: () => void) {
   requestSalesMode("order");
   if (cart.salesMode === "order") next();
