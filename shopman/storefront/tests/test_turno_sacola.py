@@ -98,7 +98,7 @@ def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop,
     kept = lambda: tools._open_session(house.ctx).data["delivery_address_structured"]["complement"]  # noqa: E731
     assert kept() == whole
     monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Madre Leônia", "620", "86020-040"))
-    assert house.run("receive", {"street": "vou tá na madre leônia, 620", "complement": "casa 2"}).ok
+    assert house.run("receive", {"street": "vou tá na madre leônia, 620 casa 2"}).ok
     assert house.run("receive", {"address": "bloco b"}).ok and kept() == "casa 2, bloco b"  # a resposta escondida inteira chega como endereço
     assert house.run("receive", {"complement": "sem complemento"}).ok and house.run("receive", {"complement": "casa 2"}).ok
     assert kept() == "casa 2" and tools._open_session(house.ctx).data["delivery_address_structured"]["route"] == "Rua Madre Leônia"
