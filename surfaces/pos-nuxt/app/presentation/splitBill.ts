@@ -61,3 +61,19 @@ export function splitHint(parts: SplitPart[]): string {
 }
 /** Quem já deu dinheiro nesta conta, e quanto ("" = ninguém): a pergunta antes de trocar de comanda. */
 export const splitPayers = (parts: SplitPart[]) => parts.flatMap((part, index) => (part.paidQ > 0 ? [`Pessoa ${index + 1} pagou ${formatBRL(part.paidQ - part.changeQ)}`] : [])).join(". ");
+/** De quem é cada linha; a parte e o troco da pessoa vão na última linha dela ("" = conta sem divisão). */
+export const ownerByLine = (parts: SplitPart[], tenders: POSPaymentTenderDraft[]): string[] => tenders.map(({ _part = -1 }, line) => {
+  const part = parts[_part];
+  if (!part) return "";
+  const last = tenders.map((tender) => tender._part).lastIndexOf(_part) === line;
+  return ` · pessoa ${_part + 1}${last ? ` · parte ${formatBRL(part.owedQ)}${part.changeQ ? ` · troco ${formatBRL(part.changeQ)}` : ""}` : ""}`;
+});
+/** O troco que se entrega AGORA é só o de quem pagou por último. O dos outros já saiu quando eles pagaram: somar tudo no
+ *  número grande faz a gaveta pagar duas vezes. A soma (`changeQ` da venda) é o que se grava e o que o papel diz. */
+export interface SplitChange { nowQ: number; who: string; given: string }
+export function splitChange(parts: SplitPart[], tenders: POSPaymentTenderDraft[]): SplitChange | undefined {
+  const person = tenders.at(-1)?._part ?? -1;
+  if (!parts[person]) return undefined;
+  const given = parts.flatMap((part, index) => (index !== person && part.changeQ > 0 ? [`Pessoa ${index + 1} já levou ${formatBRL(part.changeQ)} de troco`] : []));
+  return { nowQ: parts[person].changeQ, who: `pessoa ${person + 1} de ${parts.length}`, given: given.join(". ") };
+}

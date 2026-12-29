@@ -38,7 +38,9 @@ export interface DrawerRelayCapability {
 export interface PendingCashDrawer {
   orderRef: string;
   tabDisplay: string;
+  /** O troco da venda inteira: é o que falta sair da gaveta que só abre agora. */
   changeQ: number;
+  split?: boolean;
 }
 
 /** Estados em que o gesto acabou e não deu: a tela oferece tentar de novo. */
@@ -73,7 +75,7 @@ export function pendingCashTitle(pending: PendingCashDrawer): string {
 /** A linha do cartão: "troco R$ 45,00 · leve ao Balcão". Sem troco, só o destino. */
 export function pendingCashLine(pending: PendingCashDrawer, terminalLabel: string): string {
   const where = `leve ao ${terminalLabel || "Balcão"}`;
-  if (pending.changeQ > 0) return `troco ${formatBRL(pending.changeQ)} · ${where}`;
+  if (pending.changeQ > 0) return `troco ${formatBRL(pending.changeQ)}${pending.split ? " da conta toda" : ""} · ${where}`;
   return where;
 }
 
