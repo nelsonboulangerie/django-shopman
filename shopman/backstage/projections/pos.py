@@ -940,6 +940,7 @@ def _delivery_slots_today() -> list[dict]:
 
 def _delivery_slots_canonical() -> list[dict]:
     """Os slots canônicos da casa, no formato que a tela consome: ``{ref, label, starts_at}``."""
+    from shopman.shop.policies.no_set_time import NO_SET_TIME
     from shopman.shop.services.fulfillment_window import canonical_slots
 
     return [
@@ -948,7 +949,7 @@ def _delivery_slots_canonical() -> list[dict]:
             "label": str(slot.get("label") or "").strip() or str(slot.get("ref") or ""),
             "starts_at": str(slot.get("starts_at") or ""),
         }
-        for slot in canonical_slots()
+        for slot in (*canonical_slots(), NO_SET_TIME)
     ]
 
 
@@ -3769,6 +3770,7 @@ def build_pos_schedule(*, delivery_date: str = "", skus: list[str] | None = None
     """
     from datetime import date as _date
 
+    from shopman.shop.policies.no_set_time import NO_SET_TIME
     from shopman.shop.services import business_calendar, fulfillment_window
 
     today = _delivery_today()
@@ -3794,7 +3796,11 @@ def build_pos_schedule(*, delivery_date: str = "", skus: list[str] | None = None
         # domingo em que a casa não abre é uma promessa que o calendário já sabia
         # que era falsa.
         "available_dates": [d.isoformat() for d in dates],
-        "windows": list(context["windows"]),
+        # Outro dia: a equipe também pode combinar "Sem horário marcado" (pedido grande, 29/12/2026).
+        "windows": [
+            *context["windows"],
+            *([{**NO_SET_TIME, "enabled": True, "reason": ""}] if day != today and context["windows"] else []),
+        ],
         "earliest_window_ref": context["earliest_ref"],
         # O gargalo por extenso, para a tela dizer o PORQUÊ uma vez só no topo em
         # vez de repetir a mesma frase em dez janelas apagadas.

@@ -39,6 +39,7 @@ PICKUP_SLOT_REQUIRED = "Selecione um horário de retirada."
 PICKUP_SLOT_PASSED = "Este horário já passou. Selecione um horário futuro."
 PICKUP_TODAY_OVER = "Não há mais horário de retirada hoje. Escolha outra data."
 PICKUP_SLOT_UNKNOWN = "Esse horário não está na lista de retirada desse dia. Escolha um dos horários da lista."
+LARGE_ORDER_NO_SET_TIME = "Para essa quantidade não marcamos horário. Confira a opção \"Sem horário marcado\" e envie de novo."
 
 
 def get_slots() -> list[dict]:
@@ -148,6 +149,35 @@ def acceptance_slot_error(
     return reason if _starts_before(window, day, deadline) else None
 
 
+def set_time_error(day: date, window_ref: str, cart_lines) -> str | None:
+    """O pedido grande só vai "Sem horário marcado", e o que não é grande escolhe um horário.
+
+    ``cart_lines``: ``[(sku, quantidade)]``. A conta é refeita no envio: outra encomenda
+    pode ter mudado o que cabe no dia desde que a tela abriu.
+    """
+    from shopman.shop.policies import no_set_time
+    from shopman.shop.services import stock
+
+    ref = str(window_ref or "").strip()
+    if not ref or no_set_time.is_no_set_time(ref) == stock.beyond_suggestion(cart_lines, day):
+        return None
+    return PICKUP_SLOT_UNKNOWN if no_set_time.is_no_set_time(ref) else LARGE_ORDER_NO_SET_TIME
+
+
+def _only_without_set_time(context: dict, day: date, *, delivery: bool) -> dict:
+    """A grade do pedido grande: uma linha só, já escolhida, com o que o cliente pode esperar."""
+    from shopman.shop.policies import no_set_time
+
+    if not context.get("windows"):
+        return context  # dia sem expediente segue sem horário nenhum
+    when = "sair para entrega" if delivery else "estiver disponível para retirada"
+    until = no_set_time.no_set_time_until(day)
+    promise = f"Para essa quantidade, avisamos assim que {when}{f', {until}' if until else ''}. "
+    promise += "Precisa de uma hora certa? Fale com a gente pelo WhatsApp."
+    window = {**no_set_time.NO_SET_TIME, "enabled": True, "reason": promise}
+    return {**context, "windows": [window], "earliest_ref": window["ref"]}
+
+
 def annotate_slots_for_checkout(
     cart_skus: list[str],
     *,
@@ -155,6 +185,7 @@ def annotate_slots_for_checkout(
     channel_ref: str | None = None,
     now: datetime | None = None,
     on_lot: list[str] | None = None,
+    cart_lines: list[tuple] | None = None,
 ) -> dict:
     """Os horários de retirada da data pedida, anotados para este carrinho.
 
@@ -174,13 +205,18 @@ def annotate_slots_for_checkout(
     começa antes da promessa do item que espera o lote aberto também
     (``fulfillment_window.annotate``, #5417). ``on_lot``: as linhas da sacola
     reservadas contra o lote; sem ele, a vitrine diz quais esperam.
+
+    Com ``cart_lines`` (``[(sku, quantidade)]``), o pedido grande recebe só "Sem horário
+    marcado" (``stock.beyond_suggestion``).
     """
-    from shopman.shop.services import fulfillment_window
+    from shopman.shop.services import fulfillment_window, stock
     from shopman.shop.services.product_readiness import clock_hhmm
 
     day = _day_from(delivery_date, now=now) or fulfillment_window._local_today(now=now)
     context = fulfillment_window.annotate(day, list(cart_skus or []), now=now, channel_ref=channel_ref, on_lot=on_lot)
     context = _cut_before_acceptance(context, day, channel_ref, now=now)
+    if stock.beyond_suggestion(cart_lines, day):
+        context = _only_without_set_time(context, day, delivery=False)
     earliest = context.get("earliest_ref") or None
     slots = []
     for window in context.get("windows") or []:
@@ -193,7 +229,7 @@ def annotate_slots_for_checkout(
                 "starts_at": clock_hhmm(start) if start else "",
                 "enabled": bool(window.get("enabled")),
                 "reason": str(window.get("reason") or ""),
-                "is_earliest": ref == earliest,
+                "is_earliest": ref == earliest and start is not None,
             }
         )
     return {
@@ -210,6 +246,7 @@ def validate_pickup_slot_selection(
     cart_skus: list[str] | None = None,
     channel_ref: str | None = None,
     now: datetime | None = None,
+    cart_lines: list[tuple] | None = None,
 ) -> str | None:
     """Erro ao cliente quando o horário de retirada não pode ser aceito.
 
@@ -218,6 +255,7 @@ def validate_pickup_slot_selection(
     prazo de aceite do canal (``acceptance_slot_error``) e a prontidão dos itens
     (``fulfillment_window.validate``).
     """
+    from shopman.shop.policies import no_set_time
     from shopman.shop.services import business_calendar, fulfillment_window
 
     ref = str(delivery_time_slot or "").strip()
@@ -226,6 +264,10 @@ def validate_pickup_slot_selection(
     day = _day_from(delivery_date, now=now)
     if day is None:
         return PICKUP_SLOT_UNKNOWN
+    if cart_lines is not None:
+        error = set_time_error(day, ref, cart_lines)
+        if error or no_set_time.is_no_set_time(ref):
+            return error
 
     grid = fulfillment_window.delivery_windows_for(day, now=now)
     if ref not in {window["ref"] for window in grid}:
@@ -259,16 +301,18 @@ def annotate_delivery_windows_for_checkout(
     channel_ref: str | None = None,
     now: datetime | None = None,
     on_lot: list[str] | None = None,
+    cart_lines: list[tuple] | None = None,
 ) -> dict:
     """As janelas de ENTREGA da data pedida (hoje, sem data), anotadas para o carrinho.
 
     A grade é ``fulfillment_window.delivery_windows_for`` (meia hora hoje, turno
     na encomenda), a mesma da retirada, da concierge e a que o commit confere com
     ``delivery_window_error``. Devolve o contexto de ``fulfillment_window.annotate``,
-    com o corte do prazo de aceite do canal, como na retirada.
+    com o corte do prazo de aceite do canal e o pedido grande sem horário, como na retirada.
     """
-    from shopman.shop.services import fulfillment_window
+    from shopman.shop.services import fulfillment_window, stock
 
     day = _day_from(delivery_date, now=now) or fulfillment_window._local_today(now=now)
     context = fulfillment_window.annotate(day, list(cart_skus or []), now=now, channel_ref=channel_ref, on_lot=on_lot)
-    return _cut_before_acceptance(context, day, channel_ref, now=now)
+    context = _cut_before_acceptance(context, day, channel_ref, now=now)
+    return _only_without_set_time(context, day, delivery=True) if stock.beyond_suggestion(cart_lines, day) else context

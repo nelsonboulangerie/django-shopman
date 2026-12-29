@@ -158,6 +158,14 @@ limite aprovado segue o mesmo teto em data futura; sem aprovação, segue livre.
 data, a de hoje e a em lote do PDV (`decide_many`) não mudam. Trava:
 `shopman/shop/tests/test_conta_unica_da_encomenda.py`.
 
+**"Sem horário marcado" (DEV-2026-2042).** O pedido grande (`stock.beyond_suggestion`: num dia
+sem plano, leva mais do que a sugestão do dia menos o prometido) não promete hora. A grade de
+retirada e a de entrega do checkout voltam com uma linha só, `ref: "no-set-time"`, sem
+`starts_at`, já em `earliest_slot_ref`, e o `reason` dela, mesmo habilitada, diz quando a casa
+avisa. O envio confere a mesma conta. O PDV recebe a linha junto dos turnos, em outro dia. Ela
+não mora em `Shop.defaults`: é `policies/no_set_time.NO_SET_TIME`. Trava:
+`shopman/storefront/tests/test_pedido_grande_sem_horario.py`.
+
 ## Mudou o contrato de propósito?
 
 ```bash
