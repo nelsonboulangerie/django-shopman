@@ -2050,7 +2050,7 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.discountReason,
     cart.couponCode,
   ]));
-  watch(billKey, () => scheduleAutoReview());
+  watch(billKey, () => scheduleAutoReview(), { flush: "sync" }); // no ato: depois, derrubaria a revisão que já é da conta nova
 
   /** Quanto deste produto está no carrinho, somando todas as linhas dele — a
    *  mesma conta do selo no card do grid (`cartQtyForSku`). */
