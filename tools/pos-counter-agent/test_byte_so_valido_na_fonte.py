@@ -99,7 +99,7 @@ def _windows_falso(monkeypatch, spooler, usb):
         "winspool.drv": SimpleNamespace(
             OpenPrinterW=lambda *a: True, StartDocPrinterW=lambda *a: 1, StartPagePrinter=ok,
             EndPagePrinter=lambda *a: True, EndDocPrinter=lambda *a: True, ClosePrinter=lambda *a: True,
-            WritePrinter=lambda *a: True, ReadPrinter=lambda h, buf, n, lido: devolve(spooler, buf, lido),
+            GetPrinterW=lambda *a: False, WritePrinter=lambda *a: True, ReadPrinter=lambda h, buf, n, lido: devolve(spooler, buf, lido),
         ),
         "kernel32": SimpleNamespace(
             CreateFileW=lambda *a: 7, WriteFile=lambda *a: True, CloseHandle=lambda *a: True,

@@ -729,6 +729,48 @@ def _send_raw_cups(payload: bytes, *, queue: str, title: str) -> str:
     return _job_id(completed.stdout)
 
 
+#: `PRINTER_STATUS_PAUSED`, `PRINTER_STATUS_OFFLINE` e `PRINTER_ATTRIBUTE_WORK_OFFLINE` do winspool.
+_FILA_PAUSADA, _FILA_FORA_DO_AR, _TRABALHA_FORA_DO_AR = 0x01, 0x80, 0x400
+
+
+def _fila_parada_no_windows(winspool, handle) -> str:
+    """O que segura a fila agora, na frase da tela; vazio quando o papel e o pulso saem.
+
+    O spooler aceita trabalho com a impressora desligada ou pausada e o guarda. O pulso guardado abre
+    a gaveta sozinho quando a impressora volta, e o papel sai de novo por cima do "imprimir de novo".
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    winspool.GetPrinterW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    winspool.GetPrinterW.restype = wintypes.BOOL
+
+    def campo(nivel: int, posicao: int) -> int:
+        """O DWORD do `PRINTER_INFO_<nivel>`; 0 quando o spooler não responde, e a fila segue como aberta."""
+        precisa = wintypes.DWORD(0)
+        winspool.GetPrinterW(handle, nivel, None, 0, ctypes.byref(precisa))
+        if not precisa.value:
+            return 0
+        buffer = ctypes.create_string_buffer(precisa.value)
+        if not winspool.GetPrinterW(handle, nivel, buffer, precisa.value, ctypes.byref(precisa)):
+            return 0
+        return int.from_bytes(buffer.raw[posicao : posicao + 4], "little")
+
+    estado = campo(6, 0)  # PRINTER_INFO_6: só o status
+    if estado & _FILA_PAUSADA:
+        return "A impressora está pausada no Windows. Abra a fila dela, tire a pausa e tente de novo."
+    # PRINTER_INFO_4: dois ponteiros (nome e servidor) e os atributos.
+    if estado & _FILA_FORA_DO_AR or campo(4, 2 * ctypes.sizeof(ctypes.c_void_p)) & _TRABALHA_FORA_DO_AR:
+        return "O Windows vê a impressora fora do ar. Ligue, confira o cabo, tire a marca de offline e tente de novo."
+    return ""
+
+
 def _send_raw_windows(payload: bytes, *, queue: str, title: str) -> str:
     """Windows, pelo spooler do sistema (winspool), via ctypes.
 
@@ -773,6 +815,8 @@ def _send_raw_windows(payload: bytes, *, queue: str, title: str) -> str:
     if not winspool.OpenPrinterW(queue, ctypes.byref(handle), None):
         raise _fail("abrir a impressora")
     try:
+        if parada := _fila_parada_no_windows(winspool, handle):
+            raise SpoolerError(parada)
         job = winspool.StartDocPrinterW(handle, 1, ctypes.byref(DOC_INFO_1(title, None, "RAW")))
         if not job:
             raise _fail("iniciar o trabalho")
@@ -849,8 +893,11 @@ def _probe_queue_windows(queue: str) -> dict:
     handle = wintypes.HANDLE()
     if not winspool.OpenPrinterW(queue, ctypes.byref(handle), None):
         return {"ok": False, "accepting": False, "reason": f"impressora '{queue}' não encontrada no Windows"}
-    winspool.ClosePrinter(handle)
-    return {"ok": True, "accepting": True, "reason": ""}
+    try:
+        parada = _fila_parada_no_windows(winspool, handle)
+    finally:
+        winspool.ClosePrinter(handle)
+    return {"ok": not parada, "accepting": not parada, "reason": parada}
 
 
 def _probe_queue_cups(queue: str) -> dict:
@@ -917,6 +964,8 @@ def _problema_da_impressora(config) -> tuple[str, bool]:
     impressora não informa estado nesta estação e nada mais se pergunta.
     """
     global _status_mudo_ate
+    if IS_WINDOWS and (parada := _probe_queue_windows(config.queue)["reason"]):
+        return parada, True  # o Windows já sabe; perguntar à impressora parada só a daria por muda
     with _status_trava:
         if time.monotonic() < _status_mudo_ate:
             return "", False
@@ -4211,6 +4260,9 @@ def _ler_pino_windows(
     if not winspool.OpenPrinterW(queue, ctypes.byref(handle), None):
         return None, f"nao consegui abrir a impressora '{queue}' (erro {ctypes.get_last_error()})"
     try:
+        # O sensor pergunta várias vezes por segundo: com a fila parada, cada pergunta viraria um trabalho guardado.
+        if parada := _fila_parada_no_windows(winspool, handle):
+            return None, parada
         info = DOC_INFO_1("estado-gaveta", None, "RAW")
         if not winspool.StartDocPrinterW(handle, 1, ctypes.byref(info)):
             return None, f"nao consegui iniciar o trabalho (erro {ctypes.get_last_error()})"
