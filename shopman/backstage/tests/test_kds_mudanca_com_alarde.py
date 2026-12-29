@@ -30,8 +30,9 @@ from django.utils import timezone
 from shopman.orderman.models import Session
 
 from shopman.backstage.models import KDSInstance, KDSTicket, POSTab
-from shopman.backstage.projections.kds import build_kds_board
+from shopman.backstage.projections.kds import build_kds_board, build_kds_history
 from shopman.backstage.projections.pos import build_open_tab
+from shopman.backstage.services.receipt_escpos import kitchen_ticket
 from shopman.shop.models import Channel, Shop
 from shopman.shop.services import kds as kds_core
 from shopman.shop.services import pos as pos_service
@@ -176,6 +177,20 @@ class KDSChangesAreLoudTests(TestCase):
         [cancelled] = board.cancelled_tickets
         self.assertTrue(cancelled.is_cancelled)
         self.assertEqual({item.name for item in cancelled.items}, {"FIRE-A", "FIRE-B"})
+
+    @mock.patch("django.utils.timezone.now", return_value=_SHOP_NOON)
+    def test_a_comanda_descartada_chega_a_cozinha_com_o_nome_dela(self, _now) -> None:
+        """O cartão, o papel CANCELADO e o Histórico diziam "SESS-..." (DEV-2026-1941)."""
+        key = self._fired_tab()
+        pos_service.clear_pos_tab(channel_ref="pdv", session_key=key, operator_username="alice")
+
+        [cancelled] = self._board().cancelled_tickets
+        self.assertEqual(cancelled.order_ref, "2001")
+        paper = kitchen_ticket(KDSTicket.objects.get(session_key=key))
+        self.assertIn(b"2001", paper)
+        self.assertNotIn(b"SESS-", paper)
+        found = build_kds_history(self.station.ref, query="2001").entries
+        self.assertEqual([entry.ticket.order_ref for entry in found], ["2001"])
 
     def test_cancellation_from_yesterday_is_not_on_today_board(self) -> None:
         key = self._fired_tab()
