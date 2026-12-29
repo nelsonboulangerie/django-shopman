@@ -2380,7 +2380,11 @@
           "path": "shopman/shop/handlers/notification.py",
           "symbols": [
             "NotificationSendHandler",
-            "PREORDER_REMINDER_DEAD_STATUSES"
+            "STALE_NOTICE_STATUSES",
+            "_ALREADY_OUT",
+            "_CLOSED",
+            "_UNDONE",
+            "_stale_notice_reason"
           ]
         }
       ],
