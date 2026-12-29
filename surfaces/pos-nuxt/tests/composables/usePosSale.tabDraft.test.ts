@@ -226,6 +226,17 @@ describe("usePosSale: o rascunho da comanda no dispositivo", () => {
     expect(readTabDraft("7")).toBeNull();
   });
 
+  it("outra estação fechou a comanda, e o número reabriu vazio: a tela diz o que não foi gravado", async () => {
+    writeTabDraft(draftFor([GERGELIM, LANCHE], { tabSessionKey: "sess-0" }));
+    const { sale: s } = sale(serverWith([], "rev-1", ""));
+
+    await s.openTab("1009", { drawerChecked: true });
+    await settle();
+
+    expect(s.cart.items).toEqual([]);
+    expect(vi.mocked(toast.warning).mock.calls[0]![0]).toContain("Não foi gravado: 2 Café.");
+  });
+
   it("a gravação chegou e só a resposta se perdeu: nada a reaplicar", async () => {
     writeTabDraft(draftFor([GERGELIM, LANCHE]));
     const { sale: s } = sale(serverWith([GERGELIM, LANCHE], "rev-2", "rev-1"));
