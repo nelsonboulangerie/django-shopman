@@ -1,6 +1,6 @@
 """O que um lote tira do estoque: a massa registrada primeiro, a ficha dela no que faltar.
 
-A conta única de abrir, fechar, abrir embalagem e consumir (DEV-2026-1667). A primeira volta
+A conta única de ajustar o plano, abrir, fechar, abrir embalagem e consumir (DEV-2026-1667). A primeira volta
 é a ficha congelada no lote, na BRUTA e sem opcionais, a base do REQUIREMENT do Core. O insumo
 feito aqui (``in_house_material_skus``) sai do saldo que a ficha pode consumir; o que faltar
 vira os insumos da ficha vigente dele, em cadeia. Vendável ou comprado em falta e ficha em
@@ -114,11 +114,19 @@ def _consumable_quants(sku: str):
 
 def work_order_needs(work_order, *, quantity=None, lock: bool = False) -> list[Need]:
     """O que o lote tira do estoque agora. ``lock`` segura o saldo dos preparos até o commit."""
+    return _open_preparos(_formula_lines(work_order, quantity), lock=lock)
+
+
+def planned_needs(materials) -> list[Need]:
+    """A mesma conta para a pergunta do plano (``MaterialNeed``), que ainda não tem lote aberto."""
+    return _open_preparos([_Line(need.sku, need.unit, need.quantity, need.quantity) for need in materials], lock=False)
+
+
+def _open_preparos(pending: list[_Line], *, lock: bool) -> list[Need]:
     from shopman.craftsman.models import Recipe
 
     from shopman.shop.services.receiving_position import in_house_material_skus, uncounted_material_skus
 
-    pending = _formula_lines(work_order, quantity)
     recipes: dict[str, object] = {}
     left: dict[str, Decimal] = {}
     seen: set[str] = set()

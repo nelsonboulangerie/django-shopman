@@ -14579,9 +14579,11 @@
             "_Line",
             "_consumable_quants",
             "_formula_lines",
+            "_open_preparos",
             "_recipe_lines",
             "_registered",
             "consumed",
+            "planned_needs",
             "work_order_needs"
           ]
         }

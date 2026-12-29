@@ -16,6 +16,24 @@ class InventoryAvailabilityBackend:
     """Read-only ingredient availability over Stockman (InventoryProtocol)."""
 
     def available(self, materials):
+        """Cabe no estoque? A massa que falta vale pelos insumos da ficha dela.
+
+        É a conta de abrir e fechar o lote (``shop/services/production_needs``): a casa não
+        registra massa em estoque, e medir só o SKU dela recusava todo ajuste do plano.
+        """
+        result = self._measure(materials)
+        if result.all_available:
+            return result
+
+        from shopman.shop.services.production_needs import planned_needs
+        from shopman.shop.services.receiving_position import in_house_material_skus
+
+        if not in_house_material_skus(status.sku for status in result.materials if not status.sufficient):
+            return result
+        # O preparo que sai do saldo já foi medido por quem o abriu.
+        return self._measure([need for need in planned_needs(materials) if not need.in_stock])
+
+    def _measure(self, materials):
         from shopman.craftsman.protocols.inventory import AvailabilityResult, MaterialStatus
 
         from shopman.shop.services.receiving_position import uncounted_material_skus
