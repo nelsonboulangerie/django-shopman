@@ -403,10 +403,10 @@ class ShopmanShop(CartActions):
         if code.strip().casefold() == "nenhum":
             session = self._cart()
             if not discount.is_given(session):
-                return Outcome(False, says="A casa não deu desconto nesta conversa. Promoção e cupom que ele trouxe não se tiram por aqui.")
+                return Outcome(False, says="A casa não deu desconto nesta conversa. Promoção e cupom que ele trouxe não se tiram por aqui.", internal=True)
             with self._ours():
                 discount.withdraw(session, self.ctx.channel_ref)
-            return Outcome(True, says="Desconto tirado. Um resumo já mostrado não vale mais: para fechar, `review` de novo.", blocks=self._cart_block())
+            return Outcome(True, says="Desconto tirado. Um resumo já mostrado não vale mais: para fechar, `review` de novo.", internal=True, blocks=self._cart_block())
         if code := code.strip():
             if not re.search(rf"(?<!\w){re.escape(code)}(?!\w)", "\n".join(self.said), re.I):
                 return Outcome(False, says="Ele não escreveu esse código. Pergunte qual é o cupom.", internal=True)
