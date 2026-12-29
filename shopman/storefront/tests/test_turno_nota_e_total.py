@@ -89,7 +89,7 @@ def test_o_resumo_novo_diz_de_quanto_para_quanto_e_por_que(shop):  # noqa: F811
     assert "Total: R$ 1,80" in seen.blocks[0].text and "O total mudou" not in seen.blocks[0].text
     Promotion.objects.filter(pk=promotion.pk).update(valid_until=now - timedelta(hours=1))
     again = house.run("place_order", {k: v for k, v in seen.offer.items() if k != "do"})
-    assert not again.ok and again.blocks[0].text.startswith("O total mudou de R$ 1,80 para R$ 3,60: a promoção terminou.\n\nSeu pedido:") and not Order.objects.exists(), again
+    assert not again.ok and again.blocks[0].text == "O total mudou de R$ 1,80 para R$ 3,60: a promoção terminou." and again.blocks[1].text.startswith("Seu pedido:") and not Order.objects.exists(), again
     assert "O total mudou" not in house.run("review", {}).blocks[0].text  # disse uma vez
     assert house.run("set_item", {"item": SKU, "quantity": 5}).ok and "O total mudou" not in house.run("review", {}).blocks[0].text  # quem mudou foi ele
 

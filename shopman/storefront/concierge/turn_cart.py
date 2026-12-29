@@ -6,6 +6,7 @@ import re
 from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -127,15 +128,23 @@ def _without_document(text: str) -> str:
     return " ".join(piece for piece in pieces if piece and not documents(piece) and not re.search(r"\bc(?:pf|npj)\b", piece, re.I)).strip(" ,;")
 
 
-def _what_moved(was: dict, now: dict) -> str:
+def _what_moved(shown: dict, quote: dict) -> str:
     """Por que o total mudou entre dois resumos da mesma sacola, pelo retrato de cada um; vazio, se foi ele quem a mudou ou se é o mesmo."""
-    lines, before = {line["sku"]: line for line in now.get("lines") or []}, {line["sku"]: line for line in was.get("lines") or []}
-    if was.get("total_q") in (None, now["total_q"]) or {sku: line["qty"] for sku, line in lines.items()} != {sku: line["qty"] for sku, line in before.items()}:
+    was, now, old, new = shown.get("snapshot") or {}, quote["snapshot"], shown.get("pricing"), quote["pricing"]
+    lines = {line["sku"]: line for line in now["lines"]}
+    # O desconto que não divide por igual parte a linha em duas: a quantidade do item é a soma.
+    count = [{sku: sum(Decimal(str(line["qty"])) for line in side if line["sku"] == sku) for sku in {line["sku"] for line in side}} for side in (was.get("lines") or [], now["lines"])]
+    if was.get("total_q") in (None, now["total_q"]) or count[0] != count[1]:
         return ""
-    why = ["a promoção terminou"] if any(before[sku]["discount"] and not lines[sku]["discount"] for sku in lines) else []
-    why += ["entrou uma promoção"] if any(lines[sku]["discount"] and not before[sku]["discount"] for sku in lines) else []
-    why += [f"o preço de {line['name']} mudou" for sku, line in lines.items() if line["unit_price"] != before[sku]["unit_price"]] if not why else []
-    why += [f"a taxa de entrega agora é {now['delivery_fee'] or 'R$ 0,00'}"] if was.get("delivery_fee") != now["delivery_fee"] else []
+    why = []
+    if old and old["coupon"] != new["coupon"]:  # o cupom toma o lugar da promoção, e a devolve: nenhuma das duas começou nem acabou
+        gone, came = ("" if not side["coupon"] else "desconto" if side["given"] else "cupom" for side in (old, new))
+        why = [f"entrou o {came}" if came else f"saiu o {gone}"]
+    elif old:
+        ended, began = (any(a["promotion"][sku] and not b["promotion"][sku] for sku in lines) for a, b in ((old, new), (new, old)))
+        why = ["a promoção terminou"] * ended + ["entrou uma promoção"] * began
+    why += [f"o preço de {line['name']} mudou" for sku, line in lines.items() if old["list_q"][sku] != new["list_q"][sku]] if old else []
+    why += [f"a taxa de entrega agora é {now['delivery_fee']}" if now["delivery_fee"] else "não há mais taxa de entrega"] if was.get("delivery_fee") != now["delivery_fee"] else []
     why += ["o desconto do pedido mudou"] if not why and was.get("discount_total") != now["discount_total"] else []
     return f"O total mudou de {was['total']} para {now['total']}" + (f": {', e '.join(why)}." if why else ".")
 
@@ -354,9 +363,10 @@ class CartActions(Screen):
         if code and code != re.sub(r"\D", "", str(kept.get("postal_code") or "")):
             try:  # outro CEP: a rua vem dele, como na Loja
                 there = cep.lookup_cep(code)
-            except cep.CepNotFound:
+            except cep.CepNotFound:  # silêncio-deliberado: não é falha, e o cliente recebe a pergunta
                 return "Não achei esse CEP. Pode conferir os números ou escrever o endereço: rua, número e bairro?"
             except cep.CepLookupUnavailable:  # a falha é nossa: nada de pedir que ele confira
+                logger.warning("concierge.turn.cep_unavailable conversation=%s", self.ctx.conversation.pk)
                 return "A consulta de CEP não respondeu agora. Pode escrever o endereço: rua, número e bairro?"
             if not there.route:
                 return f"Esse CEP vale para {there.city} inteira. Pode escrever o endereço: rua, número e bairro?"
@@ -568,8 +578,8 @@ class CartActions(Screen):
         rows += [*self._where(session), f"Pagamento: {payment_method_label(result['payment_method'])}"]
         if result["order_notes"]:
             rows.append(f"Observação: {result['order_notes']}")
-        moved = _what_moved(shown.get("snapshot") or {}, self.ctx.conversation.quote["snapshot"]) if shown.get("session_key") == session.session_key else ""
-        rows, told = [*([moved, ""] if moved else []), "Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
+        moved = _what_moved(shown, self.ctx.conversation.quote) if shown.get("session_key") == session.session_key else ""
+        rows, told = ["Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
         # Linhas, total e prova são de uma leitura só: a revisão da sacola sobe a cada mudança, e no fim ainda tem de ser a de ``review_order``.
         last = self._session()
         if before is None and last is not None and tools._quote_token(last) != result["quote_token"]:
@@ -577,7 +587,8 @@ class CartActions(Screen):
         if last is None or tools._quote_token(last) != result["quote_token"]:
             return Outcome(False, says="A sacola mudou enquanto o resumo era montado, e nada foi registrado. Falta conferir o resumo de novo.")
         return Outcome(True, says="Resumo mostrado.", offer={"do": "place_order", "proof": result["quote_token"]},
-                       blocks=(Block("review", "\n".join(rows), asks=True, read=self._rows_read(rows, told)),))
+                       # O que mudou é recado, fora do texto que recebe o sim: na releitura ele já não está lá.
+                       blocks=(*((Block("moved", moved),) if moved else ()), Block("review", "\n".join(rows), asks=True, read=self._rows_read(rows, told))))
 
     def _review_again(self) -> Outcome:
         """O que ele viu não é mais o que há: em vez de registrar, o resumo de agora, com a prova dele."""

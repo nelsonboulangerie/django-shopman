@@ -459,6 +459,24 @@ def _lines_total_q(session) -> int:
     return sum(int(item.get("line_total_q") or 0) for item in (session.items or []))
 
 
+def _pricing(session) -> dict:
+    """De que é feito o preço deste orçamento: a tabela e a promoção de cada item, e o cupom.
+
+    ``given``: o cupom é o desconto que a casa deu nesta conversa.
+    """
+    from .discount import is_given
+
+    promotions = {row["sku"]: str(row.get("name") or "") for row in ((session.pricing or {}).get("discount") or {}).get("items") or []
+                  if row.get("type") != "coupon"}
+    items = {str(item["sku"]): item for item in session.items or []}
+    return {
+        "coupon": str((session.data or {}).get("coupon_code") or ""),
+        "given": is_given(session),
+        "list_q": {sku: int((item.get("meta") or {}).get("_list_q") or item.get("unit_price_q") or 0) for sku, item in items.items()},
+        "promotion": {sku: promotions.get(sku, "") for sku in items},
+    }
+
+
 def _today_iso() -> str:
     return timezone.localdate().isoformat()
 
@@ -1450,6 +1468,7 @@ def review_order(ctx: ToolContext, payment_method: str = "", order_notes: str | 
             "payment_method": selected,
             "total_q": int(payload["total_q"]),
             "lines_total_q": _lines_total_q(session),
+            "pricing": _pricing(session),
             "issued_at": timezone.now().isoformat(),
             "validity": "session_open_and_current_policy",
         }

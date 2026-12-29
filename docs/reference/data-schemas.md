@@ -179,7 +179,8 @@ A retenção continua sob G04; hashes não promovem identidade/consentimento.
 `Conversation.quote` v2 contém token, `code` (o código curto da confirmação sem identificador,
 ADR-050: nunca repete o do resumo anterior da conversa, #3291), session_key, customer_ref/phone vinculados,
 snapshot factual, revision de Session, payment_method selecionado, total_q completo,
-lines_total_q, issued_at e validity=`session_open_and_current_policy`. Sem TTL comercial inventado: Session aberta, holds, preço, data/slot são revalidados; G05 decide eventual validade adicional. Não concede autorização: Message de revisão aceita pelo
+lines_total_q, `pricing` (de que é feito o preço: `coupon`, `given` se o cupom é o desconto que a casa deu, e por SKU
+`list_q`, o preço de tabela, e `promotion`, o nome da promoção; diz por que o total mudou entre dois resumos), issued_at e validity=`session_open_and_current_policy`. Sem TTL comercial inventado: Session aberta, holds, preço, data/slot são revalidados; G05 decide eventual validade adicional. Não concede autorização: Message de revisão aceita pelo
 provider + nova entrada verificada são a evidência; replay usa IdempotencyKey.
 A passagem da sacola da conversa para a loja é a oferta de `shop/services/session_transfer.offer`
 (OC-15), que viaja em `AccessLink.metadata["cart_transfer"]`: `{offer_id, source_channel, source_key,
