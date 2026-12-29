@@ -2536,6 +2536,8 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
             station_devices=station_devices,
         )
     # Lidos uma vez: a tela os lista, e o pendurado do fechamento (WP-E11) os nomeia.
+    from django.db.models import prefetch_related_objects
+
     from shopman.backstage.services import cash_float
     from shopman.backstage.services.pos import pending_change_requests as _change_requests_of
     from shopman.shop.services import payment as payment_service
@@ -2543,10 +2545,10 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
     change_requests_raw = _change_requests_of(cash_shift)
     cash_refunds_raw = payment_service.pending_cash_refunds(channel_ref=cash_shift.terminal.channel_ref)
     opened_day = timezone.localdate(cash_shift.opened_at) if cash_shift.opened_at else None
+    prefetch_related_objects([cash_shift], "entries")  # o livro do turno, lido uma vez para tudo do fundo
     float_lock = ""
     if cash_float.correctable_q(cash_shift) is None:
-        sold = cash_shift.entries.filter(kind="sale").exists()
-        float_lock = "Já houve venda" if sold else "Já houve entrada ou saída de dinheiro"
+        float_lock = "Já houve venda" if any(e.kind == "sale" for e in cash_shift.entries.all()) else "Já houve entrada ou saída de dinheiro"
     return POSCashRuntimeProjection(
         has_open_shift=True,
         shift_id=cash_shift.pk,
@@ -2572,7 +2574,7 @@ def _cash_runtime_projection(cash_shift, runtime, operator, terminal=None) -> PO
         station_devices=station_devices,
         opened_before_today=bool(opened_day and opened_day < timezone.localdate()),
         opened_day_display=opened_day.strftime("%d/%m") if opened_day else "",
-        float_q=cash_float.float_q(cash_shift.entries.filter(kind__in=("float_in", "cash_in", "cash_out"))),
+        float_q=cash_float.float_q(cash_shift.entries.all()),
         float_lock=float_lock,
         opened_by_name=(cash_shift.opened_by.get_full_name() or cash_shift.opened_by.get_username()) if cash_shift.opened_by_id else "",
     )
