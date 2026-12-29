@@ -57,4 +57,49 @@ describe('useMobileFormViewport', () => {
     expect(document.documentElement.classList.contains('shop-form-keyboard-open')).toBe(false)
     wrapper.unmount()
   })
+
+  // A ordem dos eventos é a do navegador. O campo perde o foco no início do clique, e o botão
+  // tocado o recebe: a barra que voltasse ali cobriria o botão, e o clique se perderia.
+  it.each([
+    { gesto: 'mouse', antes: ['pointerdown', 'mousedown'], fim: ['pointerup', 'mouseup'] },
+    { gesto: 'toque', antes: ['pointerdown', 'pointerup', 'mousedown'], fim: ['mouseup'] },
+    { gesto: 'gesto que vira rolagem', antes: ['pointerdown'], fim: ['pointercancel'] }
+  ])('$gesto: o chrome só volta quando o gesto termina', async ({ antes, fim }) => {
+    const root = ref<HTMLElement | null>(null)
+    const Harness = defineComponent({
+      setup () {
+        const keyboard = useMobileFormViewport(root)
+        return () => h('main', {
+          ref: root,
+          onFocusin: keyboard.onFocusIn,
+          onFocusout: keyboard.onFocusOut
+        }, [h('input', { id: 'editor' }), h('button', { id: 'manual' })])
+      }
+    })
+    const wrapper = await mountSuspended(Harness, { attachTo: document.body })
+    const frame = async () => {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      await nextTick()
+    }
+    const recolhido = () => document.documentElement.classList.contains('shop-form-keyboard-open')
+    const editor = wrapper.find<HTMLInputElement>('#editor')
+    const manual = wrapper.find<HTMLButtonElement>('#manual')
+    editor.element.focus()
+    await editor.trigger('focusin')
+
+    for (const evento of antes) {
+      await manual.trigger(evento)
+      await frame()
+    }
+    manual.element.focus()
+    await editor.trigger('focusout')
+    await manual.trigger('focusin')
+    await frame()
+    expect(recolhido()).toBe(true)
+
+    for (const evento of fim) await manual.trigger(evento)
+    await frame()
+    expect(recolhido()).toBe(false)
+    wrapper.unmount()
+  })
 })
