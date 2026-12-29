@@ -1913,6 +1913,7 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
             from shopman.storefront.presentation.order_tracking import build_order_tracking
 
             page_promise = build_order_tracking(order).promise
+            slot = (order.data or {}).get("delivery_time_slot")
         except Exception:
             logger.exception("concierge.order_status projection failed order=%s", order.ref)
             return _error("projection_unavailable", "O pedido está registrado, mas não consegui atualizar a consulta. Tente consultar novamente.", resource_ref=order.ref)
@@ -1923,6 +1924,8 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
                 "state": projection.state,
                 "title": page_promise.title,
                 "message": page_promise.message,
+                "when": _summary_when(order.data.get("delivery_date"), _slot_label("", slot)) if slot else "",
+                "paid": _paid_word(order),
                 "items": list(projection.items_summary),
                 "total": projection.total_display,
                 "deadline_at": projection.deadline_at,
@@ -1941,6 +1944,17 @@ def order_status(ctx: ToolContext, order_ref: str = "") -> dict:
     if order_ref and not orders:
         return {"ok": True, "orders": [], "message": f"Não achei o pedido {order_ref} para este cliente."}
     return {"ok": True, "orders": orders}
+
+
+def _paid_word(order) -> str:
+    """O pagamento do pedido numa palavra."""
+    from shopman.shop.services.payment_status import get_payment_status, has_sufficient_captured_payment
+
+    if get_payment_status(order) == "refunded":
+        return "devolvido"
+    if has_sufficient_captured_payment(order):
+        return "recebido"
+    return "não recebido" if order.status in type(order).TERMINAL_STATUSES else "aguardando"
 
 
 def _amendment_actions(conversation, order) -> list[dict]:
