@@ -85,6 +85,27 @@ def _enviar(qty: int, *, sku: str = "CR", key: str = "ENVIO") -> Order:
     return Order.objects.get(ref=_commit(key, "web", f"KEY-{key}").order_ref)
 
 
+def _recusa(acao):
+    """``None`` quando aceitou; na recusa, quanto a sacola ofereceu ou o código dela."""
+    try:
+        acao()
+    except cart_service.CartUnavailableError as exc:
+        return exc.available_qty
+    except (PosIntentError, ValidationError) as exc:
+        return exc.code
+    return None
+
+
+def _aceita(acao):
+    recusa, saida = None, None
+    try:
+        saida = acao()
+    except (cart_service.CartUnavailableError, PosIntentError, ValidationError) as exc:
+        recusa = exc
+    assert recusa is None, f"devia aceitar, e recusou: {recusa!r}"
+    return saida
+
+
 # ── O mesmo número em todo lugar ─────────────────────────────────────────────
 
 
@@ -95,16 +116,10 @@ def test_no_dia_sem_plano_todos_dizem_o_limite_aprovado_menos_o_prometido(loja):
     assert _leitura("CR", _dia()) == 75
     assert availability.check("CR", Decimal("75"), channel_ref="web", target_date=_dia())["ok"]
     assert availability.check("CR", Decimal("76"), channel_ref="web", target_date=_dia())["available_qty"] == 75
-    with pytest.raises(cart_service.CartUnavailableError) as sacola:
-        _sacola(76)
-    with pytest.raises(ValidationError):
-        _enviar(76, key="PASSA")
-    with pytest.raises(PosIntentError) as pdv:
-        _fechar(loja[0], _encomenda(loja[1], _croissants(76)))
-
-    assert sacola.value.available_qty == 75
-    assert "até 75" in pdv.value.message
-    assert _enviar(75, key="CABE").snapshot["items"][0]["sku"] == "CR"
+    assert _recusa(lambda: _sacola(76)) == 75
+    assert _recusa(lambda: _enviar(76, key="PASSA")) == "insufficient_supply"
+    assert _recusa(lambda: _fechar(loja[0], _encomenda(loja[1], _croissants(76)))) == "preorder_over_proposed"
+    _aceita(lambda: _enviar(75, key="CABE"))
 
 
 def test_item_sem_aprovacao_segue_na_conta_de_antes(loja):
@@ -123,9 +138,9 @@ def test_aprovado_sem_limite_nao_recusa_nada(loja):
     _aprovar("CR", None)
 
     assert _leitura("CR", _dia()) is None
-    session, _key = _sacola(400)
+    session, _key = _aceita(lambda: _sacola(400))
     assert Decimal(str(session.items[0]["qty"])) == 400
-    assert _enviar(400).ref
+    _aceita(lambda: _enviar(400))
 
 
 def test_hoje_e_a_leitura_sem_dia_escolhido_nao_mudam(loja):
@@ -148,32 +163,30 @@ def test_antecedencia_e_canal_sem_encomenda_seguem_valendo(loja):
 
 
 def test_a_sacola_aceita_sem_prender_nada_e_soma_os_toques(loja):
-    session, key = _sacola(60)
+    _session, key = _aceita(lambda: _sacola(60))
 
-    with pytest.raises(cart_service.CartUnavailableError) as exc:
-        _sacola(30, key=key)
-    session, _key = _sacola(25, key=key)
+    assert _recusa(lambda: _sacola(30, key=key)) == 25
+    session, _key = _aceita(lambda: _sacola(25, key=key))
 
     cardapio = catalog_context.orderable_for_skus(["CR"], channel_ref="web", session_key=key, target_date=_dia())["CR"]
     assert catalog_context.orderable_ceiling(cardapio, can_add=True) == 85, "o total que a linha pode ter"
-    assert exc.value.available_qty == 25
     assert Decimal(str(session.items[0]["qty"])) == 85
     assert not Hold.objects.filter(metadata__reference=key).exists(), "sacola largada não segura o limite do dia"
 
 
 def test_mudar_a_quantidade_confere_o_total(loja):
-    session, key = _sacola(60)
+    session, key = _aceita(lambda: _sacola(60))
     line = session.items[0]["line_id"]
 
-    cart_service.update_qty(session_key=key, channel_ref="web", line_id=line, qty=85)
-    with pytest.raises(cart_service.CartUnavailableError) as exc:
-        cart_service.update_qty(session_key=key, channel_ref="web", line_id=line, qty=86)
+    def muda(qty):
+        return cart_service.update_qty(session_key=key, channel_ref="web", line_id=line, qty=qty)
 
-    assert exc.value.available_qty == 85
+    _aceita(lambda: muda(85))
+    assert _recusa(lambda: muda(86)) == 85
 
 
 def test_a_sacola_do_dia_sem_plano_tambem_e_de_um_dia_so(loja):
-    _session, key = _sacola(20)
+    _session, key = _aceita(lambda: _sacola(20))
 
     with pytest.raises(cart_service.CartDateMismatchError) as exc:
         _sacola(1, sku="BF", key=key, day=_dia() + timedelta(days=1))
@@ -216,17 +229,11 @@ def test_na_hora_com_limite_aprovado_vale_em_todos(croque):
     _aprovar("CQMO", 7)
 
     assert _leitura("CQMO", _dia()) == 6
-    with pytest.raises(cart_service.CartUnavailableError) as sacola:
-        _sacola(7, sku="CQMO")
-    with pytest.raises(ValidationError):
-        _enviar(7, sku="CQMO", key="PASSA")
-    with pytest.raises(PosIntentError) as pdv:
-        _fechar(croque[0], _encomenda(croque[1], [{**_croissants(7)[0], "sku": "CQMO"}]))
-    assert "até 6" in pdv.value.message
-    session, key = _sacola(6, sku="CQMO")
-    with pytest.raises(cart_service.CartUnavailableError) as mais:
-        cart_service.update_qty(session_key=key, channel_ref="web", line_id=session.items[0]["line_id"], qty=9)
-
-    assert sacola.value.available_qty == 6
-    assert mais.value.available_qty == 6
-    assert _enviar(6, sku="CQMO", key="CABE").ref
+    assert _recusa(lambda: _sacola(7, sku="CQMO")) == 6
+    assert _recusa(lambda: _enviar(7, sku="CQMO", key="PASSA")) == "insufficient_supply"
+    no_pdv = _encomenda(croque[1], [{**_croissants(7)[0], "sku": "CQMO"}])
+    assert _recusa(lambda: _fechar(croque[0], no_pdv)) == "preorder_over_proposed"
+    session, key = _aceita(lambda: _sacola(6, sku="CQMO"))
+    line = session.items[0]["line_id"]
+    assert _recusa(lambda: cart_service.update_qty(session_key=key, channel_ref="web", line_id=line, qty=9)) == 6
+    _aceita(lambda: _enviar(6, sku="CQMO", key="CABE"))
