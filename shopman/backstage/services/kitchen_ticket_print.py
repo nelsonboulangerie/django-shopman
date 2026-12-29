@@ -81,6 +81,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from shopman.utils.formatting import format_clock
 
@@ -378,11 +379,12 @@ def reprint(ticket_pk: int, *, actor: str):
     que já saiu da cozinha, ou foi cancelado, não volta à bancada. Uma cópia
     ainda na fila (ou que o agente acabou de pegar) é devolvida sem outra:
     repetir o gesto não dobra o papel. Recusa com o porquê e o que fazer
-    (``KDSError``) quando a impressora não pode receber.
+    (``KDSError``) quando a impressora não pode receber. Se a estação trocou de
+    impressora, o papel que espera na antiga não conta.
     """
     from shopman.backstage.models import KDSTicket, PrintJob
     from shopman.backstage.services.exceptions import KDSError, KDSTicketNotFound
-    from shopman.backstage.services.print_jobs import reconcile_job_state
+    from shopman.backstage.services.print_jobs import reconcile_job_state, supersede_unconfirmed
 
     with transaction.atomic():
         ticket = (
@@ -410,8 +412,12 @@ def reprint(ticket_pk: int, *, actor: str):
         # ``reconcile``, não ``read``: o veredito da cópia anterior (vencida na fila,
         # ou incerta) fica gravado agora, e o sweep não a reabre como alerta
         # depois de a cópia nova já ter saído.
-        if last is not None and reconcile_job_state(last).status in {PrintJob.Status.QUEUED, PrintJob.Status.LEASED}:
+        waiting = last is not None and reconcile_job_state(last).status in {PrintJob.Status.QUEUED, PrintJob.Status.LEASED}
+        if waiting and last.target_terminal_id == terminal.pk:
             return last, False
+        # A cópia nova substitui toda cópia sem confirmação, inclusive a que espera na
+        # impressora que a estação usava antes.
+        supersede_unconfirmed(series_ref)
         job = _create_job(
             ticket,
             terminal,
@@ -429,10 +435,21 @@ def reprint(ticket_pk: int, *, actor: str):
 def _paper_may_exist_for(ticket) -> bool:
     from shopman.backstage.models import PrintJob
 
+    # A cópia substituída que um agente chegou a pegar também pode estar na bancada.
     return PrintJob.objects.filter(
+        Q(status__in=_PAPER_STATES) | Q(status=PrintJob.Status.CANCELLED, attempts__isnull=False),
         series_ref=series_ref_for(ticket.pk, moment=MOMENT_FIRED),
-        status__in=_PAPER_STATES,
     ).exists()
+
+
+def printer_of_replaced_paper(job) -> str:
+    """A impressora onde o papel que esta cópia substituiu ainda pode sair; vazio quando não pode."""
+    from shopman.backstage.models import PrintJob
+
+    replaced = PrintJob.objects.filter(
+        pk=job.reprint_of_id, status=PrintJob.Status.CANCELLED, attempts__isnull=False
+    ).select_related("target_terminal").first()
+    return _terminal_label(replaced.target_terminal) if replaced else ""
 
 
 def _cancel_waiting(ticket_pk: int) -> None:

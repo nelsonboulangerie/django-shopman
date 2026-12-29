@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1972",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "NKDS: caça adversarial no KDS, impressora sem papel ou quebrada (Chefe, 28/12): Reimprimir depois de trocar a impressora da estação, e a leva que não imprimiu escondida atrás da que saiu",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1972: Reimprimir com a cópia presa na impressora antiga manda à impressora nova, e a pílula da estação mostra a leva que não imprimiu; aceite shopman/backstage/tests/test_papel_na_impressora_trocada.py vermelho-verde na CI"
+}

@@ -889,7 +889,10 @@ def acknowledge_job(
             raise PrintJobError("Este lease já recebeu um ACK diferente.", code="ack_conflict", status_code=409)
         active_lease = attempt.status == PrintAttempt.Status.LEASED and job.status == PrintJob.Status.LEASED
         late_ack = attempt.status == PrintAttempt.Status.EXPIRED and job.status == PrintJob.Status.UNCERTAIN
-        if not (active_lease or late_ack):
+        # A cópia foi substituída por outra (``supersede_unconfirmed``). A resposta é aceita, para
+        # o agente seguir com a fila dele, e fica gravada na tentativa; a cópia segue encerrada.
+        superseded = attempt.status == PrintAttempt.Status.EXPIRED and job.status == PrintJob.Status.CANCELLED
+        if not (active_lease or late_ack or superseded):
             raise PrintJobError("Este lease não está mais ativo.", code="lease_inactive", status_code=409)
 
         mapped_attempt = {
@@ -924,12 +927,13 @@ def acknowledge_job(
                 "health",
             )
         )
-        job.status = mapped_job
-        job.save(update_fields=("status", "updated_at"))
+        if not superseded:
+            job.status = mapped_job
+            job.save(update_fields=("status", "updated_at"))
+            _announce_job_changed(job)
         credential.last_seen_at = timezone.now()
         credential.last_build = attempt.agent_build
         credential.save(update_fields=("last_seen_at", "last_build"))
-        _announce_job_changed(job)
         return job
 
 
@@ -973,6 +977,22 @@ def _mark_uncertain(attempt: PrintAttempt, job: PrintJob) -> None:
     job.status = PrintJob.Status.UNCERTAIN
     job.save(update_fields=("status", "updated_at"))
     _announce_job_changed(job)
+
+
+def supersede_unconfirmed(series_ref) -> None:
+    """Uma cópia nova vai sair: encerra as da série que ninguém confirmou.
+
+    A que está na fila não sai mais. A que um agente já pegou não tem como ser desfeita: o
+    papel pode sair, mas a resposta atrasada dele não volta a valer pela cópia.
+    """
+    waiting = (PrintJob.Status.QUEUED, PrintJob.Status.LEASED, PrintJob.Status.UNCERTAIN)
+    with transaction.atomic():
+        for job in PrintJob.objects.select_for_update().filter(series_ref=series_ref, status__in=waiting):
+            job.attempts.filter(status=PrintAttempt.Status.LEASED).update(
+                status=PrintAttempt.Status.EXPIRED, detail="Substituída por outra cópia; o papel ainda pode sair."
+            )
+            job.status = PrintJob.Status.CANCELLED
+            job.save(update_fields=("status", "updated_at"))
 
 
 def reconcile_job_state(job: PrintJob) -> PrintJob:
