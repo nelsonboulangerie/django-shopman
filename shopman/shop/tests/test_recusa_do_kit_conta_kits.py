@@ -138,6 +138,7 @@ FORA_DE_VENDA = {
 def test_o_que_saiu_de_venda_diminui_e_sai_da_sacola_mas_nao_entra_nem_cresce(client, na_sacola, quem_saiu, saiu, tem):
     """Pela porta da loja, igual para o pacote, o item avulso e o pacote com um item dentro que saiu."""
     _casa({"PAO": ("1", tem)})
+    client.raise_request_exception = False  # quebrar também é resposta errada, e aparece como 500
     assert _poe(client, 3, na_sacola).status_code == 200
     FORA_DE_VENDA[saiu](quem_saiu)
 
