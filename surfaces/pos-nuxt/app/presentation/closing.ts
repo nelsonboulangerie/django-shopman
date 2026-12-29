@@ -320,6 +320,11 @@ export function closingDayQuestionLine(options: ClosingDayOption[]): string {
   return `${isYesterday(day.date, options.at(-1)!.date) ? "Ontem" : `${weekdayLine(day.date)},`} ficou sem fechamento.`;
 }
 
+/** "Ver a conferência de ontem, 28/12"; depois de folga, "de sábado, 26/12". `today` é o dia da tela. */
+export function closingReviewLabel(day: string, today: string): string {
+  return `Ver a conferência de ${isYesterday(day, today) ? `ontem, ${closingDayShort(day)}` : weekdayLine(day).toLowerCase()}`;
+}
+
 /** O caixa aberto que não é do dia na tela: "O caixa aberto é de 27/12..." */
 export function closingOtherDrawerNotice(day: string): string {
   return day ? `O caixa aberto é de ${day}: ele não é contado nem fechado aqui.` : "";

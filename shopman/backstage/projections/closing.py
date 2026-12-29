@@ -266,6 +266,8 @@ class DayClosingProjection:
     # Os dias a fechar (``unclosed_days``) e, por último, hoje. Vazio quando a tela é a de
     # hoje e nenhum dia ficou para trás: aí não há o que perguntar.
     days_to_close: tuple[ClosingDayOption, ...]
+    # O último dia fechado antes de hoje, ISO; "" sem nenhum. ``None``: quem lê não é o dono.
+    last_closed_day: str | None
     already_closed: bool
     existing_closing_display: str  # "" if not closed, "Fechado por X às HH:MM"
     total_available: int
@@ -317,6 +319,8 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         # Hora da LOJA: o banco devolve UTC, e 08:33 em Brasília saía "11:33"
         # (beta 05/11, PDV-05). O Admin converte; a projeção também.
         at = format_clock(existing.closed_at) if existing.closed_at else ""
+        if existing.closed_at and (closed_on := timezone.localdate(existing.closed_at)) != today:
+            at += f" de {closed_on:%d/%m}"
         closing_display = f"Fechado por {by} às {at}"
         production_summary = _closing_data(existing).get("production_summary") or production_summary
         raw_errors = _closing_data(existing).get("reconciliation_errors") or ()
@@ -338,6 +342,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         items=tuple(items),
         has_items=bool(items),
         days_to_close=_days_to_close(today),
+        last_closed_day=_last_closed_day(operator),
         expired_materials=_expired_materials(existing, today),
         nothing_to_count=bool(existing and _closing_data(existing).get("nothing_to_count")),
         already_closed=existing is not None,
@@ -423,6 +428,16 @@ def _shift_review(shift, *, audita: bool, closed: bool) -> ShiftCashReviewProjec
         # A nota que corrige aponta para a que valia; a do fechamento não aponta para nada.
         noncash_correction_display=_correction_display(noncash_note if noncash_note and noncash_note.parent_id else None),
     )
+
+
+def _last_closed_day(operator) -> str | None:
+    """O dia que o dono abre em "Ver a conferência": o último com Fim do dia gravado, mesmo depois de folga."""
+    from shopman.backstage.permissions import can_audit_cash
+
+    if operator is None or not can_audit_cash(operator):
+        return None
+    last = DayClosing.objects.filter(date__lt=timezone.localdate()).order_by("-date").values_list("date", flat=True).first()
+    return last.isoformat() if last else ""
 
 
 def _days_to_close(shown: date) -> tuple[ClosingDayOption, ...]:
@@ -983,7 +998,7 @@ def _upcoming_preorders(today: date) -> tuple[UpcomingPreorderRowProjection, ...
         return tuple(
             UpcomingPreorderRowProjection(
                 date=commitment.isoformat(),
-                date_display=_upcoming_date_display(commitment, today),
+                date_display=_upcoming_date_display(commitment, timezone.localdate()),
                 orders_count=by_date[commitment],
             )
             for commitment in sorted(by_date)
@@ -997,8 +1012,8 @@ def _upcoming_preorders(today: date) -> tuple[UpcomingPreorderRowProjection, ...
 def _upcoming_date_display(commitment: date, today: date) -> str:
     from django.utils import formats
 
-    if commitment == today + timedelta(days=1):
-        return "amanhã"
+    if commitment in (today, today + timedelta(days=1)):
+        return "hoje" if commitment == today else "amanhã"
     return f"{formats.date_format(commitment, 'D')}, {formats.date_format(commitment, 'd/m')}"
 
 

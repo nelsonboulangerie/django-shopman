@@ -45,6 +45,7 @@ import {
   closingDayQuestionLine,
   closingDayShort,
   closingOtherDrawerNotice,
+  closingReviewLabel,
   closingSteps,
   countedItems,
   firstUnfilledItemName,
@@ -142,11 +143,17 @@ const otherDrawerDay = computed(() => {
 });
 const dayNotice = computed(() => {
   const closed = Boolean(closing.value?.already_closed);
+  if (reviewing.value && !justClosedDay.value) return "";
   const day = closingDayNotice(dayOptions.value, closing.value?.today ?? "", closed);
   return [day, closed ? "" : closingOtherDrawerNotice(otherDrawerDay.value)].filter(Boolean).join(" ");
 });
+// O dono lê a conferência do último dia fechado nesta mesma tela; só ele recebe o dia.
+const reviewDay = computed(() => closing.value?.last_closed_day ?? "");
+const reviewing = computed(() => chosenDay !== "" && chosenDay === reviewDay.value);
+// O dia que passou não é "hoje": os textos da tela dizem de que dia falam.
+const pastDay = computed(() => chosenDay !== "" && chosenDay !== dayOptions.value.at(-1)?.date);
 // Endereço guardado de um dia que não se fecha mais: a tela volta à de hoje.
-if (chosenDay && closing.value && !dayOptions.value.some((option) => option.date === chosenDay)) {
+if (chosenDay && closing.value && !reviewing.value && !dayOptions.value.some((option) => option.date === chosenDay)) {
   await navigateTo("/session/closing", { replace: true });
 }
 
@@ -874,6 +881,17 @@ const discrepancyColumns = [
         </section>
 
         <template v-else-if="closing">
+          <NuxtButton
+            v-if="reviewing || (reviewDay && reviewDay !== closing.today)"
+            color="neutral"
+            variant="outline"
+            block
+            class="order-first"
+            :icon="reviewing ? 'i-lucide-arrow-left' : 'i-lucide-search-check'"
+            :label="reviewing ? 'Voltar para hoje' : closingReviewLabel(reviewDay, closing.today)"
+            :to="reviewing ? '/session/closing' : { path: '/session/closing', query: { day: reviewDay } }"
+            data-closing-review-day
+          />
           <NuxtAlert
             v-if="closing.already_closed"
             class="order-first"
@@ -1107,10 +1125,12 @@ const discrepancyColumns = [
             </a>
           </section>
 
+          <p v-if="reviewing && !cashReview.length" class="order-first op-body text-muted-foreground" data-closing-no-cash-review>Sem conferência de caixa nesse dia.</p>
+
           <!-- Produção do dia (pós-contagem: é a resposta da prova) -->
           <section v-if="closing.already_closed" class="grid gap-2" aria-labelledby="day-production-title">
             <h2 id="day-production-title" class="op-title">Produção do dia</h2>
-            <p v-if="!dayProduction.length" class="text-sm text-muted-foreground">Sem produção registrada hoje.</p>
+            <p v-if="!dayProduction.length" class="text-sm text-muted-foreground">Sem produção registrada {{ pastDay ? "nesse dia" : "hoje" }}.</p>
             <OperatorTable
               v-else
               :data="dayProduction"
@@ -1127,7 +1147,7 @@ const discrepancyColumns = [
               <OperatorCountChip :count="closing.upcoming_preorders.length" />
             </div>
             <p class="text-sm text-muted-foreground">
-              Todas as encomendas confirmadas ou a confirmar com data depois de hoje, qualquer que seja o dia em que foram feitas. Saem do estoque na data combinada.
+              Todas as encomendas confirmadas ou a confirmar com data depois {{ pastDay ? "desse dia" : "de hoje" }}, qualquer que seja o dia em que foram feitas. Saem do estoque na data combinada.
             </p>
             <OperatorTable
               :data="closing.upcoming_preorders"
@@ -1538,7 +1558,7 @@ const discrepancyColumns = [
                 <p class="min-w-0 flex-1 op-body">
                   {{ closing.has_pending_production
                     ? `${pendingProductionLine} Fechar o dia pede a liberação de um gerente.`
-                    : "Produção: todos os lotes de hoje fechados" }}
+                    : `Produção: todos os lotes ${pastDay ? "desse dia" : "de hoje"} fechados` }}
                 </p>
                 <NuxtButton
                   v-if="closing.has_pending_production"
