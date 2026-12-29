@@ -51,8 +51,8 @@ def _casa(composicao: dict[str, tuple[str, str]], *, na_vitrine: bool = True, un
             stock.receive(quantity=Decimal(tem), sku=parte.sku, position=vitrine, reason="teste")
 
 
-def _poe(client, qty: int, sku: str = KIT):
-    return client.put(f"/api/v1/cart/skus/{sku}/", data={"qty": qty}, content_type="application/json")
+def _poe(client, qty: int, sku: str = KIT, **corpo):
+    return client.put(f"/api/v1/cart/skus/{sku}/", data={"qty": qty, **corpo}, content_type="application/json")
 
 
 @pytest.mark.parametrize(("composicao", "kits"), [
@@ -148,6 +148,35 @@ def test_o_que_saiu_de_venda_diminui_e_sai_da_sacola_mas_nao_entra_nem_cresce(cl
     assert [r.status_code for r in respostas] == [409, 200, 409, 200, 409]
     assert {r.json()["error_code"] for r in respostas if r.status_code == 409} == {"paused"}
     assert not Hold.objects.filter(status="pending").exists()
+
+
+SABOR = [{"ref": "sabor", "label": "Sabor", "min": 1, "max": 1, "options": [{"ref": "cafe", "label": "Café", "price_q": 0}]}]
+
+
+@pytest.mark.parametrize(("saiu", "listado"), [
+    *((saiu, True) for saiu in FORA_DE_VENDA), ("pausado na casa", False), ("fora do ar na casa", False),
+])
+@pytest.mark.parametrize(("sku", "quem_saiu"), [(KIT, KIT), ("PAO", "PAO"), (KIT, "PAO")])
+def test_saber_se_esta_a_venda_vem_antes_de_qualquer_outra_pergunta(client, sku, quem_saiu, saiu, listado):
+    """Os cenários do revisor: a escolha obrigatória, a vitrine e o dia só se perguntam do que está à venda."""
+    from shopman.shop.services import availability
+
+    _casa({"PAO": ("1", "9"), "BOLO": ("1", "9")})
+    assert {_poe(client, 1, "BOLO").status_code, _poe(client, 1, sku).status_code} == {200}
+    FORA_DE_VENDA[saiu](quem_saiu)
+    Product.objects.filter(sku=sku).update(metadata={"option_groups": SABOR})
+    if not listado:
+        ListingItem.objects.filter(product__sku=quem_saiu).delete()
+    amanha = (timezone.localdate() + timedelta(days=1)).isoformat()
+
+    recusas = [_poe(client, 2, sku), _poe(client, 2, sku, date=amanha)]
+    assert _poe(client, 0, sku).status_code == 200
+    recusas += [_poe(client, 1, sku), _poe(client, 1, sku, date=amanha)]
+    linha = {"sku": sku, "qty": 1, "options": []}
+    recusas.append(client.post("/api/v1/cart/lines/", data=linha, content_type="application/json"))
+
+    assert [(r.status_code, r.json().get("error_code")) for r in recusas] == [(409, "paused")] * 5
+    assert availability.check(sku, Decimal("1"), channel_ref="web")["error_code"] == "paused"
 
 
 @pytest.mark.parametrize("na_vitrine", [True, False])

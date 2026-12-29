@@ -502,9 +502,10 @@ def decide(
 
     components = _expand_if_bundle(sku, qty_d)
     if components is not None:
-        if not get_adapter("catalog").is_sellable(sku):
-            paused = _listing_gate_decision(sku, qty_d, {"is_sellable": False}, target_date=target_date)
-            return {**paused, "source": "availability.bundle_decision"}
+        # Kit só ausente da vitrine segue como era aqui: quem o recusa é a reserva. Pausado, na casa ou no canal, não passa.
+        gate = _sale_gate_decision(sku, qty_d, channel_ref=channel_ref, target_date=target_date)
+        if gate is not None and gate["is_paused"]:
+            return {**gate, "source": "availability.bundle_decision"}
         bundle_result = _check_bundle(
             sku,
             qty_d,
@@ -648,6 +649,8 @@ def _listing_gate_decision(
     """A recusa do portão da vitrine, ou ``None`` quando o SKU passa por ele."""
     if listing_item is False and _DENTRO_DO_KIT.get():
         listing_item = True  # componente não precisa estar listado; pausado no canal, sim, recusa
+    if listing_item is False and not get_adapter("catalog").is_sellable(sku):
+        listing_item = {"is_sellable": False}  # saiu de venda no cadastro: é esse o motivo, e não a vitrine
     if listing_item is False:
         return {
             "approved": False,
@@ -682,6 +685,23 @@ def _listing_gate_decision(
     # gate (AVAILABILITY-PLAN §10 — ``below_min_qty`` is YAGNI today).
     # Future B2B/MOQ scenarios should resurrect this with proper UX.
     return None
+
+
+def _sale_gate_decision(sku: str, qty_d: Decimal, *, channel_ref: str | None, target_date: date | None) -> dict | None:
+    """O produto está à venda? O cadastro primeiro, a vitrine do canal depois. ``None`` = está."""
+    on_sale = get_adapter("catalog").is_sellable(sku)
+    listing_item = _sku_in_channel_listing(sku, channel_ref) if on_sale else {"is_sellable": False}
+    return _listing_gate_decision(sku, qty_d, listing_item, target_date=target_date)
+
+
+def _off_sale_gate(sku: str, qty_d: Decimal, *, channel_ref: str | None) -> dict | None:
+    """``_sale_gate_decision`` do produto e, no kit, de cada item dentro dele: um que saiu de venda fecha o kit."""
+    gate = _sale_gate_decision(sku, qty_d, channel_ref=channel_ref, target_date=None)
+    if gate is None:
+        with _dentro_do_kit():
+            parts = (_off_sale_gate(p["sku"], p["qty"], channel_ref=channel_ref) for p in _expand_if_bundle(sku, qty_d) or ())
+            gate = next((part for part in parts if part is not None), None)
+    return gate
 
 
 def _promise_payload(decision) -> dict:
@@ -1078,15 +1098,18 @@ def _reserve_listing_gate_error(
     qty_d: Decimal,
     *,
     channel_ref: str | None,
-    paused: bool = False,
 ) -> dict | None:
     """O portão da vitrine na reserva: a MESMA decisão de ``_listing_gate_decision``."""
     gate = _listing_gate_decision(
         sku,
         qty_d,
-        {"is_sellable": False} if paused else _sku_in_channel_listing(sku, channel_ref),
+        _sku_in_channel_listing(sku, channel_ref),
         target_date=None,
     )
+    return _gate_refusal(sku, qty_d, gate, channel_ref=channel_ref)
+
+
+def _gate_refusal(sku: str, qty_d: Decimal, gate: dict | None, *, channel_ref: str | None) -> dict | None:
     if gate is None:
         return None
     return {
@@ -1098,6 +1121,15 @@ def _reserve_listing_gate_error(
         "error_code": ReserveRefusal(gate["reason_code"]),
         "substitutes": substitutes.find(sku, qty=qty_d, channel=channel_ref),
     }
+
+
+def sale_refusal(sku: str, qty: Decimal, *, channel_ref: str | None) -> dict | None:
+    """O produto saiu de venda? A recusa pronta, ou ``None``. Vem antes de perguntar sabor, dia ou estoque.
+
+    Só para o que entra ou cresce: diminuir e tirar valem.
+    """
+    qty_d = Decimal(str(qty))
+    return _gate_refusal(sku, qty_d, _off_sale_gate(sku, qty_d, channel_ref=channel_ref), channel_ref=channel_ref)
 
 
 def _reserve_checked_status(
@@ -1358,8 +1390,7 @@ def reconcile(
             grows = line_qty is None or new_qty_d > line_qty
             if grows:
                 # O kit que cresce passa pelas pausas DELE, como o primeiro kit. Diminuir não passa por aqui.
-                paused = not get_adapter("catalog").is_sellable(sku)
-                refused = _reserve_listing_gate_error(sku, new_qty_d, channel_ref=channel_ref, paused=paused)
+                refused = sale_refusal(sku, new_qty_d, channel_ref=channel_ref)
                 if refused is not None:
                     return {**refused, "released_ids": []}
             return _reconcile_bundle_components(
