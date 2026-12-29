@@ -7933,6 +7933,20 @@
       "support_claims": []
     },
     {
+      "path": "shopman/shop/policies/dietary.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "catalog.dietary-restriction"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/policies/exclusive_collections.py",
       "touchpoints": [
         "outro"

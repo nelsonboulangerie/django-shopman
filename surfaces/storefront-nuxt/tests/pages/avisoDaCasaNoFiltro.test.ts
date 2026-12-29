@@ -9,8 +9,8 @@ import MenuPage from '~/pages/menu.vue'
 
 const [first, second] = catalogContract.items
 const items = [
-  { ...first, allergens_status: 'informed', dietary_warnings: [] },
-  { ...second, allergens_status: 'informed', dietary_warnings: ['Contém glúten'] }
+  { ...first, allergens_status: 'informed', dietary_answer: 'free', dietary_warnings: [] },
+  { ...second, allergens_status: 'informed', dietary_answer: 'contains', dietary_warnings: ['Contém glúten'] }
 ]
 const NOTICE = 'Produzido em cozinha compartilhada, pode conter traços de soja.'
 let notice = ''

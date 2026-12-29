@@ -15,10 +15,11 @@ type Extra = Record<string, unknown>
 const base = catalogContract.items.find(item => item.can_add_to_cart)!
 const MISSING: Record<string, string[]> = { informed: [], partial: ['Lista de alérgenos incompleta'], unknown: ['Alérgenos não informados'] }
 const item = (sku: string, allergens_status: string, extra: Extra = {}) => ({
-  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status, dietary_missing: MISSING[allergens_status], ...extra
+  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status, dietary_missing: MISSING[allergens_status],
+  dietary_answer: allergens_status === 'informed' ? 'free' : 'unknown', ...extra
 })
 const AGUA = item('AGUA-CONFERIDA', 'informed')
-const PAO = item('PAO-COM-GLUTEN', 'informed', { allergens: ['glúten'], dietary_warnings: ['Contém glúten'] })
+const PAO = item('PAO-COM-GLUTEN', 'informed', { allergens: ['glúten'], dietary_answer: 'contains', dietary_warnings: ['Contém glúten'] })
 const SUCO = item('SUCO-NUNCA-INFORMADO', 'unknown')
 const BOLO = item('BOLO-DA-FICHA', 'partial', { allergens: ['leite'] })
 const CHAS = ['CHA-UM', 'CHA-DOIS'].map(sku => item(sku, 'unknown', { choice_group: 'Chás da estante' }))

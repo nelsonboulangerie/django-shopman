@@ -20377,6 +20377,66 @@
       "out_of_extraction": false
     },
     {
+      "id": "catalog.dietary-restriction",
+      "question": "O item leva o que esta pessoa evita, pode levar, não leva, ou a casa não sabe?",
+      "owner": "catalog.dietary-restriction",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.dietary:read",
+      "authoritative_symbols": [
+        "shopman.shop.policies.dietary:read"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/dietary.py",
+          "symbols": [
+            "CONTAINS",
+            "MAY_CONTAIN",
+            "UNKNOWN",
+            "FREE",
+            "SEVERITY",
+            "MISSING_DIET",
+            "MISSING_PARTIAL_LIST",
+            "MISSING_LIST",
+            "MISSING_RULE",
+            "_LIST_GAP",
+            "_NUTS",
+            "_PREFERENCES",
+            "_CEREALS",
+            "_TREE_NUTS",
+            "_CEREAL_WORDS",
+            "_NUT_WORDS",
+            "_ALLERGENS",
+            "_FAMILIES",
+            "DietaryReading",
+            "answerable",
+            "asks_diet",
+            "read",
+            "_read_part",
+            "_read_allergen",
+            "_allergen_in",
+            "_avoided",
+            "_spelled",
+            "_unique"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_dietary_policy.py::test_every_pair_of_allergens"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
       "id": "catalog.group-exclusive-collections",
       "question": "Quais coleções exclusivas de grupo este cliente enxerga no cardápio?",
       "owner": "catalog.group-exclusive-collections",

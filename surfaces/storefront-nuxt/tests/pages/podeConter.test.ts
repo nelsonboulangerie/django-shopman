@@ -13,16 +13,16 @@ import MenuFavoritesShelf from '~/components/MenuFavoritesShelf.vue'
 type Extra = Record<string, unknown>
 const base = catalogContract.items.find(item => item.can_add_to_cart)!
 const item = (sku: string, extra: Extra = {}) => ({
-  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status: 'informed', dietary_warnings: [], dietary_may_contain: [], ...extra
+  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status: 'informed', dietary_answer: 'free', dietary_warnings: [], dietary_may_contain: [], ...extra
 })
 const traces = (names: string[], extra: Extra = {}) => ({
-  dietary_warnings: names.map(name => `Pode conter ${name}`), dietary_may_contain: names, ...extra
+  dietary_answer: 'may_contain', dietary_warnings: names.map(name => `Pode conter ${name}`), dietary_may_contain: names, ...extra
 })
 const AGUA = item('AGUA-CONFERIDA')
-const LEITE = item('BOLO-COM-LEITE', { dietary_warnings: ['Contém lactose', 'Pode conter glúten'] })
+const LEITE = item('BOLO-COM-LEITE', { dietary_answer: 'contains', dietary_warnings: ['Contém lactose', 'Pode conter glúten'] })
 const PAO = item('PAO-DA-FORMA', traces(['leite']))
 const BRIOCHE = item('BRIOCHE-SEM-LISTA', traces(['leite', 'glúten'], { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] }))
-const SUCO = item('SUCO-NUNCA-INFORMADO', { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] })
+const SUCO = item('SUCO-NUNCA-INFORMADO', { dietary_answer: 'unknown', allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] })
 
 let items: Extra[] = []
 registerEndpoint('/api/v1/storefront/catalog/', () => ({

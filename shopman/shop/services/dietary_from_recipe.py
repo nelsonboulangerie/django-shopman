@@ -8,7 +8,7 @@ Design
 ------
 - Product is the surface. The storefront reads
   os atributos ``alergenos`` / ``dieta`` do registro, pelo service
-  (see :mod:`shopman.storefront.presentation.dietary`); it never imports
+  (see :mod:`shopman.shop.policies.dietary`); it never imports
   Craftsman.
 - When a Recipe is active and its ``output_sku`` matches a Product SKU,
   this service unions the dietary profile of every leaf insumo
@@ -66,7 +66,7 @@ LACTOSE_TOKENS = frozenset({"lactose", "leite", "laticínios", "laticinios", "ma
 
 # Allergen tokens that defeat a free-from claim. Matched case-insensitively
 # against the unioned allergen list. Kept aligned with the storefront
-# preference triggers in ``storefront.presentation.dietary``.
+# preference triggers in ``shop.policies.dietary``.
 
 
 def aggregate_dietary_from_recipe(product: Product) -> bool:

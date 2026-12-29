@@ -116,6 +116,8 @@ export interface CatalogItemProjection {
   allergens: string[]
   // O quanto a lista responde por si: conferida, gravada sem revisão ou nunca informada (#5851).
   allergens_status: 'informed' | 'partial' | 'unknown'
+  // O item serve para as restrições de quem está vendo? O filtro do cardápio segue esta resposta; só `free` é compatível.
+  dietary_answer: DietaryAnswer
   // O que o item pode conter (contato na produção) e o cliente evita; vazio quando a composição já conflita.
   dietary_may_contain: string[]
   // A leitura das restrições do cliente falhou: ninguém sabe se o item serve. O aviso vem em `dietary_warnings` (#5957).
@@ -343,6 +345,9 @@ export interface FreeDeliveryProgressProjection {
   threshold_display: string
   remaining_display: string
 }
+
+// O item leva o que a pessoa evita? `unknown` é a dúvida, que nunca vira "não leva".
+export type DietaryAnswer = 'contains' | 'may_contain' | 'unknown' | 'free'
 
 // O que a loja diz do item a quem marcou restrição alimentar. A linha que acabou de entrar na sacola ainda não tem a
 // resposta do servidor: sem os campos, nada se afirma até ela chegar.
