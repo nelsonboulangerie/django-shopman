@@ -46,7 +46,7 @@ class Block:
 
 @dataclass(frozen=True)
 class Arg:
-    kind: str  # item, order, quantity, day, listed, choice, items, text
+    kind: str  # item, order, quantity, day, choice, items, text
     what: str = ""
     required: bool = True
     values: tuple[str, ...] = ()  # os valores aceitos, quando kind == "choice"
@@ -116,9 +116,11 @@ class Shop(Protocol):
     def always(self) -> tuple[dict, ...]: ...  # o que a casa faz por esta fala mesmo que a IA não peça (segurança)
     def as_read(self, text: str) -> str: ...  # o texto como a IA pode ler: o que é pessoal vira referência ("[endereço 1]")
     def as_written(self, text: str) -> str: ...  # o original de volta no lugar das referências que a loja conhece
-    def edited(self, text: str, cited: set[str], done: set[str]) -> tuple[str, list[str]]: ...  # o texto da IA pelas regras de saída da casa: como sai, e o que não pode sair, pelo que ele cita e pelo que se fez
+    def edited(self, text: str, done: set[str]) -> tuple[str, list[str]]: ...  # a frase da IA pelas regras de saída da casa: como sai, e o que não pode sair pelo que se fez
+    def answer(self, text: str) -> str: ...  # "yes" ou "no", se a fala é só isso; vazio, se diz mais ou deixa dúvida
     def refuses(self, name: str, args: dict, scene: Scene) -> str: ...  # por que uma proposta não vale agora
     def run(self, name: str, args: dict) -> Outcome: ...
+    def still_open(self, awaiting: set[str]) -> str: ...  # a pergunta da casa sobre o que ele viu e ainda não fechou, lida na hora; vazio, se nada espera
 
 
 Mind = Callable[[Request], str]

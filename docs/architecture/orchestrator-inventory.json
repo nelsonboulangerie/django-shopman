@@ -3373,6 +3373,43 @@
       ]
     },
     {
+      "path": "shopman/shop/conversational/turn/check.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "DENIES",
+            "LASTED",
+            "MARK",
+            "NUMBER",
+            "_clock",
+            "_day",
+            "_hours",
+            "_join",
+            "_kind",
+            "_list",
+            "_named_days",
+            "_numbers",
+            "_offered",
+            "_part",
+            "_spoken",
+            "_starts",
+            "_value",
+            "arguments",
+            "message"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/conversational/turn/types.py",
       "touchpoints": [
         "outro"
