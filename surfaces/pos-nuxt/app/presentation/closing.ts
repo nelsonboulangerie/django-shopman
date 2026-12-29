@@ -11,7 +11,6 @@ import type {
   ClosingNoncashReview,
   ClosingItemProjection,
   ClosingPendingProduction,
-  ClosingProductionRow,
   ClosingShiftCashReview,
 } from "~/types/closing";
 import { amountToQ, formatAmountInput, noncashCountError, type NoncashCount } from "~/presentation/cash";
@@ -30,23 +29,6 @@ export function closingBadge(classification: string): ClosingBadge {
     return { label: "Parte vence", css: "border-warning/50 bg-warning/10 text-warning" };
   }
   return { label: "Fica", css: "border-border bg-muted text-muted-foreground" };
-}
-
-/** Linhas da tabela "Produção do dia" (produto · planejado · feito · perda). */
-export function productionRows(
-  summary: Record<string, ClosingProductionRow> | null | undefined,
-  names: Record<string, string> = {},
-): Array<{ sku: string; name: string; planned: number; finished: number; loss: number }> {
-  if (!summary) return [];
-  return Object.entries(summary)
-    .map(([recipeRef, row]) => ({
-      sku: row.output_sku || recipeRef,
-      name: names[row.output_sku] || row.output_sku || recipeRef,
-      planned: row.planned ?? 0,
-      finished: row.finished ?? 0,
-      loss: row.loss ?? 0,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Status da produção pendente, marcando atraso como o Admin fazia. */

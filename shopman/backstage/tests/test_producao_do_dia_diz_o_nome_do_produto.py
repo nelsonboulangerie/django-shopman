@@ -25,20 +25,23 @@ def le(client, closing_user):  # noqa: F811
     return closing
 
 
-def test_o_nome_vem_do_produto_e_sem_produto_da_receita(le):
-    Product.objects.create(sku="CRO", name="Croissant", base_price_q=900)
-    for ref, sku, name, active in (
-        ("cro", "CRO", "Croissant, massa folhada", True), ("levain", "MASSA", "Massa do levain", True),
-        ("levain-velha", "MASSA", "Massa antiga", False),
-    ):
+def test_a_tabela_chega_pronta_e_a_linha_ilegivel_fica_de_fora_contada(le):
+    Product.objects.create(sku="CRO", name="Éclair", base_price_q=900)
+    for ref, sku, name, active in (("cro", "CRO", "Massa folhada", True), ("levain", "MASSA", "Massa do levain", True), ("velha", "MASSA", "Antiga", False)):
         Recipe.objects.create(ref=ref, name=name, output_sku=sku, batch_size=1, is_active=active)
-    producao = {sku: {"recipe_ref": sku, "output_sku": sku, "planned": 10, "finished": 8, "loss": 2} for sku in ("CRO", "MASSA", "SUMIU")}
-    closing = le(producao)
-    # Sem produto nem receita, a tela fica com o código.
-    assert closing.get("production_names") == {"CRO": "Croissant", "MASSA": "Massa do levain"}
-    assert closing["production_summary"] == producao
+    def linha(sku, **troca) -> dict:
+        return {"recipe_ref": "x", "output_sku": sku, "planned": 10, "finished": 7.5, "loss": 2.5} | troca
+
+    boas = {"a": linha("MASSA"), "b": linha("constructor"), "c": linha("CRO"), "d": linha("SUMIU")}
+    tortas = ["x", None, {}, linha(["x"]), linha(3), linha(" "), linha("CRO", loss=None), linha("CRO", planned="10"), linha("CRO", finished=True)]
+    closing = le(boas | {f"torta-{n}": torta for n, torta in enumerate(tortas)})
+    nomes = [("b", "constructor", "constructor"), ("c", "CRO", "Éclair"), ("a", "MASSA", "Massa do levain"), ("d", "SUMIU", "SUMIU")]
+    assert closing.get("production_lines") == [
+        {"recipe_ref": ref, "sku": sku, "name": name, "planned": 10, "finished": 7.5, "loss": 2.5} for ref, sku, name in nomes]
+    assert closing["production_unread"] == len(tortas)
 
 
-@pytest.mark.parametrize("torto", [["x"], "x", {"a": 1}, {"a": {"output_sku": ["x"]}}])
-def test_registro_torto_abre_sem_nome(le, torto):
-    assert le(torto).get("production_names") == {}
+@pytest.mark.parametrize("torto", [["x"], "x", 7])
+def test_registro_torto_inteiro_abre_sem_linha_e_avisa(le, torto):
+    closing = le(torto)
+    assert (closing.get("production_lines"), closing.get("production_unread")) == ([], 1)

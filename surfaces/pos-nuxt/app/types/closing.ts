@@ -113,8 +113,9 @@ export interface DayClosingProjection {
   existing_closing_display: string;
   total_available?: number;
   production_summary?: Record<string, ClosingProductionRow>;
-  /** Código produzido → nome (produto, ou receita do que não se vende); só com o dia fechado. */
-  production_names?: Record<string, string>;
+  /** A tabela "Produção do dia" pronta e em ordem, e quantas linhas gravadas o servidor não conseguiu ler. */
+  production_lines?: { recipe_ref: string; sku: string; name: string; planned: number; finished: number; loss: number }[];
+  production_unread?: number;
   reconciliation_errors: ClosingReconciliationError[];
   pending_production: ClosingPendingProduction[];
   has_pending_production: boolean;

@@ -13,6 +13,7 @@ import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from unicodedata import normalize
 
 from django.db.models import Sum
 from django.utils import timezone
@@ -117,6 +118,16 @@ class PendingOpenOrderProjection:
     promised_display: str  # "Combinado para 15h"; "" sem hora
     path: str  # cancel_or_reschedule | cancel | conclude_or_cancel | conclude
     path_sentence: str  # "Cancele ou remarque no Gestor."
+
+
+@dataclass(frozen=True)
+class ProductionLine:
+    recipe_ref: str
+    sku: str
+    name: str  # do produto; senão, da receita; senão, o código
+    planned: int | float
+    finished: int | float
+    loss: int | float
 
 
 @dataclass(frozen=True)
@@ -274,7 +285,8 @@ class DayClosingProjection:
     existing_closing_display: str  # "" if not closed, "Fechado por X às HH:MM"
     total_available: int
     production_summary: dict
-    production_names: dict[str, str]
+    production_lines: tuple[ProductionLine, ...]  # só com o dia fechado, prontas para a tela
+    production_unread: int  # linhas gravadas que não deu para ler
     reconciliation_errors: tuple[ReconciliationError, ...]
     pending_production: tuple[PendingProductionProjection, ...]
     has_pending_production: bool
@@ -334,6 +346,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
             for raw in raw_errors
         )
 
+    production_lines, production_unread = _production_lines(production_summary) if existing else ((), 0)
     pending_production = _pending_production(today)
     upcoming_preorders = _upcoming_preorders(today)
     pending_ready = () if existing else _pending_ready_orders(today)
@@ -355,7 +368,8 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         existing_closing_display=closing_display,
         total_available=total_available,
         production_summary=production_summary,
-        production_names=_production_names(production_summary) if existing else {},
+        production_lines=production_lines,
+        production_unread=production_unread,
         reconciliation_errors=reconciliation_errors,
         pending_production=pending_production,
         has_pending_production=bool(pending_production),
@@ -1038,15 +1052,21 @@ def _upcoming_date_display(commitment: date, today: date) -> str:
     return f"{formats.date_format(commitment, 'D')}, {formats.date_format(commitment, 'd/m')}"
 
 
-def _production_names(summary: dict) -> dict[str, str]:
-    """O nome de cada código produzido: o do produto; massa e recheio, que não se vendem, o da receita."""
+def _production_lines(summary) -> tuple[tuple[ProductionLine, ...], int]:
+    """As linhas gravadas em ordem de nome, e quantas não deu para ler: essas ficam de fora inteiras."""
     from shopman.craftsman.models import Recipe
 
-    rows = summary.values() if isinstance(summary, dict) else ()
-    skus = [str(row.get("output_sku")) for row in rows if isinstance(row, dict)]
-    # A ficha ativa vem por último, e o último nome vale.
-    recipes = Recipe.objects.filter(output_sku__in=skus).order_by("is_active", "pk").values_list("output_sku", "name")
-    return dict(recipes) | dict(Product.objects.filter(sku__in=skus).values_list("sku", "name"))
+    if not isinstance(summary, dict):
+        return (), 1
+    rows = {ref: row for ref, row in summary.items() if isinstance(row, dict) and isinstance(row.get("output_sku"), str) and row["output_sku"].strip()
+            and all(type(row.get(number)) in (int, float) for number in ("planned", "finished", "loss"))}
+    skus = {row["output_sku"] for row in rows.values()}
+    # Massa e recheio não se vendem: vale o nome da receita. A ativa vem por último, e o último nome vale.
+    names = dict(Recipe.objects.filter(output_sku__in=skus).order_by("is_active", "pk").values_list("output_sku", "name"))
+    names |= dict(Product.objects.filter(sku__in=skus).values_list("sku", "name"))
+    lines = (ProductionLine(ref, sku := row["output_sku"], names.get(sku) or sku, row["planned"], row["finished"], row["loss"]) for ref, row in rows.items())
+    in_order = sorted(lines, key=lambda line: (normalize("NFKD", line.name).encode("ascii", "ignore").lower(), line.sku, line.recipe_ref))
+    return tuple(in_order), len(summary) - len(rows)
 
 
 def _today_production_summary(selected_date: date) -> dict:

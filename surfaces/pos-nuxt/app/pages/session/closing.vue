@@ -51,7 +51,6 @@ import {
   firstUnfilledItemName,
   pendingStatusDisplay,
   piecesLabel,
-  productionRows,
   sanitizeQtyInput,
   shiftReviewHeading,
   countCorrectionView,
@@ -173,7 +172,7 @@ if (chosenDay && closing.value && !reviewing.value && !dayOptions.value.some((op
   await navigateTo("/session/closing", { replace: true });
 }
 
-const dayProduction = computed(() => productionRows(closing.value?.production_summary, closing.value?.production_names));
+const dayProduction = computed(() => closing.value?.production_lines ?? []);
 
 // A grade da Produção no dia do bloqueio mais VELHO. A grade abre em hoje por
 // padrão e ordem atrasada é de ontem: sem a data, "Abrir a Produção" entregaria
@@ -1147,12 +1146,13 @@ const discrepancyColumns = [
           <!-- Produção do dia (pós-contagem: é a resposta da prova) -->
           <section v-if="closing.already_closed" class="grid gap-2" aria-labelledby="day-production-title">
             <h2 id="day-production-title" class="op-title">Produção do dia</h2>
-            <p v-if="!dayProduction.length" class="text-sm text-muted-foreground">Sem produção registrada {{ pastDay ? "nesse dia" : "hoje" }}.</p>
+            <p v-if="closing.production_unread" class="op-body" data-closing-production-unread>Linhas gravadas que não deu para ler: {{ closing.production_unread }}.</p>
+            <p v-if="!dayProduction.length && !closing.production_unread" class="text-sm text-muted-foreground">Sem produção registrada {{ pastDay ? "nesse dia" : "hoje" }}.</p>
             <OperatorTable
-              v-else
+              v-else-if="dayProduction.length"
               :data="dayProduction"
               :columns="productionColumns"
-              :row-key="(row) => row.sku"
+              :row-key="(row) => row.recipe_ref"
               caption="Produção do dia"
             >
               <template #name-cell="{ row }">

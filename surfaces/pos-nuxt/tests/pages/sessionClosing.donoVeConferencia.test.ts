@@ -39,3 +39,10 @@ it.each([["gerente", CLOSED, "Dia fechado"], ["operador", null, "Fechamento é d
     expect(page.text()).toContain(shown);
     expect(page.text()).not.toMatch(/esperado|contado|diferença|tolerância/i);
   });
+
+it("a produção do dia: a tela escreve as linhas na ordem do servidor e diz quantas não deu para ler", async () => {
+  const line = (sku: string, name: string) => ({ recipe_ref: sku, sku, name, planned: 10, finished: 8, loss: 2 });
+  const text = (await open({ ...CLOSED, production_lines: [line("ZZ", "Éclair"), line("AA", "AA")], production_unread: 3 })).text();
+  expect(text.replace(/\s+/g, " ")).toMatch(/que não deu para ler: 3\..*Éclair ZZ ?10 ?8 ?2.*AA ?10 ?8 ?2/);
+  expect((await open({ ...CLOSED, production_lines: [], production_unread: 1 })).text()).not.toContain("Sem produção registrada");
+});

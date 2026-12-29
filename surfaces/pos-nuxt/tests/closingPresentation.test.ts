@@ -8,7 +8,6 @@ import {
   closingBadge,
   firstUnfilledItemName,
   pendingStatusDisplay,
-  productionRows,
   sanitizeQtyInput,
 } from "../app/presentation/closing";
 import type { ClosingItemProjection, ClosingPendingProduction } from "../app/types/closing";
@@ -27,18 +26,6 @@ describe("presentation/closing — fechamento do dia (contagem cega)", () => {
     expect(closingBadge("keep").label).toBe("Fica");
     expect(closingBadge("unknown").label).toBe("Fica");
     expect(closingBadge("expired").label).not.toContain("D-1");
-  });
-
-  it("mapeia production_summary em linhas ordenadas pelo nome, com o código de quem não tem nome", () => {
-    const rows = productionRows({
-      croissant: { recipe_ref: "croissant", output_sku: "CROIS", planned: 10, finished: 8, loss: 2 },
-      baguete: { recipe_ref: "baguete", output_sku: "BAG", planned: 5, finished: 5 },
-    }, { CROIS: "Croissant" });
-    expect(rows).toEqual([
-      { sku: "BAG", name: "BAG", planned: 5, finished: 5, loss: 0 },
-      { sku: "CROIS", name: "Croissant", planned: 10, finished: 8, loss: 2 },
-    ]);
-    expect(productionRows(null)).toEqual([]);
   });
 
   it("marca produção pendente atrasada como o Admin fazia", () => {
