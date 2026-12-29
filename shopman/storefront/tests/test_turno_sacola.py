@@ -126,6 +126,7 @@ def test_vale_o_que_ele_disse_por_ultimo_ou_a_casa_pergunta(bound, before, field
 def test_a_rua_que_ele_escreveu_vence_o_campo_e_o_endereco_que_a_ia_escolheu(bound):
     _, say = bound
     assert say("Rua Pernambuco, 455", street="Rua Santos, 350", complement="Rua Pernambuco, 455")[1] == ("Rua Pernambuco", "455", None)
+    assert say("86020-120", mode="delivery", address="address:1")[1][0] == "Rua Pernambuco" and say("sim", address="endereço proposto")[1][2] is None
     assert say("é na Rua Santos, 350, apto 12", mode="delivery", address="address:1")[1] == SANTOS and say("Rua Pernambuco, 455", mode="delivery")[1][0] == "Rua Pernambuco"
     assert say("Rua Santos, 350, Centro, às 15h")[1] == ("Rua Santos", "350", None)  # a hora e o bairro não são complemento
     assert say("não tem complemento não", complement="sem complemento")[1][2] == "" and say("não é 12 não, é apto 5", complement="apto 5")[1][2] == "é apto 5"
