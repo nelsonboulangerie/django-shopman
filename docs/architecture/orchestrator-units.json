@@ -17571,6 +17571,7 @@
             "_sells_planned",
             "_suggested_lots",
             "with_open_day",
+            "beyond_suggestion",
             "over_on_demand_limit",
             "over_proposed_ceiling",
             "over_plan_lines",
@@ -20606,6 +20607,41 @@
       ],
       "test_gap_reason": null,
       "policy": false,
+      "out_of_extraction": false
+    },
+    {
+      "id": "shop.no-set-time",
+      "question": "Como o pedido grande, que não promete hora, se escreve e se lê na grade de horários?",
+      "owner": "fulfillment.no-set-time",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.no_set_time:is_no_set_time",
+      "authoritative_symbols": [
+        "shopman.shop.policies.no_set_time:is_no_set_time"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/no_set_time.py",
+          "symbols": [
+            "NO_SET_TIME",
+            "is_no_set_time",
+            "no_set_time_until"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_sem_horario_marcado.py::test_a_linha_tem_rotulo_nao_tem_hora_e_e_aceita"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
       "out_of_extraction": false
     },
     {

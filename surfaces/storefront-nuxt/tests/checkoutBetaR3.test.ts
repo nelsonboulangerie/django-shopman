@@ -106,6 +106,8 @@ describe('motivo da janela riscada (beta SMS-10)', () => {
     ])).toBe('Brioche sai às 15:00. Antes disso, os horários ficam riscados.')
     expect(checkoutWindowsReason([{ enabled: false, reason: 'Brioche sai às 15:00.' }])).toBe('Brioche sai às 15:00.')
     expect(checkoutWindowsReason([{ enabled: true, reason: '' }])).toBe('')
+    // Pedido grande: a linha única "Sem horário marcado" diz quando a casa avisa.
+    expect(checkoutWindowsReason([{ enabled: true, reason: 'Avisamos até as 17h.' }])).toBe('Avisamos até as 17h.')
     expect(finalizar).toContain('data-checkout-pickup-readiness')
   })
 })

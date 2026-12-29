@@ -8163,6 +8163,20 @@
       "support_claims": []
     },
     {
+      "path": "shopman/shop/policies/no_set_time.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.no-set-time"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/policies/pickup_window_in_use.py",
       "touchpoints": [
         "outro"

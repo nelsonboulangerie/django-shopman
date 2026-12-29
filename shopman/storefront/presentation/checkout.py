@@ -603,7 +603,7 @@ def _pickup_slots(
 
         ctx = annotate_slots_for_checkout(
             [item.sku for item in cart.items], delivery_date=delivery_date, channel_ref=channel_ref,
-            on_lot=_on_lot(cart),
+            on_lot=_on_lot(cart), cart_lines=[(item.sku, item.qty) for item in cart.items],
         )
     except Exception:
         # Sem grade não há horário a escolher, e o servidor recusaria qualquer um.
@@ -641,7 +641,7 @@ def _delivery_windows(
 
         context = annotate_delivery_windows_for_checkout(
             [item.sku for item in cart.items], delivery_date=delivery_date, channel_ref=channel_ref,
-            on_lot=_on_lot(cart),
+            on_lot=_on_lot(cart), cart_lines=[(item.sku, item.qty) for item in cart.items],
         )
     except Exception:
         # Sem grade não há janela a escolher, e o servidor recusaria qualquer

@@ -484,9 +484,16 @@ class CheckoutView(APIView):
                 _delivery_day = _date.fromisoformat(delivery_date)
             except ValueError:
                 _delivery_day = None
-            slot_error = (
-                delivery_window_error(_delivery_day, delivery_time_slot) if _delivery_day is not None else None
-            )
+            slot_error = None
+            if _delivery_day is not None:
+                from shopman.shop.policies.no_set_time import is_no_set_time
+                from shopman.storefront.services.pickup_slots import set_time_error
+
+                slot_error = set_time_error(
+                    _delivery_day, delivery_time_slot, [(str(line.sku), line.qty) for line in cart.lines if line.sku],
+                )
+                if not slot_error and not is_no_set_time(delivery_time_slot):
+                    slot_error = delivery_window_error(_delivery_day, delivery_time_slot)
             if not slot_error and _delivery_day is not None:
                 # O prazo de aceite do canal, a mesma conta da grade que a tela riscou (#3266).
                 from shopman.storefront.services.pickup_slots import acceptance_slot_error
@@ -509,6 +516,7 @@ class CheckoutView(APIView):
                 delivery_time_slot,
                 delivery_date=delivery_date,
                 cart_skus=[str(line.sku) for line in cart.lines if line.sku],
+                cart_lines=[(str(line.sku), line.qty) for line in cart.lines if line.sku],
                 channel_ref=CHANNEL_REF,
             )
             if slot_error:

@@ -558,6 +558,34 @@ def with_open_day(readings: dict, day, *, channel_ref: str | None = None) -> dic
     return opened
 
 
+def beyond_suggestion(lines, day) -> bool:
+    """O pedido é grande para a casa: leva mais do que ela já faria de algum item no dia sem plano?
+
+    Dono, 29/12/2026: pedido grande pede remanejar a produção, e "geralmente falamos "sem
+    horario", ou seja, avisamos assim que ficar pronto (dentro do expediente, claro)".
+    ``lines``: ``[(sku, quantidade)]``, e o mesmo SKU soma, solto ou dentro de um combo. A
+    régua é a sugestão do dia menos o já prometido, que ela conta. Item planejado, ou sem
+    amostra de venda, não faz pedido grande.
+    """
+    from shopman.shop.adapters.demand import LedgerAwareDemandBackend
+
+    if day is None or day <= timezone.localdate():
+        return False
+    asked = [{"sku": sku, "qty": qty} for sku, qty in lines or () if sku and qty]
+    # Só combo se abre, e quem é combo se pergunta uma vez: a tela não paga consulta por item.
+    combos = get_adapter("catalog").bulk_bundle_skus([line["sku"] for line in asked])
+    wanted = _component_quantities([line for line in asked if line["sku"] in combos])
+    for line in asked:
+        if line["sku"] not in combos:
+            wanted[line["sku"]] = wanted.get(line["sku"], Decimal("0")) + Decimal(str(line["qty"]))
+    unplanned = sorted(unplanned_on(list(wanted), day))
+    if not unplanned:
+        return False
+    suggested = _suggested_lots(unplanned, day, recent=True)
+    promised = LedgerAwareDemandBackend().committed_by_ref(unplanned, day)
+    return any(wanted[sku] > max(Decimal("0"), lot - promised.get(sku, Decimal("0"))) for sku, lot in suggested.items())
+
+
 def over_proposed_ceiling(sku: str, qty, day) -> bool:
     """A encomenda de ``qty`` para ``day`` passa do teto proposto (data sem lote)?"""
     ceiling = proposed_ceiling_on([sku], day).get(sku)
