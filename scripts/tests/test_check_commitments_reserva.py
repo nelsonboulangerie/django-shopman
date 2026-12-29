@@ -26,11 +26,6 @@ def _git(cwd: Path, *args: str) -> None:
     )
 
 
-@pytest.fixture(autouse=True)
-def _sem_gh(monkeypatch):
-    monkeypatch.setattr(cc, "open_pr_heads", lambda root, run=None: [])
-
-
 @pytest.fixture
 def remoto(tmp_path: Path) -> Path:
     bare = tmp_path / "origin.git"

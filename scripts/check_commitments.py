@@ -25,8 +25,8 @@ Este script:
    frente que vai a ABERTA tem o aceite pendente no main; e a T6: PR de correção nomeia a
    `Origem do defeito:` (`--t6-pr N`: fila);
 4. com `--add`, registra a fala do dono e devolve o ID para o PR. O ID novo pula
-   os que já estão em voo (PRs abertos, branches locais, worktrees); sem `gh`,
-   falha em vez de chutar um ID que talvez já tenha dono.
+   os que já têm dono (reservas no remoto, `main`, worktrees); sem rede, falha
+   em vez de chutar um ID que talvez já tenha dono.
 
 Sem Django e sem dependência externa: roda antes do install.
 """
@@ -1023,24 +1023,17 @@ def _git(root: Path, *args: str, run=subprocess.run):
     return run(["git", "-C", str(root), *args], capture_output=True, text=True)
 
 
-def ids_in_refs(root: Path, refs: list[str], run=subprocess.run) -> set[str]:
-    """IDs dos arquivos por entrada em cada ref.
+def ids_in_ref(root: Path, ref: str, run=subprocess.run) -> set[str]:
+    """IDs com arquivo naquela ref; ref que este clone não tem não acrescenta nada."""
+    result = _git(root, "ls-tree", "--name-only", ref, f"{LEDGER_DIR}/", run=run)
+    return set(_FILE_ID_RE.findall(result.stdout)) if result.returncode == 0 else set()
 
-    Uma chamada de `git grep` cobre todas as refs de uma vez; é o que mantém o
-    intake rápido com dezenas de PRs abertos.
-    """
-    found: set[str] = set()
-    if not refs:
-        return found
-    result = _git(root, "grep", "-I", "-F", "-e", '"id"', *refs, "--", str(LEDGER_DIR), run=run)
-    if result.returncode not in (0, 1):
-        raise InflightError(f"git grep: {result.stderr.strip()[:160]}")
-    for line in result.stdout.splitlines():
-        # formato: <ref>:<caminho>:<conteúdo>
-        match = _FILE_ID_RE.search(line)
-        if match:
-            found.add(match.group(1))
-    return found
+
+def ids_in_branches(root: Path, run=subprocess.run) -> set[str]:
+    """IDs que as branches locais criaram nos últimos 30 dias: uma leitura só do histórico, para o intake sem rede."""
+    result = _git(root, "log", "--branches", "--since=30.days", "--no-merges", "--diff-filter=A", "--name-only", "--format=",
+                  "--", str(LEDGER_DIR), run=run)
+    return set(_FILE_ID_RE.findall(result.stdout)) if result.returncode == 0 else set()
 
 
 def ids_in_worktrees(root: Path, run=subprocess.run) -> set[str]:
@@ -1061,62 +1054,16 @@ def ids_in_worktrees(root: Path, run=subprocess.run) -> set[str]:
     return found
 
 
-def open_pr_heads(root: Path, run=subprocess.run) -> list[str]:
-    try:
-        result = run(
-            [
-                "gh",
-                "pr",
-                "list",
-                "--state",
-                "open",
-                "--limit",
-                "300",
-                "--json",
-                "headRefName",
-                "-q",
-                ".[].headRefName",
-            ],
-            capture_output=True,
-            text=True,
-            cwd=str(root),
-        )
-    except FileNotFoundError as exc:
-        raise InflightError("gh não encontrado") from exc
-    if result.returncode != 0:
-        raise InflightError(f"gh pr list: {result.stderr.strip()[:160]}")
-    return sorted({head for head in result.stdout.split() if head})
-
-
 def inflight_ids(root: Path, *, offline: bool = False, run=subprocess.run) -> set[str]:
-    """IDs já usados fora do `main` local: PRs abertos, branches locais e worktrees.
+    """IDs já usados fora do checkout: as reservas do remoto, o `origin/main` e as worktrees deste clone.
 
-    O defeito (18/11/2026): `make intake` olhava só o `main`, e dois PRs abertos
-    nasceram com o mesmo DEV-2026-051. Sem `gh` ou sem rede, falha alto: um ID
-    chutado custa mais que um intake que pede para rodar de novo.
+    Todo intake com rede reserva o número no remoto antes de criar o arquivo (DEV-2026-1017), então a lista de reservas
+    já traz o que está em PR e branch de qualquer máquina. Varrer as branches com `git grep` repetia essa resposta e
+    levava minutos com 4,8 mil delas (28/12/2026). O `origin/main` e as worktrees cobrem o número criado `offline=1`,
+    que não tem reserva. Sem rede, falha alto: um ID chutado custa mais que um intake que pede para rodar de novo.
     """
-    refs: list[str] = []
-    local = _git(root, "for-each-ref", "--format=%(refname)", "refs/heads", run=run)
-    if local.returncode == 0:
-        refs += [ref for ref in local.stdout.split() if ref]
-    if not offline:
-        heads = sorted(set(open_pr_heads(root, run=run)) | {"main"})
-        fetched = _git(
-            root,
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "origin",
-            *[f"+refs/heads/{head}:refs/remotes/origin/{head}" for head in heads],
-            run=run,
-        )
-        if fetched.returncode != 0:
-            raise InflightError(f"git fetch: {fetched.stderr.strip()[:160]}")
-        refs += [f"refs/remotes/origin/{head}" for head in heads]
-        reservados = ids_reservados(root, run=run)
-    else:
-        reservados = set()
-    return ids_in_refs(root, refs, run=run) | ids_in_worktrees(root, run=run) | reservados
+    reservados = ids_in_branches(root, run=run) if offline else ids_reservados(root, run=run)
+    return reservados | ids_in_ref(root, "refs/remotes/origin/main", run=run) | ids_in_worktrees(root, run=run)
 
 
 RESERVA_NS = "refs/compromissos"
@@ -1358,7 +1305,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--offline",
         action="store_true",
-        help="com --add: não consulta PRs abertos (só branches locais e worktrees). "
+        help="com --add: não consulta as reservas do remoto (só `main`, branches locais e worktrees). "
         "Risco de colisão com PR em voo",
     )
     parser.add_argument("--quote", default="", help="fala literal do dono")
@@ -1390,8 +1337,8 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"[FAIL] não deu para ver os IDs em voo ({exc}).\n"
                 "O ID novo poderia ser o mesmo de um PR aberto (foi o DEV-2026-051 em "
-                "18/11/2026). Rode de novo com rede e `gh auth status` ok, ou, sabendo "
-                "do risco, `make intake ... offline=1`.",
+                "18/11/2026). Rode de novo com rede e acesso ao `origin`, ou, "
+                "sabendo do risco, `make intake ... offline=1`.",
                 file=sys.stderr,
             )
             return 2
