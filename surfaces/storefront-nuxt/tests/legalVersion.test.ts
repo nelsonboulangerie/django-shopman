@@ -106,9 +106,16 @@ function resumo (): string {
  *
  * 2026-12-28: a lista "Com quem divide" ganhou o ViaCEP, que recebe só o CEP. Como em
  * 2026-11-12, a lista sai do inventário e o resumo do texto fica o mesmo.
+ *
+ * 2026-12-29: dois trechos que não batiam com o que a loja faz (DEV-2026-1992, dono em 28/12).
+ * O "Me avise" não sai para quem desligou as mensagens, e a loja diz isso na hora do pedido;
+ * entre o que não vai à IA, "pagamento" virou "número de cartão" (este, no inventário).
+ *
+ * 2026-12-30: a política conta o alerta de novo acesso, com a cidade, por 180 dias, e o motivo
+ * (DEV-2026-1995). Só entra junto da limpeza que cumpre o prazo; acerte a data no dia da entrada.
  */
-const RESUMO_PUBLICADO = '232656105d2ba13d'
-const VERSAO_PUBLICADA = '2026-12-28'
+const RESUMO_PUBLICADO = 'd0eb35eb54a0cc1f'
+const VERSAO_PUBLICADA = '2026-12-30'
 
 describe('páginas legais — o relógio', () => {
   it('a versão declarada no servidor é a mesma que esta trava conhece', () => {

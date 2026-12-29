@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1995",
+  "tipo": "solicitacao",
+  "origem": "página \"Decisões da padaria\", 29/12/2026, item n29-apagar-alerta-acesso (#6350 e #6351, ficaram de fora do DEV-2026-1992)",
+  "compromisso": "nos-dois-casos (\"Apagar nos dois casos\": o alerta de novo acesso sai com 180 dias e quando a pessoa exclui a conta)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1995: purge_expired na manutenção e erase_for_customer na exclusão da conta; aceite test_account_access_alert_expires.py vermelho-verde na CI"
+}

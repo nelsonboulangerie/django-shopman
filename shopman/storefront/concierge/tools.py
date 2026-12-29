@@ -2591,6 +2591,8 @@ def notify_when_available(ctx: ToolContext, sku: str) -> dict:
     item = _catalog_item(ctx, sku)
     if item is None:
         return _error("unknown_sku", "Não encontrei esse produto no cardápio.")
+    if stock_alerts.messages_off(customer_ref=ctx.conversation.customer_ref, phone=ctx.conversation.phone):
+        return _error("messages_off", stock_alerts.MESSAGES_OFF_DETAIL)
     text = stock_alerts.STOCK_ALERT_DISCLOSURE
     version = stock_alerts.STOCK_ALERT_DISCLOSURE_VERSION
     token = hashlib.sha256(f"{ctx.conversation.pk}:{item.sku}:{version}:{text}".encode()).hexdigest()

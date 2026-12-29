@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1992",
+  "tipo": "solicitacao",
+  "origem": "página de decisões de 28/12, item privacidade",
+  "compromisso": "trocar os três trechos",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1992: trechos de pagamento e do Me avise, com a frase na tela; aceites test_stock_alert_messages_off.py e stockNotifyMessagesOff.test.ts vermelho-verde na CI. O trecho da cidade é o PR em rascunho empilhado neste, à espera da palavra do dono sobre apagar o alerta aos 180 dias"
+}

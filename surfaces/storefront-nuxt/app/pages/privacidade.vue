@@ -87,7 +87,9 @@ useSeoMeta({
           aparelho, a loja guarda o navegador, a data e o <strong>endereço de IP</strong> daquele
           acesso. Na tela de Segurança você vê o navegador, a data e, quando dá para estimar, a
           cidade aproximada, calculada <strong>no próprio servidor da loja</strong>: o seu IP não
-          vai para ninguém, e a cidade não fica gravada. O IP sai na cópia dos seus dados.
+          vai para ninguém. A cada entrada na conta, a loja também guarda por 180 dias um alerta
+          com o aparelho, a hora e essa cidade aproximada, para você reconhecer um acesso que não
+          foi seu. O IP sai na cópia dos seus dados.
         </li>
       </ul>
       <p>
@@ -120,7 +122,8 @@ useSeoMeta({
         </li>
         <li>
           <strong>Para avisar que um produto voltou</strong>, quando você pede. Esse aviso vai mesmo
-          sem o consentimento de novidades e com as mensagens desligadas, porque o pedido foi seu.
+          sem o consentimento de novidades, porque o pedido foi seu. Se as mensagens estiverem
+          desligadas em Preferências, ele não sai, e a loja diz isso na hora do pedido.
         </li>
         <li>
           <strong>Para melhorar o atendimento pelo WhatsApp.</strong> As mensagens que você manda à
