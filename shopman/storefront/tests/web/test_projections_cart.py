@@ -242,7 +242,7 @@ class TestPopulatedCart:
         }
         with patch(
             "shopman.shop.projections.cart._availability",
-            return_value=({croissant.sku: esgotado}, {}),
+            return_value={croissant.sku: esgotado},
         ):
             assert suggest(
                 COMPLEMENT, cart_skus={"PAO"}, channel_ref=STOREFRONT_CHANNEL_REF,
@@ -251,7 +251,7 @@ class TestPopulatedCart:
         disponivel = {"is_tracked": True, "availability_policy": "demand_ok"}
         with patch(
             "shopman.shop.projections.cart._availability",
-            return_value=({croissant.sku: disponivel}, {}),
+            return_value={croissant.sku: disponivel},
         ):
             found = suggest(
                 COMPLEMENT, cart_skus={"PAO"}, channel_ref=STOREFRONT_CHANNEL_REF,
@@ -364,7 +364,7 @@ class TestUnavailableLineOffersTheBell:
         request = _request_with_cart_session(client)
         with patch(
             "shopman.shop.projections.cart._availability",
-            return_value=({sku: raw}, {}),
+            return_value={sku: raw},
         ):
             return build_cart(request=request, channel_ref=STOREFRONT_CHANNEL_REF)
 

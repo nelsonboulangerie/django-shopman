@@ -8472,7 +8472,6 @@
             "availability_and_today_for_skus",
             "availability_for_sku",
             "availability_for_skus",
-            "availability_with_own_hold",
             "basic_availability",
             "bundle_availability_for_skus",
             "bundle_availability_from_components",
@@ -8507,7 +8506,6 @@
             "option_groups",
             "orderable_ceiling",
             "orderable_for_skus",
-            "own_holds_by_sku",
             "planned_supply_for_skus",
             "price_q_for_product",
             "product_exists",
@@ -8595,8 +8593,7 @@
             "logger",
             "loyalty_balance",
             "payment_methods",
-            "preorder_config",
-            "session_held_qty"
+            "preorder_config"
           ]
         }
       ]
@@ -9798,7 +9795,6 @@
             "_scope_key",
             "classify_planned_hold_for_session_sku",
             "classify_planned_holds_for_session",
-            "own_holds_by_sku",
             "session_hold_dates",
             "session_hold_dates_around",
             "session_line_held_qty",
