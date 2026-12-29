@@ -5195,6 +5195,11 @@
             "_customer_orders",
             "_customer_conversations",
             "_delete_customer_conversations",
+            "_PII_HISTORY_KEYS",
+            "_FISCAL_PII_KEYS",
+            "_TAB_NAME_KEYS",
+            "_is_named_tab",
+            "_scrub_tab_name",
             "_scrub_pii",
             "_ITEM_META_PII_KEYS",
             "_ITEM_CUSTOMIZATION_PII_KEYS",
@@ -5208,6 +5213,7 @@
             "_GATEWAY_PERSONAL_KEYS",
             "_canonical_json_key",
             "_scrub_gateway_pii",
+            "_handle_says_who",
             "_anonymize_order_trail",
             "_nada_a_apagar",
             "AnonymizationIncomplete",
@@ -5220,6 +5226,7 @@
       ],
       "domains": [
         "doorman",
+        "fiscalman",
         "guestman",
         "orderman",
         "payman"
@@ -5229,7 +5236,8 @@
         "customer_anonymized"
       ],
       "directives": [
-        "PERSONAL_ORDER_DELIVERY_TOPICS"
+        "PERSONAL_ORDER_DELIVERY_TOPICS",
+        "RETURN_PROCESS"
       ],
       "config_surface": [],
       "tests": [

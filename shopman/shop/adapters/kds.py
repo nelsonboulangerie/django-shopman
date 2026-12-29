@@ -255,6 +255,47 @@ def unfire_session_lines(
     return {"cancelled": cancelled, "trimmed": trimmed}
 
 
+def scrub_customer_notes(session_keys, order_refs=()) -> int:
+    """Tira o texto do cliente dos tickets e das Vias Cozinha destas vendas.
+
+    É a parte da Cozinha na exclusão da conta: o ticket leva uma cópia da observação de
+    cada item, das notas do pedido e do nome da comanda (o número dela e o do pedido ficam),
+    e a Via Cozinha congela o ticket (documento e bytes do papel). O que foi preparado, quando
+    e por quem fica. ``update`` de propósito: não é mudança de pedido, não avisa estação nem
+    reimprime. Devolve quantos registros mudaram.
+    """
+    from shopman.backstage.models import KDSTicket, PrintJob
+    from shopman.shop.services.pos import is_numeric_tab_ref
+
+    keys = [str(key) for key in session_keys if key]
+    if not keys:
+        return 0
+
+    def clean(items):
+        return [{**item, "notes": ""} if isinstance(item, dict) and item.get("notes") else item for item in items or []]
+
+    changed = 0
+    tickets = KDSTicket.objects.filter(session_key__in=keys)
+    for pk, items, known_ref, known_notes in tickets.values_list("pk", "items", "known_ref", "known_notes"):
+        cleaned = clean(items)
+        kept_ref = known_ref if known_ref in order_refs or is_numeric_tab_ref(known_ref) else ""
+        # Em branco, igual ao pedido depois da limpeza: a estação não anuncia nota mudada.
+        kept_notes = dict.fromkeys(known_notes, "") if isinstance(known_notes, dict) else known_notes
+        if (cleaned, kept_ref, kept_notes) != (items, known_ref, known_notes):
+            KDSTicket.objects.filter(pk=pk).update(items=cleaned, known_ref=kept_ref, known_notes=kept_notes)
+            changed += 1
+
+    jobs = PrintJob.objects.filter(kind=PrintJob.Kind.KITCHEN_TICKET, document__session_key__in=keys)
+    # Papel que ainda não saiu não sai mais: o pedido já terminou e os bytes vão embora.
+    jobs.filter(status=PrintJob.Status.QUEUED).update(status=PrintJob.Status.CANCELLED)
+    for pk, document in jobs.exclude(payload_size=0).values_list("pk", "document"):
+        PrintJob.objects.filter(pk=pk).update(
+            document={**document, "items": clean(document.get("items"))}, payload=b"", payload_size=0,
+        )
+        changed += 1
+    return changed
+
+
 def cancel_open_tickets(order) -> int:
     """Cancel all open tickets for order. Returns count cancelled."""
     return cancel_open_tickets_for_session(order.session_key)

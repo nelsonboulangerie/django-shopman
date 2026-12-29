@@ -952,6 +952,7 @@
             "inherited_fired_line_ids",
             "instances_followed_by",
             "reopen_done_tickets",
+            "scrub_customer_notes",
             "stations_holding",
             "ticket_exists_for_order",
             "unfire_session_lines"

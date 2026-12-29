@@ -802,7 +802,11 @@ _PII_DATA_KEYS: tuple[str, ...] = (
     "recipient",  # presente para terceiro: nome e telefone de quem recebe
     "gift_message",
     "order_notes",  # texto livre escrito pelo cliente
+    "kitchen_note",  # texto livre da equipe sobre o pedido: pode dizer de quem é
+    "cancellation_internal_note",
 )
+#: O motivo escrito à mão em cada troca de data e em cada devolução.
+_PII_HISTORY_KEYS: tuple[str, ...] = ("reschedule_history", "returns")
 
 _PII_NESTED_KEYS: dict[str, frozenset[str]] = {
     "receipt": frozenset({"email", "customer_name", "customer_phone"}),
@@ -814,8 +818,9 @@ _PII_NESTED_KEYS: dict[str, frozenset[str]] = {
     "customer_rating": frozenset({"comment"}),
 }
 
-# Handles que SÃO a pessoa. `pos_tab`, `table` e o código de pedido do iFood
-# identificam a comanda, a mesa ou o pedido — não o titular — e ficam como estão.
+# Handles que SÃO a pessoa. `table`, o código de pedido do iFood e a comanda numerada
+# (`pos_tab`) identificam a mesa, o pedido ou a comanda, não o titular, e ficam como
+# estão. A comanda em texto livre pode ser o nome dele (`_handle_says_who`).
 _PERSONAL_HANDLE_TYPES: frozenset[str] = frozenset({"phone", "customer", "whatsapp", "manychat"})
 
 # Tipo de handle de um pedido cujo titular pediu exclusão. Trocar o TIPO junto
@@ -972,7 +977,40 @@ def _delete_customer_conversations(customer_ref: str, phone: str) -> int:
     return deleted
 
 
-def _scrub_pii(payload) -> tuple[dict, bool]:
+_FISCAL_PII_KEYS = frozenset({"tax_id", "cpf", "cnpj"})
+_TAB_NAME_KEYS: tuple[str, ...] = ("tab_ref", "tab_display", "tab_number")
+
+
+def _is_named_tab(ref) -> bool:
+    """A comanda em texto livre pode ser o nome ou o telefone de alguém; a numerada, não."""
+    from shopman.shop.services.pos import is_numeric_tab_ref
+
+    return bool(str(ref or "").strip()) and not is_numeric_tab_ref(str(ref).strip())
+
+
+def _scrub_tab_name(value) -> tuple[object, bool]:
+    """Tira o nome da comanda em qualquer profundidade, pela família da chave.
+
+    O nome viaja: transferir, renomear e a venda sem rede guardam cópias em chaves
+    próprias (``from_tab_ref``, ``tab_number``, ``pos.offline_duplicates[].tab_display``).
+    A família cobre a cópia que ainda não existe; a comanda numerada fica.
+    """
+    if isinstance(value, list):
+        rows = [_scrub_tab_name(row) for row in value]
+        return [row for row, _ in rows], any(changed for _, changed in rows)
+    if not isinstance(value, dict):
+        return value, False
+    clean, changed = {}, False
+    for key, item in value.items():
+        if str(key).endswith(_TAB_NAME_KEYS) and not isinstance(item, (dict, list)) and _is_named_tab(item):
+            changed = True
+            continue
+        clean[key], item_changed = _scrub_tab_name(item)
+        changed = changed or item_changed
+    return clean, changed
+
+
+def _scrub_pii(payload, *, keep_note_tax_id: bool = False) -> tuple[dict, bool]:
     """Devolve (cópia sem as chaves de PII, houve mudança)."""
     if not isinstance(payload, dict):
         return payload, False
@@ -986,12 +1024,35 @@ def _scrub_pii(payload) -> tuple[dict, bool]:
         if len(scrubbed) != len(nested):
             clean[container] = scrubbed
             changed = True
+    # O CPF da nota fica enquanto o pedido tem a nota: a DANFE sai dele, e o fisco exige o documento.
+    fiscal = clean.get("fiscal")
+    if isinstance(fiscal, dict) and not keep_note_tax_id:
+        scrubbed, fiscal_changed = _scrub_closed_payload_keys(fiscal, _FISCAL_PII_KEYS)
+        if fiscal_changed:
+            clean["fiscal"] = scrubbed
+            changed = True
+    for key in _PII_HISTORY_KEYS:
+        rows = clean.get(key)
+        if isinstance(rows, list) and any(isinstance(row, dict) and row.get("reason") for row in rows):
+            clean[key] = [{**row, "reason": ""} if isinstance(row, dict) and "reason" in row else row for row in rows]
+            changed = True
+    # A comanda pode ter o nome do cliente ("Marina"); a numerada não diz quem é.
+    clean, tab_changed = _scrub_tab_name(clean)
+    changed = changed or tab_changed
+    # O pedido editado guarda aqui a lista final de itens, com a observação de cada um.
+    adjustment = clean.get("adjustment")
+    if isinstance(adjustment, dict):
+        items, items_changed = _scrub_item_payloads(adjustment.get("items"))
+        if items_changed:
+            clean["adjustment"] = {**adjustment, "items": items}
+            changed = True
     return clean, changed
 
 
 _ITEM_META_PII_KEYS = frozenset({"customer_note", "notes"})
 _ITEM_CUSTOMIZATION_PII_KEYS = frozenset({"note", "text", "message"})
-_ORDER_EVENT_PII_KEYS = frozenset({"note", "reason"})
+# ``notes`` (antes e depois) e ``customer_note`` (a frase ao cliente, que leva o endereço) são da edição.
+_ORDER_EVENT_PII_KEYS = frozenset({"note", "reason", "notes", "customer_note"})
 _SESSION_EVENT_PII_KEYS = frozenset(
     {
         "customer",
@@ -1052,7 +1113,9 @@ def _scrub_item_meta(payload) -> tuple[dict, bool]:
             clean["customization"] = scrubbed
             changed = True
 
-    return clean, changed
+    # O item que veio de outra comanda pode levar o nome dela.
+    clean, tab_changed = _scrub_tab_name(clean)
+    return clean, changed or tab_changed
 
 
 def _scrub_item_payloads(payload) -> tuple[list, bool]:
@@ -1086,6 +1149,8 @@ def _scrub_session_event_payload(payload) -> tuple[dict, bool]:
     clean, changed = _scrub_closed_payload_keys(payload, _SESSION_EVENT_PII_KEYS)
     if not isinstance(clean, dict):
         return clean, changed
+    clean, tab_changed = _scrub_tab_name(clean)
+    changed = changed or tab_changed
     for container, personal_keys in _SESSION_EVENT_NESTED_PII_KEYS.items():
         nested = clean.get(container)
         if not isinstance(nested, dict):
@@ -1153,13 +1218,19 @@ def _scrub_gateway_pii(value):
     return value, False
 
 
+def _handle_says_who(record) -> bool:
+    return record.handle_type in _PERSONAL_HANDLE_TYPES or (
+        record.handle_type == "pos_tab" and _is_named_tab(record.handle_ref)
+    )
+
+
 def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> dict[str, int]:
     """Apaga o PII do titular dos pedidos e das sessões dele. Idempotente."""
     from django.db import IntegrityError
     from shopman.orderman.models import Directive, Order, OrderEvent, Session, SessionEvent
     from shopman.payman.models import PaymentIntent
 
-    from shopman.shop.directives import PERSONAL_ORDER_DELIVERY_TOPICS
+    from shopman.shop.directives import PERSONAL_ORDER_DELIVERY_TOPICS, RETURN_PROCESS
 
     counts = {
         "orders": 0,
@@ -1170,8 +1241,12 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
         "directives": 0,
     }
 
+    from shopman.shop.services import fiscal
+
     matching_orders = _customer_orders(customer_ref, phone)
     matching_order_refs = tuple(matching_orders.values_list("ref", flat=True))
+    # Lidas antes: a limpeza do pedido tira dele o vínculo por onde a consulta o acha.
+    order_session_keys = tuple(matching_orders.values_list("session_key", flat=True))
 
     # O comentário da nota baixa também mora no aviso do operador (#2359).
     from shopman.shop.adapters import alert as alert_adapter
@@ -1199,6 +1274,11 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
         raise RuntimeError("order_obligation_pending")
     for directive in directives:
         payload, changed = _scrub_pii(directive.payload)
+        # A frase do aviso leva o endereço novo da entrega. O motivo da devolução é o mesmo
+        # texto que já sai do registro do pedido (``_ORDER_EVENT_PII_KEYS``).
+        texts = {"status_note", "reason"} if directive.topic == RETURN_PROCESS else {"status_note"}
+        payload, text_changed = _scrub_closed_payload_keys(payload, frozenset(texts))
+        changed = changed or text_changed
         updates = {}
         if changed:
             updates["payload"] = payload
@@ -1221,11 +1301,13 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
 
         for event in order.events.only("pk", "payload").iterator():
             payload, changed = _scrub_closed_payload_keys(event.payload, _ORDER_EVENT_PII_KEYS)
+            payload, tab_changed = _scrub_tab_name(payload)
+            changed = changed or tab_changed
             if changed:
                 OrderEvent.objects.filter(pk=event.pk).update(payload=payload)
                 counts["order_events"] += 1
 
-        # A linha relacional é uma das três cópias duráveis do meta do item.
+        # A linha relacional é uma das quatro cópias duráveis do meta do item.
         # Atualização direta preserva o selo do pedido e evita writers normais.
         for item in order.items.only("pk", "meta").iterator():
             meta, changed = _scrub_item_meta(item.meta)
@@ -1233,7 +1315,8 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
                 type(item).objects.filter(pk=item.pk).update(meta=meta)
                 item_meta_changed = True
 
-        data, changed = _scrub_pii(order.data)
+        # Basta o documento existir: o que espera o provedor também pode ter a nota emitida lá.
+        data, changed = _scrub_pii(order.data, keep_note_tax_id=fiscal.note(order) is not None)
         if changed:
             fields["data"] = data
 
@@ -1251,7 +1334,7 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
                 snapshot["items"] = snap_items
             fields["snapshot"] = snapshot
 
-        if order.handle_ref and order.handle_type in _PERSONAL_HANDLE_TYPES:
+        if order.handle_ref and _handle_says_who(order):
             fields["handle_type"] = ANONYMIZED_HANDLE_TYPE
             fields["handle_ref"] = pseudonym
 
@@ -1267,11 +1350,16 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
             Order.objects.filter(pk=order.pk).update(**fields)
         counts["orders"] += 1
 
+    from shopman.shop.adapters import kds as kds_adapter
+
     query = customer_footprint_query(customer_ref, phone)
     sessions = (
         list(Session.objects.select_for_update().filter(query).order_by("pk"))
         if query.children
         else []
+    )
+    counts["kitchen_records"] = kds_adapter.scrub_customer_notes(
+        {*order_session_keys, *(session.session_key for session in sessions)}, matching_order_refs
     )
     for session in sessions:
         fields = {}
@@ -1298,7 +1386,7 @@ def _anonymize_order_trail(*, customer_ref: str, phone: str, pseudonym: str) -> 
         data, changed = _scrub_pii(session.data)
         if changed:
             fields["data"] = data
-        if session.handle_ref and session.handle_type in _PERSONAL_HANDLE_TYPES:
+        if session.handle_ref and _handle_says_who(session):
             fields["handle_type"] = ANONYMIZED_HANDLE_TYPE
             fields["handle_ref"] = pseudonym
         if not fields and not item_meta_changed and not event_payload_changed:

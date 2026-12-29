@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1762",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "excluir a conta tem de apagar o texto do cliente em todo lugar onde a edição do pedido grava: observação de item, do pedido, da entrega, registro da edição, aviso na fila",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "shopman/shop/tests/test_exclusao_alcanca_pedido_editado.py"
+}
