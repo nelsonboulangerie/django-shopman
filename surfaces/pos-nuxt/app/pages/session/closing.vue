@@ -858,7 +858,6 @@ const discrepancyColumns = [
               <span class="grid justify-items-start gap-1 text-left">
                 <NuxtBadge
                   :color="choice.forgotten ? 'primary' : 'neutral'"
-                  :variant="choice.forgotten ? 'solid' : 'subtle'"
                   :label="choice.badge"
                 />
                 <span class="op-title">{{ choice.label }}</span>
@@ -878,12 +877,12 @@ const discrepancyColumns = [
           />
           <NuxtAlert
             v-if="dayNotice"
-            color="neutral"
+            color="info"
             variant="subtle"
             icon="i-lucide-calendar-days"
             :title="closing.already_closed ? undefined : `Fechar o dia ${closingDayShort(closing.today)}`"
             :description="dayNotice"
-            :actions="chosenDay && !closing.already_closed ? [{ label: 'Trocar o dia', color: 'neutral', variant: 'outline', to: '/session/closing' }] : []"
+            :actions="alertActions('info', [chosenDay !== '' && !closing.already_closed && { label: 'Trocar o dia', secondary: true, to: '/session/closing' }])"
             data-closing-day-notice
           />
 

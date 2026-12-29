@@ -46,7 +46,7 @@ const day = (date: string, isClosed = false): ClosingDayOption => ({ date, close
 const plain = (text: string) => text.replace(/\s+/g, " ").trim();
 type Page = Awaited<ReturnType<typeof open>>;
 const choices = (page: Page) => page.findAll("[data-closing-day]").map((choice) => choice.attributes("aria-label"));
-const notice = (page: Page) => plain(page.find("[data-closing-day-notice]").text());
+const notice = (page: Page) => page.findAll("[data-closing-day-notice]").map((alert) => plain(alert.text())).join();
 
 describe("Fim do dia: qual dia fechar", () => {
   beforeEach(() => {
