@@ -351,7 +351,9 @@ class CartActions(Screen):
         text = said.get("complement")
         if not text:
             return ""
-        place = {**(places._from_text(said["address"]) if said.get("address") else kept), **{part: said.get(part) or parts.get(part) for part in ("neighborhood", "postal_code") if said.get(part) or parts.get(part)}}
+        place = dict(places._from_text(said["address"]) if said.get("address") else kept)
+        if parts.get("neighborhood") and not re.search(r"\d", parts["neighborhood"]):  # o campo que a IA encheu com a fala inteira não diz o bairro
+            place["neighborhood"] = parts["neighborhood"]
         place["street_number"] = said.get("street_number") or place.get("street_number")
         lacks = not place["street_number"]
         said["complement"] = turn_address.complement(text, place, not lacks and turn_address.only_doubt(self.said[-1]) and self._just_read("complemento"))
