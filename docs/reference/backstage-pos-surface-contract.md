@@ -292,6 +292,11 @@ capture. Gateway/webhook/Payman status remains authoritative.
   published per sale in `GET /api/v1/backstage/pos/recent-sales/` and as
   `fiscal_state` on every order card of the orders queue.
 
+`GET /api/v1/backstage/pos/recent-sales/` answers the whole window in pages of 20,
+newest first: `has_more` says older sales exist, and `?before=<position>` (the
+`position` of the last sale received) brings them. `position` is opaque and sorts as
+text. The surface polls the first page and at most one older page per turn.
+
 ## Capabilities
 
 `pos.checkout.capabilities` is the public capability object. Expected keys:
