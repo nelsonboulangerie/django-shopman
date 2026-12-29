@@ -18,8 +18,8 @@ jobs:
         include:
           - {pr: 6359, sha: 0b39d18749973c3b932f0a1a1a62d8ee60a4aa12}
           - {pr: 6376, sha: 21df5fd3f2b11f7026da9f3a49bba9ecd756dfff}
-          - {pr: 6363, sha: 74ff5105c1632af4751cb5ff68b248d016c7616b}
-          - {pr: 6159, sha: 441dfbd47016eb7d38beb61af617f0babb42cb87}
+          - {pr: 6193, sha: 0292c3b20919cc8fdc575cbf3c5f1d6091cebdc7}
+          - {pr: 6194, sha: b9df714536e2334ccdb275523bd24fe5df99be11}
     steps:
       - uses: actions/checkout@v7
         with:
