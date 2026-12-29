@@ -25,6 +25,7 @@ let instances: Array<ReturnType<typeof makeSale>> = [];
 afterEach(() => {
   instances.forEach((h) => h.handles.dispose());
   instances = [];
+  lookup.mockReset();
 });
 
 /** A venda na comanda A, com o envio à cozinha preso até o teste soltar. */
@@ -87,12 +88,12 @@ describe("usePosSale.fireTab: a resposta não tira a Caixa de onde ela foi", () 
 
   it("abriu o Pagamento com a resposta já chegando, enquanto o cadastro do cliente carrega: ele fica aberto", async () => {
     const { h, firing, answer } = await saleWithFireInFlight();
-    let loaded!: (value: unknown) => void;
-    lookup.mockImplementationOnce(() => new Promise((resolve) => { loaded = resolve; }));
+    let loaded: ((value: unknown) => void) | undefined;
+    lookup.mockImplementation(async (path: string) => (path.includes("/customer/lookup/") ? new Promise((resolve) => { loaded = resolve; }) : {}));
     answer({ customer_ref: "CLI-9", customer_phone: "43999990009" });
-    await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
+    await vi.waitFor(() => expect(loaded).toBeDefined());
     h.sale.checkoutMode.value = true;
-    loaded({ customer: null });
+    loaded!({ customer: null });
     expect(await firing).toBe(true);
     expect(h.sale.checkoutMode.value, "a resposta do envio fechou o Pagamento").toBe(true);
   });
