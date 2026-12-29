@@ -10,13 +10,10 @@ from .turn_veil import Veil
 
 logger = logging.getLogger(__name__)
 PURPOSE = "concierge_turn"
-#: Como a IA pensa antes de responder, e o limite da resposta: o pensamento sai do mesmo limite. Troca-se só aqui.
-#: Sem pensar, por exemplo: ``{"thinking": {"type": "disabled"}, "max_tokens": 2000}``.
+#: Como a IA pensa antes de responder, e o limite, que vale para os dois. Sem pensar: ``{"thinking": {"type": "disabled"}, "max_tokens": 2000}``.
 REASONING = {"output_config": {"effort": "low"}, "max_tokens": 8000}
-#: Três respostas cabem na posse da conversa (120 s), com folga para a loja.
-TIMEOUT_S = 25.0
-#: A leitura do aceite é de uma palavra: se demora, é dúvida, e o resumo volta ao cliente.
-ACCEPT_TIMEOUT_S = 8.0
+TIMEOUT_S = 25.0  # três respostas cabem na posse da conversa (120 s), com folga para a loja
+ACCEPT_TIMEOUT_S = 8.0  # a leitura do aceite é de uma palavra: se demora, é dúvida, e o resumo volta ao cliente
 WHY = {"max_tokens": "a resposta da IA foi cortada no limite", "refusal": "a IA se recusou a responder"}
 
 
@@ -42,9 +39,9 @@ class Mind:
         try:
             client, model = ai.anthropic_client(PURPOSE, timeout=ACCEPT_TIMEOUT_S if request.purpose == "accept" else TIMEOUT_S, max_retries=0)
             client = meter.wrap(client, "turn") if meter is not None else client
-            answer = client.messages.create(  # o texto fixo vai primeiro e marcado, para o cache valer
+            answer = client.messages.create(  # todo campo passa pelo mesmo sigilo; o texto fixo vai marcado, para o cache valer
                 model=model, **REASONING, messages=[{"role": "user", "content": self.veil.cover(request.user)}],
-                system=[{"type": "text", "text": request.system, "cache_control": {"type": "ephemeral"}}])
+                system=[{"type": "text", "text": self.veil.cover(request.system), "cache_control": {"type": "ephemeral"}}])
             if getattr(answer, "stop_reason", "") in WHY:
                 raise AnswerCut(answer.stop_reason)
         except Exception as failure:  # noqa: BLE001 - toda falha da IA vira fato, e o cliente é atendido mesmo assim
