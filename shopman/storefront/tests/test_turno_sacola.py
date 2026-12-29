@@ -84,6 +84,22 @@ def test_o_cep_sozinho_traz_a_rua_e_a_coordenada_e_cada_falta_tem_a_sua_frase(sh
     assert (kept["route"], kept["street_number"], kept["complement"], kept["latitude"], "86020-040" in asked[0]) == ("Rua Santos", "350", "apto 12", -23.31, True)
 
 
+@pytest.mark.parametrize(("then", "whole"), [
+    ("bloco b", "apto 12, bloco b"), ("apartamento 14", "apartamento 14"), ("apto 12 bloco b", "apto 12, bloco b"), ("perto da igreja", "apto 12, perto da igreja"),
+    ("apto 12, bloco b", "apto 12, bloco b"), ("sem complemento", "")])
+def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop, monkeypatch, then, whole):
+    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Santos", "350", "86020-040"))
+    house = shop()
+    assert house.run("set_item", {"item": SKU, "quantity": 4, "day": timezone.localdate().isoformat()}).ok
+    assert house.run("receive", {"mode": "delivery", "street": "Rua Santos, 350", "complement": "apto 12"}).ok
+    assert house.run("receive", {"complement": then}).ok
+    kept = lambda: tools._open_session(house.ctx).data["delivery_address_structured"]["complement"]  # noqa: E731
+    assert kept() == whole
+    monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Piauí", "900", "86020-040"))
+    assert house.run("receive", {"street": "Rua Piauí, 900", "complement": "casa 2"}).ok
+    assert kept() == "casa 2"
+
+
 def test_a_quantidade_que_nao_ha_volta_com_o_numero_da_loja(shop):
     refused = shop().run("set_item", {"item": SKU, "quantity": 20})
     assert not refused.ok and refused.facts == {"name": "Pão Francês", "asked": "20", f"quantity@{timezone.localdate()}": "10"}
