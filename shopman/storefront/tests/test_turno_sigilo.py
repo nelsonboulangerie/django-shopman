@@ -101,6 +101,7 @@ def test_os_dez_achados_da_ultima_leitura(veil, said, read, shop):
     pytest.param("3782 8224 6310 005", S, S, id="3-cartao-de-quinze-em-grupos-de-quatro"),
     pytest.param("Rua Piauí, 900, ana@x.com", "[endereço 1], [e-mail 1]", None, id="4-cada-referencia-com-o-seu"),
     pytest.param("(maria@x.com), sou católica?", "([e-mail 1]), [dado não lido]?", "(maria@x.com), [dado não lido]?", id="5-a-pontuacao-fica"),
+    pytest.param("av. Brasil, 12/12/34", "[endereço 1], 12/12/34", None, id="data-grudada-no-endereco-fica"),
     pytest.param("Rua Piauí 900 (29/12)", "[endereço 1] (29/12)", None, id="7-a-data-entre-parenteses")])
 def test_os_achados_da_quinta_leitura(veil, said, read, shop):
     one = veil()
