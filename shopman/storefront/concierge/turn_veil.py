@@ -37,7 +37,16 @@ _AREA = re.compile(r"(?<!\d)\(?\d{2}\)?(?=\s*[\n\x1f]\s*\d[\d .-]{6})|(?<=\d{4}[
 _SPOKEN = re.compile(r"(?i)\b(?:(?:zero|uma?|dois|duas|tr[êe]s|quatro|cinco|seis|meia|sete|oito|nove)\b[\s,.-]*){5,}")
 _STREET = re.compile(r"\b(?i:rua|r\.|avenida|av\.?|alameda|travessa|rodovia|estrada|praça)\s+"
                      r"(?:(?i:\b(?:prof|dra?|sen|gov|gen|cel|pres|st[oa])\.)|(?!\s+(?i:e|mas|que|pra|para|às|com|por|no|na|em|é|d[áa])\b)[^\d,;.!?\n\x1f\[\]])+(?:\s*,?\s*(?:n[ºo°.]*\s*)?\d+(?![:/h\d]))?")
-_PIECE = re.compile(r"\b(?i:ap(?:to|artamento)?\.?|sala|bloco|casa|lote|quadra)[ ]*(?:\d+\w*|[A-Z])\b")
+#: O complemento com todas as suas partes é uma referência só: a parte que ficasse de fora não chegaria ao pedido. A que repete a primeira é correção.
+_UNIT = r"(?i:ap(?:to|artamento)?|sala|bl(?:oco)?|torre|casa|c(?:on)?j(?:unto)?|lote|quadra|qd|lt|unidade|andar)\.?[ ]*(?:n[º°o.]*[ ]*)?"
+_PART = (rf"(?:{_UNIT}(?:\d+\w*(?:[ -]?[A-Z]\b|-[a-z]\b)?|(?:[A-Zb-df-np-z]|(?<=(?i:bloco|torre) )[aeo])\b)"
+         r"|(?i:bloco|torre|edif[íi]cio|pr[ée]dio|condom[íi]nio|residencial)\s+(?:d[aeo]s?\s+)?(?:(?i:norte|sul|leste|oeste)\b|[A-ZÀ-Ý]\w+(?:\s+[A-ZÀ-Ý]\w+)*)"
+         r"|(?i:\d+[ºª°o]?\s+andar|t[ée]rreo|(?:casa\s+)?(?:[nd]?os\s+)?fundos|casa\s+da\s+frente)\b"
+         r"|(?i:(?:ponto\s+de\s+)?refer[êe]ncia)(?:\s*:|\s+é)?\s+[^,;.!?\n\x1f\[\]]+)")
+_BESIDE = (r"(?i:ao\s+lado|em\s+frente|perto|pr[óo]xim[ao]|atr[áa]s|esquina|port[ãa]o|interfone|cobertura|pr[ée]dio|edif[íi]cio|torre)\b"
+           r"(?:(?!\s+(?i:e|mas|que|pra|para|às|hoje|amanh[ãa]|quero)\b)[^,;.!?\n\x1f\[\]])*")
+_PIECE = re.compile(rf"\b(?=(?P<first>(?i:ap|sala|bl|torre|casa|c(?:on)?j|lote|quadra|andar))?){_PART}"
+                    rf"(?:(?:\s*[,;/\x1f-]\s*|\s+(?:e\s+)?)(?!(?P=first))(?:{_PART}|{_BESIDE}))*")
 _DAY = re.compile(r"\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)\b")
 
 
@@ -80,6 +89,8 @@ class Veil:
     def _swap(self, kind: str) -> Callable[[re.Match], str]:
         """Troca o achado pela referência; o que se partiu em duas mensagens ganha uma em cada."""
         def swapped(match: re.Match) -> str:
+            if kind == "complemento":  # partido em duas mensagens, o valor é o complemento todo nas duas
+                return _CUT.join([self.ref(kind, match[0].replace(_CUT, " "))] * (1 + match[0].count(_CUT)))
             parts = [(part, part.strip(" ,\n")) for part in match[0].split(_CUT)]
             return _CUT.join(part.replace(said, self.ref(kind if re.search(r"[^\W\d_]", said) else "número", said), 1) if said else part for part, said in parts)
         return swapped
@@ -110,13 +121,13 @@ class Veil:
         found, out = clauses(text), ""
         for n, (piece, is_address) in enumerate(found):
             folded, after = _fold(piece), found[n + 1][0] if n + 1 < len(found) else ""
-            if not is_address or "?" in after or folded in address._NO_COMPLEMENT | address._NO_NUMBER or REF.search(piece):
+            if not is_address or "?" in after or folded in address._NO_COMPLEMENT | address._NO_NUMBER:
                 out += piece
-            elif _STREET.search(piece) or not re.search(r"\d", piece):
+            elif not REF.search(piece) and (_STREET.search(piece) or not re.search(r"\d", piece)):
                 when = _DAY.search(folded) or order_closing._parse_day(folded, timezone.localdate())
                 out += piece if when and not _STREET.search(piece) else self.ref("endereço", piece)
             else:
-                out += piece if order_closing._TIME_RE.search(folded) else re.sub(r"\d(?:[\d .-]*\d)?", self._swap("número"), piece)
+                out += piece if order_closing._TIME_RE.search(folded) else re.sub(rf"{REF.pattern}|\d(?:[\d .-]*\d)?", lambda m: m[0] if m[1] else self._swap("número")(m), piece)
         return out
 
     def said(self, texts: Iterable[str]) -> list[str]:
@@ -134,11 +145,11 @@ class Veil:
         (``effect_site.address_clauses``), quando a casa espera por ele."""
         text = re.sub(r"[\[\]]", " ", _CUT.join(self.said(texts)).replace(SECRET, "\0"))  # colchete dele é só texto: referência, só a nossa
         text = text.replace("\0", SECRET)
-        text = self._known(privacy._URL_RE.sub(self._swap("link"), text))
+        text = self._known(_PIECE.sub(self._swap("complemento"), privacy._URL_RE.sub(self._swap("link"), text)))  # antes do cadastro, que só sabe uma parte
         text = telemetry._EMAIL_RE.sub(self._swap("e-mail"), text)
         *before, last = text.split(_CUT)
         text = _CUT.join([*before, self._answer(last, awaiting_address) if awaiting_address else last])
-        for kind, pattern in (("endereço", _STREET), ("complemento", _PIECE), ("pedido", re.compile(_ORDER))):
+        for kind, pattern in (("endereço", _STREET), ("pedido", re.compile(_ORDER))):
             text = pattern.sub(lambda m, swap=self._swap(kind): m[0] if m[0].upper() in self.orders else swap(m), text)
         for pattern in privacy._NAME_PATTERNS:
             text = pattern.sub(self._said_name, text)

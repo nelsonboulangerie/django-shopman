@@ -12,9 +12,7 @@ def veil():
     def build(*args, **kwargs):
         assert find_spec(MODULE), "o sigilo do turno ainda não mora no repositório"
         from shopman.storefront.concierge.turn_veil import Veil
-
         return Veil(*args, **kwargs)
-
     return build
 
 
@@ -26,30 +24,20 @@ def _clauses(text):
 
 #: As falas das duas leituras que reprovaram a versão que tentava adivinhar cada forma (#6150), e o que a IA lê agora.
 READ = [
-    (["minha senha 1234"], ["minha [dado omitido]"]),
-    (["minha senha segredo"], ["minha [dado omitido]"]),
-    (["minha senha 12"], ["minha [dado omitido]"]),
-    (["esqueci a senha, quero 200 pães"], ["esqueci a senha, quero [número 1] pães"]),
-    (["código 12345678901234567890"], ["código [dado omitido]"]),
-    (["meu cartão 5502 0911"], ["meu cartão [dado omitido]"]),
+    (["minha senha 1234"], ["minha [dado omitido]"]), (["minha senha segredo"], ["minha [dado omitido]"]),
+    (["minha senha 12"], ["minha [dado omitido]"]), (["esqueci a senha, quero 200 pães"], ["esqueci a senha, quero [número 1] pães"]),
+    (["código 12345678901234567890"], ["código [dado omitido]"]), (["meu cartão 5502 0911"], ["meu cartão [dado omitido]"]),
     (["o cartão de crédito internacional é 5502 0911"], ["o cartão de crédito internacional é [dado omitido]"]),
-    (["passa no cartão 1000 pães"], ["passa no cartão [número 1] pães"]),
-    (["43", "991234567"], ["[número 1]", "[número 2]"]),
-    (["meu cpf é 123.456", "789-09"], ["meu cpf é [número 1]", "[número 2]"]),
-    (["quero 1000", "2000"], ["quero [número 1]", "[número 2]"]),
-    (["Rua Belo Horizonte", "900"], ["[endereço 1]", "[número 1]"]),
+    (["passa no cartão 1000 pães"], ["passa no cartão [número 1] pães"]), (["43", "991234567"], ["[número 1]", "[número 2]"]),
+    (["meu cpf é 123.456", "789-09"], ["meu cpf é [número 1]", "[número 2]"]), (["quero 1000", "2000"], ["quero [número 1]", "[número 2]"]),
+    (["Rua Belo Horizonte", "900"], ["[endereço 1]", "[número 1]"]), (["moro na rua belo horizonte", "4"], ["moro na [endereço 1]", "[número 1]"]),
     (["moro na rua belo horizonte", "120 amanhã às 10h"], ["moro na [endereço 1]", "[número 1] amanhã às 10h"]),
-    (["moro na rua belo horizonte", "4"], ["moro na [endereço 1]", "[número 1]"]),
-    (["o bairro tem estacionamento?"], ["o bairro tem estacionamento?"]),
-    (["meu nome é Ana"], ["meu nome é [nome 1]"]),
-    # O resto do que um pedido traz.
+    (["o bairro tem estacionamento?"], ["o bairro tem estacionamento?"]), (["meu nome é Ana"], ["meu nome é [nome 1]"]),
     (["quero 4 ciabattas", "10 brioches", "às 10h"], ["quero 4 ciabattas", "10 brioches", "às 10h"]),
-    (["900 2 croissants"], ["[número 1] 2 croissants"]),
-    (["dia 29/12 às 10h30, total R$ 1.066,20"], ["dia 29/12 às 10h30, total R$ 1.066,20"]),
+    (["900 2 croissants"], ["[número 1] 2 croissants"]), (["dia 29/12 às 10h30, total R$ 1.066,20"], ["dia 29/12 às 10h30, total R$ 1.066,20"]),
     (["Rua Piauí 900 sala 4, 86020-060, amanhã às 10h?"], ["[endereço 1] [complemento 1], [número 1], amanhã às 10h?"]),
     (["quarenta e três nove nove um dois três quatro cinco"], ["quarenta e [número 1]"]),
-    (["manda no maria@x.com, sou a Marta Souza"], ["manda no [e-mail 1], sou a [nome 1]"]),
-    (["qual a senha do wifi?"], ["qual a senha do wifi?"]),
+    (["manda no maria@x.com, sou a Marta Souza"], ["manda no [e-mail 1], sou a [nome 1]"]), (["qual a senha do wifi?"], ["qual a senha do wifi?"]),
 ]
 
 
@@ -64,16 +52,33 @@ def test_o_que_a_ia_le_do_que_ele_escreve(veil, said, read):
 
 @pytest.mark.parametrize(("said", "read"), [
     ("Rua Piauí, 120", "[endereço 1], [número 1]"),
-    ("1340, apartamento 902, Higienópolis, o cep é 86015-010", "[número 1], apartamento [número 2], [endereço 1], o cep é [número 3]"),
-    ("apto 12, e põe mais um croissant", "apto [número 1], e põe mais um croissant"),
-    ("jardim botanico", "[endereço 1]"),
-    ("qual bairro atende?", "qual bairro atende?"),
-    ("sem complemento", "sem complemento"),
-    ("amanhã às 10h", "amanhã às 10h"),
-    ("sábado", "sábado"),
+    ("1340, apartamento 902, Higienópolis, o cep é 86015-010", "[número 1], [complemento 1], [endereço 1], o cep é [número 2]"),
+    ("apto 12, e põe mais um croissant", "[complemento 1], e põe mais um croissant"), ("45 apto 12 bloco b", "[número 1] [complemento 1]"),
+    ("jardim botanico", "[endereço 1]"), ("qual bairro atende?", "qual bairro atende?"), ("sem complemento", "sem complemento"), ("amanhã às 10h", "amanhã às 10h"), ("sábado", "sábado"),
 ])
 def test_a_resposta_a_pergunta_do_endereco_some_e_a_pergunta_dele_fica(veil, said, read):
     assert veil().hide(said, awaiting_address=_clauses) == read
+
+
+@pytest.mark.parametrize("whole", [
+    "apto 12 bloco b", "Apto 12, bloco B", "ap 34 torre 2", "apartamento 1201 torre norte", "bl 5 ap 32", "apto 12-b e bloco c", "quadra 3 lote 14",
+    "casa dos fundos", "casa 2, fundos", "sala 12, 3º andar, edifício Itália", "conjunto 51, térreo", "apto 12 bloco a, perto da praça", "apto 12 portão azul",
+    "referência: portão azul ao lado do mercado", "apto 12 torre jasmim"])
+def test_o_complemento_some_inteiro_e_volta_inteiro(veil, whole):
+    """No pedido, na resposta à pergunta da casa e com um pedaço dele já no cadastro."""
+    for one in (veil(), veil({"complemento 1": "apto 12"}, house=[("complemento", "apto 12"), ("complemento", "casa 2")])):
+        for said, clauses in ((f"Rua Piauí 900, {whole}, amanhã às 10h, 4 pães", None), (whole, _clauses), (f"{whole}, e 2 croissants", _clauses)):
+            read = one.hide(said, awaiting_address=clauses)
+            [ref] = re.findall(r"\[complemento \d\]", read)
+            assert one.restore(ref) == whole and one.restore(read) == said and not re.search("(?i)ap|bl|torre|fundos|port", read)
+
+
+def test_o_complemento_em_duas_mensagens_e_um_so_e_a_correcao_e_outro(veil):
+    one = veil({"complemento 1": "apto 12"})
+    assert one.hide_talk(["apto 12", "bloco b"]) == ["[complemento 2]"] * 2 and one.known["complemento 2"] == "apto 12 bloco b"
+    assert one.hide_talk(["apto 12", "é apto 14"]) == ["[complemento 1]", "é [complemento 3]"]
+    for said in ("tem lugar na sala?", "vocês ficam perto da praça?", "2 pães pra casa e croissant", "qual a referência?", "lote de pães"):
+        assert one.hide(said) == said
 
 
 def test_da_referencia_de_um_numero_a_loja_recebe_so_os_algarismos(veil):
@@ -110,29 +115,21 @@ def test_a_mesma_referencia_atravessa_as_mensagens_e_a_que_ele_digita_e_so_texto
 
 @pytest.mark.parametrize("said", [
     ["passa no cartão 4111 1111 1111 1111"], ["4111111111111111"], ["meu cartão é 5502 0911 e quero 2 pães"], ["o cvv é 123"],
-    ["4111 1111", "1111 1111"], ["4111", "1111", "1111", "1111"],
-], ids=" / ".join)
+    ["4111 1111", "1111 1111"], ["4111", "1111", "1111", "1111"]], ids=" / ".join)
 def test_o_cartao_nao_volta_para_lugar_nenhum(veil, said):
-    """Nem pela referência, nem pelo que a loja recebe, nem no cartão da equipe, nem na memória que o turno grava."""
     one = veil()
     from shopman.storefront.concierge.turn_veil import for_team
-
     for n in range(1, len(said) + 1):  # uma mensagem por vez, como ele escreve
         read, shop = one.hide_talk(said[:n]), one.said(said[:n])
     everywhere = [*read, *shop, *(one.restore(text) for text in read), for_team(" ".join(shop)), *one.known.values()]
     assert not re.search(r"\d{3,}", " ".join(everywhere)), everywhere
 
 
-def test_quantidades_seguidas_nao_sao_cartao(veil):
+def test_quantidades_seguidas_nao_sao_cartao_e_a_equipe_le_a_pergunta_sem_segredo_nem_contato(veil):
     one = veil()
+    from shopman.storefront.concierge.turn_veil import for_team
     assert one.hide_talk(["quero 4000", "3000", "2000", "1000"]) == ["quero [número 1]", "[número 2]", "[número 3]", "[número 4]"]
     assert one.said(["passa no cartão 1000 pães"]) == ["passa no cartão 1000 pães"]
-
-
-def test_a_equipe_le_a_pergunta_sem_segredo_nem_contato(veil):
-    veil()
-    from shopman.storefront.concierge.turn_veil import for_team
-
     assert for_team("dá pra pagar metade no pix e metade em dinheiro?") == "dá pra pagar metade no pix e metade em dinheiro?"
     assert for_team("me liga no (43) 99812-3456, são 200 pães") == "me liga no [telefone], são 200 pães"
 
