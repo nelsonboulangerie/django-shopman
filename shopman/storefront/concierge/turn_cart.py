@@ -191,6 +191,12 @@ class CartActions(Screen):
         why = "não está disponível nesse dia." if available == 0 else str(result.get("message") or "")
         return Outcome(False, facts=facts, says=why if name in why else f"{name}: {why}")
 
+    def _saved_by_name(self, text: str, kept: dict) -> str:
+        """"No trabalho": sem endereço na sacola, a etiqueta de UM endereço do cadastro, dita sem número, escolhe ele (``effect_site``)."""
+        words = lambda said: set(re.findall(r"\w+", places._fold(said)))  # noqa: E731
+        named = [saved.pk for saved in places.saved_addresses(self.ctx.conversation.customer_ref or "") if words(places.saved_tag(saved)) and words(places.saved_tag(saved)) <= words(text)]
+        return f"address:{named[0]}" if len(named) == 1 and not kept.get("formatted_address") and not re.search(r"\d", text) else ""
+
     def _do_receive(self, mode: str = "", day: str = "", time: str = "", address: str = "", street: str = "", **parts: str) -> Outcome:
         """Os mesmos campos do formulário da Loja, que se somam ao que já está anotado."""
         if day:
@@ -229,6 +235,7 @@ class CartActions(Screen):
         said: dict = {}
         kept = dict(data.get("delivery_address_structured") or {}) if same else {}
         if mode == "delivery":
+            address = self._saved_by_name(address or street, kept) or address  # a IA leu uma marca: quem escolhe é a loja
             if address.startswith("address:"):
                 said = {"saved_address_pk": int(address.split(":")[1])}
             elif address == "location":
@@ -251,6 +258,8 @@ class CartActions(Screen):
                 here, new = (set(re.findall(r"\w+", places._fold(text))) for text in (" ".join(map(str, kept.values())), street))
                 if street and (not kept or new - here - {"r", "rua", "av", "avenida", "n", "no", "numero"}):  # a rua já anotada não recomeça o endereço
                     said = address_parts(street, kept) or {"address": street}
+                if said.keys() == {"complement"}:  # a resposta era só o complemento
+                    parts, said = said | parts, {}
             if places._fold(extra := parts.pop("complement", "")) not in places._NO_COMPLEMENT:  # só o que tem forma de complemento: o telefone dito junto não vai na entrega
                 extra = complement_said(extra, asked=True)
             parts |= {"complement": extra} if extra else {}
