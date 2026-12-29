@@ -3806,15 +3806,22 @@ def _payload_over_plan(payload: dict, *, channel_ref: str | None) -> list[dict]:
     day = _payload_commitment_date(payload)
     if day <= timezone.localdate():
         return []
-    lines = []
-    for item in payload.get("items") or []:
-        if not isinstance(item, dict) or _is_delivery_fee_item(item):
-            continue
-        sku = str(item.get("sku") or "")
-        qty = _line_qty(item)
-        if sku and qty and qty > 0:
-            lines.append((sku, item.get("name") or sku, qty))
-    return stock_service.over_plan_lines(lines, day, channel_ref=channel_ref)
+    return stock_service.over_plan_lines(_payload_product_lines(payload), day, channel_ref=channel_ref)
+
+
+def _payload_product_lines(payload: dict) -> list[tuple[str, str, Decimal]]:
+    """``[(sku, nome, quantidade)]`` do que o pedido leva, com o combo aberto nos itens dele.
+
+    É a lista das três réguas da data (plano, teto proposto e lote produzido): sem abrir o
+    combo, sessenta croissants dentro dele passavam pelas três.
+    """
+    from shopman.shop.services import stock as stock_service
+
+    return stock_service.open_bundles(
+        (str(item.get("sku") or ""), item.get("name"), _line_qty(item))
+        for item in payload.get("items") or []
+        if isinstance(item, dict) and not _is_delivery_fee_item(item)
+    )
 
 
 def _payload_over_proposed(payload: dict) -> list[dict]:
@@ -3832,14 +3839,9 @@ def _payload_over_proposed(payload: dict) -> list[dict]:
         return []
     requested: dict[str, Decimal] = {}
     names: dict[str, str] = {}
-    for item in payload.get("items") or []:
-        if not isinstance(item, dict) or _is_delivery_fee_item(item):
-            continue
-        sku = str(item.get("sku") or "")
-        qty = _line_qty(item)
-        if sku and qty and qty > 0:
-            requested[sku] = requested.get(sku, Decimal("0")) + qty
-            names.setdefault(sku, str(item.get("name") or sku))
+    for sku, name, qty in _payload_product_lines(payload):
+        requested[sku] = requested.get(sku, Decimal("0")) + qty
+        names.setdefault(sku, name)
     if not requested:
         return []
     ceilings = stock_service.proposed_ceiling_on(list(requested), day)
@@ -3861,14 +3863,8 @@ def _payload_closed_lots(payload: dict, *, channel_ref: str | None) -> list[dict
 
     if not any(str(payload.get(key) or "").strip() for key in ("delivery_date", "delivery_time_slot")):
         return []
-    lines = [
-        (str(item.get("sku") or ""), item.get("name"), _line_qty(item))
-        for item in payload.get("items") or []
-        if isinstance(item, dict) and not _is_delivery_fee_item(item)
-    ]
     return stock_service.closed_lot_lines(
-        [line for line in lines if line[0] and line[2] and line[2] > 0],
-        _payload_commitment_date(payload), channel_ref=channel_ref,
+        _payload_product_lines(payload), _payload_commitment_date(payload), channel_ref=channel_ref,
     )
 
 

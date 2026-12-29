@@ -282,6 +282,22 @@ def _open_lot_skus(skus, day) -> set[str]:
     return {sku for sku, _at in production.get_open_work_orders_for_day(list(skus), day)} if production else set()
 
 
+def open_bundles(lines) -> list[tuple[str, str, Decimal]]:
+    """``[(sku, nome, quantidade)]`` com o combo aberto nos itens dele: quem tem lote é o item, não o combo."""
+    catalog = get_adapter("catalog")
+    wanted = [(sku, str(name or sku), Decimal(str(qty))) for sku, name, qty in lines if sku and qty and qty > 0]
+    bundles = catalog.bulk_bundle_skus([sku for sku, _name, _qty in wanted])
+    if not bundles:
+        return wanted
+    opened = [
+        (part["sku"], "" if sku in bundles else name, Decimal(str(part["qty"])))
+        for sku, name, qty in wanted
+        for part in (_expand_if_bundle(sku, qty) if sku in bundles else [{"sku": sku, "qty": qty}])
+    ]
+    names = catalog.bulk_names([sku for sku, name, _qty in opened if not name])
+    return [(sku, name or names.get(sku) or sku, qty) for sku, name, qty in opened]
+
+
 def closed_lot_lines(lines, day, *, channel_ref: str | None = None) -> list[dict]:
     """As linhas do pedido COMBINADO cujo lote da data já foi produzido, com o que ele ainda tem.
 
@@ -368,12 +384,14 @@ def plan_locked_skus(order, skus, day) -> set[str]:
     que considera o planejado, deve travar"): com lote planejado para a data, o
     que passa dele não vira demanda sem lote, em canal nenhum. A única saída é a
     liberação do gerente no PDV (``over_plan_approved_skus``). Data SEM lote tem
-    outra régua, o teto proposto (``proposed_ceiling_on``).
+    outra régua, o teto proposto (``proposed_ceiling_on``). Lote já produzido não tem
+    saída nenhuma: a liberação valia para o plano, e o plano acabou.
     """
     planned = plan_backing_on(list(skus or ()), day)
     if not planned:
         return set()
-    return set(planned) - over_plan_approved_skus(order, day)
+    approved = over_plan_approved_skus(order, day)
+    return {sku for sku, info in planned.items() if info["closed"] or sku not in approved}
 
 
 def _positive_decimal(value) -> Decimal | None:
