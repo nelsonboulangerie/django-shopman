@@ -927,50 +927,6 @@ def planned_on_date(skus: list[str], day: date) -> dict[str, dict[str, Decimal]]
     return {sku: {"planned_qty": qty, "held_qty": held.get(sku, Decimal("0"))} for sku, qty in planned.items()}
 
 
-def finished_on_date(skus: list[str], day: date) -> dict[str, dict[str, Decimal]]:
-    """Por SKU, o que há no saldo dos lotes JÁ PRODUZIDOS para ``day`` e quanto disso está prometido.
-
-    O fechamento leva o lote do plano (``target_date == day``) para a vitrine sem data;
-    quem ainda diz de que dia ele é, é o ``Batch.production_date``. ``held_qty`` soma as
-    reservas presas a esse saldo e a demanda sem lote da data: prometida na mesma data, ela
-    sai do mesmo pão. Leitura pura; SKU sem saldo de lote produzido some da resposta.
-    """
-    from django.db.models import Sum
-    from shopman.stockman import Hold, Quant
-    from shopman.stockman.models import Batch
-
-    wanted = [sku for sku in dict.fromkeys(skus or ()) if sku]
-    lots: dict[str, set[str]] = {}
-    for sku, ref in Batch.objects.filter(sku__in=wanted, production_date=day).values_list("sku", "ref"):
-        lots.setdefault(sku, set()).add(ref)
-    result: dict[str, dict[str, Decimal]] = {}
-    for sku, refs in lots.items():
-        quants = Quant.objects.filter(sku=sku, target_date__isnull=True, batch__in=refs, _quantity__gt=0)
-        produced = quants.aggregate(total=Sum("_quantity"))["total"]
-        if not produced:
-            continue
-        active = Hold.objects.active()
-        held = active.filter(quant__in=quants).aggregate(total=Sum("quantity"))["total"] or 0
-        loose = active.filter(sku=sku, quant__isnull=True, target_date=day).aggregate(total=Sum("quantity"))["total"] or 0
-        result[sku] = {"produced_qty": Decimal(str(produced)), "held_qty": Decimal(str(held)) + Decimal(str(loose))}
-    return result
-
-
-def shelf_for_sale(sku: str, *, channel_ref: str | None = None) -> Decimal:
-    """O que a loja tem de ``sku`` hoje para uma venda de balcão: o livre mais o que a sacola cede.
-
-    A mesma régua de ``reserve_ceding_cart_holds``: reserva de pedido não cede.
-    """
-    from shopman.stockman.models import Hold
-
-    free = _free_by_eligible_quant(sku, target_date=None, channel_ref=channel_ref)
-    ceding = sum(
-        (hold.quantity for hold in Hold.objects.filter(quant_id__in=list(free)).active() if is_cart_hold(hold)),
-        Decimal("0"),
-    )
-    return sum(free.values(), Decimal("0")) + ceding
-
-
 def return_fulfilled_hold(hold_id: str, qty: Decimal, *, reference: str, reason: str) -> bool:
     """Devolve ao ledger o estoque de um hold FULFILLED (cancelamento tardio).
 

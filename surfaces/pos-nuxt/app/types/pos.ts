@@ -1088,8 +1088,6 @@ export interface POSPlanBacking {
   planned_qty: number;
   /** O que desse lote ainda não está preso a outra encomenda (≤ planejado). */
   unclaimed_qty: number;
-  /** O lote da data já foi produzido: acima do que ele tem ninguém libera. */
-  closed?: boolean;
 }
 
 /** Uma linha da encomenda acima do plano, como o gerente a vê e assina. */
