@@ -12,15 +12,7 @@ from shopman.shop.models import Shop
 from shopman.shop.services.cep_lookup import CepAddress, CepLookupUnavailable, CepNotFound
 from shopman.storefront.concierge import service, tools
 from shopman.storefront.tests.test_concierge_authority import _located
-from shopman.storefront.tests.test_concierge_engine import (  # noqa: F401 - fixtures
-    CHANNEL,
-    SKU,
-    _create_inbound,
-    conversation,
-    ctx,
-    customer,
-    surface,
-)
+from shopman.storefront.tests.test_concierge_engine import SKU, conversation, ctx, customer, surface  # noqa: F401
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -52,11 +44,9 @@ def _raised(found):
 def _ready(shop, method="pix"):
     """A sacola pronta: 4 pães, retirada hoje no último horário da lista."""
     house, today = shop(), timezone.localdate().isoformat()
-    assert house.run("set_item", {"item": SKU, "quantity": 4}).ok
-    assert house.run("receive", {"mode": "pickup", "day": today}).ok
+    assert house.run("set_item", {"item": SKU, "quantity": 4}).ok and house.run("receive", {"mode": "pickup", "day": today}).ok
     hour = next(options for name, options in house.scene().choices.items() if name.startswith("times:")).options[-1].ref
-    assert house.run("receive", {"time": hour}).ok
-    assert house.run("pay", {"method": method}).ok
+    assert house.run("receive", {"time": hour}).ok and house.run("pay", {"method": method}).ok
     return house
 
 
@@ -99,6 +89,9 @@ def test_o_complemento_dito_em_partes_se_soma_na_loja_e_outra_rua_recomeca(shop,
     assert (told[0].ok, told[1].ok, kept()) == (whole is not None, whole is not None, whole)
     if whole is None:
         assert all(each.blocks[0].text.startswith("A entrega é em Rua Santos 350? Se for, me diga só o complemento") for each in told)
+        house.asked = False  # a mensagem seguinte dele, que também não serve: uma pessoa continua, em vez da mesma pergunta
+        stuck = house.run("receive", {"complement": then})
+        assert stuck.handoff and stuck.verbatim and not stuck.blocks and then not in stuck.handoff
     monkeypatch.setattr("shopman.shop.services.geocoding.forward_geocode_structured", lambda text: _located("Rua Madre Leônia", "620", "86020-040"))
     assert house.run("receive", {"street": "é na Rua Madre Leônia, 620, apto 9 casa 2"}).ok
     assert house.run("receive", {"address": "bloco b"}).ok and kept() == "apto 9, casa 2, bloco b"  # a resposta escondida inteira chega como endereço
@@ -165,7 +158,7 @@ def test_a_fala_que_chega_durante_a_acao_nada_grava_e_nao_vira_recusa(shop, spea
 def test_a_forma_de_pagamento_e_a_que_a_loja_oferece(shop, settings):
     from shopman.shop.models import Channel
 
-    channel = Channel.objects.get(ref=CHANNEL)
+    channel = Channel.objects.get(ref=shop().ctx.channel_ref)
     channel.config = {**(channel.config or {}), "payment": {**((channel.config or {}).get("payment") or {}), "method": ["pix", "link", "cash"]}}
     channel.save(update_fields=["config"])
     house = _ready(shop, "link")
@@ -196,7 +189,7 @@ def test_em_so_leitura_a_recusa_nao_diz_que_falta_prova(shop, ctx, settings):  #
 def test_com_os_pedidos_desligados_no_gestor_nada_entra_na_sacola(shop):
     from shopman.shop.models import Channel
 
-    Channel.objects.filter(ref=CHANNEL).update(is_active=False)
+    Channel.objects.filter(ref=shop().ctx.channel_ref).update(is_active=False)
     refused = shop().run("set_item", {"item": SKU, "quantity": 2})
     assert (refused.ok, refused.says) == (False, "Não estamos recebendo pedidos por aqui agora.")
     assert not Session.objects.exists()
