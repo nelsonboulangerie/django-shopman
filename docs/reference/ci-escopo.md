@@ -62,7 +62,7 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 |---|---|---|
 | `docs/**`, `evidence/**`, `prototypes/**`, qualquer `*.md` | documentação | só as travas sempre ligadas |
 | `packages/**`, `shopman/**`, `config/**`, `tools/**`, `locale/**`, `manage.py` | Python | Testes (cores, storefront, counter-agent), Admin/Unfold, Admin CSP, Production Contract, CodeQL |
-| `surfaces/<app>/**` | superfície | unit, component, lint e typecheck daquele app **e** do `operator-kit` (os guardrails do kit leem os apps irmãos), Production Contract, CodeQL |
+| `surfaces/<app>/**` | superfície | os testes Python que leem `surfaces/` (só eles, em `Testes (test-storefront)`), unit, component, lint e typecheck daquele app **e** do `operator-kit` (os guardrails do kit leem os apps irmãos; e as travas dos apps que leem o kit rodam no job dele, projeto `operator-kit:siblings`), Production Contract, CodeQL |
 | `.github/**`, `scripts/**`, `Makefile`, `Dockerfile`, `constraints.txt`, `.do/**`, raiz de `surfaces/`, pasta nova | infraestrutura | todo o leve, em todos os apps |
 
 ## O que roda onde
@@ -71,13 +71,14 @@ Cada workflow com filtro tem um job **Escopo do PR**, que chama a action local
 |---|---|---|
 | Ficou de fora declarado, Quality + deploy contract, Gate da meia-correção, Versões das superfícies, Contrato canônico das superfícies | sempre | sempre |
 | Operator Groups Contract | escopo próprio (já existia) | sempre |
-| Testes (test-cores / test-storefront / test-counter-agent), Admin/Unfold gate, Admin CSP | se mexeu Python | sempre |
+| Testes (test-cores / test-storefront / test-counter-agent), Admin/Unfold gate, Admin CSP | se mexeu Python; se mexeu só em tela, `test-storefront` roda os testes Python que leem `surfaces/` | sempre |
 | Production Contract, Security Gate (CodeQL) | se mexeu código | sempre |
 | `operator-kit`, `<app>-nuxt` (Surfaces Gate) | leve, só nos apps tocados; os outros reportam verde | inteiro: navegador, visual, geometria, a11y, segurança, catálogo |
 | Retratos macOS — `pos-nuxt` / `marketing-nuxt` (**não obrigatório**) | se tocou o app, a layer ou o contrato | não roda; noturno no `main` |
 | Jornadas do PDV ao vivo, em duas metades (**não obrigatório**) | se tocou o PDV, a Cozinha, a Produção, a layer, o harness ou os arquivos `pos*`/`kds*`/`production*` de `shopman/` | não roda; noturno no `main` |
 | Jornadas do Gestor ao vivo (**não obrigatório**) | se tocou o Gestor, a layer, o harness, a suíte de operador da Produção ou os arquivos `order*` de `shopman/` | não roda; noturno no `main` |
 | Shop heavy/rest, Backstage seed-1/seed-2/heavy/rest-1/rest-2 (partidos por peso, `scripts/test_shards.py`), Coverage Gate | pulado (agregadores `Testes (test-shop)`/`(test-backstage)` verdes) | sempre |
+| Testes de `shopman/` que o PR muda, no Quality + deploy contract: rodam, e o pulado no SQLite tem de estar no gate PostgreSQL (`scripts/reconcile_skips.py --run`, DEV-2026-1800) | sempre | passo pulado (as suítes rodam inteiras) |
 | Docker deploy image | pulado | sempre |
 | PostgreSQL + Redis runtime stress gate (1) e (2), partidos por peso (`scripts/runtime-shard-weights.json`, #5811) | pulado (agregador de mesmo nome sem o número, verde) | sempre |
 | Browser QA, Storefront E2E | pulado | sempre |
@@ -131,6 +132,11 @@ PDV, Cozinha e Produção compilados. Até 17/12/2026 nenhuma CI as rodava (DEV-
   [`test_jornada_da_producao_na_ci.py`](../../scripts/tests/test_jornada_da_producao_na_ci.py)). Falha da madrugada abre
   ou comenta a issue de label `jornadas-do-gestor`. Trava irmã, na fila:
   [`test_jornadas_do_gestor_na_ci.py`](../../scripts/tests/test_jornadas_do_gestor_na_ci.py).
+- As jornadas do ensaio (`surfaces/orders-nuxt/tests/operator/ensaio`: o caminho do balcão, do PDV ao
+  fim do dia) rodam em **Jornadas do ensaio** ([`ensaio-journeys.yml`](../../.github/workflows/ensaio-journeys.yml)),
+  uma pilha por jornada em paralelo (uns 12 min cada), toda madrugada no `main` e no PR que muda uma delas.
+  Não é obrigatório e não mexe no teto da fila. Falha da madrugada abre a issue `jornadas-do-ensaio`. Trava, na
+  fila: [`test_jornadas_do_ensaio_na_ci.py`](../../scripts/tests/test_jornadas_do_ensaio_na_ci.py).
 - A trava [`test_jornadas_do_pdv_na_ci.py`](../../scripts/tests/test_jornadas_do_pdv_na_ci.py),
   na fila, reprova a jornada que nenhum workflow roda no PR que a muda e todo dia no `main`.
   A dívida declarada nela (jornada que ainda pede peça que o harness não sobe) só encolhe.

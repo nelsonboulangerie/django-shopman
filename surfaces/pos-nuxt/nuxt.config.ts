@@ -37,7 +37,6 @@ export default defineNuxtConfig({
       // - places.googleapis.com: as sugestões e os detalhes do endereço (Places API
       //   New, `fetchAutocompleteSuggestions` e `fetchFields` em
       //   `PosAddressAutocomplete`);
-      // - viacep.com.br: a busca do endereço pelo CEP no mesmo campo;
       // - loopback: a gaveta e a impressora saem pelo agente do dispositivo, que vive
       //   no próprio balcão (`useCounterAgent`, DEFAULT_AGENT_URL
       //   http://127.0.0.1:47811). Quem chama é o navegador; nada fica aberto para
@@ -45,7 +44,6 @@ export default defineNuxtConfig({
       "connect-src": [
         "https://maps.googleapis.com",
         "https://places.googleapis.com",
-        "https://viacep.com.br",
         "http://127.0.0.1:*",
         "http://localhost:*",
       ],

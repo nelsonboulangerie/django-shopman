@@ -270,7 +270,7 @@ def _passing_the_gates(
     catalog_context.warm_availability_for_skus(
         [*skus, *sorted(cart_skus)], channel_ref=channel_ref,
     )
-    avail_map, _own = _availability(skus, "", channel_ref)
+    avail_map = _availability(skus, "", channel_ref)
 
     products = {
         p.sku: p

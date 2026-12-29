@@ -1,5 +1,5 @@
 import { normalizeSearchText, formatCount } from '~/utils/display'
-import type { CatalogItemProjection, CatalogProjection, CatalogSection } from '~/types/shopman'
+import type { CatalogItemProjection, CatalogProjection, CatalogSection, DietaryNotices } from '~/types/shopman'
 import { quotePriceDisplay } from '~/presentation/priceQuote'
 import { promiseBadgeLabel } from '~/presentation/promise'
 
@@ -802,43 +802,40 @@ export function availableOnlyHint (on: boolean, hiddenCount: number): string {
 // lista de alérgenos conferida. O que não tem lista sai da tela, contado, e volta por um
 // gesto do cliente, marcado no próprio card.
 // Quem marcou Vegetariano ou Vegano depende também da dieta dos ingredientes: sem ela, falta informação (#5861).
+// Sem as restrições lidas (falha), nenhum item passa por compatível nem por conflito: falta informação (#5957).
 // "Pode conter" (contato na produção, não ingrediente) também não é compatível: sai com o
 // próprio motivo e o próprio gesto.
 export type DietaryFit = 'compatible' | 'conflict' | 'mayContain' | 'uninformed'
 
-export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'dietary_may_contain' | 'dietary_unknown' | 'allergens_status'>): DietaryFit {
+export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'dietary_may_contain' | 'dietary_unknown' | 'dietary_unread' | 'allergens_status'>): DietaryFit {
+  if (item.dietary_unread) return 'uninformed'
   if (item.dietary_may_contain?.length) return 'mayContain'
   if (item.dietary_warnings?.length) return 'conflict'
   return item.allergens_status === 'informed' && !item.dietary_unknown ? 'compatible' : 'uninformed'
 }
 
-const MISSING_MARKS = { diet: 'Dieta não informada', partial: 'Lista de alérgenos incompleta', allergens: 'Alérgenos não informados' }
+// Os selos do item para quem marcou restrição, em todo card, na página e na sacola: o que ele contém ou pode conter, e o
+// que ninguém informou. Sem selo quer dizer lista conferida e sem conflito (#5868).
+export function dietaryNotices (item: DietaryNotices): string[] {
+  return [...(item.dietary_warnings || []), ...(item.dietary_missing || [])]
+}
 
 export function compatibleItems (
   items: ReadonlyArray<CatalogItemProjection>,
   showUninformed = false,
   showMayContain = false
 ): CatalogItemProjection[] {
-  return items.flatMap(item => {
-    const fit = dietaryFit(item)
-    if (fit === 'compatible') return [item]
-    if (fit === 'conflict' || !(fit === 'mayContain' ? showMayContain : showUninformed)) return []
-    const marks = item.dietary_unknown ? [MISSING_MARKS.diet] : []
-    if (item.allergens_status !== 'informed') {
-      marks.push(item.allergens_status === 'partial' ? MISSING_MARKS.partial : MISSING_MARKS.allergens)
-    }
-    return [marks.length ? { ...item, dietary_warnings: [...item.dietary_warnings, ...marks] } : item]
-  })
+  const shown: Record<DietaryFit, boolean> = { compatible: true, conflict: false, mayContain: showMayContain, uninformed: showUninformed }
+  return items.filter(item => shown[dietaryFit(item)])
 }
 
 // Os avisos do cartão de escolha: o que vale para todas as opções. A falta de informação de uma opção só, ou
 // diferente em cada uma, também se diz no cartão; qual falta em qual opção está na folha.
-export function choiceGroupWarnings (options: ReadonlyArray<Pick<CatalogItemProjection, 'dietary_warnings'>>): string[] {
-  const missing = Object.values(MISSING_MARKS)
-  const [first, ...others] = options.map(option => option.dietary_warnings || [])
+export function choiceGroupWarnings (options: ReadonlyArray<DietaryNotices>): string[] {
+  const missing = options.flatMap(option => option.dietary_missing || [])
+  const [first, ...others] = options.map(dietaryNotices)
   const shared = (first || []).filter(warning => others.every(warnings => warnings.includes(warning)))
-  const someMissing = options.some(option => (option.dietary_warnings || []).some(warning => missing.includes(warning)))
-  return someMissing && !shared.some(warning => missing.includes(warning)) ? [...shared, 'Há opção sem informação completa'] : shared
+  return missing.length && !shared.some(warning => missing.includes(warning)) ? [...shared, 'Há opção sem informação completa'] : shared
 }
 
 // Quantos SKUs DIFERENTES saem por conflito, por contato e por falta de informação.
@@ -865,8 +862,14 @@ export function dietaryFilterHint (
   showUninformed: boolean,
   showMayContain = false,
   mayContainWhat = '',
-  missing = 'alérgenos'
+  missing = 'alérgenos',
+  unread = false
 ): string {
+  if (unread) {
+    return on && !showUninformed
+      ? 'Não conseguimos ler suas restrições agora, então nenhum item aparece como compatível. Atualize a página para tentar de novo.'
+      : 'Não conseguimos ler suas restrições agora. Confira os ingredientes de cada item antes de pedir ou atualize a página.'
+  }
   if (!on) return `Esconder itens que conflitam com suas restrições ou estão sem ${missing} conferidos. Ver quais em Conta › Preferências.`
   const { conflict, mayContain, uninformed } = counts
   if (!conflict && !mayContain && !uninformed) return 'Nenhum item desta lista conflita com suas restrições.'

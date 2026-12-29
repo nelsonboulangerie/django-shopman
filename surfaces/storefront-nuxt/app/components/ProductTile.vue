@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { fomoBadgeViews, fomoCoversLowStock } from '~/presentation/fomo'
-import { tileBadge } from '~/presentation/menu'
+import { dietaryNotices, tileBadge } from '~/presentation/menu'
 import { promiseAddLabel } from '~/presentation/promise'
 import { hasOptionGroups } from '~/presentation/productOptions'
 import type { CatalogItemProjection, ProductMutationMeta } from '~/types/shopman'
@@ -105,7 +105,7 @@ function productRoute (sku: string) {
           <p class="mt-1 line-clamp-2 shop-meta sm:min-h-10">
             {{ item.short_description || (sectionLabel ? `Em ${sectionLabel}` : '') }}
           </p>
-          <DietaryWarningBadges :warnings="item.dietary_warnings" class="mt-2" />
+          <DietaryWarningBadges :warnings="dietaryNotices(item)" class="mt-2" />
         </div>
 
         <div class="hidden flex-wrap gap-1 sm:flex">

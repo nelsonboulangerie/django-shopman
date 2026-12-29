@@ -1062,6 +1062,7 @@
             "RESOLVED_BY_AUTHORIZATION",
             "RESOLVED_BY_LEAVING_NEW",
             "COURIER_TYPES",
+            "IFOOD_ENDED_TYPES",
             "RESOLVED_BY_DELIVERY",
             "RESOLVED_BY_REFUND",
             "RESOLVED_BY_UNDO",
@@ -1355,7 +1356,8 @@
       ],
       "ports": [
         "adapter:production",
-        "shopman.offerman.protocols.projection"
+        "shopman.offerman.protocols.projection",
+        "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
       "directives": [
@@ -5912,11 +5914,13 @@
         "service"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
       "ports": [
         "adapter:catalog",
-        "adapter:stock"
+        "adapter:stock",
+        "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
       "directives": [],
@@ -7438,7 +7442,7 @@
     },
     {
       "id": "order.ifood-concluded",
-      "question": "O iFood já concluiu o pedido, e por isso recusar/cancelar não segue?",
+      "question": "O que o iFood já disse sobre o fim do pedido (cancelou, concluiu, deve resposta ou nada)?",
       "owner": "order.ifood-concluded",
       "responsibility": "decisão",
       "public_entrypoint": "shopman.shop.policies.ifood_concluded:concluded_refusal",
@@ -7447,7 +7451,12 @@
         {
           "path": "shopman/shop/policies/ifood_concluded.py",
           "symbols": [
-            "concluded_refusal"
+            "DELIVERED_STEP",
+            "RemoteAnswer",
+            "cancellation_requested",
+            "concluded_refusal",
+            "conclusion_fact",
+            "remote_answer"
           ]
         }
       ],
@@ -7460,13 +7469,15 @@
       "directives": [],
       "config_surface": [],
       "tests": [
-        "shopman/shop/tests/test_ifood_concluded_policy.py::test_concluded_refusal_names_the_time_and_the_verb"
+        "shopman/shop/tests/test_ifood_concluded_policy.py::test_concluded_refusal_names_the_time_and_the_verb",
+        "shopman/backstage/tests/test_ifood_fila_para_no_fim.py::test_depois_do_fim_nada_sai_e_nenhum_aviso_manda_seguir"
       ],
       "test_gap_reason": null,
       "policy": true,
       "out_of_extraction": false,
       "authoritative_symbols": [
-        "shopman.shop.policies.ifood_concluded:concluded_refusal"
+        "shopman.shop.policies.ifood_concluded:concluded_refusal",
+        "shopman.shop.policies.ifood_concluded:remote_answer"
       ]
     },
     {
@@ -8309,7 +8320,9 @@
         "orderman",
         "stockman"
       ],
-      "ports": [],
+      "ports": [
+        "shopman.stockman.adapters.sku_validation"
+      ],
       "events": [],
       "directives": [],
       "config_surface": [
@@ -10723,6 +10736,7 @@
             "acknowledge",
             "process_events",
             "_handle_event",
+            "_close_alerts_of_the_ended",
             "reconcile_remote",
             "run_once",
             "_IDEMPOTENCY_SCOPE",
@@ -11213,6 +11227,10 @@
           "symbols": [
             "COUNT_SOURCE",
             "InHouseMaterial",
+            "_CLOSING",
+            "CLOSING_LOSS",
+            "loss_day",
+            "losses_of",
             "in_house_materials",
             "expired_stock",
             "_held_since",
@@ -13387,6 +13405,7 @@
           "symbols": [
             "cash_settlement_revision",
             "settle_delivery_cash",
+            "HANDOFF_NONCASH_EVENT",
             "CHOOSE_COUNTER_TENDER_MESSAGE"
           ]
         }
@@ -14981,6 +15000,11 @@
             "on_account_q",
             "balance_due_q",
             "due_at_door",
+            "leaves_with_courier",
+            "DoorRegister",
+            "registers_at_door",
+            "house_receivable_q",
+            "_ifood_receivable_q",
             "has_sufficient_captured_payment",
             "_PAID_STATUSES",
             "cancelled_money",
@@ -15025,6 +15049,8 @@
             "refund",
             "refund_reason",
             "overpaid_q",
+            "_RefundChanged",
+            "CashRefundChanged",
             "refund_cash",
             "alert_refund_failed",
             "refund_intent_at_gateway",
@@ -15205,6 +15231,7 @@
           "path": "shopman/shop/services/pix_confirmation.py",
           "symbols": [
             "confirm_pix",
+            "report_refund_not_made",
             "_DEAD_CHARGE_STATUSES",
             "_ALERT_DEBOUNCE",
             "_record_pix_event"
@@ -15987,6 +16014,9 @@
             "set_pos_tab_seating",
             "move_pos_tab_lines",
             "_refuse_edit_session_move",
+            "_ORDER_AGREEMENT_KEYS",
+            "_order_agreement",
+            "_sale_items",
             "fire_pos_tab",
             "cancel_fired_pos_tab_lines"
           ]
@@ -16196,6 +16226,7 @@
             "_gateway_alone",
             "_artifact_name",
             "hold_until_charge_deadline",
+            "_arm_charge_deadline",
             "charge_not_created_error",
             "release_charge_not_created",
             "_artifact_ok",
@@ -17695,9 +17726,12 @@
         "outro"
       ],
       "domains": [
+        "orderman",
         "stockman"
       ],
-      "ports": [],
+      "ports": [
+        "shopman.stockman.adapters.sku_validation"
+      ],
       "events": [],
       "directives": [],
       "config_surface": [],
@@ -18691,7 +18725,7 @@
     },
     {
       "id": "account.food-preferences",
-      "question": "Quais preferências alimentares ativas pertencem ao cliente e como uma delas é alternada?",
+      "question": "Quais preferências alimentares ativas pertencem ao cliente e como uma delas é marcada ou desmarcada?",
       "owner": "account.food-preferences",
       "responsibility": "composição",
       "public_entrypoint": "shopman.shop.services.account:preferences",
@@ -18702,7 +18736,7 @@
           "symbols": [
             "preferences",
             "active_food_keys",
-            "toggle_food_preference"
+            "set_food_preference"
           ]
         }
       ],
@@ -19754,10 +19788,12 @@
       ],
       "domains": [
         "offerman",
+        "orderman",
         "stockman"
       ],
       "ports": [
-        "adapter:production"
+        "adapter:production",
+        "shopman.stockman.adapters.sku_validation"
       ],
       "events": [],
       "directives": [],

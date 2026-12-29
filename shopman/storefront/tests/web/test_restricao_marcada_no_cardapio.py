@@ -23,7 +23,7 @@ def test_the_catalog_says_the_customer_has_a_restriction_without_any_conflict(cl
     attributes.set(product, "dieta", ["100% vegetal"], source="manual")
     _login_as_customer(client, customer)
     assert _catalog(client).get("has_food_restrictions") is False
-    account_service.toggle_food_preference(customer.ref, pref)
+    account_service.set_food_preference(customer.ref, pref, enabled=True)
 
     catalog = _catalog(client)
     item = next(i for i in catalog["items"] if i["sku"] == product.sku)
@@ -34,7 +34,7 @@ def test_the_catalog_says_the_customer_has_a_restriction_without_any_conflict(cl
 @pytest.mark.parametrize("pref", ["organico", "integral", "sem_acucar"])
 def test_a_preference_the_filter_cannot_answer_does_not_offer_it(client, customer, listing_item, pref):
     _login_as_customer(client, customer)
-    account_service.toggle_food_preference(customer.ref, pref)
+    account_service.set_food_preference(customer.ref, pref, enabled=True)
     assert _catalog(client).get("has_food_restrictions") is False
 
 

@@ -969,14 +969,8 @@ def trip_machine(tid: str) -> dict | None:
 
 
 def _cod_pending(order: Order) -> bool:
-    """Pagamento na porta ainda não acertado no balcão."""
-    payment = (order.data or {}).get("payment") or {}
-    return (
-        get_fulfillment_type(order) == "delivery"
-        and payment.get("collection") == "on_delivery"
-        and payment.get("method") in {"cash", "credit", "debit", "mixed"}
-        and not payment.get("cod_settled_at")
-    )
+    """Pagamento na porta que a casa registra e ainda não acertou no balcão."""
+    return bool(payment_service.registers_at_door(order).lines)
 
 
 def must_come_back(order: Order) -> bool:
@@ -1049,6 +1043,8 @@ class CourierReturn:
     machine: str = ""
     cash_q: int = 0
     cash_parts: tuple[tuple[str, int], ...] = ()  # (pedido, venda em espécie)
+    #: (pedido, forma, valor) do cartão que "Entregador voltou" vai registrar como recebido.
+    card_parts: tuple[tuple[str, str, int], ...] = ()
     change_q: int = 0
 
 
@@ -1062,15 +1058,17 @@ def courier_return(order: Order) -> CourierReturn:
         if custody.pending:
             label = str(((member.data or {}).get("dispatch") or {}).get("device_label") or "")
             machine = machine or label or "maquininha"
-    parts = tuple(
-        (m.ref, cash_due_on_delivery_q(m))
-        for m in members
-        if m.status != Order.Status.CANCELLED and _cod_pending(m) and cash_due_on_delivery_q(m) > 0
-    )
+    door = [
+        (m.ref, method, amount)
+        for m in members if m.status != Order.Status.CANCELLED
+        for method, amount in payment_service.registers_at_door(m).lines
+    ]
+    parts = tuple((ref, amount) for ref, method, amount in door if method in {"cash", "mixed"})
     change_q = sum(courier_change(m).out_q for m in members if courier_change(m).pending)
     return CourierReturn(
         orders=tuple(m.ref for m in members), machine=machine,
         cash_q=sum(q for _, q in parts) + change_q, cash_parts=parts, change_q=change_q,
+        card_parts=tuple(part for part in door if part[1] in {"credit", "debit"}),
     )
 
 
@@ -1101,12 +1099,12 @@ def courier_returned(order: Order, *, actor: str, cash_shift=None, expected_revi
             advance_order(member, actor=actor)
             member.refresh_from_db()
         change = courier_change(member)
-        if member.status != Order.Status.CANCELLED and _cod_pending(member) and payment_service.balance_due_q(member) != 0:
+        if member.status != Order.Status.CANCELLED and _cod_pending(member):
             settle_delivery_cash(member, cash_shift=cash_shift, actor=actor,
                                  change_back_q=change.out_q if change.pending else None)
         else:
-            # Venda cancelada não entra no caixa, a do iFood não é acertada aqui e
-            # a já paga não tem o que receber. O troco que saiu volta em todas,
+            # Venda cancelada não entra no caixa e a já paga (na casa ou no iFood)
+            # não tem o que receber. O troco que saiu volta em todas,
             # como ``courier_in`` ligado à saída original.
             if change.pending:
                 if cash_shift is None or not getattr(cash_shift, "is_open", False):
@@ -1171,21 +1169,21 @@ def change_for_q(order: Order) -> int:
 
 
 def cash_due_on_delivery_q(order: Order) -> int:
-    """Quanto desta entrega é recebido em ESPÉCIE na porta, em centavos.
+    """Quanto desta entrega o entregador recebe em ESPÉCIE, em centavos.
 
-    Antes do acerto, a parte em dinheiro de ``payment.due_at_door``, o cálculo
-    único do que falta receber na entrega. Depois dele, o que as linhas em
+    Antes do acerto, a parte em dinheiro de ``payment.leaves_with_courier``.
+    Depois dele, o que as linhas em
     dinheiro registraram: quem conta a volta do entregador ainda pergunta.
     """
     payment = (order.data or {}).get("payment") or {}
     if payment.get("cod_settled_at") and payment.get("collection") == "on_delivery":
         return sum(int(t.get("amount_q") or 0) for t in payment.get("tenders") or [] if t.get("method") == "cash")
-    return sum(amount for method, amount in payment_service.due_at_door(order) if method in {"cash", "mixed"})
+    return sum(amount for method, amount in payment_service.leaves_with_courier(order) if method in {"cash", "mixed"})
 
 
 def card_due_on_delivery_q(order: Order) -> int:
-    """Quanto desta entrega falta cobrar no CARTÃO (maquininha) na porta, em centavos."""
-    return sum(amount for method, amount in payment_service.due_at_door(order) if method in {"credit", "debit"})
+    """Quanto desta entrega o entregador cobra no CARTÃO (maquininha), em centavos."""
+    return sum(amount for method, amount in payment_service.leaves_with_courier(order) if method in {"credit", "debit"})
 
 
 def change_out_suggested_q(order: Order) -> int:
@@ -1599,7 +1597,8 @@ def collects_at_handoff(order: Order) -> bool:
     """O dinheiro deste pedido é recebido na mão, no hand-off (porta ou balcão)?
 
     - A marca canônica ``collection == "on_delivery"`` (PDV, loja online com
-      entrega em dinheiro, iFood com entrega da loja).
+      entrega em dinheiro, iFood com entrega da loja). Na entrega, quem responde
+      é ``payment.registers_at_door``.
     - A RETIRADA sem marca, em dinheiro/cartão ou sem forma dita e sem intent no
       Payman: é a encomenda da loja online "pago na retirada" (o checkout só
       carimba ``on_delivery`` na entrega) e o pedido que nunca disse a forma. Não
@@ -1619,6 +1618,8 @@ def collects_at_handoff(order: Order) -> bool:
     method = str(payment.get("method") or "").strip().lower()
     collection = str(payment.get("collection") or "").strip().lower()
     if collection == "on_delivery":
+        if get_fulfillment_type(order) == "delivery":
+            return _cod_pending(order)
         return method in {"cash", "credit", "debit", "mixed"}
     if order.channel_ref == "ifood":
         # Na retirada o saldo pendente do payload é recebido no balcão. Na
@@ -1864,6 +1865,10 @@ def cash_settlement_revision(order: Order, cash_shift) -> str:
         "shift": [cash_shift.pk, cash_shift.terminal_id, cash_shift.is_open] if cash_shift else None})
 
 
+#: Nota do livro: o que um acerto na porta ou na retirada recebeu fora do dinheiro.
+HANDOFF_NONCASH_EVENT = "handoff_noncash"
+
+
 @transaction.atomic
 def settle_delivery_cash(
     order: Order,
@@ -1894,7 +1899,8 @@ def settle_delivery_cash(
     - o pedido diz que foi acertado (``cod_settled_at/by``, tender recebido);
     - o Payman recebe o intent de dinheiro capturado (``settle``): é o livro de
       pagamentos de todos os métodos, e a entrega paga na porta só liquida aqui;
-    - o livro-caixa do turno recebe ``cod_settled`` (efeito = valor): é o turno
+    - o livro-caixa do turno recebe ``cod_settled`` (efeito = valor) pelo dinheiro
+      e uma ``note`` de efeito zero pelo cartão e pelo Pix atestado: é o turno
       que COLETOU, independente de quem criou a venda, o que antes era regra
       escondida num algoritmo de fechamento e hoje é a linha em si.
 
@@ -1945,12 +1951,6 @@ def settle_delivery_cash(
 
     data = dict(order.data or {})
     payment = dict(data.get("payment") or {})
-    if not collects_at_handoff(order):
-        raise OperatorRefusal(
-            "Pedido não está marcado para pagamento na retirada."
-            if fulfillment_type == "pickup"
-            else "Pedido não está marcado para recebimento na entrega."
-        )
     if payment.get("counter_takeover") and tenders is None:
         # A forma do pedido é o Pix/link cancelado: quem diz como entrou é o balcão.
         raise OperatorRefusal(CHOOSE_COUNTER_TENDER_MESSAGE)
@@ -1966,6 +1966,12 @@ def settle_delivery_cash(
         raise OperatorRefusal("Não deu para ler o que já foi pago. Confira o pagamento antes de registrar o recebimento.")
     if due <= 0:
         raise OperatorRefusal("Nada a receber: o pedido já está pago.")
+    if not collects_at_handoff(order):
+        raise OperatorRefusal(
+            "Pedido não está marcado para pagamento na retirada."
+            if fulfillment_type == "pickup"
+            else payment_service.registers_at_door(order).reason or "Pedido não está marcado para recebimento na entrega."
+        )
     amount = int(amount_q if amount_q is not None else due)
     if amount <= 0:
         raise OperatorRefusal("Valor de acerto inválido.")
@@ -2079,12 +2085,21 @@ def settle_delivery_cash(
         data["payment"] = payment
         order.data = data
         order.save(update_fields=["data", "updated_at"])
-        # Physical card confirmation belongs in Payman; it adds nothing to the drawer.
         if cash_amount:
             settled_entry = cash_ledger.record(
                 "cod_settled", shift=cash_shift, operator=receiver,
                 amount_q=cash_amount, order_ref=order.ref,
                 payment_ref=cash_intent_ref, payload={"settled_by": actor},
+            )
+        # O cartão e o Pix atestado não mexem na gaveta, mas foram deste turno: a linha
+        # aponta os intents, e a conferência do fechamento os espera (``cash_noncash``).
+        noncash_refs = {
+            f"{t['method']}:{index}": t["intent_ref"] for index, t in enumerate(tenders) if t["method"] != "cash"
+        }
+        if noncash_refs:
+            cash_ledger.record(
+                "note", shift=cash_shift, operator=receiver, order_ref=order.ref,
+                payload={"event": HANDOFF_NONCASH_EVENT, "settled_by": actor, "intents": noncash_refs},
             )
         if change_back is not None:
             from shopman.cashman.models import Entry

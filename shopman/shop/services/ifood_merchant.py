@@ -364,7 +364,8 @@ def desired_shifts(shop=None) -> list[dict]:
     shifts = []
     for day, day_shifts in business_calendar.weekly_shifts(shop=shop).items():
         for opens_at, closes_at in day_shifts:
-            duration = (closes_at.hour * 60 + closes_at.minute) - (opens_at.hour * 60 + opens_at.minute)
+            closes_min = 24 * 60 if closes_at == time.max else closes_at.hour * 60 + closes_at.minute
+            duration = closes_min - (opens_at.hour * 60 + opens_at.minute)
             if duration <= 0:
                 continue
             shifts.append(

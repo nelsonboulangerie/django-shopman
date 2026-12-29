@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   addonStatusLabel,
   choiceRule,
-  parsePriceQ,
   splitIfoodReason,
 } from "~/presentation/channelAddons";
 
@@ -11,21 +10,6 @@ import {
   pickChannelCatalogTab,
   snapshotLabel,
 } from "~/presentation/channelCatalog";
-
-describe("parsePriceQ", () => {
-  it.each([
-    ["12,50", 1250],
-    ["R$ 3", 300],
-    ["1.234,56", 123456],
-    ["2.5", 250],
-    ["0", 0],
-  ])("%s → %d centavos", (text, cents) => {
-    expect(parsePriceQ(text)).toBe(cents);
-  });
-  it.each(["", "abc", "1,234", "-2", "12,5,0"])("%s não é preço", (text) => {
-    expect(parsePriceQ(text)).toBeNull();
-  });
-});
 
 describe("choiceRule", () => {
   it("diz se é opcional ou obrigatório e quantos", () => {

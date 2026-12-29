@@ -325,6 +325,8 @@ def schedule_consumption(order) -> bool:
         payload={"order_ref": order.ref, "channel_ref": order.channel_ref},
         dedupe_key=order.ref,
         receipt_scope=CONSUME_RECEIPT_SCOPE,
+        # A venda nunca espera pelo insumo (ADR-040).
+        worker_only=True,
     )
     return directive is not None
 
