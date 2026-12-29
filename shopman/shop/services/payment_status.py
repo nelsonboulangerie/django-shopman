@@ -150,5 +150,5 @@ def deadline_reason_key(order) -> str:
     """A frase do prazo vencido: "O Pix venceu" só do Pix que existiu."""
     from shopman.shop.services import cancel_reasons
 
-    existed = charge_state(order) not in {Charge.FAILED, Charge.UNBORN}
+    existed = charge_state(order) in {Charge.WAITING, Charge.EXPIRED, Charge.PAID}
     return cancel_reasons.payment_deadline_reason_key(order.data["payment"]["method"] if existed else "")
