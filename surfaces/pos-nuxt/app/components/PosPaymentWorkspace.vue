@@ -615,7 +615,7 @@ const payState = computed<"pending" | "idle" | "short" | "change" | "ready">(() 
   // Na retirada (ou na entrega) nada é recebido agora: não há troco nesta tela.
   // O troco de quem leva mora no "Troco para quanto?" (beta test de 05/11/2026:
   // "TROCO R$ 23,00" numa encomenda que só se paga na retirada).
-  if (props.paymentChangeQ > 0) return props.paymentCollection === "on_delivery" ? "ready" : "change";
+  if (changeToGiveQ.value > 0) return props.paymentCollection === "on_delivery" ? "ready" : "change";
   if (props.paymentCovered) return "ready";
   if (props.paymentTenders.length) return "short";
   return "idle";
@@ -2042,7 +2042,7 @@ defineExpose({
               class="text-4xl font-bold tabular-nums tracking-tight xl:text-6xl 2xl:text-8xl"
               :class="payState === 'change' ? 'text-primary' : ''"
             >
-              {{ payState === "change" ? formatBRL(paymentChangeQ) : totalDisplay }}
+              {{ payState === "change" ? formatBRL(changeToGiveQ) : totalDisplay }}
             </p>
             <p v-if="payState === 'change'" class="mt-2 text-sm tabular-nums text-muted-foreground">
               {{ totalLabel }} {{ totalDisplay }}
@@ -2106,7 +2106,7 @@ defineExpose({
                nem encolhe sozinho, o valor VAZAVA por cima do botão Validar, na
                coluna vizinha. Quebrando, o número desce para a própria linha em
                vez de invadir o botão que fecha a venda. -->
-          <div v-if="payState !== 'change' && paymentCollection !== 'on_delivery'" class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1">
+          <div v-if="(payState !== 'change' || !paymentCovered) && paymentCollection !== 'on_delivery'" class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 px-1">
             <span class="shrink-0 text-sm font-medium uppercase tracking-wide text-muted-foreground">Restante</span>
             <strong
               class="ml-auto text-3xl font-bold tabular-nums"
