@@ -155,8 +155,8 @@ def _to_the_door(talk) -> str:  # noqa: F811
     [summary] = talk(
         "4 pães para entrega amanhã às 15h na Rua das Flores 120, bairro Centro, cep 86010-000, sem complemento, pix",
         do(("set_item", {"item": SKU, "quantity": 4, "day": day}),
-           ("receive", {"mode": "delivery", "day": day, "time": "15:00", "street": "[endereço 1]", "neighborhood": "Centro",
-                        "postal_code": "[número 1]", "complement": "sem complemento"}),
+           ("receive", {"mode": "delivery", "day": day, "time": "15:00", "street": "[endereço omitido]", "neighborhood": "Centro",
+                        "postal_code": "[telefone omitido]", "complement": "sem complemento"}),
            ("pay", {"method": "pix"}), ("review", {})))
     return summary
 
