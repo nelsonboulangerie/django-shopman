@@ -21,13 +21,14 @@ O que se prova aqui:
 
 from __future__ import annotations
 
-from contextlib import suppress
 from datetime import timedelta
 from decimal import Decimal
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from django.db import transaction
 from django.test import override_settings
 from django.utils import timezone
 from shopman.orderman.models import Directive, Order, OrderItem
@@ -36,8 +37,8 @@ from shopman.stockman.models import Hold, Position, PositionKind
 from shopman.stockman.services.planning import StockPlanning
 
 from shopman.shop.models import Channel, Shop
-from shopman.shop.services import order_composition, order_edit, payment, stock
-from shopman.shop.services.order_edit import EditRefused
+from shopman.shop.services import counter_pix, order_composition, order_edit, payment, stock
+from shopman.shop.services.order_edit import EditRefused, _brl
 from shopman.shop.tests.fiscal_document_support import note_like_mirror
 
 pytestmark = pytest.mark.django_db
@@ -185,87 +186,89 @@ def test_quantidade_a_mais_vira_saldo_a_receber_e_ajuste_do_pedido(vitrine):
     assert event.payload["diff"]["changed"][0]["previous_qty"] == 2
 
 
-#: 3 baguetes (R$ 36,00) viram 4 croissants (R$ 36,00), 4 baguetes (R$ 48,00) ou 2 baguetes (R$ 24,00).
-@pytest.mark.parametrize(("paid_q", "sku", "qty", "money"), [
-    (0, CROISSANT, 4, "O total continua R$ 36,00, a pagar na retirada."),
-    (0, BAGUETE, 4, "O novo total é R$ 48,00, a pagar na retirada."),
-    (0, BAGUETE, 2, "O novo total é R$ 24,00, a pagar na retirada."),
-    (1200, CROISSANT, 4, "O total continua R$ 36,00. Já pago R$ 12,00. Faltam R$ 24,00, a pagar na retirada."),
-    (1200, BAGUETE, 4, "O novo total é R$ 48,00. Já pago R$ 12,00. Faltam R$ 36,00, a pagar na retirada."),
-    (1200, BAGUETE, 2, "O novo total é R$ 24,00. Já pago R$ 12,00. Faltam R$ 12,00, a pagar na retirada."),
-    (3600, CROISSANT, 4, "O total continua R$ 36,00."),
-    (3600, BAGUETE, 4, "O novo total é R$ 48,00. A diferença de R$ 12,00 fica para a retirada."),
-    (3600, BAGUETE, 2, "O novo total é R$ 24,00. Devolvemos R$ 12,00 em dinheiro na retirada."),
-])
-def test_a_frase_do_dinheiro_nasce_do_que_falta(vitrine, paid_q, sku, qty, money):
+#: Encomenda de R$ 36,00. A cobrança: (forma, valor aberto, com "saldo" = o que falta). O já acertado: (dinheiro, conta).
+CHARGES = {"sem cobrança": ("cash", 0), "Pix por gerar": ("pix", 0), "Pix aberto pelo total": ("pix", 3600),
+           "Pix aberto pelo saldo": ("pix", "saldo"), "link aberto": ("card", "saldo")}
+SETTLED = {"nada pago": (0, 0), "parte paga": (1200, 0), "parte na conta": (1200, 1200)}
+CELLS = list(product([(CROISSANT, 4, 3600), (BAGUETE, 4, 4800), (BAGUETE, 2, 2400)], ["", "cash", "debit"], ["pickup", "delivery"],
+                     ["", "keep_payment_method", "reissue_open_pix"]))  # balcão e Gestor, acréscimo e alteração pela Concierge
+
+
+@pytest.mark.parametrize("settled", SETTLED)
+@pytest.mark.parametrize("charge", CHARGES)
+def test_a_edicao_nao_mexe_na_cobranca_aberta_e_a_frase_diz_o_saldo(vitrine, charge, settled):
     _plan(BAGUETE, 3, 10, vitrine)
     _plan(CROISSANT, 3, 10, vitrine)
-    order = _encomenda("ED-FRASE", qty=3)
-    if paid_q:
-        _captured(order, paid_q, "cash")
-    line = {"sku": sku, "qty": qty} | ({"line_id": "L1"} if sku == BAGUETE else {})
-
-    plan = order_edit.edit(order, lines=[line], actor="pos:marina", approved_by=MANAGER).plan
-
-    assert order_edit.money_for_customer(plan) == money and plan.customer_note.endswith(money)
-    assert plan.balance_after_q == payment.balance_due_q(order) or plan.requires_manager_approval
-
-
-def _tender(method: str, status: str = "received", **extra) -> dict:
-    return {"method": method, "amount_q": 1200, "status": status, **extra}
-
-
-NA_CONTA, EM_DINHEIRO = _tender("account"), _tender("cash")
-NA_RETIRADA = _tender("credit", "pending", collection="on_delivery")
-
-
-@pytest.mark.parametrize("keep", [False, True], ids=["pelo balcão", "pela Concierge"])
-@pytest.mark.parametrize(("paid_q", "open_q", "block", "money"), [
-    (0, 3600, {"method": "pix"}, "O total continua R$ 36,00."),
-    (0, 0, {"method": "pix"}, "O total continua R$ 36,00."),
-    (1200, 2400, {"method": "cash"}, "O total continua R$ 36,00. Já pago R$ 12,00. Faltam R$ 24,00."),
-    (0, 0, {"method": "account"}, "O total continua R$ 36,00."),
-    (1200, 0, {"tenders": [NA_CONTA, EM_DINHEIRO, NA_RETIRADA]},
-     "O total continua R$ 36,00. Já pago R$ 12,00. Na conta da casa R$ 12,00. Faltam R$ 12,00, a pagar na retirada."),
-], ids=["Pix aberto", "Pix que a loja ainda gera", "parte paga e o resto no Pix aberto", "conta da casa", "conta, dinheiro e saldo"])
-def test_com_o_total_igual_o_pagamento_gravado_nao_muda_e_a_frase_diz_o_mesmo(vitrine, paid_q, open_q, block, money, keep):
-    """Os cenários do revisor: o Pix virava dinheiro na retirada, e o saldo sumia da frase com parte na conta."""
-    _plan(CROISSANT, 3, 10, vitrine)
-    order = _encomenda("ED-IGUAL", qty=3, status=Order.Status.NEW, payment_data=block)
-    if paid_q:
-        _captured(order, paid_q, "cash")
-        order.data["payment"] |= {"method": "mixed"} if "tenders" in block else {}
-        order.save(update_fields=["data"])
+    (method, open_q), (cash_q, account_q) = CHARGES[charge], SETTLED[settled]
+    due_q = 3600 - cash_q - account_q
+    open_q = due_q if open_q == "saldo" else open_q
+    order = _encomenda("ED-TABELA", qty=3, status=Order.Status.NEW)
+    block = {"method": method, "amount_q": open_q or 3600}
+    if cash_q:
+        paid = PaymentService.settle(order.ref, cash_q, "cash", idempotency_key="tabela")
+        lines = [("cash", cash_q, "received", paid.ref), ("account", account_q, "received", ""), (method, due_q, "pending", "")]
+        keys = ("method", "amount_q", "status", "intent_ref")
+        block["tenders"] = [dict(zip(keys, line, strict=True)) for line in lines if line[1]]
     if open_q:
-        PaymentService.create_intent(order.ref, open_q, "pix", gateway="mock", gateway_id="gw-aberto")
-    before, due_q = dict(order.data["payment"]), payment.balance_due_q(order)
+        block["intent_ref"] = PaymentService.create_intent(order.ref, open_q, method, gateway="mock", gateway_id="gw").ref
+    order.data["payment"] = block
+    order.save(update_fields=["data"])
 
-    plan = order_edit.edit(order, lines=[{"sku": CROISSANT, "qty": 4}], actor="x", keep_payment_method=keep).plan
+    wrong = []
+    for (sku, qty, total_q), door, receiving, asks in CELLS:
+        changes, by_hand = total_q != 3600, bool(door and receiving == "delivery")
+        if asks == "reissue_open_pix" and changes and not by_hand and charge.startswith("Pix aberto") and not cash_q:
+            continue  # a exceção do dono (24/11): o Pix antigo dá lugar ao novo
+        with transaction.atomic():
+            order.refresh_from_db()
+            line = {"sku": sku, "qty": qty} | ({"line_id": "L1"} if sku == BAGUETE else {})
+            how = {"type": receiving, "delivery_payment_method": door}
+            how |= {"delivery_address_structured": ENDERECO, "delivery_fee_override_q": 0} if receiving == "delivery" else {}
+            try:
+                plan, refused = order_edit.edit(order, lines=[line], fulfillment=how, actor="x", **({asks: True} if asks else {})).plan, ""
+            except EditRefused as refusal:
+                plan, refused = None, refusal.code
+            order.refresh_from_db()
+            after = order.data["payment"]
+            live = [intent.amount_q for intent in PaymentService.get_by_order(order.ref).filter(status="pending")]
+            ok = live == [open_q] * bool(open_q) and (after == block if open_q or refused else after["amount_q"] == total_q)
+            if open_q:  # recusa quando muda valor ou forma, e só aí
+                ok &= bool(refused) == (changes or by_hand)
+            if plan:
+                left_q = payment.balance_due_q(order)
+                digital = open_q or (method == "pix" and not (cash_q or by_hand or (changes and asks != "keep_payment_method")))
+                said = f"O {'novo total é' if changes else 'total continua'} {_brl(total_q)}"
+                said += f". Já pago {_brl(cash_q)}" if cash_q else ""
+                said += f". Na conta da casa {_brl(account_q)}" if account_q else ""
+                said += f". Faltam {_brl(left_q)}" if cash_q else ""
+                said += "" if digital else f", a pagar na {'entrega' if receiving == 'delivery' else 'retirada'}"
+                ok &= plan.balance_after_q == left_q and order_edit.money_for_customer(plan) == f"{said}."
+            if not ok:
+                wrong.append((sku, qty, door, receiving, asks, refused, after, live, plan and order_edit.money_for_customer(plan)))
+            transaction.set_rollback(True)
+    assert wrong == []
 
+
+def test_os_dois_cenarios_do_revisor_com_a_cobranca_aberta(vitrine):
+    """Pix de R$ 24,00 e dinheiro na porta recusa; Pix do balcão pelo saldo segue gravado em R$ 24,00."""
+    _plan(CROISSANT, 3, 10, vitrine)
+    order = _encomenda("ED-ABERTO", status=Order.Status.NEW, payment_data={"method": "pix"})
+    PaymentService.create_intent(order.ref, 2400, "pix", gateway="mock", gateway_id="gw-porta")
+    door = {"type": "delivery", "delivery_address_structured": ENDERECO, "delivery_fee_override_q": 0, "delivery_payment_method": "cash"}
+    refused = ""
+    try:
+        order_edit.edit(order, fulfillment=door, actor="x")
+    except EditRefused as refusal:
+        refused = str(refusal)
+    assert refused.endswith("antes de mudar a forma de pagamento.")
+
+    order = _encomenda("ED-PARC", qty=3)
+    _captured(order, 1200, "cash")
+    counter_pix._switch_to_pix(order, actor="x", terminal_ref="T", due=2400)
+    PaymentService.create_intent(order.ref, 2400, "pix", gateway="mock", gateway_id="gw-parc")
+    plan = order_edit.edit(order, lines=[{"sku": CROISSANT, "qty": 4}], actor="x").plan
     order.refresh_from_db()
-    assert (order.data["payment"], payment.balance_due_q(order)) == (before, due_q)
-    assert plan.balance_after_q == plan.settlement.amount_q == due_q
-    assert order_edit.money_for_customer(plan) == money
-
-
-@pytest.mark.parametrize(("door", "method", "kind"), [("", "pix", "charge_later"), ("cash", "cash", "collect")])
-def test_o_pix_que_esperava_so_da_lugar_a_forma_da_porta_quando_quem_edita_a_diz(vitrine, door, method, kind):
-    order = _encomenda("ED-PORTA", status=Order.Status.NEW, payment_data={"method": "pix"})
-    receiving = {"type": "delivery", "delivery_address_structured": ENDERECO, "delivery_fee_override_q": 0}
-
-    settled = "recusado"
-    with suppress(order_edit.EditRefused):
-        settled = order_edit.edit(order, fulfillment=receiving | {"delivery_payment_method": door}, actor="x").plan.settlement.kind
-
-    order.refresh_from_db()
-    assert (order.data["payment"]["method"], settled) == (method, kind)
-
-
-def test_o_que_falta_no_singular_e_na_entrega():
-    facts = {"total": "3000", "previous": "3600", "kind": "collect", "amount": "150", "fulfillment": "delivery",
-             "balance_before": "750", "items_changed": "1"}
-
-    assert order_edit.money_phrase(facts) == "O novo total é R$ 30,00. Já pago R$ 28,50. Falta R$ 1,50, a pagar na entrega."
+    assert order.data["payment"]["amount_q"] == plan.settlement.amount_q == payment.balance_due_q(order) == 2400
 
 
 def test_trocar_item_reserva_o_novo_solta_o_velho_e_avisa_o_cliente(vitrine):

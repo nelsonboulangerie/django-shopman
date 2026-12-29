@@ -120,10 +120,10 @@ SETTLE_REFUND_CARD_MACHINE = "refund_card_machine"
 #: dono, 24/11/2026, OC-11): só quando quem edita pede (``reissue_open_pix``).
 #: ``amount_q`` = o valor do Pix novo.
 SETTLE_NEW_PIX = "new_pix"
-#: O que falta sai pela forma digital já escolhida: o Pix ou link aberto, ou o Pix que a loja gera ao
-#: aceitar. O pagamento do pedido não muda de forma. Vale quando o total é o mesmo; com total novo e
-#: nada cobrado ainda, só quando quem edita pede (``keep_payment_method``, a Concierge), e o balcão
-#: segue com o saldo a receber (``SETTLE_COLLECT``). ``amount_q`` = o saldo.
+#: O que falta sai pela forma digital já escolhida: o Pix ou link aberto, em que a edição não mexe, ou
+#: o Pix que a loja gera ao aceitar. Este, com total novo, só quando quem edita pede
+#: (``keep_payment_method``, a Concierge); o balcão segue com o saldo a receber (``SETTLE_COLLECT``).
+#: ``amount_q`` = o saldo.
 SETTLE_CHARGE_LATER = "charge_later"
 #: As formas digitais que a cobrança ainda vai abrir (o Pix, o cartão pelo link).
 _CHARGED_LATER_METHODS = frozenset({"pix", "card"})
@@ -404,7 +404,8 @@ def plan(
     schedule_changed, date_after, slot_after = _schedule(order, schedule)
 
     # ── dinheiro
-    door_method = str((fulfillment or {}).get("delivery_payment_method") or "").strip().lower()
+    said_method = str((fulfillment or {}).get("delivery_payment_method") or "").strip().lower()
+    door_method = said_method if receiving["type"] == "delivery" else ""
     settlement, balance_before_q, balance_after_q, intents = _settlement(
         order, previous_total_q=previous_total_q, total_q=total_q, reissue_open_pix=reissue_open_pix,
         keep_payment_method=keep_payment_method, door_method=door_method,
@@ -950,7 +951,8 @@ def _settlement(order, *, previous_total_q: int, total_q: int, reissue_open_pix:
     """O destino da diferença — e a recusa quando o meio não sabe devolver parte.
 
     É daqui que saem o pagamento gravado (``_payment_after``) e a frase ao cliente (``money_phrase``).
-    ``door_method``: a forma que quem edita disse agora para a porta da entrega; vale sobre a digital que esperava.
+    Cobrança digital aberta não se mexe pela edição: mudar o valor ou dizer outra forma para a porta
+    (``door_method``) recusa, e sem isso o pagamento gravado fica como está.
     """
     from shopman.shop.services import payment as payment_service
 
@@ -974,30 +976,31 @@ def _settlement(order, *, previous_total_q: int, total_q: int, reissue_open_pix:
             "Encomenda na conta do cliente: o valor não muda pela edição. Para mudar, cancele e refaça a encomenda.",
             code="on_account_total_locked",
         )
-    if total_changes and _open_digital_charge(order):
-        if reissue_open_pix and captured == 0 and on_account == 0 and _open_charge_is_pending_pix(order):
+    balance_after_q = max(0, total_q - captured - on_account)
+    method = str(((order.data or {}).get("payment") or {}).get("method") or "").strip().lower()
+    by_hand = door_method in _COUNTER_METHODS and balance_after_q > 0
+    if _open_digital_charge(order):
+        if not (total_changes or by_hand):
+            return Settlement(SETTLE_CHARGE_LATER, balance_after_q, method, on_account), balance_before_q, balance_after_q, intents
+        if reissue_open_pix and not by_hand and captured == 0 and on_account == 0 and _open_charge_is_pending_pix(order):
             # Decisão do dono (24/11/2026): nada pago e o Pix aberto, o Pix aberto dá
             # lugar a um novo pelo valor novo. O cancelamento e o Pix novo são do ``edit``.
             return Settlement(SETTLE_NEW_PIX, total_q, "pix"), balance_before_q, total_q, _intents(order)
+        old, what = (" com o valor antigo", "o valor") if total_changes else ("", "a forma de pagamento")
         raise EditRefused(
-            "Há uma cobrança (Pix ou link) com o valor antigo esperando o cliente. "
-            "Receba ou cancele essa cobrança antes de mudar o valor.",
+            f"Há uma cobrança (Pix ou link){old} esperando o cliente. "
+            f"Receba ou cancele essa cobrança antes de mudar {what}.",
             code="open_digital_charge",
         )
 
     refund_q = max(0, min(captured, previous_total_q) - total_q)
-    balance_after_q = max(0, total_q - captured - on_account)
     if refund_q <= 0:
         if balance_after_q <= 0:
             return Settlement(SETTLE_NONE), balance_before_q, balance_after_q, intents
-        method = str(((order.data or {}).get("payment") or {}).get("method") or "").strip().lower()
-        to_be_charged = captured == 0 and method in _CHARGED_LATER_METHODS and (
+        yet_to_charge = captured == 0 and method in _CHARGED_LATER_METHODS and not by_hand and (
             not total_changes or (keep_payment_method and not intents)
         )
-        stays_digital = (to_be_charged or _open_digital_charge(order)) and (
-            keep_payment_method or door_method not in _COUNTER_METHODS
-        )
-        kind, by = (SETTLE_CHARGE_LATER, method) if stays_digital else (SETTLE_COLLECT, "")
+        kind, by = (SETTLE_CHARGE_LATER, method) if yet_to_charge else (SETTLE_COLLECT, "")
         return Settlement(kind, balance_after_q, by, on_account), balance_before_q, balance_after_q, intents
 
     held = [(route, intent) for route, intent, net in intents if net > 0]
@@ -1096,8 +1099,9 @@ def _payment_after(
         return payment
     if settlement.kind == SETTLE_CHARGE_LATER:
         # A forma escolhida segue; a cobrança que a loja abre lê o total que vale (``_charge_amount_q``).
-        payment = dict((order.data or {}).get("payment") or {})
-        if "amount_q" not in payment or payment["amount_q"] == int(total_q):
+        # Com o total igual, nada se grava: a cobrança aberta pode ser só pelo saldo.
+        payment = (order.data or {}).get("payment") or {}
+        if "amount_q" not in payment or total_q == order_composition.effective_total_q(order):
             return None
         return {**payment, "amount_q": int(total_q)}
     return _payment_after_settlement(
@@ -1417,10 +1421,9 @@ def money_phrase(facts: dict[str, str]) -> str:
 
 
 def total_for_customer(facts: dict[str, str]) -> str:
-    """O total novo como o cliente o lê: com parte já acertada, diz o que entrou, o que está na conta e quanto falta.
+    """O total novo como o cliente o lê, com o que entrou, o que está na conta e quanto falta; sem ponto no fim.
 
-    Sem ponto no fim, para caber no meio de uma frase da casa. O que falta é o saldo da edição (``amount``), e
-    onde se paga só se diz do que se recebe na casa: o Pix e o link seguem o caminho deles.
+    Onde se paga só se diz do que se recebe na casa: o Pix e o link seguem o caminho deles.
     """
     total_q, due_q, on_account_q = (int(facts.get(key) or 0) for key in ("total", "amount", "on_account"))
     if facts.get("kind") not in {SETTLE_COLLECT, SETTLE_CHARGE_LATER} or not 0 < due_q < total_q:
