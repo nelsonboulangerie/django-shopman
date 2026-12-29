@@ -577,34 +577,11 @@ _MENU_OVERVIEW_TERMS = frozenset(
 )
 
 
-#: Como se escreve o que se ouve: "campanha" é "campagne" (o "gn" francês é o nosso "nh"),
-#: "ciabata" é "ciabatta", "capuccino" é "cappuccino", "tradição" é "tradition". A chave
-#: compara o som, não a letra.
-_SOUND_RULES = (("tion", "sao"), ("cao", "sao"), ("gn", "nh"), ("ph", "f"), ("th", "t"), ("ch", "x"), ("sh", "x"),
-                ("y", "i"), ("w", "v"), ("qu", "k"), ("c", "k"))
-
-#: A palavra francesa do cardápio que o cliente diz em português: "pão au chocolat" (observação,
-#: 19/11/2026) é o "Pain au Chocolat".
-_SPOKEN_AS = {"pain": "pao"}
-
-
-def sound_key(word: str) -> str:
-    key = _fold(word)
-    for written, spoken in _SOUND_RULES:
-        key = key.replace(written, spoken)
-    key = re.sub(r"(.)\1+", r"\1", key)  # letra dobrada soa como uma: "baguette", "ciabatta"
-    key = re.sub(r"s$", "", key)  # o plural: "croassants" pede o croissant
-    return re.sub(r"[eao]$", "", key)  # a vogal final some na fala: "campagne" e "campanha"
-
-
 def heard(word: str) -> str:
-    """A palavra (dobrada, sem acento) como se ouve: sem o plural e, de cinco letras para cima,
-    pela chave do som ("baguete" e "baguette" são a mesma). Palavra curta fica no radical: no
-    som, "pão" e "pá" seriam uma só."""
-    from shopman.storefront.presentation.public_information import word_stem
+    """A palavra (dobrada, sem acento) como se ouve: a mesma escuta de quem acha o item nomeado na conversa."""
+    from shopman.shop.conversational import reference
 
-    stem = word_stem(_SPOKEN_AS.get(word, word))
-    return sound_key(stem) if len(stem) >= 5 else stem
+    return reference.heard(word)
 
 
 def _public_search_terms(query: str) -> tuple[str, ...]:
