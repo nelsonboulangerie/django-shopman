@@ -2709,7 +2709,8 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "FiniteJSONParser"
+            "FiniteJSONParser",
+            "logger"
           ]
         }
       ]
