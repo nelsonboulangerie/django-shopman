@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2051",
+  "tipo": "solicitacao",
+  "origem": "Chefe de Engenharia, 29/12/2026, sobre o PR #6358 (#6454)",
+  "compromisso": "\"não sei\" não envia nem descarta, tenta de novo pelo mecanismo de repetição que os avisos já usam, até o prazo em que o aviso ainda faz sentido; se vencer, fica registrado e a equipe vê. \"Desligado\" continua não enviando.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2051: o aviso espera na fila, vence com registro e alerta; aceite test_stock_alert_consent_unknown.py vermelho-verde na CI"
+}
