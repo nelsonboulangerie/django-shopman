@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2028",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Aceito o limite por item como na prévia.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2028: aceite shopman/backstage/tests/test_limites_por_dia.py vermelho-verde na CI"
+}

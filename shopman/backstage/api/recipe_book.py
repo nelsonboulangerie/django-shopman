@@ -36,6 +36,7 @@ from shopman.craftsman.models import ProductionMode
 
 from shopman.backstage.projections.recipe_book import (
     build_capture_draft,
+    build_daily_limits,
     build_formula_lens,
     build_ingredient_options,
     build_recipe_book,
@@ -49,8 +50,8 @@ from shopman.backstage.projections.recipe_book import (
     resolve_recipe_book_access,
     wire_formula,
 )
+from shopman.backstage.services import daily_limits, recipe_favorites, recipe_ratings, recipe_review
 from shopman.backstage.services import recipe_book as recipe_book_service
-from shopman.backstage.services import recipe_favorites, recipe_ratings, recipe_review
 from shopman.backstage.services.exceptions import (
     RecipeBookServiceError,
     RecipeEntryNotFound,
@@ -437,6 +438,40 @@ class RecipeReviewQueueView(_RecipeBookBase):
             "queue": projection_data(build_recipe_review_queue()),
             "access": projection_data(self.access),
         })
+
+
+@extend_schema_view(get=extend_schema(tags=["backstage"], summary="List each sellable item's daily limit and suggestion"))
+class DailyLimitsView(_RecipeBookBase):
+    """Os limites por dia. Ver e decidir é da gestão da produção (Gerente e Dono)."""
+    requires_edit = True
+
+    def get(self, request):
+        return Response({"limits": projection_data(build_daily_limits())})
+
+
+@extend_schema_view(
+    post=extend_schema(tags=["backstage"], summary="Decide an item's daily limit (a number, or null for no limit)"),
+    delete=extend_schema(tags=["backstage"], summary="Undo your own last decision on an item's daily limit"),
+)
+class DailyLimitDecisionView(_RecipeBookBase):
+    """Aprovar a sugestão, manter o que vale ou escolher outro número; e desfazer."""
+    requires_edit = True
+
+    def _respond(self, change, ref: str, **values) -> Response:
+        data = self.request.data if isinstance(self.request.data, dict) else {}
+        try:
+            recipe = change(self._sheet(ref), seen=data.get("seen"), actor=_actor(self.request), **values)
+        except RecipeBookServiceError as exc:
+            return _service_error_response(exc)
+        return Response({"item": projection_data(build_daily_limits([recipe]).items[0])})
+
+    def post(self, request, ref: str):
+        if not isinstance(request.data, dict) or "limit" not in request.data:
+            return _service_error_response(RecipeBookServiceError("Diga o limite por dia.", field="limit"))
+        return self._respond(daily_limits.decide, ref, limit=request.data["limit"])
+
+    def delete(self, request, ref: str):
+        return self._respond(daily_limits.undo, ref)
 
 
 @extend_schema_view(

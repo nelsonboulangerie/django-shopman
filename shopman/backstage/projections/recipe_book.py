@@ -46,13 +46,14 @@ from shopman.craftsman.services.recipe_book import (
 from shopman.utils.formatting import format_local
 
 from shopman.backstage.presentation.quantity import join_qty
-from shopman.backstage.services import recipe_book as recipe_book_service
 from shopman.backstage.services import (
+    daily_limits,
     recipe_external_references,
     recipe_favorites,
     recipe_ratings,
     recipe_review,
 )
+from shopman.backstage.services import recipe_book as recipe_book_service
 from shopman.backstage.services.exceptions import RecipeEntryNotFound, RecipeSheetNotFound, RecipeVersionNotFound
 from shopman.backstage.services.recipe_capture import CapturedRecipe, is_configured
 from shopman.backstage.services.recipe_matching import (
@@ -351,6 +352,29 @@ class RecipeReviewQueueProjection:
     total: int
     confirmed_total: int
     recipe_total: int
+
+
+@dataclass(frozen=True)
+class DailyLimitProjection:
+    """One item's daily limit: what the sales history suggests, what holds today, who decided."""
+    ref: str
+    name: str
+    status: str  # "pending" (a aprovar) · "decided" · "learning" (menos de 30 dias de venda, com ou sem decisão)
+    status_label: str
+    current: str | None  # None = sem limite
+    seen: str  # o número cru da ficha: a tela o devolve ao decidir e ao desfazer
+    suggested: str | None
+    headline: str
+    current_label: str
+    basis: tuple[str, ...]
+    decided_display: str  # "Decidido por Maysa, 29/12 às 09:10". Vazio se ninguém mudou o limite.
+    on_sale: bool  # Falso só na resposta a quem decidiu sobre item que saiu de venda.
+
+
+@dataclass(frozen=True)
+class DailyLimitsProjection:
+    items: tuple[DailyLimitProjection, ...]
+    pending_total: int
 
 
 @dataclass(frozen=True)
@@ -1621,6 +1645,57 @@ def build_recipe_review_queue(*, sold: dict | None = None) -> RecipeReviewQueueP
         confirmed_total=recipe_total - len(items),
         recipe_total=recipe_total,
     )
+
+
+# ── Limites por dia (n29-mais-de-99) ─────────────────────────────────────────
+
+_LIMIT_STATUS_LABELS = {"pending": "A aprovar", "decided": "Decidido", "learning": "Provisório"}
+_LIMIT_CHANGE_LABELS = {"decide": "Decidido por", "sheet": "Mudado na ficha por", "undo": "Desfeito por"}
+
+
+def _daily_limit(recipe, name: str, evidence, change: dict | None, *, on_sale: bool) -> DailyLimitProjection:
+    current, suggested = daily_limits.limit_of(recipe), evidence.suggested if evidence else None
+    days, changed = evidence.days if evidence else 0, ""
+    if change:
+        changed = f"{_LIMIT_CHANGE_LABELS[change['kind']]} {change['by_name']}, {_datetime_display(change['at'])}"
+    if days < daily_limits.MIN_DAYS:
+        status, headline = "learning", "Ainda sem sugestão"
+        basis = (f"A sugestão precisa de {daily_limits.MIN_DAYS} dias de venda; ainda há {days}.",)
+    else:
+        # A decisão vale até a sugestão mudar.
+        status = "decided" if changed and change["approved"] and change["basis"]["suggested"] == suggested else "pending"
+        headline = f"Sugestão: {suggested} por dia" if suggested else "Sem sugestão: vendas irregulares"
+        mean = f"{evidence.mean:.1f}".replace(".", ",")
+        basis = (
+            f"Em {daily_limits.RANK} dias dos últimos 12 meses de movimento vendemos {suggested} ou mais."
+            if suggested else "Poucos dias de venda alta puxam a média, e o número é com você.",
+            f"Média: {mean} por dia. Melhor dia: {evidence.best_qty.normalize():f}, em {evidence.best_day:%d/%m/%Y}. "
+            f"Contado de {days} dias com venda.",
+        )
+    return DailyLimitProjection(
+        ref=recipe.ref, name=name, status=status, status_label=_LIMIT_STATUS_LABELS[status], current=current,
+        seen=daily_limits.stored_limit(recipe), suggested=suggested, headline=headline,
+        current_label=f"Vale hoje: {current} por dia" if current else "Vale hoje: sem limite",
+        basis=basis, decided_display=changed, on_sale=on_sale,
+    )
+
+
+def build_daily_limits(recipes=None) -> DailyLimitsProjection:
+    """Os itens à venda com ficha em uso, primeiro os que esperam decisão. Com ``recipes``, só elas, mesmo fora de venda."""
+    from shopman.offerman.models import Product
+
+    chosen = list(Recipe.objects.filter(is_active=True)) if recipes is None else recipes
+    products = Product.objects.filter(sku__in=[recipe.output_sku for recipe in chosen])
+    names, selling = dict(products.values_list("sku", "name")), set(products.available_for_sale().values_list("sku", flat=True))
+    found, changes = daily_limits.sales_evidence(), daily_limits.last_changes(chosen)
+    order, rows = {"pending": 0, "learning": 1, "decided": 2}, []
+    for recipe in chosen:
+        sku, sales = recipe.output_sku, found.get(recipe.output_sku)
+        on_sale = recipe.is_active and sku in selling
+        item = _daily_limit(recipe, names.get(sku, recipe.name), sales, changes.get(recipe.pk), on_sale=on_sale)
+        rows.append((order[item.status], -(sales.mean * sales.days if sales else 0), item.name, item))
+    items = tuple(row[-1] for row in sorted(rows, key=lambda row: row[:-1]) if row[-1].on_sale or recipes is not None)
+    return DailyLimitsProjection(items=items, pending_total=sum(item.status == "pending" for item in items))
 
 
 # ── Uso real por versão (reputação, fatia 1) ─────────────────────────────────

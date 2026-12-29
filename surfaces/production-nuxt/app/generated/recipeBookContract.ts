@@ -477,3 +477,25 @@ export interface RecipeReviewQueueProjection {
   confirmed_total: number;
   recipe_total: number;
 }
+
+/** One item's daily limit: what the sales history suggests, what holds today, who decided. */
+export interface DailyLimitProjection {
+  ref: string;
+  name: string;
+  status: string;
+  status_label: string;
+  current: string | null;
+  seen: string;
+  suggested: string | null;
+  headline: string;
+  current_label: string;
+  basis: string[];
+  decided_display: string;
+  on_sale: boolean;
+}
+
+/** DailyLimitsProjection(items: 'tuple[DailyLimitProjection, ...]', pending_total: 'int') */
+export interface DailyLimitsProjection {
+  items: DailyLimitProjection[];
+  pending_total: number;
+}
