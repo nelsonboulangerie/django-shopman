@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 from shopman.orderman.models import Order
 
+from shopman.shop.adapters import notification_manychat
 from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage, Shop
 from shopman.shop.services import notification
 
@@ -60,7 +61,8 @@ def _backends(monkeypatch, outcome=None):
     def make(name):
         def send(*, recipient, template, context, **kwargs):
             sent.append((name, template))
-            return outcome if outcome is not None else {"success": True, "message_id": f"{name}.{len(sent)}"}
+            saiu = {"text": notification_manychat._build_message(template, context), "approved_template": False}
+            return outcome if outcome is not None else {"success": True, "message_id": f"{name}.{len(sent)}", "sent": saiu}
         return SimpleNamespace(send=send)
 
     monkeypatch.setattr("shopman.shop.notifications.get_backend", lambda name: make(name))
@@ -150,19 +152,6 @@ def test_conversa_encerrada_nao_recebe_a_nota(order, monkeypatch):
     notification.deliver_order_notification(order, "payment_requested", {"order_ref": order.ref})
 
     assert not _notes().exists()
-
-
-def test_template_aprovado_nao_leva_o_codigo_pix_e_a_nota_nao_diz_que_levou(order, monkeypatch):
-    conversation = _conversation()
-    _chain(monkeypatch, ["manychat"])
-    _backends(monkeypatch)
-    monkeypatch.setattr("shopman.shop.adapters.notification_manychat.sends_as_flow", lambda template: True)
-
-    notification.deliver_order_notification(order, "payment_requested", {"order_ref": order.ref})
-
-    note = _notes(conversation).get()
-    assert note.envelope["approved_template"] is True
-    assert PIX not in note.text and "Código PIX" not in note.text, note.text
 
 
 def test_falhar_ao_gravar_nao_falha_o_aviso_nem_o_reenvia(order, monkeypatch):

@@ -94,7 +94,7 @@ def _ctx(order) -> dict:
 def test_encomenda_fora_da_janela_sai_pelo_modelo_novo_com_as_quatro_variaveis(calls, variant_on):
     order = _order(delivery_date=_amanha().isoformat(), is_preorder=True, fulfillment_type="pickup")
 
-    assert mc.send("+5543981234567", "order_accepted", _ctx(order)) is True
+    assert mc.send("+5543981234567", "order_accepted", _ctx(order))["success"] is True
 
     assert _flow_ns(calls) == PREORDER_FLOW
     fields = _fields(calls)
@@ -110,7 +110,7 @@ def test_encomenda_fora_da_janela_sai_pelo_modelo_novo_com_as_quatro_variaveis(c
 def test_pedido_do_dia_continua_no_pedido_confirmado(calls, variant_on):
     order = _order(delivery_date=timezone.localdate().isoformat(), fulfillment_type="pickup")
 
-    assert mc.send("+5543981234567", "order_accepted", _ctx(order)) is True
+    assert mc.send("+5543981234567", "order_accepted", _ctx(order))["success"] is True
 
     assert _flow_ns(calls) == OLD_FLOW
     assert "status_note" not in _fields(calls)
@@ -121,7 +121,7 @@ def test_enquanto_o_modelo_esta_em_analise_a_encomenda_sai_pelo_pedido_confirmad
     monkeypatch.setattr(mc.logger, "info", lambda msg, *args, **kw: seen.append(msg % args if args else msg))
     order = _order(delivery_date=_amanha().isoformat(), is_preorder=True, fulfillment_type="delivery")
 
-    assert mc.send("+5543981234567", "order_accepted", _ctx(order)) is True
+    assert mc.send("+5543981234567", "order_accepted", _ctx(order))["success"] is True
 
     assert _flow_ns(calls) == OLD_FLOW
     assert "status_note" not in _fields(calls)
@@ -137,7 +137,7 @@ def test_flow_no_admin_tambem_liga_a_variante(calls):
     )
     order = _order(delivery_date=_amanha().isoformat(), is_preorder=True, fulfillment_type="pickup")
 
-    assert mc.send("+5543981234567", "order_accepted", _ctx(order)) is True
+    assert mc.send("+5543981234567", "order_accepted", _ctx(order))["success"] is True
 
     assert _flow_ns(calls) == PREORDER_FLOW
 

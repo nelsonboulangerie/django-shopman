@@ -183,6 +183,10 @@ def derive_context(context: dict | None) -> dict:
         else ""
     )
 
+    # O prazo do chamado da fila (" até as 9h15"), auto-suprimível: sem ele, a frase
+    # segue inteira. Decisão do dono de 29/12/2026.
+    ctx["waitlist_deadline_note"] = _waitlist_deadline_note(ctx.get("waitlist_deadline"))
+
     # Sufixos que `services/notification._build_context` preenche no fluxo de pedido;
     # o default vazio cobre a chamada DIRETA ao adapter (produção, compras, campanha),
     # que não passa por lá e deixaria o rótulo cru na mensagem.
@@ -222,6 +226,18 @@ def _payment_deadline(payment) -> str:
     return format_deadline(expires_at)
 
 
+def _waitlist_deadline_note(value) -> str:
+    """" até as 9h15" (hoje) ou " até amanhã às 0h05"; vazio sem prazo ou com ele vencido."""
+    from django.utils.dateparse import parse_datetime
+
+    from shopman.shop.services.business_calendar import format_deadline
+
+    when = format_deadline(parse_datetime(str(value or "")))
+    if when.startswith("hoje às "):
+        return f" até as {when.removeprefix('hoje às ')}"
+    return f" até {when}" if when else ""
+
+
 def render_message(event: str, context: dict, fallback_templates: dict[str, str]) -> str:
     """Corpo da mensagem: Admin (DB) → fallback hardcoded do canal → genérico."""
     ctx = derive_context(context)
@@ -229,6 +245,8 @@ def render_message(event: str, context: dict, fallback_templates: dict[str, str]
     tpl = body or fallback_templates.get(event)
     if tpl:
         rendered = _with_stock_alert_management(event, render_template(tpl, ctx), ctx)
+        if event == "waitlist_available":
+            rendered = _with_waitlist_deadline(tpl, rendered, ctx)
         return _with_fiscal_note(rendered, ctx)
 
     order_ref = ctx.get("order_ref", "")
@@ -244,6 +262,14 @@ def _with_stock_alert_management(event: str, rendered: str, context: dict) -> st
         return rendered
     note = str(context.get("management_note") or "").strip()
     return f"{rendered.rstrip()}\n{note}" if note else rendered
+
+
+def _with_waitlist_deadline(tpl: str, rendered: str, context: dict) -> str:
+    """O texto próprio da loja que não traz o prazo da vaga o ganha no fim, uma vez."""
+    note = context["waitlist_deadline_note"]
+    if not note or ("waitlist_deadline_note" in tpl and note in rendered):
+        return rendered
+    return f"{rendered.rstrip()}\nVocê tem{note} para confirmar."
 
 
 def _with_fiscal_note(rendered: str, context: dict) -> str:

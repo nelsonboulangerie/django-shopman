@@ -90,7 +90,7 @@ _REPAYMENT = {"after_intent_ref": "PAY-OLD", "pix_allowed": True}
 
 
 def test_novo_pagamento_sai_pelo_modelo_novo_com_o_prazo(calls, variant_on):
-    assert mc.send("+5543981234567", "payment_requested", _ctx(repayment=_REPAYMENT)) is True
+    assert mc.send("+5543981234567", "payment_requested", _ctx(repayment=_REPAYMENT))["success"] is True
 
     assert _flow_ns(calls) == REPAYMENT_FLOW
     fields = _fields(calls)
@@ -106,7 +106,7 @@ def test_enquanto_o_modelo_esta_em_analise_sai_o_pagamento_solicitado(calls, mon
     seen: list[str] = []
     monkeypatch.setattr(mc.logger, "info", lambda msg, *args, **kw: seen.append(msg % args if args else msg))
 
-    assert mc.send("+5543981234567", "payment_requested", _ctx(repayment=_REPAYMENT)) is True
+    assert mc.send("+5543981234567", "payment_requested", _ctx(repayment=_REPAYMENT))["success"] is True
 
     assert _flow_ns(calls) == OLD_FLOW
     assert "payment_deadline" not in _fields(calls)
@@ -124,7 +124,7 @@ def test_enquanto_o_modelo_esta_em_analise_sai_o_pagamento_solicitado(calls, mon
     ],
 )
 def test_fora_do_novo_pagamento_continua_o_pagamento_solicitado(calls, variant_on, ctx):
-    assert mc.send("+5543981234567", "payment_requested", ctx) is True
+    assert mc.send("+5543981234567", "payment_requested", ctx)["success"] is True
 
     assert _flow_ns(calls) == OLD_FLOW
 
@@ -136,6 +136,6 @@ def test_flow_no_admin_tambem_liga_a_variante(calls):
         event="payment_requested_card_repayment", subject="x", body="y", whatsapp_flow_ns=REPAYMENT_FLOW
     )
 
-    assert mc.send("+5543981234567", "payment_requested", _ctx(repayment=_REPAYMENT)) is True
+    assert mc.send("+5543981234567", "payment_requested", _ctx(repayment=_REPAYMENT))["success"] is True
 
     assert _flow_ns(calls) == REPAYMENT_FLOW

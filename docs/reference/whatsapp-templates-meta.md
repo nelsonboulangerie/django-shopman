@@ -169,7 +169,7 @@ em aviso de pedido desde a OC-01; a trava é
    (evento-variante `order_dispatched_courier`), porque um botão não pode ficar vazio.
 9. **Nada auto-suprimível atravessa.** A Meta não aceita parâmetro vazio, então todo pedaço
    que o código apaga sozinho quando não há dado **não pode virar variável**: `{eta_note}`,
-   `{courier_tracking_suffix}`, `{reserve_note}`, `{deadline_note}`, `{pix_suffix}`,
+   `{courier_tracking_suffix}`, `{reserve_note}`, `{deadline_note}`, `{waitlist_deadline_note}`, `{pix_suffix}`,
    `{reason_note}`, `{tracking_suffix}`, `{reorder_suffix}`, `{commitment_suffix}`, `{cancellation_reason_suffix}`. Eles continuam saindo inteiros
    por SMS e e-mail, que interpolam na hora. No template, ou a informação é fixa no texto,
    ou fica de fora.
@@ -614,6 +614,8 @@ Pedido remoto anotado no PDV (encomenda por telefone/WhatsApp): a venda fechou e
 - Botão URL: `Confirmar pedido` → `/pedido/{{1}}` (`order_ref`)
 
 > ⚠️ Não ligar `waitlist.enabled` antes do #392 estar no ar — ver a política de fila.
+
+> **O prazo da vaga (dono, 29/12/2026).** Vai dentro do `{{2}}`: `order_ref_short` sai como `A47 até as 9h15`, e a frase aprovada lê "Confirme seu pedido A47 até as 9h15 para garantir a sua vaga". Nenhum modelo nem campo novo. Sem prazo, vai só `A47`. No texto livre, no SMS e no e-mail ele está na frase padrão; o texto próprio do Admin que não o traz ganha "Você tem até as 9h15 para confirmar." no fim.
 
 ### `fila_vaga_liberada` — evento `waitlist_released` · aprovado (leitura de 20/11/2026)
 - Corpo: `Oi, {{1}}. O prazo para confirmar o pedido {{2}} acabou e liberamos a reserva. Nada foi cobrado.`

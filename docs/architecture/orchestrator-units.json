@@ -12915,8 +12915,7 @@
             "_shop_name",
             "_CONVERSATION_BACKENDS",
             "ORDER_NOTICE_NOTE",
-            "_note_in_conversation",
-            "_sent_as_approved_template"
+            "_note_in_conversation"
           ]
         }
       ],
@@ -12935,9 +12934,7 @@
       "config_surface": [
         "DEBUG",
         "SHOPMAN_FOCUS_NFE",
-        "SHOPMAN_MANYCHAT",
-        "SHOPMAN_STOREFRONT_BASE_URL",
-        "SHOPMAN_WHATSAPP"
+        "SHOPMAN_STOREFRONT_BASE_URL"
       ],
       "tests": [
         "shopman/shop/tests/test_notification_relay_contact.py::test_ifood_relay_does_not_notify_and_consults_no_backend",

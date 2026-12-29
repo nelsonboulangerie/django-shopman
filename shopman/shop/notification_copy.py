@@ -26,6 +26,40 @@ from __future__ import annotations
 
 import unicodedata
 
+#: O corpo aprovado na Meta, por evento ou variante; o teste do envio o compara com ``whatsapp-templates-meta.md``.
+APPROVED_BODIES: dict[str, str] = {
+    "order_received": "Oi, {customer_name}! Recebemos seu pedido {order_ref_short}. Estamos conferindo a disponibilidade e avisamos em seguida.",
+    "order_received_outside_hours": "Oi, {customer_name}! Recebemos seu pedido {order_ref_short} fora do nosso horário. Vamos conferir assim que abrirmos e avisamos por aqui.",
+    "order_accepted": "Seu pedido {order_ref_short} está confirmado. O total é {total}. Vamos preparar com todo carinho. ✨",
+    "order_accepted_preorder": "Sua encomenda {order_ref_short} está confirmada para {status_note}. O total é {order_total_display}. Vamos preparar com todo carinho. ✨",
+    "order_preparing": "Estamos preparando seu pedido {order_ref_short} com todo carinho. {status_note}. Qualquer dúvida, estamos à disposição.",
+    "order_ready_pickup": "Seu pedido {order_ref_short} está pronto e esperando por você no balcão. ✨",
+    "order_ready_delivery": "Seu pedido {order_ref_short} está pronto e aguardando o entregador. Avisamos assim que sair.",
+    "order_dispatched": "Seu pedido {order_ref_short} saiu para entrega. Quando receber, é só confirmar.",
+    "order_dispatched_courier": "Seu pedido {order_ref_short} saiu para entrega. No botão abaixo você acompanha o entregador até a sua porta. Quando receber, é só confirmar. ✨",
+    "order_delivered": "Seu pedido {order_ref_short} foi entregue. Qualquer dúvida, estamos à disposição.",
+    "fiscal_note_ready": "A nota fiscal do pedido {order_ref_short} está disponível.",
+    "order_cancelled": "Oi, {customer_name}. Seu pedido {order_ref_short} foi cancelado. {status_note} Qualquer dúvida, estamos à disposição. 😌",
+    "order_rejected": "Oi, {customer_name}. Não conseguimos confirmar seu pedido {order_ref_short} desta vez. {status_note} Se houve cobrança, devolvemos o valor. Qualquer dúvida, estamos à disposição. 😌",
+    "preorder_reminder": "Oi, {customer_name}! Lembrando que seu pedido {order_ref_short} está agendado para amanhã. Vamos preparar com todo carinho. ✨",
+    "order_rescheduled": "Oi, {customer_name}! Seu pedido {order_ref_short} foi reagendado para {status_note}. Qualquer dúvida, estamos à disposição.",
+    "order_updated": "Oi, {customer_name}! Atualizamos seu pedido {order_ref_short} conforme combinado. {status_note} Qualquer dúvida, estamos à disposição.",
+    "order_delayed": "Oi, {customer_name}! Aqui é da {shop_name} 💛 Seu pedido {order_ref_short} vai atrasar um pouco: a nova previsão é {status_note}, e sinto muito por isso. Qualquer dúvida, é só responder aqui.",
+    "order_item_missing": "Oi, {customer_name}! Aqui é da {shop_name} 💛 No seu pedido {order_ref_short}, vai faltar o item {status_note}, e sinto muito por isso. Posso trocar por outro produto ou devolver esse valor. Me responde aqui como fica melhor para você.",
+    "order_reschedule_needed": "Oi, {customer_name}! Aqui é da {shop_name} 💛 Não vamos conseguir aprontar seu pedido {order_ref_short} para {status_note}, como combinamos, e sinto muito por isso. Posso remarcar para outro dia ou cancelar e devolver o valor. Me responde aqui como fica melhor para você.",
+    "payment_requested": "Oi, {customer_name}! Seu pedido {order_ref_short} está reservado. Falta só o pagamento.",
+    "payment_requested_card_repayment": "Oi, {customer_name}! A cobrança no cartão do seu pedido {order_ref_short} falhou, e nada foi cobrado. Seu pedido segue reservado até {payment_deadline}: dá para pagar com Pix ou com outro cartão. 💛",
+    "payment_link_sent": "Oi, {customer_name}! Anotamos seu pedido {order_ref_short} no valor de {total}. Pague até {payment_deadline} para garantir. Depois disso liberamos a reserva.",
+    "payment_confirmed": "Obrigada, {customer_name}! Recebemos o pagamento do seu pedido {order_ref_short}. Vamos atualizando você por aqui.",
+    "payment_reminder": "Oi, {customer_name}! Seu pedido {order_ref_short} ainda aguarda o pagamento via Pix.",
+    "payment_failed": "Oi, {customer_name}. Não conseguimos gerar o pagamento do seu pedido {order_ref_short}. Qualquer dúvida, estamos à disposição.",
+    "payment_refunded": "Oi, {customer_name}! Devolvemos {refund_amount_display} do seu pedido {order_ref_short}. {status_note}. Qualquer dúvida, estamos à disposição.",
+    "order_returned": "Oi, {customer_name}. Registramos a devolução de todos os itens do seu pedido {order_ref_short}. {status_note}. Qualquer dúvida, estamos à disposição.",
+    "waitlist_available": "Oi, {customer_name}! A fornada que você esperava ficou pronta. Confirme seu pedido {order_ref_short} para garantir a sua vaga.",
+    "waitlist_released": "Oi, {customer_name}. O prazo para confirmar o pedido {order_ref_short} acabou e liberamos a reserva. Nada foi cobrado.",
+    "loyalty_earned": "Parabéns, {customer_name}! 💛✨ Você ganhou pontos de fidelidade com o pedido {order_ref_short}. Obrigada por nos prestigiar!",
+}
+
 CUSTOMER_COPY: dict[str, dict[str, str]] = {
     # ── Ciclo do pedido ──────────────────────────────────────────────────
     "order_received": {
@@ -252,7 +286,7 @@ CUSTOMER_COPY: dict[str, dict[str, str]] = {
         "subject": "Chegou a sua vez: confirme o pedido {order_ref_short}",
         "body": (
             "Oi{customer_name_greeting}! A fornada que você esperava ficou pronta. "
-            "Confirme seu pedido *{order_ref_short}* para garantir a sua vaga: {tracking_url}"
+            "Confirme seu pedido *{order_ref_short}*{waitlist_deadline_note} para garantir a sua vaga: {tracking_url}"
         ),
     },
     "waitlist_released": {

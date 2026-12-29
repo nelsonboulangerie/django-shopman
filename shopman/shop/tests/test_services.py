@@ -1107,7 +1107,7 @@ class TestNotificationService:
                     return_value=SimpleNamespace(
                         success=True,
                         error=None,
-                        message_id="mc-accepted-123",
+                        message_id="mc-accepted-123", sent=None,
                     ),
                 ) as mock_notify:
                     success, error = deliver_order_notification(
@@ -1141,7 +1141,7 @@ class TestNotificationService:
             with patch("shopman.shop.notifications.get_backend", return_value=backend):
                 with patch(
                     "shopman.shop.services.notification.notify",
-                    return_value=SimpleNamespace(success=True, error=None),
+                    return_value=SimpleNamespace(success=True, error=None, sent=None),
                 ) as mock_notify:
                     success, error = deliver_order_notification(
                         order,

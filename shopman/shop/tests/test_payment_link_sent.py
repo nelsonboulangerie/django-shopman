@@ -361,7 +361,7 @@ def _deliver(order, *, outcomes: dict[str, bool], receipt: bool = True):
         ok = outcomes.get(backend, True)
         return SimpleNamespace(
             success=ok,
-            error=None if ok else "down",
+            error=None if ok else "down", sent=None,
             message_id=f"id-{backend}" if ok and receipt else None,
         )
 
@@ -579,7 +579,7 @@ def test_os_cinco_campos_chegam_ao_manychat(manychat_calls):
     expires_at = (timezone.now() + timedelta(hours=3)).isoformat()
     context = _build_context(_order(expires_at=expires_at), {"order_ref": "PDV-260925-A47"}, "payment_link_sent")
 
-    assert notification_manychat.send("+5543999990001", "payment_link_sent", context) is True
+    assert notification_manychat.send("+5543999990001", "payment_link_sent", context)["success"] is True
 
     fields = _fields(manychat_calls)
     assert MANYCHAT_FIELDS <= set(fields), MANYCHAT_FIELDS - set(fields)

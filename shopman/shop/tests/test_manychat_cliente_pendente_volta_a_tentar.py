@@ -151,7 +151,7 @@ def test_o_provedor_aceita_e_o_aviso_seguinte_sai_pelo_whatsapp(provider, custom
     ManychatContactRetryHandler().handle(message=retries()[0], ctx={})
 
     assert not marked(customer)
-    assert notify() is True and provider.sent == [77]
+    assert notify()["success"] is True and provider.sent == [77]
 
 
 def test_o_contato_que_agora_aparece_na_busca_nao_e_criado_de_novo(provider, customer):
@@ -161,7 +161,7 @@ def test_o_contato_que_agora_aparece_na_busca_nao_e_criado_de_novo(provider, cus
     run(retries()[0])
 
     assert provider.calls == ["lookup"] and not marked(customer)
-    assert notify() is True and provider.sent == [88]
+    assert notify()["success"] is True and provider.sent == [88]
 
 
 def test_recusado_de_novo_nao_repete_no_mesmo_dia_e_tenta_no_outro(provider, customer):
@@ -210,7 +210,7 @@ def test_conta_em_exclusao_ou_encerrada_nao_ganha_contato(provider, customer):
 def test_o_cliente_que_escreve_ganha_vinculo_mesmo_marcado(provider, customer, whatsapp_id):
     ManychatIdentityBridge().upsert_subscriber({"id": "555", "whatsapp_id": whatsapp_id, "first_name": "Ana"})
     assert Customer.objects.count() == 1
-    assert notify() is True and provider.sent == [555]
+    assert notify()["success"] is True and provider.sent == [555]
     assert provider.calls == [] and retries() == []
 
 
