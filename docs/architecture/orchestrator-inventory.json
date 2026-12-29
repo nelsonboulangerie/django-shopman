@@ -3331,6 +3331,84 @@
       ]
     },
     {
+      "path": "shopman/shop/conversational/rival/__init__.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": []
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/rival/contracts.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Answer",
+            "Ask",
+            "Block",
+            "Call",
+            "Json",
+            "Offer",
+            "Party",
+            "Receipt",
+            "Store",
+            "View"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/rival/turn.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "AI",
+            "Attendant",
+            "Entry",
+            "Journal",
+            "READ",
+            "REVIEW",
+            "STEP",
+            "Send",
+            "State",
+            "WHO",
+            "WRITE",
+            "_Moved",
+            "_Turn",
+            "_fits",
+            "fold"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/conversational/store.py",
       "touchpoints": [
         "outro"
