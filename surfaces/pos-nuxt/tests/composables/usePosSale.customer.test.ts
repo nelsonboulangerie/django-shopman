@@ -338,6 +338,11 @@ describe("usePosSale — a lista de clientes é para reconhecer, não para ler",
 describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pediram", () => {
   const BIA = lookupProjection({ ref: "CUST-B", name: "Bia", phone: "+5543999990002" });
   const CARLA = { ref: "CUST-C", name: "Carla", phone: "", document: "", email: "" };
+  const CONFLICT = Object.assign(new Error("conflito"), { status: 409, data: {
+    detail: "Este telefone já é de Ana.",
+    error: { code: "customer_conflict", message: "Este telefone já é de Ana.", field: "customer_phone",
+      candidates: [{ ref: "CUST-A", name: "Ana", phone: "43999990002", email: "", tax_id: "", matched_by: ["phone"], is_current: false }] },
+  } });
   const disposers: Array<() => void> = [];
   afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
 
@@ -386,11 +391,7 @@ describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pe
   it("abriu outra comanda e o cadastro foi recusado: nenhuma pergunta nem erro cai nela", async () => {
     const { sale, pending, refuse } = await saving();
     await openOther(sale);
-    refuse(Object.assign(new Error("conflito"), { status: 409, data: {
-      detail: "Este telefone já é de Ana.",
-      error: { code: "customer_conflict", message: "Este telefone já é de Ana.", field: "customer_phone",
-        candidates: [{ ref: "CUST-A", name: "Ana", phone: "43999990002", email: "", tax_id: "", matched_by: ["phone"], is_current: false }] },
-    } }));
+    refuse(CONFLICT);
     expect(await pending).toBe(false);
     expect(sale.customerDecision.value).toBeNull();
     expect(sale.serverError.value).toBe("");
@@ -419,12 +420,28 @@ describe("usePosSale: a resposta do cadastro é da comanda e do cliente que a pe
     expect(sale.customerDecision.value).toBeNull();
   });
 
-  it("o e-mail do comprovante que era do cliente sai com ele; o que o operador ditou fica", async () => {
+  it("voltar ao quadro com o cadastro a caminho: a pergunta não nasce, e a tela diz de qual comanda era", async () => {
+    const { sale, pending, refuse } = await saving();
+    sale.goToTabs();
+    await nextTick();
+    refuse(CONFLICT);
+    expect(await pending).toBe(false);
+    expect(sale.customerDecision.value).toBeNull();
+    expect(vi.mocked(toast.warning).mock.calls.at(-1)![1]!.description).toContain("Confira o cliente da comanda M1");
+  });
+
+  it.each(["CUST-B", ""])("qualquer dado de quem compra, sozinho, sai com ele (cadastro: %j)", async (ref) => {
+    // Lido da venda nova, e não de uma lista: campo novo nasce coberto.
     const { sale } = await saving();
-    for (const [typed, left] of [["bia@x.com", ""], ["outro@x.com", "outro@x.com"]] as const) {
-      Object.assign(sale.cart, { customerRef: "CUST-B", customerEmail: "bia@x.com", receiptEmail: typed });
+    const buyer = () => Object.fromEntries(Object.entries(sale.cart).filter(([key]) => /^(customer(?!Ref)|invoice|wantsCpf|receipt|saveReceipt|confirmReceipt)/.test(key)).map(([key, value]) => [key, Array.isArray(value) ? [...value] : value]));
+    sale.clearCustomer();
+    const initial = buyer();
+    for (const [key, value] of Object.entries(initial)) {
+      // Sem cadastro, é o nome digitado que diz que há alguém na venda.
+      Object.assign(sale.cart, initial, { customerRef: ref, customerName: ref ? "" : "Bia" }, { [key]: Array.isArray(value) ? ["email"] : typeof value === "string" ? "bia@x.com" : true });
+      dollarFetch.mockRejectedValueOnce(new Error("offline"));
       await sale.selectCustomerResult(CARLA);
-      expect(sale.cart.receiptEmail).toBe(left);
+      expect(buyer(), key).toEqual({ ...initial, customerName: "Carla" });
     }
   });
 });
