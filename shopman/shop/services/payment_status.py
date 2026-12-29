@@ -41,8 +41,8 @@ __all__ = [
     "charge_deadline",
     "charge_state",
     "charge_timer",
-    "deadline_reason_key",
     "charge_was_tried",
+    "deadline_reason_key",
     "get_payment_status",
     "has_sufficient_captured_payment",
 ]
