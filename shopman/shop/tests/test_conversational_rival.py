@@ -10,7 +10,7 @@ from shopman.shop.conversational.rival.contracts import Answer, Ask, Block, Offe
 from shopman.shop.conversational.rival.turn import Attendant, Entry, fold
 
 SECRET = "Rua Sigilosa 12"
-YES = {"value": "", "more": False}
+YES = {"value": "", "only": True}
 
 
 class Diary:
@@ -112,8 +112,8 @@ class World:
 
     def asked(self):
         """Uma conversa em que o cliente acabou de receber o resumo; devolve o número dele."""
-        self.steps += [{"use": [{"offer": "add", "args": {"name": "a"}}]}]
-        self.steps += [{"use": [{"offer": "place"}], "finish": True}]
+        self.steps += [{"use": [{"offer": "add", "args": {"name": "a"}}], "again": True}]
+        self.steps += [{"use": [{"offer": "place"}]}]
         self.run("quero a, pode fechar")
         assert self.sent[-1].endswith("Confirma?") and not self.shop.placed
         return fold(self.diary.rows).asked.id
@@ -165,7 +165,7 @@ def test_yes_to_something_else_is_not_a_yes_to_the_summary(world):
 
 def test_yes_written_before_the_summary_left_does_not_count(world):
     world.meanwhile = ["sim"]
-    world.steps = [{"use": [{"offer": "add", "args": {"name": "a"}}]}, {"use": [{"offer": "place"}], "finish": True}]
+    world.steps = [{"use": [{"offer": "add", "args": {"name": "a"}}], "again": True}, {"use": [{"offer": "place"}]}]
     world.steps += [{"say": "Confere o resumo?"}]
     world.run("quero a, pode fechar")
     assert not world.shop.placed and "read" not in world.calls and world.sent[-1] == "Confere o resumo?"
@@ -177,7 +177,7 @@ def test_asked_data_is_only_what_the_customer_wrote(world, copied, accepted):
     look, act = world.shop.look, world.shop.act
     world.shop.look = lambda *a: replace(look(*a), ask=replace(look(*a).ask, kind="sealed:code"))
     world.shop.act = lambda who, change, *, slot: answers.append(change.value) or act(who, change, slot=slot)
-    world.readings, world.steps = [{"to": to, "by": to + 2, "value": copied, "more": True}], [{"say": "Certo."}]
+    world.readings, world.steps = [{"to": to, "by": to + 2, "value": copied}], [{"say": "Certo."}]
     look_after = world.shop.look
     world.shop.look = lambda *a: look(*a) if answers else look_after(*a)
     world.run("é 12345")
@@ -237,7 +237,7 @@ def test_sole_block_leaves_without_a_word_from_the_ai(world):
 def test_message_in_the_middle_discards_the_draft_and_answers_both_once(world):
     def interrupted():
         world.say("aliás, que horas abre?")
-        return {"use": [{"offer": "add", "args": {"name": "a"}}], "finish": True}
+        return {"use": [{"offer": "add", "args": {"name": "a"}}]}
 
     world.steps = [interrupted, {"say": "Abre às 8."}]
     world.run("quero a")
@@ -246,7 +246,7 @@ def test_message_in_the_middle_discards_the_draft_and_answers_both_once(world):
 
 @pytest.mark.parametrize("where", ["act", "send"])
 def test_crash_and_resume_never_doubles_nor_silences(world, where):
-    world.steps = [{"use": [{"offer": "add", "args": {"name": "a"}}], "finish": True}, {"say": "Mais algo?"}]
+    world.steps = [{"use": [{"offer": "add", "args": {"name": "a"}}]}, {"say": "Mais algo?"}]
     if where == "act":
         world.shop.crash = OSError("caiu depois de gravar")
         with pytest.raises(OSError):
@@ -387,3 +387,150 @@ def test_the_question_that_changed_by_itself_goes_along_with_the_news(world):
     news(world)
     world.run()
     assert world.sent[-1].startswith("Ficou pronto!") and world.sent[-1].endswith("Confirma?")
+
+
+ADD = {"offer": "add", "args": {"name": "a"}}
+
+
+def test_change_and_question_leave_in_one_message_with_two_calls(world):
+    world.steps = [{"use": [ADD], "say": "Abre às 8."}]
+    world.run("quero a; que horas abre?")
+    assert world.sent == ["Itens: ['a']\n\nAbre às 8."]
+    assert world.calls == ["write", "review"]
+
+
+def test_a_rejected_text_is_rewritten_but_the_change_is_not_repeated(world):
+    world.steps = [{"use": [ADD], "say": "Pedido fechado!"}, {"use": [ADD], "say": "Abre às 8."}]
+    world.verdicts = [{"ok": False, "why": "nada foi fechado"}]
+    world.run("quero a; que horas abre?")
+    assert world.shop.items == ["a"] and world.sent == ["Itens: ['a']\n\nAbre às 8."]
+
+
+@pytest.mark.parametrize("args", [{}, None, {"name": "z"}, {"name": "a", "extra": 1}])
+def test_an_incomplete_call_never_reaches_the_store_nor_the_customer(world, args):
+    world.steps = [{"use": [{"offer": "add", "args": args}]}, {"use": [ADD]}]
+    world.run("quero a")
+    assert len(world.shop.slots) == 1 and world.sent == ["Itens: ['a']\n\nAlgo mais?"]
+    assert "'name': {'enum': ['a', 'b']}" in world.seen[-1].split("NADA FOI FEITO")[1]
+
+
+def test_a_refused_change_is_for_the_ai_to_explain(world):
+    act = world.shop.act
+    world.shop.act = lambda *a, **k: act(*a, **k) and Receipt("refused", Block("Isso eu não faço.", "falta o tamanho"))
+    world.steps = [{"use": [ADD]}, {"say": "Qual tamanho?"}]
+    world.run("quero a")
+    assert world.sent == ["Qual tamanho?"] and "falta o tamanho" in world.seen[1]
+
+
+def test_the_new_summary_tells_the_change_once(world):
+    world.asked()
+    world.shop.items = []
+    world.steps = [{"use": [ADD, {"offer": "add", "args": {"name": "b"}}], "say": "Abre às 8."}]
+    world.run("troca por a e b; que horas abre?")
+    assert world.sent[-1].startswith("Abre às 8.\n\nResumo: ['a', 'b']")
+
+
+def on_the_table(world, *blocks):
+    look = world.shop.look
+
+    def looking(*args):
+        view = look(*args)
+        return replace(view, blocks=(*view.blocks, *(b for b, when in blocks if when(world.shop))))
+
+    world.shop.look = looking
+
+
+def test_what_the_customer_needs_after_the_yes_leaves_without_the_ai(world):
+    code = Block("Código: 000201", "[código para pagar]")
+    on_the_table(world, (code, lambda shop: shop.placed))
+    to = world.asked()
+    world.readings = [{"to": to, "by": to + 2, **YES}]
+    world.run("sim")
+    assert world.sent[-1] == "Fechado! Pague em https://p.ag\n\nCódigo: 000201\n\nAlgo mais?"
+    assert not [m for m in world.seen if "000201" in m]
+
+
+def test_the_code_survives_a_crash_between_the_yes_and_the_message(world):
+    on_the_table(world, (Block("Código: 000201", "[código]"), lambda shop: shop.placed))
+    world.asked()
+    world.shop.crash = OSError("caiu depois de gravar")
+    world.say("Confirmar", ask="ask:['a']", value="yes")
+    with pytest.raises(OSError):
+        world.run()
+    world.steps = [{"say": "Certo."}]
+    world.run()
+    assert "Código: 000201" in world.sent[-1] and world.shop.placed == [["a"]]
+
+
+def test_a_warning_that_the_change_raised_leaves_by_itself_and_only_once(world):
+    warning, cart = Block("Atenção: tem X.", "aviso X", sole=True), Block("Na mesa: a", "mesa a")
+    on_the_table(world, (warning, lambda shop: shop.items), (cart, lambda shop: shop.items))
+    world.steps = [{"use": [ADD], "say": "Pode comer."}, {"use": [ADD]}]
+    world.run("quero a")
+    world.run("mais um")
+    assert world.sent == ["Itens: ['a']\n\nAtenção: tem X.", "Itens: ['a', 'a']\n\nAlgo mais?"]
+
+
+def test_last_try_does_not_swallow_the_receipt(world):
+    look, act = world.shop.look, world.shop.act
+
+    def down(*args):
+        raise OSError("fora do ar")
+
+    def acting(*args, **options):
+        world.shop.look = down  # muda, e a loja some antes de a resposta ser escrita
+        return act(*args, **options)
+
+    world.shop.act, world.steps = acting, [{"use": [ADD]}]
+    world.run("quero a", last_try=True)
+    world.shop.look = look
+    world.run()
+    assert world.sent == ["Já volto.", "Itens: ['a']"]
+
+
+def test_the_reviewer_sees_what_goes_along(world):
+    world.asked()
+    world.steps = [{"use": [{"offer": "add", "args": {"name": "b"}}], "say": "Abre às 8."}]
+    world.run("mais b; que horas abre?")
+    assert "VAI JUNTO: [\"Resumo: ['a', 'b']. Confirma?\"]" in world.seen[-1]
+
+
+def test_a_question_typed_in_a_rush_before_the_button_is_still_answered(world):
+    world.asked()
+    world.diary.pace = 1.0
+    world.say("que horas abre?")
+    world.say("Confirmar", ask="ask:['a']", value="yes")
+    world.steps = [{"say": "Abre às 8."}]
+    world.run()
+    assert world.shop.placed == [["a"]] and world.sent[-1].endswith("Abre às 8.")
+
+
+def test_blocks_the_ai_asks_for_do_not_ride_along_with_a_change(world):
+    on_the_table(world, (Block("Na mesa: a", "mesa a"), lambda shop: True))
+    world.steps = [{"use": [ADD], "show": ["v0.b1"]}]
+    world.run("quero a")
+    assert world.sent == ["Itens: ['a']\n\nAlgo mais?"]
+
+
+def test_a_refused_yes_is_told_by_the_store(world):
+    to = world.asked()
+    act = world.shop.act
+    world.shop.act = lambda who, change, *, slot: world.shop.items.append("b") or act(who, change, slot=slot)
+    world.readings = [{"to": to, "by": to + 2, **YES}]
+    world.run("sim")
+    assert not world.shop.placed
+    assert world.sent[-1].startswith("O resumo mudou.") and world.sent[-1].endswith("['a', 'b'] para Rua Sigilosa 12. Confirma?")
+
+
+def test_a_question_that_vanished_never_leaves_an_empty_message(world):
+    world.asked()
+    look = world.shop.look
+
+    def vanish():
+        world.shop.asking = False
+        world.shop.look = lambda *args: replace(look(*args), missing="")
+        return {"show": ["ask"]}
+
+    world.steps = [vanish]
+    world.run("mostra de novo?")
+    assert world.sent[-1] == "Já volto."
