@@ -151,6 +151,9 @@ class CatalogItemProjection:
     # O que o item pode conter e o cliente evita ("soja"), quando a composição não conflita: sai do filtro com
     # contagem própria. O aviso no card ("Pode conter soja") vem em ``dietary_warnings``, com os outros.
     dietary_may_contain: tuple[str, ...] = field(default_factory=tuple)
+    # As restrições do cliente não foram lidas (falha): ninguém sabe se o item serve, e ele não é compatível (#5957).
+    # O aviso no card vem em ``dietary_warnings``.
+    dietary_unread: bool = False
     # O cliente marcou Vegetariano ou Vegano, e nem a ficha nem a etiqueta de dieta respondem: não é compatível (#5861).
     dietary_unknown: bool = False
 
@@ -891,6 +894,7 @@ def _build_items(
                 is_favorite=p.sku in favorite_skus,
                 dietary_warnings=(*conflicts, *(f"Pode conter {name}" for name in may_contain)),
                 dietary_may_contain=() if conflicts else may_contain,
+                dietary_unread=active_food_prefs is None,
                 dietary_unknown=diet_unknown(active_food_prefs, dietary_info=dietary, recipe_diet=recipe_diet),
                 allergens=allergens,
                 allergens_status=rotulo.get("allergens_status") or "unknown",
@@ -1313,8 +1317,8 @@ def notify_subscribed_skus(request: HttpRequest | None) -> set[str]:
         return set()
 
 
-def _active_food_prefs(request: HttpRequest | None):
-    """Active food-preference keys for the logged-in customer (empty otherwise)."""
+def _active_food_prefs(request: HttpRequest | None) -> frozenset[str] | None:
+    """Active food-preference keys for the logged-in customer: empty when none is marked, ``None`` when unread."""
     if request is None:
         return frozenset()
     try:
@@ -1326,9 +1330,9 @@ def _active_food_prefs(request: HttpRequest | None):
             return frozenset()
         return customer_context.active_preference_keys(customer.ref, "alimentar")
     except Exception:
-        # O cardápio ignora a preferência alimentar do cliente.
+        # O cardápio e a página do produto dizem que não leram as restrições (``dietary.PREFERENCES_UNREAD``).
         logger.warning("catalog.active_food_prefs_failed", exc_info=True)
-        return frozenset()
+        return None
 
 
 def _food_safety_notice() -> str:
