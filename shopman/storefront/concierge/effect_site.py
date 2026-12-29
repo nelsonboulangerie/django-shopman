@@ -552,6 +552,8 @@ class ConciergeEffectSite:
         state = {"order_ref": command.targets[0], "request": str(command.parameters.get("request") or "")}
         outcome = cancellation._execute(self.tool_context.conversation, state)
         if outcome.code == "cancelled" and outcome.order_ref:
+            if outcome.unread_payment:
+                self.tool_context.extra_replies.append(outcome.unread_payment)
             return Done(True, domain_refs={"effect": outcome.order_ref, "order": outcome.order_ref})
         return Done(False, refusal=ErrorCode.REVISION_CONFLICT.value)
 

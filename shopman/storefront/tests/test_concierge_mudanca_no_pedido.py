@@ -108,6 +108,24 @@ def test_she_asks_first_and_cancels_only_on_yes(placed, conversation, outbox, or
 
 
 @pytest.mark.django_db(transaction=True)
+def test_unread_payment_reaches_the_customer_and_the_team(placed, conversation, outbox, order_class_on, monkeypatch):  # noqa: F811
+    """O cliente lê que a equipe confere o pagamento, e a equipe tem o cartão da conversa dele (#6466)."""
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.services import payment
+
+    _turn(conversation, order_class_on, "cancel_order", "quero cancelar meu pedido", "mud-5")
+    monkeypatch.setattr(payment, "held_by_order_q", lambda order: None)
+    monkeypatch.setattr(payment, "captured_balance_q", lambda order, **_kwargs: None)
+    _turn(conversation, order_class_on, "affirm", "sim", "mud-6")
+
+    assert outbox.sent[-2:] == [
+        f"Pronto, cancelei o pedido {placed.ref}, como você pediu.",
+        "Não consegui conferir o pagamento agora; a equipe confere e te avisa aqui.",
+    ]
+    assert OperatorAlert.objects.filter(type="concierge_effect_unconfirmed", order_ref=placed.ref).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
 def test_no_keeps_the_order(placed, conversation, outbox, order_class_on):  # noqa: F811
     _turn(conversation, order_class_on, "cancel_order", "quero cancelar meu pedido", "mud-3")
     _turn(conversation, order_class_on, "deny", "não", "mud-4")

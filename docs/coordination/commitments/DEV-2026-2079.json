@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2079",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "não só status, mas tudo que for dado sensivel: contrato/promessa (disponibilidade, status, prazos, etc), dinheiro, saúde, etc... TUDO deve ser consultado pela IA, para ela elaborar as sentenças, e conferido de alguma forma.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2079: cancelado sem leitura do pagamento, a Concierge não fala de cobrança e a equipe recebe o cartão (storefront/concierge/cancellation.py); aceite shopman/storefront/tests/test_concierge_cancellation.py vermelho-verde na CI"
+}
