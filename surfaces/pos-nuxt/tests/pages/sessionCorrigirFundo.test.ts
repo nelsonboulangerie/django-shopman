@@ -106,7 +106,8 @@ it.each([["o turno", 2, 30000, "R$ 300,00"], ["o fundo", 1, 20000, "R$ 200,00"]]
   call.mockRejectedValueOnce({ data: { detail: "O caixa mudou.", error: { code: "cash_float_changed" } } });
   await assina();
   expect(call.mock.calls[1]![1].body).toMatchObject({ amount_q: 15000, shift: 1, previous_q: 150000, manager_approval: { pin: "4321" } });
-  expect(dialog()!.textContent!.replace(/\s+/g, " ")).toMatch(new RegExp(`aberto com ${agora.replace("$", "\\$")}.*O caixa mudou\\.`));
+  const relido = dialog()!.textContent!.replace(/\s+/g, " ");
+  for (const frase of [`aberto com ${agora}`, "O caixa mudou."]) expect(relido).toContain(frase);
 
   call.mockRejectedValueOnce(pede);
   await toca();
