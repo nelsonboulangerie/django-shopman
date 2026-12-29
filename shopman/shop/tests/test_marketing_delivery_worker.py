@@ -913,6 +913,9 @@ def test_claim_of_100_recipients_stays_within_query_budget(django_assert_max_num
     )
     _queue_all(outbox)
 
+    from shopman.shop.models import Shop
+
+    Shop.objects.create(name="Casa")  # o horário de silêncio é da loja, lida uma vez e no cache
     with django_assert_max_num_queries(10):
         report = claim_due_targets(
             worker_id="worker-query-budget",
