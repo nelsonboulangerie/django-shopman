@@ -57,8 +57,11 @@ for (const [size, width, height] of [["375", 375, 812], ["820", 820, 1180], ["13
     console.log(`COMANDA ${size}: ${ref}`);
     await page.locator("[data-pos-tab-card]").filter({ has: page.locator("span[title]", { hasText: new RegExp(`^\\D*0*${ref}$`) }) }).filter({ visible: true }).first().click();
     await settled(page);
+    await page.waitForTimeout(3000); // o envio automático à cozinha recarrega a comanda e fecha o Pagamento (main)
     await showsTheTab(page);
-    await opensPayment(page);
+    await button(page, /^Pagamento|^Outras formas|^Cobrar/).click();
+    await page.waitForTimeout(5000);
+    if (!(await page.locator("[data-pos-total]").first().isVisible())) { console.log(`FECHOU ${size}`); await opensPayment(page); }
     await says(page, "Peça R$ 24,00 · pessoa 3 de 3");
 
     // A última dá R$ 50: o troco da conta é a soma (8 + 26), e a venda fecha.
@@ -67,6 +70,7 @@ for (const [size, width, height] of [["375", 375, 812], ["820", 820, 1180], ["13
     await change(page, "34,00");
     await capture(page, testInfo, `estacao-${size}-soma`);
     await button(page, /^Validar/).click();
+    await button(page, /^OK, cobrei na maquininha/).click();
     await page.waitForTimeout(6000);
     await capture(page, testInfo, `estacao-${size}-resultado`);
     console.log(`RESULTADO ${size}: ${(await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 700)}`);
