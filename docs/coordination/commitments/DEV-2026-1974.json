@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1974",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "AUDITORIA COZINHA 6 e 7 (28/12): cartao da comanda nao diz quem iniciou; prato transferido perde o inicio do preparo",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1974: o cartão da comanda diz quem iniciou e a hora, e o ticket dividido na transferência leva o início do preparo; aceite shopman/backstage/tests/test_kds_mudanca_com_alarde.py vermelho-verde na CI"
+}

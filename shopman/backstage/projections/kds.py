@@ -134,7 +134,7 @@ class KDSTicketProjection:
     volumes_order_ref: str = ""
     volumes_revision: str = ""
     # Quem iniciou este ticket e a que horas ("Rafael", "21:56"), de
-    # ``Order.data["kds_started"]``: o nome de chamada do operador (o primeiro nome
+    # ``KDSTicket.started_by``: o nome de chamada do operador (o primeiro nome
     # da conta), nunca o login. Vazio antes do início e no ticket de comanda.
     started_by: str = ""
     started_at_display: str = ""
@@ -429,7 +429,7 @@ def build_kds_board(instance_ref: str) -> KDSBoardProjection:
         and not kds_core.recall_block_reason(sources[ticket.pk])
     ]
 
-    names = _operator_names(active, sources)
+    names = _first_names({ticket.started_by for ticket in active})
     absorbed, changes_by_pk = _changes_on_live_tickets(active, cancelled)
     stock = (
         _stock_snapshot(item.get("sku") for t in (*active, *cancelled, *done) for item in (t.items or []))
@@ -532,11 +532,11 @@ def build_kds_history(instance_ref: str, *, query: str = "", limit: int = HISTOR
 
     logins: set[str] = set()
     for ticket, _source in shown:
-        logins.update((ticket.completed_by, ticket.acknowledged_by))
+        logins.update((ticket.started_by, ticket.completed_by, ticket.acknowledged_by))
         for record in ticket.reopenings or []:
             if isinstance(record, dict):
                 logins.update((str(record.get("completed_by") or ""), str(record.get("undone_by") or "")))
-    names = {**_first_names(logins), **_operator_names([t for t, _ in shown], {t.pk: s for t, s in shown})}
+    names = _first_names(logins)
 
     return KDSHistoryProjection(
         instance_ref=instance.ref,
@@ -592,7 +592,7 @@ def _history_entry(ticket, instance, *, source, names, today) -> KDSHistoryEntry
             )
         )
         if ticket.completed_at is not None:
-            began = _started_at(ticket, source) or ticket.created_at
+            began = ticket.started_at or ticket.created_at
             prep_display = _duration_display((ticket.completed_at - began).total_seconds())
         if kds_core.recall_block_reason(source):
             reopen_block_reason = (
@@ -655,13 +655,6 @@ def _format_iso_time(value) -> str:
     return _format_time(_parse_iso(value))
 
 
-def _started_at(ticket, source):
-    """Quando o ticket foi iniciado (``Order.data["kds_started"]``); None sem registro."""
-    started = ((getattr(source, "data", None) or {}) if source is not None else {}).get("kds_started")
-    record = started.get(str(ticket.pk)) if isinstance(started, dict) else None
-    return _parse_iso(record.get("at")) if isinstance(record, dict) else None
-
-
 def _duration_display(seconds: float) -> str:
     """ "9 min", "1 h 05 min"; abaixo de um minuto, "menos de 1 min"."""
     minutes = int(max(0, seconds) // 60)
@@ -690,22 +683,6 @@ def _resolve_ticket_sources(tickets) -> dict:
         for session in Session.objects.filter(session_key__in=missing, state="open").order_by("id"):
             sources[session.session_key] = session
     return sources
-
-
-def _operator_names(tickets, sources: dict) -> dict[str, str]:
-    """``login → nome de chamada`` de quem iniciou estes tickets, numa consulta só.
-
-    ``Order.data["kds_started"][pk]["by"]`` guarda o login (o ator da API); o card
-    diz o primeiro nome da conta ("iniciado por Rafael"). Sem nome, o login.
-    """
-    logins: set[str] = set()
-    for ticket in tickets:
-        source = sources.get(ticket.pk)
-        started = ((getattr(source, "data", None) or {}) if source is not None else {}).get("kds_started")
-        record = started.get(str(ticket.pk)) if isinstance(started, dict) else None
-        if isinstance(record, dict) and record.get("by"):
-            logins.add(str(record["by"]))
-    return _first_names(logins)
 
 
 def _first_names(logins) -> dict[str, str]:
@@ -1400,7 +1377,7 @@ def _build_ticket(
         change_ticket_pks=tuple(change_ticket_pks),
         **_finish_block(ticket, source),
         **_volumes_fields(source),
-        **_start_fields(ticket, source_data, names or {}),
+        **_start_fields(ticket, names or {}),
         order_created_at_display=_format_time(source_created_at),
         order_elapsed_seconds=(
             int((elapsed_until - source_created_at).total_seconds()) if source_created_at else None
@@ -1471,21 +1448,12 @@ def _volumes_fields(source) -> dict:
     }
 
 
-def _start_fields(ticket, source_data: dict, names: dict[str, str]) -> dict:
-    """Quem iniciou o ticket e quando (``Order.data["kds_started"][str(pk)]``)."""
-    started = source_data.get("kds_started")
-    record = started.get(str(ticket.pk)) if isinstance(started, dict) else None
-    if not isinstance(record, dict):
-        return {}
-    try:
-        at = datetime.fromisoformat(str(record.get("at") or ""))
-    except ValueError:
-        at = None
-    if at is not None and timezone.is_naive(at):
-        at = timezone.make_aware(at)
+def _start_fields(ticket, names: dict[str, str]) -> dict:
+    """Quem iniciou o ticket e quando. Do próprio ticket: vale também para a comanda, que
+    ainda não tem pedido onde gravar."""
     return {
-        "started_by": names.get(str(record.get("by") or ""), str(record.get("by") or "")),
-        "started_at_display": _format_time(at) if at is not None else "",
+        "started_by": names.get(ticket.started_by, ticket.started_by),
+        "started_at_display": _format_time(ticket.started_at),
     }
 
 
