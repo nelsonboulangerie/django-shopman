@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1929",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Use maquinas online para acelerar: o preflight da nuvem não roda o visual de app nenhum (#6023)",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "scripts/tests/test_visual_no_preflight.py"
+}

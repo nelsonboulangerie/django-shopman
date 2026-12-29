@@ -189,7 +189,10 @@ fila: de 14 a 23/12/2026 foram 7 saídas por `failed_checks` (#5120, causa 3).
 - **Teste que lê documentação.** Algumas suítes Python e guardrails das superfícies
   leem `docs/` (vocabulário, runbooks, governança). Num PR só de docs eles rodam só
   na fila.
-- Para ver o pesado antes da fila: `make preflight` (abaixo).
+- Para ver o pesado antes da fila: `make preflight` (abaixo). Ele roda o visual dos apps sem retrato de pixel
+  (`operator-kit`, `kds-nuxt`, `orders-nuxt`, `bi-nuxt`, `purchase-nuxt`, `kitchensink-nuxt`): ali o contrato visual
+  mede geometria e contraste, que não dependem da máquina. O de `pos-nuxt` e `marketing-nuxt` é retrato e fica
+  listado como remoto (`visualRunner`, seção do macOS acima).
 
 ## Antes do PR: o mesmo escopo, na máquina (DEV-2026-098)
 

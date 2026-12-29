@@ -59,7 +59,7 @@ for (const viewport of selectedOperatorViewports(
         .getByRole("button", { name: "Salvar 2 custos", exact: true })
         .scrollIntoViewIfNeeded();
       const out = resolve(
-        "../../docs/coordination/EVIDENCE/ONDA4-3-tabelao-insumos",
+        "test-results/ONDA4-3-tabelao-insumos",
       );
       mkdirSync(out, { recursive: true });
       await page.screenshot({

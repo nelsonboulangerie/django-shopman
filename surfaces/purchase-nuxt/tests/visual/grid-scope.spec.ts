@@ -53,7 +53,7 @@ for (const theme of ["light", "dark"] as const) {
       exact: true,
     });
     const out = resolve(
-      "../../docs/coordination/EVIDENCE/ONDA4-3F-rascunhos-filtrados",
+      "test-results/ONDA4-3F-rascunhos-filtrados",
     );
     mkdirSync(out, { recursive: true });
     await page.screenshot({
