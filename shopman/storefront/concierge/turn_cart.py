@@ -33,7 +33,7 @@ from .effect_authority import lock_turn_authority
 from .effect_site import address_parts, complement_said
 from .service import TurnRevoked, _alert, copy_message
 from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
-from .turn_veil import _GONE, ADDRESS
+from .turn_veil import _GONE, ADDRESS, MARK
 
 logger = logging.getLogger(__name__)
 CODE = "(código Pix para copiar)"
@@ -324,14 +324,18 @@ class CartActions(Screen):
             self._save(session, {"order_notes": self._with_allergy(dict(session.data or {}), text)})
         return Outcome(True, says="Observação anotada." if text else "Observação tirada. O que ele contou de alergia ou restrição fica: é a equipe que lê.")
 
-    def unclear(self, name: str, args: dict, lost: list[str]) -> Outcome | None:
-        """Uma marca que a loja não sabe a qual trecho se refere: quem diz é ele, e a IA não tenta adivinhar. Nas palavras para a equipe, não atrapalha."""
+    def unclear(self, name: str, args: dict) -> Outcome | None:
+        """Sobrou marca que a loja não sabe a qual trecho se refere: quem diz é ele, e a IA não tenta adivinhar. Nas palavras para a equipe, não atrapalha."""
+        if name not in EXACT:
+            return None
         codes = {said for marks in self.veil.marks for _, said in marks if re.fullmatch(r"\d{5}-?\d{3}", said or "")}
-        if args.get("postal_code") in lost and len(codes) == 1:  # a redação dá ao CEP a marca de telefone: o CEP se conhece pela forma
-            args, lost = {**args, "postal_code": codes.pop()}, [mark for mark in lost if mark != args["postal_code"]]
-            if not lost:
-                return self.run(name, args)
-        return self._attempt("unclear", {"action": name, "lost": lost}) if name in EXACT else None
+        if MARK.fullmatch(args.get("postal_code") or "") and len(codes) == 1:  # a redação dá ao CEP a marca de telefone: o CEP se conhece pela forma
+            args = {**args, "postal_code": codes.pop()}
+        rest = MARK.sub("", args.get("complement") or "").strip(" ,;")
+        if rest and ADDRESS not in dict((self.veil.marks or [[]])[-1]):  # repetiu a marca de antes com a parte nova: o já anotado se soma na loja
+            args = {**args, "complement": rest}
+        lost = [mark for value in args.values() if isinstance(value, str) for mark in re.findall(r"\[[^\[\]]*\]", value)]
+        return self._attempt("unclear", {"action": name, "lost": lost}) if lost else self.run(name, args)
 
     def _do_unclear(self, action: str, lost: list[str]) -> Outcome:
         said = {mark for marks in self.veil.marks for mark, _ in marks}
