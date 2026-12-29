@@ -96,13 +96,6 @@ def bulk_bundle_skus(skus: list[str]) -> set[str]:
     )
 
 
-def bulk_names(skus: list[str]) -> dict[str, str]:
-    """``{sku: nome}`` numa consulta só; SKU fora do cadastro não aparece."""
-    from shopman.offerman.models import Product
-
-    return dict(Product.objects.filter(sku__in=skus).values_list("sku", "name"))
-
-
 def bulk_listing_items(skus: list[str], listing_ref: str) -> dict[str, dict]:
     """``get_listing_item`` para vários SKUs numa consulta só.
 

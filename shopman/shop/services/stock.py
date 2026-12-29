@@ -227,7 +227,7 @@ def _qty_text(value: Decimal) -> str:
     return format(value.normalize(), "f").replace(".", ",")
 
 
-def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, dict]:
+def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, dict[str, Decimal]]:
     """O lastro de cada SKU numa data de ENCOMENDA: o lote planejado e o que dele está sem encomenda.
 
     ``planned_qty`` é o lote planejado para a data; ``unclaimed_qty``, o que desse
@@ -236,11 +236,6 @@ def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, d
     encomenda (dono, 18/11/2026: "não oferecemos pães de um dia para o outro!").
     SKU sem lote planejado na data fica de fora (data sem plano, WP-E3).
 
-    O lote da data que JÁ FOI PRODUZIDO continua sendo o lote dela: soma nos dois
-    números. Se nada mais está em aberto, ``closed`` é verdadeiro e o que ele tem é o
-    fim da conta (dono, 29/12/2026: "Depois do "produzido", já era, nem por
-    remanejamento"), sem voltar a ser "data sem plano" (``unplanned_on``).
-
     É o que o PDV mostra na linha da encomenda e o que decide se a encomenda
     passa do plano (WP-E2, D-041). Hoje não é encomenda: devolve vazio.
     ``channel_ref`` não recorta: o plano da data é da casa, não do canal.
@@ -248,88 +243,60 @@ def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, d
     wanted = [sku for sku in dict.fromkeys(skus or ()) if sku]
     if day is None or day <= timezone.localdate() or not wanted:
         return {}
-    backing: dict[str, dict] = {}
-    adapter = get_adapter("stock")
-    for sku, info in adapter.planned_on_date(wanted, day).items():
+    backing: dict[str, dict[str, Decimal]] = {}
+    for sku, info in get_adapter("stock").planned_on_date(wanted, day).items():
         planned = info["planned_qty"]
         if planned <= 0:
             continue
         unclaimed = min(planned, max(Decimal("0"), planned - info["held_qty"]))
-        backing[sku] = {"planned_qty": planned, "unclaimed_qty": unclaimed, "closed": False}
-    finished = _finished_lot_skus(wanted, day)
-    if not finished:
-        return backing
-    lots = adapter.finished_on_date(sorted(finished), day)
-    still_open = _open_lot_skus(sorted(finished), day)
-    for sku in finished:
-        lot = lots.get(sku, {"produced_qty": Decimal("0"), "held_qty": Decimal("0")})
-        planned = backing.get(sku, {"planned_qty": Decimal("0"), "unclaimed_qty": Decimal("0")})
-        backing[sku] = {
-            "planned_qty": planned["planned_qty"] + lot["produced_qty"],
-            "unclaimed_qty": planned["unclaimed_qty"] + max(Decimal("0"), lot["produced_qty"] - lot["held_qty"]),
-            "closed": planned["planned_qty"] <= 0 and sku not in still_open,
-        }
+        backing[sku] = {"planned_qty": planned, "unclaimed_qty": unclaimed}
     return backing
 
 
-def _finished_lot_skus(skus, day) -> set[str]:
-    production = get_adapter("production")
-    return {sku for sku, _at in production.get_finished_work_orders_for_day(list(skus), day)} if production else set()
+def closed_on(skus, day) -> set[str]:
+    """Os SKUs cujo lote de ``day`` (data FUTURA) já foi produzido, sem nenhum em aberto.
 
-
-def _open_lot_skus(skus, day) -> set[str]:
+    Fechado não aceita quantidade nova, nem com o gerente (dono, 29/12/2026). Não se conta
+    o que resta: a sobra vende na vitrine, no dia. Hoje devolve vazio.
+    """
+    wanted = sorted({sku for sku in skus or () if sku})
     production = get_adapter("production")
-    return {sku for sku, _at in production.get_open_work_orders_for_day(list(skus), day)} if production else set()
+    if day is None or day <= timezone.localdate() or not wanted or production is None:
+        return set()
+    finished = {sku for sku, _at in production.get_finished_work_orders_for_day(wanted, day)}
+    return finished and finished - {sku for sku, _at in production.get_open_work_orders_for_day(sorted(finished), day)}
 
 
 def open_bundles(lines) -> list[tuple[str, str, Decimal]]:
     """``[(sku, nome, quantidade)]`` com o combo aberto nos itens dele: quem tem lote é o item, não o combo."""
-    catalog = get_adapter("catalog")
-    wanted = [(sku, str(name or sku), Decimal(str(qty))) for sku, name, qty in lines if sku and qty and qty > 0]
-    bundles = catalog.bulk_bundle_skus([sku for sku, _name, _qty in wanted])
-    if not bundles:
-        return wanted
-    opened = [
-        (part["sku"], "" if sku in bundles else name, Decimal(str(part["qty"])))
+    wanted = [(sku, str(name or sku), Decimal(str(qty))) for sku, name, qty in lines if sku and qty]
+    bundles = get_adapter("catalog").bulk_bundle_skus([sku for sku, _name, _qty in wanted])
+    return [
+        (part["sku"], str(part.get("name") or name), Decimal(str(part["qty"])))
         for sku, name, qty in wanted
         for part in (_expand_if_bundle(sku, qty) if sku in bundles else [{"sku": sku, "qty": qty}])
     ]
-    names = catalog.bulk_names([sku for sku, name, _qty in opened if not name])
-    return [(sku, name or names.get(sku) or sku, qty) for sku, name, qty in opened]
 
 
-def closed_lot_lines(lines, day, *, channel_ref: str | None = None) -> list[dict]:
-    """As linhas do pedido COMBINADO cujo lote da data já foi produzido, com o que ele ainda tem.
+def closed_lot_message(lines, day) -> str:
+    """A frase da recusa para ``[(sku, nome, quantidade)]``, ou vazio quando nenhum lote está fechado."""
+    opened = open_bundles(lines)
+    closed = closed_on([sku for sku, _name, _qty in opened], day)
+    names = dict.fromkeys(name for sku, name, _qty in opened if sku in closed)
+    said = [f"O lote de {name} de {day:%d/%m} já foi produzido." for name in names]
+    return " ".join([*said, "Combine outra data."]) if said else ""
 
-    Produzido, fechado: a quantidade está consolidada, e acima de ``free_qty`` não há
-    liberação, nem com o gerente (dono, 29/12/2026). ``lines`` é ``[(sku, nome,
-    quantidade)]``, e o mesmo SKU em duas linhas soma. Para hoje, ``free_qty`` é o que a
-    loja tem para vender (``adapters.stock.shelf_for_sale``). Lote ainda em aberto na data
-    deixa o SKU de fora: ali vale o plano (``over_plan_lines``).
 
-    É do pedido combinado, não da venda de balcão: o pão que está na mão do cliente se
-    vende sempre, e quem chama só pergunta pelo que tem data ou horário.
-    """
-    requested: dict[str, Decimal] = {}
-    names: dict[str, str] = {}
-    for sku, name, qty in lines:
-        if not sku or qty is None:
-            continue
-        requested[sku] = requested.get(sku, Decimal("0")) + Decimal(str(qty))
-        names.setdefault(sku, str(name or sku))
-    if not requested or day is None:
-        return []
-    if day == timezone.localdate():
-        finished = _finished_lot_skus(requested, day)
-        closed = finished - _open_lot_skus(sorted(finished), day) if finished else set()
-        free = {sku: get_adapter("stock").shelf_for_sale(sku, channel_ref=channel_ref) for sku in closed}
-    else:
-        backing = plan_backing_on(list(requested), day, channel_ref=channel_ref)
-        free = {sku: info["unclaimed_qty"] for sku, info in backing.items() if info["closed"]}
-    return [
-        {"sku": sku, "name": names[sku], "requested_qty": qty, "free_qty": free[sku], "date": day}
-        for sku, qty in requested.items() if sku in free
-    ]
+def refuse_closed_lots(items: list[dict], day, *, before: list[dict] | None = None) -> None:
+    """Recusa a quantidade NOVA em lote fechado; ``before`` é o que o pedido já tinha, e isso não se perde."""
+    from shopman.orderman.exceptions import ValidationError
+
+    had = _component_quantities(before or [])
+    more = {sku for sku, qty in _component_quantities(items).items() if qty > had.get(sku, Decimal("0"))}
+    lines = open_bundles((item["sku"], item.get("name"), item["qty"]) for item in items)
+    message = closed_lot_message([line for line in lines if line[0] in more], day)
+    if message:
+        raise ValidationError(ReserveRefusal.INSUFFICIENT_SUPPLY.value, message, {"lot_closed": True})
 
 
 def unplanned_on(skus, day) -> set[str]:
@@ -353,9 +320,8 @@ def unplanned_on(skus, day) -> set[str]:
     batch = production.get_batch_produced_skus(wanted)
     if not batch:
         return set()
-    # O lote já produzido também é plano da data: ``plan_backing_on`` o conta.
     planned = plan_backing_on(sorted(batch), day)
-    return {sku for sku in batch if sku not in planned}
+    return {sku for sku in batch if sku not in planned} - closed_on(batch, day)
 
 
 def over_plan_approved_skus(order, day) -> set[str]:
@@ -384,14 +350,12 @@ def plan_locked_skus(order, skus, day) -> set[str]:
     que considera o planejado, deve travar"): com lote planejado para a data, o
     que passa dele não vira demanda sem lote, em canal nenhum. A única saída é a
     liberação do gerente no PDV (``over_plan_approved_skus``). Data SEM lote tem
-    outra régua, o teto proposto (``proposed_ceiling_on``). Lote já produzido não tem
-    saída nenhuma: a liberação valia para o plano, e o plano acabou.
+    outra régua, o teto proposto (``proposed_ceiling_on``).
     """
     planned = plan_backing_on(list(skus or ()), day)
     if not planned:
         return set()
-    approved = over_plan_approved_skus(order, day)
-    return {sku for sku, info in planned.items() if info["closed"] or sku not in approved}
+    return set(planned) - over_plan_approved_skus(order, day)
 
 
 def _positive_decimal(value) -> Decimal | None:
@@ -645,8 +609,7 @@ def over_plan_lines(lines, day, *, channel_ref: str | None = None) -> list[dict]
     over = []
     for sku, qty in requested.items():
         info = backing.get(sku)
-        if info is None or info["closed"] or qty <= info["unclaimed_qty"]:
-            # Lote já produzido não se libera (``closed_lot_lines``): nada a assinar.
+        if info is None or qty <= info["unclaimed_qty"]:
             continue
         over.append({
             "sku": sku,
@@ -751,6 +714,8 @@ def hold(order, *, require_all: bool = False) -> None:
         return
 
     target_date = get_commitment_date(order)
+    if require_all:
+        refuse_closed_lots(items, target_date)
     adopt_session_holds = target_date in (None, timezone.localdate())
     # Encomenda: pedido para data FUTURA não adota os holds da sacola que miram
     # a produção de HOJE: reserva na data-alvo, e quando não há plano para ela

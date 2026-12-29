@@ -3729,12 +3729,15 @@ def _pos_sold_out_on(day) -> tuple[list[str], list[str]]:
     """
     from shopman.offerman.models import ListingItem
 
+    from shopman.shop.services.stock import closed_on
+
     skus = list(
         ListingItem.objects.filter(
             listing__ref=POS_CHANNEL_REF, is_published=True, is_sellable=True,
         ).values_list("product__sku", flat=True).distinct()
     )
-    sold_out = _sold_out_skus(skus, target_date=day)
+    # O lote da data já produzido não aceita pedido novo: sai da grade como o plano esgotado.
+    sold_out = _sold_out_skus(skus, target_date=day) | closed_on(skus, day)
     # Pergunta por todos: no dia sem plano a leitura já responde o limite do item, não zero.
     unplanned = _unplanned_skus(sorted(skus), day)
     return sorted(sold_out - unplanned), sorted(unplanned)
@@ -3836,11 +3839,7 @@ def _pos_plan_by_sku(skus: list[str] | None, day, *, unplanned: set[str] | froze
 
     backing = stock_service.plan_backing_on(list(skus or ()), day, channel_ref=POS_CHANNEL_REF)
     plan = {
-        sku: {
-            "planned_qty": _plan_qty(info["planned_qty"]), "unclaimed_qty": _plan_qty(info["unclaimed_qty"]),
-            # O lote da data já foi produzido: a linha diz isso, e acima dele ninguém libera.
-            **({"closed": True} if info["closed"] else {}),
-        }
+        sku: {"planned_qty": _plan_qty(info["planned_qty"]), "unclaimed_qty": _plan_qty(info["unclaimed_qty"])}
         for sku, info in backing.items()
     }
     for sku in dict.fromkeys(skus or ()):
