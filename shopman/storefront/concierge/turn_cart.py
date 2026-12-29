@@ -4,26 +4,37 @@ from __future__ import annotations
 import logging
 import re
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from shopman.orderman.models import Order
 
+from shopman.shop.adapters import alert
+from shopman.shop.config import ChannelConfig
 from shopman.shop.conversational.turn import Block, Outcome
 from shopman.shop.policies.preorder_date import chosen_day
+from shopman.shop.policies.waitlist_charge import charge_waits_for_the_queue
+from shopman.shop.projections.order_tracking import build_tracking
+from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as cart_service
 from shopman.shop.services import cep_lookup as cep
+from shopman.shop.services import payment as payment_service
 from shopman.shop.services.fulfillment_window import window_start_time
 from shopman.storefront.presentation import cart as page
+from shopman.storefront.presentation.order_tracking import build_order_tracking
+from shopman.storefront.presentation.status import payment_method_label
 
 from . import address as places
 from . import order_closing, tools
 from .effect_authority import lock_turn_authority
 from .effect_site import address_parts
-from .service import TurnRevoked, _alert
-from .turn_screen import ALLERGY, MODES, RESTRICTION, Screen, clock, day_words
+from .service import TurnRevoked, _alert, copy_message
+from .turn_screen import ALLERGY, MISSING, MODES, RESTRICTION, Screen, clock, day_words
 
 logger = logging.getLogger(__name__)
+CODE = "(código Pix para copiar)"
 #: Como a casa pergunta antes de registrar.
 MAY_REGISTER = "Posso registrar?"
 #: O pedido leva a reserva com ele: depois destas, o cardápio desta conversa é outro.
@@ -283,3 +294,77 @@ class CartActions(Screen):
         concerns = "; ".join(dict.fromkeys([*(kept[1].split("; ") if kept else []), *(each for ref, v in self.veil.known.items() if ref.startswith(RESTRICTION) for each in v.split("; "))]))
         told = f'{ALLERGY}"{concerns}".' if concerns else ""
         return " ".join(part for part in (told, re.sub(rf"{ALLERGY}[^.]*\.\s*", "", text)) if part)
+
+    def _do_review(self) -> Outcome:
+        session = self._session()
+        if session is None or not session.items:
+            return Outcome(False, says="A sacola está vazia.")
+        data = dict(session.data or {})
+        notes = self._with_allergy(str(data.get("order_notes") or ""), data)  # a restrição dita antes vale para este pedido também
+        if notes != str(data.get("order_notes") or ""):
+            self._save(session, {"order_notes": notes})
+        missing = self._missing(session, data, tools._cart_payload(self.ctx, session))
+        if missing:
+            return Outcome(False, says=f"Ainda falta: {', '.join(missing)}.")
+        result = tools.review_order(self.ctx)
+        if not result.get("ready"):
+            words = [MISSING.get(m, m) for m in result.get("missing") or []]
+            return Outcome(False, says=f"Ainda falta: {', '.join(words)}. {result.get('date_error') or result.get('message') or ''}".strip())
+        session = self._session()
+        notes = {str(i.get("sku")): str((i.get("meta") or {}).get("notes") or "") for i in session.items}
+        ful, today = result["fulfillment"], timezone.localdate()
+        view = self._cart_view(session)
+        rows = [f"{qty} {name}: {total}" + (f" ({notes[sku]})" if notes.get(sku) else "") for sku, name, qty, total, _ in view["lines"]]
+        rows += [*view["order"], f"Total: {result['total']}"]
+        when = day_words(tools._parse_date(ful["date"]), today)
+        rows.append(f"{'Retirada' if ful['type'] == 'pickup' else 'Entrega'}: {when}, {ful['slot_label'][:1].lower()}{ful['slot_label'][1:]}")
+        rows += [*self._where(session), f"Pagamento: {payment_method_label(result['payment_method'])}"]
+        if result["order_notes"]:
+            rows.append(f"Observação: {result['order_notes']}")
+        rows, told = ["Seu pedido:", *rows, "", MAY_REGISTER], (*notes.values(), result["order_notes"])
+        return Outcome(True, says="Resumo mostrado.", offer={"do": "place_order"},
+                       blocks=(Block("review", "\n".join(rows), asks=True, read=self._rows_read(rows, told)),))
+
+    def _do_place_order(self) -> Outcome:
+        """O registro do resumo no ar. Quem guarda a revisão é o servidor: a IA nunca viu o código dela."""
+        quote = self.ctx.conversation.quote or {}
+        token, method = str(quote.get("token") or ""), str(quote.get("payment_method") or "")
+        proof = tools.EngineConfirmation(pk=getattr(self.ctx.conversation, "_inbound_max_id", None), grant_id=token, quote_token=token)
+        with tools.engine_confirmed(proof):
+            result = tools.place_order(self.ctx, token, method)
+        if not result.get("ok"):
+            return Outcome(False, says=str(result.get("message") or "Não consegui registrar."))
+        self._was, copy = {}, tuple(Block("payment_code", code, alone=True, read=CODE) for code in self.ctx.extra_replies[:1])
+        paying = "O código Pix vai na próxima mensagem." if copy else (
+            f"Para pagar: {result['payment']['checkout_url']}" if result["payment"]["checkout_url"] else "")
+        until, pays, offer = self._until(result["order_ref"]), "e como pagar e acompanhar", None
+        if result["payment"]["pending_setup"]:  # sem código nem link, não há prazo de pagamento a dizer
+            (paying, offer), until = self._no_charge(result["order_ref"], method), ""
+            pays = "e que a cobrança falhou; perguntei se ele paga por Pix" if offer else "e que o pagamento ainda não ficou pronto, e como acompanhar"
+        text = "\n".join(part for part in (f"Pedido {result['order_ref']} registrado. Total: {result['total']}.", paying, until,
+                                           f"Acompanhe por aqui: {result['tracking_url']}", "\nGostaria de pagar por Pix?" if offer else "") if part)
+        return Outcome(True, says="Pedido registrado.", facts={"order": result["order_ref"], "total": result["total"]}, offer=offer,
+                       blocks=(Block("order", text, asks=bool(offer), read=f"Pedido {result['order_ref']} registrado. Total: {result['total']}. ({pays})"), *copy))
+
+    @staticmethod
+    def _no_charge(order_ref: str, method: str) -> tuple[str, dict | None]:
+        """O pedido nasceu sem código nem link: o que dizer, e o que propor. Se a cobrança é para depois (a fila da fornada, o aceite da loja),
+        vale a frase da página dele; senão ela falhou: o cliente sabe agora, a equipe tem o aviso, e do cartão se sai por Pix."""
+        order = Order.objects.get(ref=order_ref)
+        later = charge_waits_for_the_queue(order) or ChannelConfig.for_channel(order.channel_ref).payment.timing != "at_commit"
+        if later and not (order.data.get("payment") or {}).get("error"):
+            return build_order_tracking(order).promise.message, None
+        if not alert.recent_exists("payment_failed", timezone.now() - timedelta(minutes=15), order_ref=order.ref):
+            alert.create("payment_failed", "error", f"O pedido {order.ref} foi registrado na conversa sem cobrança ({payment_method_label(method)}). "
+                         "O cliente já foi avisado: gere a cobrança de novo ou combine o pagamento com ele.", order_ref=order.ref)
+        if not payment_service.pix_switch_blocker(order):
+            return f"{'O cartão' if method == 'card' else 'Essa forma de pagamento'} não está disponível agora, e nada foi cobrado.", {"do": "pay_order", "order": order.ref, "method": "pix"}
+        return ("O pagamento ainda não ficou pronto, e nada foi cobrado. A equipe já recebeu o aviso. "
+                "Para eu tentar de novo, é só pedir por aqui."), None
+
+    @staticmethod
+    def _until(order: str) -> str:
+        """O prazo para pagar, o da página do pedido e com a frase dela; vazio quando não há."""
+        promise = build_tracking(Order.objects.get(ref=order)).promise
+        until = calendar.format_deadline(parse_datetime(promise.deadline_at)) if promise.deadline_kind == "payment" and promise.deadline_at else ""
+        return copy_message("TRACKING_PROMISE_CARD_DEADLINE_FOOTNOTE").replace("{deadline}", until) if until else ""
