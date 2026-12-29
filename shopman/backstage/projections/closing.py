@@ -278,8 +278,9 @@ class DayClosingProjection:
     pending_ready_orders: tuple[PendingReadyOrderProjection, ...] = ()
     pending_open_orders: tuple[PendingOpenOrderProjection, ...] = ()
     # Os turnos de caixa fechados hoje, cada um com as causas prováveis de
-    # diferença que o livro mostra (WP-E11).
-    cash_review: tuple[ShiftCashReviewProjection, ...] = ()
+    # diferença que o livro mostra (WP-E11). ``None``: o dia fechou e quem lê não
+    # audita o caixa; o quadro inteiro não é dele, e a API nem manda a chave.
+    cash_review: tuple[ShiftCashReviewProjection, ...] | None = ()
 
 
 # ── Builder ────────────────────────────────────────────────────────────
@@ -288,9 +289,12 @@ class DayClosingProjection:
 def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingProjection:
     """O fechamento de ``day`` (hoje, sem ele): cada leitor se mede por esse dia, não pelo relógio.
 
-    ``operator`` decide só uma coisa: se a diferença e o veredito de cada turno
-    aparecem (``can_see_cash_difference``). Sem ele, nunca aparecem.
+    ``operator`` decide só a conferência do caixa. Dia aberto: se a diferença e o
+    veredito de cada turno aparecem (``can_see_cash_difference``). Dia fechado: o quadro
+    inteiro é só de quem audita o caixa (``can_audit_cash``; dono, 29/12/2026).
     """
+    from shopman.backstage.permissions import can_audit_cash
+
     today = day or timezone.localdate()
     existing = DayClosing.objects.filter(date=today).first()
 
@@ -342,7 +346,10 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         hourly_shape=_hourly_shape(today),
         pending_ready_orders=pending_ready,
         pending_open_orders=pending_open,
-        cash_review=_cash_review(today, operator=operator),
+        cash_review=(
+            None if existing and not (operator and can_audit_cash(operator))
+            else _cash_review(today, operator=operator)
+        ),
     )
 
 

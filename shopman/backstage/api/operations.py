@@ -2474,9 +2474,12 @@ def _blind_closing_data(closing) -> dict:
     diferença, mix de meios) só passa por aqui para quem a loja deixa ver: a
     diferença e o veredito de cada turno fechado (``cash_review[]``) saem vazios
     sem ``can_see_cash_difference`` (padrão: só o dono, 30/11/2026); as causas
-    prováveis são registros um a um.
+    prováveis são registros um a um. Com o dia fechado, o quadro inteiro é só do dono
+    (29/12/2026): para os outros a chave não sai, nem vazia.
     """
     data = projection_data(closing)
+    if closing.cash_review is None:
+        del data["cash_review"]
     if closing.already_closed:
         return data
     for field in _BLIND_CLOSING_FIELDS:

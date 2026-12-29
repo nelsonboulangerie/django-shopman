@@ -8,5 +8,5 @@
   "revisar_em": "2027-01-04",
   "gatilho": "-",
   "estado": "FEITO",
-  "prova": "surfaces/pos-nuxt/tests/pages/sessionClosing.donoVeConferencia.test.ts"
+  "prova": "shopman/backstage/tests/test_conferencia_do_caixa_so_do_dono.py"
 }

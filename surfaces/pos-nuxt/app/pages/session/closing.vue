@@ -1312,8 +1312,8 @@ const discrepancyColumns = [
               </div>
             </NuxtCard>
           </template>
-          <!-- A conferência do caixa continua na tela depois do dia fechado: quem fecha é a
-               gerência, e é o dono quem lê o veredito, quase sempre mais tarde. -->
+          <!-- Dia fechado: a conferência do caixa é só do dono (29/12/2026). O servidor não a
+               manda aos outros, e sem ela não há quadro nenhum. -->
           <template v-if="closing.already_closed ? cashReview.length : step === 'day'">
             <div class="grid gap-3 md:grid-cols-2">
               <NuxtCard v-if="!closing.already_closed" data-closing-cash>

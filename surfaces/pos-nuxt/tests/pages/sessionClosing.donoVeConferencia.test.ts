@@ -4,34 +4,20 @@ import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
 import ClosingPage from "~/pages/session/closing.vue";
 import type { DayClosingProjection } from "~/types/closing";
 
-// A gerência fecha o dia às cegas; o dono lê a conferência depois. O servidor já
-// mandava o esperado, o contado e a diferença a quem a loja deixa ver, mas a tela os
-// escondia assim que o dia fechava: nesta tela, o dono nunca chegava a lê-los.
+// A gerência fecha o dia às cegas; o dono lê a conferência depois. O servidor só a manda
+// ao dono (test_conferencia_do_caixa_so_do_dono.py); a tela a escondia também dele.
 
 const CLOSED: DayClosingProjection = {
-  today: "2026-12-28",
-  today_display: "28/12/2026",
+  today: "2026-12-28", today_display: "28/12/2026",
   items: [{ sku: "BAG", name: "Baguete", qty_available: 0, classification: "keep", qty_expiring: 0, qty_nonconforming: 0 }],
-  has_items: true,
-  already_closed: true,
+  has_items: true, already_closed: true, total_available: 0,
   existing_closing_display: "Fechado por joyce às 19:40",
-  total_available: 0,
-  production_summary: {},
-  reconciliation_errors: [],
-  pending_production: [],
-  has_pending_production: false,
-  upcoming_preorders: [],
-  has_upcoming_preorders: false,
+  production_summary: {}, reconciliation_errors: [], pending_production: [], has_pending_production: false,
+  upcoming_preorders: [], has_upcoming_preorders: false,
   cash_review: [{
-    shift_id: 4,
-    terminal_label: "PDV principal",
-    closed_display: "Fechado às 19:32 por joyce",
-    causes: [],
-    counted_display: "R$ 480,00",
-    counted_q: 48000,
-    difference_display: "-R$ 20,00",
-    verdict: "outside",
-    verdict_display: "Fora da tolerância de R$ 2,00",
+    shift_id: 4, terminal_label: "PDV principal", closed_display: "Fechado às 19:32 por joyce", causes: [],
+    counted_display: "R$ 480,00", counted_q: 48000, difference_display: "-R$ 20,00",
+    verdict: "outside", verdict_display: "Fora da tolerância de R$ 2,00",
     noncash: [{
       method: "card", label: "Cartão", counted_display: "R$ 1.230,00", counted_q: 123000, reports_q: [123000],
       expected_display: "R$ 1.250,00", difference_display: "-R$ 20,00",
@@ -40,7 +26,7 @@ const CLOSED: DayClosingProjection = {
   }],
 };
 
-let served: DayClosingProjection = CLOSED;
+let served = CLOSED;
 registerEndpoint("/api/v1/backstage/closing/", () => ({ closing: served }));
 
 async function open(closing: DayClosingProjection) {
@@ -72,20 +58,11 @@ describe("Fim do dia já fechado: o dono lê a conferência do caixa", () => {
     }
   });
 
-  it("quem a loja não deixa ver lê só o que já lia: o contado, sem diferença nem veredito", async () => {
-    const page = await open({
-      ...CLOSED,
-      cash_review: [{
-        ...CLOSED.cash_review![0]!,
-        difference_display: "",
-        verdict: "",
-        verdict_display: "",
-        noncash: [{ method: "card", label: "Cartão", counted_display: "R$ 1.230,00", counted_q: 123000, reports_q: [123000] }],
-      }],
-    });
-    const review = page.find("[data-closing-cash-review]");
-    expect(review.exists()).toBe(true);
-    expect(review.find("[data-closing-cash-difference]").exists()).toBe(false);
-    expect(plain(review.text())).not.toContain("tolerância");
+  it("quem não audita o caixa recebe o dia sem a conferência, e a tela não mostra nada dela", async () => {
+    const { cash_review: _own, ...others } = CLOSED;
+    const page = await open(others as DayClosingProjection);
+    expect(page.text()).toContain("Dia fechado");
+    expect(page.find("[data-closing-cash-review]").exists()).toBe(false);
+    expect(plain(page.text())).not.toMatch(/Conferência do caixa|Contado|tolerância/);
   });
 });
