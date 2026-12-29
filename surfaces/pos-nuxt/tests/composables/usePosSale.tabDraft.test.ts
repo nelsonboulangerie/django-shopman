@@ -8,7 +8,7 @@ import { nextTick, ref } from "vue";
 import { toast } from "vue-sonner";
 
 import type { POSCartItem } from "~/types/pos";
-import { TAB_DRAFT_STORAGE_KEY, readTabDraft, tabItemsKey, writeTabDraft, type TabDraft } from "~/utils/tabDraft";
+import { TAB_DRAFT_STORAGE_KEY, readTabDraft, writeTabDraft, type TabDraft } from "~/utils/tabDraft";
 import { makeSale, makeTabPayload } from "./_posSaleHarness";
 
 const { operatorId } = vi.hoisted(() => ({ operatorId: { value: 7 as number | string } }));
@@ -26,7 +26,7 @@ function draftFor(items: POSCartItem[], overrides: Partial<TabDraft> = {}): TabD
   return {
     tabRef: "1009",
     tabSessionKey: "sess-1",
-    baseItemsKey: tabItemsKey([GERGELIM]),
+    baseRevision: "rev-0", touched: ["L2"],
     operatorId: "7",
     savedAt: new Date().toISOString(),
     fields: {
@@ -41,10 +41,10 @@ function draftFor(items: POSCartItem[], overrides: Partial<TabDraft> = {}): TabD
 }
 
 /** O servidor da comanda: abrir devolve o que ele tem; salvar aceita. */
-function serverWith(items: POSCartItem[], revision = "rev-1") {
+function serverWith(items: POSCartItem[], revision = "rev-1", revision_before = "rev-0") {
   return vi.fn(async (path: string) => {
     if (String(path).includes("/open/")) {
-      return makeTabPayload({ tab_ref: "1009", tab_display: "1009", session_key: "sess-1", tab_session_key: "sess-1", items, revision });
+      return makeTabPayload({ tab_ref: "1009", tab_display: "1009", session_key: "sess-1", tab_session_key: "sess-1", items, revision, revision_before });
     }
     if (String(path).includes("/tabs/save/")) return { revision: "rev-2" };
     return {};
@@ -89,7 +89,7 @@ describe("usePosSale: o rascunho da comanda no dispositivo", () => {
     await settle();
     const draft = readTabDraft();
     expect(draft?.tabSessionKey).toBe("sess-1");
-    expect(draft?.baseItemsKey).toBe(tabItemsKey([GERGELIM]));
+    expect(draft).toMatchObject({ baseRevision: "rev-1", touched: ["L2"] });
     expect(draft?.fields.items.map((item) => item.sku)).toEqual(["PAO", "CAFE"]);
 
     await settle(1300); // o salvamento automático
@@ -213,19 +213,19 @@ describe("usePosSale: o rascunho da comanda no dispositivo", () => {
 
   it("outra estação mexeu na comanda: não reaplica por cima, e diz", async () => {
     writeTabDraft(draftFor([GERGELIM, LANCHE]));
-    const { sale: s } = sale(serverWith([GERGELIM, { ...GERGELIM, line_id: "L9" }], "rev-9"));
+    const { sale: s } = sale(serverWith([GERGELIM, { ...GERGELIM, line_id: "L9" }], "rev-9", "rev-8"));
 
     await s.openTab("1009", { drawerChecked: true });
     await settle();
 
     expect(s.cart.items.map((item) => item.line_id)).toEqual(["L1", "L9"]);
-    expect(toast.warning).toHaveBeenCalled();
+    expect(vi.mocked(toast.warning).mock.calls[0]![0]).toContain("Não foi gravado: 2 Café.");
     expect(readTabDraft()).toBeNull();
   });
 
   it("a gravação chegou e só a resposta se perdeu: nada a reaplicar", async () => {
     writeTabDraft(draftFor([GERGELIM, LANCHE]));
-    const { sale: s } = sale(serverWith([GERGELIM, LANCHE], "rev-2"));
+    const { sale: s } = sale(serverWith([GERGELIM, LANCHE], "rev-2", "rev-1"));
 
     await s.openTab("1009", { drawerChecked: true });
     await settle();

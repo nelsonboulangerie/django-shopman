@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2072",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "PR novo, por cima, compromisso próprio: o rascunho guarda a REVISÃO do servidor sobre a qual foi feito, e só ela decide, sem comparar itens nem reconhecer gravação nossa. Nada se perde calado e nada passa por cima de ninguém. (Chefe de Engenharia, 29/12, depois da reprovação do #6468)",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "surfaces/pos-nuxt/tests/composables/usePosSale.rascunhoPelaRevisao.test.ts (ficha DEV-2026-2072)"
+}

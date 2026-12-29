@@ -14,7 +14,6 @@ function localDraft(overrides: Record<string, unknown> = {}) {
     tabDisplay: "15",
     tabSessionKey: "",
     localTab: true,
-    baseItemsKey: "[]",
     operatorId: "7",
     savedAt: new Date().toISOString(),
     fields,

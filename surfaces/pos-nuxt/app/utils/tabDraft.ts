@@ -78,13 +78,10 @@ export interface TabDraft {
    * reabrir. O rascunho é a única cópia dos itens até a venda ser validada.
    */
   localTab?: boolean;
-  /**
-   * Os itens que o servidor tinha quando o rascunho começou (`tabItemsKey`). É contra
-   * eles que a volta confere se outra estação mexeu na comanda. Não é a revisão:
-   * abrir a comanda grava a sessão e muda a revisão a cada abertura (medido na
-   * pilha: v1:4 → v1:5 entre duas aberturas seguidas).
-   */
-  baseItemsKey: string;
+  /** A revisão do servidor sob o rascunho. Só ela decide a volta, contra a `revision_before` da abertura. */
+  baseRevision?: string;
+  /** As linhas e os campos mexidos aqui desde essa revisão: é o que a tela diz, se não couber voltar. */
+  touched?: string[];
   /** Quem lançava: o rascunho volta para a mesma pessoa, não para quem entrar. */
   operatorId: string;
   /** ISO de quando foi guardado. */
@@ -110,7 +107,7 @@ function isTabDraft(value: unknown): value is TabDraft {
     && typeof draft.tabRef === "string" && draft.tabRef !== "";
   return (serverTab || localTab)
     && typeof draft.tabRef === "string" && draft.tabRef !== ""
-    && typeof draft.baseItemsKey === "string"
+    && (localTab || (typeof draft.baseRevision === "string" && Array.isArray(draft.touched)))
     && typeof draft.operatorId === "string"
     && typeof draft.savedAt === "string" && !Number.isNaN(Date.parse(draft.savedAt))
     && Boolean(fields) && Array.isArray(fields?.items);
@@ -150,14 +147,4 @@ export function clearTabDraft(): void {
   } catch {
     // silêncio-deliberado: idem, sem storage não há o que apagar.
   }
-}
-
-/** A identidade dos itens de uma comanda: linha, SKU, quantidade e observação. */
-export function tabItemsKey(items: POSCartItem[] | null | undefined): string {
-  return JSON.stringify((items || []).map((item) => [item.line_id || "", item.sku, item.qty, item.notes || ""]));
-}
-
-/** O rascunho já é o que o servidor tem (a gravação chegou, a resposta não): nada a reaplicar. */
-export function draftMatchesServer(draft: TabDraft, serverItems: POSCartItem[]): boolean {
-  return tabItemsKey(draft.fields.items) === tabItemsKey(serverItems);
 }
