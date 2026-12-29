@@ -75,7 +75,7 @@ com o codigo por `make marketing-docs` no Runtime Gate.
 | Tracking | `/api/v1/tracking/{ref}/` |
 | Pagamento | `/api/v1/payment/{ref}/`, `/api/v1/payment/{ref}/status/` |
 | Recompra/cancelamento/rating | `/api/v1/orders/{ref}/*` |
-| Geocode server-side | `/api/v1/geocode/reverse/` |
+| Geocode server-side | `/api/v1/geocode/reverse/`, `/api/v1/geocode/cep/` |
 
 Novas superficies devem seguir o ciclo:
 

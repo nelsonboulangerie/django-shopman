@@ -389,7 +389,7 @@ def resolve_payment_timeout_if_due(order) -> bool:
             order.refresh_from_db()
         return False
 
-    from shopman.shop.services import cancel_reasons
+    from shopman.shop.services import payment_status
     from shopman.shop.services.cancellation import cancel
 
     # O pedido cancela antes da cobrança: a cobrança morre no ``on_cancelled``.
@@ -403,7 +403,7 @@ def resolve_payment_timeout_if_due(order) -> bool:
         actor="payment.timeout",
         extra_data={
             "payment_timeout_at": timezone.now().isoformat(),
-            "cancellation_reason_key": cancel_reasons.payment_deadline_reason_key(method),
+            "cancellation_reason_key": payment_status.deadline_reason_key(order),
         },
         expected_unpaid_intent_ref=str(payment.get("intent_ref") or ""),
     )

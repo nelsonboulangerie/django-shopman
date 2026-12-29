@@ -15,7 +15,7 @@ manutenção num loop (default: a cada 5 minutos):
   arm_scheduled_campaigns    — ARMA (não dispara) as ocasiões agendadas do próximo horizonte
   reconcile_payments        — PIX pago com webhook perdido é resgatado
   sweep_stuck_orders        — fase de lifecycle perdida (crash pós-commit) é re-despachada
-  sweep_pos_charge_deadlines — venda do PDV de Pix ou link sem o artefato e sem prazo vivo ganha o prazo do estoque
+  sweep_pos_charge_deadlines — pedido cuja cobrança não nasceu (PDV, Loja, Concierge) e sem prazo vivo ganha o prazo do estoque
   bake_alpha_tradi_daily    — só no alpha: a fornada diária da TRADI (decisão de 29/10)
   sweep_unrealized_production — fornada concluída sem o ledger de estoque fechado é re-realizada
   sweep_dead_production_stock — resíduo de processo de WO morta é zerado pelo ledger

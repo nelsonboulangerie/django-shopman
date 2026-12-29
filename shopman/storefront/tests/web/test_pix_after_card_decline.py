@@ -256,6 +256,33 @@ class TestApi:
         assert response.status_code == 404
 
 
+def _card_charge_failed(order):
+    """A cobrança do cartão falhou ao nascer: sem link, sem recusa, com o erro anotado."""
+    Order.objects.filter(pk=order.pk).update(data={**(order.data or {}), "payment": {"method": "card", "error": "gateway fora do ar"}})
+    order.refresh_from_db()
+    return order
+
+
+def test_cartao_que_nao_nasceu_tambem_oferece_o_pix_na_pagina(client, order_with_payment):
+    _web_accepts(["pix", "card"])
+    order = _card_charge_failed(order_with_payment)
+
+    promise = build_order_tracking(order).promise
+    assert [action.ref for action in promise.actions] == ["retry_payment", "pay_with_pix"]
+    assert "nada foi cobrado" in promise.message and "Pix" in promise.message
+
+    response = client.post(SWITCH_URL.format(ref=order.ref), data="{}", content_type="application/json")
+    assert response.status_code == 200, response.content
+    order.refresh_from_db()
+    assert order.data["payment"]["method"] == "pix" and order.data["payment"]["copy_paste"] and "error" not in order.data["payment"]
+
+
+def test_sem_pix_no_canal_o_cartao_que_nao_nasceu_so_se_tenta_de_novo(order_with_payment):
+    _web_accepts(["card"])
+    order = _card_charge_failed(order_with_payment)
+    assert [action.ref for action in build_order_tracking(order).promise.actions] == ["retry_payment"]
+
+
 def test_gestor_labels_the_switch_in_portuguese():
     from shopman.backstage.projections.order_queue import _EVENT_LABELS
 
