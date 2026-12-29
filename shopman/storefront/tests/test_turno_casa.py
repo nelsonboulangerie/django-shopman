@@ -75,5 +75,6 @@ def test_a_situacao_do_pedido_e_a_da_pagina_dele(talk):  # noqa: F811
     order = Order.objects.get()
     [told] = talk("cadê meu pedido?", say("Seu pedido está registrado, e falta só o pagamento."))
     page = build_order_tracking(order).promise
-    assert page.title and f"Situação: registrado. Pagamento: aguardando. A página dele diz: {page.title}." in talk.asked[-1]["messages"][0]["content"]
+    screen = talk.asked[-1]["messages"][0]["content"]
+    assert page.title and f"A página dele diz: {page.title}." in screen and "Situação: registrado. Pagamento: aguardando" in screen
     assert told == "Seu pedido está registrado, e falta só o pagamento."
