@@ -349,6 +349,19 @@ interface PosSaleDeps {
   kitchenSignal?: Ref<{ sessionKey: string; seq: number }>;
 }
 
+/** O destino de uma venda nova: onde se entrega e a taxa combinada para lá. */
+const newDeliveryPlace = () => ({
+  deliveryAddress: "",
+  deliveryAddressStructured: {} as StructuredAddressProjection,
+  deliveryStreetNumber: "",
+  deliveryNeighborhood: "",
+  deliveryComplement: "",
+  deliveryInstructions: "",
+  // A EXCEÇÃO da taxa, quando o operador a assume. Vazio: a taxa que o servidor resolveu.
+  deliveryFeeOverrideInput: "",
+  deliveryFeeOverride: false,
+});
+
 /**
  * Write-side of the POS sale: the open comanda's draft (`cart`) and every
  * session command (add/qty/discount, open/save/clear/rename/move/fire,
@@ -1377,18 +1390,9 @@ export function usePosSale(deps: PosSaleDeps) {
     fulfillmentType: "pickup" as FulfillmentType,
     fulfillmentConfirmed: true,
     salesMode: "counter" as "counter" | "order",
-    deliveryAddress: "",
-    deliveryAddressStructured: {} as StructuredAddressProjection,
-    deliveryStreetNumber: "",
-    deliveryNeighborhood: "",
-    deliveryComplement: "",
-    deliveryInstructions: "",
+    ...newDeliveryPlace(),
     deliveryDate: "",
     deliveryTimeSlot: "",
-    // A EXCEÇÃO da taxa, quando o operador a assume. Vazio = sem exceção, e a
-    // taxa é a que o servidor resolveu pelo endereço.
-    deliveryFeeOverrideInput: "",
-    deliveryFeeOverride: false,
     orderNotes: "",
     // No balcão, comer aqui ou levar (#3193). "Consumir aqui" é o que o chip já dizia.
     counterService: "here" as "here" | "to_go",
@@ -1482,14 +1486,7 @@ export function usePosSale(deps: PosSaleDeps) {
       cart.fulfillmentType = "pickup";
       cart.deliveryDate = "";
       cart.deliveryTimeSlot = "";
-      cart.deliveryAddress = "";
-      cart.deliveryAddressStructured = {};
-      cart.deliveryStreetNumber = "";
-      cart.deliveryNeighborhood = "";
-      cart.deliveryComplement = "";
-      cart.deliveryInstructions = "";
-      cart.deliveryFeeOverride = false;
-      cart.deliveryFeeOverrideInput = "";
+      Object.assign(cart, newDeliveryPlace());
       cart.paymentCollection = "terminal";
       cart.paymentTenders = [];
       cart.changeForInput = "";
@@ -2433,16 +2430,9 @@ export function usePosSale(deps: PosSaleDeps) {
     cart.fulfillmentConfirmed = true;
     cart.salesMode = "counter";
     orderSetupComplete.value = false;
-    cart.deliveryAddress = "";
-    cart.deliveryAddressStructured = {};
-    cart.deliveryStreetNumber = "";
-    cart.deliveryNeighborhood = "";
-    cart.deliveryComplement = "";
-    cart.deliveryInstructions = "";
+    Object.assign(cart, newDeliveryPlace());
     cart.deliveryDate = "";
     cart.deliveryTimeSlot = "";
-    cart.deliveryFeeOverrideInput = "";
-    cart.deliveryFeeOverride = false;
     cart.orderNotes = "";
     cart.counterService = "here";
     cart.paymentCollection = "terminal";
@@ -3108,14 +3098,14 @@ export function usePosSale(deps: PosSaleDeps) {
   watch(showTabs, (left) => { if (left) endCustomerDecision(); });
 
   /**
-   * A venda passa a ser de outro cliente, ou de ninguém: o endereço e os dados de quem sai vão
-   * embora, e o Desfazer também. Identificar quem ainda não tinha cadastro não é troca, e fica.
+   * A venda passa a ser de outro cliente, ou de ninguém: o destino volta ao da venda nova, e os
+   * dados de quem sai vão embora, com o Desfazer. Identificar quem ainda não tinha cadastro não é troca, e fica.
    */
   function setTabCustomer(ref: string) {
     const previous = cart.customerRef.trim();
     const next = ref.trim();
     if (previous && previous === next) return;
-    if (previous || (!next && customerDraftPending.value)) clearDeliveryAddress();
+    if (previous || (!next && customerDraftPending.value)) Object.assign(cart, newDeliveryPlace());
     if (previous || !next) {
       // O e-mail do comprovante só fica se não era o dele (a comanda gravada o copia do cadastro).
       if (cart.receiptEmail.trim() === (customerLookup.value?.email || cart.customerEmail).trim()) cart.receiptEmail = "";
