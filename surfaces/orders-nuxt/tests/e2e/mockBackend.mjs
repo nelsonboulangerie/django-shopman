@@ -925,15 +925,23 @@ function callQueue() {
     },
   };
 }
-// DEV-2026-2019 (cookie `e2e_cut=on`): dois prontos iguais na Saída; no de Ana o endereço
-// e o troco não cabem na linha, no de Caio cabem.
+// DEV-2026-2019 (cookie `e2e_cut=on`): prontos iguais na Saída. No de Ana nada cabe na
+// linha, no de Caio tudo cabe, e em cada um dos outros só um campo não cabe.
 function cutQueue() {
-  const same = { items_summary: "2× Baguete", total_display: "R$ 58,00" };
+  const short = { customer_name: "Caio", items_summary: "2× Baguete", delivery_address: "Rua Pará, 456", equipment_label: "Máquina 2", change_label: "Troco: R$ 5,00", total_display: "R$ 58,00" };
+  const long = {
+    customer_name: "Ana Carolina de Albuquerque Figueiredo Vasconcelos",
+    items_summary: "2× Baguete · 1× Pain au chocolat · 6× Croissant · 1× Campagne · 2× Brioche",
+    delivery_address: "Rua das Palmeiras Imperiais, 1450, bloco B, apto 302, Jardim Higienópolis",
+    equipment_label: "Maquininha 2 na rua com o entregador da casa desde 11h42 de hoje",
+    change_label: "Troco para R$ 100,00: saíram R$ 38,50 da gaveta e precisam voltar R$ 38,50",
+  };
+  const row = (ref, over) => exitCard(`WEB-20261116-${ref}`, "", { ...short, ...over });
   const delivery = [
-    exitCard("WEB-20261116-0A47", "Ana", { ...same, delivery_address: "Rua das Palmeiras Imperiais, 1450, bloco B, apto 302, Jardim Higienópolis, ao lado da farmácia", change_label: "Troco para R$ 100,00: saíram R$ 38,50 da gaveta e precisam voltar com o entregador R$ 38,50 ainda hoje" }),
-    exitCard("WEB-20261116-0C03", "Caio", { ...same, delivery_address: "Rua Pará, 456", change_label: "Troco para R$ 50,00" }),
+    row("0A47", long), row("0C03", {}), row("0D01", { customer_name: long.customer_name }), row("0D02", { items_summary: long.items_summary }),
+    row("0D03", { delivery_address: long.delivery_address }), row("0D04", { equipment_label: long.equipment_label }), row("0D05", { change_label: long.change_label }),
   ];
-  return { ...QUEUE, queue: { ...QUEUE.queue, prep: [], expedition_pickup: [], expedition_delivery: delivery, expedition_delivery_count: 2, expedition_count: 2, total_count: 2 } };
+  return { ...QUEUE, queue: { ...QUEUE.queue, prep: [], expedition_pickup: [], expedition_delivery: delivery, expedition_delivery_count: delivery.length, expedition_count: delivery.length, total_count: delivery.length } };
 }
 function callDetail(ref) {
   const card = callQueue().queue.expedition_delivery.find((item) => item.ref === ref);
