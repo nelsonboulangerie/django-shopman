@@ -3,6 +3,7 @@ import { getQuery } from "h3";
 import { expect, it } from "vitest";
 
 import ClosingPage from "~/pages/session/closing.vue";
+import { closingReviewLabel } from "~/presentation/closing";
 
 // Só o dono recebe `last_closed_day` (test_conferencia_do_ultimo_dia_fechado.py).
 const TODAY = "2026-12-29";
@@ -53,4 +54,9 @@ it("no dia que passou: o quadro, a volta e nenhum \"hoje\" que fale daquele dia"
 it("dia sem caixa fechado: a tela diz, em vez de ficar sem o quadro", async () => {
   const page = await open("2026-12-28", "/session/closing?day=2026-12-28", []);
   expect(page.text()).toContain("Sem conferência de caixa nesse dia.");
+});
+
+it("na virada do ano, a conferência de ontem diz o ano; o mesmo dia de outro ano não é ontem", () => {
+  expect(closingReviewLabel("2026-12-31", "2027-01-01")).toBe("Ver a conferência de ontem, 31/12/2026");
+  expect(closingReviewLabel("2025-12-28", "2026-12-29")).toBe("Ver a conferência de domingo, 28/12/2025");
 });

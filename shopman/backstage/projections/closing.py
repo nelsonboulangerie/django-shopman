@@ -320,7 +320,7 @@ def build_day_closing(*, operator=None, day: date | None = None) -> DayClosingPr
         # (beta 05/11, PDV-05). O Admin converte; a projeção também.
         at = format_clock(existing.closed_at) if existing.closed_at else ""
         if existing.closed_at and (closed_on := timezone.localdate(existing.closed_at)) != today:
-            at += f" de {closed_on:%d/%m}"
+            at += f" de {closed_on:{'%d/%m' if closed_on.year == today.year else '%d/%m/%Y'}}"
         closing_display = f"Fechado por {by} às {at}"
         production_summary = _closing_data(existing).get("production_summary") or production_summary
         raw_errors = _closing_data(existing).get("reconciliation_errors") or ()
