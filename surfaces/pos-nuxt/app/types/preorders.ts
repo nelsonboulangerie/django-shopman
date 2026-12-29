@@ -403,8 +403,9 @@ export interface OrderEditPreview {
   };
   schedule: { changed: boolean; date: string; slot: string };
   settlement: { kind: OrderEditSettlementKind; amount_q: number; method: string };
-  balance_before_q: number;
-  balance_after_q: number;
+  /** `null` quando o pagamento não pôde ser lido: "não sei" não é zero. */
+  balance_before_q: number | null;
+  balance_after_q: number | null;
   requires_manager_approval: boolean;
   /** A frase que o cliente recebe no aviso "pedido atualizado". */
   customer_note: string;

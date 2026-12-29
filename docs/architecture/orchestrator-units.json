@@ -14164,6 +14164,7 @@
             "_CHARGED_LATER_METHODS",
             "_OPEN_CHARGE_KEYS",
             "_open_charge_is_pending_pix",
+            "_payment_unreadable",
             "_retire_open_pix",
             "_payment_after_settlement",
             "REFUND_KINDS",

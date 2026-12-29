@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2056",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "não só status, mas tudo que for dado sensivel: contrato/promessa (disponibilidade, status, prazos, etc), dinheiro, saúde, etc... TUDO deve ser consultado pela IA, para ela elaborar as sentenças, e conferido de alguma forma.",
+  "dono": "Engenharia",
+  "criado": "2026-12-29",
+  "revisar_em": "2027-01-05",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2056: pagamento que não pôde ser lido não é apagado nem trocado pela edição (shop/services/order_edit.py); aceite shopman/shop/tests/test_order_edit_unread_payment.py vermelho-verde na CI"
+}

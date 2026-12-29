@@ -189,8 +189,9 @@ class EditPlan:
     date_after: str
     slot_after: str
     settlement: Settlement
-    balance_before_q: int
-    balance_after_q: int
+    #: ``None`` nos dois quando o pagamento não pôde ser lido: "não sei" não é zero.
+    balance_before_q: int | None
+    balance_after_q: int | None
     requires_manager_approval: bool
     customer_note: str = ""
     new_line_ids: tuple[str, ...] = ()
@@ -409,6 +410,7 @@ def plan(
     settlement, balance_before_q, balance_after_q, intents = _settlement(
         order, previous_total_q=previous_total_q, total_q=total_q, reissue_open_pix=reissue_open_pix,
         keep_payment_method=keep_payment_method, door_method=door_method,
+        fulfillment_changed=receiving["type"] != fulfillment_before,
     )
     data_updates = dict(receiving["data_updates"])
     if notes_changed:
@@ -866,7 +868,7 @@ _RIDE_DESTINATION_KEYS = frozenset({"fulfillment_type", "delivery_address", "del
 
 
 def _refuse_stale_ride(
-    order, *, moved: bool, total_changed: bool, balance_after_q: int, payment_after: dict | None,
+    order, *, moved: bool, total_changed: bool, balance_after_q: int | None, payment_after: dict | None,
 ) -> None:
     """Com a corrida chamada, o entregador já sabe o destino, a hora e quanto cobrar na porta.
 
@@ -947,7 +949,7 @@ def _schedule(order, schedule) -> tuple[bool, str, str]:
 
 
 def _settlement(order, *, previous_total_q: int, total_q: int, reissue_open_pix: bool = False,
-                keep_payment_method: bool = False, door_method: str = ""):
+                keep_payment_method: bool = False, door_method: str = "", fulfillment_changed: bool = False):
     """O destino da diferença — e a recusa quando o meio não sabe devolver parte.
 
     É daqui que saem o pagamento gravado (``_payment_after``) e a frase ao cliente (``money_phrase``).
@@ -957,15 +959,13 @@ def _settlement(order, *, previous_total_q: int, total_q: int, reissue_open_pix:
     from shopman.shop.services import payment as payment_service
 
     captured = payment_service.captured_balance_q(order)
-    if captured is None and total_q == previous_total_q:
-        # O valor não muda (observação, data, troca sem diferença): não há
-        # dinheiro a decidir, e um Payman mudo não precisa travar a edição.
-        return Settlement(SETTLE_NONE), 0, 0, []
     if captured is None:
-        raise EditRefused(
-            "Não deu para conferir o pagamento desta encomenda agora. Tente de novo em instantes.",
-            code="payment_unreadable",
-        )
+        # Leitura que falhou é "não sei". Mexer em valor, na forma da porta ou em onde se recebe pede a
+        # leitura; o resto (observação, data, endereço, troca sem diferença) segue sem gravar pagamento.
+        agreed = {method for method, _amount in payment_service.due_at_door(order)}
+        if total_q != previous_total_q or fulfillment_changed or (door_method and agreed != {door_method}):
+            raise _payment_unreadable()
+        return Settlement(SETTLE_NONE), None, None, []
     on_account = payment_service.on_account_q(order)
     balance_before_q = max(0, previous_total_q - captured - on_account)
     intents = _intents(order)
@@ -1018,6 +1018,13 @@ def _settlement(order, *, previous_total_q: int, total_q: int, reissue_open_pix:
         ROUTE_CARD_MACHINE: SETTLE_REFUND_CARD_MACHINE,
     }[route]
     return Settlement(kind, refund_q, str(held[0][1].method or "")), balance_before_q, balance_after_q, intents
+
+
+def _payment_unreadable() -> EditRefused:
+    return EditRefused(
+        "Não deu para conferir o pagamento desta encomenda agora. Tente de novo em instantes.",
+        code="payment_unreadable",
+    )
 
 
 def _intents(order) -> list[tuple[str, object, int]]:
@@ -1086,9 +1093,11 @@ def _open_digital_charge(order) -> bool:
 
 
 def _payment_after(
-    order, *, total_q: int, settlement: Settlement, balance_after_q: int, fulfillment_after: str,
+    order, *, total_q: int, settlement: Settlement, balance_after_q: int | None, fulfillment_after: str,
     delivery_payment_method: str, intents,
 ) -> dict | None:
+    if balance_after_q is None:
+        return None  # pagamento sem leitura: o gravado fica como está
     if settlement.kind == SETTLE_NEW_PIX:
         # O Pix aberto sai (o ``edit`` cancela no gateway) e o bloco perde os dados
         # dele: o ``payment.initiate`` abre o novo pelo total novo. A forma continua Pix.
@@ -1139,7 +1148,10 @@ def _retire_open_pix(order) -> None:
     """
     from shopman.shop.services import payment as payment_service
 
-    if (payment_service.captured_balance_q(order) or 0) > 0:
+    captured = payment_service.captured_balance_q(order)
+    if captured is None:
+        raise _payment_unreadable()
+    if captured > 0:
         raise EditRefused(
             "O Pix deste pedido foi pago agora há pouco: o pagamento vale e a edição não foi feita.",
             code="pix_paid_meanwhile",
