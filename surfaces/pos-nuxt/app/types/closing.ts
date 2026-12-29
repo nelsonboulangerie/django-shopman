@@ -162,7 +162,7 @@ export interface ClosingShiftCashReview {
 /** Um meio conferido às cegas: quem fecha lê o contado; esperado, diferença e veredito só quem vê a diferença. */
 export interface ClosingNoncashReview {
   method: "card" | "pix" | string;
-  /** "Cartão" · "Pix da venda mista" */
+  /** "Cartão" · "Pix conferido no balcão" */
   label: string;
   /** O que quem fechou digitou: "R$ 1.230,00" */
   counted_display: string;
