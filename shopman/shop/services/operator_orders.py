@@ -1043,6 +1043,8 @@ class CourierReturn:
     machine: str = ""
     cash_q: int = 0
     cash_parts: tuple[tuple[str, int], ...] = ()  # (pedido, venda em espécie)
+    #: (pedido, forma, valor) do cartão que "Entregador voltou" vai registrar como recebido.
+    card_parts: tuple[tuple[str, str, int], ...] = ()
     change_q: int = 0
 
 
@@ -1056,15 +1058,17 @@ def courier_return(order: Order) -> CourierReturn:
         if custody.pending:
             label = str(((member.data or {}).get("dispatch") or {}).get("device_label") or "")
             machine = machine or label or "maquininha"
-    parts = tuple(
-        (m.ref, amount)
+    door = [
+        (m.ref, method, amount)
         for m in members if m.status != Order.Status.CANCELLED
-        for method, amount in payment_service.registers_at_door(m).lines if method in {"cash", "mixed"}
-    )
+        for method, amount in payment_service.registers_at_door(m).lines
+    ]
+    parts = tuple((ref, amount) for ref, method, amount in door if method in {"cash", "mixed"})
     change_q = sum(courier_change(m).out_q for m in members if courier_change(m).pending)
     return CourierReturn(
         orders=tuple(m.ref for m in members), machine=machine,
         cash_q=sum(q for _, q in parts) + change_q, cash_parts=parts, change_q=change_q,
+        card_parts=tuple(part for part in door if part[1] in {"credit", "debit"}),
     )
 
 
@@ -1861,6 +1865,10 @@ def cash_settlement_revision(order: Order, cash_shift) -> str:
         "shift": [cash_shift.pk, cash_shift.terminal_id, cash_shift.is_open] if cash_shift else None})
 
 
+#: Nota do livro: o que um acerto na porta ou na retirada recebeu fora do dinheiro.
+HANDOFF_NONCASH_EVENT = "handoff_noncash"
+
+
 @transaction.atomic
 def settle_delivery_cash(
     order: Order,
@@ -1891,7 +1899,8 @@ def settle_delivery_cash(
     - o pedido diz que foi acertado (``cod_settled_at/by``, tender recebido);
     - o Payman recebe o intent de dinheiro capturado (``settle``): é o livro de
       pagamentos de todos os métodos, e a entrega paga na porta só liquida aqui;
-    - o livro-caixa do turno recebe ``cod_settled`` (efeito = valor): é o turno
+    - o livro-caixa do turno recebe ``cod_settled`` (efeito = valor) pelo dinheiro
+      e uma ``note`` de efeito zero pelo cartão e pelo Pix atestado: é o turno
       que COLETOU, independente de quem criou a venda, o que antes era regra
       escondida num algoritmo de fechamento e hoje é a linha em si.
 
@@ -2076,12 +2085,21 @@ def settle_delivery_cash(
         data["payment"] = payment
         order.data = data
         order.save(update_fields=["data", "updated_at"])
-        # Physical card confirmation belongs in Payman; it adds nothing to the drawer.
         if cash_amount:
             settled_entry = cash_ledger.record(
                 "cod_settled", shift=cash_shift, operator=receiver,
                 amount_q=cash_amount, order_ref=order.ref,
                 payment_ref=cash_intent_ref, payload={"settled_by": actor},
+            )
+        # O cartão e o Pix atestado não mexem na gaveta, mas foram deste turno: a linha
+        # aponta os intents, e a conferência do fechamento os espera (``cash_noncash``).
+        noncash_refs = {
+            f"{t['method']}:{index}": t["intent_ref"] for index, t in enumerate(tenders) if t["method"] != "cash"
+        }
+        if noncash_refs:
+            cash_ledger.record(
+                "note", shift=cash_shift, operator=receiver, order_ref=order.ref,
+                payload={"event": HANDOFF_NONCASH_EVENT, "settled_by": actor, "intents": noncash_refs},
             )
         if change_back is not None:
             from shopman.cashman.models import Entry

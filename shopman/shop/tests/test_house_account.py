@@ -128,8 +128,8 @@ def test_acerto_recusa_o_que_nao_faz_sentido(counter, ana):
 
 def test_acerto_fora_do_dinheiro_pede_o_gerente_e_grava_quem_assinou(counter, ana):
     """Beta 07/11: a Caixa zerou R$ 156,00 de conta na casa tocando "Pix", sem
-    cobrança e sem gerente. Fora do dinheiro nada passa pela gaveta, e nada no fim
-    do turno confere que o dinheiro entrou: o PDV exige a segunda assinatura."""
+    cobrança e sem gerente. Fora do dinheiro nada passa pela gaveta: o PDV exige a
+    segunda assinatura, também depois de o fechamento passar a conferir (28/12/2026)."""
     from django.contrib.auth.models import Permission
     from shopman.doorman.models import PinCredential
 

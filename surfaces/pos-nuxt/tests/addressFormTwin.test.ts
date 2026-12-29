@@ -6,7 +6,6 @@ import {
   addressDraftErrors,
   composedAddressLine,
   draftFromGooglePlace,
-  draftFromViaCep,
   emptyAddressDraft,
   mergeConfirmedPoint,
 } from "../app/presentation/addressForm";
@@ -24,11 +23,8 @@ describe("addressForm é gêmeo da loja", () => {
   });
 
   it("endereço completo é rua, número, bairro, cidade, UF e CEP de 8 dígitos", () => {
-    const viaCep = draftFromViaCep(
-      { cep: "86010-000", logradouro: "Rua Pará", bairro: "Centro", localidade: "Londrina", uf: "pr" },
-      "86010000",
-    );
-    const draft = { ...emptyAddressDraft(), ...viaCep };
+    const found = { postal_code: "86010-000", route: "Rua Pará", neighborhood: "Centro", city: "Londrina", state_code: "PR" };
+    const draft = { ...emptyAddressDraft(), ...found };
     expect(Object.keys(addressDraftErrors(draft))).toEqual(["street_number"]);
     expect(addressDraftErrors({ ...draft, street_number: "s/n" })).toEqual({});
     expect(composedAddressLine({ ...draft, street_number: "86" })).toBe("Rua Pará, 86 - Centro - Londrina/PR");

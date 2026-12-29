@@ -5805,6 +5805,8 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "Command",
+            "UNANSWERED_INTERVAL",
+            "UNANSWERED_REPEATS",
             "logger"
           ]
         }
@@ -8480,7 +8482,6 @@
             "availability_and_today_for_skus",
             "availability_for_sku",
             "availability_for_skus",
-            "availability_with_own_hold",
             "basic_availability",
             "bundle_availability_for_skus",
             "bundle_availability_from_components",
@@ -8514,7 +8515,7 @@
             "nutrition_facts",
             "option_groups",
             "orderable_ceiling",
-            "own_holds_by_sku",
+            "orderable_for_skus",
             "planned_supply_for_skus",
             "price_q_for_product",
             "product_exists",
@@ -8602,8 +8603,7 @@
             "logger",
             "loyalty_balance",
             "payment_methods",
-            "preorder_config",
-            "session_held_qty"
+            "preorder_config"
           ]
         }
       ]
@@ -9805,7 +9805,6 @@
             "_scope_key",
             "classify_planned_hold_for_session_sku",
             "classify_planned_holds_for_session",
-            "own_holds_by_sku",
             "session_hold_dates",
             "session_hold_dates_around",
             "session_line_held_qty",
@@ -10156,6 +10155,37 @@
         "decisão"
       ],
       "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/cep_lookup.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "CACHE_TTL_SECONDS",
+            "CEP_LOOKUP_URL",
+            "CepAddress",
+            "CepLookupError",
+            "CepLookupUnavailable",
+            "CepNotFound",
+            "PROVIDER",
+            "REQUEST_TIMEOUT_SECONDS",
+            "_fetch",
+            "_unavailable",
+            "cep_digits",
+            "logger",
+            "lookup_cep"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/channel_addons.py",
@@ -11986,7 +12016,6 @@
         {
           "responsibility": "infraestrutura",
           "symbols": [
-            "DELIVERED_STEP",
             "EVENT_FAILED_ALERT",
             "NOT_INGESTED_ALERT",
             "_EVENT_FAILED_MARKER",
@@ -12025,7 +12054,6 @@
             "_resolve_event_failed",
             "_resolve_not_ingested",
             "_walk_locked",
-            "conclusion_fact",
             "failed_event_end",
             "is_known_code",
             "logger",
@@ -15658,6 +15686,35 @@
           "responsibility": "infraestrutura",
           "symbols": [
             "CommitAuthority"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/services/session_room.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": true,
+      "unit_ids": [],
+      "responsibilities": [
+        "leitura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "SessionRoom",
+            "_ZERO",
+            "_by_stage",
+            "_has_lot_price",
+            "_line_of",
+            "_lot_facts",
+            "_number",
+            "_refilled",
+            "_shaped",
+            "_without",
+            "session_room"
           ]
         }
       ]

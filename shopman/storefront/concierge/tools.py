@@ -469,7 +469,8 @@ def orderable_on_cart_date(ctx: ToolContext, item, qty) -> bool:
 
     Com a sacola marcada para outro dia ("amanhã às 16h"), quem decide é a fornada dessa data
     (a mesma decisão da reserva, ``availability.decide``), não a vitrine de hoje: o croissant
-    esgotado hoje pode estar no forno de amanhã (WP-14, cartão 1).
+    esgotado hoje pode estar no forno de amanhã (WP-14, cartão 1). ``qty`` é o total da linha:
+    o que a sacola já segura conta a favor dela.
     """
     day = cart_day(ctx)
     if day is None:
@@ -478,7 +479,10 @@ def orderable_on_cart_date(ctx: ToolContext, item, qty) -> bool:
 
     sku = item.get("sku", "") if isinstance(item, dict) else item.sku
     try:
-        return bool(availability.decide(sku, Decimal(str(qty or 1)), channel_ref=ctx.channel_ref, target_date=day)["approved"])
+        return bool(availability.decide(
+            sku, Decimal(str(qty or 1)), channel_ref=ctx.channel_ref, target_date=day,
+            session_key=ctx.conversation.session_key,
+        )["approved"])
     except Exception:  # noqa: BLE001 — sem a decisão da data, vale o cartão de agora
         logger.warning("concierge.tools.orderable_on_cart_date_failed sku=%s", sku, exc_info=True)
         return False
