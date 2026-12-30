@@ -94,8 +94,12 @@ def receive(**said):
     return Call("receive", {**dict.fromkeys(("mode", "day", "time", "place", "pay"), ""), **said})
 
 
-def avoid(about, whose="", words="", has="sim"):
-    return Call("allergy", {"about": about, "whose": whose, "words": words, "has": has})
+def avoid(about, whose="", words=""):
+    return Call("allergy", {"about": about, "whose": whose, "words": words})
+
+
+def forget(noted):
+    return Call("forget_allergy", {"noted": noted})
 
 
 def where(text="", number="", complement=""):
@@ -526,7 +530,7 @@ def test_an_allergy_told_warns_of_what_is_in_the_cart_and_of_what_comes_after(wo
     receipt = act(world, receive(day=_in(1).isoformat()), put("BOLO", 1), slot="m3:1")
     assert receipt.block.text.endswith("Bolo de fubá leva ovos. Se preferir, eu troco ou tiro da sacola.") and receipt.topic == ""
     assert "Na sacola, Bolo de fubá: leva ovos" in look(world).read
-    act(world, avoid("ovos", has="não"), slot="m4:1")
+    act(world, forget("alergia a ovos"), slot="m4:1")
     assert "avisou que evita" not in look(world).read
     assert not world.customer.metadata.get("avoids") and "avoids" not in cart(world).data        # nem na conta, nem no pedido
 
@@ -552,9 +556,23 @@ def test_the_allergy_keeps_whose_it_is_and_only_the_words_the_person_wrote(world
 
 def test_the_allergy_of_one_person_is_not_the_one_of_another(world):
     act(world, avoid("ovos", "minha filha"), avoid("ovos", "meu filho"), avoid("ovos"))
-    act(world, avoid("ovos", "meu filho", has="não"), slot="m2:1")
+    act(world, forget("alergia a ovos (meu filho)"), slot="m2:1")
     assert "avisou que evita: ovos (minha filha), ovos" in look(world).read
-    assert "Não encontrei esse aviso" in act(world, avoid("ovos", "meu avô", has="não"), slot="m3:1").block.text
+    late = act(world, forget("alergia a ovos (meu filho)"), slot="m3:1")        # a mesa era a de antes
+    assert late.block.text == "Não encontrei esse aviso: a alergia a ovos (meu filho)."
+
+
+def test_a_notice_cannot_be_taken_for_its_opposite(world):
+    """"Tenho alergia a soja. A ciabatta tem soja?" saiu com ``has: "não"``: um sim ou não que não diz de quê."""
+    def offers():
+        return {offer.ref: offer.args for offer in look(world).offers}
+
+    assert offers()["allergy"].keys() == {"about", "whose", "words"} and "forget_allergy" not in offers()
+    act(world, avoid("soja"), avoid("ovos", "meu filho"), avoid("sem glúten"))
+    assert offers()["forget_allergy"] == {"noted": {"enum": ["alergia a soja", "alergia a ovos (meu filho)", "restrição: sem glúten"]}}
+    receipt = act(world, forget("alergia a soja"), avoid("leite"), slot="m2:1").block.text
+    assert receipt.startswith("Tirei a alergia a soja. Anotei a alergia a leite.")
+    assert offers()["forget_allergy"]["noted"]["enum"] == ["alergia a ovos (meu filho)", "restrição: sem glúten", "alergia a leite"]
 
 
 @pytest.mark.parametrize("other", [lambda: put("FORA", 1), lambda: where("Rua Lugar Nenhum, 1")])

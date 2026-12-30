@@ -155,7 +155,8 @@ class _Asked:
     def __init__(self, change: tuple[Call, ...] | Answer):
         self.answer, calls = (change, ()) if isinstance(change, Answer) else (None, change)
         self.puts = [call for call in calls if call.offer.partition(":")[0] == "put"]
-        self.of = {kind: [call.args for call in calls if call.offer == kind] for kind in ("receive", "address", "note", "allergy", "bring")}
+        self.of = {kind: [call.args for call in calls if call.offer == kind]
+                   for kind in ("receive", "address", "note", "allergy", "forget_allergy", "bring")}
         self.where, self.there, self.saved, self.shown = None, None, None, ""
 
     def locate(self, page) -> None:
@@ -215,7 +216,7 @@ class _Change:
     """A mudança, com a conversa trancada. Cada porta tranca a sacola; o recibo é a diferença entre antes e depois."""
 
     def __init__(self, page, asked: _Asked):
-        self.page, self.talk, self.asked = page, page.talk, asked
+        self.page, self.talk, self.asked, self.noted = page, page.talk, asked, 0
         self.told: list[tuple[str, str, str]] = []        # (o que o cliente lê, o que a IA lê ou "", o assunto)
 
     @property
@@ -233,7 +234,7 @@ class _Change:
 
     def made(self) -> Receipt:
         was, asked = self._seen(), self.asked
-        del self.told[len(asked.of["allergy"]):]        # o que o item leva se diz da sacola como ela fica
+        del self.told[self.noted:]        # o que o item leva se diz da sacola como ela fica
         if asked.puts or asked.of["note"] or asked.there or any(asked.receive.values()):
             self._own()
             if not asked.where and asked.receive["mode"] != "pickup" and (self.data.get("delivery_address_structured") or {}) not in asked.known:
@@ -318,23 +319,23 @@ class _Change:
         self.told.append((f"Anotei {about}: {text.rstrip('.')}." if text else f"Tirei a observação que estava {about}.", "", ""))
 
     def avoid(self) -> None:
-        said, kept = self.asked.of["allergy"], reading.avoided(self.talk)
-        for about, whose, words, has in ((one["about"], one["whose"].strip(), one["words"].strip(), one["has"] == "sim") for one in said):
-            rest = [one for one in kept if (one["about"], one["whose"]) != (about, whose)]
-            what = (f"a restrição: {about}" if reading.AVOIDS[about] else f"a alergia a {about}") + (f" ({whose})" if whose else "")
-            self.told.append((f"Anotei {what}." if has else f"Tirei {what}." if rest != kept else f"Não encontrei esse aviso: {what}.", "", ""))
-            if has:        # as palavras só ficam se são mesmo dela, e de agora: a cozinha as lê, e a IA não escreve para a cozinha
-                hers = words and self.talk.messages.filter(
-                    role="user", text__contains=words, created_at__gte=reading.heard_since(self.talk)).exists()
-                rest.append({"about": about, "whose": whose, "words": words if hers else "", "at": timezone.now().isoformat()})
-            kept = rest
-        if said:
-            self.talk.flags = {**(self.talk.flags or {}), "avoids": kept}
+        kept, asked = {reading.named(one): one for one in reading.avoided(self.talk)}, self.asked.of
+        for noted in (args["noted"] for args in asked["forget_allergy"]):
+            self.told.append((f"Tirei a {noted}." if kept.pop(noted, None) else f"Não encontrei esse aviso: a {noted}.", "", ""))
+        for about, whose, words in ((args["about"], args["whose"].strip(), args["words"].strip()) for args in asked["allergy"]):
+            # as palavras só ficam se são mesmo dela, e de agora: a cozinha as lê, e a IA não escreve para a cozinha
+            hers = words and self.talk.messages.filter(role="user", text__contains=words, created_at__gte=reading.heard_since(self.talk)).exists()
+            one = {"about": about, "whose": whose, "words": words if hers else "", "at": timezone.now().isoformat()}
+            kept[reading.named(one)] = one
+            self.told.append((f"Anotei a {reading.named(one)}.", "", ""))
+        self.noted = len(self.told)
+        if self.noted:
+            self.talk.flags = {**(self.talk.flags or {}), "avoids": list(kept.values())}
             self._warn(())
 
     def _warn(self, old) -> None:
         """O que o item leva do que a pessoa evita: todos, do que ela avisou agora; o que não estava em ``old``, do resto. E uma saída."""
-        lines, now = reading.lines_of(self.page.cart).values(), [one["about"] for one in self.asked.of["allergy"] if one["has"] == "sim"]
+        lines, now = reading.lines_of(self.page.cart).values(), [one["about"] for one in self.asked.of["allergy"]]
         found = reading.suits(lines, now) + reading.suits([line for line in lines if line["line_id"] not in old], [
             one["about"] for one in reading.avoided(self.talk) if one["about"] not in now])
         said = [f"{name} {reading.suited(about, answer)}" for name, about, answer in found]

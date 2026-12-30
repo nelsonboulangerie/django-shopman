@@ -191,10 +191,11 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
           if "delivery" in kinds else []),
         _act("note", 'A observação do pedido, da entrega ou de um item, com as palavras da pessoa. "" apaga.',
              about={"enum": ["pedido", "entrega", *skus, *twins]}, text={"text": LINE_NOTES_MAX_LENGTH}),
-        _act("allergy", 'Só quando a pessoa avisa que ela, ou quem vai comer, evita algo; não é para pergunta. whose "" é ela mesma; senão, '
+        _act("allergy", 'Anota o que a pessoa avisa que ela, ou quem vai comer, evita; não é para pergunta. whose "" é ela mesma; senão, '
              'quem é, como ela o chama ("meu filho"). words é o trecho em que ela avisou, copiado da mensagem.',
-             about={"enum": list(AVOIDS)}, whose={"text": 40}, words={"text": 200},
-             has={"enum": ["sim", "não"]}),
+             about={"enum": list(AVOIDS)}, whose={"text": 40}, words={"text": 200}),
+        *([_act("forget_allergy", "Apaga um aviso já anotado, que a pessoa disse que não vale.", noted={"enum": noted})]
+          if (noted := [named(one) for one in avoided(page.talk)]) else []),
         *([_act("bring", "Traz para cá a sacola aberta no site.", cart={"enum": [there.offer_id]})] if (there := site_cart(page)) else []),
     ]
 
@@ -277,6 +278,11 @@ def avoided(talk: Conversation) -> list[dict[str, str]]:
     noted = (talk.flags or {}).get("avoids")
     since = heard_since(talk) if noted else None
     return [one for one in noted or () if datetime.fromisoformat(one["at"]) >= since]
+
+
+def named(one: Mapping[str, str]) -> str:
+    """Um aviso por inteiro, o que se evita e quem: "alergia a ovos (meu filho)"."""
+    return f"{'restrição:' if AVOIDS[one['about']] else 'alergia a'} {one['about']}" + (f" ({one['whose']})" if one["whose"] else "")
 
 
 def suits(lines: Iterable[dict], avoids: Iterable[str]) -> list[tuple[str, str, str]]:

@@ -142,7 +142,7 @@ def test_the_sweep_of_the_minutes_erases_neither_the_receipt_nor_the_allergy(wor
         return real(self, before)
 
     monkeypatch.setattr(_Change, "_tell", holding)
-    allergy = Call("allergy", {"about": "ovos", "whose": "", "words": "", "has": "sim"})
+    allergy = Call("allergy", {"about": "ovos", "whose": "", "words": ""})
 
     def sweep():
         changing.wait(20)
