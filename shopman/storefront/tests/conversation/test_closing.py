@@ -449,6 +449,32 @@ def test_the_document_is_recognized_before_the_model_reads(text, asked, found):
     assert typed_document(text, asked=asked) == found
 
 
+OTHER, OTHER_SHAPED = "11144477735", "111.444.777-35"
+
+
+@pytest.mark.parametrize("text, asked, found", [
+    (f"{SHAPED} ou {OTHER_SHAPED}", False, (f"{CPF} {OTHER}", "[CPF informado] ou [CPF informado]", True)),
+    (f"cpf {CPF} {OTHER}", False, (f"{CPF} {OTHER}", "cpf [CPF informado] [CPF informado]", True)),
+    ("cpf 390 533 447 05 111 444 777 35", False, (f"{CPF} {OTHER}", "cpf [CPF informado] [CPF informado]", True)),
+    (f"{CPF}/{OTHER}", True, (f"{CPF} {OTHER}", "[CPF informado]/[CPF informado]", True)),
+    (f"{SHAPED}, repito, {CPF}", False, (CPF, "[CPF informado], repito, [CPF informado]", True)),        # o mesmo, duas vezes
+    (f"390.533.447-06, digo, {SHAPED}", False, (CPF, "[CPF informado], digo, [CPF informado]", True)),        # só um confere
+    ("cpf: nota 05 390 533 447 05", False, (CPF, "cpf: nota 05 [CPF informado]", True)),        # o número ao lado não o esconde de nós
+    (f"{CPF} e {OTHER}", False, ("", "[número informado] e [número informado]", False)),
+    (f"cpf {CPF}, celular 43991234567", True, (CPF, "cpf [CPF informado], celular 43991234567", True)),        # o celular segue na fala
+])
+def test_every_document_of_the_message_is_hidden(text, asked, found):
+    assert typed_document(text, asked=asked) == found
+
+
+def test_two_documents_ask_which_and_none_is_guessed(world):
+    ready(world)
+    told = act(world, Answer(closing.TAX_ID, f"{CPF} {OTHER}", ("m2",)), slot="m2")
+    ask = look(world).ask
+    assert told.state == "applied" and ask.kind == "sealed:tax_id" and ask.block.text == closing.WHICH_DOCUMENT
+    assert not Session.objects.get(state="open").data.get("fiscal") and OTHER not in str(told) + str(flags(world))
+
+
 def _nowhere(world, *told) -> None:
     """O número não está em nada que a IA lê nem em nada que a conversa guarda."""
     kept = str(flags(world)) + str(list(ConversationMessage.objects.values_list("text", "envelope")))

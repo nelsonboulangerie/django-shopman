@@ -393,8 +393,9 @@ class _Desk:
         digits = "".join(filter(str.isdecimal, str(value or "")))
         if self.cart is None and self.live:
             return self._to_team("pediu CPF ou CNPJ na nota", "CPF ou CNPJ na nota")
-        if not digits:
-            self._open("document", "loose")
+        several = len(str(value or "").split()) > 1        # dois números na fala: a pessoa diz qual
+        if several or not digits:
+            self._open("document", "other" if several else "loose")
             return _done("")
         if not is_valid_tax_id(digits):
             raise Refused(TAX_ID_INVALID_MESSAGE)
