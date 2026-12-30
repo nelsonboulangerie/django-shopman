@@ -22,6 +22,8 @@ from shopman.shop.conversational.kernel.contracts import Conversation as Talk
 from shopman.shop.conversational.kernel.turn import turn
 from shopman.shop.models import Conversation
 from shopman.shop.policies.preorder_date import chosen_day
+from shopman.shop.projections.cart import build_cart
+from shopman.shop.projections.order_tracking import build_tracking
 from shopman.shop.services import attributes
 from shopman.shop.services.business_calendar import DAY_ORDER
 from shopman.storefront.conversation import reading
@@ -39,7 +41,6 @@ PLANTED = {
     "rua": "Rua Plantada", "bairro": "Bairro Plantado", "numero": "987", "cep": "86050", "complemento": "Fundos Plantados",
     "documento": "39053344705", "presenteado": "Eustáquio", "recado": "Parabéns Plantado", "observação": "Portão Plantado",
     "observação do item": "Fatiado Plantado", "pix": "00020126PLANTADO", "entregador": "Diego", "página": "gateway.plantado",
-    "avaliação": "Comentário Plantado",
 }
 GIFT = {"is_gift": True, "recipient": {"name": PLANTED["presenteado"], "phone": PLANTED["telefone"]},
         "gift_message": PLANTED["recado"]}
@@ -267,10 +268,19 @@ def test_the_free_delivery_is_the_one_of_the_group(member):
 # ── a pessoa ─────────────────────────────────────────────────────────────────
 
 
-def _plant(order: Order) -> None:
+#: O momento do pedido, com o pagamento dele, e o que a projeção do pedido carrega nele: plantado onde ninguém lê não prova.
+MOMENTS = {
+    "a caminho": ("dispatched", {}, ("rua", "numero", "complemento", "documento", "presenteado", "recado", "observação", "entregador")),
+    "esperando o Pix": ("accepted", {"method": "pix", "status": "pending"}, ("rua", "recado", "pix")),
+    "esperando o cartão": ("accepted", {"method": "card", "status": "pending"}, ("rua", "recado", "página")),
+}
+
+
+def _plant(order: Order, moment: str = "a caminho") -> tuple[str, ...]:
     """O dado da pessoa e da equipe em cada campo que a loja tem para ele."""
+    status, payment, carried = MOMENTS[moment]
     data = order.data or {}
-    Order.objects.filter(pk=order.pk).update(status="dispatched", data={
+    Order.objects.filter(pk=order.pk).update(status=status, data={
         **data,
         "customer": {"name": PLANTED["nome"], "phone": PLANTED["telefone"], "email": PLANTED["email"],
                      "tax_id": PLANTED["documento"], "cpf": PLANTED["documento"]},
@@ -278,31 +288,36 @@ def _plant(order: Order) -> None:
         "delivery_address_structured": {**ADDRESS, "complement": PLANTED["complemento"]},
         "order_notes": PLANTED["observação"],
         **GIFT, "fiscal": {"tax_id": PLANTED["documento"]},
-        "customer_rating": {"rating": 5, "comment": PLANTED["avaliação"]},
         "payment": {**data.get("payment", {}), "copy_paste": PLANTED["pix"], "qr_code": PLANTED["pix"],
-                    "checkout_url": f"https://{PLANTED['página']}/x"},
+                    "checkout_url": f"https://{PLANTED['página']}/x", **payment},
         "courier": {"ride_ref": "777", "status": "E", "driver": {"name": f"{PLANTED['entregador']} Souza"},
                     "called_at": timezone.now().isoformat()},
     })
-    order.items.update(meta={"notes": PLANTED["observação do item"]})
+    order.refresh_from_db()
+    return carried
 
 
-def test_nothing_the_shop_keeps_of_a_person_reaches_the_ai(world, settings):
+@pytest.mark.parametrize("moment", MOMENTS)
+def test_nothing_the_shop_keeps_of_a_person_reaches_the_ai(world, settings, moment):
     settings.SHOPMAN_COURIER_ADAPTER = "shopman.shop.adapters.courier_mock"
     order = world.buy()
-    _plant(order)
+    carried, page = _plant(order, moment), str(build_tracking(order, is_debug=False))
+    assert [name for name in carried if PLANTED[name] not in page] == []
     journey.set_cart_qty(world.client, "PAO", 1)
     cart = Session.objects.get(state="open")
+    cart.update_items([{**item, "meta": {**(item.get("meta") or {}), "notes": PLANTED["observação do item"]}} for item in cart.items])
     Session.objects.filter(pk=cart.pk).update(data={
         "fulfillment_type": "delivery", "delivery_address": "Rua Plantada, 987", "delivery_address_structured": ADDRESS,
         "customer": {"name": PLANTED["nome"], "phone": PLANTED["telefone"], "tax_id": PLANTED["documento"]},
         "order_notes": PLANTED["observação"], **GIFT,
     })
+    assert PLANTED["observação do item"] in str(build_cart(cart.session_key, "web"))
     Conversation.objects.filter(pk=world.talk.pk).update(session_key=cart.session_key)
 
     root = world.look()
-    views = [root, world.look("order", order=order.ref), world.look("product", sku="PAO"),
-             world.look("menu", group="tudo", day=_in(0).isoformat()), world.look("question", about="delivery")]
+    views = [root, world.look("order", order=order.ref), world.look("order", "transported", order=order.ref),
+             world.look("product", sku="PAO"), world.look("menu", group="tudo", day=_in(0).isoformat()),
+             world.look("question", about="delivery")]
     assert "endereço informado" in root.read
     for view in views:
         # O fato preenchido volta à IA na fala do turno seguinte, e por isso o valor dele também é limpo.
