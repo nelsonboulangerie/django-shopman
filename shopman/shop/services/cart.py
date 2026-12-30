@@ -313,7 +313,7 @@ def change_cart_day(
                     })
             if missing:
                 label = day_label_for(chosen, today=today)
-                copy = cart_day_change_refusal(day_label=label, names=[m["name"] for m in missing])
+                copy = cart_day_change_refusal(day_label=label, items=missing)
                 raise _DayChangeRollback(CartDayChangeRefused(
                     day=chosen, day_label=label, items=missing, title=copy["title"], detail=copy["detail"],
                 ))

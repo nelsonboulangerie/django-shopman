@@ -76,7 +76,7 @@ dirige 4 SKUs reais (o resto fica `available`). Datas relativas; determinístico
 |-----|----------------|------|--------------|
 | `FENDU` | **esgotado + "me avise"** | sem estoque pronto, sem plano hoje | `availability=unavailable`, `is_notifiable=true`, não adiciona |
 | `MELON` | **últimas unidades** | pronto = 2, % de "acabando" do SKU = 100 (#3376) | `availability=low_stock`, adiciona |
-| `TABAT` | **lista de espera / previsto** | sem pronto hoje, produção planejada amanhã | indisponível no menu de hoje, mas com suprimento planejado → orderável ao escolher data futura (encomenda) |
+| `TABAT` | **lista de espera / previsto** | sem pronto hoje, produção planejada no próximo dia em que a casa abre | indisponível no menu de hoje, mas com suprimento planejado → orderável ao escolher data futura (encomenda) |
 | `MDLN` | **pausado pelo operador** | `is_sellable=False` | publicado (aparece), `is_paused=true`, não adiciona, não notificável |
 
 Âncora do teste: `test_nelson_seed_qa_profile_builds_named_scenarios`

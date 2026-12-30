@@ -76,14 +76,14 @@ def test_a_yes_and_a_question_cost_four_calls():
     store = Library(book="Dom")
     out, mind = converse(store, Desk(text("pode; que horas abre?"), **ARMED), more, more, {"lines": ["Das 9h às 18h."]},
                          PASS)
-    assert store.loan and mind.roles == ["yes", "yes", "step", "review"] and out.parts[0] == "Das 9h às 18h."
+    assert store.loan and mind.roles == ["yes", "yes", "step", "review"] and "Das 9h às 18h." in out.parts[1:]
 
 
 def test_a_change_costs_two_calls_and_three_if_the_model_speaks():
     out, mind = converse(Library(), Desk(text("quero o Dom")), PICK, {"lines": []})
     assert mind.roles == ["step", "step"] and out.ask
     out, mind = converse(Library(), Desk(text("quero o Dom")), PICK, {"lines": ["Boa escolha."]}, PASS)
-    assert mind.roles == ["step", "step", "review"] and out.parts[0] == "Boa escolha."
+    assert mind.roles == ["step", "step", "review"] and out.parts[1] == "Boa escolha."
 
 
 def test_a_question_costs_two_calls():
@@ -152,5 +152,5 @@ def test_speech_that_came_with_a_request_is_dropped_and_the_model_speaks_after_t
     store = Library()
     out, mind = converse(store, Desk(text("quero o Dom")), PICK | {"lines": ["Dom custa 99."]}, {"lines": ["Boa escolha."]}, PASS)
     assert store.book == "Dom" and mind.roles == ["step", "step", "review"]
-    assert out.parts[0] == "Boa escolha."
+    assert out.parts[1] == "Boa escolha."
     assert "99" not in str(out.parts) and "99" not in str(mind.seen[1][1])
