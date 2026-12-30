@@ -231,7 +231,7 @@ def _menu(page: _Page, group: str, day: str) -> None:
                             session=page.cart, customer=page.customer, target_date=target)
     suffix = f".{target}" if target else ""
     page.add(f"Cardápio para {_label(str(target or _today()))}:")
-    for item in catalog.items:
+    for item in {item.sku: item for item in catalog.items}.values():      # o site repete o item em cada grupo dele
         page.add(f"{item.sku} | {item.name} | {_price(page, item, suffix)} | {_when(page, item, target or _today(), suffix)}")
 
 

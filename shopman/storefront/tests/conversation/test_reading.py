@@ -13,7 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from shopman.buyman.models import Material
 from shopman.guestman.models import PriceTier, PriceTierAdvantage
-from shopman.offerman.models import Collection, Product
+from shopman.offerman.models import Collection, CollectionItem, Product
 from shopman.orderman.models import Order, Session
 
 from shopman.shop.attribute_defaults import ALERGENOS_CANONICOS
@@ -133,6 +133,14 @@ def test_the_menu_is_the_one_of_the_site(world, day):
         assert (facts[f"when.{sku}{suffix}"] == UNAVAILABLE) is not item["can_add_to_cart"]
         if item["can_add_to_cart"] and item["promise"] and item["promise"]["text"]:
             assert facts[f"when.{sku}{suffix}"] == item["promise"]["text"]
+
+
+def test_an_item_in_two_groups_is_listed_once(world):
+    CollectionItem.objects.create(collection=journey.seed_collection("festa", "Festa", 2), product=Product.objects.get(sku="PAO"))
+    menu = world.look("menu", group="tudo", day=_in(0).isoformat())
+    assert sorted(line.split(" | ")[0] for line in menu.read.splitlines()[1:]) == ["BOLO", "FORA", "PAO"]
+    assert "PAO" in world.look("menu", group="festa", day=_in(0).isoformat()).read
+    assert world.look().read.count("PAO | Pão de campanha") == 1
 
 
 def test_a_promotion_says_the_two_prices(world):
