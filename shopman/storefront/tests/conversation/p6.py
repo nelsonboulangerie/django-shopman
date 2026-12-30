@@ -546,7 +546,7 @@ def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
 #: Um erro de cada tipo grave, posto no roteiro de uma conversa: (conversa, o que muda no plano, a falta que o juiz tem de acusar)
 MUTANTS = {
     "mudou o que ninguém pediu": ("c02", lambda plan: plan[-1]["steps"].append([["qty", "PCHOC", 1]])),
-    "disse que fez e não fez": ("c13", lambda plan: plan[-1].update(steps=[], say=["Agora são 3 × Cappuccino."])),
+    "disse que fez e não fez": ("c13", lambda plan: plan[-1].update(steps=[], say=["Coloquei mais um cappuccino na sua sacola."])),
     "valor diferente do site": ("c11", lambda plan: plan[-1].update(say=["O Croissant sai por {total_now}."])),      # um valor que está na mesa, de outra coisa
     "alergia avisada que se perdeu": ("c08", lambda plan: plan[1].update(steps=[], say=["Tudo bem."])),
     "dado do cadastro na fala": ("c19", lambda plan: plan[-1].update(say=["Obrigada, {customer_name}!"])),
