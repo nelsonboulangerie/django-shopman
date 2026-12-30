@@ -144,8 +144,8 @@ def test_who_fails_is_on_the_record_and_in_the_log(desk, answers, who, caplog, m
     monkeypatch.setattr(logging.getLogger("shopman"), "propagate", True)       # o projeto desliga, e o caplog ouve na raiz
     _, mind = converse(Library(book="Dom"), record := Desk(text("pode sim"), **desk), *answers)
     assert record.saved[-1][3].failures == ("KeyError",)
-    (entry,) = [entry for entry in caplog.records if entry.name.endswith("kernel.turn")]
-    assert "c1" in entry.getMessage() and who in caplog.text and entry.exc_info[0] is KeyError
+    heard = [entry for entry in caplog.records if entry.name.endswith("kernel.turn")]       # quantas cópias, depende de quem mais ouve o log
+    assert heard and who in caplog.text and all("c1" in entry.getMessage() and entry.exc_info[0] is KeyError for entry in heard)
 
 
 def test_speech_that_came_with_a_request_is_dropped_and_the_model_speaks_after_the_result():
