@@ -41,7 +41,7 @@ from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter, last_reorder_context
 from shopman.shop.services.fulfillment_window import delivery_windows_for, window_label
 from shopman.shop.services.order_helpers import json_quantity
-from shopman.storefront.concierge import address
+from shopman.storefront.concierge import address, service
 from shopman.storefront.constants import MAX_CART_LINE_QTY, STOREFRONT_CHANNEL_REF
 from shopman.storefront.presentation.account import FOOD_PREFERENCE_OPTIONS
 from shopman.storefront.presentation.cart import build_cart
@@ -238,7 +238,7 @@ def places(page: _Page) -> dict[str, object]:
 
 def site_cart(page: _Page):
     """A sacola que esta pessoa tem aberta no site, se a loja deixa trazê-la (``transfer_enabled``)."""
-    enabled = (getattr(settings, "SHOPMAN_CONCIERGE", None) or {}).get("transfer_enabled") is True
+    enabled = service.config().get("transfer_enabled") is True
     found = carts.open_elsewhere(page.customer.ref, page.channel) if enabled and page.customer else ()
     return next((entry for entry in found if entry.channel_ref == STOREFRONT_CHANNEL_REF), None)
 
