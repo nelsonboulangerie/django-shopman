@@ -8467,7 +8467,6 @@
             "CheckoutDefaultsService",
             "CATEGORY",
             "KEYS",
-            "INFERABLE_KEYS",
             "MIN_ORDERS_FOR_INFERENCE",
             "MIN_CONFIDENCE"
           ]

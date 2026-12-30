@@ -384,8 +384,23 @@ def recently_sent_order_ref(request, channel_ref: str, *, now: datetime | None =
     return order.ref
 
 
-def _fill_missing_first_name(customer_obj, name: str) -> None:
-    if name and not customer_obj.first_name:
+def _sealed_customer_ref(data: dict) -> str:
+    """A conta de quem PROVOU o número. Vazio: o telefone foi digitado, e é só texto."""
+    customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
+    return str(data.get("customer_ref") or customer.get("ref") or "")
+
+
+def _proven_account(intent):
+    """A conta que este pedido pode mudar: a do telefone, se quem fechou provou ser o dono dela."""
+    from shopman.guestman.services import customer as customer_service
+
+    customer_obj = customer_service.get_by_phone(intent.customer_phone) if intent.customer_ref else None
+    return customer_obj if customer_obj and customer_obj.ref == intent.customer_ref else None
+
+
+def _fill_missing_first_name(customer_obj, intent) -> None:
+    name = intent.customer_name
+    if name and not customer_obj.first_name and customer_obj.ref == intent.customer_ref:
         customer_obj.first_name = name
         customer_obj.save(update_fields=["first_name"])
 
@@ -444,7 +459,7 @@ def ensure_customer(intent, *, order_ref: str = "") -> None:
 
     customer_obj = customer_service.get_by_phone(intent.customer_phone)
     if customer_obj:
-        _fill_missing_first_name(customer_obj, intent.customer_name)
+        _fill_missing_first_name(customer_obj, intent)
         return
 
     try:
@@ -461,7 +476,7 @@ def ensure_customer(intent, *, order_ref: str = "") -> None:
     if owner is not None and owner.is_active:
         # Vincular ao dono existente é melhor do que descartar: é o mesmo
         # telefone, que nesta loja É a identidade do cliente.
-        _fill_missing_first_name(owner, intent.customer_name)
+        _fill_missing_first_name(owner, intent)
         return
 
     from shopman.shop.services.observability import create_operator_alert
@@ -485,7 +500,7 @@ def ensure_customer(intent, *, order_ref: str = "") -> None:
 
 @transaction.atomic
 def persist_new_address(intent) -> None:
-    """Persist a newly typed delivery address to the checkout customer."""
+    """Persist a newly typed delivery address to the account of who proved the number."""
     if intent.fulfillment_type != "delivery":
         return
     if intent.saved_address_id:
@@ -494,9 +509,8 @@ def persist_new_address(intent) -> None:
         return
 
     from shopman.guestman.services import address as address_service
-    from shopman.guestman.services import customer as customer_service
 
-    customer_obj = customer_service.get_by_phone(intent.customer_phone)
+    customer_obj = _proven_account(intent)
     if not customer_obj:
         return
 
@@ -546,11 +560,9 @@ def save_defaults(intent, *, order_ref: str, enabled: bool) -> None:
     if not enabled:
         return
 
-    from shopman.guestman.services import customer as customer_service
-
     from shopman.shop.services.checkout_defaults import CheckoutDefaultsService
 
-    customer_obj = customer_service.get_by_phone(intent.customer_phone)
+    customer_obj = _proven_account(intent)
     if not customer_obj:
         return
 
@@ -571,8 +583,6 @@ def save_defaults(intent, *, order_ref: str, enabled: bool) -> None:
             defaults_data["delivery_address_id"] = str(saved.pk)
         if intent.delivery_time_slot:
             defaults_data["delivery_time_slot"] = intent.delivery_time_slot
-    if intent.notes:
-        defaults_data["order_notes"] = intent.notes
 
     CheckoutDefaultsService.save_defaults(
         customer_ref=customer_obj.ref,
@@ -591,6 +601,7 @@ def _post_commit_intent(data: dict, channel_ref: str) -> SimpleNamespace:
     customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
     payment = data.get("payment") if isinstance(data.get("payment"), dict) else {}
     return SimpleNamespace(
+        customer_ref=_sealed_customer_ref(data),
         customer_phone=customer.get("phone") or "",
         customer_name=customer.get("name") or "",
         fulfillment_type=data.get("fulfillment_type", "pickup"),
@@ -600,7 +611,6 @@ def _post_commit_intent(data: dict, channel_ref: str) -> SimpleNamespace:
         delivery_address_structured=data.get("delivery_address_structured"),
         payment_method=payment.get("method") or "",
         delivery_time_slot=data.get("delivery_time_slot"),
-        notes=data.get("order_notes"),
         channel_ref=channel_ref,
     )
 
@@ -714,8 +724,7 @@ def queue_post_commit_effects(order) -> None:
         return
     from shopman.shop import directives
 
-    customer = data.get("customer") if isinstance(data.get("customer"), dict) else {}
-    customer_ref = str(data.get("customer_ref") or customer.get("ref") or "")
+    customer_ref = intent.customer_ref
     target = Session.objects.filter(
         channel_ref=order.channel_ref,
         session_key=order.session_key,
@@ -725,10 +734,11 @@ def queue_post_commit_effects(order) -> None:
     # nenhuma, o efeito só carimbaria o telefone numa sessão já fechada, que
     # ninguém lê por telefone (os leitores filtram ``state="open"``): era uma
     # Directive, dupla idempotência e quatro SAVEPOINTs por checkout para nada.
-    if target is not None and not target["handle_ref"]:
+    # Sem ``customer_ref`` ninguém provou ser dono do número: telefone digitado é
+    # só texto, e não encerra a sacola de quem o provou.
+    if customer_ref and target is not None and not target["handle_ref"]:
         same_owner = models.Q(handle_type="phone", handle_ref=intent.customer_phone)
-        if customer_ref:
-            same_owner |= models.Q(data__customer__ref=customer_ref)
+        same_owner |= models.Q(data__customer__ref=customer_ref)
         superseded = list(
             Session.objects.filter(channel_ref=order.channel_ref, state="open")
             .filter(same_owner)
