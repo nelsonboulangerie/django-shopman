@@ -466,15 +466,7 @@ def add_item(
     session = _lock_cart_session(session_key=resolved_key, channel_ref=channel_ref)
     if chosen_date is not None:
         _apply_chosen_date(session, chosen_date, sku=sku, qty=qty)
-    existing = next(
-        (
-            item
-            for item in session.items
-            if item.get("sku") == sku
-            and product_options.signature(product_options.line_options(item)) == wanted
-        ),
-        None,
-    )
+    existing = _line_of(session, sku, wanted)
     hold_ids, lot_hold_id = _reserve_or_raise(
         sku=sku,
         qty=qty,
@@ -526,6 +518,59 @@ def add_item(
         ),
         resolved_key,
     )
+
+
+@transaction.atomic
+def set_item_qty(
+    *,
+    session_key: str | None,
+    channel_ref: str,
+    origin_channel: str,
+    sku: str,
+    qty: int,
+    options: list[dict] | None = None,
+    chosen_date: date | None = None,
+) -> tuple[Session | None, str | None]:
+    """Ficam ``qty`` deste item na sacola, com estas escolhas: põe, muda ou tira (0).
+
+    ``qty`` é o resultado, nunca o acréscimo: pedido outra vez, dá no mesmo. A linha é a do SKU com a mesma escolha,
+    contando a parte que o rateio do desconto partiu dela (#3240). ``chosen_date`` (OC-33 B1) só vale para o que
+    aumenta: tirar da sacola nunca depende do dia. Tirar o que não está nela não muda nada.
+    """
+    from shopman.shop import product_options
+    from shopman.shop.projections import cart_context
+
+    session = _lock_cart_session(session_key=session_key, channel_ref=channel_ref) if session_key else None
+    line = _line_of(session, sku, product_options.signature(options)) if session else None
+    if line is None:
+        found = cart_context.product_context(sku, channel_ref=channel_ref, qty=qty) if qty else None
+        if qty and found is None:
+            raise CartUnavailableError(
+                sku=sku, requested_qty=qty, available_qty=0, is_paused=False, substitutes=[],
+                error_code=ReserveRefusal.PRODUCT_NOT_FOUND,
+            )
+        return (session, session_key) if found is None else add_item(
+            session_key=session_key, channel_ref=channel_ref, origin_channel=origin_channel, sku=sku, qty=qty,
+            unit_price_q=found.unit_price_q, name=found.product.name, options=options, product=found.product,
+            chosen_date=chosen_date,
+        )
+    line_id = line["line_id"]
+    door = {"session_key": session_key, "channel_ref": channel_ref, "line_id": line_id, "sku": sku, "whole_product": True}
+    if not qty:
+        return remove_item(**door), session_key
+    parts = {line_id, *_split_parts(session, line_id)}
+    held = sum(Decimal(str(item.get("qty") or 0)) for item in session.items if item.get("line_id") in parts)
+    return update_qty(**door, qty=qty, chosen_date=chosen_date if qty > held else None), session_key
+
+
+def _line_of(session: Session, sku: str, signature: str) -> dict | None:
+    """A linha do SKU com esta escolha (``product_options.signature``); Croque com ovo e sem ovo são duas."""
+    from shopman.shop import product_options
+
+    return next((
+        item for item in session.items
+        if item.get("sku") == sku and product_options.signature(product_options.line_options(item)) == signature
+    ), None)
 
 
 def _catalog_product(sku: str):
