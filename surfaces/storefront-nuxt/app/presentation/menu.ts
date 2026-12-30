@@ -801,6 +801,14 @@ export function availableOnlyHint (on: boolean, hiddenCount: number): string {
 // Quem responde se o item serve é o servidor (`dietary_answer`, `shop/policies/dietary.py`): só `free` é compatível.
 // O que ninguém informou sai da tela, contado, e volta por um gesto do cliente, marcado no próprio card (#5851).
 // "Pode conter" (contato na produção, não ingrediente) sai com o próprio motivo e o próprio gesto.
+// Resposta antiga guardada, sem o campo, ou que se contradiz: valem os avisos que ela trouxe, e sem eles não se sabe.
+// A tela nunca conclui `free` por conta própria.
+export function dietaryAnswer (item: Pick<CatalogItemProjection, 'dietary_answer' | 'dietary_warnings' | 'dietary_may_contain' | 'dietary_unread'>): DietaryAnswer {
+  const warned = !!item.dietary_warnings?.length
+  if (item.dietary_answer && !(warned && item.dietary_answer === 'free')) return item.dietary_answer
+  if (item.dietary_may_contain?.length) return 'may_contain'
+  return warned && !item.dietary_unread ? 'contains' : 'unknown'
+}
 
 // Os selos do item para quem marcou restrição, em todo card, na página e na sacola: o que ele contém ou pode conter, e o
 // que ninguém informou. Sem selo quer dizer lista conferida e sem conflito (#5868).
@@ -814,7 +822,7 @@ export function compatibleItems (
   showMayContain = false
 ): CatalogItemProjection[] {
   const shown: Record<DietaryAnswer, boolean> = { free: true, contains: false, may_contain: showMayContain, unknown: showUninformed }
-  return items.filter(item => shown[item.dietary_answer])
+  return items.filter(item => shown[dietaryAnswer(item)])
 }
 
 // Os avisos do cartão de escolha: o que vale para todas as opções. A falta de informação de uma opção só, ou
@@ -829,7 +837,7 @@ export function choiceGroupWarnings (options: ReadonlyArray<DietaryNotices>): st
 // Quantos SKUs DIFERENTES saem por conflito, por contato e por falta de informação.
 export function dietaryCounts (items: ReadonlyArray<CatalogItemProjection>): Record<DietaryAnswer, number> {
   const counts = { free: 0, contains: 0, may_contain: 0, unknown: 0 }
-  for (const item of uniqueItemsBySku(items)) counts[item.dietary_answer] += 1
+  for (const item of uniqueItemsBySku(items)) counts[dietaryAnswer(item)] += 1
   return counts
 }
 
@@ -841,7 +849,7 @@ export function mayContainNames (items: ReadonlyArray<CatalogItemProjection>): s
 
 // Do que falta informação nos itens que saem por isso: a dieta só entra quando o cliente depende dela.
 export function uninformedWhat (items: ReadonlyArray<CatalogItemProjection>): string {
-  return items.some(item => item.dietary_unknown && item.dietary_answer === 'unknown') ? 'alérgenos ou dieta' : 'alérgenos'
+  return items.some(item => item.dietary_unknown && dietaryAnswer(item) === 'unknown') ? 'alérgenos ou dieta' : 'alérgenos'
 }
 
 export function dietaryFilterHint (

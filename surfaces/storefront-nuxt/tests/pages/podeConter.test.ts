@@ -99,6 +99,19 @@ describe('cardápio: o que pode conter o que o cliente evita', () => {
     expect(card(page)).not.toMatch(/pode(m)? conter/)
     expect(gesture(page).exists()).toBe(false)
   })
+
+  it('a resposta antiga guardada, sem `dietary_answer`, nunca vira "não leva"', async () => {
+    const old = [AGUA, LEITE, PAO, SUCO].map(({ dietary_answer: _answer, ...entry }) => entry)
+    const page = await openFiltered(old)
+    expect(onScreen(page)).not.toMatch(/AGUA-CONFERIDA|BOLO-COM-LEITE|PAO-DA-FORMA|SUCO-NUNCA-INFORMADO/)
+    expect(card(page)).toContain('1 item escondido por conflitar com suas restrições.')
+    expect(card(page)).toContain('2 itens escondidos por falta de informação completa de alérgenos.')
+    expect(card(page)).not.toContain('Nenhum item desta lista conflita')
+
+    await page.find('[data-menu-dietary-uninformed]').trigger('click')
+    await flushPromises()
+    expect(onScreen(page)).toContain('AGUA-CONFERIDA')
+  })
 })
 
 it('"Seus favoritos" seguem o mesmo filtro e o mesmo gesto', async () => {
