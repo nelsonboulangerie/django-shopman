@@ -13,7 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from shopman.buyman.models import Material
 from shopman.guestman.models import PriceTier, PriceTierAdvantage
-from shopman.offerman.models import Product
+from shopman.offerman.models import Collection, Product
 from shopman.orderman.models import Order, Session
 
 from shopman.shop.attribute_defaults import ALERGENOS_CANONICOS
@@ -451,6 +451,29 @@ def test_the_same_option_in_two_groups_keeps_its_own_price(world):
     _options(("creme", 0, {"leve": []}), ("cobertura", 0, {"leve": []}))
     facts = world.look("product", sku="PAO").facts
     assert (facts["option.PAO.creme.leve"], facts["option.PAO.cobertura.leve"]) == ("R$ 5,00", "R$ 9,00")
+
+
+@pytest.mark.parametrize(("creams", "milk"), [
+    ({"nata": ["leite"], "fruta": []}, "leva leite, conforme a escolha"),
+    ({"segredo": None, "fruta": []}, "não sei dizer se leva leite, conforme a escolha"),
+    ({"fruta": []}, f"não leva leite na receita. {NOTICE}"),
+])
+def test_a_mandatory_choice_counts_in_the_answer_of_the_item(world, creams, milk):
+    """O cliente come o item montado: o "não leva" vale para ele inteiro, e não só para a receita."""
+    pytest.importorskip("shopman.shop.policies.dietary", reason="entra com a branch concierge/loja-alergia")
+    _options(("creme", 1, creams), ("extra", 0, {"ovo": ["ovos"]}))
+    view = world.look("product", sku="PAO")
+    assert view.facts["has.PAO.leite"] == milk and view.facts["has.PAO.trigo"] == "leva trigo"
+    assert view.facts["has.PAO.ovos"].startswith("não ")        # o adicional é opcional, e se diz à parte
+    assert "A escolha ovo: leva ovos" in view.read
+
+
+def test_what_comes_in_a_set_counts_in_the_answer_of_the_set(world):
+    pytest.importorskip("shopman.shop.policies.dietary", reason="entra com a branch concierge/loja-alergia")
+    journey.seed_bundle("COMBO", "Combo", 3000, [(Product.objects.get(sku="PAO"), 1)], collection=Collection.objects.get(ref="paes"))
+    attributes.set(Product.objects.get(sku="COMBO"), "alergenos", [], source="manual", reviewed=True)
+    attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["leite"], source="manual", reviewed=True)
+    assert world.look("product", sku="COMBO").facts["has.COMBO.leite"] == "leva leite"
 
 
 # ── a página do produto e o adaptador ────────────────────────────────────────

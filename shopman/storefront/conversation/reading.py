@@ -285,45 +285,49 @@ def _when(page: _Page, item, day: date, suffix: str = "") -> str:
 
 
 def _allergens(page: _Page, item) -> None:
-    """O que o item leva, um fato por alérgeno. O "não leva" fala da receita, e o aviso da casa vai junto na frase."""
-    sku, notice, product = item.sku, item.trace_notice, catalog_context.get_published_product(item.sku)
-    label = catalog_context.label_attributes(product)
-    names = tuple(dict.fromkeys((*ALERGENOS_CANONICOS, *label["allergens"], *label["allergens_may_contain"])))
-    recipe, options = _dietary(product, label, names)
-    for answer, found in recipe.items():
-        for name in found:
-            phrase = f"{ANSWERS[answer]} {name}"
-            page.facts[f"has.{sku}.{name}"] = f"{phrase} na receita. {notice}".strip() if answer == "free" else phrase
-    page.add(f"Dieta declarada: {', '.join(label['dietary_info'])}" if label["dietary_info"] else None)
-    page.add("Alérgenos, só se a pessoa perguntar ou avisar. Responda só pelo id, que sai como a frase inteira",
-             f"todo 'não leva' sai com o aviso da casa: {notice}" if notice else None)
-    page.add(*(f"{told}: {', '.join(f'{{has.{sku}.{name}}}' for name in recipe[answer])}"
-               for answer, told in ANSWERS.items() if recipe.get(answer)))
-    for group in item.option_groups:
-        for option in group["options"]:
-            brings = options.get((sku, group["ref"], option["ref"]), {"unknown": names})
-            told = [f"{ANSWERS[answer]} {', '.join(found)}" for answer, found in brings.items() if answer != "free"]
-            page.add(f"A opção {option['label']}, além disso: {'; '.join(told) or 'nada dessa lista'}")
-
-
-def _dietary(product, label: dict, names: tuple[str, ...]) -> tuple[dict, dict]:
-    """As respostas da loja, do item e de cada opção: ``{resposta: nomes}``.
+    """Uma resposta por alérgeno, e ela vale para o que a pessoa vai comer: a receita, o que vem junto e a pior das
+    escolhas obrigatórias. O adicional se diz à parte. O "não leva" fala da receita, com o aviso da casa na mesma frase.
 
     Provisório: sem ``policies.dietary`` (branch ``concierge/loja-alergia``) a casa diz que não sabe, porque o silêncio
     do cadastro de hoje não quer dizer "não leva".
     """
+    sku, groups = item.sku, item.option_groups
+    products = catalog_context.products_by_sku([sku, *(part.sku for part in item.components)], only_published=False)
+    labels = catalog_context.label_attributes_by_sku(list(products.values()))
     try:
-        from shopman.shop.policies import dietary
+        from shopman.shop.policies.dietary import read
+        options = catalog_context.option_labels([products[sku]])
     except ImportError:  # silêncio-deliberado: "não sei" é a resposta segura; sai daqui quando a branch entrar
-        return {"unknown": names}, {}
+        read, options = None, {}
 
-    def read(part: dict) -> dict[str, list[str]]:
-        found: dict[str, list[str]] = {}
-        for name in names:
-            found.setdefault(dietary.read(name, [(part, None)]).answer, []).append(name)
-        return found
+    def answer(name: str, parts: list) -> str:
+        return read(name, parts).answer if read else "unknown"
 
-    return read(label), {key: read(part) for key, (part, _diet) in catalog_context.option_labels([product]).items()}
+    known = [*labels.values(), *(label for label, _diet in options.values())]
+    names = dict.fromkeys((*ALERGENOS_CANONICOS, *(
+        name for label in known for name in (*label["allergens"], *label["allergens_may_contain"]))))
+    comes = [(label, None) for label in labels.values()]
+    must = [part for key, part in options.items() if key[1] in {group["ref"] for group in groups if group["min"]}]
+    told: dict[str, list[str]] = {}
+    for name in names:
+        whole = answer(name, comes + must)
+        phrase = f"{ANSWERS[whole]} {name}"
+        if whole == "free":
+            phrase = f"{phrase} na receita. {item.trace_notice}".strip()
+        elif whole != answer(name, comes):
+            phrase = f"{phrase}, conforme a escolha"
+        page.facts[f"has.{sku}.{name}"] = phrase
+        told.setdefault(whole, []).append(f"{{has.{sku}.{name}}}")
+    diet = ", ".join(labels[sku]["dietary_info"])
+    page.add(f"Dieta declarada da receita, sem contar escolhas: {diet}" if diet else None)
+    page.add("Alérgenos, só se a pessoa perguntar ou avisar. Responda só pelo id, que sai como a frase inteira",
+             f"todo 'não leva' sai com o aviso da casa: {item.trace_notice}" if item.trace_notice else None)
+    page.add(*(f"{ANSWERS[whole]}: {', '.join(told[whole])}" for whole in ANSWERS if whole in told))
+    for (_sku, _group, option), part in options.items():
+        found = {whole: [name for name in names if answer(name, [part]) == whole] for whole in ANSWERS}
+        page.add(f"A escolha {option}: " + ("; ".join(
+            f"{ANSWERS[whole]} {', '.join(found[whole])}" for whole in ANSWERS if found[whole] and whole != "free")
+            or "nada dessa lista"))
 
 
 def _instead(page: _Page, sku: str) -> dict | None:
