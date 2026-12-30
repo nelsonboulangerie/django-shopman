@@ -44,12 +44,13 @@ MINE = {"close", "cancel", "document", "no_document"}
 STANDS = timedelta(minutes=30)        # a pergunta que a pessoa pediu e não respondeu
 JUST_ENDED = timedelta(hours=1)        # o pedido que acabou de acabar ainda se conta
 YES_NO = (("yes", "Sim"), ("no", "Agora não"))
-NO_PHONE = "O pedido precisa de identificação pelo acesso seguro do site."
-CHANGED = ("Alguma coisa mudou desde a minha pergunta, e eu não fiz nada. Confira como ficou.", "o que a pessoa leu não é mais o que há")
+NO_PHONE = "Para registrar o seu pedido, preciso que você entre na sua conta pelo nosso site. A sua sacola continua aqui, como está."
+CHANGED = ("Algo mudou desde a minha pergunta, então ainda não fiz nada. Veja como ficou, por favor.", "o que a pessoa leu não é mais o que há")
 NOT_YET = "O seu pedido ainda não foi registrado."
 WAITS = f"{NOT_YET} Quando quiser fechar, é só dizer."
-WHICH_DOCUMENT = "Qual é o CPF ou CNPJ para a nota?"
-LOOSE_DOCUMENT = "Esse número é o CPF ou CNPJ para a nota? Se for, mande de novo."
+WHICH_DOCUMENT = "Qual CPF ou CNPJ você gostaria na nota?"
+LOOSE_DOCUMENT = "Esse número é o CPF ou CNPJ que você gostaria na nota? Se for, me mande de novo, por favor."
+SWAP = "Posso trocar por outro item ou tirar da sacola. Qual você prefere?"        # o que a conversa sabe fazer com o item
 
 Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a pergunta, o que o sim faz, o que o não diz
 
@@ -167,11 +168,14 @@ def _why(error: Exception) -> str:
     """A recusa do envio com a frase do site. O que não é recusa sobe."""
     if getattr(error, "code", "") == "insufficient_supply":
         found = catalog_context.products_by_sku([(error.context or {}).get("sku")], only_published=False)
-        return f"{next((product.name for product in found.values()), 'Um item')} {reading.UNAVAILABLE}, e o pedido não foi registrado."
+        name = next((product.name for product in found.values()), "Um item")
+        return f"{name} {reading.UNAVAILABLE}, e por isso ainda não registrei o seu pedido. {SWAP}"
     known, fields = checkout.map_order_error(error), checkout.map_checkout_error(error)
     if not (known or fields):
         raise error
-    return CHANGED[0] if known and known.error_code in ("total_changed", "revision_changed") else next(iter(fields.values())) if fields else known.detail
+    if known and known.error_code in ("total_changed", "revision_changed"):
+        return CHANGED[0]
+    return next(iter(fields.values())) if fields else known.detail
 
 
 class _Desk:
@@ -216,17 +220,21 @@ class _Desk:
         return "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS
 
     def offers(self, offers: tuple[Offer, ...], ask: Ask | None) -> tuple[Offer, ...]:
-        wants, leaves = bool(self.asks["open"] and self.asks["open"][0] == "document"), [order.ref for order in self.live if self._way_out(order)]
-        return (
-            *offers,
-            *([Offer("close", "act", "A pessoa quer fechar o pedido: a casa mostra o resumo e pergunta.", {}, not self.lacking, self.lacking, True)]
-              if self.cart and not ask else []),
-            *([Offer("cancel", "act", "A pessoa quer cancelar um pedido feito: a casa pergunta antes.", {"order": {"enum": leaves}}, True, "", True)]
-              if leaves else []),
-            *([Offer("document", "act", "Só se a pessoa pedir CPF ou CNPJ na nota: a casa pergunta o número, e você não o lê.", {}, True, "", True)]
-              if (self.cart or self.live) and not wants else []),
-            *([reading._act("no_document", "A nota sai sem CPF nem CNPJ.")] if wants or (self.data.get("fiscal") or {}).get("tax_id") else []),
-        )
+        asked = bool(self.asks["open"] and self.asks["open"][0] == "document")
+        leaves = [order.ref for order in self.live if self._way_out(order)]
+        mine = []
+        if self.cart and not ask:
+            mine.append(Offer("close", "act", "A pessoa quer fechar o pedido: a casa mostra o resumo e pergunta.",
+                              {}, not self.lacking, self.lacking, True))
+        if leaves:
+            mine.append(Offer("cancel", "act", "A pessoa quer cancelar um pedido feito: a casa pergunta antes.",
+                              {"order": {"enum": leaves}}, True, "", True))
+        if (self.cart or self.live) and not asked:
+            mine.append(Offer("document", "act", "Só se a pessoa pedir CPF ou CNPJ na nota: a casa pergunta o número, e você não o lê.",
+                              {}, True, "", True))
+        if asked or (self.data.get("fiscal") or {}).get("tax_id"):
+            mine.append(reading._act("no_document", "A nota sai sem CPF nem CNPJ."))
+        return (*offers, *mine)
 
     @cached_property
     def lacking(self) -> str:
@@ -236,19 +244,26 @@ class _Desk:
             return f"{next(line.name for line in cart.items if not line.is_available)} {reading.UNAVAILABLE}."
         for name, about, answer in reading.suits(lines, (one["about"] for one in reading.avoided(self.talk))):
             if answer == "contains":
-                return f"{name}: {reading.suited(about, answer)}, e você avisou. Para fechar o pedido, tire o item ou fale com a equipe."
-        wants = requirements.pending(self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
-                                     payment_methods=conversation_payment_methods(self.page.channel))
+                return f"{name} {reading.suited(about, answer)}, e você me avisou sobre isso. {SWAP}"
+        wants = requirements.pending(
+            self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
+            payment_methods=conversation_payment_methods(self.page.channel))
+        if wants:
+            return wants[0].message
         delivery = self.data.get("fulfillment_type") == "delivery"
         short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
-        return (wants[0].message if wants else OUTSIDE if delivery and cart.delivery_zone_error
-                else f"Faltam {short.remaining_display} para o pedido mínimo." if short else "" if self.talk.phone else NO_PHONE)
+        if delivery and cart.delivery_zone_error:
+            return OUTSIDE
+        if short:
+            return f"Faltam {short.remaining_display} para o pedido mínimo."
+        return "" if self.talk.phone else NO_PHONE
 
     # ── as perguntas ─────────────────────────────────────────────────────────
 
     def _ask(self, of: str, kind: str, told: list, *state, topic: str = "") -> Ask:
         """O id diz o que a pessoa leu, o estado por trás e quantas perguntas já tiveram resposta: nunca se repete."""
-        text, read = ("\n".join(filter(None, said)) for said in zip(*(line if isinstance(line, tuple) else (line, line) for line in told), strict=True))
+        pairs = [line if isinstance(line, tuple) else (line, line) for line in told]        # (o que a pessoa lê, o que a IA lê)
+        text, read = ("\n".join(filter(None, said)) for said in zip(*pairs, strict=True))
         return Ask(f"{of}:{_digest(text, state)}:{self.asks['n']}", kind, Block(text, read), YES_NO if kind == "consent" else (), topic)
 
     def summary(self) -> Question | None:
@@ -283,7 +298,7 @@ class _Desk:
 
         def later() -> Receipt:
             self.asks["later"] = mark
-            return _done("Tudo bem, não registrei. A sacola continua como está.")
+            return _done("Tudo bem, não registrei nada. A sua sacola continua como está.")
         return ask, lambda: self._register(ask, note, avoids), later
 
     def _register(self, ask: Ask, note: str, avoids: list[dict]) -> Receipt:
@@ -333,8 +348,10 @@ class _Desk:
     def _cancel(self, order: Order, words: str) -> Question | None:
         way, shown = self._way_out(order), reading._sentence(order)[2]
         items = ", ".join(f"{line.qty} × {line.name}" for line in shown.items)
-        said = {"cancel": [shown.cancel_dialog_money_line, copy_message("CONCIERGE_CANCEL_CONFIRM").format(order_ref=order.ref, items=items)],
-                "contact": [copy_message("TRACKING_CANCELLATION_CONTACT_MESSAGE"), "Quer que o responsável fale com você?"]}.get(way)
+        said = {
+            "cancel": [shown.cancel_dialog_money_line, copy_message("CONCIERGE_CANCEL_CONFIRM").format(order_ref=order.ref, items=items)],
+            "contact": [copy_message("TRACKING_CANCELLATION_CONTACT_MESSAGE"), "Quer que o responsável fale com você?"],
+        }.get(way)
 
         def cancel() -> Receipt:
             note = "Cancelado pela Concierge a pedido do cliente"
@@ -360,8 +377,8 @@ class _Desk:
         def untell() -> Receipt:
             self._write(order, had, rest)
             return _done(f"Tirei o aviso do pedido {order.ref}.")
-        return (self._ask(f"untell:{order.ref}", "consent", [f"Tiro este aviso do pedido {order.ref}? {what}"], order.status, had), untell,
-                lambda: _done(f"O aviso continua no pedido {order.ref}."))
+        return (self._ask(f"untell:{order.ref}", "consent", [f"Posso tirar este aviso do pedido {order.ref}? {what}"], order.status, had), untell,
+                lambda: _done(f"Combinado, o aviso continua no pedido {order.ref}."))
 
     def _which(self, of: str) -> Question:
         known = delivery_tax_id_prefill(self.page.customer.uuid) if self.page.customer and not of else None
@@ -373,7 +390,7 @@ class _Desk:
         def other() -> Receipt:
             self._open("document", "other")
             return _done("")
-        return (self._ask("document", "consent", [(f"Uso o {kind} do {whose}, {final}?", "A casa pergunta se usa o CPF que já tem.")]),
+        return (self._ask("document", "consent", [(f"Posso usar o {kind} do {whose}, {final}?", "A casa pergunta se usa o CPF que já tem.")]),
                 lambda: self._document(known.tax_id), other)
 
     # ── o que se fez ─────────────────────────────────────────────────────────
@@ -398,7 +415,9 @@ class _Desk:
         return question[1]() if yes else question[2]()
 
     def asked(self, calls: tuple[Call, ...]) -> Receipt:
-        done = [self._allergy(tuple(call for call in calls if call.offer == "allergy"))] if any(call.offer == "allergy" for call in calls) else []
+        told, done = tuple(call for call in calls if call.offer == "allergy"), []
+        if told:
+            done.append(self._allergy(told))
         for call in calls:
             if call.offer == "close":
                 self.asks["later"] = ""
@@ -406,14 +425,16 @@ class _Desk:
                 said = self.talk.messages.filter(role="user").order_by("-pk").values_list("text", flat=True).first() or ""
                 self._open("cancel", call.args["order"], " ".join(said.split())[:300])
                 if self.opened() is None:
-                    raise Refused("Não encontrei esse pedido entre os seus.")
+                    raise Refused("Não encontrei esse pedido entre os seus. Pode me dizer qual é?")
             elif call.offer == "document":
-                done += [self._to_team("pediu CPF ou CNPJ na nota", "CPF ou CNPJ na nota")] if self.cart is None else []
-                self._open("document") if self.cart else None
+                if self.cart:
+                    self._open("document")
+                elif self.live:
+                    done.append(self._to_team(self.live[0], "pediu CPF ou CNPJ na nota", "CPF ou CNPJ na nota"))
             elif call.offer == "no_document":
                 self.asks["open"] = None
                 self._set(fiscal={})
-                done.append(_done("A nota sai sem CPF nem CNPJ."))
+                done.append(_done("Combinado, a nota sai sem CPF nem CNPJ."))
         return _done(" ".join(filter(None, (receipt.block.text for receipt in done))))
 
     def _set(self, **values: Json) -> None:
@@ -425,7 +446,7 @@ class _Desk:
     def _document(self, value: Json) -> Receipt:
         digits = "".join(filter(str.isdecimal, str(value or "")))
         if self.cart is None and self.live:
-            return self._to_team("pediu CPF ou CNPJ na nota", "CPF ou CNPJ na nota")
+            return self._to_team(self.live[0], "pediu CPF ou CNPJ na nota", "CPF ou CNPJ na nota")
         several = len(str(value or "").split()) > 1        # dois números na fala: a pessoa diz qual
         if several or not digits:
             self._open("document", "other" if several else "loose")
@@ -436,13 +457,12 @@ class _Desk:
         self.asks |= {"open": None, "n": self.asks["n"] + 1}
         return _done(f"{_final(digits)}.", "CPF informado.")
 
-    def _to_team(self, said: str, what: str, orders: list[Order] | None = None) -> Receipt:
+    def _to_team(self, order: Order, said: str, what: str) -> Receipt:
         """O que o pedido feito já não aceita: a equipe fica sabendo antes de a pessoa ouvir que ela sabe."""
-        orders = orders or self.live[:1]
-        for order in orders:
-            alert.create("customer_contact_requested", "warning", f"O cliente do pedido {order.ref} {said}, e o pedido já não muda sozinho. "
-                         "Resolva e chame no WhatsApp.", order_ref=order.ref, audience="orders")
-        return _done(f"O pedido {', '.join(order.ref for order in orders)} já não muda por aqui. Avisei a equipe: {what}.")
+        alert.create(
+            "customer_contact_requested", "warning", f"O cliente do pedido {order.ref} {said}, e o pedido já não muda sozinho. "
+            "Resolva e chame no WhatsApp.", order_ref=order.ref, audience="orders")
+        return _done(f"No pedido {order.ref}, quem cuida disso agora é a nossa equipe, e eu já avisei: {what}.")
 
     def _write(self, order: Order, had: list[dict], now: list[dict]) -> None:
         order = self._held(order.ref)        # o que a equipe escreveu até aqui fica na observação
@@ -471,7 +491,7 @@ class _Desk:
                     told.append(f"Avisei a cozinha no pedido {order.ref}. {_warned([{**one, 'words': ''} for one in new])}")
                 except Refused:
                     names = ", ".join(one["about"] for one in new)
-                    told.append(self._to_team(f"avisou agora que evita: {names}", names, [order]).block.text)
+                    told.append(self._to_team(order, f"avisou agora que evita: {names}", names).block.text)
             for one in had:
                 if said.get((one["about"], one["whose"])) is False:
                     self._open("untell", order.ref, json.dumps([one["about"], one["whose"]]))
