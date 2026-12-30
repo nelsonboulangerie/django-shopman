@@ -374,26 +374,41 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
 # ── a conversa ───────────────────────────────────────────────────────────────
 
 
-def calls_of(site: p5.Site, gestures: list) -> tuple:
-    """Os pedidos que uma IA atenta faria à loja da conversa para estes gestos, num passo só."""
+def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
+    """Os pedidos que uma IA atenta faria à loja da conversa para estes gestos, num passo só.
+
+    Cada pedido é montado pela oferta que a loja mostra agora: o nome de cada argumento é o da própria oferta."""
     from shopman.shop.conversational.kernel.contracts import Call
+
+    def offer_with(test):
+        return next(offer for offer in offers if offer.kind == "act" and test(offer))
+
+    def has(offer, name, value=None):
+        rule = offer.args.get(name)
+        return isinstance(rule, dict) and (value is None or value in rule.get("enum", ()))
 
     made = []
     for kind, *args in gestures:
         if kind == "qty":
             sku = site.unavailable[int(args[0][1:])] if str(args[0]).startswith("?") else args[0]
-            made.append(Call("put", {"sku": sku, "qty": args[1]}))
+            found = offer_with(lambda o, sku=sku: o.ref == f"put:{sku}" or any(has(o, name, sku) for name in o.args))
+            count = next(name for name, rule in found.args.items() if isinstance(rule, dict) and "int" in rule)     # o argumento da quantidade, com o nome que tiver
+            which = {name: sku for name in found.args if has(found, name, sku)}
+            made.append(p5.fill(found, **which, **{count: args[1]}))
         elif kind == "day":
-            made.append(Call("receive", {"mode": "", "day": day_of(site, args[0]), "time": "", "place": "", "pay": ""}))
+            made.append(p5.fill(offer_with(lambda o: "day" in o.args), day=day_of(site, args[0])))
         elif kind == "receive":
-            made.append(Call("receive", {"mode": args[0], "day": "", "time": "", "place": "", "pay": ""}))
+            made.append(p5.fill(offer_with(lambda o, mode=args[0]: has(o, "mode", mode)), mode=args[0]))
         elif kind == "address":
             where = args[0]
-            made.append(Call("address", {"text": f"{where['route']}, {where['neighborhood']}, {where['postal_code']}",
-                                         "number": where["street_number"], "complement": "sem complemento"}))
+            made.append(p5.fill(offer_with(lambda o: "number" in o.args), text=f"{where['route']}, {where['neighborhood']}, {where['postal_code']}",
+                                number=where["street_number"], complement="sem complemento"))
         elif kind == "allergy":
-            made.append(Call("allergy", {"about": args[0], "whose": "", "words": f"tenho alergia a {args[0]}",
-                                         "has": args[1] if len(args) > 1 else "sim"}))
+            words, wrong = f"tenho alergia a {args[0]}", len(args) > 1 and args[1] == "não"
+            noting = p5.allergy_call(offers, args[0], words, "não" if wrong else "sim")
+            made.append(noting)
+            if wrong and "has" not in noting.args:      # sem sim/não na oferta, o erro plantado é avisar e desfazer em seguida
+                made.append(("forget",))
         elif kind == "hours":
             made.append(Call("hours", {"day": day_of(site, args[0])}))
         elif kind == "product":
@@ -499,7 +514,15 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         for number, turn in enumerate(journey["turns"]):
             if scripted:                # a IA de roteiro: os pedidos certos deste turno, e a fala que o roteiro manda
                 plan = journey["plan"][number]
-                steps = [calls_of(site, step) for step in plan.get("steps", [])] + ([calls_of(site, plan["look"])] if plan.get("look") else [])
+                def asks(step):                 # o pedido é montado na hora, pela mesa: o nome dos argumentos é o da oferta de agora
+                    def ask(table):
+                        made = calls_of(site, step, table.offers)
+                        if ("forget",) in made:     # o aviso só pode ser desfeito depois de anotado: fica para o passo seguinte
+                            w.model.then(lambda later: tuple(call for call in (p5.forget_call(later.offers),) if call) or Say(()))
+                        return tuple(call for call in made if call != ("forget",))
+                    return ask
+
+                steps = [asks(step) for step in plan.get("steps", [])] + ([calls_of(site, plan["look"])] if plan.get("look") else [])
                 w.model = w.model if isinstance(w.model, Script) else Script(w)
                 spoken = {**words, "total_now": brl(along[3 * number]) if along else ""}
                 w.model.then(*steps, Say(tuple(line.format_map(Counter(spoken) | spoken) for line in plan.get("say", []))))

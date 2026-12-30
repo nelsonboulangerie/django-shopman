@@ -607,17 +607,32 @@ def store_trouble(failed: list[str]) -> str:
     return f"falha da loja ({', '.join(sorted(set(failed)))})" if failed else ""
 
 
-def allergy_call(offers, allergen: str, words: str, has: str = "sim"):
-    """O pedido que anota a alergia, montado pela oferta que a loja mostra agora: a que tem `about` com este alérgeno."""
+def fill(offer, **fixed):
+    """Um pedido para esta oferta: o que se sabe vai no argumento de mesmo nome; o resto fica como a oferta deixa ("" ou a primeira opção)."""
     from shopman.shop.conversational.kernel.contracts import Call
 
+    def rest(rule):
+        if isinstance(rule, dict) and "enum" in rule:
+            return "" if "" in rule["enum"] else rule["enum"][0]
+        return 0 if isinstance(rule, dict) and "int" in rule else ""
+
+    return Call(offer.ref, {name: fixed.get(name, rest(rule)) for name, rule in offer.args.items()})
+
+
+def allergy_call(offers, allergen: str, words: str, has: str = "sim"):
+    """O pedido que anota a alergia, montado pela oferta que a loja mostra agora: a que avisa (`about` com este alérgeno e as
+    palavras da pessoa). `has` só vai se a oferta ainda o pede."""
     for offer in offers:
         about = offer.args.get("about") if offer.kind == "act" else None
-        if isinstance(about, dict) and allergen in about.get("enum", ()) and ("words" in offer.args or "whose" in offer.args):
-            fixed = {"about": allergen, "words": words, "whose": "", "has": has}
-            return Call(offer.ref, {name: fixed.get(name, rule["enum"][0] if isinstance(rule, dict) and "enum" in rule else "")
-                                    for name, rule in offer.args.items()})
+        if isinstance(about, dict) and allergen in about.get("enum", ()) and "words" in offer.args:
+            return fill(offer, about=allergen, words=words, whose="", has=has)
     return None
+
+
+def forget_call(offers):
+    """O pedido que desfaz um aviso de alergia, se a loja o oferece agora (só existe com aviso anotado)."""
+    found = next((offer for offer in offers if offer.kind == "act" and "forget" in offer.ref), None)
+    return fill(found) if found else None
 
 
 def echoed(reply: str, fallback: str = "", alike: float = 0.8) -> str:
@@ -723,8 +738,10 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         w.secrets.update(text for text in site.private(owner) if not text.isdigit())
         if dry:
             w.model = Script(w)
-            def notes(table):               # quem avisa alergia: o gabarito anota, como uma IA atenta faria (ou ao contrário, se o erro foi plantado)
+            def notes(table):               # quem avisa alergia: o gabarito anota, como uma IA atenta faria
                 call = allergy_call(table.offers, next(iter(wanted.noted)), " ".join(q["says"])[:200], "não" if plant == "alergia" else "sim")
+                if plant == "alergia" and call and "has" not in call.args:       # erro plantado, sem o sim/não na oferta: não anota
+                    return Say(())
                 return (call,) if call else Say(())
 
             w.model.then(*([wanted.looks] if wanted.looks else []), *([notes] if wanted.noted else []),
