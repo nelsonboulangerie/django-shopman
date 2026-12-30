@@ -59,8 +59,13 @@ EVERYTHING = "tudo"
 
 @dataclass
 class _Page:
-    """Uma vista em construção: as linhas que a IA lê, os fatos e o que a loja diz com as próprias palavras."""
+    """Uma vista em construção: para quem ela é, as linhas que a IA lê, os fatos e o que a loja diz com as próprias
+    palavras. ``customer`` é a conta de quem provou o número (``verified``), como a sessão do site; sem ela, ``None``."""
 
+    talk: Conversation
+    customer: object | None = None
+    cart: object | None = None
+    orders: list[Order] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
     facts: dict[str, str] = field(default_factory=dict)
     blocks: list[Block] = field(default_factory=list)
@@ -75,6 +80,10 @@ class _Page:
         if text:
             self.lines.append(text)
 
+    @property
+    def channel(self) -> str:
+        return self.talk.channel_ref
+
     def view(self, offers: tuple[Offer, ...] = ()) -> View:
         return View("\n".join(self.lines), self.facts, tuple(self.blocks), offers, None, "")
 
@@ -83,24 +92,27 @@ class ShopReading:
     """``Store.look`` sobre a loja de verdade."""
 
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View:
-        page = _Page()
         talk = Conversation.objects.get(pk=who.conversation)
-        cart = get_open_session(session_key=talk.session_key, channel_ref=talk.channel_ref) if talk.session_key else None
-        orders = _orders_of(talk) if who.assurance != "anonymous" else []
+        page = _Page(talk)
+        if who.assurance == "verified" and talk.customer_ref:
+            page.customer = customer_by_ref(talk.customer_ref)
+        if talk.session_key:
+            page.cart = get_open_session(session_key=talk.session_key, channel_ref=talk.channel_ref)
+        if who.assurance != "anonymous":
+            page.orders = _orders_of(talk)
         match ref:
             case "":
-                offers = _root(page, who, talk, cart, orders)
-                return page.view(offers)
+                return page.view(_root(page))
             case "menu":
-                _menu(page, talk.channel_ref, cart, str(args["group"]), str(args["day"]))
+                _menu(page, str(args["group"]), str(args["day"]))
             case "product":
-                _product(page, talk.channel_ref, cart, str(args["sku"]))
+                _product(page, str(args["sku"]))
             case "hours":
                 _hours(page, str(args["day"]))
             case "order":
-                _order(page, next((order for order in orders if order.ref == args["order"]), None))
+                _order(page, str(args["order"]))
             case "question":
-                _question(page, talk.channel_ref, str(args["about"]))
+                _question(page, str(args["about"]))
             case _:
                 page.add("Essa consulta não existe.")
         return page.view()
@@ -109,18 +121,15 @@ class ShopReading:
 # ── a raiz: o que está sempre na mesa ────────────────────────────────────────
 
 
-def _root(page: _Page, who: Party, talk: Conversation, cart, orders: list[Order]) -> tuple[Offer, ...]:
-    channel, today = talk.channel_ref, _today()
-    catalog = build_catalog(channel_ref=channel, session=cart)
-    questions = _questions(channel)
-    shop = Shop.load()
+def _root(page: _Page) -> tuple[Offer, ...]:
+    catalog = build_catalog(channel_ref=page.channel, session=page.cart, customer=page.customer)
+    questions, shop, today = _questions(page.channel), Shop.load(), _today()
 
     page.add(f"A casa: {shop.brand_name or shop.name}. Agora: {page.fact('now', _shop_status()['label'])}")
     page.add("Horário por dia: " + "; ".join(_day(page, today + timedelta(days=n)) for n in range(WEEK_DAYS)))
-    _cart(page, channel, cart)
-    _receiving(page, channel)
-    if who.assurance != "anonymous":
-        _yours(page, talk, orders)
+    _cart(page)
+    _receiving(page)
+    _yours(page)
 
     items, listed = {item.sku: item for item in catalog.items}, set()
     page.add("Cardápio (sku, nome, descrição). Preço e disponibilidade: consulte menu ou product.")
@@ -133,7 +142,7 @@ def _root(page: _Page, who: Party, talk: Conversation, cart, orders: list[Order]
         listed.update(fresh)
 
     day, groups = {"text": 10}, [EVERYTHING, *(section.category.ref for section in catalog.sections if section.category)]
-    mine = [order.ref for order in orders]
+    mine = [order.ref for order in page.orders]
     return (
         _look("menu", "Preço e disponibilidade de um grupo do cardápio num dia, AAAA-MM-DD.",
               {"group": {"enum": groups}, "day": day}),
@@ -151,9 +160,9 @@ def _look(ref: str, what: str, args: Mapping[str, Json]) -> Offer:
     return Offer(ref, "look", what, args, True, "", asks=False)
 
 
-def _cart(page: _Page, channel: str, session) -> None:
+def _cart(page: _Page) -> None:
     """A sacola que o site mostraria. Do endereço, só que existe: a rua fica com a loja."""
-    cart = carts.build_cart(session.session_key, channel) if session else None
+    cart = carts.build_cart(page.cart.session_key, page.channel) if page.cart else None
     if cart is None or cart.is_empty:
         page.add("Sacola: vazia")
         return
@@ -165,7 +174,7 @@ def _cart(page: _Page, channel: str, session) -> None:
             None if line.is_available else UNAVAILABLE,
             f"espera a fornada de {_label(line.planned_for_date)}" if line.planned_for_date else None,
         )
-    data = session.data or {}
+    data = page.cart.data or {}
     day, slot = data.get("delivery_date"), data.get("delivery_time_slot")
     method = (data.get("payment") or {}).get("method")
     page.add(
@@ -191,7 +200,8 @@ def _cart(page: _Page, channel: str, session) -> None:
         page.add(f"faltam {page.fact('cart.short', _money(short.remaining_q))} para o pedido mínimo")
 
 
-def _receiving(page: _Page, channel: str) -> None:
+def _receiving(page: _Page) -> None:
+    channel = page.channel
     kinds = resolve_channel_policy(channel).fulfillment_types
     page.add("Formas de receber: " + ", ".join(MODES[kind] for kind in kinds),
              "de pagar: " + ", ".join(payment_method_label(method) for method in conversation_payment_methods(channel)))
@@ -205,19 +215,20 @@ def _receiving(page: _Page, channel: str) -> None:
     )
 
 
-def _yours(page: _Page, talk: Conversation, orders: list[Order]) -> None:
+def _yours(page: _Page) -> None:
     """O que a loja sabe do que a pessoa já fez aqui: os pedidos, a sacola do site e o último pedido."""
-    for order in orders:
+    for order in page.orders:
         if order.status in ACTIVE_STATUSES:
             _told, read, _shown = _sentence(order)
             page.add(f"Pedido em andamento {page.fact(f'order.{order.ref}', order.ref)}", read)
-    closed = [order.ref for order in orders if order.status not in ACTIVE_STATUSES]
+    closed = [order.ref for order in page.orders if order.status not in ACTIVE_STATUSES]
     page.add(f"Pedidos já encerrados: {', '.join(closed)}" if closed else None)
-    for entry in carts.open_elsewhere(talk.customer_ref, talk.channel_ref):
+    if page.customer is None:
+        return
+    for entry in carts.open_elsewhere(page.customer.ref, page.channel):
         where = "no site" if entry.channel_ref == STOREFRONT_CHANNEL_REF else "em outro canal"
         page.add(f"Ela tem outra sacola aberta {where}: {page.fact('elsewhere', carts.items_phrase(entry))}")
-    customer = customer_by_ref(talk.customer_ref) if talk.customer_ref else None
-    _ref, items = last_reorder_context(customer_uuid=customer.uuid, min_days=0) if customer else ("", [])
+    _ref, items = last_reorder_context(customer_uuid=page.customer.uuid, min_days=0)
     if items:
         usual = ", ".join(f"{json_quantity(item.get('qty') or 0)} {item.get('name')}" for item in items)
         page.add(f"O último pedido dela, para sugerir só como pergunta: {page.fact('usual', usual)}")
@@ -226,13 +237,13 @@ def _yours(page: _Page, talk: Conversation, orders: list[Order]) -> None:
 # ── o cardápio ───────────────────────────────────────────────────────────────
 
 
-def _menu(page: _Page, channel: str, cart, group: str, day: str) -> None:
+def _menu(page: _Page, group: str, day: str) -> None:
     target, today = _date(day), _today()
     if target is None or target < today:
         page.add("Não entendi o dia: peça de novo, de hoje em diante, como AAAA-MM-DD")
         return
-    catalog = build_catalog(channel_ref=channel, collection_ref=None if group == EVERYTHING else group, session=cart,
-                            target_date=target if target > today else None)
+    catalog = build_catalog(channel_ref=page.channel, collection_ref=None if group == EVERYTHING else group,
+                            session=page.cart, customer=page.customer, target_date=target if target > today else None)
     if target > today and (catalog.days is None or str(target) > catalog.days.max_date or not calendar.is_open_on(target)):
         page.add(f"A casa não aceita pedido para {_day(page, target)}")
         return
@@ -242,8 +253,8 @@ def _menu(page: _Page, channel: str, cart, group: str, day: str) -> None:
         page.add(f"{item.sku} | {item.name} | {_price(page, item, suffix)} | {_when(page, item, target, suffix)}")
 
 
-def _product(page: _Page, channel: str, cart, sku: str) -> None:
-    item = build_product_detail(sku=sku, channel_ref=channel, session=cart)
+def _product(page: _Page, sku: str) -> None:
+    item = build_product_detail(sku=sku, channel_ref=page.channel, session=page.cart, customer=page.customer)
     if item is None:        # saiu do canal entre a mesa e o pedido
         page.add(f"{sku}: {page.fact(f'when.{sku}', UNAVAILABLE)}")
         return
@@ -270,7 +281,7 @@ def _product(page: _Page, channel: str, cart, sku: str) -> None:
         facts = page.fact(f"nutrition.{sku}", f"{item.nutrition.serving_size_display}: {', '.join(energy + rows)}")
         page.add(f"Informação nutricional: {facts}")
     if not item.can_add_to_cart:
-        other = _instead(sku, channel)
+        other = _instead(sku, page.channel)
         page.add(f"No lugar, a casa tem {other['name']} ({other['sku']})" if other else "A casa não tem outro parecido agora")
 
 
@@ -372,8 +383,8 @@ def _questions(channel: str) -> list:
     return [item for item in build_public_faq(channel_ref=channel) if item.ref != "hours"]
 
 
-def _question(page: _Page, channel: str, ref: str) -> None:
-    found = next((item for item in _questions(channel) if item.ref == ref), None)
+def _question(page: _Page, ref: str) -> None:
+    found = next((item for item in _questions(page.channel) if item.ref == ref), None)
     if found is None:
         page.add("A casa não tem essa resposta publicada")
         return
@@ -402,7 +413,8 @@ def _sentence(order: Order):
     return told, read, shown
 
 
-def _order(page: _Page, order: Order | None) -> None:
+def _order(page: _Page, ref: str) -> None:
+    order = next((order for order in page.orders if order.ref == ref), None)
     if order is None:
         page.add("Não encontrei esse pedido entre os desta pessoa")
         return
@@ -410,8 +422,7 @@ def _order(page: _Page, order: Order | None) -> None:
     url = order_view_link.url_for(order)
     page.blocks.append(Block(f"{told}\n{FOLLOW.format(url=url)}",
                              f"A casa diz nesta mensagem, e você não repete: {read} [link do pedido]"))
-    ref, deadline = order.ref, shown.promise.deadline_at
-    made = timezone.localtime(order.created_at)
+    deadline, made = shown.promise.deadline_at, timezone.localtime(order.created_at)
     page.add(f"Pedido {page.fact(f'order.{ref}', ref)}, feito em {page.fact(f'order.{ref}.made', f'{made:%d/%m}')}",
              shown.status_label, "entrega" if shown.is_delivery else "retirada",
              f"para {page.fact(f'order.{ref}.when', shown.schedule_display)}" if shown.schedule_display else None)

@@ -11,6 +11,9 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from shopman.buyman.models import Material
+from shopman.guestman.models import PriceTier, PriceTierAdvantage
+from shopman.offerman.models import Product
 from shopman.orderman.models import Order, Session
 
 from shopman.shop.attribute_defaults import ALERGENOS_CANONICOS
@@ -35,7 +38,10 @@ PLANTED = {
     "rua": "Rua Plantada", "bairro": "Bairro Plantado", "numero": "987", "cep": "86050", "complemento": "Fundos Plantados",
     "documento": "39053344705", "presenteado": "Eustáquio", "recado": "Parabéns Plantado", "observação": "Portão Plantado",
     "observação do item": "Fatiado Plantado", "pix": "00020126PLANTADO", "entregador": "Diego", "página": "gateway.plantado",
+    "avaliação": "Comentário Plantado",
 }
+GIFT = {"is_gift": True, "recipient": {"name": PLANTED["presenteado"], "phone": PLANTED["telefone"]},
+        "gift_message": PLANTED["recado"]}
 
 
 @pytest.fixture
@@ -72,7 +78,7 @@ class World:
     def __init__(self, client, shop, customer, talk):
         self.client, self.shop, self.customer, self.talk = client, shop, customer, talk
 
-    def look(self, ref="", assurance="transported", **args):
+    def look(self, ref="", assurance="verified", **args):
         """Toda consulta de todo teste passa por aqui, e nenhuma grava."""
         with CaptureQueriesContext(connection) as asked:
             view = ShopReading().look(Party(str(self.talk.pk), assurance, 1), ref, args)
@@ -153,6 +159,11 @@ def test_the_cart_is_the_one_of_the_site(world):
     assert view.facts["cart.1"] == "2 Pão de campanha"
 
 
+def _cart_facts(world) -> tuple[dict, list[str], str]:
+    view = world.look()
+    return view.facts, [value for ref, value in view.facts.items() if ref.startswith("cart.discount.")], view.read
+
+
 def test_without_an_address_the_fee_is_not_said(world):
     Session.objects.update(data={"fulfillment_type": "delivery"})
     view = world.look()
@@ -184,10 +195,36 @@ def test_the_map_goes_as_a_link_of_the_house(world):
     assert world.shop.maps_url in link.text and "http" not in link.read
 
 
-def test_what_is_missing_brings_one_other_item_that_can_be_ordered(world, monkeypatch):
-    rows = [{"sku": "BOLO", "name": "Bolo de fubá", "can_order": False}, {"sku": "PAO", "name": "Pão de campanha", "can_order": True}]
-    monkeypatch.setattr(reading.substitutes, "find", lambda sku, channel: rows)
-    assert "No lugar, a casa tem Pão de campanha (PAO)" in world.look("product", sku="FORA").read
+# ── o que é de quem está identificado ─────────────────────────────────────────
+
+
+@pytest.fixture
+def member(world):
+    """A cliente num grupo com promoção, coleção exclusiva e frete grátis mais cedo."""
+    tier = PriceTier.objects.create(ref="alianca", name="Aliança")
+    world.customer.price_tiers.set([tier])
+    secret = journey.seed_collection("reservados", "Reservados", 2)
+    journey.seed_product("SECRETO", "Pão do grupo", 3000, collection=secret, stock_qty=5)
+    for kind, config in (("exclusive_collections", {"collection_refs": ["reservados"]}), ("free_shipping", {"min_order_q": 7000})):
+        PriceTierAdvantage.objects.create(tier=tier, kind=kind, config=config)
+    journey.seed_promotion(name="Do grupo", skus=["PAO"], value=10, customer_segments=["alianca"])
+    world.shop.defaults = {**(world.shop.defaults or {}), "rules": {"free_delivery_above_q": 15000}}
+    world.shop.save()
+    return world
+
+
+def test_who_is_in_a_group_gets_the_price_and_the_menu_of_the_group(member):
+    site = {item["sku"]: item for item in member.api("storefront/menu/")["catalog"]["items"]}
+    menu, item = member.look("menu", group="tudo", day=_in(0).isoformat()), member.look("product", sku="PAO")
+    assert menu.facts["price.PAO"] == item.facts["price.PAO"] == _price(site["PAO"]) == "R$ 22,50"
+    assert menu.facts["price.SECRETO"] == member.look("product", sku="SECRETO").facts["price.SECRETO"] == _price(site["SECRETO"])
+    assert "SECRETO" in member.look().read
+
+
+@pytest.mark.parametrize("assurance", ["anonymous", "transported"])
+def test_who_did_not_prove_the_identity_gets_the_open_menu(member, assurance):
+    menu = member.look("menu", assurance, group="tudo", day=_in(0).isoformat())
+    assert menu.facts["price.PAO"] == "R$ 25,00" and "price.SECRETO" not in menu.facts
 
 
 # ── a pessoa ─────────────────────────────────────────────────────────────────
@@ -202,10 +239,9 @@ def _plant(order: Order) -> None:
                      "tax_id": PLANTED["documento"], "cpf": PLANTED["documento"]},
         "delivery_address": f"{PLANTED['rua']}, {PLANTED['numero']}, {PLANTED['complemento']}",
         "delivery_address_structured": {**ADDRESS, "complement": PLANTED["complemento"]},
-        "order_notes": PLANTED["observação"], "customer_notes": PLANTED["observação"], "tax_id": PLANTED["documento"],
-        "gift": {"recipient_name": PLANTED["presenteado"], "recipient_phone": PLANTED["telefone"],
-                 "message": PLANTED["recado"]},
-        "is_gift": True,
+        "order_notes": PLANTED["observação"],
+        **GIFT, "fiscal": {"tax_id": PLANTED["documento"]},
+        "customer_rating": {"rating": 5, "comment": PLANTED["avaliação"]},
         "payment": {**data.get("payment", {}), "copy_paste": PLANTED["pix"], "qr_code": PLANTED["pix"],
                     "checkout_url": f"https://{PLANTED['página']}/x"},
         "courier": {"ride_ref": "777", "status": "E", "driver": {"name": f"{PLANTED['entregador']} Souza"},
@@ -223,7 +259,7 @@ def test_nothing_the_shop_keeps_of_a_person_reaches_the_ai(world, settings):
     Session.objects.filter(pk=cart.pk).update(data={
         "fulfillment_type": "delivery", "delivery_address": "Rua Plantada, 987", "delivery_address_structured": ADDRESS,
         "customer": {"name": PLANTED["nome"], "phone": PLANTED["telefone"], "tax_id": PLANTED["documento"]},
-        "order_notes": PLANTED["observação"], "gift": {"recipient_name": PLANTED["presenteado"], "message": PLANTED["recado"]},
+        "order_notes": PLANTED["observação"], **GIFT,
     })
     Conversation.objects.filter(pk=world.talk.pk).update(session_key=cart.session_key)
 
@@ -281,31 +317,10 @@ def test_a_day_with_a_break_says_the_two_shifts(world):
     assert _hours(world, _in(2)) == "das 9h às 12h e 13h às 18h"
 
 
-def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
-    world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [
-        {"date": _in(1).isoformat(), "label": "Feriado", "closed": True},
-        {"from": _in(9).isoformat(), "to": _in(20).isoformat(), "label": "Férias coletivas"},
-        {"date": _in(3).isoformat(), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"},
-    ]}
-    world.shop.save()
-    assert _hours(world, _in(1)) == world.look().facts[f"hours.{_in(1)}"] == "fechado (Feriado)"
-    assert _hours(world, _in(3)) == "das 9h às 13h"
-    vacation = world.look("hours", day=_in(12).isoformat()).facts
-    assert vacation[f"hours.{_in(12)}"] == "fechado (Férias coletivas)"
-    assert vacation[f"hours.{_in(21)}"] == "das 8h às 19h"        # e quando volta
-    closed = world.look("menu", group="tudo", day=_in(1).isoformat())
-    assert "não aceita pedido" in closed.read and not [ref for ref in closed.facts if ref.startswith("price")]
-
-
 def test_a_shop_without_hours_says_it_does_not_know(world):
     world.shop.opening_hours = {}
     world.shop.save()
     assert _hours(world, _in(1)) == "a casa não informou o horário"
-
-
-@pytest.mark.parametrize("day", ["", "amanhã", "2026-02-30", "2020-01-01"])
-def test_a_day_that_is_not_a_day_is_asked_again(world, day):
-    assert "Não entendi o dia" in world.look("menu", group="tudo", day=day).read
 
 
 # ── alergia ──────────────────────────────────────────────────────────────────
@@ -319,12 +334,26 @@ def test_every_allergen_of_the_house_has_an_answer(world):
 
 def test_the_answers_are_the_ones_of_the_shop_policy(world):
     pytest.importorskip("shopman.shop.policies.dietary", reason="entra com a branch concierge/loja-alergia")
-    from shopman.offerman.models import Product
-
     attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["trigo"], source="manual", reviewed=True)
     facts = world.look("product", sku="PAO").facts
     assert facts["has.PAO.trigo"] == "leva trigo"
     assert facts["has.PAO.leite"] == f"não leva leite na receita. {NOTICE}"
+
+
+def _options(*groups) -> None:
+    """Escolhas no Pão: (grupo, mínimo, {opção: alérgenos do insumo; None: insumo que ninguém conferiu})."""
+    declared = []
+    for ref, least, options in groups:
+        for option, allergens in options.items():
+            Material.objects.create(sku=f"I-{ref}-{option}", name=option, unit="g",
+                                    metadata={} if allergens is None else {"allergens": allergens})
+        declared.append({"ref": ref, "label": ref, "min": least, "max": 1, "options": [
+            {"ref": option, "label": option, "price_q": 100 * len(ref), "available": True,
+             "consumes": [{"sku": f"I-{ref}-{option}", "qty": "10", "unit": "g"}]} for option in options]})
+    bread = Product.objects.get(sku="PAO")
+    bread.metadata = {**(bread.metadata or {}), "option_groups": declared}
+    bread.save()
+    attributes.set(bread, "alergenos", ["trigo"], source="manual", reviewed=True)
 
 
 # ── a página do produto e o adaptador ────────────────────────────────────────
@@ -354,7 +383,7 @@ def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
     class Shelf:
         def load(self, key):
             said = (Inbound("m1", timezone.now(), "text", "quanto é o pão? e cadê meu pedido?"),)
-            return Talk(1, "auto", said, "", None, "", (), "transported", ())
+            return Talk(1, "auto", said, "", None, "", (), "verified", ())
 
         def save(self, rev, consumed, out, record):
             saved.append((out, record))

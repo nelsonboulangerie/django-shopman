@@ -34,23 +34,25 @@ def get_authenticated_customer(request):
     return customer
 
 
-def customer_pricing_hints(request) -> tuple[str, str]:
+def customer_pricing_hints(request, customer=None) -> tuple[str, str]:
     """Return ``(price_tier, customer_segment)`` for the authenticated viewer.
 
     Feeds the pricing context so a promotion gated by ``customer_segments``
     (price tier or RFM segment) shows on the menu/PDP for an eligible member —
     the same two axes ``DiscountModifier._matches`` checks in the cart. Returns
     ``("", "")`` for an anonymous viewer or on any lookup failure (open to all).
+
+    ``customer``: quem já provou quem é fora do site (a conversa), quando não há ``request``.
     """
     import logging
 
     from django.core.exceptions import ObjectDoesNotExist
 
     logger = logging.getLogger(__name__)
-    if request is None:
+    if request is None and customer is None:
         return "", ""
     try:
-        customer = get_authenticated_customer(request)
+        customer = customer or get_authenticated_customer(request)
         if customer is None:
             return "", ""
         tier = customer.primary_price_tier.ref if getattr(customer, "primary_price_tier_id", None) else ""
