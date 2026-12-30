@@ -151,6 +151,12 @@ class _Desk:
         self.cart = None if cart is None or cart.is_empty else cart
         self.orders = [order for order in page.orders if page.opens(order)]
 
+    def _held(self, ref: str) -> Order:
+        """O pedido com a trava na mão. O que se leu antes dela já podia ter mudado."""
+        held = Order.objects.select_for_update().get(ref=ref)
+        self.orders = [held if order.pk == held.pk else order for order in self.orders]
+        return held
+
     @property
     def live(self) -> list[Order]:
         return [order for order in self.orders if order.status in customer_orders.ACTIVE_STATUSES]
@@ -344,8 +350,7 @@ class _Desk:
             return self._document(change.value)
         of, _sep, rest = change.ask.partition(":")
         if of == "cancel":        # o Pix que cai agora espera, e o que a pergunta diz do dinheiro continua verdade
-            payment.lock_order_payment(held := Order.objects.select_for_update().get(ref=rest.partition(":")[0]))
-            self.orders = [held if order.pk == held.pk else order for order in self.orders]        # lido antes da trava, já podia ter mudado
+            payment.lock_order_payment(self._held(rest.partition(":")[0]))
         born = next((order for order in self.orders if of == "order" and order.session_key == rest.partition(":")[0]), None)
         yes = change.value in (True, "yes")
         if born:        # outro sim já fechou esta sacola
@@ -406,6 +411,7 @@ class _Desk:
         return _done(f"O pedido {', '.join(order.ref for order in orders)} já não muda por aqui. Avisei a equipe: {what}.")
 
     def _write(self, order: Order, had: list[dict], now: list[dict]) -> None:
+        order = self._held(order.ref)        # o que a equipe escreveu até aqui fica na observação
         try:
             order_edit.edit(order, notes=_noted((order.data or {}).get("order_notes"), had, now), actor="concierge",
                             source=order_edit.CONCIERGE_AMEND_SOURCE, notify_customer=False)

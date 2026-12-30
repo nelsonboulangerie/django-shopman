@@ -16,12 +16,12 @@ from shopman.payman.service import PaymentService
 from shopman.shop.attribute_defaults import ensure_definitions
 from shopman.shop.conversational.kernel.contracts import Call
 from shopman.shop.models import Conversation
-from shopman.shop.services import checkout, customer_orders, operator_orders, payment, pix_confirmation
+from shopman.shop.services import checkout, customer_orders, operator_orders, order_edit, payment, pix_confirmation
 from shopman.shop.services.refusals import OperatorRefusal
 from shopman.storefront.concierge import service
 from shopman.storefront.conversation import acting, closing
 from shopman.storefront.services import account_privacy
-from shopman.storefront.tests.conversation.test_acting import _hears
+from shopman.storefront.tests.conversation.test_acting import _hears, avoid
 from shopman.storefront.tests.conversation.test_acting_race_postgres import _at_once
 from shopman.storefront.tests.conversation.test_closing import act, answer, look, ordered, ready, stranger
 
@@ -314,3 +314,41 @@ def test_the_team_that_takes_over_while_the_person_says_yes(world, monkeypatch, 
     receipt, _none = _at_once(yes, lambda: _first(takes, taken, answered))
     assert receipt.state == "refused" and not Order.objects.exists() and Session.objects.filter(state="open").count() == 1
     assert Conversation.objects.get(pk=world.talk.pk).state == "handoff"
+
+
+# ── a equipe escreve na observação ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize("winner", ["a conversa", "a equipe"])
+def test_the_note_of_the_team_survives_an_allergy_told_at_the_same_time(world, monkeypatch, winner):
+    order = ordered(world)
+    read, wrote, noted = Event(), Event(), closing._noted
+
+    def noting(*args):
+        if winner == "a conversa":        # leu o pedido, ainda não gravou: a equipe tenta entrar aqui
+            read.set()
+            wrote.wait(2)
+        return noted(*args)
+
+    monkeypatch.setattr(closing, "_noted", noting)
+
+    def team():
+        if winner == "a conversa":
+            read.wait(20)
+        with transaction.atomic():        # como o Gestor grava: sobre o que está lá, com o pedido na mão
+            now = Order.objects.select_for_update().get(pk=order.pk)
+            order_edit.edit(now, notes=f"{now.data.get('order_notes') or ''} Alergia a leite".strip(), actor="equipe")
+            if winner == "a equipe":
+                read.set()
+                wrote.wait(2)
+        wrote.set()
+
+    def tells():
+        if winner == "a equipe":
+            read.wait(20)
+        return act(world, avoid("castanhas"), slot="m2:1")
+
+    told, _none = _at_once(tells, team)
+    order.refresh_from_db()
+    assert told.state == "applied"
+    assert "Alergia a leite" in order.data["order_notes"] and "castanhas" in order.data["order_notes"]
