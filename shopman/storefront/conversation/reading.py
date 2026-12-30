@@ -184,15 +184,14 @@ def _cart(page: _Page) -> None:
 
 
 def _receiving(page: _Page) -> None:
-    channel = page.channel
-    kinds = resolve_channel_policy(channel).fulfillment_types
+    kinds = resolve_channel_policy(page.channel).fulfillment_types
     page.add("Formas de receber: " + ", ".join(MODES[kind] for kind in kinds),
-             "de pagar: " + ", ".join(payment_method_label(method) for method in conversation_payment_methods(channel)))
+             "de pagar: " + ", ".join(payment_method_label(method) for method in conversation_payment_methods(page.channel)))
     if "delivery" not in kinds:
         return
     groups = page.customer.price_tiers.values_list("ref", flat=True) if page.customer else ()
-    minimum = carts.build_delivery_minimum_progress(0, channel)
-    free = carts.build_free_delivery_progress(0, channel, price_tier_refs=groups)
+    minimum = carts.build_delivery_minimum_progress(0, page.channel)
+    free = carts.build_free_delivery_progress(0, page.channel, price_tier_refs=groups)
     page.add(
         "Entrega: a área e a taxa dependem do endereço completo, com número, na sacola",
         f"pedido mínimo {page.fact('delivery.minimum', _money(minimum.minimum_q))}" if minimum else None,
@@ -275,13 +274,9 @@ def _price(page: _Page, item, suffix: str = "") -> str:
 
 def _when(page: _Page, item, day: date, suffix: str = "") -> str:
     """Quando o item está disponível, com a frase da loja. O motivo de não estar nunca chega aqui."""
-    if not item.can_add_to_cart:
-        phrase = UNAVAILABLE
-    elif item.promise:      # sem texto: disponível desde a abertura do dia escolhido
-        phrase = item.promise.text or f"Disponível {_label(day.isoformat())}"
-    else:
-        phrase = item.availability_label
-    return page.fact(f"when.{item.sku}{suffix}", phrase)
+    promise = item.promise      # sem texto: disponível desde a abertura do dia escolhido
+    phrase = item.availability_label if promise is None else promise.text or f"Disponível {_label(day.isoformat())}"
+    return page.fact(f"when.{item.sku}{suffix}", phrase if item.can_add_to_cart else UNAVAILABLE)
 
 
 def _allergens(page: _Page, item) -> None:
@@ -303,10 +298,9 @@ def _allergens(page: _Page, item) -> None:
     def answer(name: str, parts: list) -> str:
         return read(name, parts).answer if read else "unknown"
 
-    known = [*labels.values(), *(label for label, _diet in options.values())]
-    names = dict.fromkeys((*ALERGENOS_CANONICOS, *(
-        name for label in known for name in (*label["allergens"], *label["allergens_may_contain"]))))
     comes = [(label, None) for label in labels.values()]
+    names = dict.fromkeys((*ALERGENOS_CANONICOS, *(name for label, _diet in (*comes, *options.values())
+                                                   for name in (*label["allergens"], *label["allergens_may_contain"]))))
     must = [part for key, part in options.items() if key[1] in {group["ref"] for group in groups if group["min"]}]
     told: dict[str, list[str]] = {}
     for name in names:
@@ -324,17 +318,17 @@ def _allergens(page: _Page, item) -> None:
              f"todo 'não leva' sai com o aviso da casa: {item.trace_notice}" if item.trace_notice else None)
     page.add(*(f"{ANSWERS[whole]}: {', '.join(told[whole])}" for whole in ANSWERS if whole in told))
     for (_sku, _group, option), part in options.items():
-        found = {whole: [name for name in names if answer(name, [part]) == whole] for whole in ANSWERS}
-        page.add(f"A escolha {option}: " + ("; ".join(
-            f"{ANSWERS[whole]} {', '.join(found[whole])}" for whole in ANSWERS if found[whole] and whole != "free")
-            or "nada dessa lista"))
+        found = {name: answer(name, [part]) for name in names}
+        brings = [f"{ANSWERS[whole]} {name}" for name, whole in found.items() if whole in ("contains", "may_contain")]
+        rest = "o resto da lista, não sei dizer" if "unknown" in found.values() else "" if brings else "nada da lista"
+        page.add(f"A escolha {option}: {', '.join(filter(None, (*brings, rest)))}")
 
 
 def _instead(page: _Page, sku: str) -> dict | None:
     """Um substituto só, da mesma função, que dá para pedir no dia da sacola."""
-    chosen = build_cart(channel_ref=page.channel, session=page.cart).day if page.cart else None
-    day = date.fromisoformat(chosen.date) if chosen else None
-    rows = [row for row in substitutes.find(sku, channel=page.channel, target_date=day) if row["can_order"]]
+    day = build_cart(channel_ref=page.channel, session=page.cart).day if page.cart else None
+    found = substitutes.find(sku, channel=page.channel, target_date=day and date.fromisoformat(day.date))
+    rows = [row for row in found if row["can_order"]]
     entries = {entry.ref: entry for entry in reference.catalog_entries([sku, *(row["sku"] for row in rows)])}
     return next((row for row in rows if not reference.alike_only_in_size(entries[sku], entries[row["sku"]])), None)
 
@@ -356,12 +350,11 @@ def _hours(page: _Page, day: str) -> None:
 
 def _day(page: _Page, day: date) -> str:
     """Um dia do calendário vivo: os turnos, com o intervalo; ou fechado, com o nome do feriado ou das férias."""
-    closed, label = calendar.calendar_closure_on(day)
+    _closed, label = calendar.calendar_closure_on(day)
     shifts = calendar.shifts_for(day)
-    if closed or not calendar.is_open_on(day):
+    told = f"das {format_shifts(shifts)}" if shifts else "a casa não informou o horário"
+    if not calendar.is_open_on(day):
         told = f"fechado ({label})" if label else "fechado"
-    else:
-        told = f"das {format_shifts(shifts)}" if shifts else "a casa não informou o horário"
     ref = day.isoformat()
     return f"{ref}, {page.fact(f'day.{ref}', _label(ref))}, {page.fact(f'hours.{ref}', told)}"
 
