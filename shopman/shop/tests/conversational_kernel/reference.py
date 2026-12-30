@@ -100,9 +100,14 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     more = any(verdict[1] for verdict in verdicts if verdict is not None)
     if (not replied or more) and (said or any(i.kind == "event" for i in lot)):     # T5: há fala por ler, ou evento
         spoke = False
-        while len(steps) < profile.max_steps and (clock() - start).total_seconds() < profile.deadline_s:
+        tries = 0
+        while tries < profile.max_steps and (clock() - start).total_seconds() < profile.deadline_s:
+            tries += 1
             try:
                 step = model.step(table())
+            except ValueError:                  # a resposta veio fora da forma: a IA tem outra ida, sabendo por quê
+                refused.append("só você lê: a resposta veio fora da forma. Responda com pedidos ou com frases.")
+                continue
             except Exception:
                 break
             steps.append(step)
@@ -141,6 +146,8 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                 continue
             for item in step:                   # as consultas rodam primeiro
                 if offers[item.offer].kind == "look":
+                    if (item.offer, repr(sorted(item.args.items()))) in wanted:
+                        refused.append(f"só você lê: {item.offer} já está na mesa.")       # pediu de novo o que já tinha
                     wanted[(item.offer, repr(sorted(item.args.items())))] = item
                     looked[(item.offer, repr(sorted(item.args.items())))] = store.look(who, item.offer, item.args)
             asked = tuple(item for item in step if offers[item.offer].kind != "look")

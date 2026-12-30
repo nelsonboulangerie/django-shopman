@@ -1366,6 +1366,93 @@ def steps_run_out_and_the_house_speaks(new):
     quiet(w)
 
 
+# ── A IA responde fora da forma ──────────────────────────────────────────────
+class Mind:
+    """A IA atrás da fronteira de verdade do núcleo (`model.Attendant`): devolve, uma por ida, o que a prova escreveu."""
+
+    def __init__(self, world: World, *answers, seconds: float = 0.0):
+        from shopman.shop.conversational.kernel.model import Attendant
+
+        self.world, self.answers, self.seconds, self.tables = world, list(answers), seconds, []
+        self.attendant = Attendant(self._think, "Fale curto.")
+
+    def begin(self) -> None:
+        return None
+
+    def _think(self, instruction, material, shape):
+        self.world.clock.advance(self.seconds)
+        return self.answers.pop(0) if self.answers else {"lines": []}
+
+    def step(self, table):
+        self.world.hit("step")
+        self.tables.append(table)
+        self.world.see("a mesa da IA", table)
+        step = self.attendant.step(table)
+        self.world.issue(None, step)
+        self.world.hit("stepped")
+        return step
+
+
+CROOKED = ({"call": [{"offer": "hours", "args": {}}]}, {"lines": "Oi!"}, {"calls": []}, "oi", {"lines": ["Oi!"], "calls": []})
+
+
+@proof()
+def answer_out_of_shape_then_a_good_one_the_good_one_leaves(new):
+    for crooked in CROOKED:
+        w = new(Bakery)
+        w.shell.says("oi")
+        w.model = Mind(w, crooked, {"lines": ["Oi! Como posso ajudar?"]})
+        w.run()
+        reads(w, "Oi! Como posso ajudar?")       # a resposta torta não encerra o turno: a IA tem outra ida
+        assert len(w.model.tables) == 2 and w.model.tables[1].results, f"a IA fica sabendo que {crooked!r} não serviu"
+        quiet(w)
+
+
+@proof()
+def every_answer_out_of_shape_gets_the_house_phrase_within_steps_and_deadline(new):
+    w = new(Bakery)
+    w.shell.says("oi")
+    w.model = Mind(w, *CROOKED, *CROOKED)
+    w.run()
+    reads(w, FALLBACK)
+    assert 1 < len(w.model.tables) <= w.profile.max_steps, "tenta de novo, e para nos passos do perfil"
+    quiet(w)
+    slow = new(Bakery)
+    slow.shell.says("oi")
+    slow.model = Mind(slow, *CROOKED, *CROOKED, seconds=slow.profile.deadline_s * 0.6)
+    slow.run()
+    reads(slow, FALLBACK)
+    assert len(slow.model.tables) == 2, "e para no prazo: a terceira ida já passaria dele"
+    quiet(slow)
+
+
+# ── A IA pede de novo a consulta que já está na mesa ─────────────────────────
+@proof()
+def look_already_on_the_table_gets_a_notice(new):
+    w = new(Bakery)
+    w.shell.says("que horas vocês fecham?")
+    w.model.then((call("hours"),), (call("hours"),), Say(("Hoje fechamos às {hours.close}.",)))
+    w.run()
+    assert not w.model.tables[1].results and w.model.tables[2].results, "pediu de novo o que já tinha: a mesa volta com o aviso"
+    reads(w, "Hoje fechamos às 18h.")
+    quiet(w)
+
+
+@proof()
+def what_comes_with_a_repeated_look_is_not_lost(new):
+    w = new(Bakery)
+    w.shell.says("que horas fecham, e até quando retiro? põe um pão pra mim")
+    w.model.then((call("hours"),), (call("hours"), call("pickup"), put("pao", 1)),
+                 Say(("Fechamos às {hours.close}, e a retirada vai até as {pickup.until}.",)))
+    w.run()
+    assert w.store.state["cart"] == {"pao": 1}, "a mudança pedida junto da consulta repetida vale"
+    third = w.model.tables[2]
+    assert any("Retirada no balcão" in view for view in third.views), "a consulta nova pedida junto está na mesa"
+    assert len(third.results) == 2, "o recibo da mudança e o aviso da consulta repetida"
+    assert "Fechamos às 18h, e a retirada vai até as 18h." in w.message and "Entrou: 1 Pão." in w.message
+    quiet(w)
+
+
 # ── Sem id: o número inventado não passa, nem depois de recusado ─────────────
 @proof()
 def number_the_model_invented_never_leaves_even_after_being_refused(new):
