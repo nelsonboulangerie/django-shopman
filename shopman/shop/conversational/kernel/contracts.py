@@ -33,8 +33,8 @@ class Offer:                     # espelha shop.projections.types.Action
 @dataclass(frozen=True, slots=True)
 class Ask:                       # a pergunta da loja que está de pé: no máximo uma por cliente
     id: str                      # fechado: o que a resposta faz, com que argumentos, sobre qual estado.
-                                 # Muda se qualquer coisa mudar. Vale uma vez: aceita ou recusada, nunca volta
-                                 # com o mesmo id, mesmo que a loja pergunte de novo a mesma coisa
+                                 # Muda se qualquer coisa mudar. Vale uma vez: toda pergunta respondida
+                                 # (aceita, recusada ou com o dado entregue) volta com outro id, mesmo que seja igual
     kind: str                    # "consent" | "sealed:<tipo>"
     block: Block                 # a pergunta como o cliente a lê
     options: tuple[tuple[str, str], ...]    # (valor, rótulo) para canal com botão; () se não há
@@ -42,8 +42,8 @@ class Ask:                       # a pergunta da loja que está de pé: no máxi
 
 @dataclass(frozen=True, slots=True)
 class View:
-    read: str                    # a vista como a IA a lê
-    facts: Mapping[str, str]     # id -> valor escrito como a casa escreve
+    read: str                    # a vista como a IA a lê, com os valores escritos como a casa os escreve. Só muda se
+                                 # algo mudou: a hora que corre não entra, ou toda fala conferida envelhece
     blocks: tuple[Block, ...]    # os da raiz são o retrato: saem quando algo aconteceu fora da conversa ou quando uma
                                  # pergunta deixou de estar de pé. Os `sole` saem sempre; os de consulta, ao consultar
     offers: tuple[Offer, ...]
@@ -75,13 +75,14 @@ class Store(Protocol):
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt: ...
         # a mudança declara o resultado ("ficam 2"), nunca o acréscimo ("mais 2"): pedida outra vez, dá no mesmo;
         # tudo ou nada; confere who.rev sob a trava da conversa, na transação;
-        # a mesma vaga (slot) devolve sempre o primeiro recibo aplicado nela, peça o que pedir;
+        # a mesma vaga (slot) devolve sempre o primeiro recibo aplicado nela, peça o que pedir. A do sim, do não e do
+        # botão é a pergunta; a do dado em sigilo é a entrada que o trouxe: dois dados nunca dividem um recibo;
         # pedido em oferta com `asks` não executa: a loja abre a pergunta. Só Answer que aceita autoriza
 
 # ── IA: 1 operação ───────────────────────────────────────────────────────────
 @dataclass(frozen=True, slots=True)
 class Say:
-    lines: tuple[str, ...]       # uma frase por item; número só por {id} de fato. (): calar de propósito
+    lines: tuple[str, ...]       # uma frase por item; número e link só copiados da mesa. (): calar de propósito
 
 Step = tuple[Call, ...] | Say    # pedidos OU fala
 

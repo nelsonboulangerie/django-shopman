@@ -162,11 +162,10 @@ def turn(
 
     desk = _Desk(store=store, who=Party(key, talk.assurance, talk.rev), talk=talk, answered={talk.armed})    # T2
     desk.read()
-    live = desk.ask if desk.ask.id == talk.armed else NOTHING
 
     lines: tuple[str, ...] = ()
-    _bound_answers(desk, live, profile)                                          # T3
-    _written_answer(desk, live, readers, profile)                                # T4
+    _bound_answers(desk, profile)                                                # T3
+    _written_answer(desk, readers, profile)                                      # T4
     if desk.said or "event" in _kinds(talk):
         lines = _steps(desk, model, checks, profile, clock, began)               # T5
     out = _compose(desk, lines, profile)                                         # T6 e T7
@@ -180,41 +179,39 @@ def turn(
 # ── T3 e T4: quem respondeu à pergunta da loja ───────────────────────────────
 
 
-def _bound_answers(desk: _Desk, live: Ask, profile: Profile) -> None:
+def _bound_answers(desk: _Desk, profile: Profile) -> None:
     """T3. Executa as respostas vinculadas; o resto do que o cliente disse fica para a IA.
 
-    O botão só vale se é tudo o que o cliente mandou; com outra entrada dele, é mais uma fala. A resposta sem
-    id é para a pergunta que fechou a última mensagem, uma vez só: se é do mesmo tipo e está de pé, ou se foi
-    respondida por este mesmo lote, antes de uma queda.
+    O botão só vale se é tudo o que o cliente mandou; com outra entrada dele, é mais uma fala. O dado em sigilo só
+    responde à pergunta do tipo dele que está de pé: a que ele traz ou, se não traz, a que fechou a última mensagem.
     """
-    talk, loose, said = desk.talk, desk.talk.armed, []
+    talk, said = desk.talk, []
     for entry in desk.heard:
+        asked = entry.ask or (talk.armed if _settled(entry, talk, profile) else "")
+        desk.answered.add(asked)
         if entry.kind == "text":
             said.append(entry.text)
         elif entry.kind == "choice" and len(desk.heard) > 1:
             said += [label for value, label in desk.ask.options if (desk.ask.id, value) == (entry.ask, entry.value)]
-        else:
-            fits = (loose, entry.kind) in {(live.id, live.kind), *((slot, entry.kind) for slot, _receipt in talk.done)}
-            target = entry.ask or (loose if fits and _settled(entry, talk, profile) else "")
-            if target:
-                desk.act(Answer(target, entry.value, (entry.id,)), target)
-                desk.answered.add(target)
-                loose = ""
-            else:
-                desk.reasons.append("unheard")
+        elif entry.kind == "choice":
+            desk.act(Answer(entry.ask, entry.value, (entry.id,)), entry.ask)
+        elif (asked, entry.kind) == (desk.ask.id, desk.ask.kind):
+            desk.act(Answer(asked, entry.value, (entry.id,)), entry.id)
+        elif entry.id not in dict(talk.done):      # não teve destino, nem agora nem antes de uma queda
+            desk.reasons.append("unheard")
     desk.said = tuple(said)
     # A resposta executada antes de uma queda volta com a mesma vaga e o mesmo recibo: é o mesmo fato.
     desk.receipts = list(dict.fromkeys((*talk.done, *desk.receipts)))
 
 
-def _written_answer(desk: _Desk, live: Ask, readers: tuple[Reader, ...], profile: Profile) -> None:
+def _written_answer(desk: _Desk, readers: tuple[Reader, ...], profile: Profile) -> None:
     """T4. O sim ou o não por escrito: só à pergunta de pé, lida com calma, e com todos os leitores de acordo.
 
     São dois ou mais. A resposta que não diz mais nada está ouvida: a IA não a lê.
     """
     talk = desk.talk
     if (
-        live.kind != "consent"
+        (desk.ask.id, desk.ask.kind) != (talk.armed, "consent")
         or {entry.kind for entry in desk.heard} != {"text"}
         or not all(_settled(entry, talk, profile) for entry in desk.heard)
     ):
@@ -223,7 +220,7 @@ def _written_answer(desk: _Desk, live: Ask, readers: tuple[Reader, ...], profile
     answers = [accepted for accepted, _more in heard]
     if max(answers.count(True), answers.count(False)) < max(2, len(readers)):
         return
-    desk.act(Answer(live.id, answers[0], tuple(entry.id for entry in desk.heard)), live.id)
+    desk.act(Answer(talk.armed, answers[0], tuple(entry.id for entry in desk.heard)), talk.armed)
     if not any(more for _accepted, more in heard):
         desk.said = ()
 
@@ -249,8 +246,8 @@ def _steps(
 ) -> tuple[str, ...]:
     """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo.
 
-    Devolve as frases conferidas, ainda com ``{id}``. Se o turno acaba antes de uma fala inteira, as que passaram
-    na última.
+    Devolve as frases conferidas. Se o turno acaba antes de uma fala inteira, as que passaram na última. A mesa que
+    fica é a que as conferiu, ou, sem elas, a de agora: é dela que a mensagem sai inteira.
     """
     lines: tuple[str, ...] = ()
     for _ in range(profile.max_steps):
@@ -280,6 +277,8 @@ def _steps(
         else:
             desk.read()
     desk.reasons.append("silent")
+    if not lines:
+        desk.read()
     return lines
 
 
@@ -302,19 +301,20 @@ def _note(text: str) -> tuple[str, Receipt]:
 def _checked(
     desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]
 ) -> tuple[tuple[str, ...], list[tuple[str, Receipt]]]:
-    """T7. As frases que podem sair, como a IA as escreveu, e os recados sobre as que não podem.
+    """T7. As frases que podem sair, e os recados sobre as que não podem.
 
-    A conferência lê a frase como a IA a escreveu, com ``{id}``: é assim que número digitado se distingue de fato.
-    Fato que não existe na mesa também tira a frase.
+    Aprovada é a frase que passou contra a mesa que vai com ela. Se a casa mudou durante a conferência, nada passou.
     """
     if not lines or desk.sole:
         return (), []
     table, every = desk.table(), frozenset(range(len(lines)))
     out = frozenset().union(*(desk.attempt(every, check, lines, table) for check in checks))
-    facts = _facts(desk.views)
+    desk.read()
+    if desk.table() != table:
+        return (), [_note("nada foi enviado: a casa mudou enquanto você falava. Leia a mesa e escreva a fala de novo.")]
     kept, notes = [], []
     for index, line in enumerate(lines):
-        if index in out or _filled(line, facts) is None:
+        if index in out:
             desk.cut.append(line)
             notes.append(_note(f"nada foi enviado. Escreva a fala inteira de novo, sem isto, que não foi aprovado: {line}"))
         else:
@@ -347,15 +347,8 @@ def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
     pergunta já conta não sai ao lado dela.
     """
-    desk.read()                          # os fatos das frases, os blocos e a pergunta saem desta mesma leitura
-    root, facts = desk.root, _facts(desk.views)
-    if desk.sole:
-        lines = ()
-    if None in (_filled(line, facts) for line in lines):      # o fato sumiu depois da conferência
-        desk.reasons.append("silent")
-        lines = ()
-
     # Uma mensagem, uma pergunta. O resumo espera se a IA perguntou, ou se o cliente acabou de vê-lo e a IA respondeu.
+    root = desk.root
     ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}
     if desk.ask.kind == "consent" and ("?" in "".join(lines) or (lines and desk.ask.id == desk.talk.armed)):
         ask, closing, told = None, _plain(root.missing), set()
@@ -368,31 +361,12 @@ def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
         *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
     ]
-    spoken = [_plain(_filled(line, facts)) for line in lines]
-    message = [block for block in (*spoken, *dict.fromkeys(shop), closing) if block.text]
+    message = [block for block in (*map(_plain, lines), *dict.fromkeys(shop), closing) if block.text]
     if not message:
         desk.reasons.append("empty")
     if desk.reasons:
         message.insert(0, _plain(profile.fallback))
     return Out(tuple(block.text for block in message), "\n".join(block.read for block in message), ask)
-
-
-def _facts(views: list[View]) -> dict[str, str]:
-    """Os fatos da mesa. O id que duas vistas escrevem diferente não vale: seria chutar um valor."""
-    pairs = {pair for view in views for pair in view.facts.items()}
-    ids = [ref for ref, _value in pairs]
-    return {ref: value for ref, value in pairs if ids.count(ref) == 1}
-
-
-def _filled(line: str, facts: Mapping[str, str]) -> str | None:
-    head, *rest = line.split("{")
-    pieces = [head]
-    for piece in rest:
-        ref, closed, tail = piece.partition("}")
-        if not closed or ref not in facts:
-            return None
-        pieces += [facts[ref], tail]
-    return "".join(pieces)
 
 
 def _plain(text: str) -> Block:
