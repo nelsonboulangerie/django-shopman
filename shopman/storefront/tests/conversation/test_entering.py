@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 
 import pytest
+from django.apps import apps
+from sentry_sdk.utils import event_from_exception
 
 from shopman.shop.conversational.kernel.contracts import Answer, Block, Receipt
 from shopman.shop.models import Conversation, ConversationMessage
+from shopman.shop.telemetry_redaction import scrub_sentry_event
 from shopman.storefront.concierge import inbound_sweep
 from shopman.storefront.conversation import acting, shell
 from shopman.storefront.conversation.card import CARD_TYPED
@@ -36,10 +41,15 @@ def store(monkeypatch):
 
 
 def everywhere(phone) -> str:
-    """Tudo o que ficou e tudo o que a IA leu."""
-    talk = Conversation.objects.get(pk=phone.talk.pk)
-    kept = list(ConversationMessage.objects.values("text", "content", "envelope", "usage", "external_id"))
-    return json.dumps([kept, talk.flags, talk.summary, talk.quote, phone.mind.read], default=str)
+    """Tudo o que ficou, em qualquer tabela, e tudo o que a IA leu."""
+    kept = [list(model.objects.values()) for model in apps.get_models() if model._meta.managed and hasattr(model, "objects")]
+    return json.dumps([kept, phone.mind.read], default=str, ensure_ascii=False)
+
+
+def traces(*secrets) -> list[str]:
+    """Cada segredo como a pessoa escreveu, só os dígitos, e o resumo de cada um (o de onze dígitos se descobre)."""
+    ways = {way for one in secrets for way in (one, one.translate(str.maketrans("", "", " .-")))}
+    return [*ways, *(hashlib.sha256(way.encode()).hexdigest() for way in ways)]
 
 
 @pytest.mark.parametrize("said", [f"meu cpf é {CPF}", "põe o cpf 39053344705 na nota"])
@@ -105,6 +115,29 @@ def test_a_document_the_webhook_lost_still_reaches_the_shop_by_the_sweep(phone, 
     monkeypatch.setattr(inbound_sweep, "_subscriber_info", lambda _subject: {"whatsapp_phone": "55", "last_input_text": f"cpf {CPF}"})
     assert [inbound_sweep.sweep()["reingested"] for _ in range(3)] == [0, 1, 0]
     assert store[0][0] == "39053344705" and CPF not in everywhere(phone)
+
+
+@pytest.mark.parametrize("said, secret", [(f"meu cpf é {CPF}", CPF), (CPF, CPF), (f"passa no {CARD}", CARD)])
+def test_what_is_secret_is_in_no_table_no_log_and_nothing_the_mind_read(phone, store, monkeypatch, caplog, said, secret):
+    monkeypatch.setattr(logging.getLogger("shopman"), "propagate", True)
+    caplog.set_level(logging.DEBUG)
+    phone.says(said, say("Combinado!"))
+    monkeypatch.setattr(inbound_sweep, "_subscriber_info", lambda _subject: {"whatsapp_phone": "55", "last_input_text": said})
+    for _ in range(3):
+        inbound_sweep.sweep()
+    assert phone.mind.read and not [one for one in traces(secret) if one in everywhere(phone) + caplog.text]
+
+
+@pytest.mark.parametrize("where", ["entering", "sealed"])
+def test_an_error_at_the_entrance_takes_no_document_to_sentry(phone, store, monkeypatch, caplog, where):
+    monkeypatch.setattr(logging.getLogger("shopman"), "propagate", True)
+    monkeypatch.setattr(shell, "veil" if where == "entering" else "replace", lambda *args, **options: 1 / 0)
+    with pytest.raises(AssertionError, match="Erro interno"):
+        phone.writes(f"meu cpf é {CPF}")
+    failed = next(entry.exc_info for entry in caplog.records if entry.exc_info)
+    event, _hint = event_from_exception(failed)
+    assert CPF in json.dumps(event, default=str)        # sem o filtro, ele iria
+    assert not [one for one in traces(CPF) if one in json.dumps(scrub_sentry_event(event), default=str) + caplog.text + everywhere(phone)]
 
 
 def test_media_with_words_is_read_as_what_it_is(phone):
