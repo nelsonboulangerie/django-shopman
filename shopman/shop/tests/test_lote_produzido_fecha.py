@@ -22,6 +22,7 @@ from shopman.stockman.models import Batch, Hold, Quant
 from shopman.backstage.projections.pos import build_pos_schedule
 from shopman.backstage.services import production
 from shopman.shop.models import Channel
+from shopman.shop.projections import catalog_context
 from shopman.shop.services import availability, order_edit, pos, reschedule
 from shopman.shop.services import stock as stock_service
 from shopman.shop.services.pos_intent import PosIntentError
@@ -312,3 +313,16 @@ def test_a_sacola_que_esperava_o_lote_leva_o_pao_dele(casa):
     casa.produz(lote)
 
     assert _recusa(lambda: casa.loja(5, _dia())) == ""
+
+
+def test_a_vaga_no_lote_que_saiu_menor_nao_vira_pao(casa):
+    """A sacola guardava 5 de um lote de 8, e saíram 3: leitura e envio dizem 3."""
+    lote = casa.planeja(8, _dia())
+    assert availability.reserve("CR", 5, session_key="S", channel_ref="web", target_date=_dia())["ok"]
+    casa.produz(lote, 3)
+
+    leitura = catalog_context.orderable_for_skus(["CR"], channel_ref="web", session_key="S", target_date=_dia())["CR"]
+    assert leitura["total_promisable"] == 3
+    assert "já foi produzido e restam 3." in _recusa(lambda: casa.loja(5, _dia()))
+    Session.objects.filter(session_key="S").delete()
+    assert _recusa(lambda: casa.loja(3, _dia())) == ""

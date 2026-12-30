@@ -701,6 +701,9 @@ def _build_line(
         sku, _NO_PLANNED_HOLD,
     )
     is_available, available_qty = _line_availability(sku, qty, raw_avail)
+    if not is_available and (raw_avail or {}).get("closed_lot"):
+        # O lote do dia já saiu, e menor do que a linha pede: não há fornada a esperar.
+        is_awaiting, is_ready, deadline_iso, planned_for_date = _NO_PLANNED_HOLD
     # "Me avise" só para escassez de verdade: pausa é decisão (e nem o hold
     # próprio reabre a linha), e sobra parcial já tem o "Usar N" como avanço.
     is_notifiable = (

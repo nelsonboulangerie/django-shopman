@@ -360,9 +360,10 @@ def with_closed_lots(readings: dict, day, *, channel_ref: str | None = None) -> 
     que é dela (``session_room``) vem DEPOIS desta conta. ``without_plan``: a sacola não tem
     como prender o que falta, e quem reserva é o pedido.
     """
-    open_readings = [sku for sku, info in readings.items() if info and not info.get("is_paused") and not info.get("closed_lot")]
-    counted = dict(readings)
-    for sku in sorted(closed_on(open_readings, day)):
+    # ``closed_lot`` responde uma vez por leitura: quem passa por aqui de novo não pergunta outra vez.
+    asked = [sku for sku, info in readings.items() if info and not info.get("is_paused") and "closed_lot" not in info]
+    counted = readings | {sku: {**readings[sku], "closed_lot": False} for sku in asked}
+    for sku in sorted(closed_on(asked, day)):
         info = readings[sku]
         free, at_hand = get_adapter("stock").free_of_closed_lot(sku, day=day, channel_ref=channel_ref)
         left = max(free - Decimal(str(info.get("safety_margin") or 0)), Decimal("0"))
@@ -893,9 +894,15 @@ def hold(order, *, require_all: bool = False) -> None:
     closed = closed_on(
         [comp["sku"] for components in components_by_item for comp in components or ()], target_date,
     )
-    for comp_sku in sorted(closed) if require_all else ():
-        # Trava na mesma ordem de toda porta (``beyond_closed_lots``), antes da primeira reserva.
-        adapter.free_of_closed_lot(comp_sku, day=target_date, channel_ref=channel_ref, lock=True)
+    baked = _session_holds_on_batch(session_key, target_date, baked=True) if closed and session_key else set()
+    for comp_sku in sorted(closed):
+        if require_all:
+            # Trava na mesma ordem de toda porta (``beyond_closed_lots``), antes da primeira reserva.
+            adapter.free_of_closed_lot(comp_sku, day=target_date, channel_ref=channel_ref, lock=True)
+        # A vaga que a sacola tinha no lote que saiu menor não é pão: solta-se, e a conta diz o que há.
+        waiting = adoptable_by_sku.get(comp_sku, [])
+        adoptable_by_sku[comp_sku] = [pair for pair in waiting if pair[0] in baked]
+        session_holds_by_sku.setdefault(comp_sku, []).extend(pair for pair in waiting if pair[0] not in baked)
 
     for item, components in zip(items, components_by_item, strict=True):
         if components is None:
@@ -1019,7 +1026,7 @@ def hold(order, *, require_all: bool = False) -> None:
                 "priority": _ORDER_HOLD_PRIORITY,
             }
             if comp_sku in closed and comp_sku not in late_skus:
-                # O que a sacola prendia para outro dia ela solta antes da conta: é dela mesma.
+                # O que a sacola prendia e não serve a este pedido ela solta antes da conta: é dela mesma.
                 adapter.release_holds([hold_id for hold_id, _qty in session_holds_by_sku.pop(comp_sku, ())])
                 parts = adapter.hold_closed_lot(sku=comp_sku, qty=unmet_qty, **order_hold_kwargs)
                 if not parts and require_all:
@@ -1961,11 +1968,11 @@ def _hold_anchored_by(hold_id: str, day) -> bool:
     )
 
 
-def _session_holds_on_batch(session_key: str, day) -> set[str]:
+def _session_holds_on_batch(session_key: str, day, *, baked: bool = False) -> set[str]:
     """Reservas da sacola presas à fornada DE ``day`` (ver ``availability``)."""
     from shopman.shop.services import availability
 
-    return availability.session_holds_on_batch(session_key, day)
+    return availability.session_holds_on_batch(session_key, day, baked=baked)
 
 
 def _unknown_sku_error(item: dict, comp_sku: str):
