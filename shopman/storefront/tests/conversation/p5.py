@@ -209,6 +209,15 @@ class Site:
 
         return f"R$ {format_money(self.detail(sku).quote.final_unit_price_q)}"
 
+    def units(self, sku: str) -> list[int]:
+        """O preço de uma unidade do item, sem escolha nenhuma: o de agora e o de antes, em centavos."""
+        quote = self.detail(sku).quote
+        return [quote.final_unit_price_q, quote.list_unit_price_q]
+
+    def options(self, sku: str) -> dict[str, tuple[str, int]]:
+        """As escolhas do item: {ref: (nome, quanto soma ao preço)}."""
+        return {option["ref"]: (option["label"], option["price_q"] or 0) for group in self.detail(sku).option_groups for option in group["options"]}
+
     def values(self, sku: str) -> set[str]:
         """Todo valor em reais que o site mostra para o item: o preço, o preço de antes e o das opções."""
         from shopman.utils.monetary import format_money

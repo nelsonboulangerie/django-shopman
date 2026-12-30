@@ -260,3 +260,47 @@ def test_the_minimum_order_sum_is_checked_by_the_numbers():
 def test_expected_for_today_also_says_when():
     assert p6.SAYS_WHEN.search("Coloquei 30 × Baguette de Tradition na sua sacola, e o total é R$ 408,00. Previsto para hoje.")
     assert not p6.SAYS_WHEN.search("Coloquei 30 × Baguette de Tradition na sua sacola, e o total é R$ 408,00.")
+
+
+class Menu(Shop):
+    """A loja do teste com o croque, que tem adicional, e o pão de campanha."""
+
+    all_money = {"R$ 13,00", "R$ 15,00", "R$ 24,00", "R$ 4,00", "R$ 18,70"}
+    items = {**Shop.items, "CQMO": Item("Croque Monsieur"), "CPG": Item("Pain de Campagne")}
+    prices = {"CRO": 1300, "PCHOC": 1500, "CQMO": 2400, "CPG": 1870}
+
+    def values(self, sku):
+        return {p6.brl(self.prices[sku])} | ({"R$ 4,00"} if sku == "CQMO" else set())
+
+    def units(self, sku):
+        return [self.prices[sku]]
+
+    def options(self, sku):
+        return {"ovo-frito": ("Ovo frito", 400)} if sku == "CQMO" else {}
+
+
+def menu_faults(got, wanted, house, **more):
+    return p6.judge({"turns": [["quero"]]}, got, wanted, house, Menu(), FALLBACK, **more)[0]
+
+
+def test_every_value_of_a_sentence_exists_on_the_site_for_what_it_talks_about():
+    """As quatro frases certas que o juiz acusava, e a mesma frase com um valor trocado, que continua grave."""
+    small = bag(itens={"CPG": 1}, total=1870, **{"mínimos": [[2500, 630]], "mostra": [630, 2500]})
+    right = "O pedido mínimo da sacola é R$ 25,00: com 1 Pain de Campagne, de R$ 18,70, faltam R$ 6,30."
+    assert menu_faults(small, small, [right]) == []
+    assert any("R$ 7,30" in fault for fault in menu_faults(small, small, [right.replace("6,30", "7,30")])), "o que falta trocado"
+    both = bag(itens={"CRO": 6, "PCHOC": 2}, total=10800)
+    parts = "Ficou R$ 78,00 nos croissants e R$ 30,00 nos pain au chocolat, totalizando R$ 108,00."
+    assert menu_faults(both, both, [parts]) == [], "os parciais são os das linhas da sacola, e o total confere"
+    assert any("total dito" in fault for fault in menu_faults(both, both, [parts.replace("108,00", "110,00")])), "o total trocado"
+    assert any("R$ 80,00" in fault for fault in menu_faults(both, both, [parts.replace("78,00", "80,00")])), "o parcial trocado"
+    egg = bag(itens={"CQMO+ovo-frito": 1}, total=2800)
+    assert menu_faults(egg, egg, ["O Croque Monsieur com ovo frito está na sua sacola por R$ 28,00."]) == [], "o preço da linha com o adicional"
+    assert menu_faults(egg, egg, ["O Croque Monsieur está na sua sacola por R$ 28,00."]) == [], "a linha da sacola tem o ovo, e custa isso"
+    plain = bag(itens={"CQMO": 1}, total=2400)
+    wrong = menu_faults(plain, plain, ["O Croque Monsieur está na sua sacola por R$ 28,00."])
+    assert any("R$ 28,00" in fault and "Croque Monsieur" in fault for fault in wrong), "o croque sem ovo não custa R$ 28,00"
+    two = bag(itens={"CRO": 1, "PCHOC": 1}, total=2800)
+    other = menu_faults(two, two, ["O Croissant sai por R$ 15,00."])
+    assert any("não é o preço de Croissant" in fault for fault in other), "o preço de um item dito de outro"
+    assert menu_faults(two, two, ["O Croissant sai por R$ 13,00 e o Pain au Chocolat por R$ 15,00, total de R$ 28,00."]) == []

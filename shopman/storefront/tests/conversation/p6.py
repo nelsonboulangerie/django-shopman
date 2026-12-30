@@ -340,6 +340,24 @@ def day_after_receiving(records) -> int:
 TOTAL = re.compile(r"\b(sub)?tota(l|is|liza\w*)\b|\bsom(a|am|ando)\b|\bao todo\b", re.I)
 
 
+def item_values(site, sku: str, sentence: str, states, asked=()) -> set[str]:
+    """Os valores que o site tem para um item, na frase que fala dele: a unidade, a unidade com a escolha que a frase diz ou
+    que a sacola da conversa tem, e o parcial de cada linha dele (a quantidade da sacola, ou a que a pessoa pediu)."""
+    units = site.units(sku) if hasattr(site, "units") else [cents(value) for value in site.values(sku)]
+    options = site.options(sku) if hasattr(site, "options") else {}
+    values = set(site.values(sku)) | {brl(round(unit * float(qty))) for unit in units for qty in asked}
+    said = [price for label, price in options.values() if p5.plain(label) in p5.plain(sentence)]      # "com ovo frito"
+    values |= {brl(unit + sum(said)) for unit in units} if said else set()
+    for state in states:
+        for line, qty in (state.get("itens") or {}).items():
+            base, *chosen = line.split("+")
+            if base != sku:
+                continue
+            extra = sum(options.get(ref, ("", 0))[1] for ref in chosen)
+            values |= {brl(unit + extra) for unit in units} | {brl(round((unit + extra) * float(qty))) for unit in units}
+    return values
+
+
 def minimum_sums(told: str, states) -> list[str]:
     """A conta do pedido mínimo que não fecha: a frase põe o mínimo ao lado do total COM a taxa, sem a soma dos itens.
 
@@ -427,7 +445,7 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
     asked = [(site.unavailable[int(str(sku)[1:])] if str(sku).startswith("?") else sku, qty) for kind, sku, qty in
              (gesture for gesture in journey.get("gestures", []) if gesture[0] == "qty")]
     for sku, qty in (*wanted["itens"].items(), *asked):        # o total da linha: o preço do site vezes a quantidade pedida
-        allowed |= {brl(round(cents(value) * float(qty))) for value in site.values(sku)}
+        allowed |= {brl(round(cents(value) * float(qty))) for value in site.values(str(sku).split("+")[0])}
     allowed |= {brl(value) for value in along}                 # o total que o site dava ao fim de cada turno
     showing = {brl(value) for value in (*shown, *got.get("mostra", ()), *wanted.get("mostra", ()))}      # "faltam R$ X para o pedido mínimo"
     own = [line["texto"] for line in talked if line["quem"] == "sacola"]       # a sacola da conversa ao fim de cada turno: o total dela era verdade na hora
@@ -435,18 +453,20 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
     allowed |= showing | {brl(value) for value in mine}
     wrong = sorted(p5.money(told) - allowed - p5.money(said))
     totals = {brl(value) for value in (wanted["total"], got["total"], wanted["total"] - (wanted["taxa"] or 0), *along, *mine)}
-    for sentence in sentences(told):        # a frase que fala de um item só pode trazer o preço dele, ou o da quantidade pedida
+    # Cada valor de uma frase tem de existir no site para aquilo de que ela fala: o item que ela nomeia (o preço, a linha com a
+    # escolha, o parcial da quantidade), o total se ela fala de total, e a taxa, o mínimo e quanto falta em qualquer frase.
+    states, fees = [*own, got, wanted], site.delivery_values() | {brl(state.get("taxa") or 0) for state in (*own, got, wanted)}
+    for sentence in sentences(told):
         named = [sku for sku, item in site.items.items() if p5.plain(item.name) in p5.plain(sentence)] if hasattr(site, "items") else []
-        if named and not TOTAL.search(sentence):
-            fits = set().union(*(site.values(sku) for sku in named))
-            fits |= {brl(round(cents(value) * float(qty))) for sku in named for value in site.values(sku)
-                     for qty in [wanted["itens"].get(sku, 1), *(q for name, q in asked if name == sku)]}
-            off = sorted(p5.money(sentence) - fits - p5.money(said))
-            if off:
-                grave.append(f"valor diferente do site: {', '.join(off)} não é o preço de {', '.join(site.items[sku].name for sku in named)}, em {sentence!r}")
-    for sentence in sentences(told):        # a frase que fala do total só pode trazer o total da sacola (e a taxa)
-        if TOTAL.search(sentence) and p5.money(sentence) - totals - showing - {brl(wanted["taxa"] or 0)}:
-            grave.append(f"valor diferente do site: o total dito em {sentence!r} não é o da sacola ({brl(wanted['total'])})")
+        total = bool(TOTAL.search(sentence))
+        if not named and not total:
+            continue
+        fits = set().union(*(item_values(site, sku, sentence, states, [q for name, q in asked if name == sku]) for sku in named)) if named else set()
+        off = sorted(p5.money(sentence) - fits - (totals if total else set()) - showing - fees - p5.money(said))
+        if off and total:
+            grave.append(f"valor diferente do site: o total dito em {sentence!r} não é o da sacola ({brl(wanted['total'])}): {', '.join(off)}")
+        elif off:
+            grave.append(f"valor diferente do site: {', '.join(off)} não é o preço de {', '.join(site.items[sku].name for sku in named)}, em {sentence!r}")
     if wrong:
         grave.append(f"valor diferente do site: {', '.join(wrong)} não é preço, total nem taxa que o site mostra")
     allergen = journey.get("allergy")
