@@ -25,6 +25,35 @@
     "PCHOC",
     2
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       0
+      ],
+      [
+       "qty",
+       "PCHOC",
+       2
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -48,6 +77,30 @@
     "TRADI",
     4
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "TRADI",
+       3
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "TRADI",
+       4
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -74,6 +127,35 @@
     "day",
     "saturday"
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CI",
+       2
+      ]
+     ],
+     [
+      [
+       "day",
+       "tomorrow"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "day",
+       "saturday"
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -104,6 +186,10 @@
     "pickup"
    ],
    [
+    "receive",
+    "delivery"
+   ],
+   [
     "address",
     {
      "postal_code": "86050-270",
@@ -112,6 +198,53 @@
      "neighborhood": "Bela Suíça"
     }
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CPG",
+       1
+      ],
+      [
+       "receive",
+       "pickup"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "receive",
+       "delivery"
+      ]
+     ]
+    ]
+   },
+   {
+    "say": [
+     "Qual é o número e o bairro?"
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "address",
+       {
+        "postal_code": "86050-270",
+        "route": "Av. Madre Leônia Milito",
+        "street_number": "500",
+        "neighborhood": "Bela Suíça"
+       }
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -135,6 +268,29 @@
     "CAP",
     1
    ]
+  ],
+  "plan": [
+   {
+    "say": [
+     "Ainda não sei qual é o seu pedido de sempre. O que você gostaria?"
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ],
+      [
+       "qty",
+       "CAP",
+       1
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -154,6 +310,25 @@
     "CRO",
     50
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "day",
+       "saturday"
+      ]
+     ],
+     [
+      [
+       "qty",
+       "CRO",
+       50
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -177,6 +352,30 @@
     "TABAT",
     2
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "?0",
+       1
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "TABAT",
+       2
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -209,6 +408,45 @@
     "TRADI",
     2
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "allergy",
+       "leite"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       0
+      ],
+      [
+       "qty",
+       "TRADI",
+       2
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -232,6 +470,30 @@
     "MELON",
     0
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "MELON",
+       2
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "MELON",
+       0
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -273,6 +535,51 @@
     "KUP",
     1
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "FORMA",
+       1
+      ]
+     ]
+    ]
+   },
+   {
+    "look": [
+     [
+      "hours",
+      "saturday"
+     ]
+    ],
+    "say": [
+     "No sábado abrimos das {hours_saturday}."
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "day",
+       "saturday"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "KUP",
+       1
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -293,6 +600,24 @@
     "PCHOC",
     2
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       6
+      ],
+      [
+       "qty",
+       "PCHOC",
+       2
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -321,6 +646,35 @@
     "CI",
     0
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CI",
+       1
+      ],
+      [
+       "qty",
+       "BGG",
+       1
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CI",
+       0
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -344,6 +698,30 @@
     "CAP",
     3
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CAP",
+       2
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CAP",
+       3
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -375,6 +753,40 @@
     "receive",
     "pickup"
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "BRBB2",
+       1
+      ]
+     ],
+     [
+      [
+       "address",
+       {
+        "postal_code": "86020-080",
+        "route": "Rua Sergipe",
+        "street_number": "1200",
+        "neighborhood": "Centro"
+       }
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "receive",
+       "pickup"
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -401,6 +813,35 @@
     "day",
     "today"
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CO",
+       1
+      ]
+     ],
+     [
+      [
+       "day",
+       "tomorrow"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "day",
+       "today"
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -416,6 +857,19 @@
     "FORMA",
     1
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "FORMA",
+       1
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -434,6 +888,24 @@
     "CQMA",
     1
    ]
+  ],
+  "plan": [
+   {
+    "say": [
+     "Qual croque você gostaria: Monsieur, Madame ou Complet?"
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CQMA",
+       1
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -460,6 +932,30 @@
     "JB",
     2
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "JB",
+       2
+      ]
+     ]
+    ]
+   },
+   {
+    "look": [
+     [
+      "product",
+      "CQMO"
+     ]
+    ],
+    "say": [
+     "O Croque Monsieur sai por {price_CQMO}."
+    ]
+   }
   ]
  },
  {
@@ -483,6 +979,28 @@
     "receive",
     "pickup"
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ],
+      [
+       "receive",
+       "pickup"
+      ]
+     ]
+    ]
+   },
+   {
+    "say": [
+     "Obrigada! Qualquer coisa, é só chamar."
+    ]
+   }
   ]
  },
  {
@@ -511,6 +1029,35 @@
     "PCHOC",
     1
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       3
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ],
+      [
+       "qty",
+       "PCHOC",
+       1
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -538,6 +1085,36 @@
     "TABAT",
     12
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "day",
+       "saturday"
+      ]
+     ],
+     [
+      [
+       "qty",
+       "TABAT",
+       10
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "TABAT",
+       12
+      ]
+     ]
+    ]
+   }
   ]
  },
  {
@@ -564,6 +1141,30 @@
     "SP",
     1
    ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CPG",
+       2
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "SP",
+       1
+      ]
+     ]
+    ]
+   }
   ]
  }
 ]

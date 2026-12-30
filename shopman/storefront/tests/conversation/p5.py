@@ -526,15 +526,23 @@ class RealShop:
 
     def act(self, who, change, *, slot):
         from shopman.shop.conversational.kernel.contracts import Block, Receipt
+        from shopman.shop.models import Conversation
 
-        return Receipt("refused", Block("Isso eu ainda não consigo fazer por aqui.", "Recusado: a loja ainda só responde a consultas."))
+        if not hasattr(self.reading, "act"):
+            return Receipt("refused", Block("Isso eu ainda não consigo fazer por aqui.", "Recusado: a loja ainda só responde a consultas."))
+        # A casca de verdade grava a revisão da conversa onde a loja a lê; aqui a casca é a de mentira, e a prova grava por ela.
+        Conversation.objects.filter(pk=self.world.key).update(turn_fence=self.world.shell.rev)
+        return self.reading.act(who, change, slot=slot)
 
 
 def reading():
-    """A leitura da loja de verdade, como ela é: escreve a vista do núcleo, com o valor escrito."""
-    from shopman.storefront.conversation.reading import ShopReading
+    """A loja de verdade da conversa: a que vai ao ar (lê e age), ou só a leitura, se a árvore ainda não tem a outra."""
+    try:
+        from shopman.storefront.conversation.acting import ShopStore
+    except ImportError:  # silêncio-deliberado: árvore de antes da sacola; a leitura é a mesma
+        from shopman.storefront.conversation.reading import ShopReading as ShopStore
 
-    return ShopReading()
+    return ShopStore()
 
 
 def boot(db: str | None) -> Path:

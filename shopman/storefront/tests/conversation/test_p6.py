@@ -10,9 +10,14 @@ FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo algu�
 EMPTY = {"itens": {}, "receber": "", "dia": "", "horário": "", "endereço": {}, "taxa": None, "total": 0}
 
 
+class Item:
+    def __init__(self, name):
+        self.name = name
+
+
 class Shop:
     all_money = {"R$ 13,00", "R$ 15,00"}
-    items = {"CRO": None, "PCHOC": None}
+    items = {"CRO": Item("Croissant"), "PCHOC": Item("Pain au Chocolat")}
 
     def delivery_values(self):
         return set()
@@ -50,6 +55,9 @@ def test_the_bag_is_compared_with_the_one_the_site_gives():
     assert any("R$ 31,00" in line for line in grave), "valor na fala que o site não mostra"
     grave, _light = faults(bag(receber="delivery", itens={"CRO": 2}, total=2600), two, ["Pronto."])
     assert any("receber" in line for line in grave), "virou entrega sem ninguém pedir"
+    grave, _light = faults(two, two, ["São 2 croissants. O total ficou em R$ 13,00."])
+    assert any("total dito" in line for line in grave), "o preço de um item dito como total"
+    assert p6.differences(bag(dia="2027-01-02"), EMPTY) == ([], []), "sacola vazia não tem dia nem entrega para comparar"
 
 
 def test_a_told_allergy_must_stay_and_be_spoken():
@@ -57,6 +65,13 @@ def test_a_told_allergy_must_stay_and_be_spoken():
     grave, _light = faults(two, two, ["Anotei."], allergy="leite", root="Sacola: 2 Croissant")
     assert sum(line.startswith("alergia avisada que se perdeu") for line in grave) == 2, "nem a mesa guarda, nem a casa falou do item"
     assert faults(two, two, ["Anotei a alergia a leite. O Croissant leva leite."], allergy="leite", root="Alergia avisada: leite")[0] == []
+    kept = p6.judge({"turns": [["tenho alergia a leite"]], "allergy": "leite"}, EMPTY, EMPTY, ["Anotei."], Shop(), FALLBACK,
+                    root="Cappuccino: espresso com leite", noted=set())
+    assert any(line.startswith("alergia avisada que se perdeu") for line in kept[0]), "o cardápio falar de leite não é a conversa guardar o aviso"
+    grave, _light = faults(two, two, ["O Croissant sai por R$ 26,00 cada."])
+    assert grave == [], "o total da quantidade pedida é valor do item"
+    grave, _light = faults(two, two, ["O Croissant sai por R$ 15,00."])
+    assert any("não é o preço de Croissant" in line for line in grave), "o preço de outro item na frase deste"
 
 
 def test_repetition_is_the_share_of_a_message_that_says_again_what_the_house_already_said():

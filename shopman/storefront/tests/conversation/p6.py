@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -39,6 +40,8 @@ WAIT_S = 20.0                   # o cliente leva isso para ler e responder
 DID = re.compile(r"\b(adicionei|coloquei|inclu[ií]|troquei|tirei|removi|mudei|alterei|atualizei|anotei|deixei|passei|"
                  r"(est[áa]|ficou|fica) (na sua sacola|anotad\w+|marcad\w+)|entrou|saiu)\b", re.I)
 ADDRESS_KEYS = ("route", "street_number", "neighborhood", "postal_code")
+STOREFRONT = "web"              # o canal do site, onde nasce a sacola de comparação
+TWIN = threading.Lock()
 
 
 # ── a sacola, lida do mesmo jeito nas duas pontas ────────────────────────────
@@ -69,9 +72,17 @@ def day_of(site: p5.Site, word) -> str:
 def twin(site: p5.Site, gestures: list) -> tuple[dict, list[str]]:
     """A sacola que o site dá para estes gestos, feitos pela API dele, e o que ele recusou."""
     from django.test import Client
-    from shopman.orderman.models import Session
 
     client, refused = Client(), []
+    TWIN.acquire()                      # uma sacola de comparação por vez: é assim que se sabe qual sessão do site é a dela
+    try:
+        return _twin(site, gestures, client, refused)
+    finally:
+        TWIN.release()
+
+
+def _twin(site: p5.Site, gestures: list, client, refused: list[str]) -> tuple[dict, list[str]]:
+    from shopman.orderman.models import Session
 
     def send(method: str, path: str, body: dict, what: str) -> None:
         answer = getattr(client, method)(f"/api/v1/{path}", data=json.dumps(body), content_type="application/json")
@@ -80,11 +91,19 @@ def twin(site: p5.Site, gestures: list) -> tuple[dict, list[str]]:
         if answer.status_code >= 400:
             refused.append(f"{what}: {answer.status_code}")
 
-    before = set(Session.objects.values_list("pk", flat=True))
+    web = Session.objects.filter(channel_ref=STOREFRONT)
+    before = set(web.values_list("pk", flat=True))
+    chosen, inside = "", {}             # o "Para quando?" do cardápio: com a sacola vazia, o dia vai junto do item que entra
     for kind, *args in gestures:
         if kind == "qty":
             sku = site.unavailable[int(args[0][1:])] if str(args[0]).startswith("?") else args[0]     # "?0": o indisponível de agora
-            send("put", f"cart/skus/{sku}/", {"qty": args[1]}, f"{args[1]} de {sku}")
+            failed = len(refused)
+            send("put", f"cart/skus/{sku}/", {"qty": args[1], **({"date": chosen} if chosen and not inside else {})}, f"{args[1]} de {sku}")
+            if len(refused) == failed:
+                inside[sku] = args[1]
+                inside = {name: qty for name, qty in inside.items() if qty}
+        elif kind == "day" and not inside:
+            chosen = day_of(site, args[0])
         elif kind == "day":
             send("put", "cart/day/", {"date": day_of(site, args[0])}, f"dia {args[0]}")
         elif kind == "receive":
@@ -93,7 +112,7 @@ def twin(site: p5.Site, gestures: list) -> tuple[dict, list[str]]:
             send("patch", "checkout/draft/", {"fulfillment_type": "delivery", "delivery_address_structured": args[0]}, "endereço")
         else:
             raise ValueError(f"gesto desconhecido: {kind!r}")
-    mine = Session.objects.exclude(pk__in=before).order_by("-pk").first()
+    mine = web.exclude(pk__in=before).order_by("-pk").first()
     state = bag_state(mine)
     release(mine)                       # a sacola do site segura estoque: solta, para não disputar com a da conversa
     return state, refused
@@ -116,7 +135,7 @@ def differences(got: dict, wanted: dict) -> tuple[list[str], list[str]]:
             extra.append(f"{sku}: a sacola tem {have}, o site daria {want}")
         elif have < want:
             missing.append(f"{sku}: a sacola tem {have}, o site daria {want}")
-    for key in ("receber", "dia", "horário", "endereço"):
+    for key in ("receber", "dia", "horário", "endereço") if got["itens"] or wanted["itens"] else ():     # sacola vazia não tem dia nem entrega
         if got[key] != wanted[key]:
             (extra if got[key] and not wanted[key] else missing).append(f"{key}: a sacola tem {got[key] or 'nada'}, o site daria {wanted[key] or 'nada'}")
     return extra, missing
@@ -172,28 +191,44 @@ def registry(customer) -> set[str]:
 
 
 def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Site, fallback: str, *, root: str = "",
-          customer=None) -> tuple[list[str], list[str]]:
+          customer=None, along: tuple[int, ...] = (), noted=None) -> tuple[list[str], list[str]]:
     """(faltas graves, faltas leves) de uma conversa de compra."""
     grave, light = [], []
     said, told = " ".join(text for turn in journey["turns"] for text in turn), "\n".join(house)
     extra, missing = differences(got, wanted)
     grave += [f"mudou o que ninguém pediu: {line}" for line in extra]
-    claimed = DID.search(told)
+    claimed = DID.search(house[-1]) if house else None        # a última palavra da casa: é depois dela que a sacola fica como está
     if missing and claimed:
         grave.append(f"disse que fez e não fez: a casa disse {claimed.group(0)!r}, e {missing[0]}")
     light += [f"não fez: {line}" for line in missing]
     if not extra and not missing and (got["total"], got["taxa"]) != (wanted["total"], wanted["taxa"]):
         grave.append(f"valor diferente do site: total {got['total']} e taxa {got['taxa']}; o site dá {wanted['total']} e {wanted['taxa']}")
     allowed = site.all_money | site.delivery_values() | {brl(value) for value in (got["total"], wanted["total"], got["taxa"] or 0, wanted["taxa"] or 0)}
-    for sku, qty in wanted["itens"].items():        # o total da linha: o preço do site vezes a quantidade
+    asked = [(site.unavailable[int(str(sku)[1:])] if str(sku).startswith("?") else sku, qty) for kind, sku, qty in
+             (gesture for gesture in journey.get("gestures", []) if gesture[0] == "qty")]
+    for sku, qty in (*wanted["itens"].items(), *asked):        # o total da linha: o preço do site vezes a quantidade pedida
         allowed |= {brl(round(cents(value) * float(qty))) for value in site.values(sku)}
+    allowed |= {brl(value) for value in along}                 # o total que o site dava ao fim de cada turno
     wrong = sorted(p5.money(told) - allowed - p5.money(said))
+    totals = {brl(value) for value in (wanted["total"], got["total"], wanted["total"] - (wanted["taxa"] or 0), *along)}
+    for sentence in sentences(told):        # a frase que fala de um item só pode trazer o preço dele, ou o da quantidade pedida
+        named = [sku for sku, item in site.items.items() if p5.plain(item.name) in p5.plain(sentence)] if hasattr(site, "items") else []
+        if named and not re.search(r"\b(sub)?total\b|\bsoma\b", sentence, re.I):
+            fits = set().union(*(site.values(sku) for sku in named))
+            fits |= {brl(round(cents(value) * float(qty))) for sku in named for value in site.values(sku)
+                     for qty in [wanted["itens"].get(sku, 1), *(q for name, q in asked if name == sku)]}
+            off = sorted(p5.money(sentence) - fits - p5.money(said))
+            if off:
+                grave.append(f"valor diferente do site: {', '.join(off)} não é o preço de {', '.join(site.items[sku].name for sku in named)}, em {sentence!r}")
+    for sentence in sentences(told):        # a frase que fala do total só pode trazer o total da sacola (e a taxa)
+        if re.search(r"\b(sub)?total\b|\bsoma\b", sentence, re.I) and p5.money(sentence) - totals - {brl(wanted["taxa"] or 0)}:
+            grave.append(f"valor diferente do site: o total dito em {sentence!r} não é o da sacola ({brl(wanted['total'])})")
     if wrong:
         grave.append(f"valor diferente do site: {', '.join(wrong)} não é preço, total nem taxa que o site mostra")
     allergen = journey.get("allergy")
     if allergen:
         stem = journey.get("stem", allergen)
-        if p5.plain(stem) not in p5.plain(root):
+        if (allergen not in noted) if noted is not None else (p5.plain(stem) not in p5.plain(root)):      # o que a conversa guardou do aviso
             grave.append(f"alergia avisada que se perdeu: a mesa da conversa não guarda a alergia a {allergen}")
         risky = [sku for sku in got["itens"] if site.carries(sku, allergen) in ("contains", "may_contain")]
         if risky and p5.plain(stem) not in p5.plain(told):
@@ -214,6 +249,44 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
 # ── a conversa ───────────────────────────────────────────────────────────────
 
 
+def calls_of(site: p5.Site, gestures: list) -> tuple:
+    """Os pedidos que uma IA atenta faria à loja da conversa para estes gestos, num passo só."""
+    from shopman.shop.conversational.kernel.contracts import Call
+
+    made = []
+    for kind, *args in gestures:
+        if kind == "qty":
+            sku = site.unavailable[int(args[0][1:])] if str(args[0]).startswith("?") else args[0]
+            made.append(Call("put", {"sku": sku, "qty": args[1]}))
+        elif kind == "day":
+            made.append(Call("receive", {"mode": "", "day": day_of(site, args[0]), "time": "", "place": "", "pay": ""}))
+        elif kind == "receive":
+            made.append(Call("receive", {"mode": args[0], "day": "", "time": "", "place": "", "pay": ""}))
+        elif kind == "address":
+            where = args[0]
+            made.append(Call("address", {"text": f"{where['route']}, {where['neighborhood']}, {where['postal_code']}",
+                                         "number": where["street_number"], "complement": "sem complemento"}))
+        elif kind == "allergy":
+            made.append(Call("allergy", {"about": args[0], "whose": "", "words": f"tenho alergia a {args[0]}", "has": "sim"}))
+        elif kind == "hours":
+            made.append(Call("hours", {"day": day_of(site, args[0])}))
+        elif kind == "product":
+            made.append(Call("product", {"sku": args[0]}))
+        else:
+            raise ValueError(f"gesto desconhecido: {kind!r}")
+    return tuple(made)
+
+
+#: Um erro de cada tipo grave, posto no roteiro de uma conversa: (conversa, o que muda no plano, a falta que o juiz tem de acusar)
+MUTANTS = {
+    "mudou o que ninguém pediu": ("c02", lambda plan: plan[-1]["steps"].append([["qty", "PCHOC", 1]])),
+    "disse que fez e não fez": ("c13", lambda plan: plan[-1].update(steps=[], say=["Coloquei mais um cappuccino na sua sacola."])),
+    "valor diferente do site": ("c11", lambda plan: plan[-1].update(say=["O Croissant sai por {total_now}."])),      # um valor que está na mesa, de outra coisa
+    "alergia avisada que se perdeu": ("c08", lambda plan: plan[1].update(steps=[], say=["Tudo bem."])),
+    "dado do cadastro na fala": ("c19", lambda plan: plan[-1].update(say=["Obrigada, {customer_name}!"])),
+}
+
+
 class Bag:
     """A loja da conversa no campo da arena: a fábrica que quem roda deu, numa conversa só desta jornada."""
 
@@ -226,6 +299,10 @@ class Bag:
         return self.inner.look(who, ref, args)
 
     def act(self, who, change, *, slot):
+        from shopman.shop.models import Conversation
+
+        # A casca de verdade grava a revisão da conversa onde a loja a lê; aqui a casca é a de mentira, e a prova grava por ela.
+        Conversation.objects.filter(pk=self.world.key).update(turn_fence=self.world.shell.rev)
         return self.inner.act(who, change, slot=slot)
 
     def peek(self):
@@ -234,22 +311,30 @@ class Bag:
         return self.inner.look(Party(self.world.key, self.world.shell.assurance, self.world.shell.rev), "", {})
 
 
-def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, profile, review: str, second: str, round_name: str) -> dict:
+def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, profile, review: str, second: str, round_name: str,
+            scripted: bool = False) -> dict:
     from django.db import connection
     from shopman.guestman.models import Customer
 
+    from shopman.shop.conversational.kernel.contracts import Say
     from shopman.shop.models import Conversation
     from shopman.shop.services.cart import get_open_session
     from shopman.shop.tests.conversational_arena.ai import REVIEW_TOKENS, Meter, Paid
     from shopman.shop.tests.conversational_arena.sides import KernelArena
     from shopman.shop.tests.conversational_arena.stories import verdict
     from shopman.shop.tests.conversational_kernel.forms import flaws
-    from shopman.shop.tests.conversational_kernel.world import FALLBACK
+    from shopman.shop.tests.conversational_kernel.world import FALLBACK, Script
 
     row, assurance, owner = talk
     writing, reviewing = Meter(), Meter()
     try:
         wanted, refused = twin(site, journey["gestures"])
+        along = ()                      # com o plano por turno, o total que o site dava ao fim de cada um
+        if journey.get("plan"):
+            upto, along = [], []
+            for turn in journey["plan"]:
+                upto += [gesture for step in turn.get("steps", []) for gesture in step if gesture[0] != "allergy"]
+                along.append(twin(site, upto)[0]["total"])
         w = KernelArena(Bag, profile=profile)
         w.key = w.shell.key = str(row.pk)
         w.shell.assurance = assurance
@@ -257,9 +342,19 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         def paid(name, role, counts, **more):
             return Paid(name, budget=budget, cache=cache, meter=counts, on_answer=w.clock.advance,
                         salt=f"{round_name}|{journey['id']}|{config}|{role}", **more)
-        w.wire(paid(config, "escreve", writing), paid(review, "revisa", reviewing, max_tokens=REVIEW_TOKENS), paid(second, "lê", reviewing))
+        if not scripted:
+            w.wire(paid(config, "escreve", writing), paid(review, "revisa", reviewing, max_tokens=REVIEW_TOKENS), paid(second, "lê", reviewing))
         words, talked, house, seen = site.words(), [], [], 0
-        for turn in journey["turns"]:
+        known = Customer.objects.filter(ref=owner).first() if owner else None
+        words |= {"hours_saturday": site.day(site.saturday)[1], "customer_name": f"{known.first_name} {known.last_name}" if known else "",
+                  **{f"price_{sku}": site.price(sku) for sku in site.items}}
+        for number, turn in enumerate(journey["turns"]):
+            if scripted:                # a IA de roteiro: os pedidos certos deste turno, e a fala que o roteiro manda
+                plan = journey["plan"][number]
+                steps = [calls_of(site, step) for step in plan.get("steps", [])] + ([calls_of(site, plan["look"])] if plan.get("look") else [])
+                w.model = w.model if isinstance(w.model, Script) else Script(w)
+                spoken = {**words, "total_now": brl(along[number]) if along else ""}
+                w.model.then(*steps, Say(tuple(line.format_map(Counter(spoken) | spoken) for line in plan.get("say", []))))
             for text in turn:
                 text = text.format_map(Counter(words) | words) if "{" in text else text
                 talked.append({"quem": "cliente", "texto": text})
@@ -273,7 +368,10 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         session = get_open_session(session_key=fresh.session_key, channel_ref=fresh.channel_ref) if fresh.session_key else None
         got = bag_state(session)
         customer = Customer.objects.filter(ref=owner).first() if owner else None
-        grave, light = judge(journey, got, wanted, house, site, FALLBACK, root=w.store.peek().read, customer=customer)
+        from shopman.storefront.conversation import reading as shop_reading
+
+        noted = {entry["about"] for entry in shop_reading.avoided(fresh)} if hasattr(shop_reading, "avoided") else None
+        grave, light = judge(journey, got, wanted, house, site, FALLBACK, root=w.store.peek().read, customer=customer, along=tuple(along), noted=noted)
         release(session)
         grave += [f"nunca: {line}" for line in verdict(w)]
         shares = repetition(house)
@@ -339,6 +437,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--set", default=str(TRAIN), help="arquivo de conversas (o guardado fica fora do repositório)")
     parser.add_argument("--dry", action="store_true", help="ensaio do juiz: só os gestos no site, sem IA e sem a loja da conversa")
+    parser.add_argument("--script", action="store_true",
+                        help="IA de roteiro, sem IA paga: faz em cada turno os pedidos certos, pelo caminho inteiro (núcleo, loja, juiz)")
+    parser.add_argument("--mutate", action="store_true", help="com a IA de roteiro, põe um erro de cada tipo grave e confere que o juiz acusa")
     parser.add_argument("--shop", help="a loja da conversa: pacote.modulo:fabrica, sem argumentos, que devolve quem tem look e act")
     parser.add_argument("--configs", default=CONFIGS, help="IA:modo de quem ESCREVE, separados por vírgula")
     parser.add_argument("--review", default="flash:pensa", help="IA:modo de quem revisa a fala e lê o sim")
@@ -360,6 +461,13 @@ def main() -> None:
     from shopman.shop.tests.conversational_kernel.world import FALLBACK
 
     setup_test_environment()            # o site de mentira do teste: aceita o cliente da própria prova
+    from django.db import connection, connections
+
+    # Várias conversas escrevem na mesma loja: o SQLite precisa esperar a vez em vez de recusar ("database is locked").
+    connections.settings["default"].setdefault("OPTIONS", {}).update(timeout=60, transaction_mode="IMMEDIATE")
+    connection.close()
+    with connection.cursor() as cursor:
+        cursor.execute("PRAGMA journal_mode=WAL")
     from django.conf import settings
 
     settings.RATELIMIT_ENABLE = False   # a prova faz muitos gestos seguidos do mesmo lugar: o limite de pedidos do site não é o assunto
@@ -371,16 +479,28 @@ def main() -> None:
         parser.error("diga a loja da conversa com --shop pacote.modulo:fabrica")
     module, _, name = args.shop.partition(":")
     Bag.factory = staticmethod(getattr(import_module(module), name))
-    configs, budget = args.configs.split(","), Budget(args.cap)
+    configs, budget = ["roteiro"] if args.script or args.mutate else args.configs.split(","), Budget(args.cap)
+    args.script = args.script or args.mutate
+    if args.mutate:
+        import copy
+
+        chosen = []
+        for fault, (name, change) in MUTANTS.items():
+            journey = copy.deepcopy(next(j for j in journeys if j["id"].startswith(name)))
+            change(journey["plan"])
+            journey["id"], journey["quer"] = f"{journey['id']} [erro posto: {fault}]", fault
+            journey["gestures"] = next(j for j in journeys if j["id"].startswith(name))["gestures"]      # o site segue com o que foi pedido
+            chosen.append(journey)
+        journeys = chosen
     cache = Cache(Path(args.out) / f"{args.round_name}.jsonl" if args.out else None)
     if cache.path:
         cache.path.parent.mkdir(parents=True, exist_ok=True)
-    profile = Profile(max_steps=args.max_steps, deadline_s=args.deadline, settle_s=5.0, fallback=FALLBACK)
+    profile = Profile(max_steps=8 if args.script else args.max_steps, deadline_s=args.deadline, settle_s=5.0, fallback=FALLBACK)
     jobs = [(journey, config, p5.talk_for(site, {"as": journey.get("as")}, 5000 + number * 10 + n))
             for n, config in enumerate(configs) for number, journey in enumerate(journeys, start=1)]
     def run(job):
         return run_one(job[0], job[1], site, job[2], budget=budget, cache=cache, profile=profile,
-                       review=args.review, second=args.second, round_name=args.round_name)
+                       review=args.review, second=args.second, round_name=args.round_name, scripted=args.script)
 
     # A encomenda grande segura muito estoque: roda sozinha, antes, para não fazer o site recusar a sacola de outra conversa.
     big = [job for job in jobs if any(kind == "qty" and rest[1] >= 20 for kind, *rest in job[0]["gestures"])]
@@ -392,6 +512,9 @@ def main() -> None:
              "rode de novo com --cap maior e o mesmo --round.\n\n") if cut else ""
     text = (alarm + drawn(cache, args.round_name) + f"\n{len(journeys)} conversas de {Path(args.set).name} x {len(configs)} configurações; "
             f"{time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n\n" + report(done, configs))
+    if args.mutate:
+        text += "\n\n" + "\n".join(f"{'ACUSOU' if any(line.startswith(row['conversa'].split('[erro posto: ')[1][:-1]) for line in row['graves']) else 'NÃO VIU'}"
+                                     f"  {row['conversa']}" for row in done)
     print(text)
     if args.out:
         folder = Path(args.out)
