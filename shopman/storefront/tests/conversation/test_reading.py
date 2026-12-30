@@ -303,6 +303,18 @@ def test_the_last_order_comes_as_a_fact_to_ask_about(world):
     assert world.look().facts["usual"] == "3 Pão de campanha"
 
 
+def test_who_only_has_the_address_of_the_channel_hears_the_state_and_no_more(world):
+    """O site abre o pedido à conta que provou o número. Quem só tem o endereço do canal ouve o estado, sem link."""
+    order, guest = world.buy(), journey.seed_past_order(world.customer, ref="WEB-GUEST", items=[
+        {"sku": "PAO", "name": "Pão de campanha", "qty": 1, "unit_price_q": 2500}])
+    Order.objects.filter(pk=guest.pk).update(data={"customer": {"phone": world.customer.phone}})        # sem dono declarado
+    assert guest.ref in _table(world.look()) and "WEB-GUEST" not in _table(world.look(assurance="transported"))
+    view = world.look("order", "transported", order=order.ref)
+    assert "/pedido/" not in view.blocks[0].text and view.blocks[0].text.startswith("Pedido recebido")
+    assert f"order.{order.ref}.total" not in view.facts
+    assert "usual" not in world.look(assurance="transported").facts
+
+
 # ── o calendário ─────────────────────────────────────────────────────────────
 
 

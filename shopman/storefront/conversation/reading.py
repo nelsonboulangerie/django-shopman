@@ -63,6 +63,7 @@ class _Page:
     palavras. ``customer`` é a conta de quem provou o número (``verified``), como a sessão do site; sem ela, ``None``."""
 
     talk: Conversation
+    verified: bool
     customer: object | None = None
     cart: object | None = None
     orders: list[Order] = field(default_factory=list)
@@ -93,13 +94,13 @@ class ShopReading:
 
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View:
         talk = Conversation.objects.get(pk=who.conversation)
-        page = _Page(talk)
-        if who.assurance == "verified" and talk.customer_ref:
+        page = _Page(talk, who.assurance == "verified")
+        if page.verified and talk.customer_ref:
             page.customer = customer_by_ref(talk.customer_ref)
         if talk.session_key:
             page.cart = get_open_session(session_key=talk.session_key, channel_ref=talk.channel_ref)
         if who.assurance != "anonymous":
-            page.orders = _orders_of(talk)
+            page.orders = _orders_of(talk, page.verified)
         match ref:
             case "":
                 return page.view(_root(page))
@@ -397,9 +398,10 @@ def _question(page: _Page, ref: str) -> None:
 # ── os pedidos da pessoa ─────────────────────────────────────────────────────
 
 
-def _orders_of(talk: Conversation) -> list[Order]:
-    """Os últimos pedidos de quem fala, pela regra de dono do site. Ninguém aponta pedido de outra pessoa."""
-    identity = customer_identity_filter(customer_ref=talk.customer_ref or None, phone=talk.phone or None)
+def _orders_of(talk: Conversation, verified: bool) -> list[Order]:
+    """Os últimos pedidos de quem fala, pela regra de dono do site. O pedido achado só pelo telefone pede o número
+    provado: número de telefone muda de dono."""
+    identity = customer_identity_filter(customer_ref=talk.customer_ref or None, phone=talk.phone if verified else None)
     return list(Order.objects.filter(identity).distinct().order_by("-created_at")[:ORDERS]) if identity else []
 
 
@@ -419,9 +421,12 @@ def _order(page: _Page, ref: str) -> None:
         page.add("Não encontrei esse pedido entre os desta pessoa")
         return
     told, read, shown = _sentence(order)
-    url = order_view_link.url_for(order)
-    page.blocks.append(Block(f"{told}\n{FOLLOW.format(url=url)}",
-                             f"A casa diz nesta mensagem, e você não repete: {read} [link do pedido]"))
+    says = "A casa diz nesta mensagem, e você não repete"
+    if not page.verified:       # o site só abre o pedido a quem provou o número: aqui sai o estado, e o resto não
+        page.blocks.append(Block(told, f"{says}: {read}"))
+        return
+    follow = FOLLOW.format(url=order_view_link.url_for(order))
+    page.blocks.append(Block(f"{told}\n{follow}", f"{says}: {read} [link do pedido]"))
     deadline, made = shown.promise.deadline_at, timezone.localtime(order.created_at)
     page.add(f"Pedido {page.fact(f'order.{ref}', ref)}, feito em {page.fact(f'order.{ref}.made', f'{made:%d/%m}')}",
              shown.status_label, "entrega" if shown.is_delivery else "retirada",
