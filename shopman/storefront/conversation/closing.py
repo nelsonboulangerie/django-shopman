@@ -33,6 +33,7 @@ from shopman.shop.services import ifood_cancellation as ifood
 from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE, join_words
 from shopman.shop.services.order_composition import effective_total_q
 from shopman.shop.services.order_helpers import json_quantity
+from shopman.storefront.concierge import service
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ORDER, OUTSIDE, Refused
@@ -52,6 +53,7 @@ WAITS = "Quando quiser fechar o pedido, é só dizer."
 WHICH_DOCUMENT = "Qual CPF ou CNPJ você gostaria na nota?"
 LOOSE_DOCUMENT = "Esse número é o CPF ou CNPJ que você gostaria na nota? Se for, me mande de novo, por favor."
 SWAP = "Gostaria de trocar por outro item ou tirar da sacola?"        # o que a conversa sabe fazer com o item
+YOU_SAID = ", e você comentou da "        # antes disto vem o que o item leva, com as palavras do recibo
 TEAM = "Se preferir, chamo alguém da equipe para ajudar."
 
 Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a pergunta, o que o sim faz, o que o não diz
@@ -70,8 +72,8 @@ class ClosingStore(acting.ShopStore):
         ask = next((found for found in (desk.opened(), view.ask, desk.summary()) if found), None)
         ask = ask[0] if isinstance(ask, tuple) else ask
         lines, blocks = desk.told()
-        return replace(view, read="\n".join([view.read, *lines]), blocks=(*view.blocks, *blocks), ask=ask,
-                       missing="" if (missing := desk.missing(ask)) in self.said else missing, offers=desk.offers(view.offers, ask))
+        return replace(view, read="\n".join([view.read, *lines]), blocks=(*view.blocks, *blocks), ask=ask, missing=desk.missing(ask),
+                       offers=desk.offers(view.offers, ask))
 
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt:
         """Uma fala, uma transação e um recibo: ou tudo, ou só o aviso de alergia, que é um fato sobre a pessoa."""
@@ -225,9 +227,14 @@ class _Desk:
         return lines, blocks
 
     def missing(self, ask: Ask | None) -> str:
-        if ask and not ask.id.startswith("order:"):
-            return "O pedido segue como está."
-        return "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS
+        """O que falta. Se o recibo já responde à pessoa, não volta o que ele diz, nem o que ela acabou de ler e deixou passar."""
+        text = "O pedido segue como está." if ask and not ask.id.startswith("order:") else (
+            "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS)
+        if not self.said:
+            return text
+        last = self.talk.messages.filter(kind__in=("reply", "note"), outbound_attempts__state__in=service.RECEIVED).order_by("-pk")
+        read = f"{self.said}\n{last.values_list('text', flat=True).first() or ''}"
+        return "" if text.partition(YOU_SAID)[0].lower() in read.lower() else text
 
     def offers(self, offers: tuple[Offer, ...], ask: Ask | None) -> tuple[Offer, ...]:
         asked = bool(self.asks["open"] and self.asks["open"][0] == "document")
@@ -260,7 +267,7 @@ class _Desk:
             return f"{next(line.name for line in cart.items if not line.is_available)} {reading.UNAVAILABLE}."
         for name, about, answer in reading.suits(lines, (one["about"] for one in reading.avoided(self.talk))):
             if answer == "contains":
-                return f"{name} {reading.suited(about, answer)}, e você comentou da {'restrição' if reading.AVOIDS[about] else 'alergia'}. {SWAP} {TEAM}"
+                return f"{name} {reading.suited(about, answer)}{YOU_SAID}{'restrição' if reading.AVOIDS[about] else 'alergia'}. {SWAP} {TEAM}"
         wants = requirements.pending(
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))

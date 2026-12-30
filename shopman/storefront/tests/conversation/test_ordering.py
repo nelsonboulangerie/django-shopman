@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from io import BytesIO
+from urllib.error import HTTPError
 
 import pytest
 from django.core.management import call_command
 from django.utils import timezone
+from shopman.offerman.models import Product
 from shopman.orderman.models import Order
 
 from shopman.shop.adapters import notification_manychat
 from shopman.shop.conversational.kernel.contracts import Call, Party
-from shopman.shop.services import order_view_link, waitlist
-from shopman.storefront.conversation import reading, shell
+from shopman.shop.services import attributes, order_view_link, waitlist
+from shopman.storefront.conversation import closing, reading, shell
 from shopman.storefront.conversation.shelf import ShopShelf
 from shopman.storefront.tests.conversation._phone import CPF, SUBJECT, ask, say
-from shopman.storefront.tests.conversation.test_acting import avoid, put
+from shopman.storefront.tests.conversation.test_acting import avoid, put, receive
 from shopman.storefront.tests.conversation.test_closing import act, ordered, ready
 from shopman.storefront.tests.e2e import _journey as journey
 
@@ -114,3 +117,38 @@ def test_every_offer_of_the_whole_shop_says_what_it_is_about(phone):
     assert {ref: [name for name in offer.args if name not in offer.sets] for ref, offer in offered.items()} == {
         "put": ["sku"], "receive": [], "address": [], "note": ["about"], "forget_note": ["noted"], "allergy": ["about", "whose"],
         "forget_allergy": ["noted"], "close": [], "cancel": ["order"], "document": [], "no_document": [], "person": []}
+
+
+# ── a casa não repete ────────────────────────────────────────────────────────
+
+
+WHEN = "Para quando você gostaria?"
+
+
+def test_the_question_the_person_let_pass_does_not_come_back_until_it_matters(phone):
+    """Treino de 30/12: "3 croissants", "mais 2", e a mesma pergunta no fim das duas (12 de 32 conversas)."""
+    act(phone.world, receive(mode="pickup"))
+    assert phone.says("3 pães", ask("put", sku="PAO", total_in_cart=3), say()).endswith(WHEN)
+    heard = phone.says("mais 2", ask("put", sku="PAO", total_in_cart=5), say())
+    assert "Agora são 5 × Pão de campanha" in heard and WHEN not in heard
+    assert phone.says("e um bolo", ask("put", sku="BOLO", total_in_cart=1), say()).endswith(WHEN)        # a última mensagem já não a fez
+    assert phone.says("pode fechar", ask("close"), say()) == WHEN        # aqui é a resposta, mesmo repetida
+    heard = phone.says("deixa só um e fecha", ask("close"), ask("put", sku="PAO", total_in_cart=1), say())
+    assert heard.count(WHEN) == 1 and "Agora é 1 × Pão de campanha" in heard
+
+
+def test_a_question_that_did_not_arrive_is_made_again(phone):
+    act(phone.world, receive(mode="pickup"))
+    phone.says("oi", say("Bom dia!"))
+    phone.outcomes = [HTTPError("u", 400, "recusado", {}, BytesIO(b'{"status": "error"}'))]
+    phone.says("3 pães", ask("put", sku="PAO", total_in_cart=3), say())
+    assert phone.says("mais 2", ask("put", sku="PAO", total_in_cart=5), say()).endswith(WHEN)
+
+
+def test_the_allergy_is_said_once_and_again_when_it_holds_the_order(phone):
+    attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["leite"], source="manual", reviewed=True)
+    ready(phone.world)
+    heard = phone.says("sou alérgica a leite", ask("allergy", about="leite", whose="", words=""), say())
+    assert heard.count("Pão de campanha leva leite") == 1 and "Se preferir, eu troco" in heard and "você comentou" not in heard
+    heard = phone.says("pode fechar", ask("close"), say())
+    assert heard.count("Pão de campanha leva leite") == 1 and heard.endswith(closing.TEAM)
