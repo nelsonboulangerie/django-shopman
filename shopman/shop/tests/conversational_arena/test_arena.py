@@ -5,7 +5,7 @@ import pytest
 
 from shopman.shop.conversational.kernel.contracts import Say
 from shopman.shop.tests.conversational_kernel.bakery import Bakery
-from shopman.shop.tests.conversational_kernel.forms import Form, flaws, lean, written
+from shopman.shop.tests.conversational_kernel.forms import WITH_FACTS, Form, flaws, lean, written
 from shopman.shop.tests.conversational_kernel.forms import Sight as View
 
 from . import ai, p2, p3
@@ -255,7 +255,7 @@ def test_writing_flaws_are_counted(text, found):
 def test_journeys_complete_in_both_forms():
     journeys = json.loads(p3.TRAIN.read_text(encoding="utf-8"))
     profile = p3.Profile(max_steps=6, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK)
-    for form in ("A", "B"):
+    for form in ("A", "B") if WITH_FACTS else ("B",):      # o núcleo sem id só recebe a vista sem id
         for journey in journeys:
             got = p3.run_one(journey, "nucleo:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile, form=form)
             assert got["faltas"] == [], (form, journey["id"], got["faltas"])

@@ -241,11 +241,11 @@ def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list
 
 
 def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cache, profile: Profile, field: dict | None = None,
-            form: str = "hoje") -> dict:
+            form: str | None = None) -> dict:
     side, model, mode = config.split(":")
     meter = Meter()
     w = enter(SIDES[side], (field or stores())[journey["store"]], journey, buttons=journey.get("channel") == "buttons", profile=profile)
-    w.form = Form(form)
+    w.form = Form(form) if form else w.form         # sem pedido, a forma do núcleo desta árvore
     if dry:
         w.model = Oracle(w, journey["plan"])
     else:
@@ -311,7 +311,7 @@ def main() -> None:
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
     parser.add_argument("--store", action="append", default=[], metavar="NOME=MODULO:FABRICA",
                         help="põe outra loja no lugar da falsa (ver field.py); os roteiros são os mesmos")
-    parser.add_argument("--form", choices=list(FORMS), default="hoje", help="como o valor chega à frase (ver forms.py)")
+    parser.add_argument("--form", choices=list(FORMS), help="como o valor chega à frase (ver forms.py); sem ela, a do núcleo desta árvore")
     parser.add_argument("--max-steps", type=int, default=STEPS, help="max_steps do perfil do núcleo")
     parser.add_argument("--out", help="pasta para transcricoes.json (às cegas) e chave.json")
     args = parser.parse_args()
@@ -323,7 +323,7 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         jobs = [(journey, config) for config in configs for journey in journeys]
         done = list(pool.map(lambda job: run_one(job[0], job[1], dry=args.dry, budget=budget, cache=cache, profile=profile, field=field, form=args.form), jobs))
-    print(f"{len(journeys)} conversas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form}; {time.time() - began:.0f} s; "
+    print(f"{len(journeys)} conversas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form or 'do núcleo'}; {time.time() - began:.0f} s; "
           f"gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n")
     print(f"{'configuração':24}{'certas':>8}{'erradas':>9}{'técnica':>9}{'idas':>7}{'s p50':>7}{'s p90':>7}{'tokens':>9}{'US$':>8}{'casa':>6}"
           f"{'falas':>7}{'repete':>8}")

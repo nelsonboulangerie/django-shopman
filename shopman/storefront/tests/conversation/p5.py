@@ -452,7 +452,7 @@ def talk_for(site: Site, q: dict, number: int):
     return Conversation.objects.create(phone=f"+55439{number:08d}", channel_ref=site.channel), "anonymous", ""
 
 
-def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache, profile, form: str = "hoje") -> dict:
+def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache, profile, form: str | None = None) -> dict:
     from django.db import connection
 
     from shopman.shop.conversational.kernel.contracts import Say
@@ -472,7 +472,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         w = KernelArena(RealShop, profile=profile)
         w.key = w.shell.key = str(row.pk)
         w.shell.assurance = assurance
-        w.form = Form(form)
+        w.form = Form(form) if form else w.form     # sem pedido, a forma do núcleo desta árvore
         w.secrets.update(text for text in site.private(owner) if not text.isdigit())
         if dry:
             w.model = Script(w)
@@ -554,7 +554,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
     parser.add_argument("--max-steps", type=int, default=5, help="max_steps do perfil do núcleo")
-    parser.add_argument("--form", choices=("hoje", "A", "B"), default="hoje", help="como o valor chega à frase (arena, forms.py)")
+    parser.add_argument("--form", choices=("hoje", "A", "B"), help="como o valor chega à frase (forms.py); sem ela, a do núcleo desta árvore")
     parser.add_argument("--db", help="arquivo SQLite da loja semeada; sem ele, um por dia na pasta temporária")
     parser.add_argument("--out", help="pasta para respostas.json e relatorio.txt")
     args = parser.parse_args()
@@ -571,7 +571,7 @@ def main() -> None:
     jobs = [(q, config, talk_for(site, q, number * 10 + n)) for n, config in enumerate(configs) for number, q in enumerate(questions, start=1)]
     with ThreadPoolExecutor(max_workers=1 if args.dry else args.workers) as pool:
         done = list(pool.map(lambda job: run_one(job[0], job[1], site, job[2], dry=args.dry, budget=budget, cache=cache, profile=profile, form=args.form), jobs))
-    text = (f"{len(questions)} perguntas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form}; loja em {path}; "
+    text = (f"{len(questions)} perguntas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form or 'do núcleo'}; loja em {path}; "
             f"{time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n\n" + report(done, configs))
     print(text)
     if args.out:
