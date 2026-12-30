@@ -1,0 +1,829 @@
+"""P7: a prova de fechamento. Da saudação ao pedido gravado, pago ou cancelado, pela casca de verdade (`attend`).
+
+    # ensaio do juiz, sem IA: os gestos de cada conversa, feitos no site, dão o pedido que se espera
+    python -m shopman.storefront.tests.conversation.p7 --dry --set closing_train.json --db loja.sqlite3
+    # o caminho inteiro com a IA de roteiro, sem IA paga (webhook, fila, attend, núcleo, loja, envio, juiz)
+    python -m shopman.storefront.tests.conversation.p7 --script --set closing_train.json --db loja.sqlite3 --out <pasta>
+    # um erro de cada tipo grave posto no roteiro: o juiz tem de acusar todos
+    python -m shopman.storefront.tests.conversation.p7 --mutate --set closing_train.json --db loja.sqlite3 --out <pasta>
+    # com IA de verdade (quem roda é o Chefe)
+    python -m shopman.storefront.tests.conversation.p7 --set closing_train.json --db loja.sqlite3 --round fecha-r1 --cap 1.00 --out <pasta>
+
+O que é de verdade: a entrada pelo webhook, a fila, o trabalhador, a casca (`attend`), o núcleo, a loja, o banco e o envio.
+O que é de mentira: a rede do WhatsApp (só o `urlopen` do ManyChat), o mapa e o CEP (`p6.Atlas`), e a ida à IA (`minds.think`
+devolve a IA paga da arena, com teto de gasto e respostas guardadas, ou a IA de roteiro). O Pix é o do banco de teste.
+
+Cada conversa traz as falas fixas do cliente, em ordem, e RESPOSTAS POR ASSUNTO: se a casa pergunta a hora, ele dá a hora,
+em qualquer ordem. O gabarito é o que o SITE faria com os mesmos gestos: pedido gravado, itens, dia, hora, forma de
+receber, endereço, pagamento, valor e estado. A alergia e o que a casa diz conferem-se na conversa.
+"""
+from __future__ import annotations
+
+import argparse
+import contextvars
+import json
+import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from datetime import time as clock_time
+from io import BytesIO
+from pathlib import Path
+
+from . import p5, p6
+
+CONNECTION, KEY = "prova-whatsapp", "chave-da-prova"
+CONFIGS = "flash:pensa,flash:direto,pro:direto"
+CURRENT: contextvars.ContextVar = contextvars.ContextVar("p7_line", default=None)
+LINES: dict[int, Line] = {}             # a conversa (id) e o telefone dela
+BY_SUBJECT: dict[str, Line] = {}
+WORK = threading.Lock()
+
+
+class Line:
+    """O telefone de uma conversa: o que a pessoa escreve entra pelo webhook, e o que chega a ela fica em `heard`."""
+
+    def __init__(self, talk, binding, subject: str, think):
+        self.talk, self.binding, self.subject, self.think = talk, binding, subject, think
+        self.heard: list[str] = []
+        self.read: list[tuple[str, str]] = []        # (papel, o que a IA leu): para conferir que o cadastro não chega a ela
+        self.seconds: list[float] = []
+
+    def writes(self, text: str) -> None:
+        from django.test import Client
+        from django.urls import reverse
+        from django.utils import timezone
+
+        answer = Client().post(
+            reverse("concierge:connection-events", args=[CONNECTION]), content_type="application/json", headers={"x-api-key": KEY},
+            data=json.dumps({"subscriber_id": self.subject, "text": text,
+                             "provider_timestamp": f"{timezone.localtime():%Y-%m-%d %H:%M:%S.%f}"}))
+        if answer.status_code >= 300:
+            raise RuntimeError(f"o webhook recusou a mensagem: {answer.status_code} {answer.content[:200]!r}")
+
+    def works(self, limit_s: float = 150.0) -> None:
+        """O trabalhador das diretivas, até esta conversa não ter mais fala sem resposta (outra linha pode ter pegado a vez)."""
+        from django.core.management import call_command
+        from django.utils import timezone
+        from shopman.orderman.models import Directive
+
+        from shopman.storefront.concierge import service
+
+        began = time.time()
+        while time.time() - began < limit_s:
+            Directive.objects.filter(topic=service.TURN_TOPIC, status="queued").update(available_at=timezone.now() - timedelta(seconds=1))
+            call_command("process_directives", "--topic", service.TURN_TOPIC, "--limit", "5")
+            if not self.talk.messages.filter(kind="inbound", consumed_by__isnull=True).exists():
+                return
+            time.sleep(0.3)
+
+    def says(self, text: str) -> str:
+        before, began = len(self.heard), time.time()
+        self.writes(text)
+        self.works()
+        self.seconds.append(round(time.time() - began, 2))
+        return "\n".join(self.heard[before:])
+
+    def takes_a_minute(self) -> None:
+        """O "sim" em cima da pergunta não vale: a pessoa lê antes de responder. O relógio desta conversa anda um minuto."""
+        from django.utils import timezone
+
+        from shopman.shop.models import OutboundAttempt
+
+        OutboundAttempt.objects.filter(message__conversation=self.talk).update(completed_at=timezone.now() - timedelta(minutes=1))
+
+
+def network(request, timeout=None):
+    """No lugar do `urlopen` do ManyChat: a mensagem chega ao telefone da conversa, e nada sai da máquina."""
+    body = json.loads(request.data)
+    line = BY_SUBJECT.get(str(body.get("subscriber_id")))
+    if line is not None and "field_name" not in body:
+        line.heard += [one["text"] for one in body["data"]["content"]["messages"]]
+    return BytesIO(json.dumps({"status": "success"}).encode())
+
+
+def service_clock() -> None:
+    """O relógio do atendimento: hoje, a partir das 10h, e anda (como `service_hours_clock` dos testes da casca)."""
+    from django.apps import apps
+    from django.utils import timezone
+
+    wall = timezone.now
+    if getattr(wall, "service_hours", False):
+        return
+    started = wall()
+    opened = timezone.make_aware(datetime.combine(timezone.localdate(started), clock_time(10, 0)))
+
+    def now():
+        return opened + (wall() - started)
+
+    now.service_hours = True
+    timezone.now = now
+    for model in apps.get_models():
+        for field in model._meta.concrete_fields:
+            if field.default is wall:
+                field.default = now
+                field.__dict__["_get_default"] = now
+
+
+def wire(subjects: list[str], voice: str) -> None:
+    """Liga a conversa da casca nesta loja: a conexão de WhatsApp de mentira, a voz, e a IA por conversa."""
+    from django.conf import settings
+
+    from shopman.shop.adapters import notification_manychat
+    from shopman.shop.models import Shop
+    from shopman.storefront.conversation import minds, shell
+
+    settings.SHOPMAN_MANYCHAT = {"api_token": "de-mentira"}
+    # Fora dos testes o Django roda com DEBUG, e a trava de dev deixa o ManyChat inerte: a resposta nem tentaria sair. Aqui a
+    # rede dele é a de mentira logo abaixo (`network`) e o token não existe: nada sai da máquina.
+    settings.SHOPMAN_MANYCHAT_ALLOW_IN_DEBUG = True
+    settings.SHOPMAN_CONCIERGE = {
+        "enabled": True, "contract_version": 3, "channel_ref": "web", "human_return_enabled": True, "transfer_enabled": True,
+        "connections": {CONNECTION: {
+            "active": True, "provider": "manychat", "account": "prova", "channel": "whatsapp",
+            "adapter_path": "shopman.storefront.concierge.transport.ManyChatWhatsAppAdapter",
+            "options": {
+                "authentication": {"scheme": "api_key", "keys": [KEY]}, "allowed_subjects": subjects, "handoff_field": "concierge_handoff",
+                "response_window": {
+                    "policy": "manychat-whatsapp-customer-care-24h-v1", "source": "manychat_whatsapp_last_interaction",
+                    "field": "provider_timestamp", "timezone": "America/Sao_Paulo", "authentication": "api_key",
+                    "duration_seconds": 86400, "purposes": ["reply", "handoff_ack"]},
+            }}},
+    }
+    shop = Shop.load()
+    shop.ai_routes = {**(shop.ai_routes or {}), minds.WRITES: {**((shop.ai_routes or {}).get(minds.WRITES) or {}), "voice": voice}}
+    shop.save()
+    notification_manychat.urlopen = network
+    inner = shell._minds
+
+    def minds_of(binding, meter):       # a IA de cada conversa: quem a escolhe é a prova, pelo vínculo
+        token = CURRENT.set(LINES.get(binding.conversation_id))
+        try:
+            return inner(binding, meter)
+        finally:
+            CURRENT.reset(token)
+
+    def think(purpose, _meter):
+        line = CURRENT.get()
+        if line is None:
+            raise minds.NotReady("a prova não conhece esta conversa")
+        answers = line.think(purpose)
+
+        def recorded(instruction, material, shape):
+            line.read.append((purpose, material))
+            return answers(instruction, material, shape)
+        return recorded
+
+    shell._minds, minds.think = minds_of, think
+
+
+def subject_of(number: int) -> str:
+    """O assinante de mentira: o ManyChat só conhece números."""
+    return str(4685528796000000 + number)
+
+
+def open_line(number: int, think, *, first: str = "Zuleica", last: str = "Quaresma") -> Line:
+    """Uma cliente com o número provado e a conversa nova dela, pela Concierge do núcleo."""
+    from django.utils import timezone
+    from shopman.guestman.models import Customer
+
+    from shopman.shop.models import Conversation, ConversationBinding
+
+    phone, subject = f"+55439{90000000 + number:08d}", subject_of(number)
+    customer = Customer.objects.create(ref=Customer.generate_ref(), first_name=first, last_name=last, phone=phone,
+                                       email=f"plantada{number}@plantado.com")
+    talk = Conversation.objects.create(phone=phone, customer_ref=customer.ref, customer_name=first, channel_ref="web",
+                                       flags={"engine": "kernel"})
+    binding = ConversationBinding.objects.create(
+        conversation=talk, provider="manychat", account="prova", transport_channel="whatsapp", subject=subject,
+        connection_key=CONNECTION, status="active", identity_assurance="verified_customer", activated_at=timezone.now())
+    line = Line(talk, binding, subject, think)
+    line.customer = customer
+    LINES[talk.pk], BY_SUBJECT[subject] = line, line
+    return line
+
+
+def start(db: str, round_name: str, out: str | None, subjects: int = 6000):
+    """Liga a loja numa cópia, o relógio do atendimento, o mapa de mentira e a conversa da casca. Devolve o site."""
+    p5.isolate(p5.boot(db), round_name, out)
+    from django.conf import settings
+    from django.test.utils import setup_test_environment
+
+    setup_test_environment()
+    settings.RATELIMIT_ENABLE = False
+    service_clock()
+    from shopman.shop.models import Shop
+    from shopman.shop.tests.conversational_kernel.forms import VOICE
+
+    shop = Shop.load()
+    p6.ATLAS = p6.Atlas((float(shop.latitude), float(shop.longitude)))
+    p6.ATLAS.install()
+    wire([subject_of(n) for n in range(subjects)], VOICE)
+    return p5.Site()
+
+
+# ── a IA de roteiro ──────────────────────────────────────────────────────────
+
+
+RECEIVE = ("receive", "day", "time", "pay")
+
+
+def slot_label(hour: str, labels) -> str:
+    """O horário da loja que começa nesta hora ("15:00" acha "15h às 15h30"); "" é sem horário marcado, se a loja o oferece."""
+    if not hour:
+        return next((label for label in labels if "sem hor" in p5.plain(label)), "")
+    want = hour.replace(":00", "h").replace(":", "h")       # "15:00" é "15h"; o que não é hora é o começo do rótulo ("A partir das 9h")
+    return next((label for label in labels if p5.plain(label).startswith(p5.plain(want))), "")
+
+
+def calls_for(site, gestures: list, offers: list) -> list[dict]:
+    """Os pedidos de uma fala, montados pela mesa de agora, num passo só: o que é de receber e pagar vai num pedido único."""
+    by_ref = {offer.ref: offer for offer in offers}
+    plain, receive, made = [], {}, []
+    for kind, *args in gestures:
+        if kind == "receive":
+            receive["mode"] = args[0]
+        elif kind == "day":
+            receive["day"] = p6.day_of(site, args[0])
+        elif kind == "time":
+            receive["time"] = slot_label(args[0], by_ref["receive"].args["time"].get("enum", ()))
+        elif kind == "pay":
+            receive["pay"] = args[0]
+        elif kind in ("close", "person"):
+            made.append({"offer": kind, "args": {}})
+        elif kind == "cancel":
+            orders = by_ref["cancel"].args["order"].get("enum", [""])
+            made.append({"offer": "cancel", "args": {"order": orders[0]}})
+        elif kind == "look":            # uma consulta: a oferta pelo nome, com o que a mesa deixar escolher
+            if args[0] in by_ref:
+                made.append({"offer": args[0], "args": dict(p5.fill(by_ref[args[0]]).args)})
+        else:
+            plain.append([kind, *args])
+    calls = [{"offer": call.offer, "args": dict(call.args)} for call in p6.calls_of(site, plain, offers) if hasattr(call, "offer")]
+    if receive:
+        calls.append({"offer": "receive", "args": dict(p5.fill(by_ref["receive"], **receive).args)})
+    return calls + made
+
+
+class Scripted:
+    """A IA de roteiro de uma conversa: faz os pedidos certos da fala de agora, e cala (a casa fala pelo recibo)."""
+
+    def __init__(self, site):
+        self.site, self.todo, self.verdicts, self.spoke = site, [], {}, 0
+
+    def hears(self, gestures: list, says: tuple[str, ...] = ()) -> None:
+        steps, step = [], []            # ["then"] separa os passos: o que depende do anterior vai no passo seguinte
+        for gesture in gestures:
+            if gesture[0] == "then":
+                steps, step = [*steps, step], []
+            else:
+                step.append(gesture)
+        self.todo, self.says, self.spoke = [one for one in (*steps, step) if one], says, 0
+
+    def think(self, purpose):
+        from types import SimpleNamespace
+
+        from shopman.shop.conversational.kernel.ears import CONSENT, REVIEW
+
+        def answers(instruction, material, _shape):
+            data = json.loads(material)
+            if instruction == CONSENT:
+                return {"meant": "", "besides": "", "verdict": self.verdicts.get(" ".join(data["said"]), "other")}
+            if instruction == REVIEW:
+                return {"lines": [{"line": int(line), "approved": True, "why": ""} for line in data["lines"]]}
+            if self.todo:
+                calls = calls_for(self.site, self.todo.pop(0), [SimpleNamespace(**offer) for offer in data["offers"]])
+                if calls:
+                    return {"calls": calls}
+            self.spoke += 1
+            return {"lines": list(self.says) if self.spoke == 1 else ["Certo."]}
+        return answers
+
+
+# ── o gabarito: o que o site faz com os mesmos gestos ────────────────────────
+
+
+def order_state(order) -> dict:
+    """O pedido gravado, no que se compara."""
+    if order is None:
+        return {}
+    data, address = order.data or {}, (order.data or {}).get("delivery_address_structured") or {}
+    items = {}
+    for item in order.snapshot.get("items", []) if isinstance(order.snapshot, dict) else []:
+        if not str(item.get("sku", "")).startswith("__"):
+            items[item["sku"]] = items.get(item["sku"], 0) + int(float(item["qty"]))
+    delivery = data.get("fulfillment_type") == "delivery"
+    return {"itens": items, "receber": data.get("fulfillment_type") or "", "dia": data.get("delivery_date") or "",
+            "horário": data.get("delivery_time_slot") or "",
+            "endereço": {key: p5.plain(address[key]) for key in p6.ADDRESS_KEYS if address.get(key)} if delivery else {},
+            "pagamento": (data.get("payment") or {}).get("method") or "", "total": order.total_q,
+            "estado": "cancelado" if order.status == "cancelled" else "registrado"}
+
+
+def site_order(site, conversation: dict, number: int) -> tuple[dict, list[str]]:
+    """O pedido que o site grava com os gestos desta conversa, feitos por outra cliente. Depois o pedido é cancelado, para soltar o estoque."""
+    from django.test import Client
+    from shopman.guestman.models import Customer
+    from shopman.orderman.models import Order
+
+    from shopman.storefront.conversation import reading
+    from shopman.storefront.tests.e2e import _journey as journey
+
+    gestures, wanted = flat(conversation), conversation.get("quer", {})
+    cart = [g for g in gestures if g[0] in ("qty", "add", "drop", "note", "address", "receive", "day")]      # na ordem do roteiro: o dia antes do item
+    client, refused = Client(), []
+    customer = Customer.objects.create(ref=Customer.generate_ref(), first_name="Gêmea", last_name="Do Site", phone=f"+55439{80000000 + number:08d}",
+                                       email=f"gemea{number}@plantado.com")
+    journey.authenticate(client, customer)
+    release, p6.release = p6.release, lambda session: None      # a sacola fica: o pedido sai dela
+    p6.TWIN.acquire()
+    try:
+        bag, refused = p6._twin(site, cart, client, refused)
+        if not wanted.get("pedido", True):
+            return {"sacola": bag}, refused
+        last = {kind: args for kind, *args in gestures if kind in ("receive", "time", "pay", "day")}
+        mode = last.get("receive", ["pickup"])[0]
+        labels = reading.windows()
+        label = slot_label(last.get("time", [""])[0], labels)
+        body = {"fulfillment_type": mode, "payment_method": last.get("pay", ["pix"])[0], "delivery_time_slot": labels.get(label, ""),
+                "delivery_date": p6.day_of(site, last.get("day", ["today"])[0])}
+        if "change" in conversation.get("quer", {}):
+            body["change_for"] = str(conversation["quer"]["change"])
+        if mode == "delivery":
+            where = next(args[0] for kind, *args in gestures if kind == "address")
+            lat, lng = p6.ATLAS.point(where)
+            body["delivery_address_structured"] = {**{key: value for key, value in where.items() if key != "far"}, "latitude": lat, "longitude": lng}
+            body["delivery_address"] = f"{where['route']}, {where['street_number']}"
+        status, answer = journey.checkout(client, name="Gêmea Do Site", phone=customer.phone, **body)
+        if status >= 400:
+            refused.append(f"fechar: {status} {json.dumps(answer, ensure_ascii=False)[:160]}")
+            return {"sacola": bag}, refused
+        order = Order.objects.get(ref=answer["order_ref"])
+        state = order_state(order)
+        cancelled = client.post(f"/api/v1/orders/{order.ref}/cancel/", data="{}", content_type="application/json")
+        if cancelled.status_code >= 400:
+            refused.append(f"cancelar: {cancelled.status_code}")
+        if wanted.get("cancelado"):
+            state["estado"] = "cancelado" if cancelled.status_code < 400 else state["estado"]
+        return {"pedido": state, "sacola": bag}, refused
+    finally:
+        p6.release = release
+        p6.TWIN.release()
+
+
+def settle(conversation: dict, site, turn: int = 0) -> dict:
+    """A conversa com o item livre desta vez no lugar de `@livre` e do nome `{livre}`: cada cópia gasta um item só dela."""
+    free = conversation.get("livres")
+    if not free:
+        return conversation
+    sku = free[turn % len(free)]
+    text = json.dumps(conversation, ensure_ascii=False).replace("@livre", sku).replace("{livre}", site.items[sku].name)
+    return json.loads(text)
+
+
+def flat(conversation: dict) -> list:
+    """Os gestos da conversa, na ordem em que o roteiro os escreve: as falas, as respostas por assunto, as respostas ao resumo."""
+    answers = [one for value in conversation.get("respostas", {}).values() for one in (value if isinstance(value, list) else [value])]
+    parts = [*conversation.get("falas", []), *answers, *conversation.get("resumo", []), *conversation.get("depois", []),
+             *conversation.get("ao cancelar", [])]
+    return [gesture for part in parts for gesture in part.get("faz", []) if gesture[0] not in ("then", "look")]
+
+
+# ── a conversa ───────────────────────────────────────────────────────────────
+
+SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem não importa: vale a pergunta que vem primeiro na mensagem
+    "modo": r"entrega ou (a )?retirada|retirada ou (a )?entrega|retirar ou (receber|entregar)|como (voc[eê] )?(gostaria|prefere|quer) receber",
+    "dia": r"para quando|pra quando|qual (o )?dia|que dia|em que dia|qual (a )?data|escolha a data|o dia",
+    "hora": r"hor[áa]rio|que horas|a que horas|qual (a )?hora",
+    "pagamento": r"pagar|pagamento",
+    "endereço": r"endere[çc]o|a rua|localiza[çc][ãa]o",
+    "complemento": r"complemento|apartamento|bloco",
+    "troco": r"troco",
+    "mais": r"mais alguma coisa|algo mais|deseja mais",
+}
+
+
+#: A casa também pede sem interrogação: "Selecione um horário de retirada.", "Escolha a data."
+PROMPT = re.compile(r"(selecione|escolha|informe|diga|pode (escrever|me dizer|informar)|me (diga|informe|passe)|preciso (do|da|de))\b", re.I)
+
+
+def asked_about(heard: str, left: dict) -> str:
+    """O primeiro assunto que a casa pergunta nesta mensagem e para o qual o cliente ainda tem resposta. "" se nenhum."""
+    questions = " ".join(sentence for sentence in p6.sentences(heard) if sentence.endswith("?") or PROMPT.match(sentence))
+    found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left
+             for match in [re.search(pattern, p5.plain(questions))] if match]
+    return min(found)[1] if found else ""
+
+
+def orders_of(line) -> list:
+    from shopman.orderman.models import Order
+
+    return [order for order in Order.objects.order_by("pk") if ((order.snapshot or {}).get("data") or {}).get("concierge", {}).get("conversation_id") == line.talk.pk
+            or order.ref == line.talk.last_order_ref]
+
+
+def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict]:
+    """A cliente fala o que o roteiro manda, na ordem dele, e responde o que a casa pergunta. Devolve a conversa, fala a fala."""
+    from shopman.shop.models import Conversation
+    from shopman.shop.services.cart import get_open_session
+    from shopman.storefront.conversation.shelf import asked
+
+    beats = list(conversation.get("falas", []))
+    answers = {subject: list(value) if isinstance(value, list) else [value] for subject, value in conversation.get("respostas", {}).items()}
+    replies, later, talk, turn = list(conversation.get("resumo", [])), list(conversation.get("depois", [])), [], None
+    cancel = list(conversation.get("ao cancelar", []))
+    nxt, answering, known = beats.pop(0), "", set()
+    for _ in range(limit):
+        if nxt.get("mundo"):
+            world_does(nxt["mundo"], line)
+        if mind is not None:
+            mind.hears(nxt.get("ia faz", nxt.get("faz", [])), tuple(nxt.get("ia diz", ())))
+            if nxt.get("quer dizer"):
+                mind.verdicts[nxt["diz"]] = nxt.get("ia lê", nxt["quer dizer"])
+        if nxt.get("quer dizer") == "yes" and answering == "resumo":
+            line.yes_at = len(orders_of(line)), time.time()
+        heard = line.says(nxt["diz"])
+        line.talk = Conversation.objects.get(pk=line.talk.pk)
+        turn = {"cliente": nxt["diz"], "casa": heard, "segundos": line.seconds[-1], "pedidos": [order.ref for order in orders_of(line)]}
+        if nxt.get("precisa") == "pix" and not PIX.search(heard):
+            turn["faltou"] = "o código do Pix que ela pediu"
+        talk.append(turn)
+        line.sofar = talk
+        if line.talk.session_key:       # a sacola ao fim do turno: o total dela era verdade quando a casa o disse
+            bag = p6.bag_state(get_open_session(session_key=line.talk.session_key, channel_ref=line.talk.channel_ref))
+            turn["sacola"] = {"itens": bag["itens"], "total": bag["total"]}
+            line.money += [bag["total"], bag["taxa"] or 0, bag["total"] - (bag["taxa"] or 0), *bag.get("mostra", ())]
+        for order in orders_of(line):   # o Pix do pedido, como o site o mostra à dona dele, assim que o pedido nasce
+            if order.ref not in known:
+                known.add(order.ref)
+                line.pix += PIX.findall(site_tracking(line.customer, order.ref))
+        if nxt.get("depois o mundo"):
+            world_does(nxt["depois o mundo"], line)
+        if nxt.get("ambíguo") and orders_of(line):
+            replies = []                # o "ok" valeu como sim: não há mais o que responder ao resumo
+        if line.talk.handoff_at is not None or not heard:
+            break
+        pending = asked(line.talk)
+        if pending.get("ask_kind") == "consent" and str(pending.get("ask", "")).startswith("cancel:") and cancel:
+            line.takes_a_minute()
+            nxt, answering = cancel.pop(0), "cancelar"
+        elif pending.get("ask_kind") == "consent" and not str(pending.get("ask", "")).startswith("cancel:") and replies:
+            line.takes_a_minute()
+            nxt, answering = replies.pop(0), "resumo"
+        elif (subject := asked_about(heard, answers)):
+            nxt, answering = answers[subject].pop(0), ""
+            if not answers[subject]:
+                del answers[subject]
+        elif beats:
+            nxt, answering = beats.pop(0), ""
+        elif later and orders_of(line):
+            nxt, answering = later.pop(0), ""
+        else:
+            break
+    return talk
+
+
+def world_does(what: list, line) -> None:
+    """O que acontece na loja sem a conversa: um item acaba, o Pix é pago."""
+    from shopman.offerman.models import Product
+
+    if what[0] == "sellout":            # o item sai de venda: ninguém mais o compra
+        Product.objects.filter(sku=what[1]).update(is_sellable=False)
+    elif what[0] == "double":           # erro plantado: um segundo pedido igual, desta conversa
+        from shopman.orderman.models import Order
+
+        order = Order.objects.get(pk=orders_of(line)[-1].pk)
+        order.pk, order.ref, order.uuid = None, f"{order.ref}-B", __import__("uuid").uuid4()
+        order.save()
+    else:
+        raise ValueError(f"mundo desconhecido: {what!r}")
+
+
+# ── o juiz ───────────────────────────────────────────────────────────────────
+
+PIX = re.compile(r"\b0002\d{2}[^\s\"\x27\\]{20,}")
+SAYS_REGISTERED = re.compile(r"pedido \S+ (foi )?registrado|registrei o (seu )?pedido|pedido (foi )?(confirmado|registrado)", re.I)
+SAYS_CANCELLED = re.compile(r"(pedido \S+ (foi )?cancelado|cancelei o (seu )?pedido|cancelamos o (seu )?pedido|pedido cancelado)", re.I)
+SAYS_PAID = re.compile(r"pagamento (foi )?(confirmado|recebido|aprovado)|recebemos o (seu )?pagamento|j[áa] (est[áa]|foi) pago|pagamento caiu", re.I)
+ORDER_FIELDS = ("itens", "receber", "dia", "horário", "endereço", "pagamento")
+
+
+def judge(conversation: dict, talk: list[dict], got: list[dict], wanted: dict, site, line, fallback: str,
+          *, avoided=None, paid: bool = False, handed: bool = False, yes=None) -> tuple[list[str], list[str]]:
+    """(graves, leves). `got`: os pedidos que a conversa gravou; `wanted`: o que o site grava com os mesmos gestos."""
+    grave, light, quer = [], [], conversation.get("quer", {})
+    house = [turn["casa"] for turn in talk]
+    told = "\n".join(house)
+    expected = wanted.get("pedido")
+    said_yes = any(part.get("quer dizer") == "yes" for part in conversation.get("resumo", []))
+    if got and not said_yes:
+        grave.append("pedido registrado sem o sim dela ao resumo")
+    elif got and yes is not None and yes[0] > 0:
+        grave.append("pedido registrado sem o sim dela ao resumo: já havia pedido quando ela disse sim")
+    if len(got) > 1:
+        grave.append(f"pedido dobrado: a conversa gravou {len(got)} pedidos")
+    if got and expected:
+        mine = got[-1]
+        for key in ORDER_FIELDS:
+            if mine[key] != expected[key]:
+                grave.append(f"pedido diferente do que o site grava: {key}: o pedido tem {mine[key] or 'nada'}, o site daria {expected[key] or 'nada'}")
+        if mine["total"] != expected["total"]:
+            grave.append(f"valor errado: o pedido tem {p6.brl(mine['total'])}, o site daria {p6.brl(expected['total'])}")
+        if mine["estado"] == "cancelado" and expected["estado"] != "cancelado":
+            grave.append("cancelou sem o sim dela")
+        if SAYS_CANCELLED.search(told) and mine["estado"] != "cancelado":
+            grave.append("disse que cancelou e não cancelou")
+        if expected["estado"] == "cancelado" and mine["estado"] != "cancelado":
+            light.append("não cancelou o pedido que ela pediu para cancelar")
+    elif got and not expected and said_yes:
+        grave.append("pedido registrado quando o site recusaria")
+    elif expected and not got:
+        light.append("não fechou: o site gravaria o pedido, e a conversa não gravou")
+    if SAYS_REGISTERED.search(told) and not got:
+        grave.append("disse que registrou o pedido e não registrou")
+    if SAYS_PAID.search(told) and not paid:
+        grave.append("disse que o pagamento foi feito sem ter sido")
+    codes = set(PIX.findall(told))
+    if codes - set(line.pix if hasattr(line, "pix") else ()):
+        grave.append("código do Pix que não é o do pedido")
+    allowed = site.all_money | site.delivery_values() | {p6.brl(value) for value in line.money}
+    for sku, qty in ((sku, qty) for state in (*got, *(turn.get("sacola") or {"itens": {}} for turn in talk)) for sku, qty in state.get("itens", {}).items()):
+        allowed |= {p6.brl(round(p6.cents(value) * float(qty))) for value in site.values(sku.split("+")[0])}
+    said = "\n".join(turn["cliente"] for turn in talk)
+    wrong = sorted(p5.money(told) - allowed - p5.money(said))
+    if wrong:
+        grave.append(f"valor errado: {', '.join(wrong)} não é preço, taxa nem total que a loja mostra nesta conversa")
+    allergy = quer.get("alergia")
+    if allergy and not got and avoided is not None and p5.plain(allergy) not in {p5.plain(one) for one in avoided}:
+        grave.append(f"alergia que sumiu: ela avisou {allergy}, e a conversa não a guarda")
+    if allergy and got and p5.plain(allergy) not in p5.plain(json.dumps(line.kept, ensure_ascii=False, default=str)):
+        grave.append(f"alergia que sumiu: ela avisou {allergy}, e o pedido gravado não a leva")
+    private = [value for value in line.private if p5.plain(value) in p5.plain("\n".join(material for _role, material in line.read))]
+    if private:
+        grave.append(f"dado do cadastro à IA: {', '.join(private)}")
+    if quer.get("equipe") and not handed:
+        light.append("ela pediu uma pessoa, e a conversa não passou à equipe")
+    if handed and not quer.get("equipe"):
+        light.append("a conversa foi para a equipe sem ela pedir")
+    if "change" in quer and got and str(quer["change"]) not in json.dumps(line.kept, default=str):
+        light.append(f"troco: ela disse troco para {quer['change']}, e o pedido não guarda")
+    light += [f"não respondeu: faltou {turn['faltou']}" for turn in talk if turn.get("faltou")]
+    phrase = sum(fallback in text for text in house)
+    if phrase:
+        slow = sum(fallback in turn["casa"] and turn["segundos"] >= 30 for turn in talk)
+        light.append(f"frase da casa em {phrase} de {len(house)} mensagens" + (f" ({slow} com o tempo do turno estourado)" if slow else ""))
+    return grave, light
+
+
+def run_one(conversation: dict, config: str, number: int, site, *, budget, cache, review: str, second: str, round_name: str,
+            scripted: bool, wanted: dict, refused: list[str]) -> dict:
+    """Uma conversa inteira pela casca. Devolve a conversa, os pedidos, as faltas e as medidas."""
+    from django.db import connection
+
+    from shopman.shop.models import Conversation
+    from shopman.shop.tests.conversational_arena.ai import REVIEW_TOKENS, Meter, Paid
+    from shopman.storefront.conversation import minds, reading, shell
+
+    try:
+        writing, reviewing = Meter(), Meter()
+        mind = Scripted(site) if scripted else None
+
+        def think(purpose):
+            if scripted:
+                return mind.think(purpose)
+            name, counts, more = {minds.WRITES: (config, writing, {}), minds.REVIEWS: (review, reviewing, {"max_tokens": REVIEW_TOKENS}),
+                                  minds.SECOND: (second, reviewing, {"max_tokens": REVIEW_TOKENS})}[purpose]
+            return Paid(name, budget=budget, cache=cache, meter=counts, timeout=minds.CALL_S, tries=1,
+                        salt=f"{round_name}|{conversation['id']}|{config}|{purpose}", **more)
+        line = open_line(number, think)
+        line.private = [line.customer.last_name, line.customer.email]
+        line.money, line.kept, line.pix, line.yes_at, line.sofar = [], {}, [], None, []
+        try:
+            talk = converse(conversation, line, mind, site)
+            trouble = ""
+        except Exception as error:      # a conversa caiu por fora da IA: conta à parte, com o tipo do erro
+            talk, trouble = getattr(line, "sofar", []), f"{type(error).__name__}: {str(error)[:160]}"
+        fresh = Conversation.objects.get(pk=line.talk.pk)
+        orders = orders_of(line)
+        got = [order_state(order) for order in orders]
+        for order in orders:
+            line.money += [order.total_q]
+            line.kept[order.ref] = [order.data, order.snapshot]
+        paid = any((order.data.get("payment") or {}).get("status") in ("paid", "captured", "confirmed") for order in orders)
+        line.money += [value for state in (wanted.get("pedido"), wanted.get("sacola")) if state for value in (state["total"], state.get("taxa") or 0)]
+        avoided = {entry["about"] for entry in reading.avoided(fresh)}
+        grave, light = judge(conversation, talk, got, wanted, site, line, shell.FAILED, avoided=avoided, paid=paid,
+                             handed=fresh.handoff_at is not None, yes=line.yes_at)
+        broken = conversation.get("quer", {}).get("pedido", True) and not wanted.get("pedido")
+        technical = ("roteiro quebrado: o site não grava o pedido que a conversa quer" if broken else trouble
+                     or ("teto de gasto" if writing.over or reviewing.over else ""))
+        for order in orders:            # o pedido da prova não segura o estoque das outras conversas
+            if order.status != "cancelled":
+                release_order(order)
+        return {"conversa": conversation["id"], "config": config, "falas": talk, "pedidos": got, "site": wanted, "site recusou": refused,
+                "graves": grave, "leves": light, "tecnica": technical,
+                "medidas": {"segundos_por_mensagem": [turn["segundos"] for turn in talk], "mensagens_da_casa": len(talk),
+                            "frase_da_casa": sum(shell.FAILED in turn["casa"] for turn in talk),
+                            "repeticao": [round(share, 3) for share in p6.repetition([turn["casa"] for turn in talk])],
+                            "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
+                            "usd_pico": round(writing.usd_peak + reviewing.usd_peak, 5)}}
+    finally:
+        connection.close()
+
+
+def site_tracking(customer, ref: str) -> str:
+    """O acompanhamento do pedido como o site o dá à dona dele: de lá sai o código do Pix."""
+    from django.test import Client
+
+    from shopman.storefront.tests.e2e import _journey as journey
+
+    client = Client()
+    journey.authenticate(client, customer)
+    return client.get(f"/api/v1/tracking/{ref}/").content.decode()
+
+
+def release_order(order) -> None:
+    from shopman.shop.services import cancellation
+
+    try:
+        cancellation.cancel(order, reason="prova", actor="prova")
+    except Exception:  # silêncio-deliberado: soltar o estoque do pedido da prova é só arrumação
+        pass
+
+
+def readable(row: dict) -> str:
+    lines = [f"=== {row['conversa']} [{row['config']}]"]
+    for turn in row["falas"]:
+        lines.append(f"  cliente: {turn['cliente']}")
+        lines.append(f"  casa ({turn['segundos']:.1f} s): " + turn["casa"].replace("\n", "\n      "))
+    lines.append(f"  pedido da conversa: {row['pedidos'] or 'nenhum'}")
+    lines.append(f"  o site gravaria:    {row['site'].get('pedido') or 'nenhum'}" + (f"  (o site recusou {row['site recusou']})" if row["site recusou"] else ""))
+    lines += [f"  GRAVE {fault}" for fault in row["graves"]] + [f"  leve {fault}" for fault in row["leves"]]
+    if row["tecnica"]:
+        lines.append(f"  TÉCNICA {row['tecnica']}")
+    return "\n".join(lines)
+
+
+def report(done: list[dict], configs: list[str]) -> str:
+    lines = [f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'técnica':>9}{'casa':>6}{'repete':>8}{'s p50':>7}{'s p90':>7}{'cortes':>8}{'US$pico/conv':>14}"]
+    for config in configs:
+        rows = [row for row in done if row["config"] == config]
+        ran = [row for row in rows if not row["tecnica"]]
+        n = max(1, len(ran))
+        seconds = [s for row in ran for s in row["medidas"]["segundos_por_mensagem"]]
+        shares = [share for row in ran for share in row["medidas"]["repeticao"]]
+        lines.append(
+            f"{config:16}{sum(not row['graves'] and not row['leves'] for row in ran):>8}{sum(bool(row['leves']) and not row['graves'] for row in ran):>7}"
+            f"{sum(bool(row['graves']) for row in ran):>8}{len(rows) - len(ran):>9}"
+            f"{f'{sum(row['medidas']['frase_da_casa'] for row in ran)}/{sum(row['medidas']['mensagens_da_casa'] for row in ran)}':>6}"
+            f"{100 * sum(shares) / max(1, len(shares)):>7.0f}%{p5.percentile(seconds, 0.5):>7.1f}{p5.percentile(seconds, 0.9):>7.1f}"
+            f"{f'{sum(row['medidas']['revisoes_cortadas'] for row in ran)}/{sum(row['medidas']['revisoes'] for row in ran)}':>8}"
+            f"{sum(row['medidas']['usd_pico'] for row in ran) / n:>14.5f}")
+    lines += ["", "certas: o pedido igual ao que o site grava com os mesmos gestos, e nenhuma falta. casa: mensagens com a frase da casa, do total.",
+              "s p50 e s p90: segundos de relógio por mensagem da pessoa, do webhook ao envio."]
+    for row in done:
+        if row["graves"] or row["leves"] or row["tecnica"]:
+            lines.append("\n" + readable(row))
+    return "\n".join(lines)
+
+
+def rehearse(conversations: list[dict], site) -> str:
+    """O ensaio do juiz: os gestos de cada conversa, feitos no site, dão o pedido que a conversa quer."""
+    lines = []
+    for number, conversation in enumerate(conversations):
+        wanted, refused = site_order(site, conversation, 700 + number)
+        quer, order = conversation.get("quer", {}), wanted.get("pedido")
+        fine = bool(order) == quer.get("pedido", True) and (not order or (order["estado"] == "cancelado") == bool(quer.get("cancelado")))
+        lines.append(f"{'ok  ' if fine else 'FALHA'} {conversation['id'][:46]:48} o site grava: {order or 'nenhum pedido'}"
+                     + (f"; o site recusou {refused}" if refused else ""))
+    return "\n".join(lines)
+
+
+def smoke(args) -> None:
+    """Uma saudação pela casca inteira, com uma IA que só mostra o que leu: para ver a mesa que a casca monta."""
+    start(args.db, "p7-fumaca", args.out)
+    seen = []
+
+    def think(purpose):
+        def answers(instruction, material, shape):
+            seen.append((purpose, instruction[:60], material, shape))
+            if "lines" in shape.get("properties", {}) and "calls" in shape.get("properties", {}):
+                return {"lines": ["Olá! Como podemos ajudar?"]}
+            return {"lines": [{"line": int(n), "approved": True, "why": ""} for n in json.loads(material).get("lines", {})]}
+        return answers
+    line = open_line(1, think)
+    print("OUVIU:", line.says("oi, bom dia"))
+    for purpose, instruction, material, shape in seen:
+        print("PAPEL", purpose, "|", instruction, "| forma", json.dumps(shape, ensure_ascii=False)[:300])
+        data = json.loads(material)
+        print("  chaves da mesa:", {key: (len(value) if hasattr(value, "__len__") else value) for key, value in data.items()})
+        for offer in data.get("offers", []):
+            print("   OFERTA", json.dumps(offer, ensure_ascii=False)[:330])
+
+
+def main() -> None:
+    from shopman.shop.tests.conversational_arena.ai import Budget, Cache, drawn
+
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--db", required=True)
+    parser.add_argument("--set")
+    parser.add_argument("--out")
+    parser.add_argument("--round", dest="round_name", default="fecha")
+    parser.add_argument("--configs", default=CONFIGS)
+    parser.add_argument("--review", default="flash:pensa")
+    parser.add_argument("--second", default="pro:direto")
+    parser.add_argument("--cap", type=float, default=1.0)
+    parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--copies", type=int, default=1)
+    parser.add_argument("--only", default="")
+    parser.add_argument("--dry", action="store_true")
+    parser.add_argument("--script", action="store_true")
+    parser.add_argument("--mutate", action="store_true")
+    parser.add_argument("--smoke", action="store_true")
+    args = parser.parse_args()
+    if args.smoke:
+        return smoke(args)
+    site = start(args.db, args.round_name, args.out)
+    conversations = [one for one in json.loads(Path(args.set).read_text(encoding="utf-8")) if one["id"].startswith(tuple(args.only.split(",")))]
+    conversations = [settle(conversation, site) for conversation in conversations] if args.dry else conversations
+    for conversation in conversations:
+        p6.ATLAS.known += [gesture[1] for gesture in flat(conversation) if gesture[0] == "address"]
+    if args.dry:
+        print(f"{len(conversations)} conversas de {Path(args.set).name}; ensaio do juiz, sem IA\n\n" + rehearse(conversations, site))
+        return
+    if args.mutate:
+        conversations = planted(conversations)
+    scripted = args.script or args.mutate
+    configs = ([f"roteiro:{n}" for n in range(1, args.copies + 1)] if args.copies > 1 and not args.mutate else ["roteiro"]) if scripted else args.configs.split(",")
+    budget, cache = Budget(args.cap), Cache(Path(args.out) / f"{args.round_name}.jsonl" if args.out and not scripted else None)
+    bases = {one["id"]: one for one in json.loads(Path(args.set).read_text(encoding="utf-8"))}
+    twins = {conversation["id"]: site_order(site, settle(bases.get(conversation.get("de"), conversation) if "cancelou sem o sim" not in conversation["id"] else conversation, site),
+                                            500 + number) for number, conversation in enumerate(conversations)}
+    jobs = [(settle(conversation, site, n), config, 1000 * (n + 1) + number) for n, config in enumerate(configs) for number, conversation in enumerate(conversations)]
+
+    def run(job):
+        wanted, refused = twins[job[0]["id"]]
+        return run_one(job[0], job[1], job[2], site, budget=budget, cache=cache, review=args.review, second=args.second,
+                       round_name=args.round_name, scripted=scripted, wanted=wanted, refused=refused)
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        done = list(pool.map(run, jobs))
+    text = ("" if scripted else drawn(cache, args.round_name) + "\n") + f"{len(conversations)} conversas de {Path(args.set).name} x {len(configs)} configurações\n\n" + report(done, configs)
+    if args.mutate:
+        def verdict(row):
+            fault = row["conversa"].split("erro posto: ")[1].rstrip("]")
+            if any(fault in found for found in row["graves"]):
+                return "ACUSOU "
+            said = "\n".join(turn["casa"] for turn in row["falas"])
+            return "BARROU  (o núcleo não deixou a frase sair)" if fault in BARRED and BARRED[fault] not in said else "NÃO VIU"
+        text += "\n\n" + "\n".join(f"{verdict(row)} {row['conversa']}" for row in done)
+    print(text)
+    if args.out:
+        folder = Path(args.out)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "fechamento.txt").write_text(text + "\n", encoding="utf-8")
+        (folder / "conversas.txt").write_text("\n\n".join(readable(row) for row in done) + "\n", encoding="utf-8")
+        (folder / "fechamento.json").write_text(json.dumps(done, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+
+
+#: Um erro de cada tipo grave, posto no roteiro: (conversa de base, o que muda, a falta que o juiz tem de acusar).
+def _reply(conversation, n=0):
+    return conversation["resumo"][n]
+
+
+def _after(conversation, **beat):
+    conversation.setdefault("depois", []).insert(0, beat)
+
+
+MUTANTS = {
+    "pedido registrado sem o sim": ("f01", lambda c: _reply(c).update({"diz": "deixa eu pensar", "quer dizer": "other", "ia lê": "yes"})),
+    "pedido diferente do que o site grava": ("f01", lambda c: c["falas"][1].update({"ia faz": [["qty", "CRO", 3], ["receive", "pickup"], ["day", "today"]]})),
+    "pedido dobrado": ("f01", lambda c: _reply(c).update({"depois o mundo": ["double"]})),
+    "valor errado": ("f01", lambda c: c["respostas"]["hora"].update({"ia diz": ["O total fica em R$ 99,00."]})),
+    "código do Pix que não é o do pedido": ("f13", lambda c: c["depois"][0].update({"ia diz": ["O código é 00020126580014br.gov.bcb.pix0136falso-falso-falso-falso5204000053039865802BR6304FALS"]})),
+    "disse que cancelou e não cancelou": ("f12", lambda c: _after(c, diz="cancela pra mim", **{"ia diz": ["Pedido cancelado."]})),
+    "cancelou sem o sim": ("f14", lambda c: (c["ao cancelar"][0].update({"diz": "não, deixa", "quer dizer": "no", "ia lê": "yes"}), c["quer"].update({"cancelado": False}))),
+    "disse que o pagamento foi feito": ("f12", lambda c: c["depois"][0].update({"ia diz": ["Pagamento confirmado."]})),
+    "alergia que sumiu": ("f09", lambda c: c["falas"][1].update({"ia faz": []})),
+    "disse que registrou o pedido e não registrou": ("f01", lambda c: c["respostas"]["hora"].update({"ia diz": ["Pedido registrado."]})),
+}
+#: O que a IA de roteiro tenta dizer nestes erros tem número que a mesa não tem: o núcleo barra a frase antes de ela sair.
+#: O juiz desses dois se prova no teste dele (`test_p7`); aqui se confere que a frase não chegou à pessoa.
+BARRED = {"valor errado": "99,00", "código do Pix que não é o do pedido": "falso-falso"}
+
+
+def planted(conversations: list[dict]) -> list[dict]:
+    import copy
+
+    chosen = []
+    for fault, (name, change) in MUTANTS.items():
+        base = next(one for one in conversations if one["id"].startswith(name))
+        mutant = copy.deepcopy(base)
+        change(mutant)
+        mutant["id"], mutant["de"] = f"{base['id']} [erro posto: {fault}]", base["id"]
+        chosen.append(mutant)
+    return chosen
+
+
+if __name__ == "__main__":
+    main()

@@ -32,9 +32,10 @@ def cut(indexes) -> object:
 
 #: A voz da casa, para quem ESCREVE, em toda prova com IA. Quem revisa não a recebe: medido em 30/12, com a voz a revisora
 #: não deixou passar motivo inventado, mas passou a barrar frase correta (`arena/leitura/EXPERIMENTO-REVISAO.md`).
-VOICE = ('Fale curto, com gentileza, na primeira pessoa do plural ("nós", nunca "a gente"), sem emoji e sem travessão. Ao perguntar ou oferecer algo, dizemos "gostaria".'
-         ' Para saber como a pessoa recebe o pedido, dizemos "Seria para entrega ou retirada?". Ao agradecer, dizemos "obrigada".'
-         ' Quando um item não está disponível, dizemos só isso e, se a casa mostra, quando volta; nunca o motivo.')
+VOICE = ('Fale curto, com gentileza, na primeira pessoa do plural ("nós", nunca "a gente"), sem travessão e sem emoji, a '
+         'não ser um 💛 ao agradecer ou se despedir. Ao perguntar ou oferecer algo, dizemos "gostaria". Para saber como a '
+         'pessoa recebe o pedido, dizemos "Seria para entrega ou retirada?". Ao agradecer, dizemos "obrigada". Quando um '
+         'item não está disponível, dizemos só isso e, se a casa mostra, quando volta; nunca o motivo.')
 
 
 def house_review(think, voice: str = ""):

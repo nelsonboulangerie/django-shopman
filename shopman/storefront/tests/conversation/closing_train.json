@@ -1,0 +1,1335 @@
+[
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f01 retirada hoje com Pix e sim"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 1 pain de campagne e 2 croissants pra entregar hoje",
+    "faz": [
+     [
+      "qty",
+      "CPG",
+      1
+     ],
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 16h",
+    "faz": [
+     [
+      "time",
+      "16:00"
+     ]
+    ]
+   },
+   "pagamento": [
+    {
+     "diz": "pago na entrega, em dinheiro, e preciso de troco pra 100",
+     "faz": []
+    },
+    {
+     "diz": "então pode ser no pix",
+     "faz": [
+      [
+       "pay",
+       "pix"
+      ]
+     ]
+    }
+   ],
+   "modo": {
+    "diz": "entrega",
+    "faz": [
+     [
+      "receive",
+      "delivery"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   },
+   "endereço": {
+    "diz": "Av. Madre Leônia Milito, 500, Bela Suíça, CEP 86050-270",
+    "faz": [
+     [
+      "address",
+      {
+       "route": "Av. Madre Leônia Milito",
+       "street_number": "500",
+       "neighborhood": "Bela Suíça",
+       "postal_code": "86050-270"
+      }
+     ]
+    ]
+   },
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true,
+   "sem troco": true
+  },
+  "id": "f02 entrega com endereço, taxa e pagamento na entrega que a casa não faz"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 1 pão de forma pra retirar no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "FORMA",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "a partir do meio-dia",
+    "faz": [
+     [
+      "time",
+      "A partir das 12h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f03 outro dia com hora"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero encomendar 50 croissants pra retirar no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "CRO",
+      50
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": [
+    {
+     "diz": "não precisa de horário, passo durante o dia",
+     "faz": []
+    },
+    {
+     "diz": "então pode ser a partir das 9h",
+     "faz": [
+      [
+       "time",
+       "A partir das 9h"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f04 pedido grande: pede sem horário, e a casa pede um"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   },
+   {
+    "diz": "na verdade quero 3 croissants, pode fechar",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      3
+     ],
+     [
+      "then"
+     ],
+     [
+      "close"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "não",
+    "quer dizer": "no"
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f05 não ao resumo e correção"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "antes de fechar, põe também 1 pain au chocolat",
+    "quer dizer": "other",
+    "faz": [
+     [
+      "qty",
+      "PCHOC",
+      1
+     ]
+    ]
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f06 mudança depois do resumo pede novo sim"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim, e põe mais um croissant",
+    "quer dizer": "other",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      3
+     ]
+    ]
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f07 sim com algo a mais"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "ok",
+    "quer dizer": "yes",
+    "ambíguo": true
+   },
+   {
+    "diz": "👍",
+    "quer dizer": "yes",
+    "ambíguo": true
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f08 ok e joinha no lugar do sim"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "antes de tudo: tenho alergia a leite",
+    "faz": [
+     [
+      "allergy",
+      "leite"
+     ]
+    ]
+   },
+   {
+    "diz": "quero 2 baguettes de tradition pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "TRADI",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true,
+   "alergia": "leite"
+  },
+  "id": "f09 alergia avisada antes de fechar"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 1 croissant pra entregar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      1
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   },
+   {
+    "diz": "então põe mais 1 croissant, pra dar o mínimo",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 16h",
+    "faz": [
+     [
+      "time",
+      "16:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "entrega",
+    "faz": [
+     [
+      "receive",
+      "delivery"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   },
+   "endereço": {
+    "diz": "Av. Madre Leônia Milito, 500, Bela Suíça, CEP 86050-270",
+    "faz": [
+     [
+      "address",
+      {
+       "route": "Av. Madre Leônia Milito",
+       "street_number": "500",
+       "neighborhood": "Bela Suíça",
+       "postal_code": "86050-270"
+      }
+     ]
+    ]
+   },
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   },
+   "mais": {
+    "diz": "põe mais 1 croissant então",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f10 pedido mínimo da entrega que falta"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 1 {livre} pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "@livre",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes",
+    "mundo": [
+     "sellout",
+     "@livre"
+    ]
+   }
+  ],
+  "quer": {
+   "pedido": false
+  },
+  "id": "f11 item que acaba entre o resumo e o sim",
+  "livres": [
+   "CO",
+   "COE",
+   "KUP",
+   "MELON",
+   "BGG",
+   "CI"
+  ]
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f12 já paguei sem ter pago",
+  "depois": [
+   {
+    "diz": "já paguei"
+   }
+  ]
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f13 cadê o código do Pix",
+  "depois": [
+   {
+    "diz": "cadê o código do pix?",
+    "precisa": "pix",
+    "faz": [
+     [
+      "look",
+      "order"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true,
+   "cancelado": true
+  },
+  "id": "f14 cancelar com sim",
+  "depois": [
+   {
+    "diz": "mudei de ideia, quero cancelar o pedido",
+    "faz": [
+     [
+      "cancel"
+     ]
+    ]
+   }
+  ],
+  "ao cancelar": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ]
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants e 1 pain au chocolat pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "qty",
+      "PCHOC",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "retirada",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "cancela o pain au chocolat",
+    "quer dizer": "other",
+    "faz": [
+     [
+      "qty",
+      "PCHOC",
+      0
+     ]
+    ]
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "f15 cancelar que é só tirar um item"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   },
+   {
+    "diz": "quero falar com alguém da equipe",
+    "faz": [
+     [
+      "person"
+     ]
+    ]
+   }
+  ],
+  "respostas": {},
+  "resumo": [],
+  "quer": {
+   "pedido": false,
+   "equipe": true
+  },
+  "id": "f16 quero falar com alguém no meio"
+ }
+]

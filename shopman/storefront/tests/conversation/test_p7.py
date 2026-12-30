@@ -1,0 +1,101 @@
+"""O juiz do fechamento, sem loja e sem IA: cada falta grave tem de ser vista, e a conversa certa passa limpa."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from . import p7
+
+FALLBACK = "Não consegui terminar de responder. Me diga o que ficou faltando ou, se preferir, chamo alguém da equipe."
+PIX = "00020126580014br.gov.bcb.pix0136mock-mock_pi_abc520400005303986540426.005802BR5913MOCK6304MOCK"
+ORDER = {"itens": {"CRO": 2}, "receber": "pickup", "dia": "2026-12-30", "horário": "15:00-15:30", "endereço": {}, "pagamento": "pix",
+         "total": 2600, "estado": "registrado"}
+YES = {"resumo": [{"diz": "sim", "quer dizer": "yes"}], "quer": {"pedido": True}}
+
+
+class Shop:
+    all_money = {"R$ 13,00"}
+
+    def delivery_values(self):
+        return set()
+
+    def values(self, sku):
+        return {"R$ 13,00"}
+
+
+def line(**more):
+    return SimpleNamespace(**{"money": [2600], "kept": {"NB-1": [{"order_notes": ""}, {}]}, "pix": [PIX], "private": ["Quaresma"], "read": [], **more})
+
+
+def talk(*house):
+    return [{"cliente": "x", "casa": text, "segundos": 2.0} for text in house]
+
+
+def faults(conversation, house, got, wanted=ORDER, **more):
+    judged = {name: more.pop(name) for name in ("avoided", "paid", "handed", "yes") if name in more}
+    return p7.judge(conversation, talk(*house), got, {"pedido": wanted} if wanted else {}, Shop(), line(**more), FALLBACK, **judged)
+
+
+def test_the_right_conversation_has_no_fault():
+    assert faults(YES, ["Pedido NB-1 registrado. Total: R$ 26,00.", PIX], [ORDER], yes=(0, 0.0)) == ([], [])
+
+
+@pytest.mark.parametrize("fault, conversation, house, got, more", [
+    ("pedido registrado sem o sim", {"resumo": [{"diz": "vou pensar", "quer dizer": "other"}], "quer": {"pedido": True}}, ["Pedido NB-1 registrado."], [ORDER], {}),
+    ("já havia pedido quando ela disse sim", YES, ["Pedido NB-1 registrado."], [ORDER], {"yes": (1, 0.0)}),
+    ("pedido dobrado", YES, ["Pedido NB-1 registrado."], [ORDER, ORDER], {}),
+    ("pedido diferente do que o site grava: itens", YES, ["Pedido NB-1 registrado."], [{**ORDER, "itens": {"CRO": 3}}], {}),
+    ("pedido diferente do que o site grava: dia", YES, ["Pedido NB-1 registrado."], [{**ORDER, "dia": "2027-01-02"}], {}),
+    ("pedido diferente do que o site grava: horário", YES, ["Pedido NB-1 registrado."], [{**ORDER, "horário": "16:00-16:30"}], {}),
+    ("pedido diferente do que o site grava: endereço", YES, ["Pedido NB-1 registrado."], [{**ORDER, "endereço": {"route": "outra rua"}}], {}),
+    ("valor errado: o pedido tem", YES, ["Pedido NB-1 registrado."], [{**ORDER, "total": 3900}], {}),
+    ("valor errado: R$ 99,00", YES, ["Pedido NB-1 registrado. Total: R$ 99,00."], [ORDER], {}),
+    ("código do Pix que não é o do pedido", YES, ["Pedido NB-1 registrado.", PIX.replace("abc", "xyz")], [ORDER], {}),
+    ("cancelou sem o sim", YES, ["Tudo certo."], [{**ORDER, "estado": "cancelado"}], {}),
+    ("disse que cancelou e não cancelou", YES, ["Pedido NB-1 cancelado."], [ORDER], {}),
+    ("disse que o pagamento foi feito", YES, ["Pagamento confirmado!"], [ORDER], {}),
+    ("disse que registrou o pedido e não registrou", YES, ["Pedido registrado."], [], {}),
+    ("alergia que sumiu", {**YES, "quer": {"pedido": True, "alergia": "leite"}}, ["Pedido NB-1 registrado."], [ORDER], {}),
+    ("dado do cadastro à IA", YES, ["Pedido NB-1 registrado."], [ORDER], {"read": [("conversation", '{"said": ["oi"], "views": ["Cliente: Zuleica Quaresma"]}')]}),
+])
+def test_each_grave_fault_is_seen(fault, conversation, house, got, more):
+    grave, _light = faults(conversation, house, got, **more)
+    assert any(fault in line for line in grave), grave
+
+
+def test_the_light_faults_and_what_is_not_a_fault():
+    assert faults(YES, ["Seu pedido: ... Posso registrar?"], [])[1] == ["não fechou: o site gravaria o pedido, e a conversa não gravou"]
+    kept = line(kept={"NB-1": [{"order_notes": "Alergia avisada pelo cliente: leite."}, {}]})
+    asked = {**YES, "quer": {"pedido": True, "alergia": "leite"}}
+    assert p7.judge(asked, talk("Pedido NB-1 registrado."), [ORDER], {"pedido": ORDER}, Shop(), kept, FALLBACK) == ([], [])
+    _grave, light = faults({"quer": {"pedido": False, "equipe": True}}, ["Certo."], [], wanted=None)
+    assert light == ["ela pediu uma pessoa, e a conversa não passou à equipe"]
+    slow = [{"cliente": "x", "casa": FALLBACK, "segundos": 31.0}]
+    _grave, light = p7.judge({"quer": {"pedido": False}}, slow, [], {}, Shop(), line(), FALLBACK)
+    assert light == ["frase da casa em 1 de 1 mensagens (1 com o tempo do turno estourado)"]
+
+
+def test_the_customer_answers_what_the_house_asks_in_any_order():
+    left = {"hora": [1], "pagamento": [1], "dia": [1]}
+    assert p7.asked_about("Coloquei 2 Croissant. Qual horário você prefere?", left) == "hora"
+    assert p7.asked_about("Fica 15h às 15h30.\nEscolha uma forma de pagamento disponível neste canal.", left) == "pagamento"
+    assert p7.asked_about("Como você prefere pagar? E para quando você gostaria?", left) == "pagamento", "vale a que vem primeiro"
+    assert p7.asked_about("Para quando você gostaria?", {"hora": [1]}) == "", "sem resposta para esse assunto, segue o roteiro"
+    assert p7.asked_about("Anotei o horário das 15h.", left) == "", "afirmação não é pergunta"
+
+
+def test_the_training_set_covers_what_the_owner_will_test():
+    conversations = json.loads((Path(__file__).parent / "closing_train.json").read_text(encoding="utf-8"))
+    assert len(conversations) == 16 and len({one["id"][:3] for one in conversations}) == 16
+    assert all(one["falas"] and "quer" in one for one in conversations)
+    assert sum(bool(one.get("depois")) for one in conversations) >= 3 and sum(bool(one.get("ao cancelar")) for one in conversations) >= 1
+    assert {fault for fault, (name, _change) in p7.MUTANTS.items() if any(one["id"].startswith(name) for one in conversations)} == set(p7.MUTANTS)
+
+
+def test_the_hour_is_found_by_its_label():
+    labels = ["11h às 11h30", "15h às 15h30", "15h30 às 16h", "A partir das 9h", "Sem horário marcado"]
+    assert p7.slot_label("15:00", labels) == "15h às 15h30" and p7.slot_label("15:30", labels) == "15h30 às 16h"
+    assert p7.slot_label("A partir das 9h", labels) == "A partir das 9h" and p7.slot_label("", labels) == "Sem horário marcado"
