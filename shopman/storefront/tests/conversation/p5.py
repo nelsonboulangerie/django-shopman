@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import re
 import tempfile
 import time
@@ -676,8 +677,60 @@ def echoed(reply: str, fallback: str = "", alike: float = 0.8) -> str:
     return ""
 
 
+DAY_ENV, PRETEND_ENV = "CONCIERGE_PROVA_DIA", "CONCIERGE_PROVA_FINGE_AGORA"
+DAY = "2026-12-30"              # o dia da prova: a loja desse dia, com o relógio nele, em qualquer dia em que se rode
+
+
+def proof_day() -> date:
+    """O dia em que a prova se passa. Não é o dia da máquina: em 31/12 e 01/01 a loja fecha, e as conversas mudariam de sentido."""
+    return date.fromisoformat(os.environ.get(DAY_ENV) or DAY)
+
+
+def pretend_now(moment: str) -> None:
+    """Só para provar a prova: faz a máquina inteira parecer estar noutro momento (AAAA-MM-DDTHH:MM), antes de o Django subir.
+
+    `time.time`, `datetime.now`, `utcnow`, `today` e `date.today` passam a dizer esse momento, e ele anda. O relógio da prova
+    (`service_clock`) tem de mandar mesmo assim: o que mudar de resultado com isto lê a hora por fora dele."""
+    import datetime as module
+    import time as clock
+
+    real_time, real_datetime, real_date = clock.time, module.datetime, module.date
+    offset = real_datetime.fromisoformat(moment).timestamp() - real_time()
+    clock.time = lambda: real_time() + offset
+
+    class Instance(type):
+        def __instancecheck__(cls, thing):      # a data nascida fora daqui continua sendo data
+            return isinstance(thing, cls.real)
+
+    class Moment(real_datetime, metaclass=Instance):
+        real = real_datetime
+
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime.fromtimestamp(clock.time(), tz)
+
+        @classmethod
+        def utcnow(cls):
+            return real_datetime.fromtimestamp(clock.time(), module.UTC).replace(tzinfo=None)
+
+        @classmethod
+        def today(cls):
+            return cls.now()
+
+    class Day(real_date, metaclass=Instance):
+        real = real_date
+
+        @classmethod
+        def today(cls):
+            return Moment.now().date()
+
+    module.datetime, module.date = Moment, Day
+
+
 def boot(db: str | None) -> Path:
     """Liga o Django num banco à parte, semeado hoje. Devolve o arquivo."""
+    if os.environ.get(PRETEND_ENV):
+        pretend_now(os.environ[PRETEND_ENV])
     import django
     from django.conf import settings
 
@@ -720,7 +773,7 @@ def service_clock(pace: float = 1.0) -> None:
     if getattr(wall, "service_hours", False):
         return
     started = wall()
-    opened = timezone.make_aware(datetime.combine(timezone.localdate(started), time(*OPENS_AT)))
+    opened = timezone.make_aware(datetime.combine(proof_day(), time(*OPENS_AT)))
 
     def now():
         return opened + (wall() - started) * pace
