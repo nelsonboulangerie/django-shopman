@@ -72,21 +72,21 @@ def test_a_yes_while_the_account_is_deleted_never_deadlocks(world, monkeypatch, 
     if not proven:
         Conversation.objects.filter(pk=world.talk.pk).update(phone=world.customer.phone)
     closing_now, deleting = Event(), Event()
-    real, blocker = closing._Desk.answer, account_privacy._deletion_blocker
+    real, settle = closing._Desk.answer, account_privacy._settle_storefront_records
 
     def holding(self, change):
         closing_now.set()
         deleting.wait(2)        # com a ordem certa a exclusão espera do lado de fora, e isto só passa o prazo
         return real(self, change)
 
-    def locked(customer):        # a exclusão já tem o cliente trancado
+    def locked(customer):        # o primeiro efeito da exclusão, com o cliente trancado e o pedido em andamento já conferido
         deleting.set()
         if winner == "a exclusão":
             closing_now.wait(2)
-        return blocker(customer)
+        return settle(customer)
 
     monkeypatch.setattr(closing._Desk, "answer", holding)
-    monkeypatch.setattr(account_privacy, "_deletion_blocker", locked)
+    monkeypatch.setattr(account_privacy, "_settle_storefront_records", locked)
 
     def yes():
         if winner == "a exclusão":
