@@ -24,6 +24,7 @@ from shopman.shop.telemetry_redaction import scrub_sentry_event
 OTP = "482913"
 MAGIC = "tok-MAGICO-9f8e7d6c5b4a"
 PIN = "7351"
+FALA = "sou alérgica a castanha e moro na Rua das Flores"        # longe do teste: o evento leva as linhas do código em volta
 
 # O que o próprio SDK sorteia a cada evento: ids, carimbos de hora, release, host e
 # endereços de memória em hex. Medido em 03/12 (run 47006352288): o PIN "7351" saiu
@@ -106,3 +107,23 @@ def test_erro_no_fluxo_de_otp_nao_leva_o_codigo_ao_sentry(eventos, monkeypatch):
     assert OTP not in sem_sorteio, "o OTP chegou ao evento do Sentry"
     assert PIN not in sem_sorteio, "o PIN chegou ao evento do Sentry"
     assert "insufficient_funds" in texto, "o código de erro do provedor (diagnóstico) foi apagado junto"
+
+
+def test_erro_no_meio_de_uma_conversa_nao_leva_o_que_a_pessoa_escreveu(eventos):
+    """A fala mora em toda variável do turno, com qualquer nome, e nas do SDK que a manda à IA: nenhuma sai."""
+    from shopman.shop.conversational.kernel.contracts import Table
+    from shopman.shop.conversational.kernel.model import Attendant
+
+    def provedor(instrucao, material, forma):        # como o SDK: um frame de fora, com o pedido inteiro
+        pedido = {"mensagens": [material]}
+        raise RuntimeError(f"o provedor caiu com {len(pedido)} pedido")
+
+    try:
+        Attendant(provedor, "voz").step(Table((FALA,), (), (), (), (), ""))
+    except RuntimeError:
+        sentry_sdk.capture_exception()
+    sentry_sdk.flush(2)
+
+    assert eventos and FALA not in json.dumps(eventos, ensure_ascii=False)
+    funcoes = [frame["function"] for valor in eventos[0]["exception"]["values"] for frame in valor["stacktrace"]["frames"]]
+    assert {"step", "provedor"} <= set(funcoes), "o caminho do erro, que é o diagnóstico, tem de ficar"
