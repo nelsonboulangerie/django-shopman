@@ -189,8 +189,9 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
         *([_act("address", 'O endereço que a pessoa escreveu, ou só o CEP. text "" mantém a rua e troca o número ou o complemento; '
                 'complement aceita "sem complemento".', text={"text": 200}, number={"text": 20}, complement={"text": 60})]
           if "delivery" in kinds else []),
-        _act("note", 'A observação do pedido, da entrega ou de um item, com as palavras da pessoa. "" apaga.',
+        _act("note", "Anota a observação do pedido, da entrega ou de um item, com as palavras da pessoa, no lugar da que houver.",
              about={"enum": ["pedido", "entrega", *skus, *twins]}, text={"text": LINE_NOTES_MAX_LENGTH}),
+        *([_act("forget_note", "Apaga uma observação já anotada.", noted={"enum": list(noted)})] if (noted := notes(page.cart)) else []),
         _act("allergy", 'Anota o que a pessoa avisa que ela, ou quem vai comer, evita; não é para pergunta. whose "" é ela mesma; senão, '
              'quem é, como ela o chama ("meu filho"). words é o trecho em que ela avisou, copiado da mensagem.',
              about={"enum": list(AVOIDS)}, whose={"text": 40}, words={"text": 200}),
@@ -206,6 +207,16 @@ def lines_of(cart) -> dict[str, dict]:
     skus = [line["sku"] for line in lines.values()]
     return {name: lines[key] for name, key in choices((key, line["sku"] if skus.count(line["sku"]) == 1 else (
         f"{line['sku']}: {product_options.summary(product_options.line_options(line)) or 'sem escolhas'}")) for key, line in lines.items()).items()}
+
+
+def notes(cart) -> dict[str, str]:
+    """As observações que há, por inteiro ("observação do pedido"), e de que é cada uma, como ``note`` a aponta."""
+    data = (cart.data or {}) if cart else {}
+    where = data.get("delivery_address_structured") or {}
+    return {**({"observação do pedido": "pedido"} if data.get("order_notes") else {}),
+            **({"observação da entrega": "entrega"} if where.get("delivery_instructions") else {}),
+            **{f"observação de {line['name']}{about.removeprefix(line['sku'])}": about
+               for about, line in lines_of(cart).items() if (line.get("meta") or {}).get("notes")}}
 
 
 def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:

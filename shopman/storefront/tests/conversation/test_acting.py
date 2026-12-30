@@ -542,8 +542,28 @@ def test_the_notes_go_where_the_kitchen_and_the_courier_read_them(world):
     assert line["meta"]["notes"] == "Fatiado" and session.data["order_notes"] == "Sem sacola"
     assert session.data["delivery_address_structured"]["delivery_instructions"] == "Portão azul"
     assert "Portão azul" not in _table(look(world)) and "com observação" in look(world).read
-    act(world, Call("note", {"about": "pedido", "text": ""}), slot="m2:1")
-    assert not cart(world).data["order_notes"]
+
+
+def test_an_empty_note_erases_nothing_and_erasing_is_its_own_offer(world):
+    """O vazio mantém nas outras ofertas; aqui apagava."""
+    def noted():
+        return next((offer.args["noted"]["enum"] for offer in look(world).offers if offer.ref == "forget_note"), None)
+
+    assert noted() is None
+    act(world, where("Rua Goiás, 45"), Call("note", {"about": "PAO", "text": "Fatiado"}), Call("note", {"about": "pedido", "text": "Sem sacola"}),
+        Call("note", {"about": "entrega", "text": "Portão azul"}))
+    every = ["observação do pedido", "observação da entrega", "observação de Pão de campanha"]
+    assert noted() == every
+    for number, about in enumerate(("pedido", "entrega", "PAO")):
+        assert act(world, Call("note", {"about": about, "text": " "}), slot=f"m2:{number}").block.text == ""
+    assert noted() == every
+    gone = act(world, Call("forget_note", {"noted": every[0]}), Call("forget_note", {"noted": every[2]}), slot="m3:1")
+    assert gone.block.text == "Tirei a observação do pedido. Tirei a observação de Pão de campanha." and noted() == [every[1]]
+    assert not cart(world).data["order_notes"] and "Fatiado" not in str(cart(world).items)
+    late = act(world, Call("forget_note", {"noted": every[0]}), slot="m4:1")        # a mesa era a de antes
+    assert late.block.text == "Não encontrei a observação do pedido."
+    act(world, Call("forget_note", {"noted": every[1]}), slot="m5:1")
+    assert noted() is None and cart(world).data["delivery_address_structured"]["street_number"] == "45"
 
 
 def test_an_allergy_told_warns_of_what_is_in_the_cart_and_of_what_comes_after(world):

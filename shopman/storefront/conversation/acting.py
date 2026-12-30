@@ -156,7 +156,8 @@ class _Asked:
         self.answer, calls = (change, ()) if isinstance(change, Answer) else (None, change)
         self.puts = [call for call in calls if call.offer.partition(":")[0] == "put"]
         self.of = {kind: [call.args for call in calls if call.offer == kind]
-                   for kind in ("receive", "address", "note", "allergy", "forget_allergy", "bring")}
+                   for kind in ("receive", "address", "note", "forget_note", "allergy", "forget_allergy", "bring")}
+        self.of["note"] = [args for args in self.of["note"] if args["text"].strip()]        # o vazio não muda nada
         self.where, self.there, self.saved, self.shown = None, None, None, ""
 
     def locate(self, page) -> None:
@@ -235,7 +236,7 @@ class _Change:
     def made(self) -> Receipt:
         was, asked = self._seen(), self.asked
         del self.told[self.noted:]        # o que o item leva se diz da sacola como ela fica
-        if asked.puts or asked.of["note"] or asked.there or any(asked.receive.values()):
+        if asked.puts or asked.of["note"] or asked.of["forget_note"] or asked.there or any(asked.receive.values()):
             self._own()
             if not asked.where and asked.receive["mode"] != "pickup" and (self.data.get("delivery_address_structured") or {}) not in asked.known:
                 raise Refused(*MOVED)        # está em endereço com que não se contava: a conversa andou
@@ -243,6 +244,11 @@ class _Change:
                 carts.set_delivery_draft(**self.door, fulfillment_type=asked.receive["mode"], delivery_address_structured=asked.where, settle=False)
             if asked.where:
                 self._set(delivery_address=asked.where["formatted_address"], saved_address_id=asked.saved)
+            for noted in (args["noted"] for args in asked.of["forget_note"]):        # antes dos itens: o que sai leva a dele
+                about = reading.notes(self.page.cart).get(noted)
+                if about:
+                    self._note(about, "")
+                self.told.append((f"Tirei a {noted}." if about else f"Não encontrei a {noted}.", "", ""))
             self._items()
             for note in asked.of["note"]:
                 self._note(**note)
@@ -316,7 +322,7 @@ class _Change:
         else:
             raise Refused(*(WHICH if any(line["sku"] == about for line in reading.lines_of(self.page.cart).values()) else NOT_IN_CART))
         about = {"pedido": "no pedido", "entrega": "na entrega"}.get(about, f"em {about}")
-        self.told.append((f"Anotei {about}: {text.rstrip('.')}." if text else f"Tirei a observação que estava {about}.", "", ""))
+        self.told += [(f"Anotei {about}: {text.rstrip('.')}.", "", "")] if text else []
 
     def avoid(self) -> None:
         kept, asked = {reading.named(one): one for one in reading.avoided(self.talk)}, self.asked.of
