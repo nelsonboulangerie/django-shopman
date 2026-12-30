@@ -686,6 +686,18 @@ def proof_day() -> date:
     return date.fromisoformat(os.environ.get(DAY_ENV) or DAY)
 
 
+_REAL: dict = {}
+
+
+def _real_moment(text: str, zone, fold: int):
+    made = _REAL["datetime"].fromisoformat(text)
+    return made.replace(tzinfo=zone, fold=fold) if zone is not None else made.replace(fold=fold)
+
+
+def _real_day(text: str):
+    return _REAL["date"].fromisoformat(text)
+
+
 def pretend_now(moment: str) -> None:
     """Só para provar a prova: faz a máquina inteira parecer estar noutro momento (AAAA-MM-DDTHH:MM), antes de o Django subir.
 
@@ -696,7 +708,12 @@ def pretend_now(moment: str) -> None:
 
     real_time, real_datetime, real_date = clock.time, module.datetime, module.date
     offset = real_datetime.fromisoformat(moment).timestamp() - real_time()
-    clock.time = lambda: real_time() + offset
+
+    class Shifted:                      # um objeto, e não uma função: guardado numa classe (`timer = time.time`), não vira método
+        def __call__(self) -> float:
+            return real_time() + offset
+
+    clock.time = Shifted()
 
     class Instance(type):
         def __instancecheck__(cls, thing):      # a data nascida fora daqui continua sendo data
@@ -704,6 +721,9 @@ def pretend_now(moment: str) -> None:
 
     class Moment(real_datetime, metaclass=Instance):
         real = real_datetime
+
+        def __new__(cls, *args, **kwargs):      # o que se constrói é a data de verdade: nada do fingimento vai para cache nem banco
+            return real_datetime(*args, **kwargs)
 
         @classmethod
         def now(cls, tz=None):
@@ -720,10 +740,19 @@ def pretend_now(moment: str) -> None:
     class Day(real_date, metaclass=Instance):
         real = real_date
 
+        def __new__(cls, *args, **kwargs):
+            return real_date(*args, **kwargs)
+
         @classmethod
         def today(cls):
             return Moment.now().date()
 
+    import copyreg
+
+    # Quem guarda data em cache a grava pelo nome `datetime.datetime`, que agora é o fingido: a de verdade se grava por aqui.
+    copyreg.pickle(real_datetime, lambda at: (_real_moment, (at.isoformat(), at.tzinfo, at.fold)))
+    copyreg.pickle(real_date, lambda day: (_real_day, (day.isoformat(),)))
+    _REAL.update(datetime=real_datetime, date=real_date)
     module.datetime, module.date = Moment, Day
 
 
