@@ -54,7 +54,7 @@ ASKS = {
     "delivery_time_slot": "Qual horário você prefere?",
     "payment_method": "Como você prefere pagar?",
 }
-PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."        # o que se promete no lugar da hora
+PROMISE = reading.PROMISE
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
 WAY_IN = "se preferir, mande outro endereço ou escolha a retirada"
 NOWHERE = f"{OUTSIDE} {WAY_IN[0].upper()}{WAY_IN[1:]}."

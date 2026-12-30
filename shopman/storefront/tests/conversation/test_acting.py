@@ -908,6 +908,20 @@ def test_only_the_large_order_can_go_without_an_hour(world, large):
     assert NO_HOUR not in _times(world) and not cart(world).data["delivery_time_slot"]
 
 
+def test_the_table_says_why_the_large_order_has_no_hour_before_and_after_the_yes(world, large):
+    """Treino, f04: a promessa só vinha como o motivo de ``close``, que não é fonte de fatos. A IA a dizia, e a revisão não
+    achava em que se apoiar: bateu no teto nas cinco vezes."""
+    why = f"para essa quantidade não marcamos horário; {PROMISE[0].lower()}{PROMISE[1:-1]}"
+    act(world, put("PAO", 2), receive(mode="pickup", day=_in(1).isoformat()))
+    assert "não marcamos horário" not in look(world).read
+    assert "disponível" in _said(look(world), "Na sacola, 2 Pão de campanha")
+    act(world, put("PAO", 16), slot="m2:1")
+    assert _said(look(world), "Hora desta sacola") == f"{why}; falta a pessoa aceitar"
+    assert "disponível" not in _said(look(world), "Na sacola, 16 Pão de campanha")        # o recibo já não dizia a hora do item
+    act(world, receive(time=NO_HOUR), slot="m3:1")
+    assert _said(look(world), "Hora desta sacola") == why
+
+
 def test_the_large_order_that_arrives_whole_enters_and_then_goes_without_an_hour(world, large):
     """O item, o dia e uma hora no mesmo passo: a hora não serve, e a casa diz o que serve. Sem a hora, tudo entra."""
     before, day = state(world), _in(1).isoformat()

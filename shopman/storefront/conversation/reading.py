@@ -26,7 +26,7 @@ from shopman.shop.conversational import reference
 from shopman.shop.conversational.kernel.contracts import Ask, Block, Json, Offer, Party, View
 from shopman.shop.discount_spread import merged_for_display
 from shopman.shop.models import Conversation, Shop
-from shopman.shop.policies import dietary, no_set_time
+from shopman.shop.policies import dietary, no_set_time, slot_choice
 from shopman.shop.policies.order_payment import conversation_payment_methods
 from shopman.shop.policies.preorder_date import cart_day_change_refusal, chosen_day
 from shopman.shop.projections import cart as carts
@@ -76,6 +76,8 @@ SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
 OTHER_PLACE = "outro endereço salvo"
 NO_HOUR = no_set_time.NO_SET_TIME["label"]
+NO_HOUR_WHY = slot_choice.LARGE_ORDER_NO_SET_TIME.partition(".")[0]
+PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."        # o que se promete no lugar da hora
 WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
          "Falta o endereço da entrega, e a casa o pergunta.")
 #: Na conversa o código vai sozinho na mensagem seguinte. O que nasce depois chega pelo aviso de pagamento do pedido.
@@ -396,17 +398,19 @@ def _cart(page: _Page) -> None:
     if cart is None or cart.is_empty:
         page.add("Sacola", "vazia")
         return
+    data, coupon = page.cart.data or {}, f"Cupom {cart.coupon_code}"
+    fits, slot = open_windows(page) if data.get("delivery_date") else [], data.get("delivery_time_slot")
     for line in cart.items:
         waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
+        hour = line.promise and ("" if NO_HOUR in fits else line.promise.text)        # sem hora a marcar, a do item não se promete
         page.add(
             f"Na sacola, {json_quantity(line.qty)} {line.name}", line.options_summary, line.line_total_display,
             None if line.is_available or waiting else page.short(line),
-            _inside(line.promise.text if line.promise else line.planned_for_notice or line.waitlist_notice),
+            _inside(hour if line.promise else line.planned_for_notice or line.waitlist_notice),
             "com observação" if line.notes else None,
         )
     for name, about, answer in suits(lines_of(page.cart).values(), (one["about"] for one in avoids)):
         page.add(f"Na sacola, {name}", suited(about, answer))
-    data, coupon = page.cart.data or {}, f"Cupom {cart.coupon_code}"
     delivery = data.get("fulfillment_type") == "delivery"
     short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
     page.add("Sacola inteira", *(f"{coupon if row.label == coupon else 'desconto'} {row.amount_display}" for row in cart.order_discount_lines),
@@ -416,8 +420,10 @@ def _cart(page: _Page) -> None:
                  f"{_money(short.minimum_q)}", f"faltam {_money(short.remaining_q)}")
     page.add("Recebimento da sacola", *(told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)),
              "com observação no pedido" if data.get("order_notes") else None)
-    if data.get("delivery_date") and not data.get("delivery_time_slot"):
-        page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(open_windows(page)))
+    if fits and not slot:
+        page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(fits))
+    if NO_HOUR in fits:        # o motivo e a promessa são fatos, e fato se lê aqui: só no ``reason`` de fechar, a revisão não os acha
+        page.add("Hora desta sacola", _inside(NO_HOUR_WHY), _inside(PROMISE.rstrip(".")), None if slot else "falta a pessoa aceitar")
     if delivery:
         where = data.get("delivery_address_structured") or {}
         page.add("Entrega da sacola", placed(where) if where or data.get("delivery_address") else None,        # sem ele, quem diz é a pergunta
