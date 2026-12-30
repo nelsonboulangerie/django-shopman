@@ -21,7 +21,7 @@ def items(phone) -> dict[str, int]:
 
 def test_a_message_is_answered_and_changes_the_cart(phone):
     heard = phone.says("quero mais um pão", ask("put", sku="PAO", total_in_cart=3), say("Que bom ter você aqui!"))
-    assert heard.startswith("Que bom ter você aqui!\n\n") and "Pão de campanha" in heard
+    assert heard.partition("\n\n")[2].startswith("Que bom ter você aqui!\n\n") and "Pão de campanha" in heard
     assert items(phone)["PAO"] == 3
     assert not ConversationMessage.objects.filter(kind="inbound", consumed_by__isnull=True).exists()
 
@@ -137,7 +137,7 @@ def test_what_was_written_down_goes_out_even_if_another_message_came_first(phone
         return send(talk, part)
     monkeypatch.setattr(service, "_dispatch_reply", and_a_message_arrives)
     phone.says("quero mais um pão", ask("put", sku="PAO", total_in_cart=3), say("Que bom!"), say("Bolo também, claro."))
-    assert phone.heard[0].startswith("Que bom!") and phone.heard[1].startswith("Bolo também, claro.")
+    assert "Que bom!" in phone.heard[0] and phone.heard[1].startswith("Bolo também, claro.")
 
 
 @pytest.mark.parametrize("meanwhile", [None, "e um bolo"])

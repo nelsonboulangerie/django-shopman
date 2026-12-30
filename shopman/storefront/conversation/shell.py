@@ -28,9 +28,9 @@ from shopman.storefront.services import orders
 logger = logging.getLogger(__name__)
 
 STORE = ShopStore        # a loja da conversa, num lugar só
-FAILED = "Não consegui resolver isso agora."
+FAILED = "Não consegui terminar de responder. Me diga o que ficou faltando ou, se preferir, chamo alguém da equipe."
 #: O prazo mais a última resposta da IA cabem nos 120 s em que a conversa é deste turno (``service._claim``).
-PROFILE = Profile(max_steps=8, deadline_s=60, settle_s=1, fallback=FAILED)
+PROFILE = Profile(max_steps=6, deadline_s=30, settle_s=5, fallback=FAILED)
 TAX_ID = "tax_id"        # ``Answer.ask`` do documento, que só a loja lê
 CARD_HIDDEN, CARD_READ = "[número de cartão]", "A pessoa mandou o número do cartão. A casa não o guarda, e já disse isso a ela."
 TRIES = 3        # quantas vezes o mesmo lote cai antes de a equipe assumir
