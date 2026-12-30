@@ -1393,7 +1393,7 @@ class Mind:
         return step
 
 
-CROOKED = ({"call": [{"offer": "hours", "args": {}}]}, {"lines": "Oi!"}, {"calls": []}, "oi", {"lines": ["Oi!"], "calls": []})
+CROOKED = ({"call": [{"offer": "hours", "args": {}}]}, {"lines": "Oi!"}, {"calls": []}, "oi", {"lines": ["Oi!"], "outro": 1})
 
 
 @proof()
@@ -1437,6 +1437,18 @@ def request_and_speech_in_the_same_answer_the_request_counts_and_the_speech_is_d
     assert w.store.state["cart"] == {"pao": 1}, "o pedido que veio junto da fala vale"
     assert "5 pães" not in w.message and "Mais alguma coisa?" in w.message and "Entrou: 1 Pão." in w.message
     assert len(w.model.tables) == 2, "a fala descartada não custa uma ida a mais nem volta como recusa"
+    quiet(w)
+
+
+@proof()
+def empty_request_list_with_speech_the_speech_counts(new):
+    """Lista de pedidos vazia com fala: a IA só falou. A fala vale, sem custar outra ida."""
+    w = new(Bakery)
+    w.shell.says("oi")
+    w.model = Mind(w, {"calls": [], "lines": ["Oi! Como posso ajudar?"]}, {"lines": ["Não devia ter sido chamada de novo."]})
+    w.run()
+    reads(w, "Oi! Como posso ajudar?")
+    assert len(w.model.tables) == 1
     quiet(w)
 
 
