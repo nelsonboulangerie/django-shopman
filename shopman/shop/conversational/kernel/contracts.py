@@ -58,8 +58,9 @@ class Call:
 @dataclass(frozen=True, slots=True)
 class Answer:
     ask: str                     # Ask.id
-    value: Json                  # o valor do botão, o conteúdo lacrado, ou, por escrito, True: aceita, False: recusa.
-                                 # Recusada, a loja a tira de pé, nada faz do que ela perguntava, e o recibo diz isso
+    value: Json                  # o valor do botão, o conteúdo lacrado, ou, por escrito, True: aceita, False: recusa
+                                 # ou deixa para depois. Aí a loja só tira a pergunta de pé: não faz o que ela
+                                 # perguntava nem desfaz o que a pessoa já montou, e o recibo diz isso
     evidence: tuple[str, ...]    # ids das entradas, nunca o texto
 
 @dataclass(frozen=True, slots=True)

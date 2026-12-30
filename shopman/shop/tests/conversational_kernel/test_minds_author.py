@@ -7,7 +7,7 @@ import json
 import pytest
 
 from shopman.shop.conversational.kernel.contracts import Table
-from shopman.shop.conversational.kernel.ears import CONSENT, REVIEW, consent_reader, reviewer
+from shopman.shop.conversational.kernel.ears import CONSENT, REVIEW, VERDICTS, consent_reader, reviewer
 from shopman.shop.conversational.kernel.model import Attendant
 from shopman.shop.conversational.kernel.turn import turn
 
@@ -111,3 +111,9 @@ def test_number_and_link_need_a_source_even_if_the_model_approves(line, stays):
 def test_a_line_nobody_approved_does_not_go_out(answer):
     out, _ = converse(Library(), Desk(text("oi")), {"lines": ["Oi."]}, answer)
     assert out.parts == (PROFILE.fallback, "Qual livro você quer?")
+
+
+def test_only_the_two_yes_verdicts_authorize():
+    said = {verdict: consent_reader(Mind({"verdict": verdict}))("resumo", ("depois eu vejo",)) for verdict in VERDICTS}
+    assert {verdict for verdict, reading in said.items() if reading and reading[0]} == {"yes", "yes_and_more"}
+    assert said["no"] == (False, False) and said["other"] is None

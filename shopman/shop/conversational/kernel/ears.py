@@ -19,9 +19,9 @@ mensagem (`shown`) e tudo o que a pessoa respondeu depois de ler (`said`). Diga 
 - `besides`: o que mais ela disse além de aceitar ou recusar, e o que espera da casa com isso. Fica vazio se não há mais
   nada, ou se é só cortesia, repetição do que a mensagem já diz ou recusa de algo que ela oferecia a mais.
 - `verdict`: um destes.
-  - `yes` ou `no`: ela aceitou, ou recusou, o que foi mostrado, e `besides` está vazio.
+  - `yes` ou `no`: ela aceitou, ou recusou, e `besides` está vazio. Adiar é recusar.
   - `yes_and_more` ou `no_and_more`: ela aceitou, ou recusou, e `besides` é outro assunto: não mexe em nada disso.
-  - `other`: todo o resto. Ela hesitou, adiou ou respondeu a outra coisa; ou `besides` é sobre o que a casa vai
+  - `other`: todo o resto. Ela hesitou ou respondeu a outra coisa; ou `besides` é sobre o que a casa vai
     fazer: acrescenta, muda, pergunta ou reclama de algo dali, por menor que seja. Vale também quando a mesma
     resposta poderia ser para outra coisa que a mensagem propõe, e ela não disse qual. Na dúvida, é este.
 
