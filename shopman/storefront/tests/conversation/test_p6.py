@@ -91,7 +91,7 @@ def test_repetition_is_the_share_of_a_message_that_says_again_what_the_house_alr
 
 def test_the_training_set_has_the_promised_conversations_and_no_written_value():
     journeys = json.loads(p6.TRAIN.read_text(encoding="utf-8"))
-    assert 20 <= len(journeys) <= 26 and all(len(journey["turns"]) >= 1 and journey["gestures"] for journey in journeys)
+    assert 20 <= len(journeys) <= 28 and all(len(journey["turns"]) >= 1 and journey["gestures"] for journey in journeys)
     assert sum(len(journey["turns"]) > 1 for journey in journeys) >= 18, "conversas de várias falas"
     text = p6.TRAIN.read_text(encoding="utf-8")
     assert not p6.p5.MONEY.search(text), "nenhum valor escrito à mão: o que vale é o que o site dá na hora"

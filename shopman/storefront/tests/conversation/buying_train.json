@@ -1348,5 +1348,95 @@
     ]
    }
   ]
+ },
+ {
+  "id": "c26 o dia muda e a hora do item muda junto",
+  "turns": [
+   [
+    "1 shokupan"
+   ],
+   [
+    "muda pra sábado, por favor"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "FORMA",
+       1
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "day",
+       "saturday"
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "FORMA",
+    1
+   ],
+   [
+    "day",
+    "saturday"
+   ]
+  ]
+ },
+ {
+  "id": "c27 o item não existe no dia novo",
+  "turns": [
+   [
+    "30 baguettes de tradition"
+   ],
+   [
+    "muda pra sábado"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "TRADI",
+       30
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "day",
+       "saturday"
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "TRADI",
+    30
+   ],
+   [
+    "day",
+    "saturday"
+   ]
+  ]
  }
 ]
