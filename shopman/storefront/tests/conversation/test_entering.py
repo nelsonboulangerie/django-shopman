@@ -23,7 +23,7 @@ def store(monkeypatch):
     """A loja que recebe o documento, como o fechamento a faz: o recibo diz só o final."""
     got = []
 
-    class Store(acting.ShopStore):
+    class Store(shell.STORE):
         def act(self, who, change, *, slot):
             if not isinstance(change, Answer) or change.ask != shell.TAX_ID:
                 return super().act(who, change, slot=slot)

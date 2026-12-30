@@ -2206,6 +2206,8 @@ def recover_pending(*, limit=100):
                     transport_state="prepared", envelope__version=3
                 )
             )
+            # A Concierge nova prometeu a equipe e caiu antes de a chamar, ou antes de o dizer.
+            owed = next((one for one in prepared if is_kernel(conversation) and one.envelope.get("purpose") == "handoff_ack"), None)
             for message in prepared:
                 envelope = message.envelope
                 max_id = envelope.get("inbound_max_id")
@@ -2217,7 +2219,7 @@ def recover_pending(*, limit=100):
                 quote_token = envelope.get("quote_token")
                 if quote_token and quote_token != (conversation.quote or {}).get("token"):
                     unchanged = False
-                if (unchanged or is_kernel(conversation)) and conversation.state == Conversation.State.ACTIVE:
+                if owed or (unchanged or is_kernel(conversation)) and conversation.state == Conversation.State.ACTIVE:
                     message.envelope = {
                         **envelope,
                         "previous_fence": envelope.get("turn_fence"),
@@ -2228,6 +2230,10 @@ def recover_pending(*, limit=100):
                     message.transport_state = "not_applied"
                     message.envelope = {**envelope, "code": "stale_prepared_output"}
                     message.save(update_fields=["transport_state", "envelope"])
+        if owed:
+            from shopman.storefront.conversation import person
+
+            person.hand_over(conversation, owed.binding)
         for message in prepared:
             message.refresh_from_db()
             if message.transport_state == "prepared":

@@ -17,7 +17,8 @@ from shopman.shop.conversational.kernel.contracts import Block, Inbound, Out, Re
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
 from shopman.shop.models import Conversation, ConversationMessage, OutboundAttempt
 from shopman.shop.services.notification import ORDER_NOTICE_NOTE
-from shopman.storefront.concierge import service, transport
+from shopman.storefront.concierge import service, transport, triage
+from shopman.storefront.conversation import person
 
 #: O que entrou sem ser texto, como a IA o lê: o endereço do arquivo nunca.
 MEDIA = {"audio": "[enviou um áudio]", "image": "[enviou uma imagem]", "video": "[enviou um vídeo]", "file": "[enviou um arquivo]"}
@@ -31,8 +32,8 @@ ASSURANCE = {"verified_customer": "verified", "transport_subject": "transported"
 class ShopShelf:
     """``Shelf`` de um turno: a conversa tomada por ``service._claim``, com o lote dela."""
 
-    def __init__(self, talk: Conversation, binding, lot: list[ConversationMessage], *, opening: str = "", meter=None):
-        self.talk, self.binding, self.lot, self.opening, self.meter = talk, binding, lot, opening, meter
+    def __init__(self, talk: Conversation, binding, lot: list[ConversationMessage], *, store=None, opening: str = "", meter=None):
+        self.talk, self.binding, self.lot, self.store, self.opening, self.meter = talk, binding, lot, store, opening, meter
         self.sent: list[str] | None = None        # o que saiu; ``None`` enquanto nada foi gravado
 
     def load(self, key: str) -> Talk:
@@ -74,21 +75,27 @@ class ShopShelf:
             talk.messages.filter(pk__in=consumed, consumed_by__isnull=True).update(consumed_by=expected_rev)
             Conversation.objects.filter(pk=talk.pk).update(consecutive_failures=0)
             parts = self._written(out, record) if out else []
+        if parts and parts[0].envelope["purpose"] == person.PROMISE:
+            person.hand_over(talk, self.binding)        # antes de enviar: a promessa sai já cumprida
         for part in parts:
             service._dispatch_reply(talk, part)
+        if record.reasons and talk.state == Conversation.State.ACTIVE:
+            service._alert(talk, "concierge_effect_unconfirmed", "A Concierge não terminou de responder, e segue na conversa. "
+                           f"A pessoa escreveu: {triage.customer_quote(' '.join(map(_said, self.lot)))}")
         self.sent = [part.text for part in parts]
         return True
 
     def _written(self, out: Out, record: TurnRecord) -> list[ConversationMessage]:
         texts, parts = [piece for text in _messages((self.opening, *out.parts)) for piece in transport.semantic_blocks(self.binding, text)], []
-        evidence = service._best_window_evidence(self.binding, self.lot)
+        purpose = person.PROMISE if self.store and self.store.called else "reply"
+        evidence = service._best_window_evidence(self.binding, self.lot, purpose=purpose)
         for text in texts:
             last = len(parts) == len(texts) - 1
             parts.append(ConversationMessage.objects.create(
                 conversation=self.talk, binding=self.binding, role=ConversationMessage.Role.ASSISTANT, kind=KIND.REPLY, text=text,
                 content=[{"type": "text", "text": text}], transport_state="prepared", usage=service._turn_usage(self.meter) if last else {},
                 envelope={
-                    "version": 3, "connection_key": self.binding.connection_key, "turn_fence": self.talk.turn_fence, "purpose": "reply",
+                    "version": 3, "connection_key": self.binding.connection_key, "turn_fence": self.talk.turn_fence, "purpose": purpose,
                     "depends_on": parts[-1].pk if parts else None, "inbound_max_id": self.lot[-1].pk, "window_evidence": evidence,
                     "content_hash": hashlib.sha256(text.encode()).hexdigest(),
                     # A mensagem inteira, como a IA a lê, mora na última parte: aceita ela, todas foram.

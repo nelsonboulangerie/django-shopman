@@ -22,12 +22,17 @@ from shopman.storefront.conversation import minds, reading
 from shopman.storefront.conversation.acting import ShopStore
 from shopman.storefront.conversation.card import CARD_TYPED, typed_card
 from shopman.storefront.conversation.document import typed_document
+from shopman.storefront.conversation.person import WithPerson
 from shopman.storefront.conversation.shelf import ASSURANCE, ShopShelf, asked
 from shopman.storefront.services import orders
 
 logger = logging.getLogger(__name__)
 
-STORE = ShopStore        # a loja da conversa, num lugar só
+
+class STORE(WithPerson, ShopStore):
+    """A loja da conversa, num lugar só. Vale por um turno."""
+
+
 FAILED = "Não consegui terminar de responder. Me diga o que ficou faltando ou, se preferir, chamo alguém da equipe."
 #: O prazo mais a última resposta da IA cabem nos 120 s em que a conversa é deste turno (``service._claim``).
 PROFILE = Profile(max_steps=6, deadline_s=30, settle_s=5, fallback=FAILED)
@@ -83,7 +88,8 @@ def _answered(talk: Conversation, binding, lot: list) -> ShopShelf:
     for order in reading._orders_of(talk, binding.identity_assurance == "verified_customer"):
         orders.resolve_timeouts_if_due(order)        # o prazo que venceu se resolve antes de a casa dizer como o pedido está
     meter.layer = metrics.LAYER_FRAMEWORK
-    turn(str(talk.pk), store=STORE(), shelf=shelf, profile=PROFILE, clock=timezone.now, **_minds(binding, meter))
+    shelf.store = STORE()
+    turn(str(talk.pk), store=shelf.store, shelf=shelf, profile=PROFILE, clock=timezone.now, **_minds(binding, meter))
     return shelf
 
 
