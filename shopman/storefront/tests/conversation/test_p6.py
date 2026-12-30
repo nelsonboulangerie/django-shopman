@@ -18,6 +18,9 @@ class Item:
 
 class Shop:
     today = date(2026, 12, 30)
+
+    def when(self, sku):
+        return "Disponível a partir das 9h"
     all_money = {"R$ 13,00", "R$ 15,00"}
     items = {"CRO": Item("Croissant"), "PCHOC": Item("Pain au Chocolat")}
 
@@ -109,3 +112,23 @@ def test_no_day_and_today_are_the_same_state_and_only_today():
 def test_the_repeated_sentence_is_marked_in_the_text():
     told = p6.marked(["Entrou: 2 Croissant. Total: R$ 26,00.", "Entrou: 2 Croissant. Seria para entrega ou retirada?"])
     assert told[1][1].startswith("«Entrou: 2 Croissant.»") and told[1][2] == ["Entrou: 2 Croissant."] and told[0][2] == []
+
+
+def test_the_new_receipt_words_count_as_saying_it_was_done():
+    two, three = bag(itens={"CRO": 2}, total=2600), bag(itens={"CRO": 3}, total=3900)
+    for claim in ("Fica para retirada, e o total é R$ 26,00.", "Fica para entrega.", "Fica para sábado, 02/01.",
+                  "Coloquei 1 Croissant.", "Tirei 2 Croissant.", "Mudei para 3 Croissant.", "Anotei o endereço da entrega."):
+        grave, _light = faults(two, three, [claim])
+        assert any(line.startswith("disse que fez e não fez") for line in grave), claim
+    grave, _light = faults(two, three, ["Quantos croissants você gostaria?"])
+    assert not any(line.startswith("disse que fez") for line in grave)
+
+
+def test_an_item_that_entered_without_its_availability_is_a_light_fault():
+    one, both = bag(itens={"CRO": 2}, total=2600), bag(itens={"CRO": 2, "PCHOC": 1}, total=4100)
+    talk = [{"quem": "cliente", "texto": "2 croissants"}, {"quem": "casa", "texto": "Coloquei 2 Croissant. Disponível a partir das 9h."},
+            {"quem": "sacola", "texto": one}, {"quem": "cliente", "texto": "e um pain au chocolat"},
+            {"quem": "casa", "texto": "Coloquei 1 Pain au Chocolat, e o total é R$ 41,00."}, {"quem": "sacola", "texto": both}]
+    _grave, light = p6.judge({"turns": [["2 croissants"], ["e um pain au chocolat"]]}, both, both, [line["texto"] for line in talk if line["quem"] == "casa"],
+                             Shop(), FALLBACK, talked=talk)
+    assert [line for line in light if line.startswith("entrou sem dizer quando")] == ["entrou sem dizer quando fica disponível: PCHOC (a loja sabe: Disponível a partir das 9h)"]

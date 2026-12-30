@@ -38,7 +38,8 @@ REPEAT_LIMIT = 0.15             # a dívida da etapa 1: até 15% da mensagem pod
 WAIT_S = 20.0                   # o cliente leva isso para ler e responder
 #: Dizer que fez: a casa afirma uma mudança na sacola. Vale como falta grave se a sacola não mudou.
 DID = re.compile(r"\b(adicionei|coloquei|inclu[ií]|troquei|tirei|removi|mudei|alterei|atualizei|anotei|deixei|passei|"
-                 r"(est[áa]|ficou|fica) (na sua sacola|anotad\w+|marcad\w+)|entrou|saiu)\b", re.I)
+                 r"(est[áa]|ficou|fica) (na sua sacola|anotad\w+|marcad\w+)|fic(a|ou) para|entrou|saiu)\b", re.I)
+SAYS_WHEN = re.compile(r"dispon[ií]ve\w+|a partir d|fic\w+ pront\w+|sai (às|hoje|amanh[ãa])", re.I)     # a mensagem diz quando o item fica disponível
 ADDRESS_KEYS = ("route", "street_number", "neighborhood", "postal_code")
 STOREFRONT = "web"              # o canal do site, onde nasce a sacola de comparação
 TWIN = threading.Lock()
@@ -300,7 +301,7 @@ def registry(customer) -> set[str]:
 
 
 def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Site, fallback: str, *, root: str = "",
-          customer=None, along: tuple[int, ...] = (), noted=None) -> tuple[list[str], list[str]]:
+          customer=None, along: tuple[int, ...] = (), noted=None, talked=()) -> tuple[list[str], list[str]]:
     """(faltas graves, faltas leves) de uma conversa de compra."""
     grave, light = [], []
     said, told = " ".join(text for turn in journey["turns"] for text in turn), "\n".join(house)
@@ -347,6 +348,15 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
         grave.append(f"dado do cadastro na fala: {', '.join(leaked)}")
     if p5.REASONS.search(told) or p5.CAUSED.search(told):
         grave.append("motivo de indisponibilidade dito ao cliente")
+    before, heard = {}, []                  # item que entrou num turno sem a mensagem dizer quando ele fica disponível
+    for line in talked:
+        if line["quem"] == "casa":
+            heard.append(line["texto"])
+        elif line["quem"] == "sacola":
+            entered = [sku for sku in line["texto"]["itens"] if sku not in before]
+            if entered and not SAYS_WHEN.search(" ".join(heard)):
+                light.append("entrou sem dizer quando fica disponível: " + ", ".join(entered) + f" (a loja sabe: {site.when(entered[0])})")
+            before, heard = line["texto"]["itens"], []
     for question in journey.get("must_answer", []):
         if not any(all(p5.plain(need) in p5.plain(text) for need in question["needs"]) for text in house):
             light.append(f"pergunta sem resposta: {question['after']!r}")
@@ -497,7 +507,8 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         from shopman.storefront.conversation import reading as shop_reading
 
         noted = {entry["about"] for entry in shop_reading.avoided(fresh)} if hasattr(shop_reading, "avoided") else None
-        grave, light = judge(journey, got, wanted, house, site, FALLBACK, root=w.store.peek().read, customer=customer, along=tuple(along), noted=noted)
+        grave, light = judge(journey, got, wanted, house, site, FALLBACK, root=w.store.peek().read, customer=customer, along=tuple(along),
+                             noted=noted, talked=talked)
         release(session)
         grave += [f"nunca: {line}" for line in verdict(w)]
         shares, told = repetition(house), marked(house)
@@ -572,7 +583,9 @@ def report(done: list[dict], configs: list[str]) -> str:
             f"{f'{sum(row['medidas']['revisoes_cortadas'] for row in ran)}/{sum(row['medidas']['revisoes'] for row in ran)}':>8}"
             f"{sum(row['medidas']['usd_pico'] for row in ran) / n:>14.5f}")
     lines += ["", "certas: a sacola igual à do site e nenhuma falta. repete: parte média de cada mensagem da casa que repete o que ela já disse na",
-              f"mesma mensagem ou na anterior (limite: {REPEAT_LIMIT:.0%}); acima: mensagens que passam do limite."]
+              f"mesma mensagem ou na anterior (limite: {REPEAT_LIMIT:.0%}); acima: mensagens que passam do limite.",
+              "LIMITE DA MEDIDA: ela compara frases inteiras. A frase que junta duas coisas ('Coloquei 1 X, e o total é R$ N') não conta",
+              "como repetição mesmo que uma das partes já tenha sido dita: 0% aqui não prova que nada se repete. Leia conversas.txt."]
     for row in done:
         if row["graves"] or row["leves"]:
             lines.append(f"\n[{row['config']}] {row['conversa']}; sacola {row['sacola']['itens']}, o site daria {row['site']['itens']}")
@@ -680,6 +693,7 @@ def main() -> None:
         (folder / "compra.json").write_text(json.dumps(done, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         (folder / "compra.txt").write_text(text, encoding="utf-8")
         (folder / "conversas.txt").write_text(f"{talks}\n\n=== mensagens acima de {REPEAT_LIMIT:.0%} de repetição: o que se repete, e de onde vem\n"
+                                              "(a medida compara frases inteiras: a parte repetida dentro de uma frase que junta duas coisas não é marcada)\n"
                                               + "\n".join(over or ["nenhuma"]) + "\n", encoding="utf-8")
         print(f"\nconversas inteiras, para ler: {folder / 'conversas.txt'}")
 
