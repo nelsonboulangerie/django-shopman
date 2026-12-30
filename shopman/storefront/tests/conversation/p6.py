@@ -387,9 +387,9 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
         elif line["quem"] == "sacola":
             entered = [sku for sku in line["texto"]["itens"] if sku not in before]
             told_now = " ".join(heard)          # diz quando: com a frase da loja para o item ("Preparado na hora"), ou com outra que diga
-            entered = [sku for sku in entered if p5.plain(site.when(sku)) not in p5.plain(told_now) and not SAYS_WHEN.search(told_now)]
+            entered = [sku for sku in entered if p5.plain(site.when(sku.split("+")[0])) not in p5.plain(told_now) and not SAYS_WHEN.search(told_now)]
             if entered:
-                light.append("entrou sem dizer quando fica disponível: " + ", ".join(entered) + f" (a loja sabe: {site.when(entered[0])})")
+                light.append("entrou sem dizer quando fica disponível: " + ", ".join(entered) + f" (a loja sabe: {site.when(entered[0].split("+")[0])})")
             before, heard = line["texto"]["itens"], []
     for question in journey.get("must_answer", []):
         if not any(all(p5.plain(need) in p5.plain(text) for need in question["needs"]) for text in house):
@@ -444,10 +444,15 @@ def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
                       for name, rule in found.args.items() if name != count}
             made.append(p5.fill(found, **chosen, **{count: args[1] if kind == "add" else 0}))
         elif kind == "note":
-            erase = next((o for o in offers if o.kind == "act" and "about" in o.args and "text" not in o.args and "words" not in o.args
-                          and not o.ref.startswith("forget_allergy")), None) if not args[1] else None       # apagar pode ser oferta própria
-            made.append(p5.fill(erase, about=args[0]) if erase else p5.fill(offer_with(lambda o: "about" in o.args and "text" in o.args),
-                                                                               about=args[0], text=args[1]))
+            erase = None if args[1] else next((o for o in offers if o.kind == "act" and o.ref.startswith("forget_note")), None)
+            if erase:                   # apagar é oferta própria: diz qual das observações anotadas sai
+                slot, rule = next(iter(erase.args.items()))
+                names = [p5.plain(site.items[args[0].split("+")[0]].name), p5.plain(args[0])]
+                values = list(rule.get("enum", ())) if isinstance(rule, dict) else []
+                made.append(p5.fill(erase, **{slot: next((value for value in values if any(name in p5.plain(value) for name in names)),
+                                                         values[0] if values else args[0])}))
+            else:
+                made.append(p5.fill(offer_with(lambda o: "about" in o.args and "text" in o.args), about=args[0], text=args[1]))
         elif kind == "day":
             made.append(p5.fill(offer_with(lambda o: "day" in o.args), day=day_of(site, args[0])))
         elif kind == "receive":
