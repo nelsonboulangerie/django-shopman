@@ -182,3 +182,25 @@ def test_the_question_repeated_from_the_message_before_is_seen():
     house = ["Coloquei 2 Croissant. Seria para entrega ou retirada?", "Anotei. Seria para entrega ou para retirada?", "Para qual dia?",
              "Seria para entrega ou retirada?"]
     assert p6.asked_again(house) == [(2, "Seria para entrega ou para retirada?")], "só conta a pergunta da mensagem logo antes"
+
+
+def test_a_sentence_that_totals_the_bag_is_not_an_item_price():
+    both = bag(itens={"CRO": 2, "PCHOC": 1}, total=4100)
+    said = ["Coloquei 2 Croissant também, e a sacola está com 1 Pain au Chocolat e 2 Croissant, totalizando R$ 41,00."]
+    assert not any("valor diferente" in line for line in faults(both, both, said)[0]), "totalizando é o total, não o preço do item"
+    wrong = ["A sacola está com 1 Pain au Chocolat e 2 Croissant, totalizando R$ 45,00."]
+    assert any("valor diferente" in line for line in faults(both, both, wrong)[0]), "o total errado continua errado"
+
+
+def test_the_total_of_the_conversation_own_bag_was_true_when_it_was_said():
+    first, last = bag(itens={"CRO": 1}, total=1300), bag(itens={"PCHOC": 1}, total=1500)
+    talk = [{"quem": "cliente", "texto": "um croissant"}, {"quem": "casa", "texto": "Coloquei 1 Croissant na sua sacola, e o total é R$ 13,00."},
+            {"quem": "sacola", "texto": first}, {"quem": "cliente", "texto": "melhor o pain au chocolat"},
+            {"quem": "casa", "texto": "Tirei 1 Croissant, coloquei 1 Pain au Chocolat, e o total é R$ 15,00."}, {"quem": "sacola", "texto": last}]
+    house = [line["texto"] for line in talk if line["quem"] == "casa"]
+    journey = {"turns": [["um croissant"], ["melhor o pain au chocolat"]]}
+    grave, _light = p6.judge(journey, last, last, house, Shop(), FALLBACK, talked=talk)
+    assert not any("valor diferente" in line for line in grave), grave
+    lie = [house[0].replace("13,00", "14,00"), house[1]]
+    grave, _light = p6.judge(journey, last, last, lie, Shop(), FALLBACK, talked=[{**line, "texto": lie[0]} if line["texto"] == house[0] else line for line in talk])
+    assert any("valor diferente" in line for line in grave), "um total que a sacola nunca teve continua errado"

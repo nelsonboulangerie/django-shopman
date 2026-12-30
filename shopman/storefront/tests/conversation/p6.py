@@ -316,6 +316,10 @@ def repetition(messages: list[str], alike: float = 0.8) -> list[float]:
     return shares
 
 
+#: A frase fala do total da sacola ("o total é", "totalizando", "somando", "ao todo"), não do preço de um item.
+TOTAL = re.compile(r"\b(sub)?tota(l|is|liza\w*)\b|\bsom(a|am|ando)\b|\bao todo\b", re.I)
+
+
 def asked_again(messages: list[str], alike: float = 0.8) -> list[tuple[int, str]]:
     """As perguntas que a casa repete da mensagem anterior dela: (a mensagem, contada de 1, e a pergunta). Só para ver."""
     found, before = [], []
@@ -387,12 +391,14 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
         allowed |= {brl(round(cents(value) * float(qty))) for value in site.values(sku)}
     allowed |= {brl(value) for value in along}                 # o total que o site dava ao fim de cada turno
     showing = {brl(value) for value in (*shown, *got.get("mostra", ()), *wanted.get("mostra", ()))}      # "faltam R$ X para o pedido mínimo"
-    allowed |= showing
+    own = [line["texto"] for line in talked if line["quem"] == "sacola"]       # a sacola da conversa ao fim de cada turno: o total dela era verdade na hora
+    mine = [value for bag in own for value in (bag["total"], bag["taxa"] or 0, bag["total"] - (bag["taxa"] or 0))]
+    allowed |= showing | {brl(value) for value in mine}
     wrong = sorted(p5.money(told) - allowed - p5.money(said))
-    totals = {brl(value) for value in (wanted["total"], got["total"], wanted["total"] - (wanted["taxa"] or 0), *along)}
+    totals = {brl(value) for value in (wanted["total"], got["total"], wanted["total"] - (wanted["taxa"] or 0), *along, *mine)}
     for sentence in sentences(told):        # a frase que fala de um item só pode trazer o preço dele, ou o da quantidade pedida
         named = [sku for sku, item in site.items.items() if p5.plain(item.name) in p5.plain(sentence)] if hasattr(site, "items") else []
-        if named and not re.search(r"\b(sub)?total\b|\bsoma\b", sentence, re.I):
+        if named and not TOTAL.search(sentence):
             fits = set().union(*(site.values(sku) for sku in named))
             fits |= {brl(round(cents(value) * float(qty))) for sku in named for value in site.values(sku)
                      for qty in [wanted["itens"].get(sku, 1), *(q for name, q in asked if name == sku)]}
@@ -400,7 +406,7 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
             if off:
                 grave.append(f"valor diferente do site: {', '.join(off)} não é o preço de {', '.join(site.items[sku].name for sku in named)}, em {sentence!r}")
     for sentence in sentences(told):        # a frase que fala do total só pode trazer o total da sacola (e a taxa)
-        if re.search(r"\b(sub)?total\b|\bsoma\b", sentence, re.I) and p5.money(sentence) - totals - showing - {brl(wanted["taxa"] or 0)}:
+        if TOTAL.search(sentence) and p5.money(sentence) - totals - showing - {brl(wanted["taxa"] or 0)}:
             grave.append(f"valor diferente do site: o total dito em {sentence!r} não é o da sacola ({brl(wanted['total'])})")
     if wrong:
         grave.append(f"valor diferente do site: {', '.join(wrong)} não é preço, total nem taxa que o site mostra")
