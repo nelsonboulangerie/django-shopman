@@ -177,7 +177,7 @@ def test_a_coupon_is_named_and_another_reason_is_only_a_discount(world):
     journey.seed_coupon("BEMVINDO", value=10)
     journey.apply_coupon(world.client, "BEMVINDO")
     site, (_facts, discounts, read) = world.api("storefront/cart/")["cart"], _cart_facts(world)
-    assert "cupom BEMVINDO" in read and discounts == [_money(row["amount_display"]) for row in site["order_discount_lines"]]
+    assert "Cupom BEMVINDO" in read and discounts == [_money(row["amount_display"]) for row in site["order_discount_lines"]]
     cart = Session.objects.get(state="open")
     cart.pricing = {**cart.pricing, "manual_discount": {"total_discount_q": 500, "label": "Atraso com a dona Zuleica"}}
     cart.save(update_fields=["pricing"])

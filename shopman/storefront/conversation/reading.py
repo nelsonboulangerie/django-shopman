@@ -38,7 +38,7 @@ from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_iden
 from shopman.shop.services.fulfillment_window import window_label
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.constants import STOREFRONT_CHANNEL_REF
-from shopman.storefront.presentation.cart import present_items, present_summary
+from shopman.storefront.presentation.cart import build_cart
 from shopman.storefront.presentation.catalog import build_catalog
 from shopman.storefront.presentation.order_tracking import present_tracking
 from shopman.storefront.presentation.product_detail import build_product_detail
@@ -64,7 +64,7 @@ class _Page:
     """Uma vista em construção: para quem ela é, as linhas que a IA lê, os fatos e o que a loja diz com as próprias
     palavras. ``customer`` é a conta de quem provou o número (``verified``), como a sessão do site; sem ela, ``None``."""
 
-    talk: Conversation
+    channel: str
     verified: bool
     customer: object | None = None
     cart: object | None = None
@@ -83,20 +83,13 @@ class _Page:
         if text:
             self.lines.append(text)
 
-    @property
-    def channel(self) -> str:
-        return self.talk.channel_ref
-
-    def view(self, offers: tuple[Offer, ...] = ()) -> View:
-        return View("\n".join(self.lines), self.facts, tuple(self.blocks), offers, None, "")
-
 
 class ShopReading:
     """``Store.look`` sobre a loja de verdade."""
 
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View:
         talk = Conversation.objects.get(pk=who.conversation)
-        page = _Page(talk, who.assurance == "verified")
+        page = _Page(talk.channel_ref, who.assurance == "verified")
         if page.verified and talk.customer_ref:
             page.customer = customer_by_ref(talk.customer_ref)
         # O canal é o mesmo depois que o número muda de dono, e a chave fica: a sacola de conta conhecida só abre à conta.
@@ -104,22 +97,9 @@ class ShopReading:
             page.cart = get_open_session(session_key=talk.session_key, channel_ref=talk.channel_ref)
         if who.assurance != "anonymous":
             page.orders = _orders_of(talk, page.verified)
-        match ref:
-            case "":
-                return page.view(_root(page))
-            case "menu":
-                _menu(page, str(args["group"]), str(args["day"]))
-            case "product":
-                _product(page, str(args["sku"]))
-            case "hours":
-                _hours(page, str(args["day"]))
-            case "order":
-                _order(page, str(args["order"]))
-            case "question":
-                _question(page, str(args["about"]))
-            case _:
-                page.add("Essa consulta não existe.")
-        return page.view()
+        show = {"": _root, "menu": _menu, "product": _product, "hours": _hours, "order": _order, "question": _question}
+        offers = show[ref](page, **args)
+        return View("\n".join(page.lines), page.facts, tuple(page.blocks), offers or (), None, "")
 
 
 # ── a raiz: o que está sempre na mesa ────────────────────────────────────────
@@ -165,14 +145,14 @@ def _look(ref: str, what: str, args: Mapping[str, Json]) -> Offer:
 
 
 def _cart(page: _Page) -> None:
-    """A sacola que o site mostra. Do endereço, só que existe: a rua fica com a loja. Do desconto, só o nome do cupom: o
-    motivo que a equipe escreve é livre, e pode falar da pessoa."""
-    cart = carts.build_cart(page.cart.session_key, page.channel) if page.cart else None
+    """A sacola do site. Do endereço, só que existe: a rua fica com a loja. Do desconto, só o nome do cupom: o motivo
+    que a equipe escreve é livre, e pode falar da pessoa."""
+    cart = build_cart(channel_ref=page.channel, session=page.cart) if page.cart else None
     if cart is None or cart.is_empty:
         page.add("Sacola: vazia")
         return
     page.add("Sacola:")
-    for number, line in enumerate(present_items(cart, channel_ref=page.channel), start=1):
+    for number, line in enumerate(cart.items, start=1):
         waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
         page.add(
             f"{line.sku} | {page.fact(f'cart.{number}', f'{json_quantity(line.qty)} {line.name}')}",
@@ -180,30 +160,27 @@ def _cart(page: _Page) -> None:
             None if line.is_available or waiting else UNAVAILABLE,
             line.promise.text if line.promise else line.planned_for_notice or line.waitlist_notice,
         )
-    data = page.cart.data or {}
-    day, slot = data.get("delivery_date"), data.get("delivery_time_slot")
-    method = (data.get("payment") or {}).get("method")
+    coupon = f"Cupom {cart.coupon_code}"
     page.add(
-        *(f"{f'cupom {line.name}' if line.is_coupon else 'desconto'}: {page.fact(f'cart.discount.{number}', _money(line.amount_q))}"
-          for number, line in enumerate(present_summary(cart).order_discount_lines, start=1)),
-        f"total {page.fact('cart.total', _money(cart.grand_total_q))}",
+        *(f"{coupon if row.label == coupon else 'desconto'}: {page.fact(f'cart.discount.{number}', row.amount_display)}"
+          for number, row in enumerate(cart.order_discount_lines, start=1)),
+        f"total {page.fact('cart.total', cart.grand_total_display)}",
     )
+    data = page.cart.data or {}
+    delivery, method = data.get("fulfillment_type") == "delivery", (data.get("payment") or {}).get("method")
+    day, slot = data.get("delivery_date"), data.get("delivery_time_slot")
     page.add(
         f"Recebimento: {MODES.get(data.get('fulfillment_type'), 'a definir')}",
         f"dia {page.fact('cart.day', _label(day))}" if day else "dia a definir",
         f"horário {page.fact('cart.slot', window_label(slot, for_customer=True))}" if slot else "horário a definir",
         f"pagamento {payment_method_label(method)}" if method else "pagamento a definir",
     )
-    if data.get("fulfillment_type") == "delivery":
-        page.add(
-            "endereço informado" if data.get("delivery_address") else "endereço a informar",
-            "esse endereço está fora da área de entrega" if cart.delivery_zone_error else None,
-            f"taxa de entrega {page.fact('cart.fee', 'grátis' if cart.delivery_is_free else _money(cart.delivery_fee_q))}"
-            if cart.delivery_fee_q is not None and not cart.delivery_zone_error else None,
-        )
-    short = cart.minimum_order or (cart.delivery_minimum if data.get("fulfillment_type") == "delivery" else None)
-    if short:
-        page.add(f"faltam {page.fact('cart.short', _money(short.remaining_q))} para o pedido mínimo")
+    if delivery:
+        page.add("endereço informado" if data.get("delivery_address") else "endereço a informar",
+                 "esse endereço está fora da área de entrega" if cart.delivery_zone_error
+                 else cart.delivery_fee_display and f"taxa de entrega {page.fact('cart.fee', cart.delivery_fee_display)}")
+    short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
+    page.add(short and f"faltam {page.fact('cart.short', short.remaining_display)} para o pedido mínimo")
 
 
 def _receiving(page: _Page) -> None:
@@ -233,9 +210,9 @@ def _yours(page: _Page) -> None:
     page.add(f"Pedidos já encerrados: {', '.join(closed)}" if closed else None)
     if page.customer is None:
         return
-    for entry in carts.open_elsewhere(page.customer.ref, page.channel):
+    for number, entry in enumerate(carts.open_elsewhere(page.customer.ref, page.channel), start=1):
         where = "no site" if entry.channel_ref == STOREFRONT_CHANNEL_REF else "em outro canal"
-        page.add(f"Ela tem outra sacola aberta {where}: {page.fact('elsewhere', carts.items_phrase(entry))}")
+        page.add(f"Ela tem outra sacola aberta {where}: {page.fact(f'elsewhere.{number}', carts.items_phrase(entry))}")
     _ref, items = last_reorder_context(customer_uuid=page.customer.uuid, min_days=0)
     if items:
         usual = ", ".join(f"{json_quantity(item.get('qty') or 0)} {item.get('name')}" for item in items)
@@ -292,7 +269,7 @@ def _product(page: _Page, sku: str) -> None:
 
 def _price(page: _Page, item, suffix: str = "") -> str:
     final, listed = item.quote.final_unit_price_q, item.quote.list_unit_price_q
-    price = page.fact(f"price.{item.sku}{suffix}", f"R$ {format_money(final)}")
+    price = page.fact(f"price.{item.sku}{suffix}", _money(final))
     return f"{price}, em promoção (era {page.fact(f'was.{item.sku}{suffix}', _money(listed))})" if final < listed else price
 
 
@@ -351,7 +328,8 @@ def _dietary(product, label: dict, names: tuple[str, ...]) -> tuple[dict, dict]:
 
 def _instead(page: _Page, sku: str) -> dict | None:
     """Um substituto só, da mesma função, que dá para pedir no dia da sacola."""
-    day = carts.build_cart(page.cart.session_key, page.channel).cart_date if page.cart else None
+    chosen = build_cart(channel_ref=page.channel, session=page.cart).day if page.cart else None
+    day = date.fromisoformat(chosen.date) if chosen else None
     rows = [row for row in substitutes.find(sku, channel=page.channel, target_date=day) if row["can_order"]]
     entries = {entry.ref: entry for entry in reference.catalog_entries([sku, *(row["sku"] for row in rows)])}
     return next((row for row in rows if not reference.alike_only_in_size(entries[sku], entries[row["sku"]])), None)
@@ -389,14 +367,14 @@ def _questions(channel: str) -> list:
     return [item for item in build_public_faq(channel_ref=channel) if item.ref != "hours"]
 
 
-def _question(page: _Page, ref: str) -> None:
-    found = next((item for item in _questions(page.channel) if item.ref == ref), None)
+def _question(page: _Page, about: str) -> None:
+    found = next((item for item in _questions(page.channel) if item.ref == about), None)
     if found is None:
         page.add("A casa não tem essa resposta publicada")
         return
-    page.add(f"{found.question} {page.fact(f'answer.{ref}', found.answer)}")
+    page.add(f"{found.question} {page.fact(f'answer.{about}', found.answer)}")
     maps = Shop.load().maps_url
-    if ref == "location" and maps:
+    if about == "location" and maps:
         page.blocks.append(Block(DIRECTIONS.format(url=maps), "[a casa manda o link do mapa nesta mensagem]"))
 
 
@@ -420,19 +398,19 @@ def _sentence(order: Order):
     return told, read, shown
 
 
-def _order(page: _Page, ref: str) -> None:
-    order = next((order for order in page.orders if order.ref == ref), None)
-    if order is None:
+def _order(page: _Page, order: str) -> None:
+    ref, found = order, next((mine for mine in page.orders if mine.ref == order), None)
+    if found is None:
         page.add("Não encontrei esse pedido entre os desta pessoa")
         return
-    told, read, shown = _sentence(order)
+    told, read, shown = _sentence(found)
     says = "A casa diz nesta mensagem, e você não repete"
     if not page.verified:       # o site só abre o pedido a quem provou o número: aqui sai o estado, e o resto não
         page.blocks.append(Block(told, f"{says}: {read}"))
         return
-    follow = FOLLOW.format(url=order_view_link.url_for(order))
+    follow = FOLLOW.format(url=order_view_link.url_for(found))
     page.blocks.append(Block(f"{told}\n{follow}", f"{says}: {read} [link do pedido]"))
-    deadline, made = shown.promise.deadline_at, timezone.localtime(order.created_at)
+    deadline, made = shown.promise.deadline_at, timezone.localtime(found.created_at)
     page.add(f"Pedido {page.fact(f'order.{ref}', ref)}, feito em {page.fact(f'order.{ref}.made', f'{made:%d/%m}')}",
              shown.status_label, "entrega" if shown.is_delivery else "retirada",
              f"para {page.fact(f'order.{ref}.when', shown.schedule_display)}" if shown.schedule_display else None)
