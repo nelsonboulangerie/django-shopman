@@ -725,7 +725,7 @@
   ]
  },
  {
-  "id": "c14 entrega vira retirada",
+  "id": "c14 entrega vira retirada (item e endereço em dois passos)",
   "turns": [
    [
     "1 brioche burger bun, entrega na rua sergipe 1200, centro, cep 86020-080"
@@ -1284,6 +1284,69 @@
      "far": true
     }
    ]
+  ]
+ },
+ {
+  "id": "c25 entrega vira retirada (item e endereço no mesmo pedido)",
+  "turns": [
+   [
+    "1 brioche burger bun, entrega na rua sergipe 1200, centro, cep 86020-080"
+   ],
+   [
+    "melhor não, eu passo aí e retiro"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "BRBB2",
+    1
+   ],
+   [
+    "address",
+    {
+     "postal_code": "86020-080",
+     "route": "Rua Sergipe",
+     "street_number": "1200",
+     "neighborhood": "Centro"
+    }
+   ],
+   [
+    "receive",
+    "pickup"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "BRBB2",
+       1
+      ],
+      [
+       "address",
+       {
+        "postal_code": "86020-080",
+        "route": "Rua Sergipe",
+        "street_number": "1200",
+        "neighborhood": "Centro"
+       }
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "receive",
+       "pickup"
+      ]
+     ]
+    ]
+   }
   ]
  }
 ]

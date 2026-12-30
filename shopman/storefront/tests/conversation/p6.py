@@ -478,11 +478,14 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             for text in turn:
                 text = text.format_map(Counter(words) | words) if "{" in text else text
                 talked.append({"quem": "cliente", "texto": text})
+                p5.heard(row, text)             # a casca de verdade grava cada mensagem; a loja as lê
                 w.client_says(text, "other")
             w.drain()
             new, seen = w.shell.deliveries[seen:], len(w.shell.deliveries)
             house += ["\n".join(part for part in delivery.parts) for delivery in new]
             talked += [{"quem": "casa", "texto": text} for text in house[len(house) - len(new):]]
+            for text in house[len(house) - len(new):]:
+                p5.heard(row, text, house=True)
             now = Conversation.objects.get(pk=row.pk)
             talked.append({"quem": "sacola", "texto": bag_state(get_open_session(session_key=now.session_key, channel_ref=now.channel_ref)
                                                                 if now.session_key else None)})

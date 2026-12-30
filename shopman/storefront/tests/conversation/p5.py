@@ -545,6 +545,15 @@ def reading():
     return ShopStore()
 
 
+def heard(talk, text: str, *, house: bool = False) -> None:
+    """Grava a mensagem na conversa, como a casca de verdade grava: a loja lê as mensagens (o que já perguntou, o que a pessoa disse)."""
+    from shopman.shop.models import ConversationBinding
+
+    bound, _new = ConversationBinding.objects.get_or_create(      # o vínculo de transporte de mentira da prova, um por conversa
+        conversation=talk, provider="manychat", account="prova", transport_channel="whatsapp", subject=f"prova-{talk.pk}", connection_key=f"prova-{talk.pk}")
+    talk.messages.create(text=text, role="assistant" if house else "user", kind="reply" if house else "inbound", binding=bound)
+
+
 def boot(db: str | None) -> Path:
     """Liga o Django num banco à parte, semeado hoje. Devolve o arquivo."""
     import django
@@ -648,6 +657,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
                    paid(second, "lê", reviewing))       # quem escreve e quem revisa são duas escolhas
         said = [text.format_map(Counter(words) | words) if "{" in text else text for text in q["says"]]
         for text in said:
+            heard(row, text)
             w.client_says(text, "question")
         w.drain()
         reply = "\n".join(part for delivery in w.shell.deliveries for part in delivery.parts)
