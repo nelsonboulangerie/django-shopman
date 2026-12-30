@@ -20,7 +20,7 @@ from shopman.utils.monetary import format_money
 
 from shopman.shop.omotenashi import resolve_copy
 from shopman.shop.projections import checkout as checkout_projection
-from shopman.shop.projections import customer_context
+from shopman.shop.projections import checkout_context, customer_context
 from shopman.shop.projections.channel_state import ChannelCapabilities, channel_capabilities
 from shopman.shop.projections.delivery_fiscal import FROM_DOCUMENT
 from shopman.shop.projections.interaction_context import InteractionContext
@@ -779,12 +779,7 @@ def _shop_config() -> tuple[int, list, str]:
 
         shop = Shop.load()
         if shop:
-            defaults = shop.defaults or {}
-            return (
-                int(defaults.get("max_preorder_days", 30)),
-                defaults.get("closed_dates", []),
-                shop.whatsapp_url,
-            )
+            return (*checkout_context.preorder_config(), shop.whatsapp_url)
     except Exception:
         # Sem a config da loja, o calendário cai no padrão e ignora os dias
         # fechados: degradação que alguém precisa ver.

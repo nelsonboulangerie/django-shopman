@@ -13,20 +13,16 @@ import pytest
 pytestmark = pytest.mark.django_db
 
 
-def test_a_closed_day_is_refused_for_the_whole_bag(monkeypatch):
+def test_a_closed_day_is_refused_for_the_whole_bag():
+    from shopman.shop.models import Shop
     from shopman.shop.policies.preorder_date import cart_day_refusal
-    from shopman.shop.services import business_calendar, preorder_dates
 
     today = date(2026, 12, 7)
     closed = today + timedelta(days=2)
-    monkeypatch.setattr(
-        preorder_dates,
-        "preorder_config",
-        lambda: (30, [{"date": closed.isoformat(), "label": "Folga"}]),
-    )
-    monkeypatch.setattr(business_calendar, "is_open_on", lambda day: True)
+    Shop.objects.create(name="Casa", defaults={"closed_dates": [{"date": closed.isoformat(), "label": "Folga"}]})
 
-    assert cart_day_refusal(closed, today=today) == "Fechado: Folga. Escolha outra data."
+    assert cart_day_refusal(closed, today=today) == "Estamos fechados nesse dia (Folga). Escolha outra data."
+    assert cart_day_refusal(closed, today=closed) == "Estamos fechados nesse dia (Folga). Escolha outra data."
     assert cart_day_refusal(closed + timedelta(days=1), today=today) is None
 
 

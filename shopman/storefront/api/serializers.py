@@ -103,7 +103,7 @@ class CheckoutSerializer(serializers.Serializer):
     # agenda do cliente de qualquer jeito, porque ninguém redigita CEP a cada pedido.
     save_as_default = serializers.BooleanField(required=False, default=True)
     # Presente (entrega para terceiro) — GIFT-UX-PLAN. Validação de integridade
-    # em intents.gift.build_gift_data (is_gift=True exige recipient name+phone).
+    # em shop.policies.gift.build_gift_data (is_gift=True exige recipient name+phone).
     is_gift = serializers.BooleanField(required=False, default=False)
     recipient_name = serializers.CharField(required=False, default="", allow_blank=True, max_length=120)
     recipient_phone = serializers.CharField(required=False, default="", allow_blank=True, max_length=32)

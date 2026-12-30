@@ -14,8 +14,8 @@ from shopman.orderman.models import Order, Session
 from shopman.orderman.services.modify import ModifyService
 
 from shopman.shop.models import Channel, Shop
+from shopman.shop.policies.gift import build_gift_data
 from shopman.shop.services import checkout as checkout_service
-from shopman.storefront.intents.gift import build_gift_data
 
 
 class BuildGiftDataTests(TestCase):

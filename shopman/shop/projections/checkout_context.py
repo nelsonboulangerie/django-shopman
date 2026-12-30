@@ -30,14 +30,14 @@ def payment_methods(channel_ref: str) -> list[str]:
 
 
 def preorder_config() -> tuple[int, list]:
-    """Return (max_preorder_days, closed_dates) from shop defaults."""
+    """``(max_preorder_days, fechamentos)``: o dia de expediente especial não é fechamento."""
     try:
         from shopman.shop.models import Shop
+        from shopman.shop.services import business_calendar
 
         shop = Shop.load()
         max_preorder_days = int((shop.defaults or {}).get("max_preorder_days", 30)) if shop else 30
-        closed_dates = ((shop.defaults or {}).get("closed_dates", [])) if shop else []
-        return max_preorder_days, closed_dates
+        return max_preorder_days, business_calendar.closures(shop=shop) if shop else []
     except Exception:
         logger.warning("checkout_context.preorder_config_failed", exc_info=True)
         return 30, []

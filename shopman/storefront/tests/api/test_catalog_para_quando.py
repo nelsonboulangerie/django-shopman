@@ -240,9 +240,9 @@ def test_x13_hoje_com_data_e_o_mesmo_cardapio_sem_data():
 @pytest.mark.parametrize(
     ("raw", "message"),
     [
-        ("2026-11-22", "A casa não abre em 22/11/2026. Escolha outra data."),
+        ("2026-11-22", "Estamos fechados nesse dia. Escolha outra data."),
         ("2026-11-16", "Não é possível encomendar para uma data passada."),
-        ("quinta", "Data inválida. Use AAAA-MM-DD."),
+        ("quinta", "Não entendi a data. Escolha de novo."),
     ],
 )
 def test_dia_que_a_casa_nao_combina_e_recusado_com_a_frase(raw, message):
@@ -345,7 +345,7 @@ def test_dia_recusado_no_adicionar_nao_abre_sacola():
         assert resp.status_code == 400
         body = resp.json()
         assert (body["field"], body["error_code"]) == ("date", "date_refused")
-        assert body["detail"] == "A casa não abre em 22/11/2026. Escolha outra data."
+        assert body["detail"] == "Estamos fechados nesse dia. Escolha outra data."
         assert Session.objects.count() == 0
 
 
@@ -513,7 +513,7 @@ def test_trocar_para_um_dia_que_a_casa_nao_atende_recusa_e_a_sacola_fica_intacta
         assert resp.status_code == 400
         body = resp.json()
         assert (body["field"], body["error_code"]) == ("date", "date_refused")
-        assert body["detail"] == "A casa não abre em 22/11/2026. Escolha outra data."
+        assert body["detail"] == "Estamos fechados nesse dia. Escolha outra data."
         after = _session()
         assert after.data["delivery_date"] == "2026-11-19"
         assert _live_hold_dates(after.session_key) == {THURSDAY}

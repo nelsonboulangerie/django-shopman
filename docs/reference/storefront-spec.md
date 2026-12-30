@@ -154,7 +154,7 @@ order_confirmation, account (profile/loyalty), order_history, shop/shop_status, 
   expediente do dia. A prontidão (`product_readiness`: declarada em `ready_from` e/ou mediana do
   `WorkOrder.finished_at`; histórico e arredondamento em `Shop.defaults["pickup_slot_config"]`, 30d e 30min por padrão, valendo para toda superfície) risca as janelas que começam antes de o item ficar
   pronto, com o produto e a hora no motivo. O que falta ou não serve para fechar (recebimento
-  que o canal oferece, dia, hora, endereço, documento, pagamento) é de `shop/policies/checkout_requirements`,
+  que o canal oferece, dia, hora, endereço, documento, pagamento, quem recebe o presente) é de `shop/policies/checkout_requirements`,
   na retirada e na entrega: hora em branco, fora da grade do dia ou antes da prontidão é recusada. Preorder:
   `today ≤ data ≤ today+max_preorder_days`, fora de `closed_dates`.
 - **Pagamento:** timing `at_commit`/`post_commit`/`external` por `ChannelConfig`. PIX (QR+copia-cola,

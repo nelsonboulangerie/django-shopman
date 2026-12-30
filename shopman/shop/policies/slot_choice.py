@@ -8,7 +8,7 @@ risca o que esta régua recusa (``storefront/services/pickup_slots``), com a mes
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 
 PICKUP_SLOT_REQUIRED = "Selecione um horário de retirada."
 DELIVERY_SLOT_REQUIRED = "Escolha um horário."
@@ -38,15 +38,15 @@ def acceptance_deadline(day: date, channel_ref: str | None, *, now: datetime | N
     """
     if not channel_ref:
         return None, ""
-    from django.utils import timezone
     from shopman.utils.formatting import format_clock
 
     from shopman.shop.projections.checkout import acceptance_window
+    from shopman.shop.services import business_calendar
 
     window = acceptance_window(channel_ref, order_date=day, now=now)
     if window is None:
         return None, ""
-    deadline = timezone.localtime(window.deadline)
+    deadline = business_calendar.local_now(now=window.deadline)
     one = deadline.hour == 1
     if deadline.date() == day:
         # "até as 10h", sem crase, como a casa escreve ("Confirme até as 9h").
@@ -58,14 +58,12 @@ def acceptance_deadline(day: date, channel_ref: str | None, *, now: datetime | N
 
 def starts_before(window: dict, day: date, deadline: datetime) -> bool:
     """A janela começa antes do prazo? Janela sem hora (ref livre) não se mede."""
-    from django.utils import timezone
-
-    from shopman.shop.services import fulfillment_window
+    from shopman.shop.services import business_calendar, fulfillment_window
 
     start = fulfillment_window.slot_start(window)
     if start is None:
         return False
-    return timezone.make_aware(datetime.combine(day, start)) < deadline
+    return datetime.combine(day, start, tzinfo=business_calendar.shop_timezone()) < deadline
 
 
 def acceptance_slot_error(
@@ -110,6 +108,44 @@ def set_time_error(day: date, window_ref: str, cart_lines) -> str | None:
     return PICKUP_SLOT_UNKNOWN if no_set_time.is_no_set_time(ref) else LARGE_ORDER_NO_SET_TIME
 
 
+def slot_refusal(
+    slot: str,
+    *,
+    day: date,
+    cart_lines: list[tuple],
+    delivery: bool,
+    channel_ref: str | None = None,
+    now: datetime | None = None,
+) -> str | None:
+    """Erro ao cliente quando o horário não pode ser aceito, na retirada ou na entrega."""
+    from shopman.shop.policies import no_set_time
+    from shopman.shop.services import fulfillment_window
+
+    ref = str(slot or "").strip()
+    if not ref:
+        return DELIVERY_SLOT_REQUIRED if delivery else PICKUP_SLOT_REQUIRED
+    error = set_time_error(day, ref, cart_lines)
+    if error or no_set_time.is_no_set_time(ref):
+        return error
+    outside = fulfillment_window.delivery_window_error(day, ref, now=now)
+    if outside and not delivery:
+        outside = _pickup_words(outside, day, now)
+    return (
+        outside
+        or acceptance_slot_error(day, ref, channel_ref, now=now)
+        or fulfillment_window.validate(day, ref, [sku for sku, _qty in cart_lines], now=now)
+    )
+
+
+def _pickup_words(outside: str, day: date, now: datetime | None) -> str:
+    """A mesma recusa da grade, na frase da retirada."""
+    from shopman.shop.services import fulfillment_window
+
+    if day == fulfillment_window._local_today(now=now) and not fulfillment_window.delivery_windows_for(day, now=now):
+        return PICKUP_TODAY_OVER
+    return PICKUP_SLOT_PASSED if outside == fulfillment_window.DELIVERY_WINDOW_PASSED else PICKUP_SLOT_UNKNOWN
+
+
 def validate_pickup_slot_selection(
     delivery_time_slot: str,
     *,
@@ -117,74 +153,12 @@ def validate_pickup_slot_selection(
     cart_skus: list[str] | None = None,
     channel_ref: str | None = None,
     now: datetime | None = None,
-    cart_lines: list[tuple] | None = None,
 ) -> str | None:
-    """Erro ao cliente quando o horário de retirada não pode ser aceito.
-
-    O cliente escolhe sozinho, sem a dona do lado, e por isso o horário tem de
-    estar na grade que a loja oferece para o dia (como na entrega). Depois, o
-    prazo de aceite do canal (``acceptance_slot_error``) e a prontidão dos itens
-    (``fulfillment_window.validate``).
-    """
-    from shopman.shop.policies import no_set_time
-    from shopman.shop.services import business_calendar, fulfillment_window
-
-    ref = str(delivery_time_slot or "").strip()
-    if not ref:
-        return PICKUP_SLOT_REQUIRED
+    """A régua da retirada para quem tem a data em texto e não diz a quantidade (a conversa de hoje)."""
     day = day_from(delivery_date, now=now)
-    if day is None:
+    if day is None and str(delivery_time_slot or "").strip():
         return PICKUP_SLOT_UNKNOWN
-    if cart_lines is not None:
-        error = set_time_error(day, ref, cart_lines)
-        if error or no_set_time.is_no_set_time(ref):
-            return error
-
-    grid = fulfillment_window.delivery_windows_for(day, now=now)
-    if ref not in {window["ref"] for window in grid}:
-        if day != fulfillment_window._local_today(now=now):
-            return PICKUP_SLOT_UNKNOWN
-        if not grid:
-            return PICKUP_TODAY_OVER
-        # As meias horas do dia INTEIRO, lidas da véspera (o relógio não corta
-        # nada): se o ref está nelas e não na grade de agora, foi o relógio que
-        # o tirou.
-        from django.utils import timezone
-
-        eve = datetime.combine(day - timedelta(days=1), time(12, 0))
-        if timezone.is_naive(eve):
-            eve = timezone.make_aware(eve)
-        whole_day = {w.get("ref") for w in business_calendar.delivery_slots_for(day, now=eve)}
-        if ref in whole_day:
-            return PICKUP_SLOT_PASSED
-        return PICKUP_SLOT_UNKNOWN
-
-    acceptance_error = acceptance_slot_error(day, ref, channel_ref, now=now)
-    if acceptance_error:
-        return acceptance_error
-    return fulfillment_window.validate(day, ref, list(cart_skus or []), now=now)
-
-
-def delivery_slot_error(
-    delivery_time_slot: str,
-    *,
-    day: date,
-    cart_lines: list[tuple],
-    channel_ref: str | None = None,
-    now: datetime | None = None,
-) -> str | None:
-    """Erro ao cliente quando o horário de entrega não pode ser aceito, na régua da retirada."""
-    from shopman.shop.policies import no_set_time
-    from shopman.shop.services import fulfillment_window
-
-    ref = str(delivery_time_slot or "").strip()
-    if not ref:
-        return DELIVERY_SLOT_REQUIRED
-    error = set_time_error(day, ref, cart_lines)
-    if error or no_set_time.is_no_set_time(ref):
-        return error
-    return (
-        fulfillment_window.delivery_window_error(day, ref, now=now)
-        or acceptance_slot_error(day, ref, channel_ref, now=now)
-        or fulfillment_window.validate(day, ref, [sku for sku, _qty in cart_lines], now=now)
+    return slot_refusal(
+        delivery_time_slot, day=day, cart_lines=[(sku, 0) for sku in cart_skus or []], delivery=False,
+        channel_ref=channel_ref, now=now,
     )

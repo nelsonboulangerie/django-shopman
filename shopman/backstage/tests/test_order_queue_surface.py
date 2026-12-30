@@ -463,7 +463,7 @@ class CustomerNoteAndGiftReachTheOperatorTests(TestCase):
         self.assertTrue(card.gift_has_recipient)
 
     def test_card_gift_without_recipient_is_still_a_gift(self) -> None:
-        # Retirada: destinatário é opcional (storefront/intents/gift.py) — o
+        # Retirada: destinatário é opcional (shop/policies/gift.py) — o
         # selo distingue "entregar a alguém" de "só embalar".
         order = _order("GIFT-CARD-2", "new")
         order.data = {**order.data, "is_gift": True}

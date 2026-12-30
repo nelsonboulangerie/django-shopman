@@ -35,6 +35,8 @@ from datetime import date, datetime, time, timedelta
 
 from django.utils import timezone
 
+from shopman.shop.services import business_calendar
+
 logger = logging.getLogger(__name__)
 
 
@@ -57,15 +59,15 @@ def earliest_allowed_date(sku: str, channel_ref: str | None, now: datetime | Non
     """Primeira data em que a demanda do SKU pode ser registrada neste canal.
 
     Sem lead time → hoje. Com lead time, a primeira data cuja fornada começa
-    (início do dia, timezone local) DEPOIS de ``now + lead_time`` completo.
+    (início do dia, no fuso da loja) DEPOIS de ``now + lead_time`` completo.
     """
     hours = effective_lead_time_hours(sku, channel_ref)
     if now is None:
         now = timezone.now()
     if hours <= 0:
-        return timezone.localdate(now)
+        return business_calendar.today(now=now)
 
-    ready_local = timezone.localtime(now + timedelta(hours=hours))
+    ready_local = business_calendar.local_now(now=now + timedelta(hours=hours))
     earliest = ready_local.date()
     if ready_local.time() != time.min:
         earliest += timedelta(days=1)

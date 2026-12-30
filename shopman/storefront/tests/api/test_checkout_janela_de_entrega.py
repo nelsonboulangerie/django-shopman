@@ -13,6 +13,7 @@ relógio parado em ``shop/tests/test_delivery_window_grid.py``.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, time, timedelta
 from unittest.mock import Mock
 
@@ -149,3 +150,45 @@ def test_entrega_antes_de_o_item_ficar_pronto_e_recusada(client, entrega, monkey
     monkeypatch.setattr(fulfillment_window, "readiness_for", lambda *a, **k: (ready, "PAO-FRANCES", "Pão francês"))
     _assert_refused(_post(client, delivery_time_slot="slot-12"), "delivery_time_slot")
     assert _post(client, delivery_time_slot="slot-15").status_code == 201
+
+
+def test_vespera_com_horario_especial_vira_pedido(client, entrega):
+    """O cardápio oferecia o dia; a tela o riscava e o envio respondia "Fechado"."""
+    shop = Shop.objects.first()
+    eve = {"date": _tomorrow().isoformat(), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"}
+    shop.defaults = {**(shop.defaults or {}), "closed_dates": [eve]}
+    shop.save()
+    checkout = client.get("/api/v1/storefront/checkout/").json()["checkout"]
+    assert json.loads(checkout["closed_dates_json"]) == []
+    assert _post(client, delivery_time_slot="slot-09").status_code == 201
+
+
+def test_troco_que_nao_e_um_valor_e_recusado_com_frase(client, entrega):
+    for absurd in ("1e309", "nan", "9" * 30):
+        resp = _post(client, delivery_time_slot="slot-12", change_for=absurd)
+        _assert_refused(resp, "change_for")
+        assert resp.json()["detail"] == "Não entendi o valor do troco. Informe em reais, como 100."
+    _assert_refused(_post(client, delivery_time_slot="slot-12", change_for="1e309", payment_method="cheque"), "payment_method")
+
+
+def test_o_que_o_canal_nao_aceita_vem_antes_do_endereco_e_do_horario(client, entrega):
+    gone = {"saved_address_id": 999999, "delivery_time_slot": "14:00-14:30"}
+    _assert_refused(_post(client, payment_method="cheque", **gone), "payment_method")
+    channel = Channel.objects.get(ref="web")
+    channel.config = {**(channel.config or {}), "surface_policy": {"fulfillment_types": ["pickup"]}}
+    channel.save()
+    _assert_refused(_post(client, **gone), "fulfillment_type")
+
+
+def test_endereco_salvo_que_sumiu_continua_recusado(client, entrega):
+    """O texto que veio junto não vale no lugar do endereço escolhido."""
+    resp = _post(client, saved_address_id=999999, delivery_time_slot="slot-12")
+    assert resp.status_code == 400, resp.content
+    assert (resp.json()["field"], resp.json()["detail"]) == ("saved_address_id", "Endereço não encontrado.")
+
+
+def test_presente_sem_destinatario_diz_os_dois_campos(client, entrega):
+    resp = _post(client, delivery_time_slot="slot-12", is_gift=True)
+    assert resp.status_code == 400, resp.content
+    body = resp.json()
+    assert body["field"] == "recipient_name" and set(body["errors"]) == {"recipient_name", "recipient_phone"}

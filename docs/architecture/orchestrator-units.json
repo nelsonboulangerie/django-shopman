@@ -21,13 +21,16 @@
             "FULFILLMENT_REQUIRED",
             "DATE_REQUIRED",
             "ADDRESS_REQUIRED",
+            "DELIVERY_NOT_OFFERED",
+            "PICKUP_NOT_OFFERED",
             "PAYMENT_REQUIRED",
             "Requirement",
             "pending",
             "_receiving",
             "_when",
             "_day",
-            "_address_and_document"
+            "_address_and_document",
+            "_gift"
           ]
         }
       ],
@@ -47,13 +50,82 @@
       "out_of_extraction": false
     },
     {
+      "id": "checkout.gift",
+      "question": "Este presente pode ser entregue, ou falta quem o recebe?",
+      "owner": "checkout.gift",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.gift:build_gift_data",
+      "authoritative_symbols": [
+        "shopman.shop.policies.gift:build_gift_data"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/gift.py",
+          "symbols": [
+            "build_gift_data"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/storefront/tests/test_gift.py::BuildGiftDataTests::test_delivery_missing_name_errors"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
+      "id": "customer.phone-input",
+      "question": "Que telefone a pessoa digitou, com o DDD da loja quando ela não o escreve?",
+      "owner": "customer.phone-input",
+      "responsibility": "leitura",
+      "public_entrypoint": "shopman.shop.services.phone_input:normalize_phone_input",
+      "authoritative_symbols": [
+        "shopman.shop.services.phone_input:normalize_phone_input"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/services/phone_input.py",
+          "symbols": [
+            "logger",
+            "_DEFAULT_DDD_FALLBACK",
+            "get_default_ddd",
+            "normalize_phone_input"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "service"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/storefront/tests/test_phone_input_no_invention.py::test_customer_phone_input_requires_missing_digit_to_be_corrected"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": true
+    },
+    {
       "id": "fulfillment.slot-choice",
       "question": "O horário que o cliente escolheu pode ser prometido, ou por que não?",
       "owner": "fulfillment.slot-choice",
       "responsibility": "decisão",
-      "public_entrypoint": "shopman.shop.policies.slot_choice:delivery_slot_error",
+      "public_entrypoint": "shopman.shop.policies.slot_choice:slot_refusal",
       "authoritative_symbols": [
-        "shopman.shop.policies.slot_choice:delivery_slot_error"
+        "shopman.shop.policies.slot_choice:slot_refusal"
       ],
       "entrypoint_kind": "symbol",
       "sources": [
@@ -71,8 +143,9 @@
             "starts_before",
             "acceptance_slot_error",
             "set_time_error",
-            "validate_pickup_slot_selection",
-            "delivery_slot_error"
+            "slot_refusal",
+            "_pickup_words",
+            "validate_pickup_slot_selection"
           ]
         }
       ],
@@ -6639,6 +6712,39 @@
       "out_of_extraction": false
     },
     {
+      "id": "calendar.closures",
+      "question": "Quais exceções do calendário fecham a casa, sem o expediente especial?",
+      "owner": "calendar.closures",
+      "responsibility": "leitura",
+      "public_entrypoint": "shopman.shop.services.business_calendar:closures",
+      "authoritative_symbols": [
+        "shopman.shop.services.business_calendar:closures"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/services/business_calendar.py",
+          "symbols": [
+            "closures"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "service"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_business_calendar.py::test_closures_leave_out_the_day_with_special_hours_and_the_unreadable_entry"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": true
+    },
+    {
       "id": "shop.local-timezone",
       "question": "Qual fuso local deve ser usado para apresentar os horários da loja?",
       "owner": "shop.local-timezone",
@@ -6652,6 +6758,8 @@
         {
           "path": "shopman/shop/services/business_calendar.py",
           "symbols": [
+            "local_now",
+            "today",
             "shop_timezone",
             "_localtime_for_shop"
           ]
@@ -16435,9 +16543,7 @@
         {
           "path": "shopman/shop/services/preorder_dates.py",
           "symbols": [
-            "preorder_config",
             "max_preorder_days",
-            "closed_date",
             "date_refusal"
           ]
         }

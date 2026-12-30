@@ -1,4 +1,4 @@
-"""Gift (entrega para terceiro) — integrity gate for checkout.
+"""Gift (entrega para terceiro): a integridade do presente, para toda superfície.
 
 Spec canônica: ``docs/plans/GIFT-UX-PLAN.md``. Presente desacopla o
 destinatário e o endereço do comprador, **sem** tocar identidade nem cobrança
@@ -15,7 +15,7 @@ A função é pura (sem request) para ser testável isoladamente.
 
 from __future__ import annotations
 
-from ._phone import normalize_phone_input
+from shopman.shop.services.phone_input import normalize_phone_input
 
 
 def build_gift_data(
