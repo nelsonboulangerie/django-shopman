@@ -196,7 +196,7 @@ class _Desk:
     que a pessoa pediu; ``later``, o resumo que ela deixou para depois; ``told``, o aviso escrito em cada sacola e pedido."""
 
     def __init__(self, page, said: str = ""):
-        self.page, self.talk, self.data, self.said = page, page.talk, (page.cart.data or {}) if page.cart else {}, said
+        self.page, self.talk, self.data, self.said = page, page.talk, page.data, said
         self.asks = {"n": 0, "open": None, "later": "", "told": {}, **((self.talk.flags or {}).get("asks") or {})}
         self.cart = None if page.shown is None or page.shown.is_empty else page.shown
         self.orders = [order for order in page.orders if page.opens(order)]
@@ -283,7 +283,7 @@ class _Desk:
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))
         if wants:
-            return acting.spoken(wants[0], self.page)
+            return acting.spoken(wants[0])
         short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
         if short:
             return f"Faltam {short.remaining_display} para o pedido mínimo."
@@ -316,7 +316,7 @@ class _Desk:
             *((f"{said} (observação: {notes})", f"{said} (com observação)") if notes else said for said, notes in items),
             *((f"{row.label}: menos {row.amount_display}", f"Desconto: {row.amount_display}") for row in cart.order_discount_lines),
             *([f"Taxa de entrega: {cart.delivery_fee_display}"] if delivery and cart.delivery_fee_display else []),
-            f"Total: {cart.grand_total_display}", f"{mode.capitalize()}: {day}, {time}",
+            f"Total: {cart.grand_total_display}", f"{mode.capitalize()}: {day}, {time}" + (f". {reading.PROMISE}" if data["delivery_time_slot"] == reading.NO_SLOT else ""),
             *([(f"Endereço: {', '.join([address, *extra])}", reading.placed(where))] if delivery else []),
             *([(f"Presente para {(data.get('recipient') or {}).get('name') or 'outra pessoa'}", "É presente")] if data.get("is_gift") else []),
             f"Pagamento: {payment_method_label(data['payment']['method'])}",
@@ -344,7 +344,7 @@ class _Desk:
                 expected_revision=cart.rev, expected_total_q=sum(int(line["line_total_q"]) for line in cart.items),
                 expected_grand_total_q=self.cart.grand_total_q, ops=[{"op": "set_data", "path": path, "value": value} for path, value in {
                     "customer": {**(self.data.get("customer") or {}), **who}, "order_notes": note, "legal": order_legal_snapshot(),
-                    "concierge": {"conversation_id": talk.pk}, "save_as_default": False}.items()])
+                    "delivery_time_slot": self.data["delivery_time_slot"], "concierge": {"conversation_id": talk.pk}, "save_as_default": False}.items()])
         except Exception as error:
             self.asks["told"] = told        # a sacola recalculada ficou, com o aviso escrito nela
             raise _why(error, self.page) from error

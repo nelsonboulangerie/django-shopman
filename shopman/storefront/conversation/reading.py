@@ -75,9 +75,9 @@ AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label
 SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não sei dizer se é", "free": "é"}
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
 OTHER_PLACE = "outro endereço salvo"
-NO_HOUR = no_set_time.NO_SET_TIME["label"]
-NO_HOUR_WHY = slot_choice.LARGE_ORDER_NO_SET_TIME.partition(".")[0]
+NO_HOUR, NO_SLOT = no_set_time.NO_SET_TIME["label"], no_set_time.NO_SET_TIME["ref"]
 PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."        # o que se promete no lugar da hora
+HOURLESS = f"{slot_choice.LARGE_ORDER_NO_SET_TIME.partition('.')[0]}. {PROMISE}"
 WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
          "Falta o endereço da entrega, e a casa o pergunta.")
 #: Na conversa o código vai sozinho na mensagem seguinte. O que nasce depois chega pelo aviso de pagamento do pedido.
@@ -116,6 +116,14 @@ class _Page:
         if self._shown is None or self._shown[0] is not self.cart:
             self._shown = (self.cart, build_cart(channel_ref=self.channel, session=self.cart))
         return self._shown[1]
+
+    @property
+    def data(self) -> dict:
+        """O rascunho, com a hora que vale agora. Se só serve "sem horário marcado", a loja não pergunta; se deixou de servir, sai."""
+        data = (self.cart.data or {}) if self.cart else {}
+        fits = open_windows(self) if data.get("delivery_date") else []
+        holds = not fits or (NO_HOUR in fits) == (data.get("delivery_time_slot") == NO_SLOT)
+        return data if holds else {**data, "delivery_time_slot": NO_SLOT if NO_HOUR in fits else ""}
 
     def short(self, line) -> str:
         """Por que a linha não vai inteira no dia da sacola: até quanto dá, ou que não há. A IA e a pessoa leem o mesmo."""
@@ -226,9 +234,9 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
              sets=["total_in_cart"], sku={"enum": skus}, total_in_cart=COUNT),
         *_changes(page),
         _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
-             'endereço, dia ou hora. day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
+             'endereço, dia ou hora. day é AAAA-MM-DD; time é a hora que ela pede, mesmo que a casa não a marque; place é um endereço salvo dela. "" mantém o que está.',
              sets=["mode", "day", "time", "place", "pay"],
-             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows(page)]}, place={"enum": ["", *places(page)]},
+             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *(hour for hour in windows() if hour != NO_HOUR)]}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
         *([_act("address", 'O endereço que a pessoa escreveu, mesmo só a rua ou só o CEP: a casa o anota, completa pelo mapa e mostra o que '
                 'falta. text "" mantém a rua e troca só o resto; complement aceita "sem complemento".',
@@ -298,13 +306,10 @@ def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
     return {label if labels.count(label) == 1 else f"{label} ({ref})": ref for ref, label in options}
 
 
-def windows(page: _Page | None = None) -> dict[str, str]:
-    """Os horários da casa nestes dias, pela hora em que começam e o dia de que são. Com a ``page``, só os da sacola: sem hora marcada, só o pedido grande, e só assim."""
-    days, alone = range(WEEK_DAYS), {NO_HOUR: no_set_time.NO_SET_TIME["ref"]}
-    grid = {_starts(window["ref"], window["label"], " de outro dia" if ahead else " de hoje"): window["ref"]
-            for ahead in days for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))}
-    large = page and page.cart and (page.cart.data or {}).get("delivery_date") and alone.keys() & {*open_windows(page)}
-    return grid | alone if page is None else alone if large else grid
+def windows() -> dict[str, str]:
+    """Os horários da casa nestes dias, pela hora em que começam e o dia de que são. O sem hora marcada quem anota é a loja."""
+    return {_starts(window["ref"], window["label"], " de outro dia" if ahead else " de hoje"): window["ref"]
+            for ahead in range(WEEK_DAYS) for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))} | {NO_HOUR: NO_SLOT}
 
 
 def _starts(ref: str, label: str, of: str = "") -> str:
@@ -398,15 +403,13 @@ def _cart(page: _Page) -> None:
     if cart is None or cart.is_empty:
         page.add("Sacola", "vazia")
         return
-    data, coupon = page.cart.data or {}, f"Cupom {cart.coupon_code}"
-    fits, slot = open_windows(page) if data.get("delivery_date") else [], data.get("delivery_time_slot")
+    slot, coupon = (data := page.data).get("delivery_time_slot"), f"Cupom {cart.coupon_code}"
     for line in cart.items:
         waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
-        hour = line.promise and ("" if NO_HOUR in fits else line.promise.text)        # sem hora a marcar, a do item não se promete
         page.add(
             f"Na sacola, {json_quantity(line.qty)} {line.name}", line.options_summary, line.line_total_display,
             None if line.is_available or waiting else page.short(line),
-            _inside(hour if line.promise else line.planned_for_notice or line.waitlist_notice),
+            _inside((slot != NO_SLOT and line.promise.text) if line.promise else line.planned_for_notice or line.waitlist_notice),        # a hora é a da sacola
             "com observação" if line.notes else None,
         )
     for name, about, answer in suits(lines_of(page.cart).values(), (one["about"] for one in avoids)):
@@ -420,10 +423,9 @@ def _cart(page: _Page) -> None:
                  f"{_money(short.minimum_q)}", f"faltam {_money(short.remaining_q)}")
     page.add("Recebimento da sacola", *(told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)),
              "com observação no pedido" if data.get("order_notes") else None)
-    if fits and not slot:
-        page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(fits))
-    if NO_HOUR in fits:        # o motivo e a promessa são fatos, e fato se lê aqui: só no ``reason`` de fechar, a revisão não os acha
-        page.add("Hora desta sacola", _inside(NO_HOUR_WHY), _inside(PROMISE.rstrip(".")), None if slot else "falta a pessoa aceitar")
+    if data.get("delivery_date") and not slot:
+        page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(open_windows(page)))
+    page.add("Hora desta sacola", slot == NO_SLOT and _inside(HOURLESS.rstrip(".")))
     if delivery:
         where = data.get("delivery_address_structured") or {}
         page.add("Entrega da sacola", placed(where) if where or data.get("delivery_address") else None,        # sem ele, quem diz é a pergunta

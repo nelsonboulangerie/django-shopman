@@ -888,86 +888,79 @@ def large(monkeypatch):
         day and day > _in(0) and sum(qty for sku, qty in lines if sku == "PAO") >= 15))
 
 
-NO_HOUR = "Sem horário marcado"
+NO_HOUR, PROMISE = "Sem horário marcado", "Avisamos assim que ficar pronto, dentro do expediente."
+HOURLESS = f"Para essa quantidade não marcamos horário. {PROMISE}"
 
 
 def _times(world):
     return next(offer for offer in look(world).offers if offer.ref == "receive").args["time"]["enum"]
 
 
-def test_only_the_large_order_can_go_without_an_hour(world, large):
-    """A lista só traz o que a loja aceita: sem hora marcada, só o pedido grande, e ele não tem outra."""
-    assert NO_HOUR not in _times(world) and len(_times(world)) > 2
+def test_the_large_order_goes_without_an_hour_and_nobody_is_asked(world, large):
+    """Treino, f04: pedir que ela aceitasse a única opção que há parava a conversa. Com uma opção só, a loja anota e conta."""
     act(world, put("PAO", 16), receive(mode="pickup"))
-    assert NO_HOUR not in _times(world)        # sem o dia, a casa ainda não sabe se é grande
-    act(world, receive(day=_in(1).isoformat()), slot="m2:1")
-    assert _times(world) == ["", NO_HOUR]
-    assert act(world, receive(time=NO_HOUR), slot="m3:1").block.text.startswith("Fica sem horário marcado.")
-    assert _times(world) == ["", NO_HOUR]
-    act(world, put("PAO", 2), slot="m4:1")
-    assert NO_HOUR not in _times(world) and not cart(world).data["delivery_time_slot"]
+    assert not cart(world).data["delivery_time_slot"]        # sem o dia, a casa ainda não sabe se é grande
+    told = act(world, receive(day=_in(1).isoformat()), slot="m2:1")
+    assert told.block.text.endswith(HOURLESS) and told.block.text.count(HOURLESS) == 1 and "ica sem horário" not in told.block.text
+    assert told.topic == "order"        # o resumo, se vier junto, já o conta
+    assert cart(world).data["delivery_time_slot"] == "no-set-time" and NO_HOUR not in _times(world)
+    assert HOURLESS not in act(world, receive(pay="pix"), slot="m3:1").block.text
 
 
-def test_the_table_says_why_the_large_order_has_no_hour_before_and_after_the_yes(world, large):
-    """Treino, f04: a promessa só vinha como o motivo de ``close``, que não é fonte de fatos. A IA a dizia, e a revisão não
-    achava em que se apoiar: bateu no teto nas cinco vezes."""
-    why = f"para essa quantidade não marcamos horário; {PROMISE[0].lower()}{PROMISE[1:-1]}"
-    act(world, put("PAO", 2), receive(mode="pickup", day=_in(1).isoformat()))
+@pytest.mark.parametrize("mode", ["pickup", "delivery"])
+def test_the_table_says_why_the_large_order_has_no_hour(world, large, mode):
+    """Treino, f04: a promessa só vinha como o motivo de ``close``, que não é fonte de fatos, e a revisão não achava em que
+    se apoiar."""
+    act(world, put("PAO", 2), receive(mode=mode, day=_in(1).isoformat()))
     assert "não marcamos horário" not in look(world).read
     assert "disponível" in _said(look(world), "Na sacola, 2 Pão de campanha")
     act(world, put("PAO", 16), slot="m2:1")
-    assert _said(look(world), "Hora desta sacola") == f"{why}; falta a pessoa aceitar"
-    assert "disponível" not in _said(look(world), "Na sacola, 16 Pão de campanha")        # o recibo já não dizia a hora do item
-    act(world, receive(time=NO_HOUR), slot="m3:1")
-    assert _said(look(world), "Hora desta sacola") == why
+    table = look(world)
+    assert _said(table, "Hora desta sacola") == f"p{HOURLESS[1:-1]}" and "Horários que servem" not in table.read
+    assert "disponível" not in _said(table, "Na sacola, 16 Pão de campanha") and "sem horário marcado" in _said(table, "Recebimento da sacola")
 
 
-def test_the_large_order_that_arrives_whole_enters_and_then_goes_without_an_hour(world, large):
-    """O item, o dia e uma hora no mesmo passo: a hora não serve, e a casa diz o que serve. Sem a hora, tudo entra."""
-    before, day = state(world), _in(1).isoformat()
-    refused = act(world, put("PAO", 16), receive(mode="pickup", day=day, time=_times(world)[-1]))
-    assert refused.state == "refused" and state(world) == before
-    assert refused.block.text == (
-        "Para essa quantidade não marcamos horário. Avisamos assim que ficar pronto, dentro do expediente. Pode ser assim?")
-    assert f"Servem, com estes itens: {NO_HOUR}." in refused.block.read
-    assert act(world, put("PAO", 16), receive(mode="pickup", day=day), slot="m1:2").state == "applied"
-    assert NO_HOUR in _said(look(world), "Horários que servem para a sacola") and NO_HOUR in _times(world)
+def test_the_hour_gives_way_to_the_large_order_and_comes_back_with_the_small_one(world, large):
+    """A hora marcada sai quando o pedido cresce, e o recibo conta; o "sem horário" sai quando ele diminui ou o dia muda."""
+    day, hour = _in(1).isoformat(), _times(world)[-1]
+    act(world, put("PAO", 2), receive(mode="pickup", day=day, time=hour))
+    assert cart(world).data["delivery_time_slot"] == reading.windows()[hour]
+    more = act(world, put("PAO", 16), slot="m2:1")
+    assert more.block.text.endswith(HOURLESS) and not more.topic        # nem o resumo cala que a hora marcada saiu
+    less = act(world, put("PAO", 2), slot="m3:1").block.text
+    assert not cart(world).data["delivery_time_slot"] and "lista" not in less and "Disponível a partir das " in less        # ela não escolheu hora errada
+    assert "Horários que servem para a sacola" in look(world).read
+    act(world, put("PAO", 16), slot="m4:1")
+    act(world, receive(day=_in(0).isoformat()), slot="m5:1")
+    assert not cart(world).data["delivery_time_slot"] and "horário a definir" in look(world).read
 
 
-PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."
+def test_the_hour_asked_for_a_large_order_is_answered_and_never_noted(world, large):
+    """O item, o dia e a hora no mesmo passo entram, menos a hora. Se ela insiste, nada muda, e a resposta é a mesma."""
+    day, hour = _in(1).isoformat(), _times(world)[-1]
+    told = act(world, put("PAO", 16), receive(mode="pickup", day=day, time=hour))
+    assert told.state == "applied" and told.block.text.endswith(HOURLESS) and cart(world).data["delivery_time_slot"] == "no-set-time"
+    before = state(world)
+    again = act(world, receive(time=hour), slot="m2:1")
+    assert (again.state, again.block.text) == ("refused", HOURLESS) and state(world) == before
+    both = act(world, receive(time=hour, pay="pix"), slot="m3:1")
+    assert (both.block.text, both.topic) == (f"Fica com pagamento Pix. {HOURLESS}", "") and cart(world).data["payment"] == {"method": "pix"}
 
 
-def _missing_hour(world):
-    want = Requirement("delivery_time_slot", requirements.MISSING, slot_choice.PICKUP_SLOT_REQUIRED)
-    return acting.spoken(want, reading.open_page(Conversation.objects.get(pk=world.talk.pk), Party(str(world.talk.pk), "verified", 0)))
-
-
-def test_the_hour_is_asked_with_what_the_shop_offers(world, large):
-    """Sem hora a marcar, perguntar "qual horário?" é pedir o que a loja não aceita: a pergunta é a frase do dono."""
-    act(world, put("PAO", 2), receive(mode="pickup", day=_in(1).isoformat()))
-    assert _missing_hour(world) == "Qual horário você prefere?"
-    act(world, put("PAO", 16), slot="m2:1")
-    assert _missing_hour(world) == f"Para essa quantidade não marcamos horário. {PROMISE} Pode ser assim?"
+def test_what_the_plan_changed_since_the_cart_was_kept_is_what_the_table_says(world, monkeypatch):
+    """O pedido fica grande, ou deixa de ser, sem ninguém mexer na sacola: quem lê não fica com a hora de antes."""
+    act(world, put("PAO", 2), receive(mode="pickup", day=_in(1).isoformat(), time=_times(world)[-1]))
+    monkeypatch.setattr("shopman.shop.services.stock.beyond_suggestion", lambda lines, day: True)
+    assert "sem horário marcado" in _said(look(world), "Recebimento da sacola")
+    assert act(world, receive(pay="pix"), slot="m2:1").block.text == f"Fica com pagamento Pix. {HOURLESS}"
+    monkeypatch.setattr("shopman.shop.services.stock.beyond_suggestion", lambda lines, day: False)
+    assert "horário a definir" in _said(look(world), "Recebimento da sacola")
 
 
 @pytest.mark.parametrize("qty, says", [(3, True), (16, False)])
 def test_the_receipt_does_not_say_an_hour_the_shop_does_not_set(world, large, qty, says):
     told = act(world, put("PAO", qty), receive(mode="pickup", day=_in(1).isoformat())).block.text
     assert ("Disponível a partir das " in told) is says and ("isponível" in told) is says
-
-
-def test_who_goes_without_an_hour_always_reads_the_promise_once(world, large):
-    """Se ela mesma disse "sem horário", ou se a IA perguntou com as palavras dela, quem promete avisar é o recibo."""
-    act(world, put("PAO", 16), receive(mode="pickup", day=_in(1).isoformat()))
-    world.talk.messages.create(role="assistant", kind="note", text="Pode ser sem horário marcado?")
-    told = act(world, receive(time=NO_HOUR, pay="pix"), slot="m2:1")
-    assert told.block.text == f"Fica sem horário marcado, com pagamento Pix. {PROMISE}" and not told.topic
-    act(world, put("PAO", 2), slot="m3:1")
-    world.talk.messages.create(role="assistant", kind="note", text=f"Para essa quantidade não marcamos horário. {PROMISE} Pode ser assim?")
-    act(world, put("PAO", 16), slot="m4:1")
-    yes = act(world, receive(time=NO_HOUR), slot="m5:1")        # leu a pergunta e aceitou
-    assert yes.block.text == "Certo. Fica sem horário marcado." and yes.topic        # o resumo, se vier junto, já o conta
-    assert "Certo" not in act(world, receive(pay="pix"), slot="m6:1").block.text
 
 
 def test_the_day_refused_comes_back_to_the_model_with_the_year(world):
