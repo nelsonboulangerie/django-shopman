@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2082",
+  "tipo": "solicitacao",
+  "origem": "issue #6495",
+  "compromisso": "Nenhum princípio essencial deve depender exclusivamente da memória, da boa vontade ou da competência individual de quem o executa. Toda solicitação, feature request, spec, correção, melhoria, refatoração, política, agente, motor, código, copy, pixel, interface e processo deve ser julgada por esses critérios [Simples, Robusto, Elegante, Omotenashi e Kaizen]. (issue #6495)",
+  "dono": "Engenharia",
+  "criado": "2026-12-30",
+  "revisar_em": "2027-01-06",
+  "gatilho": "-",
+  "estado": "ABERTO",
+  "prova": "-"
+}
