@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
@@ -20,6 +21,7 @@ from shopman.shop.models import DeliveryDistanceBand, DeliveryZone
 from shopman.shop.services import attributes, order_view_link, waitlist
 from shopman.shop.tests.test_teto_proposto_dia_sem_plano import _sugestao
 from shopman.storefront.conversation import closing, reading, shell
+from shopman.storefront.conversation.closing import ClosingStore
 from shopman.storefront.conversation.shelf import ShopShelf
 from shopman.storefront.tests.conversation._phone import CPF, SUBJECT, ask, say
 from shopman.storefront.tests.conversation.test_acting import (  # noqa: F401
@@ -78,6 +80,37 @@ def test_the_pix_that_is_born_later_reaches_the_person_by_itself(asked, settings
     code = Order.objects.get().data["payment"]["copy_paste"]
     call_command("process_directives", "--topic", "notification.send", "--limit", "9")
     assert code and [code in one for one in asked.heard[before:]].count(True) == 1, asked.heard[before:]
+
+
+def test_the_queue_of_the_batch_says_the_same_as_the_page_and_there_is_no_pix_yet(asked):
+    """"já fiz o pix", com o pedido na fila da fornada: a página diz que nada foi cobrado, e a conversa não dizia."""
+    waiting = "Quando a fornada ficar pronta, avisamos para você confirmar. Nada foi cobrado ainda."
+    heard = asked.says("sim")
+    order = Order.objects.get()
+    assert waitlist.state_for(order) == waitlist.FERMATA and heard.count(waiting) == 1 and "fila de espera" in heard, heard
+    asked.says("já fiz o pix", say("Ainda não há código."))
+    views = next("\n".join(table["views"]) for table in map(json.loads, asked.mind.read[::-1]) if "views" in table)
+    assert reading.NO_PIX in views and waiting in views
+
+
+def test_each_moment_of_the_queue_is_said_as_the_page_says_it(asked):
+    asked.says("sim")
+    order = Order.objects.get()
+
+    def said(**state):
+        waitlist._write_state(order, sku="PAO", **state)
+        return asked.says("como está?", ask("order", order=order.ref), say()), "\n".join(
+            block.read for block in ClosingStore().look(Party(str(asked.talk.pk), "verified", 0), "order", {"order": order.ref}).blocks)
+
+    called, read = said(state=waitlist.CONFIRMING, deadline=(timezone.now() + timedelta(minutes=9)).isoformat())
+    how = 'Para confirmar, toque em "Confirmar meu pedido" na página do pedido.'
+    assert "Chegou a sua vez!" in called and how in called and how in read and "Nada foi cobrado ainda" not in called
+    waitlist._write_state(order, deadline=(timezone.now() - timedelta(minutes=1)).isoformat())
+    assert waitlist.sweep_expired() == 1
+    order.refresh_from_db()
+    gone, _read = said(state=waitlist.RELEASED)
+    assert "A vaga passou a vez. O prazo de confirmação passou" in gone and "Nada foi cobrado" in gone, gone
+    assert "Avisamos em seguida" not in gone and "Quando a fornada" not in gone
 
 
 def test_the_yes_repeated_makes_no_other_order(asked):
