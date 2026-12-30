@@ -733,6 +733,14 @@ def _values(
     return queryset.order_by(*order_by).values(*fields)
 
 
+def _project_conversation_row(row: dict[str, Any]) -> Mapping[str, Any]:
+    """Das marcas da conversa sai a alergia que a pessoa avisou sobre ela mesma. A de outra pessoa
+    (``whose`` preenchido) é dado de saúde de outra pessoa: não sai."""
+    noted = (row.pop("flags") or {}).get("avoids") or []
+    row["avoids"] = [{key: one.get(key) for key in ("about", "words", "at")} for one in noted if one.get("whose") == ""]
+    return row
+
+
 def _rename(source: str, target: str) -> Callable[[dict[str, Any]], Mapping[str, Any]]:
     def transform(row: dict[str, Any]) -> Mapping[str, Any]:
         row[target] = row.pop(source)
@@ -1217,7 +1225,9 @@ def _write_export(writer: _ObjectWriter, customer: Any) -> None:
             "last_outbound_at",
             "created_at",
             "updated_at",
+            "flags",
         ),
+        transform=_project_conversation_row,
     )
     writer.array(
         "conversation_bindings",

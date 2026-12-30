@@ -148,3 +148,45 @@ def test_a_previa_da_retirada_solta_o_endereco_salvo_da_sacola(client, refused_g
     data = Session.objects.get(session_key=client.session["cart_session_key"]).data
     left = {k: data[k] for k in ("delivery_address", "delivery_address_structured", "saved_address_id") if data.get(k)}
     assert left == {}, f"a retirada ficou com a entrega: {left}"
+
+
+@pytest.mark.parametrize(("days", "slot", "stays"), [
+    (1, "do dia", ("delivery_date", "delivery_time_slot")),  # a grade é a mesma nos dois: segue valendo
+    (1, "de hoje", ("delivery_date",)),  # o dia das reservas fica, a hora que ele não tem sai
+    (-1, "do dia", ()),
+])
+def test_o_horario_velho_da_entrega_nao_vai_para_a_retirada(client, refused_gift, days, slot, stays):
+    """Trocar para retirada deixava na sacola o dia que passou e a hora que o dia não tem."""
+    from datetime import timedelta
+
+    from shopman.shop.services import business_calendar, fulfillment_window
+
+    day = business_calendar.today() + timedelta(days=days)
+    session = Session.objects.get(session_key=client.session["cart_session_key"])
+    session.data = {
+        **session.data, "delivery_date": day.isoformat(),
+        "delivery_time_slot": today_pickup_slot() if slot == "de hoje" else fulfillment_window.canonical_slots()[0]["ref"],
+    }
+    session.save(update_fields=["data"])
+
+    resp = client.patch("/api/v1/checkout/draft/", data=json.dumps({"fulfillment_type": "pickup"}), content_type="application/json")
+
+    data = Session.objects.get(pk=session.pk).data
+    assert resp.status_code == 200 and data["fulfillment_type"] == "pickup"
+    assert tuple(key for key in ("delivery_date", "delivery_time_slot") if data.get(key)) == stays
+
+
+def test_o_horario_que_o_dia_novo_nao_tem_sai_com_a_troca(client, refused_gift):
+    from datetime import timedelta
+
+    from shopman.shop.services import business_calendar
+    from shopman.shop.services import cart as cart_service
+
+    key = client.session["cart_session_key"]
+    session = Session.objects.get(session_key=key)
+    session.data = {**session.data, "fulfillment_type": "pickup", "delivery_time_slot": today_pickup_slot()}
+    session.save(update_fields=["data"])
+
+    moved = cart_service.change_cart_day(session_key=key, channel_ref="web", chosen=business_calendar.today() + timedelta(days=1))
+
+    assert moved.data["delivery_date"] and not moved.data["delivery_time_slot"]

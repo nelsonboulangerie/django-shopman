@@ -9,9 +9,11 @@ import pytest
 from django.db import close_old_connections, connection, connections
 from shopman.orderman.models import Session
 
+from shopman.shop.attribute_defaults import ensure_definitions
 from shopman.shop.conversational.kernel.contracts import Call, Party
 from shopman.shop.models import Conversation
 from shopman.shop.services import account
+from shopman.storefront.concierge import inbound_sweep
 from shopman.storefront.conversation.acting import ShopStore, _Asked, _Change
 
 pytestmark = [
@@ -19,6 +21,12 @@ pytestmark = [
     pytest.mark.usefixtures("service_hours_clock"),
     pytest.mark.skipif(connection.vendor != "postgresql", reason="Exige duas conexões independentes no PostgreSQL"),
 ]
+
+
+@pytest.fixture(autouse=True)
+def _the_attributes_of_the_house(db):
+    """O registro nasce numa migração, e o caso anterior esvaziou o banco: sem ele, ler a alergia falha."""
+    ensure_definitions()
 
 
 def _alone(work):
@@ -102,6 +110,7 @@ def test_deleting_the_account_at_the_same_time_never_deadlocks(world, monkeypatc
         deleting.set()
         if winner == "a exclusão":
             changing.wait(2)
+            changing.set()        # espera uma vez só: a exclusão passa por aqui muitas vezes
         return revoke(*args)
 
     monkeypatch.setattr(_Change, "_own", holding)
@@ -121,3 +130,27 @@ def test_deleting_the_account_at_the_same_time_never_deadlocks(world, monkeypatc
     assert receipt.state == ("applied" if winner == "a mudança" else "refused") and gone[0] == world.customer.ref
     assert not Conversation.objects.filter(pk=world.talk.pk).exists()
     assert not Session.objects.filter(state="open", data__customer__ref=world.customer.ref).exists()
+
+
+def test_the_sweep_of_the_minutes_erases_neither_the_receipt_nor_the_allergy(world, monkeypatch):
+    """A varredura do ManyChat segue viva com a Concierge antiga desligada, e grava nas mesmas marcas da conversa."""
+    changing, marked, real = Event(), Event(), _Change._tell
+
+    def holding(self, before):
+        changing.set()
+        marked.wait(2)        # sem trava a varredura já leu as marcas de antes; com ela, espera, e isto só passa o prazo
+        return real(self, before)
+
+    monkeypatch.setattr(_Change, "_tell", holding)
+    allergy = Call("allergy", {"about": "ovos", "whose": "", "words": "", "has": "sim"})
+
+    def sweep():
+        changing.wait(20)
+        inbound_sweep._mark(world.talk, checked_at="agora")
+        marked.set()
+
+    receipt, _none = _at_once(
+        lambda: ShopStore().act(Party(str(world.talk.pk), "verified", 0), (Call("put", {"sku": "PAO", "qty": 5}), allergy), slot="m1:1"), sweep)
+    flags = Conversation.objects.get(pk=world.talk.pk).flags
+    assert receipt.state == "applied" and _slots(world) == ["m1:1"] and [one["about"] for one in flags["avoids"]] == ["ovos"]
+    assert flags["inbound_sweep"] == {"checked_at": "agora"}

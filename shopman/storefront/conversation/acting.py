@@ -8,6 +8,7 @@ exclusão da conta. O mapa é consultado antes delas; com elas, a taxa só usa o
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from collections.abc import Mapping
 
 from django.db import transaction
@@ -42,6 +43,7 @@ LOST = ("Não consegui localizar esse endereço para calcular a entrega. Confira
 NO_STREET = ("Para a entrega, preciso também da rua. Pode escrever o endereço ou enviar sua localização pelo WhatsApp.", "falta a rua")
 NOT_IN_CART = ("Esse item não está na sua sacola.", "o item não está na sacola")
 WHICH = ("Esse item está na sua sacola com escolhas diferentes. Deixei como estava.", "há mais de uma linha deste item, cada uma com a sua escolha")
+ELSEWHERE = ("A sacola do site mudou enquanto eu preparava isso. Vou olhar de novo.", "a sacola do site mudou ou fechou depois da leitura")
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
 CLASH = ("Entendi duas respostas para a mesma coisa. Deixei a sua sacola como estava.",
          "o pedido traz dois valores para o mesmo campo, ou retirada com endereço de entrega")
@@ -138,11 +140,11 @@ def _next_days() -> str:
 
 def _joined(calls: list[Mapping]) -> dict:
     """Várias chamadas do mesmo tipo são um pedido só. Dois valores para a mesma coisa, a loja não escolhe."""
-    whole: dict = {}
+    whole: dict = defaultdict(str)
     for name, value in (pair for args in calls for pair in args.items()):
-        if value and whole.get(name, "") not in ("", value):
+        if value and whole[name] not in ("", value):
             raise Refused(*CLASH)
-        whole[name] = value or whole.get(name, "")
+        whole[name] = value or whole[name]
     return whole
 
 
@@ -153,18 +155,17 @@ class _Asked:
         self.answer, calls = (change, ()) if isinstance(change, Answer) else (None, change)
         self.puts = [call for call in calls if call.offer.partition(":")[0] == "put"]
         self.of = {kind: [call.args for call in calls if call.offer == kind] for kind in ("receive", "address", "note", "allergy", "bring")}
-        self.receive = dict.fromkeys(("mode", "day", "time", "place", "pay"), "")
         self.where, self.there, self.saved, self.shown, self.partly = None, None, None, "", False
-        self.known: list[dict] = []        # os endereços com que se contava: se a sacola estiver em outro, a conversa andou
 
     def locate(self, page) -> None:
         said, sent = _joined(self.of["address"]), self.answer or self.of["address"] or any(args["place"] for args in self.of["receive"])
-        self.receive |= _joined([*self.of["receive"], *([{"mode": "delivery"}] if sent else [])])        # dizer onde é escolher entrega
+        self.receive = _joined([*self.of["receive"], *([{"mode": "delivery"}] if sent else [])])        # dizer onde é escolher entrega
         if self.of["bring"]:
-            if (there := reading.site_cart(page)) is None:        # fechou ou veio para cá entre a mesa e o pedido
-                raise session_transfer.TransferRefused("no_cart")
-            self.there = carts.get_open_session(session_key=there.session_key, channel_ref=there.channel_ref)
-        self.known = [(cart.data or {}).get("delivery_address_structured") or {} if cart else {} for cart in (page.cart, self.there)]
+            self.there = reading.site_cart(page)
+            if self.there is None or {self.there.offer_id} != {args["cart"] for args in self.of["bring"]}:
+                raise Refused(*ELSEWHERE)
+        site = self.there and carts.get_open_session(session_key=self.there.source_key, channel_ref=self.there.source_channel)
+        self.known = [(cart.data or {}).get("delivery_address_structured") or {} if cart else {} for cart in (page.cart, site)]
         try:
             if self.answer:
                 self.where = address.compose(current=None, pin=self._pin(page), text="", parts={})
@@ -243,9 +244,9 @@ class _Change:
             return
         self._own()
         if not asked.where and asked.receive["mode"] != "pickup" and (self.data.get("delivery_address_structured") or {}) not in asked.known:
-            raise Refused(*MOVED)
+            raise Refused(*MOVED)        # está em endereço com que não se contava: a conversa andou
         if asked.receive["mode"]:        # antes dos itens: a entrega que sai não se calcula de novo
-            carts.set_delivery_draft(**self.door, fulfillment_type=asked.receive["mode"], delivery_address_structured=asked.where)
+            carts.set_delivery_draft(**self.door, fulfillment_type=asked.receive["mode"], delivery_address_structured=asked.where, settle=False)
         if asked.where:
             self._set(delivery_address=asked.where["formatted_address"], saved_address_id=asked.saved)
         self._items()
@@ -259,10 +260,9 @@ class _Change:
         """A sacola desta conversa, aberta se preciso. Só quem provou o número a prende à conta e ao telefone: prender
         abandona a outra sacola do mesmo dono."""
         talk, customer = self.talk, self.page.customer
-        if there := self.asked.there:
-            offer = session_transfer.offer(there.channel_ref, there.session_key, talk.channel_ref, customer_ref=customer.ref, actor="concierge")
-            receipt = session_transfer.accept(offer, actor="concierge", dest_context=session_transfer.TransferDestination(
-                customer_ref=customer.ref, verified_customer=True, session_key=self.page.cart.session_key if self.page.cart else ""))
+        if self.asked.there:
+            receipt = session_transfer.accept(self.asked.there, actor="concierge", dest_context=session_transfer.TransferDestination(
+                customer_ref=customer.ref, verified_customer=True, only_this=True, session_key=self.page.cart.session_key if self.page.cart else ""))
             talk.session_key = receipt.dest_session_key
             self._set(concierge={"conversation_id": talk.pk})
             self.told += [(line, "", "") for line in transfer_difference_lines(receipt.differences)]
@@ -289,7 +289,7 @@ class _Change:
         for call in (call for call in self.asked.puts if not call.args["qty"]):
             self._put(call)
         if day:
-            self.page.cart = carts.change_cart_day(**self.door, chosen=reading._date(day))
+            self.page.cart = carts.change_cart_day(**self.door, chosen=reading._date(day), settle=False)
             self._set(delivery_date=day)        # hoje também: no site quem o diz é o formulário, no envio
         for call in (call for call in self.asked.puts if call.args["qty"]):
             self._put(call)

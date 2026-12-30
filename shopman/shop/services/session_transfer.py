@@ -153,7 +153,8 @@ class TransferDestination:
     """Quem aceita e o que o destino já mostra.
 
     ``session_key`` é a sacola que o destino já tem na mão (a do navegador, a da
-    conversa): com itens, é nela que os itens que chegam entram.
+    conversa): com itens, é nela que os itens que chegam entram. Com ``only_this``, é nela ou
+    numa nova, nunca noutra sacola da mesma pessoa; e, mesmo vazia, ela guarda o que já escolheu.
     """
 
     customer_ref: str = ""
@@ -161,6 +162,7 @@ class TransferDestination:
     verified_customer: bool = False
     session_key: str = ""
     origin_channel: str = ""
+    only_this: bool = False
 
 
 @dataclass
@@ -334,6 +336,8 @@ def accept(offer: TransferOffer, *, dest_context: TransferDestination, actor: st
             existing[0] if existing else None,
         )
 
+        merged = into is not None and bool(_sellable_lines(into))
+
         from shopman.shop.services import sessions
 
         source_data = dict(source.data or {})
@@ -382,7 +386,7 @@ def accept(offer: TransferOffer, *, dest_context: TransferDestination, actor: st
             differences=differences,
             carried_lines=len(carried),
             carried_units=_qty_text(sum((_qty(line) for line in carried), Decimal(0))),
-            merged=into is not None,
+            merged=merged,
         )
         source_data["transferred_to"] = {
             "channel_ref": offer.dest_channel,
@@ -476,21 +480,27 @@ def _authorize(source: Session, dest_context: TransferDestination) -> None:
 
 
 def _destination_carts(dest_channel: str, dest_context: TransferDestination, *, principal) -> list[Session]:
-    """As sacolas abertas COM itens que o destino já tem para esta pessoa, travadas."""
+    """As sacolas abertas COM itens que o destino já tem para esta pessoa, travadas.
+
+    A que está na mão, se não for da conta de outra pessoa, e as da conta de quem aceita. Nunca pelo
+    telefone: o número muda de dono, e a sacola de quem o tinha não é de quem o tem.
+    """
     match = models.Q(pk__in=[])
     if dest_context.session_key:
         match |= models.Q(session_key=dest_context.session_key)
-    if principal is not None:
+    if principal is not None and not dest_context.only_this:
         match |= models.Q(data__customer__ref=principal.ref)
-        if principal.phone:
-            match |= models.Q(handle_type="phone", handle_ref=principal.phone)
     candidates = (
         Session.objects.select_for_update()
         .filter(channel_ref=dest_channel, state="open")
         .filter(match)
         .order_by("pk")
     )
-    return [candidate for candidate in candidates if _sellable_lines(candidate)]
+    return [
+        candidate for candidate in candidates
+        if (dest_context.only_this or _sellable_lines(candidate))
+        and (principal is None or _owner_ref(candidate) in ("", principal.ref))
+    ]
 
 
 def _carried_data(

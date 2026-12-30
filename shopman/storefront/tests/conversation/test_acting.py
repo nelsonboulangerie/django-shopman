@@ -17,6 +17,7 @@ from shopman.stockman.models import Hold
 from shopman.shop.conversational.kernel.contracts import Answer, Call, Party
 from shopman.shop.models import Conversation, ConversationBinding, DeliveryDistanceBand
 from shopman.shop.services import attributes, cep_lookup, geocoding
+from shopman.shop.services import cart as carts
 from shopman.storefront.conversation import reading
 from shopman.storefront.conversation.acting import ShopStore
 from shopman.storefront.tests.conversation.test_reading import (
@@ -519,6 +520,10 @@ def test_a_saved_address_is_chosen_by_its_nickname_and_the_street_is_only_for_th
     assert next(o for o in look(world, assurance="transported").offers if o.ref == "receive").args["place"] == {"enum": [""]}
 
 
+def _brings(world):
+    return next(Call("bring", {"cart": offer.args["cart"]["enum"][0]}) for offer in look(world).offers if offer.ref == "bring")
+
+
 def test_the_cart_of_the_site_comes_to_the_conversation(world, settings, atlas):
     settings.SHOPMAN_CONCIERGE = {**getattr(settings, "SHOPMAN_CONCIERGE", {}), "transfer_enabled": True}
     journey.seed_channel("whatsapp", "WhatsApp", config=journey.WEB_CHANNEL_CONFIG)
@@ -528,14 +533,21 @@ def test_the_cart_of_the_site_comes_to_the_conversation(world, settings, atlas):
     site = cart(world)
     Conversation.objects.filter(pk=world.talk.pk).update(channel_ref="whatsapp", session_key="")
     assert "bring" not in [offer.ref for offer in look(world, assurance="transported").offers]
-    assert "bring" in [offer.ref for offer in look(world).offers]
-    refused = act(world, Call("bring", {}), put("FORA", 1))
+    seen = _brings(world)
+    journey.set_cart_qty(world.client, "PAO", 1)        # mudou no site entre a mesa e o pedido
+    moved = act(world, seen)
+    assert moved.state == "refused" and "sacola do site mudou" in moved.block.text and _brings(world) != seen
+    refused = act(world, _brings(world), put("FORA", 1))
     assert refused.state == "refused" and Session.objects.get(pk=site.pk).state == "open"        # tudo ou nada nas duas pontas
-    receipt = act(world, Call("bring", {}), put("PAO", 3))
+    _session, theirs = carts.add_item(session_key=None, channel_ref="whatsapp", origin_channel="whatsapp", sku="PAO", qty=1, unit_price_q=100)
+    Session.objects.filter(session_key=theirs).update(handle_type="phone", handle_ref=world.customer.phone)        # de outra conversa
+    brought = _brings(world)
+    receipt = act(world, brought, put("PAO", 3))
     mine = cart(world)
     assert receipt.state == "applied" and items(mine) == {"Pão de campanha": 3} and mine.channel_ref == "whatsapp"
     assert mine.data["customer"]["ref"] == world.customer.ref and Session.objects.get(pk=site.pk).state == "abandoned"
     assert mine.data["concierge"] == {"conversation_id": world.talk.pk}
-    assert act(world, Call("bring", {}), slot="m2:1").state == "refused"        # já veio: não há outra a trazer
+    assert mine.session_key != theirs and Session.objects.get(session_key=theirs).state == "open"
+    assert act(world, brought, slot="m2:1").state == "refused"        # já veio: não há outra a trazer
     settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "transfer_enabled": False}
     assert "bring" not in [offer.ref for offer in look(world).offers]

@@ -2431,6 +2431,7 @@ def receive_site_cart(ctx: ToolContext, offer_data) -> dict:
                     verified_customer=verified,
                     session_key=current.session_key,
                     origin_channel=_transport_origin(ctx),
+                    only_this=True,
                 ),
                 actor="concierge",
             )

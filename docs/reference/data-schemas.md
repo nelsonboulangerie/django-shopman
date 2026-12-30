@@ -347,7 +347,7 @@ devolve o mesmo recibo e não muda de novo. Recusa não entra. A rua do endereç
 para ela mesma, ou como ela chama a outra pessoa (`"meu filho"`); `words` é o trecho da mensagem dela, literal, ou `""`
 se o trecho não está em nenhuma mensagem dela desde o último silêncio de 24 horas; `at` é a hora (ISO). Um aviso por par
 `about` e `whose`. Deixa de valer depois de 24 horas de silêncio. Fica mesmo que o resto do pedido seja recusado. Não vai
-para a conta.
+para a conta. Na exportação da conta sai só o aviso sobre a própria pessoa (`whose` vazio).
 
 `Conversation.flags["asks"]` (`storefront/conversation/closing.py`) = `{n, open, later, told}`: o que a loja perguntou nesta
 conversa. `n` é quantas perguntas já tiveram resposta (entra no id da pergunta, que nunca se repete); `open` é
