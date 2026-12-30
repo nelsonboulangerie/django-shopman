@@ -5,13 +5,13 @@ from __future__ import annotations
 import pytest
 from shopman.orderman.models import Order
 
-from shopman.shop.conversational.kernel.contracts import Party
+from shopman.shop.conversational.kernel.contracts import Call, Party
 from shopman.shop.services import order_view_link
 from shopman.storefront.conversation import shell
 from shopman.storefront.conversation.shelf import ShopShelf
 from shopman.storefront.tests.conversation._phone import CPF, ask, say
-from shopman.storefront.tests.conversation.test_acting import put
-from shopman.storefront.tests.conversation.test_closing import ordered, ready
+from shopman.storefront.tests.conversation.test_acting import avoid, put
+from shopman.storefront.tests.conversation.test_closing import act, ordered, ready
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
@@ -72,9 +72,15 @@ def test_the_document_goes_into_the_order_and_never_to_the_mind(asked):
     assert not [one for one in (CPF, "39053344705") if one in "".join(asked.mind.read)]
 
 
-def test_in_the_same_turn_the_person_is_asked_and_called_once(phone):
-    """O alvo de fechar, do documento e da equipe é a própria oferta; o de cancelar, o pedido."""
-    order, _ask = ordered(phone.world), ready(phone.world, put("PAO", 1))
-    view = shell.STORE().look(Party(str(phone.talk.pk), "verified", 0), "", {})
-    about = {offer.ref: [name for name in offer.args if name not in offer.sets] for offer in view.offers if offer.ref in ("cancel", "document", "person")}
-    assert about == {"cancel": ["order"], "document": [], "person": []} and order.ref in view.read
+def test_every_offer_of_the_whole_shop_says_what_it_is_about(phone):
+    """A lista inteira: oferta nova que muda algo passa por aqui. O alvo é o que não é resultado (``Offer.sets``)."""
+    ordered(phone.world)
+    act(phone.world, put("PAO", 1), avoid("ovos"), Call("note", {"about": "PAO", "text": "bem assado"}), slot="m2:1")
+    offered = {}
+    for asking in (False, True):        # com a casa perguntando o CPF, a oferta é a de não o pôr
+        if asking:
+            assert act(phone.world, Call("document", {}), slot="m3:1").state == "applied"
+        offered |= {offer.ref: offer for offer in shell.STORE().look(Party(str(phone.talk.pk), "verified", 0), "", {}).offers if offer.kind == "act"}
+    assert {ref: [name for name in offer.args if name not in offer.sets] for ref, offer in offered.items()} == {
+        "put": ["sku"], "receive": [], "address": [], "note": ["about"], "forget_note": ["noted"], "allergy": ["about", "whose"],
+        "forget_allergy": ["noted"], "close": [], "cancel": ["order"], "document": [], "no_document": [], "person": []}
