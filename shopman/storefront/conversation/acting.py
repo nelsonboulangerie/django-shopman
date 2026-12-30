@@ -137,15 +137,13 @@ def _why(page, error: Exception) -> Refused:
     if not isinstance(error, carts.CartUnavailableError):
         return Refused(error.message)
     name = getattr(catalog_context.products_by_sku([error.sku], only_published=False).get(error.sku), "name", "Esse item")
-    stays = "A sua sacola continua como estava." if reading.lines_of(page.cart) else "Ainda não coloquei nada na sua sacola."
     if isinstance(error, carts.CartDateMismatchError):
         return Refused(f"{name} é para {reading._label(error.item_date)}, e a sua sacola é para {reading._label(error.cart_date)}. "
                        "Gostaria de mudar o dia da sacola?")
     if error.available_qty > 0:
-        most = f"De {name}, consigo até {reading.units(error.available_qty)}."
-        return Refused(f"{most} {stays}", most)
+        return Refused(f"De {name}, consigo até {reading.units(error.available_qty)}.")
     other = reading._instead(page, error.sku)
-    return Refused(f"{name} {reading.UNAVAILABLE}. {stays}", f"{name} {reading.UNAVAILABLE}; " + (
+    return Refused(f"{name} {reading.UNAVAILABLE}.", f"{name} {reading.UNAVAILABLE}; " + (
         f"no lugar, a casa tem {other['name']}" if other else "a casa não tem outro parecido"))
 
 
