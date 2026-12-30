@@ -102,6 +102,8 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     "shopman/storefront/tests/conversation/test_acting_race_postgres.py",
     # O turno da Concierge nova com outra fala, a equipe, a troca, a recuperação e a varredura noutra conexão.
     "shopman/storefront/tests/conversation/test_attending_race_postgres.py",
+    # O fechamento: dois "sim" ao mesmo tempo, e o "sim" junto com a exclusão da conta.
+    "shopman/storefront/tests/conversation/test_closing_race_postgres.py",
     "shopman/storefront/tests/test_concierge_consent_race.py",
     "shopman/storefront/tests/test_concierge_payment_race.py",
     "shopman/storefront/tests/test_concierge_boundary_races.py",

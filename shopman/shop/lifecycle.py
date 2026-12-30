@@ -626,7 +626,13 @@ def _on_paid(order, config: ChannelConfig) -> None:
 
     Handles race condition: if order was already cancelled,
     refund and alert instead.
+
+    Quem recebe o pagamento leu o pedido antes de falar com o provedor, e o
+    cliente pode ter cancelado nesse meio: a fase relê o pedido, como as outras.
+    Sem trava: a cozinha tranca a sacola aqui dentro, e quem envia tranca a
+    sacola antes do pedido.
     """
+    order.refresh_from_db()
     if order.status == Order.Status.CANCELLED:
         payment.refund(order)
         _create_alert(order, "payment_after_cancel")

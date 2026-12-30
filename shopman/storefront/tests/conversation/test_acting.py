@@ -14,7 +14,7 @@ from django.test import Client
 from django.utils import timezone
 from shopman.offerman.models import ListingItem, Product
 from shopman.orderman.models import Session
-from shopman.stockman.models import Hold
+from shopman.stockman.models import Hold, Quant
 
 from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, Party, Profile, Say
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
@@ -48,10 +48,27 @@ class _Google:
 
     def __init__(self, text):
         said = {**STREET, "street_number": "45" if "45" in text else ""}
+        lat, lng = -23.31, -51.16
+        if "Rua Bahia" in text and "Londrina" not in text:        # sem a cidade, a primeira é a de longe
+            said |= {"route": "Rua da Bahia", "neighborhood": "Lourdes", "city": "Belo Horizonte", "state_code": "MG", "postal_code": "30160-011"}
+            lat, lng = -19.92, -43.94
+        elif "Rua Belo Horizonte" in text and "Londrina" not in text:
+            said |= {"route": "Rua Belo Horizonte", "city": "Belo Horizonte", "state_code": "MG", "postal_code": "30000-000"}
+        elif text == "Bahia 45":        # o estado, sem rua nem cidade
+            said |= dict.fromkeys(("route", "street_number", "neighborhood", "city", "postal_code"), "") | {"state_code": "BA"}
+        elif text.startswith("Bahia 45"):
+            said |= {"route": "Rua Bahia"}
+        elif "Rua Bahia" in text or "Rua Belo Horizonte" in text:
+            said |= {"route": text.split(",")[0]}
+        elif "perto da praça" in text or "Rua Só De Longe" in text and "Londrina" in text:        # acha a cidade, e nenhuma rua
+            said |= {"route": "", "street_number": "", "neighborhood": "", "postal_code": ""}
+        elif "Rua Só De Longe" in text:
+            said |= {"route": "Rua Só De Longe", "city": "Recife", "state_code": "PE", "postal_code": "50000-000"}
+            lat, lng = -8.05, -34.9
         kinds = {"route": "route", "street_number": "street_number", "neighborhood": "sublocality", "city": "locality",
                  "state_code": "administrative_area_level_1", "postal_code": "postal_code"}
         parts = [{"types": [kind], "long_name": said[key], "short_name": said[key]} for key, kind in kinds.items() if said[key]]
-        found = [{"address_components": parts, "geometry": {"location": {"lat": -23.31, "lng": -51.16}}, "place_id": "p"}]
+        found = [{"address_components": parts, "geometry": {"location": {"lat": lat, "lng": lng}}, "place_id": "p"}]
         self.body = {"status": "OK", "results": [] if "Lugar Nenhum" in text else found}
 
     def __enter__(self):
@@ -107,8 +124,8 @@ def forget(noted):
     return Call("forget_allergy", {"noted": noted})
 
 
-def where(text="", number="", complement=""):
-    return Call("address", {"text": text, "number": number, "complement": complement})
+def where(text="", number="", complement="", neighborhood=""):
+    return Call("address", {"text": text, "number": number, "neighborhood": neighborhood, "complement": complement})
 
 
 def act(world, *change, slot="m1:1", assurance="verified", rev=0):
@@ -291,9 +308,74 @@ def test_tomorrow_without_the_item_that_does_not_go(world):
     assert items(cart(world)) == {"Bolo de fubá": 1} and cart(world).data["delivery_date"] == _in(1).isoformat()
 
 
+def test_the_day_that_has_less_says_how_many(world):
+    """Compra r1, c27: "não está disponível para sábado" com 28 no sábado e 30 na sacola."""
+    journey.seed_product("GEL", "Geleia", 1500, stock_qty=5)
+    Product.objects.filter(sku__in=("PAO", "GEL")).update(shelf_life_days=None)
+    act(world, put("PAO", 3), put("GEL", 2))
+    act(world, receive(day=_in(1).isoformat()), slot="m2:1")
+    before = state(world)
+    Quant.objects.filter(sku="PAO").update(_quantity=2, _allow_quantity_update=True)
+    refused = act(world, receive(day=_in(2).isoformat()), slot="m3:1")
+    say = reading._label(_in(2))
+    assert state(world) == before and refused.block.text == (
+        f"Para {say}, consigo até 2 Pão de campanha. Você pode diminuir a quantidade, seguir para {say} sem esse item, ou deixar a sacola como está.")
+    Quant.objects.filter(sku="GEL").update(_quantity=0, _allow_quantity_update=True)
+    refused = act(world, receive(day=_in(2).isoformat()), slot="m4:1").block.text
+    assert refused.startswith(f"Pão de campanha e Geleia não estão disponíveis na quantidade pedida para {say}. Consigo até 2 Pão de campanha.")
+
+
+@pytest.mark.parametrize("change", [lambda: where("Rua Lugar Nenhum, 1"), lambda: where(number="45")])
+def test_the_house_asks_for_the_address_once_in_a_message(world, change):
+    """Compra r1, c23: a recusa pedia o endereço, e a pergunta de pé o pedia de novo."""
+    Session.objects.update(data={**cart(world).data, "fulfillment_type": "pickup", "delivery_address_structured": {}})
+    refused = act(world, change())
+    assert refused.block.text.endswith(f". {reading.WHERE_AGAIN}") and look(world).ask is None        # ninguém mais o pede
+    act(world, receive(mode="delivery"), slot="m2:1")
+    assert "Pode escrever" not in act(world, change(), slot="m3:1").block.text and look(world).ask        # a pergunta de pé o pede
+
+
+@pytest.fixture
+def in_londrina(world):
+    """A cidade e o ponto são os da loja, no cadastro dela."""
+    world.shop.city, world.shop.state_code, world.shop.latitude, world.shop.longitude = "Londrina", "PR", -23.3348384, -51.1673157
+    world.shop.save()
+
+
+@pytest.mark.parametrize(("text", "city", "asked"), [
+    ("Rua Bahia", "Londrina", ["Rua Bahia", "Rua Bahia, Londrina/PR"]),        # não disse a cidade: é a da loja
+    ("Bahia 45", "Londrina", ["Bahia 45", "Bahia 45, Londrina/PR"]),        # o mapa achou o estado
+    ("Rua Belo Horizonte", "Londrina", ["Rua Belo Horizonte", "Rua Belo Horizonte, Londrina/PR"]),        # o nome da rua não é a cidade
+    ("Rua Bahia, Belo Horizonte", "Belo Horizonte", ["Rua Bahia, Belo Horizonte"]),        # disse: é a que ela disse
+    ("Rua Bahia, cep 30160-011", "Belo Horizonte", ["Rua Bahia, cep 30160-011"]),        # o CEP também diz
+])
+def test_the_street_is_the_one_of_the_city_of_the_shop(world, atlas, in_londrina, text, city, asked):
+    act(world, where(text))
+    assert cart(world).data["delivery_address_structured"]["city"] == city and atlas == asked
+
+
+@pytest.mark.parametrize("text", ["perto da praça", "Rua Só De Longe"])
+def test_what_has_no_street_here_is_not_an_address(world, in_londrina, text):
+    before = state(world)
+    refused = act(world, where(text))
+    assert refused.block.text.startswith("Não encontrei esse endereço no mapa.") and state(world) == before
+
+
+def test_the_neighborhood_is_said_once(world, atlas):
+    """Compra r1, c25 e c04: sem onde dizer o bairro, a IA o mandou como complemento."""
+    act(world, where("Rua Goiás", number="45", complement="centro"))
+    data = cart(world).data["delivery_address_structured"]
+    assert data["formatted_address"] == "Rua Goiás, 45 - Centro, Londrina - PR, CEP 86010-000" and "complement" not in data
+    act(world, where(neighborhood="CENTRO", complement="apto 12"), slot="m2:1")
+    assert cart(world).data["delivery_address"] == "Rua Goiás, 45 - apto 12 - Centro, Londrina - PR, CEP 86010-000"
+    done = act(world, where(neighborhood="Bela Suíça"), slot="m3:1")
+    assert done.block.text.startswith("Anotei o endereço da entrega: bairro Bela Suíça.") and "- Bela Suíça, Londrina" in cart(world).data["delivery_address"]
+
+
 def test_the_address_is_completed_part_by_part(world, atlas):
     act(world, where("Rua Goiás"))
-    assert "falta o número" in _said(look(world), "Entrega da sacola")
+    root = look(world)        # a rua vale sem o número; o que falta se diz uma vez, e a taxa também
+    assert _said(root, "Entrega da sacola").startswith("do endereço, só falta o número") and "dependem do endereço" not in root.read
     act(world, where(number="45"), slot="m2:1")
     done = act(world, where(complement="apto 12"), slot="m3:1")
     data = cart(world).data
@@ -460,6 +542,14 @@ def test_the_new_day_says_the_hour_that_changed(world):
         f"Fica para {reading._label(_in(2))}. Disponível a partir das 12h (Pão de campanha).")        # a do Brioche é a mesma
 
 
+def test_available_is_said_once_in_the_sentence(world):
+    journey.seed_product("CRO", "Croissant", 1300, stock_qty=60)
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
+    act(world, put("PAO", 0), receive(day=_in(1).isoformat()))
+    entered = act(world, put("CRO", 1), put("BRI", 1), slot="m2:1").block.text
+    assert entered.endswith(" Disponível a partir das 9h (Croissant) e a partir das 15h (Brioche).")
+
+
 def test_the_day_of_the_item_is_only_left_out_when_it_is_the_day_of_the_cart(world):
     promise = PromiseProjection("batch", "2026-12-31", "09:00", "amanhã, quinta", "Disponível amanhã, quinta, a partir das 9h")
     line = SimpleNamespace(promise=promise, planned_for_notice="")
@@ -473,7 +563,7 @@ def test_the_item_that_the_new_day_does_not_have_is_named(world):
     before = state(world)
     refused = act(world, receive(day=_in(2).isoformat()), slot="m2:1")
     assert refused.state == "refused" and state(world) == before
-    assert refused.block.text.startswith("Bolo de fubá não está disponível para ") and "manter o dia que tinha" in refused.block.text
+    assert refused.block.text.startswith("Bolo de fubá não está disponível para ") and "deixar a sacola como está" in refused.block.text
 
 
 def test_outside_the_area_the_cart_is_the_one_of_the_site(world):
@@ -544,15 +634,19 @@ def test_each_extra_says_with_or_without_what(world):
     assert [line.options_summary for line in build_cart(channel_ref="web", session=cart(world)).items] == ["+ Ovo frito"]
 
 
+def loose(offers) -> list:
+    """Os argumentos que aceitam um "sim" ou "não" que só a descrição explica."""
+    return [(offer.ref, name) for offer in offers for name, rule in offer.args.items()
+            if {str(value).strip().casefold() for value in rule.get("enum", ())} & {"sim", "não", "nao", "yes", "no", "true", "false"}]
+
+
 def test_no_offer_has_a_loose_yes_or_no(world):
     """O valor diz sozinho o que significa: um "não" que só a descrição explica já anotou a alergia ao contrário."""
     test_each_extra_says_with_or_without_what(world)
     act(world, avoid("ovos"), Call("note", {"about": "pedido", "text": "sem sacola"}), slot="m2:1")
     offers = [*look(world).offers, *look(world, "product", sku="PAO").offers]
     assert {"put:PAO", "forget_allergy", "note"} <= {offer.ref for offer in offers}
-    loose = [(offer.ref, name) for offer in offers for name, rule in offer.args.items()
-             if {str(value).strip().casefold() for value in rule.get("enum", ())} & {"sim", "não", "nao", "yes", "no", "true", "false"}]
-    assert loose == []
+    assert loose(offers) == []
 
 
 def test_a_new_day_drops_the_hour_that_it_does_not_have(world):
@@ -714,7 +808,7 @@ def test_the_location_answers_the_question_of_the_address(world):
     _hears(world, ask.block.text)
     world.talk.messages.update(role="assistant")
     again = look(world).ask
-    assert again.id == ask.id and again.block.text == "Ainda falta o endereço da entrega." and again.block.read == ask.block.read
+    assert again.id == ask.id and again.block.text == reading.WHERE_AGAIN and again.block.read == ask.block.read
     point = {"latitude": -23.31, "longitude": -51.16}
     assert act(world, Answer("location:outra", point, ("m3",)), slot="m3").state == "refused"
     done = act(world, Answer(ask.id, point, ("m3",)), slot="m3")

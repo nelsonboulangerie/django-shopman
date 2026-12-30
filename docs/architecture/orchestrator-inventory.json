@@ -10583,6 +10583,8 @@
             "_phone_owner_any_state",
             "_post_commit_intent",
             "_prepare_checkout_atomic",
+            "_proven_account",
+            "_sealed_customer_ref",
             "logger"
           ]
         }
@@ -11007,6 +11009,7 @@
             "_ifood_customer_id",
             "_maybe_update_name",
             "_normalize_phone_safe",
+            "_only_typed_the_phone",
             "_save_delivery_address",
             "_update_insights",
             "logger"
@@ -11910,6 +11913,7 @@
             "REVERSE_DAILY_LIMIT_DEFAULT",
             "REVERSE_DAILY_LIMIT_MESSAGE",
             "ReverseGeocodeResult",
+            "STORE_BIAS_KM",
             "_MEMORY_ONLY",
             "_component",
             "_component_short",
@@ -11918,6 +11922,7 @@
             "_record_success",
             "_reverse_daily_limit",
             "_spend_reverse_daily_budget",
+            "_store_bounds",
             "forward_geocode",
             "forward_geocode_structured",
             "from_memory",

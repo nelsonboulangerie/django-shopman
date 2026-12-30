@@ -144,16 +144,19 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/cancellation.py", "WhatsApp", "Concierge: cancelamento a pedido do cliente"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
+        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
     ),
     "CONCIERGE_CANCEL_DONE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/cancellation.py", "WhatsApp", "Concierge: cancelamento a pedido do cliente"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
+        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
     ),
     "CONCIERGE_CANCEL_KEPT": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/cancellation.py", "WhatsApp", "Concierge: cancelamento a pedido do cliente"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
+        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
     ),
     "CONCIERGE_CART_ASK_QTY": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -1278,6 +1281,7 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("shopman/storefront/presentation/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_CANCELLATION_CONTACT_MESSAGE": (
+        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
         ("shopman/storefront/presentation/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_CANCELLATION_CONTACT_TITLE": (
@@ -1792,6 +1796,7 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("shopman/shop/projections/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_RATING_CONTACT_DONE": (
+        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
         ("shopman/storefront/presentation/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_RATING_CONTACT_MESSAGE": (

@@ -1,0 +1,686 @@
+"""O pedido fechado pela conversa é o do site: o mesmo envio, o mesmo cancelamento, e só o que a pessoa leu no resumo."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timedelta
+
+import pytest
+from django.utils import timezone
+from shopman.offerman.models import ListingItem, Product
+from shopman.orderman.models import Order, Session
+from shopman.payman.service import PaymentService
+
+from shopman.backstage.models import OperatorAlert
+from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, Party, Profile, Say
+from shopman.shop.conversational.kernel.contracts import Conversation as Talk
+from shopman.shop.conversational.kernel.turn import turn
+from shopman.shop.models import Conversation, ConversationMessage
+from shopman.shop.services import attributes, checkout, order_view_link
+from shopman.shop.services import cart as carts
+from shopman.storefront.conversation import acting, closing, reading
+from shopman.storefront.conversation.closing import ClosingStore
+from shopman.storefront.conversation.document import typed_document
+from shopman.storefront.presentation.legal import order_legal_snapshot
+from shopman.storefront.tests.conversation.test_acting import (
+    KITCHEN,
+    _brings,
+    _hears,
+    avoid,
+    forget,
+    loose,
+    put,
+    receive,
+)
+from shopman.storefront.tests.conversation.test_reading import PLANTED, _in, _table
+from shopman.storefront.tests.e2e import _journey as journey
+
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
+
+CPF, SHAPED = "39053344705", "390.533.447-05"
+
+
+def act(world, *change, slot="m1:1", assurance="verified", rev=0):
+    change = change[0] if isinstance(change[0], Answer) else change
+    return ClosingStore().act(Party(str(world.talk.pk), assurance, rev), change, slot=slot)
+
+
+def look(world, ref="", assurance="verified", **args):
+    return ClosingStore().look(Party(str(world.talk.pk), assurance, 0), ref, args)
+
+
+def ready(world, *more, assurance="verified"):
+    """A sacola pronta para fechar: retirada hoje, Pix."""
+    time = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
+    told = act(world, receive(mode="pickup", day=_in(0).isoformat(), time=time, pay="pix"), *more, slot="m0:1", assurance=assurance)
+    assert told.state == "applied", told
+    return look(world, assurance=assurance).ask
+
+
+def answer(world, ask, value=True, **who):
+    return act(world, Answer(ask.id, value, ("m1",)), slot=ask.id, **who)
+
+
+def stranger(world):
+    """A mesma loja, com quem não provou o número: sacola nova, sem dono."""
+    Session.objects.all().delete()
+    Conversation.objects.filter(pk=world.talk.pk).update(customer_ref="", session_key="", phone="+5543988887777")
+    world.talk.refresh_from_db()
+    return ready(world, put("PAO", 2), assurance="anonymous")
+
+
+def offers(view) -> dict:
+    return {offer.ref: offer for offer in view.offers}
+
+
+def flags(world) -> dict:
+    return Conversation.objects.get(pk=world.talk.pk).flags
+
+
+def ordered(world, **who) -> Order:
+    receipt = answer(world, ready(world, **who), **who)
+    assert receipt.state == "applied", receipt
+    return Order.objects.get()
+
+
+# ── o resumo ─────────────────────────────────────────────────────────────────
+
+
+def test_the_summary_stands_when_nothing_is_missing_and_says_what_is_sealed(world):
+    act(world, Call("note", {"about": "pedido", "text": "sem sacola plástica"}), slot="m9:1")
+    ask = ready(world)
+    assert ask.kind == "consent" and ask.topic == "order" and [value for value, _label in ask.options] == ["yes", "no"]
+    for said in ("2 × Pão de campanha: R$ 50,00", "Total: R$ 50,00", "Retirada: ", "Pagamento: Pix",
+                 "Observação para a cozinha: sem sacola plástica", "Posso registrar?"):
+        assert said in ask.block.text.replace("\u00a0", " "), said
+    assert "sem sacola plástica" not in ask.block.read and "Total: R$ 50,00" in ask.block.read.replace("\u00a0", " ")
+    assert look(world).ask == ask        # ler de novo não muda a pergunta
+
+
+def test_what_is_missing_is_said_and_closing_says_why_it_waits(world):
+    act(world, receive(mode="pickup", pay="pix"))
+    view = look(world)
+    assert view.ask is None and view.missing == "Escolha a data."
+    assert (offers(view)["close"].enabled, offers(view)["close"].reason, offers(view)["close"].asks) == (False, "Escolha a data.", True)
+
+
+def test_the_address_goes_to_the_person_and_never_to_the_model(world):
+    from shopman.shop.services import geocoding  # noqa: F401
+    Session.objects.filter(state="open").update(data={**Session.objects.get(state="open").data, "delivery_address_structured": {
+        **Session.objects.get(state="open").data["delivery_address_structured"], "city": "Londrina", "state_code": "PR",
+        "complement": PLANTED["complemento"]}, "delivery_address": "Rua Plantada, 987"})
+    time = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
+    receipt = act(world, receive(day=_in(0).isoformat(), time=time, pay="pix"), slot="m0:1")
+    view = look(world)
+    assert view.ask and view.ask.kind == "consent", (receipt, view.missing)
+    assert "Rua Plantada, 987" in view.ask.block.text and PLANTED["complemento"] in view.ask.block.text
+    assert "Taxa de entrega: R$ 6,00" in view.ask.block.text.replace("\u00a0", " ")
+    told = _table(view) + view.ask.block.read
+    assert not [name for name, value in PLANTED.items() if value in told and name not in ("nome",)]
+
+
+def test_one_look_reads_the_conversation_and_builds_the_cart_once(world, monkeypatch):
+    ready(world)
+    reads, builds, get, build = [], [], Conversation.objects.get, reading.build_cart
+    monkeypatch.setattr(type(Conversation.objects), "get", lambda self, *args, **by: (reads.append(1), get(*args, **by))[1])
+    for module in (reading, closing):
+        monkeypatch.setattr(module, "build_cart", lambda **of: (builds.append(1), build(**of))[1], raising=False)
+    assert look(world).ask.topic == "order"
+    assert (len(reads), len(builds)) == (1, 1)
+
+
+# ── o sim ────────────────────────────────────────────────────────────────────
+
+
+def test_yes_registers_the_order_the_person_read(world):
+    order = ordered(world)
+    assert (order.total_q, order.data["payment"]["method"], order.data["customer"]["ref"]) == (5000, "pix", world.customer.ref)
+    sealed = order.snapshot["data"]
+    assert sealed["legal"] == order_legal_snapshot() and sealed["save_as_default"] is False
+    assert sealed["concierge"] == {"conversation_id": world.talk.pk}
+    talk = Conversation.objects.get(pk=world.talk.pk)
+    assert (talk.session_key, talk.last_order_ref) == ("", order.ref)
+    view = look(world)
+    assert view.ask is None and any(order_view_link.url_for(order) in block.text for block in view.blocks)
+    assert not any("http" in block.read for block in view.blocks)
+
+
+def test_the_same_yes_twice_and_another_yes_get_the_order_that_was_born(world):
+    ask = ready(world)
+    first = answer(world, ask)
+    assert answer(world, ask) == first and first.state == "applied"
+    assert answer(world, replace(ask, id=ask.id + "9")).block.text == first.block.text
+    assert Order.objects.count() == 1
+
+
+def test_a_fall_in_the_middle_leaves_no_order_and_the_turn_runs_again(world, monkeypatch):
+    ask, real = ready(world), acting._keep
+    monkeypatch.setattr(acting, "_keep", lambda *args: (_ for _ in ()).throw(RuntimeError("caiu")))
+    assert answer(world, ask).state == "unknown"
+    assert Order.objects.count() == 0 and Session.objects.filter(state="open").count() == 1
+    monkeypatch.setattr(acting, "_keep", real)
+    assert answer(world, ask).state == "applied" and Order.objects.count() == 1
+
+
+def _dearer(world):
+    ListingItem.objects.filter(product__sku="PAO").update(price_q=2600)
+    session = Session.objects.get(state="open")
+    carts.reprice(session_key=session.session_key, channel_ref="web")
+
+
+def _dearer_unseen(world):
+    ListingItem.objects.filter(product__sku="PAO").update(price_q=2600)
+
+
+def _sold_out(world):
+    from shopman.stockman import stock
+    from shopman.stockman.models import Hold, Quant
+    Hold.objects.all().delete()
+    for quant in Quant.objects.filter(sku="PAO"):
+        stock.adjust(quant, 0, reason="acabou")
+
+
+def _day_gone(world):
+    session = Session.objects.get(state="open")
+    session.data = {**session.data, "delivery_date": _in(-1).isoformat()}
+    session.save(update_fields=["data"])
+
+
+def _allergic(world):
+    act(world, avoid("castanhas", words=""), slot="m5:1")
+
+
+def _more(world):
+    carts.set_item_qty(session_key=Session.objects.get(state="open").session_key, channel_ref="web", origin_channel="web", sku="PAO", qty=3)
+
+
+@pytest.mark.parametrize("change", [_dearer, _dearer_unseen, _sold_out, _day_gone, _allergic, _more])
+def test_what_changes_between_the_summary_and_the_yes_does_not_close(world, change):
+    ask = ready(world)
+    change(world)
+    receipt = answer(world, ask)
+    assert receipt.state == "refused" and Order.objects.count() == 0, receipt
+    view = look(world)
+    assert (view.ask.id != ask.id and view.ask.kind == "consent") if change not in (_sold_out, _day_gone) else (view.ask is None and view.missing)
+    if view.ask:
+        assert view.ask.block.text != ask.block.text
+        assert answer(world, view.ask).state == "applied" and Order.objects.count() == 1
+
+
+def test_a_refused_summary_and_a_refused_seal_never_keep_the_same_question(world, monkeypatch):
+    from shopman.orderman.exceptions import ValidationError
+
+    ask, real = ready(world), checkout.process_ops
+
+    def refuse(**_kwargs):
+        raise ValidationError(code="insufficient_supply", message="interno", context={"sku": "PAO"})
+
+    monkeypatch.setattr(checkout, "process_ops", refuse)
+    told = answer(world, ask)
+    assert told.state == "refused" and "Pão de campanha não está disponível agora" in told.block.text and "interno" not in told.block.text
+    monkeypatch.setattr(checkout, "process_ops", real)
+    assert look(world).ask.id != ask.id and answer(world, ask).state == "refused" and Order.objects.count() == 0
+
+
+def test_no_only_takes_the_question_down(world):
+    ask, before = ready(world), Session.objects.get(state="open").items
+    told = answer(world, ask, False)
+    view = look(world)
+    assert told.state == "applied" and "não registrei" in told.block.text
+    assert view.ask is None and view.missing and Session.objects.get(state="open").items == before and not Order.objects.exists()
+    assert offers(view)["close"].enabled and offers(view)["close"].asks
+    act(world, Call("close", {}), slot="m2:1")
+    again = look(world).ask
+    assert again.id != ask.id and again.block == ask.block
+    assert answer(world, ask).block == told.block and not Order.objects.exists()        # a mesma vaga, o mesmo recibo
+    act(world, Call("close", {}), slot="m3:1")
+    assert answer(world, again, "yes").state == "applied"
+
+
+def test_a_change_of_the_cart_asks_again_after_a_no(world):
+    answer(world, ready(world), "no")
+    act(world, put("PAO", 3), slot="m2:1")
+    assert "3 × Pão de campanha" in look(world).ask.block.text
+
+
+@pytest.mark.parametrize("moved", [{"turn_fence": 5}, {"state": "handoff"}])
+def test_a_conversation_that_moved_on_registers_nothing(world, moved):
+    ask = ready(world)
+    Conversation.objects.filter(pk=world.talk.pk).update(**moved)
+    assert answer(world, ask).state == "refused" and not Order.objects.exists()
+
+
+def test_the_model_asking_to_close_opens_the_question_and_registers_nothing(world):
+    answer(world, ready(world), False)
+    assert act(world, Call("close", {}), slot="m2:1").state == "applied"
+    assert look(world).ask and not Order.objects.exists()
+
+
+def test_without_a_phone_the_order_does_not_close_here(world):
+    ready(world)
+    Conversation.objects.filter(pk=world.talk.pk).update(phone="")
+    view = look(world)
+    assert view.ask is None and view.missing == closing.NO_PHONE
+
+
+# ── a alergia chega à cozinha ────────────────────────────────────────────────
+
+
+def test_the_allergy_goes_in_the_note_of_the_order_and_the_summary_shows_it(world):
+    _hears(world, "tenho choque com castanhas")
+    act(world, avoid("castanhas", words="choque com castanhas"), avoid("soja", "meu filho"),
+        Call("note", {"about": "pedido", "text": "sem sacola"}), slot="m9:1")
+    ask = ready(world)
+    note = 'Alergia avisada pelo cliente: castanhas, soja (meu filho). Nas palavras do cliente: "choque com castanhas". sem sacola'
+    assert f"Observação para a cozinha: {note}" in ask.block.text
+    assert answer(world, ask).state == "applied"
+    order = Order.objects.get()
+    assert order.data["order_notes"] == note
+    assert flags(world)["avoids"] == [] and not world.customer.metadata.get("avoids")
+    assert not world.customer.preferences.exists()
+
+
+def test_a_conflict_holds_the_yes(world):
+    attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["glúten"], source="manual", reviewed=True)
+    ready(world)
+    act(world, avoid("glúten"), slot="m2:1")
+    view = look(world)
+    assert view.ask is None
+    assert view.missing == "Pão de campanha leva glúten, e você me avisou sobre isso. Posso trocar por outro item ou tirar da sacola. Qual você prefere?"
+    assert offers(view)["close"].reason == view.missing
+
+
+def test_an_allergy_told_after_the_order_reaches_the_kitchen_and_leaving_it_out_asks(world):
+    order = ordered(world)
+    told = act(world, avoid("castanhas"), slot="m2:1")
+    order.refresh_from_db()
+    assert told.state == "applied" and order.ref in told.block.text and order.data["order_notes"].startswith("Alergia avisada pelo cliente: castanhas.")
+    asked = act(world, forget("alergia a castanhas"), slot="m3:1")
+    order.refresh_from_db()
+    ask = look(world).ask
+    assert asked.state == "applied" and "castanhas" in order.data["order_notes"] and ask.kind == "consent" and "castanhas" in ask.block.text
+    assert answer(world, ask).state == "applied"
+    order.refresh_from_db()
+    assert not order.data.get("order_notes") and look(world).ask is None
+
+
+def test_the_allergy_told_again_takes_down_the_question_of_leaving_it_out(world):
+    order = ordered(world)
+    act(world, avoid("castanhas"), slot="m2:1")
+    act(world, forget("alergia a castanhas"), slot="m3:1")
+    old = look(world).ask
+    _hears(world, "é choque com castanhas")
+    act(world, avoid("castanhas", words="choque com castanhas"), slot="m4:1")
+    assert look(world).ask is None        # reafirmar já respondeu
+    assert answer(world, old).state == "refused"
+    order.refresh_from_db()
+    assert "castanhas" in order.data["order_notes"] and "choque" in order.data["order_notes"]
+    act(world, forget("alergia a castanhas"), slot="m5:1")
+    assert look(world).ask.id.rpartition(":")[0] != old.id.rpartition(":")[0]        # nem só pela contagem: o aviso é outro
+
+
+def test_the_notice_that_only_the_order_keeps_can_be_forgotten(world):
+    """O pedido leva o aviso com ele, e a conversa recomeça sem: a lista do que se desfaz mostra os dois."""
+    def noted():
+        return next((offer.args["noted"]["enum"] for offer in look(world).offers if offer.ref == "forget_allergy"), None)
+
+    ready(world)
+    act(world, avoid("castanhas"), slot="m9:1")
+    order_ref = (answer(world, look(world).ask), Order.objects.get().ref)[1]
+    assert flags(world)["avoids"] == [] and noted() == ["alergia a castanhas"]
+    act(world, avoid("soja", "meu filho"), put("PAO", 1), slot="m2:1")
+    assert sorted(noted()) == ["alergia a castanhas", "alergia a soja (meu filho)"]        # o mesmo aviso não sai duas vezes
+    told = act(world, forget("alergia a castanhas"), slot="m3:1")
+    ask = look(world).ask
+    assert "Não encontrei" not in told.block.text and ask.id.startswith(f"untell:{order_ref}") and "castanhas" in ask.block.text
+    assert answer(world, ask).state == "applied" and noted() == ["alergia a soja (meu filho)"]
+    late = act(world, forget("alergia a castanhas"), slot="m4:1")        # a mesa era a de antes
+    assert late.block.text.startswith("Não encontrei esse aviso: a alergia a castanhas.")
+
+
+def test_who_warns_with_the_order_made_also_hears_about_the_kitchen_once(world):
+    ordered(world)
+    block = act(world, avoid("castanhas"), slot="m2:1").block
+    assert block.text.count("compartilhada") == block.read.count("compartilhada") == 1 and KITCHEN in block.text and reading.SAYS in block.read
+
+
+def test_no_offer_of_closing_has_a_loose_yes_or_no(world):
+    act(world, receive(mode="pickup", pay="pix"), slot="m9:1")
+    offers = [*look(world).offers]
+    ordered(world)
+    act(world, avoid("castanhas"), put("PAO", 1), slot="m2:1")
+    act(world, Call("document", {}), slot="m3:1")
+    offers += look(world).offers
+    assert {"close", "cancel", "document", "no_document", "forget_allergy"} <= {offer.ref for offer in offers} and loose(offers) == []
+
+
+def test_an_allergy_told_when_the_order_is_ready_goes_to_the_team_and_is_not_said_to_be_noted(world):
+    order = ordered(world)
+    Order.objects.filter(pk=order.pk).update(status="ready")
+    told = act(world, avoid("castanhas"), slot="m2:1")
+    alert = OperatorAlert.objects.filter(order_ref=order.ref, audience="orders").latest("pk")
+    assert "castanhas" in alert.message and "equipe" in told.block.text and "Anotei" not in told.block.text
+    order.refresh_from_db()
+    assert not order.data.get("order_notes")
+
+
+# ── o pedido desta conversa ──────────────────────────────────────────────────
+
+
+def test_who_did_not_prove_the_number_sees_and_cancels_only_what_was_born_here(world):
+    other = world.buy(fulfillment_type="pickup", delivery_address="", delivery_address_structured={})
+    ask = stranger(world)
+    assert answer(world, ask, assurance="anonymous").state == "applied"
+    mine = Order.objects.exclude(pk=other.pk).get()
+    for assurance in ("anonymous", "transported"):
+        view = look(world, assurance=assurance)
+        assert offers(view)["order"].args["order"]["enum"] == [mine.ref] == offers(view)["cancel"].args["order"]["enum"]
+        assert other.ref not in _table(view) + "".join(block.text for block in view.blocks)
+        shown = look(world, "order", assurance=assurance, order=mine.ref)
+        assert order_view_link.url_for(mine) in shown.blocks[0].text
+        assert "Não encontrei" in look(world, "order", assurance=assurance, order=other.ref).read
+        assert act(world, Call("cancel", {"order": other.ref}), slot=f"x{assurance}:1", assurance=assurance).state == "refused"
+    act(world, Call("cancel", {"order": mine.ref}), slot="m2:1", assurance="anonymous")
+    assert answer(world, look(world, assurance="anonymous").ask, assurance="anonymous").state == "applied"
+    mine.refresh_from_db()
+    other.refresh_from_db()
+    assert mine.status == "cancelled" != other.status
+
+
+def test_an_order_of_the_account_neither_opens_nor_cancels_to_who_did_not_prove_the_number(world):
+    """O endereço do canal só conta o estado do pedido da conta, mesmo recém-encerrado: sem link, sem cancelar."""
+    order = world.buy(fulfillment_type="pickup", delivery_address="", delivery_address_structured={})
+    for status in ("new", "cancelled"):
+        Order.objects.filter(pk=order.pk).update(status=status, cancelled_at=timezone.now() if status == "cancelled" else None)
+        view, one = look(world, assurance="transported"), look(world, "order", assurance="transported", order=order.ref)
+        assert offers(view)["order"].args["order"]["enum"] == [order.ref] and "cancel" not in offers(view)
+        assert "/pedido/" not in "".join(block.text for block in (*view.blocks, *one.blocks))
+        assert act(world, Call("cancel", {"order": order.ref}), slot=f"{status}:1", assurance="transported").state == "refused"
+
+
+def test_the_order_of_a_cart_brought_from_the_site_is_born_here(world, settings):
+    """A sacola do site, trazida para a conversa e fechada nela: o pedido é desta conversa, mesmo a quem deixou de provar o número."""
+    settings.SHOPMAN_CONCIERGE = {**getattr(settings, "SHOPMAN_CONCIERGE", {}), "transfer_enabled": True}
+    journey.seed_channel("whatsapp", "WhatsApp", config=journey.WEB_CHANNEL_CONFIG)
+    listing = journey.seed_listing("whatsapp", "WhatsApp")
+    for row in ListingItem.objects.filter(listing__ref="web"):
+        ListingItem.objects.create(listing=listing, product=row.product, price_q=row.price_q)
+    Conversation.objects.filter(pk=world.talk.pk).update(channel_ref="whatsapp", session_key="")
+    assert act(world, _brings(world), slot="m8:1").state == "applied"
+    order = ordered(world)
+    assert order.snapshot["data"]["concierge"] == {"conversation_id": world.talk.pk}
+    for assurance in ("transported", "anonymous"):
+        assert order_view_link.url_for(order) in look(world, "order", assurance=assurance, order=order.ref).blocks[0].text
+        assert offers(look(world, assurance=assurance))["cancel"].args["order"]["enum"] == [order.ref]
+
+
+def test_an_order_closed_for_more_than_the_link_lives_is_not_shown(world):
+    ask = stranger(world)
+    answer(world, ask, assurance="anonymous")
+    Order.objects.update(status="completed", completed_at=timezone.now() - timedelta(days=8))
+    view = look(world, assurance="anonymous")
+    assert "order" not in offers(view) and Order.objects.get().ref not in _table(view)
+
+
+def test_the_open_pix_is_in_the_root_and_its_code_never_reaches_the_model(world):
+    order = ordered(world)
+    Order.objects.filter(pk=order.pk).update(status="accepted", data={**order.data, "payment": {
+        **order.data["payment"], "copy_paste": PLANTED["pix"], "expires_at": (timezone.now() + timedelta(minutes=9)).isoformat()}})
+    for view in (look(world), look(world, "order", order=order.ref)):
+        assert PLANTED["pix"] in [block.text for block in view.blocks] and PLANTED["pix"] not in _table(view)
+
+
+# ── cancelar ─────────────────────────────────────────────────────────────────
+
+
+def test_cancelling_asks_says_what_happens_with_the_money_and_leaves_a_trace(world):
+    order = ordered(world)
+    _hears(world, "cancela, mudei de ideia")
+    asked = act(world, Call("cancel", {"order": order.ref}), slot="m2:1")
+    order.refresh_from_db()
+    assert asked.state == "applied" and order.status != "cancelled"
+    ask = look(world).ask
+    assert ask.kind == "consent" and order.ref in ask.block.text and "Pão de campanha" in ask.block.text
+    told = answer(world, ask)
+    order.refresh_from_db()
+    assert told.state == "applied" and order.status == "cancelled" and order.data["cancelled_by"] == "concierge"
+    event = order.events.get(type="concierge_cancelled")
+    assert event.payload["conversation_id"] == world.talk.pk and "cancela, mudei de ideia" in event.payload["note"]
+    assert answer(world, ask) == told and look(world).ask is None
+
+
+def test_not_cancelling_keeps_the_order(world):
+    order = ordered(world)
+    act(world, Call("cancel", {"order": order.ref}), slot="m2:1")
+    told = answer(world, look(world).ask, False)
+    order.refresh_from_db()
+    assert "segue como está" in told.block.text and order.status != "cancelled" and look(world).ask is None
+
+
+def test_a_pix_that_falls_between_the_question_and_the_yes_asks_again_with_the_money(world):
+    order = ordered(world)
+    intent = PaymentService.create_intent(order.ref, order.total_q, "pix")
+    Order.objects.filter(pk=order.pk).update(status="accepted", data={**order.data, "payment": {**order.data["payment"], "intent_ref": intent.ref}})
+    act(world, Call("cancel", {"order": order.ref}), slot="m2:1")
+    ask = look(world).ask
+    PaymentService.authorize(intent.ref, gateway_id="g1")
+    PaymentService.capture(intent.ref)
+    assert answer(world, ask).state == "refused"
+    order.refresh_from_db()
+    again = look(world).ask
+    assert order.status == "accepted" and again.id != ask.id and "R$ 50,00 do seu Pix" in again.block.text.replace("\u00a0", " ")
+    assert answer(world, again).state == "applied"
+
+
+def _leaves_the_list(world, order):
+    """O pedido sai da conversa entre a leitura e o gesto: o cancelamento recusa."""
+    Order.objects.filter(pk=order.pk).update(status="completed")
+
+
+def test_when_the_cancel_is_refused_the_cart_does_not_change_either(world):
+    """Uma fala, uma transação: ou tudo, ou só o aviso de alergia, que é um fato sobre a pessoa."""
+    order = ordered(world)
+    _leaves_the_list(world, order)
+    told = act(world, put("PAO", 1), avoid("castanhas"), Call("cancel", {"order": order.ref}), slot="m2:1")
+    talk = Conversation.objects.get(pk=world.talk.pk)
+    assert told.state == "refused" and not talk.session_key and not Session.objects.filter(state="open").exists()
+    assert "Coloquei" not in told.block.text and "coloquei" not in told.block.text
+    assert "castanhas" in told.block.text and [one["about"] for one in talk.flags["avoids"]] == ["castanhas"]
+    assert "m2:1" not in str(talk.flags["receipts"])        # recusado não ocupa a vaga
+
+
+def test_the_allergy_reaches_the_kitchen_even_when_the_cart_refuses(world):
+    order = ordered(world)
+    told = act(world, put("PAO", 9999), avoid("castanhas"), slot="m2:1")
+    order.refresh_from_db()
+    assert told.state == "refused" and "castanhas" in order.data["order_notes"] and "Avisei a cozinha" in told.block.text
+    assert not Session.objects.filter(state="open").exists()
+
+
+def test_the_cart_and_the_cancel_of_one_message_are_one_receipt(world):
+    order = ordered(world)
+    told = act(world, put("PAO", 1), avoid("castanhas"), Call("cancel", {"order": order.ref}), slot="m2:1")
+    assert told.state == "applied" and "oloquei" in told.block.text and "Avisei a cozinha" in told.block.text
+    assert look(world).ask.id.startswith(f"cancel:{order.ref}")
+    assert [slot for slot, *_told in flags(world)["receipts"] if slot.startswith("m2:1")] == ["m2:1"]
+    assert act(world, put("PAO", 1), avoid("castanhas"), Call("cancel", {"order": order.ref}), slot="m2:1") == told
+
+
+def test_when_the_kitchen_has_started_the_order_stays_and_the_person_in_charge_is_offered(world):
+    order = ordered(world)
+    act(world, Call("cancel", {"order": order.ref}), slot="m2:1")
+    ask = look(world).ask
+    Order.objects.filter(pk=order.pk).update(status="preparing")
+    assert answer(world, ask).state == "refused"
+    offered = look(world).ask
+    assert "não pode mais ser cancelado" in offered.block.text and "responsável" in offered.block.text
+    assert "O responsável pela casa vai te chamar" in answer(world, offered).block.text
+    order.refresh_from_db()
+    assert order.status == "preparing" and order.events.filter(type="customer_contact_requested").exists()
+    assert "cancel" not in offers(look(world))
+
+
+# ── CPF na nota ──────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("text, asked, found", [
+    (f"cpf na nota {SHAPED}", False, (CPF, "cpf na nota [CPF informado]", True)),
+    (f"{SHAPED}, por favor", False, (CPF, "[CPF informado], por favor", True)),
+    (f"meu CPF: {CPF}", False, (CPF, "meu CPF: [CPF informado]", True)),
+    ("390 533 447 05", True, (CPF, "[CPF informado]", True)),
+    (CPF, True, (CPF, "[CPF informado]", True)),
+    (CPF, False, ("", "[número informado]", False)),        # dígitos soltos: pergunta, não adivinha
+    ("390.533.447-06", False, ("39053344706", "[CPF informado]", True)),        # a forma é de CPF: a loja diz que não confere
+    ("CNPJ 11.222.333/0001-81", False, ("11222333000181", "CNPJ [CPF informado]", True)),
+    ("meu telefone é 43991234567", False, None), ("quero 12 pães às 10", True, None), ("meu telefone, não o cpf: 43991234567", False, None),
+])
+def test_the_document_is_recognized_before_the_model_reads(text, asked, found):
+    assert typed_document(text, asked=asked) == found
+
+
+OTHER, OTHER_SHAPED = "11144477735", "111.444.777-35"
+
+
+@pytest.mark.parametrize("text, asked, found", [
+    (f"{SHAPED} ou {OTHER_SHAPED}", False, (f"{CPF} {OTHER}", "[CPF informado] ou [CPF informado]", True)),
+    (f"cpf {CPF} {OTHER}", False, (f"{CPF} {OTHER}", "cpf [CPF informado] [CPF informado]", True)),
+    ("cpf 390 533 447 05 111 444 777 35", False, (f"{CPF} {OTHER}", "cpf [CPF informado] [CPF informado]", True)),
+    (f"{CPF}/{OTHER}", True, (f"{CPF} {OTHER}", "[CPF informado]/[CPF informado]", True)),
+    (f"{SHAPED}, repito, {CPF}", False, (CPF, "[CPF informado], repito, [CPF informado]", True)),        # o mesmo, duas vezes
+    (f"390.533.447-06, digo, {SHAPED}", False, (CPF, "[CPF informado], digo, [CPF informado]", True)),        # só um confere
+    ("cpf: nota 05 390 533 447 05", False, (CPF, "cpf: nota 05 [CPF informado]", True)),        # o número ao lado não o esconde de nós
+    (f"{CPF} e {OTHER}", False, ("", "[número informado] e [número informado]", False)),
+    (f"cpf {CPF}, celular 43991234567", True, (CPF, "cpf [CPF informado], celular 43991234567", True)),        # o celular segue na fala
+])
+def test_every_document_of_the_message_is_hidden(text, asked, found):
+    assert typed_document(text, asked=asked) == found
+
+
+def test_two_documents_ask_which_and_none_is_guessed(world):
+    ready(world)
+    told = act(world, Answer(closing.TAX_ID, f"{CPF} {OTHER}", ("m2",)), slot="m2")
+    ask = look(world).ask
+    assert told.state == "applied" and ask.kind == "sealed:tax_id" and ask.block.text == closing.WHICH_DOCUMENT
+    assert not Session.objects.get(state="open").data.get("fiscal") and OTHER not in str(told) + str(flags(world))
+
+
+def _nowhere(world, *told) -> None:
+    """O número não está em nada que a IA lê nem em nada que a conversa guarda."""
+    kept = str(flags(world)) + str(list(ConversationMessage.objects.values_list("text", "envelope")))
+    everything = _table(look(world)) + str(look(world).ask) + str(told) + kept
+    assert not [part for part in (CPF, SHAPED, CPF[:-2]) if part in everything]
+
+
+def test_the_document_is_asked_only_when_wanted_and_goes_to_the_order(world):
+    assert "CPF" not in ready(world).block.text
+    opened = act(world, Call("document", {}), slot="m2:1")
+    ask = look(world).ask
+    assert ask.kind == "sealed:tax_id"
+    wrong = act(world, Answer(ask.id, "39053344706", ("m3",)), slot="m3")
+    assert wrong.state == "refused" and look(world).ask.id != ask.id and look(world).ask.kind == "sealed:tax_id"
+    told = act(world, Answer(look(world).ask.id, CPF, ("m4",)), slot="m4")
+    assert told.state == "applied" and "final 05" in told.block.text and "05" not in told.block.read
+    summary = look(world).ask
+    assert "CPF na nota: final 05" in summary.block.text and "05" not in summary.block.read.replace(f"{_in(0):%d/%m}", "")
+    _nowhere(world, opened, wrong, told)
+    assert answer(world, summary).state == "applied" and Order.objects.get().data["fiscal"] == {"tax_id": CPF}
+    _nowhere(world)
+
+
+def test_a_document_nobody_asked_for_is_taken_and_can_be_left_out(world):
+    ready(world)
+    told = act(world, Answer(closing.TAX_ID, CPF, ("m2",)), slot="m2")
+    assert told.state == "applied" and "final 05" in look(world).ask.block.text
+    assert act(world, Call("no_document", {}), slot="m3:1").state == "applied"
+    assert "final 05" not in look(world).ask.block.text and not Session.objects.get(state="open").data["fiscal"]
+
+
+def test_loose_digits_only_open_the_question(world):
+    ready(world)
+    told = act(world, Answer(closing.TAX_ID, "", ("m2",)), slot="m2")
+    assert told.state == "applied" and look(world).ask.kind == "sealed:tax_id" and not Session.objects.get(state="open").data.get("fiscal")
+
+
+def test_the_document_of_the_account_is_offered_only_to_who_proved_the_number(world):
+    world.customer.document = CPF
+    world.customer.save()
+    ready(world)
+    act(world, Call("document", {}), slot="m2:1")
+    ask = look(world).ask
+    assert ask.kind == "consent" and "final 05" in ask.block.text and "05" not in ask.block.read
+    told = answer(world, ask)
+    assert told.state == "applied" and Session.objects.get(state="open").data["fiscal"] == {"tax_id": CPF}
+    _nowhere(world, told)
+    act(world, Call("no_document", {}), Call("document", {}), slot="m3:1")
+    answer(world, look(world).ask, False)
+    assert look(world).ask.kind == "sealed:tax_id"        # não quer o do cadastro: qual, então?
+
+
+def test_the_document_of_the_account_is_not_known_to_who_did_not_prove_it(world):
+    world.customer.document = CPF
+    world.customer.save()
+    stranger(world)
+    Conversation.objects.filter(pk=world.talk.pk).update(phone=world.customer.phone, customer_ref=world.customer.ref)
+    act(world, Call("document", {}), slot="m2:1", assurance="transported")
+    assert look(world, assurance="transported").ask.kind == "sealed:tax_id"
+
+
+def test_after_the_order_the_document_goes_to_the_team(world):
+    order = ordered(world)
+    told = act(world, Answer(closing.TAX_ID, CPF, ("m2",)), slot="m2")
+    alert = OperatorAlert.objects.filter(order_ref=order.ref, audience="orders").latest("pk")
+    assert "equipe" in told.block.text and "CPF" in alert.message and CPF not in alert.message + str(told) + str(flags(world))
+
+
+# ── o turno inteiro ──────────────────────────────────────────────────────────
+
+
+class _Shelf:
+    def __init__(self, talk):
+        self.talk, self.saved = talk, []
+
+    def load(self, _key):
+        return self.talk
+
+    def save(self, _rev, _consumed, out, record):
+        self.saved.append((out, record))
+        return True
+
+
+def _turn(world, said, *steps, armed=None, readers=()):
+    now = datetime(2026, 1, 5, 12, tzinfo=timezone.get_current_timezone())
+    shelf = _Shelf(Talk(0, "auto", (Inbound("m7", now, "text", said),), armed.id if armed else "", now - timedelta(seconds=30),
+                        armed.block.read if armed else "", (), "verified", ()))
+    model = type("Script", (), {"step": lambda self, table, left=list(steps): left.pop(0)})()
+    turn(str(world.talk.pk), store=ClosingStore(), model=model, shelf=shelf, clock=lambda: now, checks=(), readers=readers,
+         profile=Profile(max_steps=4, deadline_s=99, settle_s=3, fallback="Tive um tropeço."))
+    return shelf.saved[-1]
+
+
+def test_a_yes_in_the_turn_answers_with_the_receipt_and_the_link_and_nothing_twice(world):
+    ask = ready(world)
+    out, record = _turn(world, "sim", armed=ask, readers=(lambda _shown, _said: (True, False),) * 2)
+    order = Order.objects.get()
+    message = "\n".join(out.parts)
+    assert record.reasons == () and message.count(f"Pedido {order.ref} registrado") == 1 and message.count(order_view_link.url_for(order)) == 1
+    assert out.ask is None and "http" not in out.read
+
+
+def test_a_question_in_the_middle_leaves_the_summary_waiting_and_says_nothing_was_registered(world):
+    ask = ready(world)
+    out, _record = _turn(world, "até que horas dá para retirar?", Say(("Até as 19h.",)), armed=ask)
+    assert out.parts == ("Até as 19h.", look(world).missing) and out.ask is None and "registr" in out.parts[-1]
+
+
+def test_a_no_in_the_turn_says_once_that_nothing_was_registered(world):
+    out, _record = _turn(world, "não", armed=ready(world), readers=(lambda _shown, _said: (False, False),) * 2)
+    assert out.parts == ("Tudo bem, não registrei nada. A sua sacola continua como está.", "Quando quiser fechar o pedido, é só dizer.")
+
+
+def test_the_refusal_of_a_yes_stands_alone_when_the_model_speaks_after_it(world):
+    """A loja conta, a IA fala, a loja pergunta: a recusa não pode apontar para "a pergunta a seguir"."""
+    ask = ready(world)
+    _dearer_unseen(world)
+    out, _record = _turn(world, "sim, e abre amanhã?", Say(("Abrimos às 8h.",)), armed=ask, readers=(lambda _shown, _said: (True, True),) * 2)
+    assert out.parts == ("Algo mudou desde a minha pergunta, então ainda não fiz nada.", "Abrimos às 8h.", out.ask.block.text)
+    assert "R$ 52,00" in out.ask.block.text.replace("\u00a0", " ")

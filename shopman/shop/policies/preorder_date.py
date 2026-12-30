@@ -72,20 +72,26 @@ def cart_day_refusal(day: date, *, today: date | None = None) -> str | None:
     return "Não há mais horário para hoje. Escolha outra data."
 
 
-def cart_day_change_refusal(*, day_label: str, names: list[str]) -> dict[str, str]:
+def cart_day_change_refusal(*, day_label: str, items: list[dict]) -> dict[str, str]:
     """A frase de quando a troca de dia deixaria item de fora (OC-33 B1, o "Trocar").
 
-    Nomeia cada item que não dá no dia novo. Nada mudou ainda: a cliente escolhe
-    seguir sem eles ou manter o dia que tinha.
+    ``items``: o ``name`` e o ``available_qty`` de cada item que não dá inteiro no dia novo. Do que
+    dá em parte se diz quanto: "não está disponível" com 28 no dia é mentira. Nada mudou ainda: a
+    cliente escolhe diminuir, seguir sem eles ou manter o dia que tinha.
     """
+    from shopman.shop.services.delivery_fiscal_identity import join_words
+
     # Forma neutra: a casa não sabe o gênero de cada produto ("a baguete", "o pão").
-    if len(names) == 1:
-        title = f"{names[0]} não está disponível para {day_label}"
-        detail = f"Você pode seguir para {day_label} sem esse item, ou manter o dia que tinha."
+    some = join_words([f"{item['available_qty']} {item['name']}" for item in items if item["available_qty"] > 0])
+    without = "sem esse item" if len(items) == 1 else "sem esses itens"
+    if len(items) == 1:
+        title = f"Para {day_label}, consigo até {some}" if some else f"{items[0]['name']} não está disponível para {day_label}"
     else:
-        title = f"Estes itens não estão disponíveis para {day_label}"
-        detail = f"Você pode seguir para {day_label} sem esses itens, ou manter o dia que tinha."
-    return {"title": title, "detail": detail}
+        title = f"Estes itens não estão disponíveis {'na quantidade pedida ' if some else ''}para {day_label}"
+    if not some:
+        return {"title": title, "detail": f"Você pode seguir para {day_label} {without}, ou manter o dia que tinha."}
+    detail = f"Você pode diminuir a quantidade, seguir para {day_label} {without}, ou manter o dia que tinha."
+    return {"title": title, "detail": detail if len(items) == 1 else f"Consigo até {some}. {detail}"}
 
 
 def preorder_date_errors(

@@ -872,6 +872,8 @@ def _cancel_dialog_money_line(data: TrackingData, copy: CopyCatalog) -> str:
     (``policies/customer_cancellation``): o que entrou volta inteiro pelo mesmo
     meio, a reserva do cartão é desfeita, ou nada foi cobrado.
     """
+    if data.paid_amount_q is None:
+        return ""
     if data.paid_amount_q > 0:
         amount = f"R$ {format_money(data.paid_amount_q)}"
         if data.paid_method == "pix":

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from django.db import transaction
 from django.utils import timezone
@@ -38,8 +38,9 @@ KEPT = 20               # os recibos guardados; a casca consome os do lote, e o 
 ORDER = "order"         # o assunto que o resumo do pedido já conta
 MOVED = ("A conversa andou enquanto eu preparava isso. Vou olhar de novo com o que chegou.", "a conversa mudou depois da leitura")
 UNSURE = ("Não consegui confirmar se isso foi feito. Vou conferir antes de seguir.", "Sem confirmação: não se sabe se foi aplicado.")
-LOST = ("Não encontrei esse endereço no mapa. Pode conferir a rua, o número e o bairro, ou enviar sua localização?", "o mapa não o achou")
-NO_STREET = ("Para a entrega, preciso também da rua. Pode escrever o endereço ou enviar sua localização pelo WhatsApp.", "falta a rua")
+LOST = ("Não encontrei esse endereço no mapa.", "o mapa não achou o endereço escrito agora")
+NO_STREET = ("Para a entrega, preciso também da rua.", "número, bairro e complemento só se anotam com a rua")
+NO_PLACE = ("Para anotar isso, preciso antes do endereço da entrega.", "a observação da entrega só se anota depois do endereço")
 NOT_IN_CART = ("Esse item não está na sua sacola.", "o item não está na sacola")
 WHICH = ("Esse item está na sua sacola com escolhas diferentes. Qual deles você gostaria de mudar?", "há mais de uma linha deste item")
 ELSEWHERE = ("A sacola do site mudou enquanto eu preparava isso. Vou olhar de novo.", "a sacola do site mudou ou fechou depois da leitura")
@@ -55,6 +56,10 @@ class Refused(Exception):
         self.read = read or self.text
 
 
+class Unplaced(Refused):
+    """Recusa que acaba na pergunta do endereço, a menos que ela já esteja de pé: a casa pergunta uma vez por mensagem."""
+
+
 REFUSALS = (Refused, carts.CartUnavailableError, carts.CartDateRefused, carts.CartDayChangeRefused, product_options.OptionSelectionError,
             session_transfer.TransferRefused)
 
@@ -63,43 +68,60 @@ class ShopStore(reading.ShopReading):
     """``Store`` sobre a loja de verdade."""
 
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt:
-        talk = Conversation.objects.get(pk=who.conversation)
-        page, asked, refused, noted = reading.open_page(talk, who), _Asked(change), None, []
+        before = reading.open_page(Conversation.objects.get(pk=who.conversation), who)
+        return self._settled(who, slot, self._shop(before, change), before=before, owner=before.customer)
+
+    def _shop(self, before, change: tuple[Call, ...] | Answer) -> Callable[..., Receipt]:
+        """A mudança da sacola, pronta para rodar com as travas na mão. O que sai para a rede já saiu aqui."""
+        asked, refused = _Asked(change), None
         try:
-            asked.locate(page)
+            asked.locate(before)
         except REFUSALS as error:
             refused = error
+
+        def do(page) -> Receipt:
+            done = _Change(page, asked)
+            done.avoid()        # o aviso é um fato sobre a pessoa: fica, mesmo que o resto se recuse
+            noted = list(done.told)
+            try:
+                if refused:
+                    raise refused
+                with transaction.atomic():        # recusado, a sacola volta ao que era
+                    return done.made()
+            except REFUSALS as error:
+                return _refusal(_why(before, error), noted)
+        return do
+
+    def _settled(self, who: Party, slot: str, do: Callable[..., Receipt], *, before, owner) -> Receipt:
+        """A transação de toda mudança, uma vez só: as travas, o recibo da vaga, a conversa que não andou, o que se pede
+        (``do``) e o recibo. ``owner`` é a conta a trancar. Recusa grava só ``flags``, sem ocupar a vaga."""
         try:
             with transaction.atomic(), geocoding.from_memory():
-                if page.customer:
-                    lock_active_customer(customer_uuid=page.customer.uuid)
-                talk = Conversation.objects.select_for_update().get(pk=talk.pk)
+                if owner:
+                    lock_active_customer(customer_uuid=owner.uuid)
+                talk = Conversation.objects.select_for_update().get(pk=before.talk.pk)
                 if made := _made(talk, slot):
                     return made
-                now = reading.open_page(talk, who)
-                if (talk.turn_fence, talk.state, now.customer) != (who.rev, Conversation.State.ACTIVE, page.customer):
+                page = reading.open_page(talk, who)
+                if (talk.turn_fence, talk.state, page.customer) != (who.rev, Conversation.State.ACTIVE, before.customer):
                     raise Refused(*MOVED)
-                done = _Change(now, asked)
-                done.avoid()        # o aviso é um fato sobre a pessoa: fica, mesmo que o resto se recuse
-                noted = list(done.told)
-                try:
-                    with transaction.atomic():        # recusado, a sacola volta ao que era
-                        receipt = None if refused else done.made()
-                except REFUSALS as error:
-                    refused = error
-                if not refused:
-                    talk.flags = {**(talk.flags or {}), "receipts": [
-                        *((talk.flags or {}).get("receipts") or []), [slot, receipt.block.text, receipt.block.read, receipt.topic]][-KEPT:]}
-                    talk.save(update_fields=["flags", "session_key", "updated_at"])
-                    return receipt
-                if noted:
-                    talk.save(update_fields=["flags", "updated_at"])
+                receipt = do(page)
+                _keep(talk, slot, receipt)
+                return receipt
         except (Refused, AccountUnavailable, Conversation.DoesNotExist):        # chegou mensagem, ou a conta foi apagada, no meio
             return _refusal(Refused(*MOVED), [])
         except Exception:
             logger.exception("conversation.act_failed slot=%s", slot)
             return Receipt("unknown", Block(*UNSURE))
-        return _refusal(_why(page, refused), noted)
+
+
+def _keep(talk: Conversation, slot: str, receipt: Receipt) -> None:
+    fields = ["flags", "updated_at"]
+    if receipt.state == "applied":
+        fields += ["session_key", "last_order_ref"]
+        talk.flags = {**(talk.flags or {}), "receipts": [
+            *((talk.flags or {}).get("receipts") or []), [slot, receipt.block.text, receipt.block.read, receipt.topic]][-KEPT:]}
+    talk.save(update_fields=fields)
 
 
 def _refusal(why: Refused, noted: list[tuple[str, str, str]]) -> Receipt:
@@ -120,11 +142,14 @@ def _made(talk: Conversation, slot: str) -> Receipt | None:
 
 def _why(page, error: Exception) -> Refused:
     """A recusa da loja, com o que dá para fazer. Item que não há é sempre "não está disponível agora", sem motivo."""
+    if isinstance(error, Unplaced):
+        reading._ask_where(page)
+        return error if page.ask else Refused(f"{error.text} {reading.WHERE_AGAIN}", error.read)
     if isinstance(error, Refused):
         return error
-    if isinstance(error, carts.CartDayChangeRefused):
-        return Refused(f"{error.title}. {error.detail}", f"{error.title}; " + ", ".join(
-            f"de {item['name']} dá até {reading.units(item['available_qty'])}" for item in error.items))
+    if isinstance(error, carts.CartDayChangeRefused):        # o site lista os nomes na tela; aqui eles vão na frase
+        return Refused(f"{error.title.replace('Estes itens', join_words([item['name'] for item in error.items]))}. " + (
+            error.detail.replace("manter o dia que tinha", "deixar a sacola como está")))        # ela pode não ter dia
     if not isinstance(error, carts.CartUnavailableError):
         return Refused(error.message)
     name = getattr(catalog_context.products_by_sku([error.sku], only_published=False).get(error.sku), "name", "Esse item")
@@ -133,7 +158,8 @@ def _why(page, error: Exception) -> Refused:
         return Refused(f"{name} é para {reading._label(error.item_date)}, e a sua sacola é para {reading._label(error.cart_date)}. "
                        "Gostaria de mudar o dia da sacola?")
     if error.available_qty > 0:
-        return Refused(f"De {name}, consigo até {reading.units(error.available_qty)}. {stays}")
+        most = f"De {name}, consigo até {reading.units(error.available_qty)}."
+        return Refused(f"{most} {stays}", most)
     other = reading._instead(page, error.sku)
     return Refused(f"{name} {reading.UNAVAILABLE}. {stays}", f"{name} {reading.UNAVAILABLE}; " + (
         f"no lugar, a casa tem {other['name']}" if other else "a casa não tem outro parecido"))
@@ -176,9 +202,9 @@ class _Asked:
             elif sent:
                 self.where = self._place(page, said, self.known[0])
         except address.AddressNotLocated:
-            raise Refused(*LOST) from None
+            raise Unplaced(*LOST) from None
         except (cep_lookup.CepNotFound, cep_lookup.CepLookupUnavailable) as error:
-            raise Refused(str(error)) from error
+            raise Unplaced(str(error)) from error
         for one in () if self.receive["mode"] == "pickup" else [self.where] if self.where else self.known:
             DeliveryFeeModifier.base_fee(one)        # o mapa guarda a resposta, e a taxa sai dela com a sacola trancada
 
@@ -191,8 +217,8 @@ class _Asked:
 
     def _place(self, page, said: Mapping, base: dict) -> dict:
         """O endereço salvo, o escrito, ou o que já está com a parte dita agora. ``shown``: só o que ela disse, nunca a rua do cadastro."""
-        parts = {"street_number": said.get("number", ""), "complement": said.get("complement", "")}
-        told = [f"número {parts['street_number']}" if parts["street_number"] else "", parts["complement"]]
+        parts = {"street_number": said.get("number", "")} | {name: said.get(name, "") for name in ("neighborhood", "complement")}
+        told = [f"{name} {value}".strip() for name, value in zip(("número", "bairro", ""), parts.values(), strict=True) if value]
         text, place = said.get("text", "").strip(), self.receive["place"]
         if place:
             chosen = reading.places(page)[place]
@@ -203,11 +229,11 @@ class _Asked:
         if cep_lookup.cep_digits(text) and not any(char.isalpha() for char in text.casefold().replace("cep", "")):
             found, told = cep_lookup.lookup_cep(text), [f"CEP {text}", *told]
             base = base if found.route in ("", base.get("route")) else {}        # outra rua: o número era da antiga
-            parts |= {"street": found.route, "neighborhood": found.neighborhood, "city": found.city, "state": found.state_code,
-                      "postal_code": found.postal_code}
+            parts |= {"street": found.route, "neighborhood": found.neighborhood or parts["neighborhood"], "city": found.city,
+                      "state": found.state_code, "postal_code": found.postal_code}
             text = ""
         elif not text and not base:
-            raise Refused(*NO_STREET)
+            raise Unplaced(*NO_STREET)
         where = address.compose(current=base, pin=None, text=text, parts=parts, need_point=False)
         self.shown = where["formatted_address"] if text or not base else ", ".join(filter(None, [place, *told]))
         return where
@@ -314,7 +340,7 @@ class _Change:
             self._set(order_notes=text)
         elif about == "entrega":
             if not (where := self.data.get("delivery_address_structured")):
-                raise Refused(*reading.WHERE)
+                raise Unplaced(*NO_PLACE)
             self._set(delivery_address_structured={**where, "delivery_instructions": text})
         elif line := reading.lines_of(self.page.cart).get(about):
             self.page.cart = carts.set_line_notes(**self.door, line_id=line["line_id"], notes=text)
@@ -392,7 +418,9 @@ class _Change:
         for key, when in now.items():
             if when and when != past.get(key):
                 fresh["também " * (key not in old and when in past.values()) + when].append(new[key].name)
-        said.append(join_words([f"{when} ({join_words(names)})" if len({*now.values()}) > 1 else when for when, names in fresh.items()]))
+        once = all("disponível a partir" in when for when in fresh)        # a primeira já disse "disponível"
+        said.append(join_words([(when.replace("disponível ", "") if at and once else when)
+                                + (f" ({join_words(names)})" if len({*now.values()}) > 1 else "") for at, (when, names) in enumerate(fresh.items())]))
         for one in filter(None, map(reading._joined, said)):
-            self.told.append((one, one.replace(self.asked.shown, reading.placed(where)) if where else "", "" if where else ORDER))
+            self.told.append((one, one.replace(f": {self.asked.shown}", "") if where else "", "" if where else ORDER))
         self._warn(old)

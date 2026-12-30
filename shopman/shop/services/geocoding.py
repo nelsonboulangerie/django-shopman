@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import urllib.parse
 import urllib.request
 from contextlib import contextmanager
@@ -263,6 +264,26 @@ def forward_geocode(address: str) -> tuple[float, float] | None:
     return (result.latitude, result.longitude) if result is not None else None
 
 
+#: O raio em que a busca do site puxa para a loja (``AddressPicker``, ``locationBias``).
+STORE_BIAS_KM = 30
+
+
+def _store_bounds() -> str:
+    """O quadro em volta da loja, para o Google preferir o endereço daqui. Prefere, não exclui.
+
+    É a mesma fonte da busca do site: a coordenada da ``Shop``. Sem ela, sem preferência.
+    """
+    from shopman.shop.models import Shop
+
+    shop = Shop.load()
+    if shop is None or shop.latitude is None or shop.longitude is None:
+        return ""
+    lat, lng = float(shop.latitude), float(shop.longitude)
+    tall = STORE_BIAS_KM / 111.32
+    wide = tall / max(math.cos(math.radians(lat)), 0.01)
+    return f"{lat - tall:.4f},{lng - wide:.4f}|{lat + tall:.4f},{lng + wide:.4f}"
+
+
 def forward_geocode_structured(address: str) -> ReverseGeocodeResult | None:
     """Geocode um endereço em TEXTO → o endereço canônico (partes + coordenada).
 
@@ -280,7 +301,8 @@ def forward_geocode_structured(address: str) -> ReverseGeocodeResult | None:
     if not api_key:
         return None
 
-    key = "geocode:fwd:v2:" + hashlib.sha1(address.lower().encode("utf-8")).hexdigest()
+    bounds = _store_bounds()
+    key = "geocode:fwd:v3:" + hashlib.sha1(f"{bounds} {address.lower()}".encode()).hexdigest()
     cached = cache.get(key)
     if cached is not None:
         return ReverseGeocodeResult(**cached) if cached else None  # {} = negativo
@@ -288,6 +310,8 @@ def forward_geocode_structured(address: str) -> ReverseGeocodeResult | None:
         return None
 
     params = {"address": address, "key": api_key, "language": "pt-BR", "region": "br"}
+    if bounds:
+        params["bounds"] = bounds
     url = f"{GEOCODE_URL}?{urllib.parse.urlencode(params)}"
     try:
         req = urllib.request.Request(url, headers={"Accept": "application/json"})
