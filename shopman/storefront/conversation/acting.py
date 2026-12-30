@@ -22,12 +22,12 @@ from shopman.shop.policies.preorder_date import DATE_UNREADABLE
 from shopman.shop.projections import catalog_context
 from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as carts
-from shopman.shop.services import cep_lookup, geocoding, sessions
+from shopman.shop.services import cep_lookup, geocoding, session_transfer, sessions
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.shop.services.promotions import match_delivery_zone
 from shopman.storefront.concierge import address
 from shopman.storefront.conversation import reading
-from shopman.storefront.presentation.cart import build_cart
+from shopman.storefront.presentation.cart import build_cart, transfer_difference_lines
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +73,7 @@ class ShopStore(reading.ShopReading):
                 talk.save(update_fields=["flags", "session_key", "updated_at"])
                 return receipt
         except (Refused, carts.CartUnavailableError, carts.CartDateRefused, carts.CartDayChangeRefused,
-                product_options.OptionSelectionError) as error:
+                product_options.OptionSelectionError, session_transfer.TransferRefused) as error:
             return Receipt("refused", _why(page, error).block)
         except Exception:
             logger.exception("conversation.act_failed slot=%s", slot)
@@ -120,6 +120,10 @@ class _Asked:
         self.puts = [call for call in calls if call.offer.partition(":")[0] == "put"]
         self.notes = [call.args for call in calls if call.offer == "note"]
         self.avoids = [call.args for call in calls if call.offer == "allergy"]
+        brings = any(call.offer == "bring" for call in calls)
+        self.there = reading.site_cart(page) if brings else None
+        if brings and self.there is None:        # fechou ou veio para cá entre a mesa e o pedido
+            raise session_transfer.TransferRefused("no_cart")
         args = {call.offer: call.args for call in calls}
         self.receive = {**dict.fromkeys(("mode", "day", "time", "place", "pay"), ""), **args.get("receive", {})}
         self.base = (page.cart.data or {}).get("delivery_address_structured") or {} if page.cart else {}
@@ -127,7 +131,9 @@ class _Asked:
         try:
             if self.receive["mode"] != "pickup":
                 self.where = address.compose(current=None, pin=pin, text="", parts={}) if pin else self._place(page, args.get("address"))
-            self.found = None if self.where or self.receive["mode"] == "pickup" else _pointed(self.base)
+            carried = carts.get_open_session(session_key=self.there.session_key, channel_ref=self.there.channel_ref) if self.there else None
+            known = [self.base, *([(carried.data or {}).get("delivery_address_structured") or {}] if carried else [])]
+            self.known = [(one, one if self.where or self.receive["mode"] == "pickup" else _pointed(one)) for one in known]
         except address.AddressNotLocated:
             raise Refused(*LOST) from None
         except (cep_lookup.CepNotFound, cep_lookup.CepLookupUnavailable) as error:
@@ -197,12 +203,13 @@ class _Change:
     def made(self) -> Receipt:
         asked, before = self.asked, reading.lines_of(self.page.cart)
         self._avoid(asked.avoids)
-        if asked.puts or asked.notes or asked.where or any(asked.receive.values()):
+        if asked.puts or asked.notes or asked.where or asked.there or any(asked.receive.values()):
             self._own()
-            if (self.data.get("delivery_address_structured") or {}) != asked.base:        # o ponto foi achado para outra rua
+            now = self.data.get("delivery_address_structured") or {}
+            if (found := next((pointed for raw, pointed in asked.known if raw == now), None)) is None:        # o ponto é de outra rua
                 raise Refused(*MOVED)
-            if asked.found:
-                self._set(delivery_address_structured=asked.found)
+            if found != now:
+                self._set(delivery_address_structured=found)
             self._items()
             self._terms()
             for note in asked.notes:
@@ -217,7 +224,14 @@ class _Change:
         """A sacola desta conversa, aberta se preciso. Só quem provou o número a prende à conta e ao telefone: prender
         abandona a outra sacola do mesmo dono."""
         talk, customer = self.talk, self.page.customer
-        if self.page.cart is None:
+        if there := self.asked.there:
+            offer = session_transfer.offer(there.channel_ref, there.session_key, talk.channel_ref, customer_ref=customer.ref, actor="concierge")
+            receipt = session_transfer.accept(offer, actor="concierge", dest_context=session_transfer.TransferDestination(
+                customer_ref=customer.ref, verified_customer=True, session_key=self.page.cart.session_key if self.page.cart else ""))
+            talk.session_key = receipt.dest_session_key
+            self._set(concierge={"conversation_id": talk.pk})
+            self.told += [(line, "", "") for line in transfer_difference_lines(receipt.differences)]
+        elif self.page.cart is None:
             bound = talk.transport_bindings.order_by("-pk").first()
             _cart, talk.session_key = carts.get_or_create_session(
                 session_key=None, channel_ref=talk.channel_ref, origin_channel=bound.transport_channel if bound else talk.channel_ref)

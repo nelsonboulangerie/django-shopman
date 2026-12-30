@@ -8,7 +8,7 @@ import pytest
 from django.db import connection
 from django.test import Client
 from django.utils import timezone
-from shopman.offerman.models import Product
+from shopman.offerman.models import ListingItem, Product
 from shopman.orderman.models import Session
 from shopman.stockman.models import Hold
 
@@ -394,3 +394,25 @@ def test_a_saved_address_is_chosen_by_its_nickname_and_the_street_is_only_for_th
     receipt = act(world, receive(place=names[1]), slot="m3:1")
     assert "Rua Secreta, 7" in receipt.block.text and "Secreta" not in receipt.block.read and cart(world).data["saved_address_id"]
     assert next(o for o in look(world, assurance="transported").offers if o.ref == "receive").args["place"] == {"enum": [""]}
+
+
+def test_the_cart_of_the_site_comes_to_the_conversation(world, settings, atlas):
+    settings.SHOPMAN_CONCIERGE = {**getattr(settings, "SHOPMAN_CONCIERGE", {}), "transfer_enabled": True}
+    journey.seed_channel("whatsapp", "WhatsApp", config=journey.WEB_CHANNEL_CONFIG)
+    listing = journey.seed_listing("whatsapp", "WhatsApp")
+    for row in ListingItem.objects.filter(listing__ref="web"):
+        ListingItem.objects.create(listing=listing, product=row.product, price_q=row.price_q)
+    site = cart(world)
+    Conversation.objects.filter(pk=world.talk.pk).update(channel_ref="whatsapp", session_key="")
+    assert "bring" not in [offer.ref for offer in look(world, assurance="transported").offers]
+    assert "bring" in [offer.ref for offer in look(world).offers]
+    refused = act(world, Call("bring", {}), put("FORA", 1))
+    assert refused.state == "refused" and Session.objects.get(pk=site.pk).state == "open"        # tudo ou nada nas duas pontas
+    receipt = act(world, Call("bring", {}), put("PAO", 3))
+    mine = cart(world)
+    assert receipt.state == "applied" and items(mine) == {"Pão de campanha": 3} and mine.channel_ref == "whatsapp"
+    assert mine.data["customer"]["ref"] == world.customer.ref and Session.objects.get(pk=site.pk).state == "abandoned"
+    assert mine.data["concierge"] == {"conversation_id": world.talk.pk}
+    assert act(world, Call("bring", {}), slot="m2:1").state == "refused"        # já veio: não há outra a trazer
+    settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "transfer_enabled": False}
+    assert "bring" not in [offer.ref for offer in look(world).offers]

@@ -192,6 +192,7 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
         _act("allergy", "Só quando a pessoa avisa que ela, ou quem vai comer, evita algo; não é para pergunta. words é o trecho em que "
              "ela avisou, copiado da mensagem.", about={"enum": list(AVOIDS)}, whose={"enum": list(WHOSE)}, words={"text": 200},
              has={"enum": ["sim", "não"]}),
+        *([_act("bring", "Traz para esta conversa a sacola que a pessoa tem aberta no site.")] if site_cart(page) else []),
     ]
 
 
@@ -227,6 +228,13 @@ def places(page: _Page) -> dict[str, object]:
         tag = address.saved_tag(saved) or OTHER_PLACE
         found[tag if tag not in found else f"{tag} {len(found) + 1}"] = saved
     return found
+
+
+def site_cart(page: _Page):
+    """A sacola que esta pessoa tem aberta no site, se a loja deixa trazê-la (``transfer_enabled``)."""
+    enabled = (getattr(settings, "SHOPMAN_CONCIERGE", None) or {}).get("transfer_enabled") is True
+    found = carts.open_elsewhere(page.customer.ref, page.channel) if enabled and page.customer else ()
+    return next((entry for entry in found if entry.channel_ref == STOREFRONT_CHANNEL_REF), None)
 
 
 def _ask_where(page: _Page) -> None:
