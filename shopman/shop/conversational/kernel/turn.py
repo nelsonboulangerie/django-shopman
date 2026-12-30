@@ -352,12 +352,12 @@ def _fits_one(value: Json, rule: Json) -> bool:
 
 
 def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
-    """T6. A mensagem que sai, com a frase da casa no lugar das da IA se algo não se resolveu. Nunca calar."""
+    """T6. A mensagem que sai, com a frase da casa depois da fala se algo não se resolveu. Nunca calar."""
     message, ask = _message(desk, lines)
     if not message:
         desk.reasons.append("empty")
     if desk.reasons:
-        message, ask = _message(desk, (), profile.fallback)
+        message, ask = _message(desk, lines, profile.fallback)
     return Out(tuple(block.text for block in message), "\n".join(block.read for block in message), ask)
 
 

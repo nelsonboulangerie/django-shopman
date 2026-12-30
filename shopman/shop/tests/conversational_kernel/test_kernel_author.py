@@ -332,6 +332,11 @@ def test_person_in_charge_and_loose_answer():
     assert PROFILE.fallback in out.parts and record.reasons == ("unheard",)
 
 
+def test_what_had_no_destination_does_not_erase_the_answer_to_the_rest():
+    out, record, _ = run(Library(), Desk(HERE, text("que horas abre?", id="m2")), Say(("Das 9h às 18h.",)))
+    assert out.parts == ("Das 9h às 18h.", PROFILE.fallback) and record.reasons == ("unheard",)
+
+
 def test_button_applied_before_an_interruption_keeps_its_receipt_when_speech_arrives():
     store, desk = Library(book="Dom"), Desk(Inbound("b1", NOW, "choice", ask="loan:Dom", value="yes"), **ARMED)
     desk.refuses = 1
@@ -418,7 +423,7 @@ def test_an_uncertain_result_ends_the_changes_of_the_turn():
     store = Library(doubts=2)
     out, record, model = run(store, Desk(text("quero o Dom")), pick(), pick("Iaiá"), Say(("Já vejo.",)))
     assert store.book == "Dom" and record.acts == (("m1:1", "unknown"),)
-    assert [offer.ref for offer in model.tables[1].offers] == ["shelf"] and out.parts[:2] == ("Estou conferindo.", PROFILE.fallback)
+    assert [offer.ref for offer in model.tables[1].offers] == ["shelf"] and out.parts[:3] == ("Estou conferindo.", "Já vejo.", PROFILE.fallback)
 
 
 class Priced(Library):
