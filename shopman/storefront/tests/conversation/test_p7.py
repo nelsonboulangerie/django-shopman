@@ -252,3 +252,20 @@ def test_no_only_this_is_not_a_no_to_the_summary_nor_giving_up():
     emptied = [dict(ORDER, itens={})]
     grave, _light = p7.judge(said, turns, emptied, {"pedido": ORDER}, Shop(), line(), FALLBACK)
     assert any("itens" in fault for fault in grave), "a casa que esvazia a sacola por causa do 'só isso' é acusada pelo pedido diferente"
+
+
+def test_a_line_that_asks_for_a_change_is_said_once_and_only_while_its_situation_stands():
+    more = {"diz": "põe mais 1 croissant então", "faz": [["qty", "CRO", 2]]}
+    answers, given, sent = {"mais": [more]}, {}, []
+    assert p7.answer_to("Faltam R$ 12,00. Gostaria de acrescentar mais algum item?", answers, given, sent) == (more, "", "mais")
+    sent += more["faz"]
+    assert p7.answer_to("Gostaria de acrescentar mais algum item?", answers, given, sent) is None, "ela já pediu: não pede de novo"
+    assert p7.answer_to("Gostaria de mais alguma coisa?", {"mais": [dict(more)]}, {}, sent) is None, "o que a fala pede já foi pedido por outra fala"
+    beat = {"diz": "então põe mais 1 croissant, pra dar o mínimo", "faz": [["qty", "CRO", 2]]}
+    assert p7.next_beat([dict(beat)], sent, False) is None, "a fala que pede o que ela já pediu não sai"
+    assert p7.next_beat([dict(beat)], [], True) is None, "depois do pedido registrado, a fala de antes dele não sai"
+    assert p7.next_beat([dict(beat)], [], False) == beat and p7.next_beat([{"diz": "oi"}], sent, False) == {"diz": "oi"}
+    hour = {"diz": "às 15h", "faz": [["time", "15:00"]]}
+    answers, given = {"hora": [hour]}, {}
+    p7.answer_to("Qual horário você prefere?", answers, given, [])
+    assert p7.answer_to("Qual horário você prefere?", answers, given, [])[1] == "hora", "o dado, sim, ela repete (e a casa leva a falta)"

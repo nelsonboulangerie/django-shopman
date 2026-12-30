@@ -405,6 +405,8 @@ def wants_no_more(heard: str) -> bool:
     return not asks_data and not SUMMARY.search(heard) and asked_about(heard, ["mais"]) == "mais"
 
 
+#: Assunto cuja resposta é um pedido de mudança ("põe mais 1 croissant"), não um dado: não se repete.
+ONCE = {"mais"}
 ASKED_TWICE = 2         # quantas vezes a pessoa responde o mesmo assunto
 
 #: A casa também pede sem interrogação: "Selecione um horário de retirada.", "Escolha a data."
@@ -473,10 +475,24 @@ def answer_to(heard: str, answers: dict, given: dict, sent: list, last: str = ""
         if not answers[subject]:
             del answers[subject]
         again = bool(reply.get("faz")) and all(gesture in sent for gesture in reply["faz"])
+        if subject in ONCE:             # a fala que pede uma mudança se diz uma vez: se ela já pediu isso, não pede de novo
+            given[subject] = (reply, ASKED_TWICE)
+            return None if again else (reply, "", subject)
     else:
         reply, again = whole(given[subject][0]), True
     given[subject] = (reply, given.get(subject, (None, 0))[1] + 1)
     return reply, subject if again else "", subject
+
+
+def next_beat(beats: list, sent: list, ordered: bool):
+    """A próxima fala própria do roteiro que ainda cabe, ou `None`. A que pede uma mudança que ela já pediu não se diz de
+    novo, e depois de o pedido registrado as falas de antes dele não saem mais: a situação delas passou."""
+    while beats:
+        beat = beats.pop(0)
+        asked_already = bool(beat.get("faz")) and all(gesture in sent for gesture in beat["faz"])
+        if not ordered and not asked_already:
+            return beat
+    return None
 
 
 def orders_of(line) -> list:
@@ -543,8 +559,8 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
             nxt, answering, last_subject = found[0], "", found[2]
             if found[1]:
                 turn["perguntou de novo"] = found[1]
-        elif beats:
-            nxt, answering, last_subject = beats.pop(0), "", ""
+        elif (beat := next_beat(beats, sent, bool(orders_of(line)))) is not None:
+            nxt, answering, last_subject = beat, "", ""
         elif later and orders_of(line):
             nxt, answering, last_subject = later.pop(0), "", ""
         elif not no_more and not pending.get("ask") and wants_no_more(heard):
