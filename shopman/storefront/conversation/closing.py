@@ -15,6 +15,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import cached_property
 
+from django.db import transaction
 from django.utils import timezone
 from shopman.guestman.services.customer import get_by_phone
 from shopman.orderman.models import Order
@@ -68,37 +69,71 @@ class ClosingStore(acting.ShopStore):
                        offers=desk.offers(view.offers, ask))
 
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt:
-        if isinstance(change, Answer):
-            place = change.ask.startswith("location:")
-            return super().act(who, change, slot=slot) if place else self._closed(who, slot, lambda desk: desk.answer(change))
-        live = any(call.offer == "allergy" for call in change) and _Desk(
-            reading.open_page(Conversation.objects.get(pk=who.conversation), who)).live
-        mine = tuple(call for call in change if call.offer in MINE or (live and call.offer == "allergy"))
-        rest, done = tuple(call for call in change if call not in mine), []
-        if rest:
-            done.append(super().act(who, rest, slot=slot))
-            if done[0].state != "applied":        # tudo ou nada, menos o aviso de alergia, que é um fato sobre a pessoa
-                mine = tuple(call for call in mine if call.offer == "allergy")
-        if mine:
-            done.append(self._closed(who, f"{slot}/{_digest(mine)}" if rest else slot, lambda desk: desk.asked(mine)))
-        state = next((receipt.state for receipt in done if receipt.state != "applied"), "applied")
-        return done[0] if len(done) == 1 else Receipt(state, Block(*(" ".join(filter(None, told)) for told in zip(
-            *((receipt.block.text, receipt.block.read) for receipt in done), strict=True))))
-
-    def _closed(self, who: Party, slot: str, do: Callable[[_Desk], Receipt]) -> Receipt:
-        """A recusa daqui fica com o que a loja recalculou (o preço novo) e com a pergunta contada como respondida."""
+        """Uma fala, uma transação e um recibo: ou tudo, ou só o aviso de alergia, que é um fato sobre a pessoa."""
         before = reading.open_page(Conversation.objects.get(pk=who.conversation), who)
+        if isinstance(change, Answer) and not change.ask.startswith("location:"):
+            return self._closed(who, slot, before, _at_desk(lambda desk: desk.answer(change)))
+        if isinstance(change, Answer):
+            return super().act(who, change, slot=slot)
+        told, mine = tuple(call for call in change if call.offer == "allergy"), tuple(call for call in change if call.offer in MINE)
+        rest = tuple(call for call in change if call not in told + mine)
+        live = bool(told and _Desk(before).live)        # com pedido feito, o aviso vai também à cozinha
+        if not (mine or live):
+            return super().act(who, change, slot=slot)
+        steps = [*([self._shop(before, rest)] if rest else []), *([_at_desk(lambda desk: desk.asked(mine))] if mine else [])]
+        noted = self._shop(before, told) if told and not live else None
 
-        def settle(page) -> Receipt:
-            desk = _Desk(page)
-            try:
-                receipt = do(desk)
-            except Refused as error:
-                receipt = Receipt("refused", Block(error.text, f"Recusado, nada mudou: {error.read}"))
-            desk.talk.flags = {**(desk.talk.flags or {}), "asks": desk.asks}
-            return receipt
+        def do(page) -> Receipt:
+            done = [noted(page)] if noted else []        # antes: o item que entra agora já se confere com ele
+            done += _all_or_none(page, steps)
+            if live:        # depois: a sacola se tranca antes do pedido
+                done.append(_at_desk(lambda desk: desk.asked(told))(page))
+            return _joined(done)
+        return self._closed(who, slot, before, do)
+
+    def _closed(self, who: Party, slot: str, before, do: Callable[..., Receipt]) -> Receipt:
         phone = before.talk.phone        # o envio tranca a conta deste telefone, provado ou não: aqui ela vem antes da conversa
-        return self._settled(who, slot, settle, before=before, owner=before.customer or (get_by_phone(phone) if phone else None))
+        return self._settled(who, slot, do, before=before, owner=before.customer or (get_by_phone(phone) if phone else None))
+
+
+class _Undone(Exception):
+    """Um passo da fala recusou: os outros voltam."""
+
+
+def _all_or_none(page, steps: list[Callable[..., Receipt]]) -> list[Receipt]:
+    """Os recibos dos passos; se um recusa, só o dele, e a loja e a página voltam ao que eram."""
+    was, done = (page.cart, page.talk.session_key, page.talk.flags), []
+    try:
+        with transaction.atomic():
+            for step in steps:
+                done.append(step(page))
+                if done[-1].state != "applied":
+                    raise _Undone
+    except _Undone:
+        page.cart, page.talk.session_key, page.talk.flags = was
+        return done[-1:]
+    return done
+
+
+def _at_desk(do: Callable[[_Desk], Receipt]) -> Callable[..., Receipt]:
+    """A recusa daqui fica com o que a loja recalculou (o preço novo) e com a pergunta contada como respondida."""
+    def settle(page) -> Receipt:
+        desk = _Desk(page)
+        try:
+            receipt = do(desk)
+        except Refused as error:
+            receipt = Receipt("refused", Block(error.text, f"Recusado, nada mudou: {error.read}"))
+        desk.talk.flags = {**(desk.talk.flags or {}), "asks": desk.asks}
+        return receipt
+    return settle
+
+
+def _joined(done: list[Receipt]) -> Receipt:
+    if len(done) == 1:
+        return done[0]
+    texts, reads = zip(*((receipt.block.text, receipt.block.read) for receipt in done), strict=True)
+    state = next((receipt.state for receipt in done if receipt.state != "applied"), "applied")
+    return Receipt(state, Block(" ".join(filter(None, texts)), " ".join(filter(None, reads))))
 
 
 def _digest(*state) -> str:

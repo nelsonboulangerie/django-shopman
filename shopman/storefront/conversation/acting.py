@@ -63,7 +63,12 @@ class ShopStore(reading.ShopReading):
     """``Store`` sobre a loja de verdade."""
 
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt:
-        before, asked, refused = reading.open_page(Conversation.objects.get(pk=who.conversation), who), _Asked(change), None
+        before = reading.open_page(Conversation.objects.get(pk=who.conversation), who)
+        return self._settled(who, slot, self._shop(before, change), before=before, owner=before.customer)
+
+    def _shop(self, before, change: tuple[Call, ...] | Answer) -> Callable[..., Receipt]:
+        """A mudança da sacola, pronta para rodar com as travas na mão. O que sai para a rede já saiu aqui."""
+        asked, refused = _Asked(change), None
         try:
             asked.locate(before)
         except REFUSALS as error:
@@ -80,7 +85,7 @@ class ShopStore(reading.ShopReading):
                     return done.made()
             except REFUSALS as error:
                 return _refusal(_why(before, error), noted)
-        return self._settled(who, slot, do, before=before, owner=before.customer)
+        return do
 
     def _settled(self, who: Party, slot: str, do: Callable[..., Receipt], *, before, owner) -> Receipt:
         """A transação de toda mudança, uma vez só: as travas, o recibo da vaga, a conversa que não andou, o que se pede

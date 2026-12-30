@@ -427,6 +427,40 @@ def test_a_pix_that_falls_between_the_question_and_the_yes_asks_again_with_the_m
     assert answer(world, again).state == "applied"
 
 
+def _leaves_the_list(world, order):
+    """O pedido sai da conversa entre a leitura e o gesto: o cancelamento recusa."""
+    Order.objects.filter(pk=order.pk).update(status="completed")
+
+
+def test_when_the_cancel_is_refused_the_cart_does_not_change_either(world):
+    """Uma fala, uma transação: ou tudo, ou só o aviso de alergia, que é um fato sobre a pessoa."""
+    order = ordered(world)
+    _leaves_the_list(world, order)
+    told = act(world, put("PAO", 1), avoid("castanhas"), Call("cancel", {"order": order.ref}), slot="m2:1")
+    talk = Conversation.objects.get(pk=world.talk.pk)
+    assert told.state == "refused" and not talk.session_key and not Session.objects.filter(state="open").exists()
+    assert "Coloquei" not in told.block.text and "coloquei" not in told.block.text
+    assert "castanhas" in told.block.text and [one["about"] for one in talk.flags["avoids"]] == ["castanhas"]
+    assert "m2:1" not in str(talk.flags["receipts"])        # recusado não ocupa a vaga
+
+
+def test_the_allergy_reaches_the_kitchen_even_when_the_cart_refuses(world):
+    order = ordered(world)
+    told = act(world, put("PAO", 9999), avoid("castanhas"), slot="m2:1")
+    order.refresh_from_db()
+    assert told.state == "refused" and "castanhas" in order.data["order_notes"] and "Avisei a cozinha" in told.block.text
+    assert not Session.objects.filter(state="open").exists()
+
+
+def test_the_cart_and_the_cancel_of_one_message_are_one_receipt(world):
+    order = ordered(world)
+    told = act(world, put("PAO", 1), avoid("castanhas"), Call("cancel", {"order": order.ref}), slot="m2:1")
+    assert told.state == "applied" and "oloquei" in told.block.text and "Avisei a cozinha" in told.block.text
+    assert look(world).ask.id.startswith(f"cancel:{order.ref}")
+    assert [slot for slot, *_told in flags(world)["receipts"] if slot.startswith("m2:1")] == ["m2:1"]
+    assert act(world, put("PAO", 1), avoid("castanhas"), Call("cancel", {"order": order.ref}), slot="m2:1") == told
+
+
 def test_when_the_kitchen_has_started_the_order_stays_and_the_person_in_charge_is_offered(world):
     order = ordered(world)
     act(world, Call("cancel", {"order": order.ref}), slot="m2:1")
