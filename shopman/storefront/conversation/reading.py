@@ -423,7 +423,7 @@ def _yours(page: _Page) -> None:
 def _menu(page: _Page, group: str, day: str) -> None:
     target, refusal = chosen_day(day)
     if refusal:
-        page.lines.append(refusal)
+        page.lines.append(refusal + received(_date(day)))
         return
     catalog = build_catalog(channel_ref=page.channel, collection_ref=None if group == EVERYTHING else group,
                             session=page.cart, customer=page.customer, target_date=target)
@@ -625,6 +625,11 @@ def _date(text: str) -> date | None:
         return date.fromisoformat(text)
     except ValueError:  # silêncio-deliberado: quem pergunta diz à IA que não entendeu o dia
         return None
+
+
+def received(day: date | None) -> str:
+    """O dia recusado e o de hoje, com o ano, só para a IA: é com ele que ela vê que escreveu o ano errado."""
+    return f" Recebi {day:%d/%m/%Y}, e hoje é {calendar.today():%d/%m/%Y}." if day else ""
 
 
 def _label(day: date | None) -> str:

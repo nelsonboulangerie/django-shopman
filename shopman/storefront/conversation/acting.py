@@ -58,7 +58,7 @@ CLASH = ("Entendi duas respostas diferentes. Pode me dizer de novo como você go
 
 
 class Refused(Exception):
-    def __init__(self, text: str, read: str = "", *, field: str = ""):
+    def __init__(self, text: str, read: str = "", *, field: str = "", day=None):
         days = join_words([reading._label(day) for day in calendar.available_dates()]) or "a conferir"        # o site manda escolher na tela
         text = text.replace("Escolha outra data.", f"Os próximos dias em que abrimos são {days}. Qual você prefere?").replace(
             'Confira a opção "Sem horário marcado" e envie de novo.', f"{PROMISE} Pode ser assim?").replace(
@@ -66,7 +66,7 @@ class Refused(Exception):
         for order in ("Escolha ", "Selecione ") if field in ASKS else ():        # a ordem da tela fecha a frase; o motivo vem antes
             text = text.partition(order)[0] + ASKS[field] if order in text else text
         self.text = text
-        self.read = read or self.text
+        self.read = (read or self.text) + reading.received(day)
 
 
 def spoken(want: requirements.Requirement, page=None) -> str:
@@ -337,7 +337,10 @@ class _Change:
         for call in (call for call in self.asked.puts if not call.args["total_in_cart"]):
             self._put(call)
         if day:
-            self.page.cart = carts.change_cart_day(**self.door, chosen=reading._date(day), settle=False)
+            try:
+                self.page.cart = carts.change_cart_day(**self.door, chosen=reading._date(day), settle=False)
+            except carts.CartDateRefused as error:
+                raise Refused(error.message, day=reading._date(day)) from error
             self._set(delivery_date=day)        # hoje também: no site quem o diz é o formulário, no envio
         for call in (call for call in self.asked.puts if call.args["total_in_cart"]):
             self._put(call)

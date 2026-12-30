@@ -514,7 +514,7 @@ def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
     assert _hours(world, 3) == "das 9h às 13h"
     assert world.look("hours", day=_in(12).isoformat()).read.splitlines() == [
         f"Horário de {_day(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}: das 8h às 19h"]
-    assert world.look("menu", group="tudo", day=_in(1).isoformat()).read == "Estamos fechados nesse dia (Feriado). Escolha outra data."
+    assert world.look("menu", group="tudo", day=_in(1).isoformat()).read.startswith("Estamos fechados nesse dia (Feriado). Escolha outra data. Recebi ")
 
 
 def test_a_shop_without_hours_says_it_does_not_know(world):
@@ -525,7 +525,9 @@ def test_a_shop_without_hours_says_it_does_not_know(world):
 
 @pytest.mark.parametrize("day", ["amanhã", "2026-02-30", "2020-01-01", "2999-01-01"])
 def test_the_menu_refuses_the_days_the_site_refuses(world, day):
-    assert world.look("menu", group="tudo", day=day).read == chosen_day(day)[1]
+    told = world.look("menu", group="tudo", day=day).read
+    assert told.startswith(chosen_day(day)[1])
+    assert told.endswith(f"Recebi {day[8:]}/01/{day[:4]}, e hoje é {_in(0):%d/%m/%Y}.") is ("-01-01" in day)        # o ano errado se vê
 
 
 def test_a_day_with_special_hours_has_the_menu_of_the_site(world):
@@ -670,4 +672,4 @@ def test_the_adapter_reads_no_text_and_stays_small():
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1683
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1691

@@ -762,6 +762,16 @@ def test_who_goes_without_an_hour_always_reads_the_promise_once(world, large):
     assert act(world, receive(time=NO_HOUR), slot="m5:1").block.text == "Fica sem horário marcado."
 
 
+def test_the_day_refused_comes_back_to_the_model_with_the_year(world):
+    """A IA escreveu 06/01 com o ano que acaba: só com os dois anos à vista ela conserta, e a pessoa lê a frase da loja."""
+    meant = _in(3)
+    wrong = meant - timedelta(days=365)
+    refused = act(world, put("PAO", 3), receive(day=wrong.isoformat()))
+    assert refused.state == "refused" and refused.block.text == "Não é possível encomendar para uma data passada."
+    assert refused.block.read.endswith(f"data passada. Recebi {wrong:%d/%m/%Y}, e hoje é {_in(0):%d/%m/%Y}.")
+    assert act(world, put("PAO", 3), receive(day=meant.isoformat())).state == "applied" and cart(world).data["delivery_date"] == meant.isoformat()
+
+
 def test_how_to_receive_is_noted_as_soon_as_it_is_said(world):
     told = next(offer for offer in look(world).offers if offer.ref == "receive").what
     assert 'mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem endereço, dia ou hora' in told
