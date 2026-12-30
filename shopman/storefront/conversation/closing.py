@@ -35,7 +35,7 @@ from shopman.shop.services.order_composition import effective_total_q
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.conversation import acting, reading
-from shopman.storefront.conversation.acting import ORDER, OUTSIDE, Refused
+from shopman.storefront.conversation.acting import ORDER, Refused
 from shopman.storefront.presentation.legal import order_legal_snapshot
 from shopman.storefront.presentation.status import payment_method_label
 
@@ -276,15 +276,15 @@ class _Desk:
             return f"{self.page.short(next(line for line in cart.items if not line.is_available))}."
         if self.harm[1]:
             return self.harm[1]
+        delivery = self.data.get("fulfillment_type") == "delivery"
+        if delivery and cart.delivery_zone_error:        # antes do dia e da hora: sem onde entregar, eles não são o que falta
+            return acting.NOWHERE
         wants = requirements.pending(
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))
         if wants:
             return acting.spoken(wants[0], self.page)
-        delivery = self.data.get("fulfillment_type") == "delivery"
         short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
-        if delivery and cart.delivery_zone_error:
-            return OUTSIDE
         if short:
             return f"Faltam {short.remaining_display} para o pedido mínimo."
         return "" if self.talk.phone else NO_PHONE

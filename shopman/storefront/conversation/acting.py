@@ -56,6 +56,8 @@ ASKS = {
 }
 PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."        # o que se promete no lugar da hora
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
+WAY_IN = "se preferir, mande outro endereço ou escolha a retirada"
+NOWHERE = f"{OUTSIDE} {WAY_IN[0].upper()}{WAY_IN[1:]}."
 CLASH = ("Entendi duas respostas diferentes. Pode me dizer de novo como você gostaria?", "dois valores para o mesmo campo, ou retirada com endereço")
 
 
@@ -484,7 +486,7 @@ class _Change:
             any(chosen) and f"fica {', '.join(filter(None, chosen))}", fee and f"a taxa de entrega é {fee.replace('G', 'g')}"]))
         if (said or not outside) and (old or new) and cart.grand_total_display != before.grand_total_display:
             said[-1:] = [", e ".join([*said[-1:], f"o total é {cart.grand_total_display}" if new else "a sua sacola ficou vazia"])]
-        said += [OUTSIDE, "se preferir, mande outro endereço ou escolha a retirada"] if outside else []
+        said += [OUTSIDE, WAY_IN] if outside else []
         past, now = ({key: _when(line, seen) for key, line in lines.items()} for lines, seen in ((old, had), (new, data)))
         now = {} if reading.NO_HOUR in reading.windows(self.page) else now        # sem hora a marcar, a do item não se promete
         fresh = defaultdict(list)        # o que entrou sempre diz quando; o que já estava, só se o dia novo mudou a hora
