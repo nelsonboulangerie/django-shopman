@@ -406,7 +406,7 @@ class _Desk:
         """O que o pedido feito já não aceita: a equipe fica sabendo antes de a pessoa ouvir que ela sabe."""
         orders = orders or self.live[:1]
         for order in orders:
-            alert.create(customer_contact.ALERT_TYPE, "warning", f"O cliente do pedido {order.ref} {said}, e o pedido já não muda sozinho. "
+            alert.create("customer_contact_requested", "warning", f"O cliente do pedido {order.ref} {said}, e o pedido já não muda sozinho. "
                          "Resolva e chame no WhatsApp.", order_ref=order.ref, audience="orders")
         return _done(f"O pedido {', '.join(order.ref for order in orders)} já não muda por aqui. Avisei a equipe: {what}.")
 
