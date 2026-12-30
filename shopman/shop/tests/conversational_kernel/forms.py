@@ -30,6 +30,21 @@ def cut(indexes) -> object:
     return dict.fromkeys(sorted(indexes), "a prova mandou tirar") if WITH_REASONS else frozenset(indexes)
 
 
+#: A voz da casa, igual para quem escreve e para quem revisa, em toda prova com IA.
+VOICE = ('Fale curto, com gentileza. Ao perguntar ou oferecer algo, dizemos "gostaria". Para saber como a pessoa recebe o pedido, '
+         'dizemos "Seria para entrega ou retirada?". Quando a casa fala de si, é no feminino: "obrigada". Quando um item não está '
+         "disponível, dizemos só isso e, se a casa mostra, quando volta; nunca o motivo.")
+
+
+def house_review(think, voice: str = VOICE):
+    """A revisão do núcleo desta árvore, com a voz da casa se ela a recebe."""
+    import inspect
+
+    from shopman.shop.conversational.kernel.ears import reviewer
+
+    return reviewer(think, voice) if len(inspect.signature(reviewer).parameters) > 1 else reviewer(think)
+
+
 def approve_all(instruction: str, material: str, shape) -> dict:
     """Uma IA de revisão que aprova tudo, respondendo na forma que a revisão desta árvore pede. Sobra o que o código confere."""
     import json

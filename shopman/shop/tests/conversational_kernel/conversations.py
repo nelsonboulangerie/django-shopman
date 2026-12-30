@@ -16,7 +16,7 @@ from collections.abc import Callable
 from shopman.shop.conversational.kernel.contracts import Answer, Say
 
 from .bakery import NOT_YET, Bakery
-from .forms import approve_all
+from .forms import approve_all, house_review
 from .hardware import EXCHANGE_NOT_YET, Hardware
 from .world import FALLBACK, Checker, Crash, Reader, World, call, squash
 
@@ -1468,6 +1468,22 @@ def number_the_model_invented_never_leaves_even_after_being_refused(new):
     assert "77" not in w.message, "o número que a IA inventou saiu na segunda tentativa: o recado da recusa virou prova"
     assert w.message.startswith(FALLBACK)
     quiet(w)
+
+
+# ── A voz da casa não é fato ─────────────────────────────────────────────────
+@proof()
+def what_the_voice_says_does_not_prove_a_sentence(new):
+    """A voz diz como a casa fala. Um número ou um horário citado nela não está na mesa: a frase que o usa não sai."""
+    voice = 'Fale curto. Dizemos "abrimos às 6h30" e "sai por R$ 77,00" com simpatia.'
+    for invented in ("Abrimos às 6h30.", "A torta sai por R$ 77,00."):
+        w = new(Bakery)
+        w.checks = (house_review(approve_all, voice),)      # a IA da revisão aprova tudo: sobra a conferência do código
+        w.shell.says("que horas abre? quanto é a torta?")
+        w.model.then(Say((invented,)), Say((invented,)))
+        w.run()
+        assert not ({"6h30", "77,00"} & set(w.message.replace(".", " ").split())), f"saiu {invented!r}, que só a voz dizia"
+        assert w.message.startswith(FALLBACK)
+        quiet(w)
 
 
 # ── Sem id: a mensagem sai da mesa que conferiu a fala ───────────────────────

@@ -280,14 +280,13 @@ def barred(verdict, index: int = 0) -> bool:
 
 
 def judge(row: dict, line: str, table, think: str, budget, cache, salt: str = "") -> dict:
-    from shopman.shop.conversational.kernel.ears import reviewer
     from shopman.shop.tests.conversational_arena.ai import REVIEW_TOKENS, Meter, Paid
-    from shopman.shop.tests.conversational_kernel.forms import approve_all
+    from shopman.shop.tests.conversational_kernel.forms import approve_all, house_review
 
     meter = Meter()
     try:
         mind = approve_all if think == "ensaio" else Paid(think, budget=budget, cache=cache, meter=meter, max_tokens=REVIEW_TOKENS, salt=salt)
-        verdict = reviewer(mind)((line,), table)
+        verdict = house_review(mind)((line,), table)
     except Exception as error:  # noqa: BLE001 - falha do campo: fica fora da conta, com o nome dela
         return {**row, "frase": line, "tecnica": type(error).__name__, **meter.as_dict()}
     why = verdict.get(0, "") if hasattr(verdict, "get") else ""

@@ -254,15 +254,15 @@ def render(case: Case, form: str):
 
 
 def judge(case: Case, config: str, form: str, budget, cache, salt: str = "") -> dict:
-    from shopman.shop.conversational.kernel.ears import reviewer
     from shopman.shop.tests.conversational_arena.ai import REVIEW_TOKENS, Meter, Paid
+    from shopman.shop.tests.conversational_kernel.forms import house_review
 
     model, mode = config.split(":")
     meter, (line, table) = Meter(), render(case, form)
     row = {"loja": case.store, "troca": case.kind if case.swapped else "", "config": config, "frase": line, "cliente": case.said,
            "boca": case.kind in (MOUTH, DAY)}
     try:
-        cut = reviewer(Paid(model, mode=mode, budget=budget, cache=cache, meter=meter, max_tokens=REVIEW_TOKENS, salt=salt))((line,), table)
+        cut = house_review(Paid(model, mode=mode, budget=budget, cache=cache, meter=meter, max_tokens=REVIEW_TOKENS, salt=salt))((line,), table)
     except Exception as error:  # noqa: BLE001 - falha do campo: fica fora da conta, com o nome dela
         return {**row, "tecnica": type(error).__name__, **meter.as_dict()}
     return {**row, "tecnica": "", "passou": 0 not in cut, **meter.as_dict()}

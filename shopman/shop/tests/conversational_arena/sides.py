@@ -29,7 +29,7 @@ from shopman.shop.tests.conversational_kernel.world import (
 
 logging.getLogger("shopman.shop.conversational.rival.turn").setLevel(logging.CRITICAL)      # a IA cai de propósito
 CLIENT = ("text", "choice", "sealed:")
-VOICE = "Fale curto, com gentileza, e diga sempre o que a pessoa pode fazer em seguida."
+from shopman.shop.tests.conversational_kernel.forms import VOICE, house_review  # noqa: E402 - a voz da casa, uma só
 
 
 @dataclasses.dataclass(frozen=True)
@@ -272,7 +272,7 @@ class KernelArena(Arena):
         """Liga IA de verdade: quem atende, quem confere (um leitor e a revisão) e o segundo leitor do sim."""
         self.model = Wired(self, KernelAttendant(writer, voice))
         self.readers = (consent_reader(self.watched(conferer)), consent_reader(self.watched(second)))
-        self.checks = (reviewer(self.watched(conferer)),)
+        self.checks = (house_review(self.watched(conferer), voice),)
 
     def _think(self, instruction: str, material: str, shape):
         """Quem confere, do lado do núcleo: a mesma função de IA, respondida pelo mundo."""
