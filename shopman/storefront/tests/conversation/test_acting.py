@@ -600,9 +600,9 @@ def test_outside_the_area_the_cart_is_the_one_of_the_site(world):
 
 
 @pytest.mark.parametrize("made_of, answer", [
-    ({"contains": ["leite"]}, "Bolo de fubá leva leite. Se preferir, eu troco ou tiro da sacola."),
-    ({"may": ["leite"]}, "Bolo de fubá pode levar leite. Se preferir, eu troco ou tiro da sacola."),
-    ({}, "Não sei dizer se Bolo de fubá leva leite. Se preferir, eu troco ou tiro da sacola."),
+    ({"contains": ["leite"]}, "Bolo de fubá leva leite. Se preferir, eu troco, tiro da sacola ou chamo alguém da equipe para ajudar."),
+    ({"may": ["leite"]}, "Bolo de fubá pode levar leite. Se preferir, eu troco, tiro da sacola ou chamo alguém da equipe para ajudar."),
+    ({}, "Não sei dizer se Bolo de fubá leva leite. Se preferir, eu troco, tiro da sacola ou chamo alguém da equipe para ajudar."),
     ({"contains": ["glúten"]}, "A receita de Bolo de fubá não leva leite. A cozinha é compartilhada, e pode haver contato."),
 ])
 def test_who_avoids_hears_about_the_item_when_it_enters(world, made_of, answer):
@@ -766,7 +766,7 @@ def test_an_allergy_told_warns_of_what_is_in_the_cart_and_of_what_comes_after(wo
     assert told.block.text == f"Anotei a alergia a ovos. {KITCHEN}"        # a sacola da conta não se abre, nem para avisar
     assert act(world, avoid("ovos"), slot="m2:1").block.text == f"Anotei a alergia a ovos. {KITCHEN} A receita de Pão de campanha não leva ovos."
     receipt = act(world, receive(day=_in(1).isoformat()), put("BOLO", 1), slot="m3:1")
-    assert receipt.block.text.endswith("Bolo de fubá leva ovos. Se preferir, eu troco ou tiro da sacola.") and receipt.topic == ""
+    assert receipt.block.text.endswith("Bolo de fubá leva ovos. Se preferir, eu troco, tiro da sacola ou chamo alguém da equipe para ajudar.") and receipt.topic == ""
     assert "Na sacola, Bolo de fubá: leva ovos" in look(world).read
     act(world, forget("alergia a ovos"), slot="m4:1")
     assert "avisou que evita" not in look(world).read

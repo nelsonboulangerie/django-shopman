@@ -296,7 +296,8 @@ def test_a_conflict_holds_the_yes(world):
     act(world, avoid("glúten"), slot="m2:1")
     view = look(world)
     assert view.ask is None
-    assert view.missing == "Pão de campanha leva glúten, e você me avisou sobre isso. Posso trocar por outro item ou tirar da sacola. Qual você prefere?"
+    assert view.missing == ("Pão de campanha leva glúten, e você comentou da alergia. Gostaria de trocar por outro item ou tirar da sacola? "
+                            "Se preferir, chamo alguém da equipe para ajudar.")
     assert offers(view)["close"].reason == view.missing
 
 

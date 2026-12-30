@@ -373,7 +373,7 @@ class _Change:
         for opening, joint in ((" não sei dizer se ", ""), (" a receita ", "de ")):        # a frase abre com o que a casa sabe
             said = [f"{opening[1:]}{joint}{' '.join(one.split(opening))}" if opening in one else one for one in said]
         said += [reading.CONTACT] if not now and any(answer == "free" for *_, answer in found) else []        # o aviso já a disse
-        said += ["se preferir, eu troco ou tiro da sacola"] if any(answer != "free" for *_, answer in found) else []
+        said += ["se preferir, eu troco, tiro da sacola ou chamo alguém da equipe para ajudar"] if any(answer != "free" for *_, answer in found) else []
         self.told += [(reading._joined(one), "", "") for one in said]
 
     def _settle(self) -> None:

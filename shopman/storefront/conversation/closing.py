@@ -51,7 +51,8 @@ NOT_YET = "O seu pedido ainda não foi registrado."
 WAITS = "Quando quiser fechar o pedido, é só dizer."
 WHICH_DOCUMENT = "Qual CPF ou CNPJ você gostaria na nota?"
 LOOSE_DOCUMENT = "Esse número é o CPF ou CNPJ que você gostaria na nota? Se for, me mande de novo, por favor."
-SWAP = "Posso trocar por outro item ou tirar da sacola. Qual você prefere?"        # o que a conversa sabe fazer com o item
+SWAP = "Gostaria de trocar por outro item ou tirar da sacola?"        # o que a conversa sabe fazer com o item
+TEAM = "Se preferir, chamo alguém da equipe para ajudar."
 
 Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a pergunta, o que o sim faz, o que o não diz
 
@@ -262,7 +263,7 @@ class _Desk:
             return f"{next(line.name for line in cart.items if not line.is_available)} {reading.UNAVAILABLE}."
         for name, about, answer in reading.suits(lines, (one["about"] for one in reading.avoided(self.talk))):
             if answer == "contains":
-                return f"{name} {reading.suited(about, answer)}, e você me avisou sobre isso. {SWAP}"
+                return f"{name} {reading.suited(about, answer)}, e você comentou da {'restrição' if reading.AVOIDS[about] else 'alergia'}. {SWAP} {TEAM}"
         wants = requirements.pending(
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))
