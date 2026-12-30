@@ -367,10 +367,18 @@ def test_a_request_that_came_with_speech_is_the_request():
             read_step(answer)
 
 
+def test_speech_that_came_with_no_request_is_the_speech():
+    assert read_step({"calls": [], "lines": ["Oi."]}) == read_step({"lines": ["Oi."], "calls": []}) == Say(("Oi.",))
+    for answer in ({"calls": []}, {"calls": [], "lines": []}, {"calls": [], "lines": [" "]}, {"calls": None, "lines": ["Oi."]},
+                   {"calls": [], "lines": ["Oi."], "why": ""}):
+        with pytest.raises(ValueError):
+            read_step(answer)
+
+
 def test_wire_reads_two_shapes_and_nothing_else():
     assert read_step({"lines": ["Oi."]}) == Say(("Oi.",)) and read_step({"lines": []}) == Say(())
     assert read_step({"calls": [{"offer": "x", "args": {"n": 1}}]}) == (Call("x", {"n": 1}),)
-    for answer in ({"lines": None}, {"lines": [" "]}, {"calls": []}, [], "oi", {"lines": ["a"], "calls": []},
+    for answer in ({"lines": None}, {"lines": [" "]}, {"calls": []}, [], "oi",
                    {"calls": [{"offer": "x"}]}, {"calls": [{"offer": 1, "args": {}}]}):
         with pytest.raises(ValueError):
             read_step(answer)
