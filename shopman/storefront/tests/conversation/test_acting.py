@@ -68,6 +68,10 @@ def receive(**said):
     return Call("receive", {**dict.fromkeys(("mode", "day", "time", "place", "pay"), ""), **said})
 
 
+def avoid(about, whose="da própria pessoa", words="", has="sim"):
+    return Call("allergy", {"about": about, "whose": whose, "words": words, "has": has})
+
+
 def where(text="", number="", complement=""):
     return Call("address", {"text": text, "number": number, "complement": complement})
 
@@ -319,23 +323,44 @@ def test_the_notes_go_where_the_kitchen_and_the_courier_read_them(world):
 def test_an_allergy_told_warns_of_what_is_in_the_cart_and_of_what_comes_after(world):
     attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["trigo"], source="manual", reviewed=True)
     attributes.set(Product.objects.get(sku="BOLO"), "alergenos", ["ovos"], source="manual", reviewed=True)
-    told = act(world, Call("allergy", {"about": "ovos", "has": "sim"}), assurance="transported")
+    told = act(world, avoid("ovos"), assurance="transported")
     assert told.block.text == "Anotei a alergia a ovos."        # a sacola da conta não se abre, nem para avisar
     assert "Pão de campanha: a receita não leva ovos. A cozinha é compartilhada" in act(
-        world, Call("allergy", {"about": "ovos", "has": "sim"}), slot="m2:1").block.text
+        world, avoid("ovos"), slot="m2:1").block.text
     receipt = act(world, receive(day=_in(1).isoformat()), put("BOLO", 1), slot="m3:1")
     assert "Bolo de fubá: leva ovos." in receipt.block.text and receipt.topic == ""
     assert "Na sacola, Bolo de fubá: leva ovos" in look(world).read
-    act(world, Call("allergy", {"about": "ovos", "has": "não"}), slot="m4:1")
+    act(world, avoid("ovos", has="não"), slot="m4:1")
     assert "avisou que evita" not in look(world).read
     assert not world.customer.metadata.get("avoids") and "avoids" not in cart(world).data        # nem na conta, nem no pedido
 
 
+def test_the_allergy_keeps_whose_it_is_and_only_the_words_the_person_wrote(world):
+    """No sim, isto vai à observação que a cozinha lê: o que a IA reescreveu não entra."""
+    bound = ConversationBinding.objects.create(conversation=world.talk, provider="manychat", account="a", transport_channel="whatsapp",
+                                               subject="s", connection_key="k")
+    world.talk.messages.create(role="user", kind="inbound", text="Meu filho tem alergia forte a ovo, tá?", binding=bound)
+    act(world, avoid("ovos", "de outra pessoa", "Meu filho tem alergia forte a ovo"), avoid("ovos", words="alergia grave a ovos"))
+    act(world, avoid("ovos", "de outra pessoa", "Meu filho tem alergia forte a ovo"), slot="m2:1")        # de novo não repete
+    noted = Conversation.objects.get(pk=world.talk.pk).flags["avoids"]
+    assert sorted((one["about"], one["whose"], one["words"]) for one in noted) == [
+        ("ovos", "da própria pessoa", ""), ("ovos", "de outra pessoa", "Meu filho tem alergia forte a ovo")]
+    assert "avisou que evita: ovos (da própria pessoa), ovos (de outra pessoa)" in look(world).read
+    act(world, avoid("ovos", has="não"), slot="m3:1")
+    assert "avisou que evita: ovos (de outra pessoa)" in look(world).read        # tirar a dela não tira a do filho
+
+
+def test_the_cart_says_from_the_start_in_which_conversation_it_was_born(world):
+    Conversation.objects.filter(pk=world.talk.pk).update(session_key="")
+    act(world, put("PAO", 1))
+    assert cart(world).data["concierge"] == {"conversation_id": world.talk.pk}
+
+
 def test_an_allergy_is_forgotten_after_a_day_of_silence(world):
-    act(world, Call("allergy", {"about": "ovos", "has": "sim"}))
+    act(world, avoid("ovos"))
     assert "avisou que evita: ovos" in look(world).read
     talk = Conversation.objects.get(pk=world.talk.pk)
-    talk.flags["avoids"] = {"ovos": (timezone.now() - timedelta(hours=30)).isoformat()}
+    talk.flags["avoids"][0]["at"] = (timezone.now() - timedelta(hours=30)).isoformat()
     talk.save(update_fields=["flags"])
     assert "avisou que evita" not in look(world).read
     bound = ConversationBinding.objects.create(conversation=talk, provider="manychat", account="a", transport_channel="whatsapp", subject="s",

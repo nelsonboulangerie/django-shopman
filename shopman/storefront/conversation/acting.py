@@ -291,10 +291,11 @@ class _Change:
 
     def _avoid(self, said: list[Mapping]) -> None:
         kept = reading.avoided(self.talk)
-        for about, has in ((one["about"], one["has"] == "sim") for one in said):
-            kept.pop(about, None)
-            if has:
-                kept[about] = timezone.now().isoformat()
+        for about, whose, words, has in ((one["about"], one["whose"], one["words"].strip(), one["has"] == "sim") for one in said):
+            kept = [one for one in kept if (one["about"], one["whose"]) != (about, whose)]
+            if has:        # as palavras só ficam se são mesmo dela: a cozinha as lê, e a IA não escreve para a cozinha
+                told = words and self.talk.messages.filter(role="user", text__contains=words).exists()
+                kept.append({"about": about, "whose": whose, "words": words if told else "", "at": timezone.now().isoformat()})
             what = f"a restrição: {about}" if reading.AVOIDS[about] else f"a alergia a {about}"
             self.told.append((f"Anotei {what}." if has else f"Tirei {what}.", "", ""))
         if said:
@@ -345,4 +346,4 @@ class _Change:
             items.append("A sacola ficou vazia." if cart.is_empty else f"Total: {cart.grand_total_display}.")
         self.told += [(text, "", ORDER) for text in items]
         if new:
-            self._warn(new, reading.avoided(self.talk), quiet=("free",))
+            self._warn(new, [one["about"] for one in reading.avoided(self.talk)], quiet=("free",))

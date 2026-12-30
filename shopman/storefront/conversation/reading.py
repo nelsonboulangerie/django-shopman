@@ -72,6 +72,7 @@ UNDECIDED = ("entrega ou retirada a definir", "dia a definir", "horário a defin
 #: O que a pessoa pode avisar que evita: o alérgeno, e a restrição da conta que a loja sabe responder.
 AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label in FOOD_PREFERENCE_OPTIONS if dietary.answerable([key])}
 SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não sei dizer se é", "free": "é"}
+WHOSE = ("da própria pessoa", "de outra pessoa")
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
 OTHER_PLACE = "outro endereço salvo"
 WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
@@ -188,8 +189,9 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
           if "delivery" in kinds else []),
         _act("note", 'A observação do pedido, da entrega ou de um item, com as palavras da pessoa. "" apaga.',
              about={"enum": ["pedido", "entrega", *skus, *twins]}, text={"text": LINE_NOTES_MAX_LENGTH}),
-        _act("allergy", "Só quando a própria pessoa avisa que evita algo; não é para pergunta.",
-             about={"enum": list(AVOIDS)}, has={"enum": ["sim", "não"]}),
+        _act("allergy", "Só quando a pessoa avisa que ela, ou quem vai comer, evita algo; não é para pergunta. words é o trecho em que "
+             "ela avisou, copiado da mensagem.", about={"enum": list(AVOIDS)}, whose={"enum": list(WHOSE)}, words={"text": 200},
+             has={"enum": ["sim", "não"]}),
     ]
 
 
@@ -244,20 +246,20 @@ def terms(data: Mapping) -> list[str]:
             _inside(window_label(slot, for_customer=True)) if slot else "", f"pagamento {payment_method_label(method)}" if method else ""]
 
 
-def avoided(talk: Conversation) -> dict[str, str]:
-    """O que a pessoa avisou que evita, com a hora do aviso. Vale até 24 horas de silêncio nesta conversa."""
-    noted = (talk.flags or {}).get("avoids") or {}
+def avoided(talk: Conversation) -> list[dict[str, str]]:
+    """O que a pessoa avisou, ``{about, whose, words, at}``. Vale até 24 horas de silêncio nesta conversa."""
+    noted = (talk.flags or {}).get("avoids") or []
     if not noted:
-        return {}
-    first = datetime.fromisoformat(min(noted.values()))
+        return []
+    first = datetime.fromisoformat(min(one["at"] for one in noted))
     heard = talk.messages.filter(created_at__gt=first).order_by("created_at").values_list("created_at", flat=True)
     silent = [later for earlier, later in pairwise([first, *heard, timezone.now()]) if later - earlier > REMEMBERED]
-    return {about: at for about, at in noted.items() if not silent or datetime.fromisoformat(at) >= silent[-1]}
+    return [one for one in noted if not silent or datetime.fromisoformat(one["at"]) >= silent[-1]]
 
 
 def suits(lines: Iterable[dict], avoids: Iterable[str]) -> list[tuple[str, str, str]]:
     """(item, o que se evita, a resposta da casa) de cada linha: a receita, o que vem junto e as escolhas dela."""
-    lines, avoids = list(lines), list(avoids)
+    lines, avoids = list(lines), list(dict.fromkeys(avoids))
     parts = catalog_context.line_labels([(line["line_id"], line["sku"], product_options.own_options(product_options.line_options(line)))
                                          for line in lines], whole=True) if avoids else {}
     return [(line["name"], about, dietary.read(AVOIDS[about] or about, parts.get(line["line_id"], ())).answer) for about in avoids for line in lines]
@@ -272,7 +274,7 @@ def _cart(page: _Page) -> None:
     que a equipe escreve é livre, e pode falar da pessoa."""
     cart = build_cart(channel_ref=page.channel, session=page.cart) if page.cart else None
     avoids = avoided(page.talk)
-    page.add("A pessoa avisou que evita", ", ".join(avoids))
+    page.add("A pessoa avisou que evita", ", ".join(f"{one['about']} ({one['whose']})" for one in avoids))
     if cart is None or cart.is_empty:
         page.add("Sacola", "vazia")
         return
@@ -284,7 +286,7 @@ def _cart(page: _Page) -> None:
             _inside(line.promise.text if line.promise else line.planned_for_notice or line.waitlist_notice),
             "com observação" if line.notes else None,
         )
-    for name, about, answer in suits(lines_of(page.cart).values(), avoids):
+    for name, about, answer in suits(lines_of(page.cart).values(), (one["about"] for one in avoids)):
         page.add(f"Na sacola, {name}", suited(about, answer))
     coupon = f"Cupom {cart.coupon_code}"
     data = page.cart.data or {}
