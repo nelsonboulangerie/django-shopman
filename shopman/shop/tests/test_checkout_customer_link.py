@@ -21,12 +21,14 @@ pytestmark = pytest.mark.django_db
 
 
 class _Intent:
-    def __init__(self, phone: str, name: str = "Ana"):
+    def __init__(self, phone: str, name: str = "Ana", ref: str = ""):
         self.customer_phone = phone
         self.customer_name = name
+        self.customer_ref = ref  # vazio: o telefone foi só digitado
 
 
-def test_colisao_com_cadastro_ativo_vincula_em_vez_de_descartar():
+@pytest.mark.parametrize(("ref", "name"), [("CUS-LINK-01", "Ana"), ("", "")], ids=["provou o número", "só digitou"])
+def test_colisao_com_cadastro_ativo_vincula_em_vez_de_descartar(ref, name):
     """Corrida entre dois checkouts do mesmo número: o dono é o cadastro certo."""
     dono = Customer.objects.create(ref="CUS-LINK-01", first_name="", phone="+5543988883333")
 
@@ -36,12 +38,13 @@ def test_colisao_com_cadastro_ativo_vincula_em_vez_de_descartar():
         with patch(
             "shopman.guestman.services.customer.get_by_phone", return_value=None
         ):
-            checkout.ensure_customer(_Intent("+5543988883333"), order_ref="ORD-LINK-1")
+            checkout.ensure_customer(_Intent("+5543988883333", ref=ref), order_ref="ORD-LINK-1")
 
     dono.refresh_from_db()
-    # Vinculado ao dono: o nome do checkout preencheu a lacuna do cadastro.
-    assert dono.first_name == "Ana"
+    # O dono é o cadastro que já existe. O nome do checkout só preenche a lacuna de quem provou ser ele.
+    assert dono.first_name == name
     assert Customer.objects.filter(phone="+5543988883333").count() == 1
+    assert not OperatorAlert.objects.exists()
 
 
 def test_telefone_preso_em_cadastro_desativado_vira_alerta():

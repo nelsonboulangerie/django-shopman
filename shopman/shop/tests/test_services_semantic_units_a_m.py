@@ -480,18 +480,22 @@ def test_checkout_command_replays_a_completed_commit(monkeypatch):
     assert result.convenience_pending == ("receipt",)
 
 
-def test_checkout_customer_reuses_the_existing_phone_owner(monkeypatch):
+@pytest.mark.parametrize(("proven", "name"), [("CUS-1", "Ana"), ("", "")], ids=["provou o número", "só digitou"])
+def test_checkout_customer_reuses_the_existing_phone_owner(monkeypatch, proven, name):
+    """O pedido usa o cadastro que já existe. O nome vazio só é preenchido por quem provou ser o dono do número."""
     from shopman.guestman.services import customer as customer_service
 
     from shopman.shop.services import checkout
 
-    customer = SimpleNamespace(first_name="", save=MagicMock())
+    customer, create = SimpleNamespace(ref="CUS-1", first_name="", save=MagicMock()), MagicMock()
     monkeypatch.setattr(customer_service, "get_by_phone", lambda _phone: customer)
-    intent = SimpleNamespace(customer_phone="+5543999999999", customer_name="Ana")
+    monkeypatch.setattr(customer_service, "create", create)
+    intent = SimpleNamespace(customer_phone="+5543999999999", customer_name="Ana", customer_ref=proven)
 
     assert checkout.ensure_customer(intent, order_ref="ORD-1") is None
-    assert customer.first_name == "Ana"
-    customer.save.assert_called_once_with(update_fields=["first_name"])
+    assert customer.first_name == name
+    assert [call.kwargs for call in customer.save.call_args_list] == ([{"update_fields": ["first_name"]}] if proven else [])
+    create.assert_not_called()
 
 
 def test_customer_lookup_delegates_to_guestman(monkeypatch):
