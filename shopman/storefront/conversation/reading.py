@@ -234,7 +234,7 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
              sets=["total_in_cart"], sku={"enum": skus}, total_in_cart=COUNT),
         *_changes(page),
         _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
-             'endereço, dia ou hora. day é AAAA-MM-DD; time é a hora que ela pede, mesmo que a casa não a marque; place é um endereço salvo dela. "" mantém o que está.',
+             'endereço, dia ou hora. day é AAAA-MM-DD; time só quando a pessoa diz a que horas quer receber, mesmo que a casa não marque essa hora: a hora em que o item fica disponível não é pedido dela; place é um endereço salvo dela. "" mantém o que está.',
              sets=["mode", "day", "time", "place", "pay"],
              mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *(hour for hour in windows() if hour != NO_HOUR)]}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
