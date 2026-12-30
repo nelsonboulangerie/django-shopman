@@ -110,6 +110,7 @@ def test_deleting_the_account_at_the_same_time_never_deadlocks(world, monkeypatc
         deleting.set()
         if winner == "a exclusão":
             changing.wait(2)
+            changing.set()        # espera uma vez só: a exclusão passa por aqui muitas vezes
         return revoke(*args)
 
     monkeypatch.setattr(_Change, "_own", holding)
