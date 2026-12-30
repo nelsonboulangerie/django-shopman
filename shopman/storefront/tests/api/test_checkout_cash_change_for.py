@@ -13,9 +13,10 @@ from shopman.orderman.models import Order
 from shopman.shop.models import DeliveryZone
 from shopman.storefront.tests._checkout_auth import authenticate_checkout
 from shopman.storefront.tests._checkout_baseline import with_baseline
+from shopman.storefront.tests._pickup_today import today_pickup_slot
 from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 ADDRESS = {
     "formatted_address": "Rua das Flores, 1 - Centro",
@@ -34,6 +35,7 @@ def _checkout_payload(**over):
         "delivery_address": "Rua das Flores, 1",
         "delivery_address_structured": ADDRESS,
         "delivery_date": timezone.localdate().isoformat(),
+        "delivery_time_slot": today_pickup_slot(),
         "payment_method": "cash",
         "change_for": "100,00",
     }

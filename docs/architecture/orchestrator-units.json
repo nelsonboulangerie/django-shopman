@@ -2,6 +2,96 @@
   "schema_version": 1,
   "units": [
     {
+      "id": "checkout.requirements",
+      "question": "O que falta, ou ficou inválido, para este pedido fechar?",
+      "owner": "checkout.requirements",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.checkout_requirements:pending",
+      "authoritative_symbols": [
+        "shopman.shop.policies.checkout_requirements:pending"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/checkout_requirements.py",
+          "symbols": [
+            "MISSING",
+            "INVALID",
+            "CLOSED",
+            "FULFILLMENT_REQUIRED",
+            "DATE_REQUIRED",
+            "ADDRESS_REQUIRED",
+            "PAYMENT_REQUIRED",
+            "Requirement",
+            "pending",
+            "_receiving",
+            "_when",
+            "_day",
+            "_address_and_document"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_checkout_requirements.py::test_cada_pendencia_sai_no_campo_que_a_conserta"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
+      "id": "fulfillment.slot-choice",
+      "question": "O horário que o cliente escolheu pode ser prometido, ou por que não?",
+      "owner": "fulfillment.slot-choice",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.slot_choice:delivery_slot_error",
+      "authoritative_symbols": [
+        "shopman.shop.policies.slot_choice:delivery_slot_error"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/slot_choice.py",
+          "symbols": [
+            "PICKUP_SLOT_REQUIRED",
+            "DELIVERY_SLOT_REQUIRED",
+            "PICKUP_SLOT_PASSED",
+            "PICKUP_TODAY_OVER",
+            "PICKUP_SLOT_UNKNOWN",
+            "LARGE_ORDER_NO_SET_TIME",
+            "day_from",
+            "acceptance_deadline",
+            "starts_before",
+            "acceptance_slot_error",
+            "set_time_error",
+            "validate_pickup_slot_selection",
+            "delivery_slot_error"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_checkout_requirements.py::test_horario_antes_de_o_item_ficar_pronto_e_recusado_nos_dois_recebimentos"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
       "id": "payment.link-expiry-policy",
       "question": "Em qual instante o link de pagamento deve vencer respeitando janela, corte de atendimento e limites do gateway?",
       "owner": "payment.link-expiry-policy",
@@ -17727,6 +17817,7 @@
         {
           "path": "shopman/shop/policies/preorder_date.py",
           "symbols": [
+            "DATE_UNREADABLE",
             "_demand",
             "_lead_time_refusal",
             "cart_day_change_refusal",

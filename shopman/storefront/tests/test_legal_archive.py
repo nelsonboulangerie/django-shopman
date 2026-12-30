@@ -23,6 +23,7 @@ from shopman.storefront.presentation.legal import (
     legal_archive_path,
     order_legal_snapshot,
 )
+from shopman.storefront.tests._pickup_today import today_pickup_slot
 
 ROOT = Path(__file__).resolve().parents[3]
 PUBLIC = ROOT / "surfaces/storefront-nuxt/public"
@@ -154,6 +155,7 @@ def test_archive_path_rejects_unknown_document():
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.usefixtures("service_hours_clock")
 def test_checkout_seals_the_legal_versions_in_force_into_the_order(client):
     from shopman.storefront.tests._checkout_auth import authenticate_checkout
     from shopman.storefront.tests._checkout_baseline import with_baseline
@@ -194,6 +196,7 @@ def test_checkout_seals_the_legal_versions_in_force_into_the_order(client):
                 "neighborhood": "Centro",
             },
             "delivery_date": timezone.localdate().isoformat(),
+            "delivery_time_slot": today_pickup_slot(),
             "payment_method": "pix",
         }),
         content_type="application/json",

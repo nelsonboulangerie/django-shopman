@@ -20,11 +20,10 @@ import pytest
 from django.utils import timezone
 
 from shopman.shop.models import Channel, Shop
+from shopman.shop.policies.slot_choice import acceptance_slot_error, validate_pickup_slot_selection
 from shopman.storefront.services.pickup_slots import (
-    acceptance_slot_error,
     annotate_delivery_windows_for_checkout,
     annotate_slots_for_checkout,
-    validate_pickup_slot_selection,
 )
 from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
 

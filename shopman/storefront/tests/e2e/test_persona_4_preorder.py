@@ -145,7 +145,7 @@ def test_closed_day_is_rejected(client):
     )
     assert status == 400, body
     assert body["field"] == "delivery_date"
-    assert "fechados" in body["detail"].lower()
+    assert body["detail"] == "Fechado: Feriado. Escolha outra data."
 
 
 def test_past_date_is_rejected(client):

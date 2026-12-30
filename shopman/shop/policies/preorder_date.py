@@ -21,6 +21,8 @@ from datetime import date
 
 from django.utils import timezone
 
+DATE_UNREADABLE = "Data inválida. Use AAAA-MM-DD."
+
 
 def chosen_day(raw: str | None, *, today: date | None = None) -> tuple[date | None, str | None]:
     """O dia que a cliente escolheu no "Para quando?" do cardápio (OC-33 B1).
@@ -39,7 +41,7 @@ def chosen_day(raw: str | None, *, today: date | None = None) -> tuple[date | No
     try:
         day = date.fromisoformat(text)
     except ValueError:  # silêncio-deliberado: a recusa volta ao cliente com a frase
-        return None, "Data inválida. Use AAAA-MM-DD."
+        return None, DATE_UNREADABLE
     today = today or timezone.localdate()
     if day == today:
         return None, None

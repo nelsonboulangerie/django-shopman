@@ -153,8 +153,9 @@ order_confirmation, account (profile/loyalty), order_history, shop/shop_status, 
   manda escolher outra data. **Encomenda** → os turnos de `Shop.defaults["pickup_slots"]` que cabem no
   expediente do dia. A prontidão (`product_readiness`: declarada em `ready_from` e/ou mediana do
   `WorkOrder.finished_at`; histórico e arredondamento em `Shop.defaults["pickup_slot_config"]`, 30d e 30min por padrão, valendo para toda superfície) risca as janelas que começam antes de o item ficar
-  pronto, com o produto e a hora no motivo. O commit recusa horário fora da grade do dia (passou, ou não
-  existe) e horário antes da prontidão (`validate_pickup_slot_selection`). Preorder:
+  pronto, com o produto e a hora no motivo. O que falta ou não serve para fechar (recebimento
+  que o canal oferece, dia, hora, endereço, documento, pagamento) é de `shop/policies/checkout_requirements`,
+  na retirada e na entrega: hora em branco, fora da grade do dia ou antes da prontidão é recusada. Preorder:
   `today ≤ data ≤ today+max_preorder_days`, fora de `closed_dates`.
 - **Pagamento:** timing `at_commit`/`post_commit`/`external` por `ChannelConfig`. PIX (QR+copia-cola,
   `expires_at`) / cartão (intent + captura na confirmação). Expiry → cancela + libera holds.

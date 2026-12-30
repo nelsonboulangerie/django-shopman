@@ -430,7 +430,7 @@ antecipada pelos marcos invertidos (horário − tempo de chegada) é pós-go-li
    Recebimento, Endereço, Quando, Pagamento; `surfaces/storefront-nuxt/app/pages/finalizar.vue`).
 2. **Identificação** por código no WhatsApp/SMS; o telefone é o do login
    (`shopman/storefront/api/views.py:121-133`).
-3. **Quando:** horários de retirada pela prontidão dos produtos (`pickup_slots.py:304`).
+3. **Quando:** horários de retirada pela prontidão dos produtos (`pickup_slots.py`, `annotate_slots_for_checkout`).
 4. **Pagamento ao pedir** (ADR-036, 14/10): Pix ou cartão (Stripe), sem "pagar na entrega".
    O Pix nasce no pedido (10 min para pagar, com o cliente na tela); o cartão **autoriza** no
    pedido e é cobrado no aceite.
