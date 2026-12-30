@@ -94,7 +94,8 @@ class World:
         status, body = journey.checkout(self.client, **{
             "name": f"{PLANTED['nome']} {PLANTED['sobrenome']}", "phone": self.customer.phone,
             "fulfillment_type": "delivery", "payment_method": "pix", "delivery_address": "Rua Plantada, 987",
-            "delivery_address_structured": ADDRESS, "delivery_date": _in(0).isoformat(), **changes})
+            "delivery_address_structured": ADDRESS, "delivery_date": _in(0).isoformat(),
+            "delivery_time_slot": journey.today_pickup_slot(), **changes})
         assert status == 201, body
         return Order.objects.get(ref=body["order_ref"])
 
@@ -184,7 +185,8 @@ def test_the_cart_is_the_one_of_the_site(world):
     line, total = site["items"][0], _money(site["grand_total_display"])
     assert _said(view, "Na sacola, 2 Pão de campanha (PAO)").startswith(_money(line["line_total_display"]))
     assert _said(view, "Sacola inteira") == f"total {total}"
-    assert _said(view, "Entrega da sacola") == f"endereço informado; taxa {_money(site['delivery_fee_display'])}"
+    assert _said(view, "Entrega da sacola") == (
+        f"endereço informado, falta a cidade, o estado, o complemento, se tiver; taxa {_money(site['delivery_fee_display'])}")
 
 
 def test_a_promotion_is_in_the_line_and_not_again_in_the_summary(world):
@@ -410,7 +412,13 @@ def test_the_cart_of_a_known_person_does_not_open_to_whoever_took_the_number(wor
 
 def test_the_cart_of_who_never_said_a_name_is_of_that_conversation(world):
     Conversation.objects.filter(pk=world.talk.pk).update(customer_ref="", phone="")
+    cart = Session.objects.get(state="open")
+    cart.data = {**cart.data, "customer": {}, "concierge": {"conversation_id": world.talk.pk}}
+    cart.save(update_fields=["data"])
     assert "Na sacola, 2 Pão" in world.look(assurance="anonymous").read
+    cart.data["concierge"] = {"conversation_id": world.talk.pk + 1}
+    cart.save(update_fields=["data"])
+    assert "Sacola: vazia" in world.look(assurance="anonymous").read        # nascida em outra conversa, não abre
 
 
 # ── o calendário ─────────────────────────────────────────────────────────────
@@ -606,6 +614,7 @@ def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
 
 
 def test_the_adapter_reads_no_text_and_stays_small():
-    source = Path(reading.__file__).read_text(encoding="utf-8")
-    imported = {alias.name for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import) for alias in node.names}
-    assert "re" not in imported and len(source.splitlines()) <= 425
+    sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py")]
+    imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
+                for alias in node.names}
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 910

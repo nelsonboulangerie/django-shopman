@@ -9,9 +9,10 @@ Do que a loja guarda da pessoa, nada entra: a vista é montada pela lista do que
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
+from itertools import pairwise
 
 from django.conf import settings
 from django.utils import timezone
@@ -19,10 +20,13 @@ from shopman.orderman.models import Order
 from shopman.utils.formatting import format_clock
 from shopman.utils.monetary import format_money
 
+from shopman.shop import product_options
 from shopman.shop.attribute_defaults import ALERGENOS_CANONICOS
 from shopman.shop.conversational import reference
-from shopman.shop.conversational.kernel.contracts import Block, Json, Offer, Party, View
+from shopman.shop.conversational.kernel.contracts import Ask, Block, Json, Offer, Party, View
+from shopman.shop.discount_spread import merged_for_display
 from shopman.shop.models import Conversation, Shop
+from shopman.shop.policies import dietary, no_set_time
 from shopman.shop.policies.order_payment import conversation_payment_methods
 from shopman.shop.policies.preorder_date import chosen_day
 from shopman.shop.projections import cart as carts
@@ -33,14 +37,17 @@ from shopman.shop.projections.ready_promise import day_label_for
 from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import order_view_link, substitutes
 from shopman.shop.services.auth import customer_by_ref
-from shopman.shop.services.cart import get_open_session
+from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH, get_open_session
 from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter, last_reorder_context
-from shopman.shop.services.fulfillment_window import window_label
+from shopman.shop.services.fulfillment_window import delivery_windows_for, window_label
 from shopman.shop.services.order_helpers import json_quantity
-from shopman.storefront.constants import STOREFRONT_CHANNEL_REF
+from shopman.storefront.concierge import address
+from shopman.storefront.constants import MAX_CART_LINE_QTY, STOREFRONT_CHANNEL_REF
+from shopman.storefront.presentation.account import FOOD_PREFERENCE_OPTIONS
 from shopman.storefront.presentation.cart import build_cart
 from shopman.storefront.presentation.catalog import build_catalog
+from shopman.storefront.presentation.checkout import _delivery_windows, _pickup_slots
 from shopman.storefront.presentation.order_tracking import present_tracking
 from shopman.storefront.presentation.product_detail import build_product_detail
 from shopman.storefront.presentation.public_information import build_public_faq
@@ -52,6 +59,7 @@ UNAVAILABLE = "não está disponível agora"
 FOLLOW = "Acompanhe por aqui: {url}"
 DIRECTIONS = "Como chegar: {url}"
 
+COUNT = {"int": [0, MAX_CART_LINE_QTY]}     # folgado: quem recusa a quantidade é a loja, pelo que o planejamento permite
 WEEK_DAYS = 7           # os dias que a raiz já mostra com o horário
 ORDERS = 10             # os pedidos que a pessoa pode apontar
 SOMEONE = "o entregador"
@@ -59,6 +67,14 @@ SAYS = "A casa diz nesta mensagem, e você não repete"
 ANSWERS = {"contains": "leva", "may_contain": "pode levar", "unknown": "não sei dizer se leva", "free": "a receita não leva"}
 CONTACT = "a cozinha é compartilhada, e pode haver contato"
 MODES = {"delivery": "entrega", "pickup": "retirada"}
+UNDECIDED = ("entrega ou retirada a definir", "dia a definir", "horário a definir", "pagamento a definir")
+#: O que a pessoa pode avisar que evita: o alérgeno, e a restrição da conta que a loja sabe responder.
+AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label in FOOD_PREFERENCE_OPTIONS if dietary.answerable([key])}
+SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não sei dizer se é", "free": "é"}
+REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
+OTHER_PLACE = "outro endereço salvo"
+WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
+         "A casa pergunta o endereço da entrega.")
 EVERYTHING = "tudo"
 
 
@@ -67,13 +83,18 @@ class _Page:
     """Uma vista em construção: para quem ela é, as linhas que a IA lê e o que a loja diz com as próprias palavras.
     ``customer`` é a conta de quem provou o número (``verified``), como a sessão do site; sem ela, ``None``."""
 
-    channel: str
+    talk: Conversation
     verified: bool
     customer: object | None = None
     cart: object | None = None
     orders: list[Order] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
     blocks: list[Block] = field(default_factory=list)
+    ask: Ask | None = None
+
+    @property
+    def channel(self) -> str:
+        return self.talk.channel_ref
 
     def add(self, of: str, *parts: str | None) -> None:
         """Uma linha: de quem ela fala e o que diz. Sem nada a dizer, não há linha."""
@@ -86,18 +107,26 @@ class ShopReading:
     """``Store.look`` sobre a loja de verdade."""
 
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View:
-        talk = Conversation.objects.get(pk=who.conversation)
-        page = _Page(talk.channel_ref, who.assurance == "verified")
-        if page.verified and talk.customer_ref:
-            page.customer = customer_by_ref(talk.customer_ref)
-        # O canal é o mesmo depois que o número muda de dono, e a chave fica: a sacola de conta conhecida só abre à conta.
-        if talk.session_key and (page.verified or not talk.customer_ref):
-            page.cart = get_open_session(session_key=talk.session_key, channel_ref=talk.channel_ref)
+        page = open_page(Conversation.objects.get(pk=who.conversation), who)
         if who.assurance != "anonymous":
-            page.orders = _orders_of(talk, page.verified)
+            page.orders = _orders_of(page.talk, page.verified)
         show = {"": _root, "menu": _menu, "product": _product, "hours": _hours, "order": _order, "question": _question}
         offers = show[ref](page, **args)
-        return View("\n".join(page.lines), tuple(page.blocks), offers or (), None, "")
+        return View("\n".join(page.lines), tuple(page.blocks), offers or (), page.ask, "")
+
+
+def open_page(talk: Conversation, who: Party) -> _Page:
+    """Quem fala e a sacola que se abre a ele. A de conta só abre a quem provou o número, que muda de dono; a sem dono,
+    nascida nesta conversa, abre a quem está nela."""
+    page = _Page(talk, who.assurance == "verified")
+    if page.verified and talk.customer_ref:
+        page.customer = customer_by_ref(talk.customer_ref)
+    cart = get_open_session(session_key=talk.session_key, channel_ref=talk.channel_ref) if talk.session_key else None
+    data = (cart.data or {}) if cart else {}
+    owner, born = (data.get("customer") or {}).get("ref") or "", (data.get("concierge") or {}).get("conversation_id")
+    if owner in ("", talk.customer_ref) if page.verified else not owner and born == talk.pk:
+        page.cart = cart
+    return page
 
 
 def _root(page: _Page) -> tuple[Offer, ...]:
@@ -121,6 +150,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
         page.lines += [" | ".join(filter(None, (sku, items[sku].name, _inside(items[sku].short_description)))) for sku in fresh]
         listed.update(fresh)
 
+    _ask_where(page)
     day, groups = {"text": 10}, [EVERYTHING, *(section.category.ref for section in catalog.sections if section.category)]
     mine = [order.ref for order in page.orders]
     return (
@@ -133,6 +163,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
         *([_look("question", "A resposta da casa a uma destas perguntas, e só a elas: " + "; ".join(
             f"{item.ref}: {item.question}" for item in questions), {"about": {"enum": [item.ref for item in questions]}})]
           if questions else []),
+        *_acts(page, list(items)),
     )
 
 
@@ -140,10 +171,105 @@ def _look(ref: str, what: str, args: Mapping[str, Json]) -> Offer:
     return Offer(ref, "look", what, args, True, "", asks=False)
 
 
+def _acts(page: _Page, skus: list[str]) -> list[Offer]:
+    """O que se pode mudar. Toda oferta declara o resultado, e "" mantém o que já está."""
+    kinds, twins = resolve_channel_policy(page.channel).fulfillment_types, [name for name in lines_of(page.cart) if name not in skus]
+    return [
+        _act("put", "Na sacola ficam qty deste item, contando os que já estão. Zero tira. Vários no mesmo passo valem juntos.",
+             sku={"enum": skus}, qty=COUNT),
+        _act("receive", 'Como a pessoa recebe e paga: day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
+             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows()]}, place={"enum": ["", *places(page)]},
+             pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
+        *([_act("address", 'O endereço que a pessoa escreveu, ou só o CEP. text "" mantém a rua e troca o número ou o complemento; '
+                'complement aceita "sem complemento".', text={"text": 200}, number={"text": 20}, complement={"text": 60})]
+          if "delivery" in kinds else []),
+        _act("note", 'A observação do pedido, da entrega ou de um item, com as palavras da pessoa. "" apaga.',
+             about={"enum": ["pedido", "entrega", *skus, *twins]}, text={"text": LINE_NOTES_MAX_LENGTH}),
+        _act("allergy", "Só quando a própria pessoa avisa que evita algo; não é para pergunta.",
+             about={"enum": list(AVOIDS)}, has={"enum": ["sim", "não"]}),
+    ]
+
+
+def _act(ref: str, what: str, /, **args: Json) -> Offer:
+    return Offer(ref, "act", what, args, True, "", asks=False)
+
+
+def lines_of(cart) -> dict[str, dict]:
+    """As linhas da sacola pelo nome com que se apontam: o SKU, e a escolha junto se o item está nela duas vezes."""
+    lines = [line for line in merged_for_display(list(cart.items) if cart else []) if line["sku"] != "__DELIVERY_FEE__"]
+    skus = [line["sku"] for line in lines]
+    choice = {line["line_id"]: product_options.summary(product_options.line_options(line)) or "sem escolhas" for line in lines}
+    return {line["sku"] if skus.count(line["sku"]) == 1 else f"{line['sku']}: {choice[line['line_id']]}": line for line in lines}
+
+
+def windows() -> dict[str, str]:
+    """Os horários que a casa usa nestes dias, pelo rótulo. Qual serve em cada dia, a loja confere."""
+    grid = [window for ahead in range(WEEK_DAYS) for window in delivery_windows_for(_today() + timedelta(days=ahead))]
+    return {window["label"]: window["ref"] for window in (*grid, no_set_time.NO_SET_TIME)}
+
+
+def open_windows(page: _Page) -> list[str]:
+    """Os horários que servem para esta sacola no dia dela: os que o checkout do site deixa escolher."""
+    data, cart = page.cart.data or {}, build_cart(channel_ref=page.channel, session=page.cart)
+    grid = _delivery_windows if data.get("fulfillment_type") == "delivery" else _pickup_slots
+    return [window.label for window in grid(cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled]
+
+
+def places(page: _Page) -> dict[str, object]:
+    """Os endereços salvos pelo apelido. Sem apelido, a IA lê só que existe: a rua fica com a loja."""
+    found: dict[str, object] = {}
+    for saved in address.saved_addresses(page.customer.ref) if page.customer else ():
+        tag = address.saved_tag(saved) or OTHER_PLACE
+        found[tag if tag not in found else f"{tag} {len(found) + 1}"] = saved
+    return found
+
+
+def _ask_where(page: _Page) -> None:
+    """Entrega sem endereço: a pergunta que recebe a localização. O endereço salvo se oferece antes de perguntar."""
+    data = (page.cart.data or {}) if page.cart else {}
+    if data.get("fulfillment_type") != "delivery" or data.get("delivery_address"):
+        return
+    names = places(page)
+    told = (address.saved_offer(list(names.values())), f"A casa pergunta se entrega em {next(iter(names))}.") if names else WHERE
+    page.ask = Ask(f"location:{page.cart.session_key}", "sealed:location", Block(*told), (), "")
+
+
+def terms(data: Mapping) -> list[str]:
+    """Como a pessoa recebe e paga, na ordem de ``UNDECIDED``; "" no que falta decidir."""
+    day, slot, method = data.get("delivery_date"), data.get("delivery_time_slot"), (data.get("payment") or {}).get("method")
+    return [MODES.get(data.get("fulfillment_type"), ""), _label(_date(day)) if day else "",
+            window_label(slot, for_customer=True) if slot else "", f"pagamento {payment_method_label(method)}" if method else ""]
+
+
+def avoided(talk: Conversation) -> dict[str, str]:
+    """O que a pessoa avisou que evita, com a hora do aviso. Vale até 24 horas de silêncio nesta conversa."""
+    noted = (talk.flags or {}).get("avoids") or {}
+    if not noted:
+        return {}
+    first = datetime.fromisoformat(min(noted.values()))
+    heard = talk.messages.filter(created_at__gt=first).order_by("created_at").values_list("created_at", flat=True)
+    silent = [later for earlier, later in pairwise([first, *heard, timezone.now()]) if later - earlier > REMEMBERED]
+    return {about: at for about, at in noted.items() if not silent or datetime.fromisoformat(at) >= silent[-1]}
+
+
+def suits(lines: Iterable[dict], avoids: Iterable[str]) -> list[tuple[str, str, str]]:
+    """(item, o que se evita, a resposta da casa) de cada linha: a receita, o que vem junto e as escolhas dela."""
+    lines, avoids = list(lines), list(avoids)
+    parts = catalog_context.line_labels([(line["line_id"], line["sku"], product_options.own_options(product_options.line_options(line)))
+                                         for line in lines], whole=True) if avoids else {}
+    return [(line["name"], about, dietary.read(AVOIDS[about] or about, parts.get(line["line_id"], ())).answer) for about in avoids for line in lines]
+
+
+def suited(about: str, answer: str) -> str:
+    return f"{(SUITS if AVOIDS[about] else ANSWERS)[answer]} {about}"
+
+
 def _cart(page: _Page) -> None:
     """A sacola do site. Do endereço, só que existe: a rua fica com a loja. Do desconto, só o nome do cupom: o motivo
     que a equipe escreve é livre, e pode falar da pessoa."""
     cart = build_cart(channel_ref=page.channel, session=page.cart) if page.cart else None
+    avoids = avoided(page.talk)
+    page.add("A pessoa avisou que evita", ", ".join(avoids))
     if cart is None or cart.is_empty:
         page.add("Sacola", "vazia")
         return
@@ -153,27 +279,33 @@ def _cart(page: _Page) -> None:
             f"Na sacola, {json_quantity(line.qty)} {line.name} ({line.sku})", line.options_summary, line.line_total_display,
             None if line.is_available or waiting else UNAVAILABLE,
             _inside(line.promise.text if line.promise else line.planned_for_notice or line.waitlist_notice),
+            "com observação" if line.notes else None,
         )
+    for name, about, answer in suits(lines_of(page.cart).values(), avoids):
+        page.add(f"Na sacola, {name}", suited(about, answer))
     coupon = f"Cupom {cart.coupon_code}"
     data = page.cart.data or {}
-    delivery, method = data.get("fulfillment_type") == "delivery", (data.get("payment") or {}).get("method")
-    day, slot = data.get("delivery_date"), data.get("delivery_time_slot")
+    delivery = data.get("fulfillment_type") == "delivery"
     short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
     page.add(
         "Sacola inteira", *(f"{coupon if row.label == coupon else 'desconto'} {row.amount_display}" for row in cart.order_discount_lines),
         f"total {cart.grand_total_display}", short and f"faltam {short.remaining_display} para o pedido mínimo",
     )
-    page.add(
-        "Recebimento da sacola", MODES.get(data.get("fulfillment_type"), "entrega ou retirada a definir"),
-        _label(_date(day)) if day else "dia a definir",
-        window_label(slot, for_customer=True) if slot else "horário a definir",
-        f"pagamento {payment_method_label(method)}" if method else "pagamento a definir",
-    )
+    page.add("Recebimento da sacola", *(told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)),
+             "com observação no pedido" if data.get("order_notes") else None)
+    if data.get("delivery_date") and not data.get("delivery_time_slot"):
+        page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(open_windows(page)))
     if delivery:
-        known = data.get("delivery_address") or (data.get("delivery_address_structured") or {}).get("street_number")
-        page.add("Entrega da sacola", "endereço informado" if known else "endereço a informar",
+        where = data.get("delivery_address_structured") or {}
+        page.add("Entrega da sacola", placed(where) if where or data.get("delivery_address") else "endereço a informar",
                  "esse endereço está fora da área de entrega" if cart.delivery_zone_error
                  else cart.delivery_fee_display and f"taxa {cart.delivery_fee_display}")
+
+
+def placed(where: Mapping) -> str:
+    """O endereço como a IA o lê: que existe, e o que falta dele. A rua fica com a loja."""
+    gaps = address.missing_words(where) + ([] if "complement" in where else ["o complemento, se tiver"])
+    return "endereço informado" + (f", falta {', '.join(gaps)}" if gaps else "")
 
 
 def _receiving(page: _Page) -> None:
@@ -219,7 +351,7 @@ def _menu(page: _Page, group: str, day: str) -> None:
         _offered(page, item, target)
 
 
-def _product(page: _Page, sku: str) -> None:
+def _product(page: _Page, sku: str) -> list[Offer] | None:
     item = build_product_detail(sku=sku, channel_ref=page.channel, session=page.cart, customer=page.customer)
     if item is None:        # saiu do canal entre a mesa e o pedido
         page.add(sku, UNAVAILABLE)
@@ -246,6 +378,15 @@ def _product(page: _Page, sku: str) -> None:
     if not item.can_add_to_cart:
         other = _instead(page, sku)
         page.add(f"No lugar de {name}", f"a casa tem {other['name']} ({other['sku']})" if other else "a casa não tem outro parecido")
+    if not item.option_groups:
+        return None
+    args: dict[str, Json] = {"qty": COUNT}
+    for group in item.option_groups:
+        labels = {f"{group['ref']}_{option['ref']}": option["label"] for option in group["options"]}
+        args |= {group["ref"]: {"enum": [*([] if group["min"] else [""]), *labels.values()]}} if group["max"] == 1 else dict.fromkeys(
+            labels, {"enum": ["sim", "não"]})
+    return [_act(f"put:{sku}", f"Na sacola ficam qty de {name} com exatamente estas escolhas. Zero tira. Trocar a escolha é zero na "
+                 "antiga e qty na nova.", **args)]
 
 
 def _offered(page: _Page, item, day: date | None, most: str | None = None) -> None:
@@ -264,23 +405,16 @@ def _allergens(page: _Page, item) -> None:
     """Uma resposta por alérgeno, e ela vale para o que a pessoa vai comer: a receita, o que vem junto e a pior das
     escolhas obrigatórias. O adicional se diz à parte. O "não leva" fala da receita, com o contato na mesma linha; o
     aviso inteiro da cozinha é a resposta da casa a ``allergens``.
-
-    Provisório: sem ``policies.dietary`` (branch ``concierge/loja-alergia``) a casa diz que não sabe, porque o silêncio
-    do cadastro de hoje não quer dizer "não leva".
     """
     products = catalog_context.products_by_sku([item.sku, *(part.sku for part in item.components)], only_published=False)
-    labels = catalog_context.label_attributes_by_sku(list(products.values()))
-    try:
-        from shopman.shop.policies.dietary import read
-        options = catalog_context.option_labels([products[item.sku]])
-    except ImportError:  # silêncio-deliberado: "não sei" é a resposta segura; sai daqui quando a branch entrar
-        read, options = None, {}
+    labels = catalog_context.label_attributes_by_sku(list(products.values()), with_recipe=True)
+    options = catalog_context.option_labels([products[item.sku]])
 
     def told(parts: list, recipe: list) -> list[str]:
         """O que estas partes levam, do que mais pesa ao que menos pesa; a escolha que muda a resposta vem dita."""
         groups: dict[str, list[str]] = {}
         for name in names:
-            whole, bare = (read(name, some).answer if read else "unknown" for some in (parts, recipe))
+            whole, bare = (dietary.read(name, some).answer for some in (parts, recipe))
             groups.setdefault(whole, []).append(name if whole == bare else f"{name} (conforme a escolha)")
         contact = [CONTACT] if "free" in groups and item.trace_notice else []
         return [f"{ANSWERS[whole]} {', '.join(groups[whole])}" for whole in ANSWERS if whole in groups] + contact

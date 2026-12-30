@@ -338,6 +338,14 @@ volta nunca cancela pedido (C08).
 `shopman/storefront/concierge/verification.py`): a parte de consulta (produto, horário ou entrega,
 como funciona a casa) sem fato vira pergunta à equipe, e a conversa segue com a Concierge.
 
+`Conversation.flags["receipts"]` (`storefront/conversation/acting.py`) = `[[slot, text, read, topic], …]`, os 20 últimos:
+o recibo de cada mudança que a conversa fez na sacola, gravado na mesma transação da mudança. A mesma vaga (`slot`)
+devolve o mesmo recibo e não muda de novo. Recusa não entra.
+
+`Conversation.flags["avoids"]` (`storefront/conversation/reading.py`, `avoided`) = `{<alérgeno ou restrição>: <ISO>}`: o
+que a própria pessoa avisou que evita, com a hora do aviso. Deixa de valer depois de 24 horas de silêncio. Não vai para
+a conta nem para o pedido.
+
 `Conversation.flags["verification"]` = `{v: 1, id, status, opened_at, fence, questions, promise,
 nudge_due_at, handoff_due_at, nudged_at, alert_pk, closed_at?, closed_by?, answer?, reply?, delivered_at?}`, UMA por
 conversa (dúvida nova enquanto espera entra na mesma). `id` é hexadecimal de 12 caracteres; o cartão
