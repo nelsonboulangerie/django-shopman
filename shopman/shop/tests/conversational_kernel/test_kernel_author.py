@@ -591,3 +591,38 @@ def test_silence_that_would_leave_the_person_without_an_answer_goes_back_to_the_
 def test_a_check_that_points_outside_the_speech_cuts_nothing_else():
     out, record, _ = run(Library(), Desk(text("oi")), Say(("Oi.",)), checks=(lambda lines, table: {7: "não"},))
     assert out.parts == ("Oi.",) and record.cut == ()
+
+
+def test_an_answer_out_of_form_goes_back_to_the_model():
+    out, record, model = run(Library(), Desk(text("que horas?")), ValueError(), Say(("Das 9h às 18h.",)))
+    assert out.parts == ("Das 9h às 18h.",) and record.reasons == () and record.failures == ("ValueError",)
+    assert "formatos" in model.tables[1].results[0]
+
+
+def test_a_model_that_is_down_is_asked_only_while_there_are_steps_and_time():
+    down = [ConnectionError()] * 9
+    out, record, model = run(Library(), Desk(text("oi")), *down)
+    assert len(model.tables) == PROFILE.max_steps and out.parts == (PROFILE.fallback, "Qual livro você quer?")
+    clock = iter((NOW, NOW, NOW + timedelta(seconds=PROFILE.deadline_s))).__next__
+    _, record, model = run(Library(), Desk(text("oi")), *down, clock=clock)
+    assert len(model.tables) == 1 and record.reasons == ("silent",)
+
+
+def test_a_repeated_consultation_is_told_and_does_not_hold_what_came_with_it():
+    shelf, store = Call("shelf", {}), Library()
+    out, _, model = run(store, Desk(text("tem?")), (shelf,), (shelf,), Say(("Restam 2 exemplares.",)))
+    assert model.tables[1].results == () and "já está em `views`" in model.tables[2].results[0]
+    out, record, model = run(store, Desk(text("quero o Dom")), (shelf,), (shelf, *pick()), Say(()))
+    assert store.book == "Dom" and record.acts == (("m1:1", "applied"),)
+    assert ["repetida" in line for line in model.tables[2].results] == [True, False] and out.parts[0] == "Separei Dom."
+
+
+def test_a_repeated_consultation_beside_a_new_one_opens_the_new_one():
+    class Two(Library):
+        def look(self, who, ref, args):
+            view = super().look(who, "" if ref == "hours" else ref, args)
+            return replace(view, read=ref, offers=(*view.offers, Offer("hours", "look", "a hora", {}, True, "", False)))
+
+    shelf, hours = Call("shelf", {}), Call("hours", {})
+    _, _, model = run(Two(), Desk(text("tem?")), (shelf,), (shelf, hours), Say(("Tem.",)))
+    assert [view for view in model.tables[2].views if view in ("shelf", "hours")] == ["shelf", "hours"]

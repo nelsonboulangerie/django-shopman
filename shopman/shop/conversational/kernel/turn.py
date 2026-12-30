@@ -245,7 +245,8 @@ def _steps(
     clock: Callable[[], datetime],
     began: datetime,
 ) -> tuple[str, ...]:
-    """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo.
+    """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo; a resposta que não
+    chegou, também. Quem encerra é o número de passos ou o prazo.
 
     Devolve as frases conferidas. Se o turno acaba antes de uma fala inteira, as que passaram na última. A mesa que
     fica é a que as conferiu, ou, sem elas, a de agora: é dela que a mensagem sai inteira.
@@ -256,7 +257,8 @@ def _steps(
             break
         step = desk.attempt(None, model.step, desk.table())
         if step is None:
-            break
+            desk.receipts.append(_note("a sua resposta não chegou em um dos dois formatos: responda de novo."))
+            continue
         desk.steps.append(step)
         if isinstance(step, Say):
             desk.read()
@@ -271,8 +273,11 @@ def _steps(
         desk.receipts += refusals
         if refusals:
             continue
-        desk.looks += [call for call in step if offers[call.offer].kind == "look" and call not in desk.looks]
-        change = tuple(call for call in step if offers[call.offer].kind == "act")
+        new = [call for call in step if call not in desk.looks]
+        again = _note("esta consulta é repetida: a resposta já está em `views`. Use o que está ali.")
+        desk.receipts += [again] * (len(step) - len(new))
+        desk.looks += [call for call in new if offers[call.offer].kind == "look"]
+        change = tuple(call for call in new if offers[call.offer].kind == "act")
         if change:
             desk.act(change, desk.slot)
         else:
