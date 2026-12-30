@@ -5,9 +5,11 @@ import pytest
 from django.test import Client
 
 from shopman.shop.attribute_defaults import ALERGENOS_CANONICOS
+from shopman.shop.policies import dietary
 from shopman.shop.services import account as account_service
 from shopman.shop.services import attributes
-from shopman.storefront.presentation import account, dietary
+from shopman.storefront.presentation import account
+from shopman.storefront.presentation.dietary import dietary_notices
 from shopman.storefront.services import favorites
 from shopman.storefront.tests.api.test_auth_session import _login_as_customer
 
@@ -26,12 +28,13 @@ WITHOUT_RULE = {"sem_acucar", "organico", "integral"}
 @pytest.mark.parametrize("allergen", ALERGENOS_CANONICOS)
 def test_every_nut_of_the_vocabulary_warns_by_name_and_nothing_else_does(allergen):
     expected = () if allergen in NOT_NUTS else (f"Contém {allergen}",)
-    assert dietary.dietary_warnings({"sem_nozes"}, allergens=[allergen]) == expected
+    label = {"allergens": (allergen,), "allergens_status": "informed", "allergens_may_contain": (), "dietary_info": ()}
+    assert dietary_notices({"sem_nozes"}, [(label, None)]).warnings == expected
 
 
 def test_every_preference_offered_has_a_rule():
     offered = {key for key, _label in account.FOOD_PREFERENCE_OPTIONS}
-    assert offered - set(dietary._PREF_CONFLICTS) == WITHOUT_RULE
+    assert offered - set(dietary.answerable(offered)) == WITHOUT_RULE
 
 
 def _warnings(client, sku):

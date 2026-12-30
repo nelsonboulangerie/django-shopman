@@ -13,16 +13,16 @@ import MenuFavoritesShelf from '~/components/MenuFavoritesShelf.vue'
 type Extra = Record<string, unknown>
 const base = catalogContract.items.find(item => item.can_add_to_cart)!
 const item = (sku: string, extra: Extra = {}) => ({
-  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status: 'informed', dietary_warnings: [], dietary_may_contain: [], ...extra
+  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status: 'informed', dietary_answer: 'free', dietary_warnings: [], dietary_may_contain: [], ...extra
 })
 const traces = (names: string[], extra: Extra = {}) => ({
-  dietary_warnings: names.map(name => `Pode conter ${name}`), dietary_may_contain: names, ...extra
+  dietary_answer: 'may_contain', dietary_warnings: names.map(name => `Pode conter ${name}`), dietary_may_contain: names, ...extra
 })
 const AGUA = item('AGUA-CONFERIDA')
-const LEITE = item('BOLO-COM-LEITE', { dietary_warnings: ['Contém lactose', 'Pode conter glúten'] })
+const LEITE = item('BOLO-COM-LEITE', { dietary_answer: 'contains', dietary_warnings: ['Contém lactose', 'Pode conter glúten'] })
 const PAO = item('PAO-DA-FORMA', traces(['leite']))
 const BRIOCHE = item('BRIOCHE-SEM-LISTA', traces(['leite', 'glúten'], { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] }))
-const SUCO = item('SUCO-NUNCA-INFORMADO', { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] })
+const SUCO = item('SUCO-NUNCA-INFORMADO', { dietary_answer: 'unknown', allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] })
 
 let items: Extra[] = []
 registerEndpoint('/api/v1/storefront/catalog/', () => ({
@@ -98,6 +98,19 @@ describe('cardápio: o que pode conter o que o cliente evita', () => {
     expect(card(page)).toContain('1 item escondido por conflitar com suas restrições.')
     expect(card(page)).not.toMatch(/pode(m)? conter/)
     expect(gesture(page).exists()).toBe(false)
+  })
+
+  it('a resposta antiga guardada, sem `dietary_answer`, nunca vira "não leva"', async () => {
+    const old = [AGUA, LEITE, PAO, SUCO].map(({ dietary_answer: _answer, ...entry }) => entry)
+    const page = await openFiltered(old)
+    expect(onScreen(page)).not.toMatch(/AGUA-CONFERIDA|BOLO-COM-LEITE|PAO-DA-FORMA|SUCO-NUNCA-INFORMADO/)
+    expect(card(page)).toContain('1 item escondido por conflitar com suas restrições.')
+    expect(card(page)).toContain('2 itens escondidos por falta de informação completa de alérgenos.')
+    expect(card(page)).not.toContain('Nenhum item desta lista conflita')
+
+    await page.find('[data-menu-dietary-uninformed]').trigger('click')
+    await flushPromises()
+    expect(onScreen(page)).toContain('AGUA-CONFERIDA')
   })
 })
 

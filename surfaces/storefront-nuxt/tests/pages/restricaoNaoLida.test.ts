@@ -12,7 +12,7 @@ const UNREAD = 'Não conseguimos ler suas restrições agora'
 const base = catalogContract.items.find(item => item.can_add_to_cart)!
 const item = (sku: string, unread: boolean) => ({
   ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status: 'informed', dietary_may_contain: [], dietary_unknown: false,
-  dietary_warnings: unread ? [UNREAD] : [], dietary_unread: unread
+  dietary_warnings: unread ? [UNREAD] : [], dietary_unread: unread, dietary_answer: unread ? 'unknown' : 'free'
 })
 
 let unread = true
