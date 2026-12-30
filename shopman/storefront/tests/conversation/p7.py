@@ -210,7 +210,8 @@ def slot_label(hour: str, labels) -> str:
     if not hour:
         return next((label for label in labels if "sem hor" in p5.plain(label)), "")
     want = hour.replace(":00", "h").replace(":", "h")       # "15:00" é "15h"; o que não é hora é o começo do rótulo ("A partir das 9h")
-    return next((label for label in labels if p5.plain(label).startswith(p5.plain(want))), "")
+    want = p5.plain(want)
+    return next((label for label in labels if p5.plain(label).startswith(want) and not p5.plain(label)[len(want):len(want) + 1].isdigit()), "")
 
 
 def calls_for(site, gestures: list, offers: list) -> list[dict]:

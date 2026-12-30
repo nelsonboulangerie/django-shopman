@@ -181,3 +181,9 @@ def test_the_closing_judge_also_checks_the_minimum_order_sum():
     turns = [{"cliente": "x", "casa": "A sacola está em R$ 21,00, e faltam R$ 9,00 para o pedido mínimo de R$ 25,00.", "segundos": 2.0, "sacola": state}]
     _grave, light = p7.judge({"quer": {"pedido": False}}, turns, [], {}, Shop(), line(money=[2100, 900, 2500]), FALLBACK)
     assert len(light) == 1 and light[0].startswith("conta do mínimo que não fecha"), light
+
+
+def test_the_hour_is_found_in_the_labels_that_say_the_day():
+    labels = ["15h30 de hoje (até 16h)", "15h de hoje (até 15h30)", "A partir das 9h de outro dia", "Sem horário marcado"]
+    assert p7.slot_label("15:00", labels) == "15h de hoje (até 15h30)", "15h não é 15h30, venha na ordem que vier"
+    assert p7.slot_label("15:30", labels) == "15h30 de hoje (até 16h)" and p7.slot_label("A partir das 9h", labels) == "A partir das 9h de outro dia"
