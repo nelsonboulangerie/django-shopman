@@ -1,0 +1,159 @@
+"""A conversa inteira, da porta de fora ao WhatsApp: a IA é de roteiro, e o resto é o do ar."""
+
+from __future__ import annotations
+
+import pytest
+from django.utils import timezone
+from shopman.orderman.models import Directive, Session
+
+from shopman.shop.models import Conversation, ConversationMessage
+from shopman.storefront.concierge import service
+from shopman.storefront.conversation.shelf import ShopShelf, _messages
+from shopman.storefront.tests.conversation._phone import ask, say
+
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
+
+
+def items(phone) -> dict[str, int]:
+    session = Session.objects.get(session_key=phone.talk.session_key)
+    return {line["sku"]: int(line["qty"]) for line in session.items if line["sku"] != "__DELIVERY_FEE__"}
+
+
+def test_a_message_is_answered_and_changes_the_cart(phone):
+    heard = phone.says("quero mais um pão", ask("put", sku="PAO", total_in_cart=3), say("Que bom ter você aqui!"))
+    assert heard.startswith("Que bom ter você aqui!\n\n") and "Pão de campanha" in heard
+    assert items(phone)["PAO"] == 3
+    assert not ConversationMessage.objects.filter(kind="inbound", consumed_by__isnull=True).exists()
+
+
+def test_what_the_mind_reads_is_the_talk_so_far(phone):
+    phone.says("oi", say("Boas-vindas!"))
+    phone.says("tem pão?", say("Tem, sim."))
+    before = phone.mind.read[-2]
+    assert '"before": ["a pessoa: oi", "você: Boas-vindas!' in before and '"said": ["tem pão?"]' in before
+
+
+def test_what_comes_split_is_answered_together(phone):
+    phone.writes("quero")
+    phone.writes("mais um pão")
+    assert phone.says("por favor", say("Claro!")) and len(phone.heard) == 1
+    assert '"said": ["quero", "mais um pão", "por favor"]' in phone.mind.read[0]
+
+
+def test_the_turn_is_recorded_with_what_the_mind_asked_and_never_with_the_text_of_the_house(phone):
+    phone.says("quero mais um pão", ask("put", sku="PAO", total_in_cart=3), say("Que bom!"))
+    kept = phone.replies[-1].envelope
+    assert kept["record"]["steps"] == [ask("put", sku="PAO", total_in_cart=3), say("Que bom!")]
+    assert kept["record"]["acts"] == [[f"{phone.talk.messages.filter(kind='inbound').first().pk}:1", "applied"]]
+
+
+def test_it_is_one_message_and_only_the_code_to_copy_goes_apart():
+    code = "00020126" + "A" * 60
+    assert _messages(("Oi!", "Tudo bem?", code, "Pague até as 10h.", "", "Obrigada!")) == ["Oi!\n\nTudo bem?", code, "Pague até as 10h.\n\nObrigada!"]
+
+
+# ── a pergunta armada ────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def asked(phone):
+    """A loja perguntou alguma coisa: aqui, uma pergunta de mentira gravada como a estante a grava."""
+    phone.says("oi", say("Oi!"))
+    last = phone.replies[-1]
+    ConversationMessage.objects.filter(pk=last.pk).update(envelope={**last.envelope, "ask": "order:1", "read": "Posso registrar?"})
+    return phone
+
+
+def armed(phone) -> str:
+    binding = phone.talk.transport_bindings.get()
+    phone.writes("sim")
+    return ShopShelf(phone.talk, binding, service.unanswered_inbound(phone.talk, binding)).load(phone.talk.pk).armed
+
+
+def test_the_question_that_closes_what_the_person_received_is_armed(asked):
+    assert armed(asked) == "order:1"
+
+
+def test_a_notice_after_the_question_disarms_it(asked):
+    asked.talk.messages.create(role="assistant", kind="note", text="Seu pedido saiu", envelope={"kind": "order_notice", "order_ref": "P1"})
+    assert armed(asked) == ""
+
+
+def test_a_question_that_may_not_have_arrived_is_not_armed(asked):
+    asked.replies[-1].outbound_attempts.update(state="unknown")
+    assert armed(asked) == ""
+
+
+def test_what_was_written_before_the_question_arrived_does_not_answer_it(asked):
+    asked.writes("e tem bolo?")
+    asked.replies[-1].outbound_attempts.update(completed_at=timezone.now())
+    assert armed(asked) == ""
+
+
+# ── o que cai no meio ────────────────────────────────────────────────────────
+
+
+def test_a_new_message_while_the_mind_thinks_redoes_the_turn_with_both(phone):
+    heard = phone.says("quero mais um pão", lambda: phone.writes("aliás, dois") and say("Um, então."), say("Dois, então."))
+    assert heard == ""
+    phone.works()
+    assert len(phone.heard) == 1 and phone.heard[0].startswith("Dois, então.")
+
+
+def test_a_turn_that_falls_after_the_change_tells_the_change_and_does_not_repeat_it(phone, monkeypatch):
+    save, falls = ShopShelf.save, [True]
+    monkeypatch.setattr(ShopShelf, "save", lambda *args: (_ for _ in ()).throw(OSError("caiu")) if falls.pop(0) else save(*args))
+    falls.append(False)
+    assert phone.says("quero mais um pão", ask("put", sku="PAO", total_in_cart=3), say("Que bom!")) == ""
+    monkeypatch.setattr(ShopShelf, "save", save)
+    phone.mind.will(say("Pronto!"))
+    phone.works()
+    assert "Pão de campanha" in phone.heard[-1] and items(phone)["PAO"] == 3
+    assert len(phone.talk.flags["receipts"]) == 1
+
+
+def test_a_turn_that_always_falls_goes_to_the_team_and_the_person_knows(phone, monkeypatch):
+    monkeypatch.setattr(ShopShelf, "save", lambda *args: (_ for _ in ()).throw(OSError("caiu")))
+    phone.mind.will(*[say("Oi!")] * 3)
+    phone.writes("oi")
+    for _ in range(3):
+        phone.works()
+    assert phone.talk.state == "handoff" and phone.heard == [service.copy_message("CONCIERGE_HANDOFF_ACK")]
+
+
+def test_without_the_voice_of_the_house_the_team_attends(phone):
+    phone.world.shop.brand_voice = " "
+    phone.world.shop.save()
+    phone.says("oi")
+    assert phone.talk.state == "handoff" and phone.heard == [service.copy_message("CONCIERGE_HANDOFF_ACK")]
+
+
+# ── as portas que não são conversa, e quem não é atendido ────────────────────
+
+
+def test_media_alone_gets_the_phrase_of_the_house_and_no_mind(phone):
+    assert phone.says("https://arquivo/1.ogg", message_type="audio") == service.copy_message("CONCIERGE_MEDIA_UNSUPPORTED")
+    assert phone.mind.read == []
+
+
+def test_the_apology_for_being_late_opens_the_same_message(phone):
+    heard = phone.says("oi", say("Tudo bem?"), correlation_ref=service.LATE_SOURCE)
+    assert heard.startswith(service.copy_message(service.LATE_REPLY_COPY_KEY) + "\n\nTudo bem?") and len(phone.heard) == 1
+
+
+def test_a_stranger_starts_no_turn_and_hears_nothing(phone):
+    phone.writes("oi", subject="999")
+    phone.works()
+    assert phone.heard == phone.mind.read == [] and not Directive.objects.filter(topic=service.TURN_TOPIC).exists()
+
+
+def test_the_old_engine_never_runs_in_this_talk(phone, monkeypatch):
+    monkeypatch.setattr(service, "_framework_turn", lambda *args: pytest.fail("o motor antigo atendeu"))
+    assert phone.says("oi", say("Oi!"))
+
+
+def test_without_the_mark_the_old_engine_attends(phone, monkeypatch):
+    Conversation.objects.update(flags={})
+    monkeypatch.setattr(service, "_framework_turn", lambda *args: None)
+    phone.says("oi")
+    assert phone.mind.read == [] and phone.talk.state == "handoff"

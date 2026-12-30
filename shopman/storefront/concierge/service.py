@@ -102,6 +102,15 @@ def is_enabled() -> bool:
     return not disabled_reason()
 
 
+#: ``Conversation.flags["engine"]``: quem atende a conversa, marcado no nascimento dela e nunca trocado. Sem a marca, este módulo.
+ENGINE_FLAG, KERNEL = "engine", "kernel"
+
+
+def is_kernel(conversation: Conversation) -> bool:
+    """A conversa nasceu na Concierge nova (``storefront/conversation/shell.py``)."""
+    return (conversation.flags or {}).get(ENGINE_FLAG) == KERNEL
+
+
 def transfer_bridge_channel() -> str:
     """O canal da Nice quando a ponte de sacola com ela está ligada; vazio quando não.
 
@@ -1106,6 +1115,10 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
     site e a sacola da loja que chega pelo código ``NB-``. O resto é o turno do motor (``turn_framework.run``).
     Quando o motor não diz nada ao cliente, a conversa vai à equipe, com o aviso da casa e o cartão.
     """
+    if is_kernel(Conversation.objects.get(pk=conversation_id)):
+        from shopman.storefront.conversation import shell
+
+        return shell.attend(conversation_id, binding_id)
     conversation, binding, inbound = _claim(conversation_id, binding_id)
     result = TurnResult(
         conversation_id=conversation.pk,
@@ -1485,7 +1498,8 @@ def _dispatch_reply(conversation, message):
             or message.envelope.get("connection_key") != binding.connection_key
         ):
             code = "contained"
-        elif current.turn_fence != message.envelope.get("turn_fence"):
+        elif current.turn_fence != message.envelope.get("turn_fence") and not is_kernel(current):
+            # Na Concierge nova o lote já foi consumido e o pedido pode já estar feito: a pessoa tem de saber.
             code = "stale_turn"
         else:
             authorization = transport.response_authorization(
@@ -2190,7 +2204,7 @@ def recover_pending(*, limit=100):
                 quote_token = envelope.get("quote_token")
                 if quote_token and quote_token != (conversation.quote or {}).get("token"):
                     unchanged = False
-                if unchanged and conversation.state == Conversation.State.ACTIVE:
+                if (unchanged or is_kernel(conversation)) and conversation.state == Conversation.State.ACTIVE:
                     message.envelope = {
                         **envelope,
                         "previous_fence": envelope.get("turn_fence"),
