@@ -8773,6 +8773,7 @@
             "label_attributes",
             "label_attributes_by_sku",
             "last_finished_by_sku",
+            "line_labels",
             "listing_exists",
             "listing_price_for_product",
             "listing_price_map",
@@ -11904,6 +11905,7 @@
             "REVERSE_DAILY_LIMIT_DEFAULT",
             "REVERSE_DAILY_LIMIT_MESSAGE",
             "ReverseGeocodeResult",
+            "_MEMORY_ONLY",
             "_component",
             "_component_short",
             "_parse_result",
@@ -11913,6 +11915,7 @@
             "_spend_reverse_daily_budget",
             "forward_geocode",
             "forward_geocode_structured",
+            "from_memory",
             "logger",
             "reverse_geocode"
           ]
