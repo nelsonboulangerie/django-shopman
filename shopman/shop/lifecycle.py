@@ -208,7 +208,9 @@ def secure_stock(order) -> None:
     - ``payment.timing == "external"`` (PDV, marketplace): o pedido já está
       consumado no mundo físico/externo — rejeitar aqui cancelaria uma venda
       real. Mantêm o caminho otimista do ``_on_commit`` (reserva best-effort +
-      ``stock_hold_gap`` alert).
+      ``stock_hold_gap`` alert). O mesmo caminho corre aqui quando o lote da
+      data já foi produzido: o que se vende dele sai do livre na transação que
+      grava, senão a venda seguinte mede o mesmo pão.
     - ``stock.check_on_commit``: o canal usa o gate próprio do dispatch
       (check → hold → verify, com cancelamento auditável).
     - Demais canais (loja online, WhatsApp, defaults): estoque garantido ou o
@@ -222,6 +224,8 @@ def secure_stock(order) -> None:
     config = ChannelConfig.for_channel(order.channel_ref)
 
     if config.payment.timing == "external":
+        if not config.stock.check_on_commit and stock.takes_closed_lot(order):
+            stock.hold(order)
         return
     if config.stock.check_on_commit:
         return

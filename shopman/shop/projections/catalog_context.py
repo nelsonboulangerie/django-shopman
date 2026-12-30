@@ -87,44 +87,59 @@ def option_groups(product) -> list[dict]:
     return product_options.public_groups(product)
 
 
-def option_labels(products, line_options=()) -> dict[tuple[str, str, str], tuple[dict, str]]:
-    """``{(sku, grupo, opção): (rótulo, dieta)}`` do que cada escolha acrescenta ao produto, pelo insumo que ela gasta.
-
-    ``line_options`` são os ``(sku, opção gravada na linha)`` de uma sacola: vale o cadastro de agora, e o insumo gravado
-    responde só pela opção que já saiu dele.
-    """
-    from shopman.shop import product_options
+def option_labels(products) -> dict[tuple[str, str, str], tuple[dict, str]]:
+    """``{(sku, grupo, opção): (rótulo, dieta)}`` do que cada escolha do cadastro acrescenta ao produto, pelo insumo que ela gasta."""
     from shopman.shop.services import dietary_from_recipe
 
-    ingredients = {
-        (sku, str(option.get("group") or ""), str(option["ref"])): [str(entry.get("sku")) for entry in option.get("consumes") or ()]
-        for sku, option in line_options
+    return dietary_from_recipe.labels_from_ingredients(_option_ingredients(products))
+
+
+def _option_ingredients(products) -> dict[tuple[str, str, str], list[str]]:
+    from shopman.shop import product_options
+
+    return {
+        (product.sku, group.ref, option.ref): [entry["sku"] for entry in option.consumes]
+        for product in products for group in product_options.parse(product) for option in group.options
     }
-    for product in products:
-        for group in product_options.parse(product):
-            for option in group.options:
-                ingredients[product.sku, group.ref, option.ref] = [entry["sku"] for entry in option.consumes]
-    return dietary_from_recipe.labels_from_ingredients(ingredients)
+
+
+def _line_option_labels(lines, products) -> dict[tuple[Any, int], tuple[dict, str]]:
+    """``{(chave da linha, posição da escolha): (rótulo, dieta)}``: o insumo que a linha gravou ao ser posta na sacola.
+
+    É dele que a escolha é feita, mesmo que o cadastro mude ou o produto saia. A escolha gravada sem insumo
+    pergunta ao cadastro de agora.
+    """
+    from shopman.shop.services import dietary_from_recipe
+
+    current = _option_ingredients(products)
+    return dietary_from_recipe.labels_from_ingredients({
+        (key, at): [str(entry.get("sku")) for entry in option.get("consumes") or ()]
+        or current.get((sku, str(option.get("group") or ""), str(option["ref"])), [])
+        for key, sku, options in lines for at, option in enumerate(options)
+    })
 
 
 def line_labels(lines, *, with_diet: bool = True, whole: bool = False) -> dict[Any, list[tuple[dict, str | None]]]:
     """``{chave: [(rótulo, dieta), ...]}`` de cada linha ``(chave, sku, opções)``: o que ``policies.dietary`` lê do item.
 
     O produto e cada escolha da linha. ``whole`` conta também o que vem no combo e o nome dos insumos da ficha: pede mais
-    consultas, por isso só quem responde a uma alergia. Fica de fora a linha cujo produto não existe.
+    consultas, por isso só quem responde a uma alergia. O produto arquivado segue na sacola, e o rótulo dele também;
+    fica de fora só a linha cujo produto não existe.
     """
+    from shopman.offerman.models import Product
+
     lines = list(lines)
     skus = {sku for _key, sku, _options in lines}
     inside = bundle_components_for_skus(list(skus)) if whole else {}
     every = {*skus, *bundle_component_skus(inside)}
-    products = list(products_by_sku(every, only_published=False).values())
+    products = list(Product.objects.filter(sku__in=every))
     labels = label_attributes_by_sku(products, with_recipe=whole)
     diets = recipe_diets(every) if with_diet else {}
-    chosen = option_labels(products, [(sku, option) for _key, sku, options in lines for option in options])
+    chosen = _line_option_labels(lines, products)
     return {
         key: [
             *((labels[part], diets.get(part)) for part in (sku, *(entry["sku"] for entry in inside.get(sku, ())))),
-            *(chosen[sku, str(option.get("group") or ""), str(option["ref"])] for option in options),
+            *(chosen[key, at] for at in range(len(options))),
         ]
         for key, sku, options in lines if sku in labels
     }

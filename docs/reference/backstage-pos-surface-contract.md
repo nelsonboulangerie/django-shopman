@@ -250,7 +250,11 @@ Demais chaves canônicas (cliente e data são obrigatórios em `order`, como aci
 - Lote da data futura já produzido, nada em aberto (`stock.closed_on`): vende o que o lote
   tem livre, e o que passa disso é recusado com `preorder_lot_closed`, dizendo quanto resta,
   sem carimbo que o libere (dono, 29/12/2026: "nem por remanejamento. As quantidades já
-  estão consolidadas"). A régua é uma só, `stock.beyond_closed_lots`.
+  estão consolidadas"). A régua é uma só, `stock.beyond_closed_lots`, e o livre é o do pão
+  DAQUELE dia (`adapters.stock.free_of_closed_lot`): o lote já pronto de um dia posterior não
+  entra, e o item que só vale no dia em que sai entra, mesmo assado na véspera. A conferência
+  é feita com o saldo travado, dentro da transação que grava a venda e reserva o pão: de duas
+  vendas ao mesmo tempo, a segunda mede o que a primeira deixou.
 - `payment_collection = on_delivery` em RETIRADA de outro dia é recusado com
   `pay_at_pickup_other_day` (D-041: encomenda de outro dia cobra antes; a tela não
   oferece "Na retirada").

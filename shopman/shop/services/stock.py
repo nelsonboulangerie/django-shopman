@@ -258,8 +258,8 @@ def closed_on(skus, day) -> set[str]:
 
     O que o lote tem livre segue à venda para o dia dele, e a mais ninguém vende, nem o
     gerente (dono, 29/12/2026: "nem por remanejamento. As quantidades já estão
-    consolidadas"). O livre é o do Stockman; a recusa é de ``beyond_closed_lots``. Hoje
-    devolve vazio.
+    consolidadas"). O livre é um só em toda porta (``adapters.stock.free_of_closed_lot``);
+    a recusa é de ``beyond_closed_lots``. Hoje devolve vazio.
     """
     wanted = sorted({sku for sku in skus or () if sku})
     production = get_adapter("production")
@@ -295,7 +295,10 @@ def beyond_closed_lots(lines, day, *, channel_ref: str | None = None, before=(),
     if not closed:
         return []
     adapter = get_adapter("stock")
-    free = {sku: adapter.free_to_hold(sku, target_date=day, channel_ref=channel_ref, lock=lock) for sku in closed}
+    free = {
+        sku: max(adapter.free_of_closed_lot(sku, day=day, channel_ref=channel_ref, lock=lock)[0], Decimal("0"))
+        for sku in sorted(closed)
+    }
     return [
         {"sku": sku, "name": names[sku], "free_qty": free[sku], "has_some": sku in had}
         for sku, qty in more.items() if sku in closed and qty > free[sku]
@@ -339,6 +342,40 @@ def refuse_closed_lots(items: list[dict], day, *, before: list[dict] | None = No
     beyond = beyond_closed_lots(lines(items), day, channel_ref=channel_ref, before=lines(before), lock=True)
     if beyond:
         raise _closed_lot_error(beyond, day)
+
+
+def takes_closed_lot(order) -> bool:
+    """O pedido leva algum item cujo lote da data dele já foi produzido (``closed_on``)?"""
+    day = get_commitment_date(order)
+    if day is None or day <= timezone.localdate():
+        return False
+    return bool(closed_on(_component_quantities(_items_to_hold(order)), day))
+
+
+def with_closed_lots(readings: dict, day, *, channel_ref: str | None = None) -> dict:
+    """As leituras do Stockman para ``day``, com o livre do lote já produzido no lugar do saldo.
+
+    A leitura do Stockman soma tudo o que vale na data, inclusive o lote pronto do dia
+    seguinte, e não vê o lote do item que só vale no dia em que sai. Quem devolve à sacola o
+    que é dela (``session_room``) vem DEPOIS desta conta. ``without_plan``: a sacola não tem
+    como prender o que falta, e quem reserva é o pedido.
+    """
+    open_readings = [sku for sku, info in readings.items() if info and not info.get("is_paused") and not info.get("closed_lot")]
+    counted = dict(readings)
+    for sku in sorted(closed_on(open_readings, day)):
+        info = readings[sku]
+        free, at_hand = get_adapter("stock").free_of_closed_lot(sku, day=day, channel_ref=channel_ref)
+        left = max(free - Decimal(str(info.get("safety_margin") or 0)), Decimal("0"))
+        counted[sku] = {
+            **info,
+            "availability_policy": "planned_ok", "is_tracked": True, "closed_lot": True,
+            "without_plan": free > at_hand,
+            "ready_physical": free + Decimal(str(info.get("held_ready") or 0)),
+            "available": left, "total_available": left, "expected": left, "total_promisable": left,
+            "planned": Decimal("0"),
+            "breakdown": {"ready": free, "in_production": Decimal("0"), "planned": Decimal("0")},
+        }
+    return counted
 
 
 def unplanned_on(skus, day) -> set[str]:
@@ -568,11 +605,7 @@ def with_open_day(readings: dict, day, *, channel_ref: str | None = None) -> dic
 
     if day is None or day <= timezone.localdate() or not readings:
         return readings
-    # Lote da data já produzido (``closed_on``): o número é o livre dele, teto também do item sem limite.
-    readings = {
-        **readings,
-        **{sku: {**readings[sku], "availability_policy": "planned_ok"} for sku in closed_on(readings, day) if readings[sku]},
-    }
+    readings = with_closed_lots(readings, day, channel_ref=channel_ref)
     if channel_ref and not ChannelConfig.for_channel(channel_ref).stock.preorder:
         return readings
     known = {
@@ -856,10 +889,13 @@ def hold(order, *, require_all: bool = False) -> None:
         items, adapter, channel_ref, need_sellability=require_all,
     )
 
-    # Lote da data já produzido: o pedido leva o que está livre nele, e o resto não vira demanda.
+    # Lote da data já produzido: o pedido leva o que está livre nele, e no portão o resto não vira demanda.
     closed = closed_on(
         [comp["sku"] for components in components_by_item for comp in components or ()], target_date,
-    ) if require_all else set()
+    )
+    for comp_sku in sorted(closed) if require_all else ():
+        # Trava na mesma ordem de toda porta (``beyond_closed_lots``), antes da primeira reserva.
+        adapter.free_of_closed_lot(comp_sku, day=target_date, channel_ref=channel_ref, lock=True)
 
     for item, components in zip(items, components_by_item, strict=True):
         if components is None:
@@ -983,16 +1019,20 @@ def hold(order, *, require_all: bool = False) -> None:
                 "priority": _ORDER_HOLD_PRIORITY,
             }
             if comp_sku in closed and comp_sku not in late_skus:
-                parts = _hold_across_quants_or_nothing(adapter, comp_sku, unmet_qty, order_hold_kwargs)
-                if not parts:
+                # O que a sacola prendia para outro dia ela solta antes da conta: é dela mesma.
+                adapter.release_holds([hold_id for hold_id, _qty in session_holds_by_sku.pop(comp_sku, ())])
+                parts = adapter.hold_closed_lot(sku=comp_sku, qty=unmet_qty, **order_hold_kwargs)
+                if not parts and require_all:
                     ours = sum((Decimal(str(held["qty"])) for held in hold_ids if held["sku"] == comp_sku), Decimal("0"))
-                    free = adapter.free_to_hold(comp_sku, target_date=target_date, channel_ref=channel_ref)
+                    free, _at_hand = adapter.free_of_closed_lot(comp_sku, day=target_date, channel_ref=channel_ref)
+                    free = max(free, Decimal("0"))
                     name = str(comp.get("name") or item.get("name") or comp_sku)
                     raise _closed_lot_error([{"sku": comp_sku, "name": name, "free_qty": ours + free}], target_date)
                 hold_ids.extend(
                     {"sku": comp_sku, "hold_id": part_id, "qty": float(part_qty)} for part_id, part_qty in parts
                 )
-                continue
+                if parts:
+                    continue
             if comp_allow_demand:
                 # Encomenda: primeiro o que a data TEM. A reserva que não cabe
                 # num saldo só prende, em pedaços, o que a fornada da data
@@ -1579,7 +1619,7 @@ def _reconcile_increase(
     if require_all and over_on_demand_limit(sku, qty, hold_kwargs["target_date"]):
         # A mesma recusa do pedido novo: o Stockman aceita o "Na hora" sem teto.
         raise _insufficient_supply_error({"sku": sku}, sku, qty, "")
-    parts = list(adapter.create_holds_up_to(sku=sku, qty=qty, **hold_kwargs))
+    parts = _hold_what_is_free(adapter, sku, qty, hold_kwargs)
     rest = qty - sum((part_qty for _hold_id, part_qty in parts), Decimal("0"))
     if rest > 0 and not fulfill_now:
         # O que nenhum saldo cobre, como demanda sem lote. O produto que aprova venda sem
@@ -1612,6 +1652,15 @@ def _reconcile_increase(
             summary["gaps"].append({"sku": sku, "qty": float(part_qty), "reason": "fulfill_failed"})
     if remaining > 0:
         _add_hold_gap(order, sku, remaining, summary)
+
+
+def _hold_what_is_free(adapter, sku, qty, hold_kwargs) -> list[tuple[str, Decimal]]:
+    """Até ``qty`` do que há para a data do pedido; do lote já produzido (``closed_on``), quando é o caso."""
+    if closed_on([sku], hold_kwargs["target_date"]):
+        parts = adapter.hold_closed_lot(sku=sku, qty=qty, **hold_kwargs)
+        if parts:
+            return parts
+    return list(adapter.create_holds_up_to(sku=sku, qty=qty, **hold_kwargs))
 
 
 def _accepts_more_demand(order, sku, qty, day) -> bool:
@@ -1671,7 +1720,7 @@ def _reconcile_decrease(adapter, order, sku, qty, entries, summary, *, hold_kwar
             if keep > 0:
                 # Liberação parcial não existe: solta o hold inteiro e reserva
                 # de volta o que o pedido continua pedindo.
-                parts = adapter.create_holds_up_to(sku=sku, qty=keep, **hold_kwargs)
+                parts = _hold_what_is_free(adapter, sku, keep, hold_kwargs)
                 for hold_id, part_qty in parts:
                     entries.append({"sku": sku, "hold_id": hold_id, "qty": float(part_qty)})
                     summary["held"].append({"sku": sku, "qty": float(part_qty)})

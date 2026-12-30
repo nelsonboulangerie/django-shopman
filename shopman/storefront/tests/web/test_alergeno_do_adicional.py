@@ -120,6 +120,17 @@ def test_the_line_follows_the_record_and_the_option_that_left_keeps_what_it_reco
     assert _lines(client) == {"gelado": ["Contém lactose"], "con-panna": ["Contém lactose"]}
 
 
+def test_the_line_keeps_what_the_choice_was_made_of_even_when_the_product_is_archived(client, customer, espresso):
+    _mark(customer, "sem_lactose")
+    _add(client, "con-panna")
+    espresso.metadata["option_groups"][0]["options"] = [{**_definition("con-panna"), "consumes": _definition("duplo")["consumes"]}]
+    espresso.save()
+    assert _lines(client) == {"con-panna": ["Contém lactose"]}, "a sacola já gravou a nata"
+    espresso.is_active = False
+    espresso.save()
+    assert "Contém lactose" in _lines(client)["con-panna"]
+
+
 def test_who_marked_nothing_reads_the_options_as_before_and_the_public_snapshot_never_carries_the_notice(client, customer, espresso):
     from shopman.storefront.continuum import catalog_structure_state_from_projection
 

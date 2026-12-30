@@ -15961,8 +15961,7 @@
       "domains": [
         "doorman",
         "guestman",
-        "offerman",
-        "orderman"
+        "offerman"
       ],
       "ports": [],
       "events": [],
@@ -17779,11 +17778,13 @@
             "_sells_planned",
             "_suggested_lots",
             "with_open_day",
+            "with_closed_lots",
             "beyond_suggestion",
             "over_on_demand_limit",
             "over_proposed_ceiling",
             "over_plan_lines",
             "closed_on",
+            "takes_closed_lot",
             "open_bundles",
             "beyond_closed_lots",
             "_sum_by_sku",

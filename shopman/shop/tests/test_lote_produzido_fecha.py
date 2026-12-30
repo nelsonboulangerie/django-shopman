@@ -17,12 +17,13 @@ from shopman.craftsman.models import Recipe
 from shopman.offerman.models import Listing, ListingItem, Product, ProductComponent
 from shopman.orderman.exceptions import ValidationError
 from shopman.orderman.models import Order, Session
-from shopman.stockman.models import Hold
+from shopman.stockman.models import Batch, Hold, Quant
 
 from shopman.backstage.projections.pos import build_pos_schedule
 from shopman.backstage.services import production
 from shopman.shop.models import Channel
-from shopman.shop.services import availability, order_edit, reschedule
+from shopman.shop.services import availability, order_edit, pos, reschedule
+from shopman.shop.services import stock as stock_service
 from shopman.shop.services.pos_intent import PosIntentError
 from shopman.shop.tests import test_pos_encomenda_acima_do_plano_bloqueia as plano
 from shopman.shop.tests._payment import with_payment
@@ -109,14 +110,20 @@ def casa(grade, joyce, monkeypatch, django_capture_on_commit_callbacks):  # noqa
 
 
 #: Lote de 42 com 10 já encomendados: restam 32 (na remarcação, 42: o pedido que chega vem de outro dia).
+VALIDADE = {"dura um dia": 1, "só no dia em que sai": 0}
 PORTAS = {"pdv": (32, 33), "pdv-caixa": (3, 4), "loja": (32, 33), "loja-caixa": (3, 4), "edicao": (42, 43), "remarcacao": (42, 43)}
 
 
-def _abre_a_porta(casa, porta, qty) -> str:
-    """Lote de 42 para amanhã, produzido depois de o pedido "antes" entrar; tenta ``qty`` pela porta."""
+def _abre_a_porta(casa, porta, qty, *, validade=1) -> str:
+    """Lote de 42 para amanhã, produzido depois de o pedido "antes" entrar; tenta ``qty`` pela porta.
+
+    O lote de depois de amanhã também já saiu, e o pão dele valeria amanhã: ninguém o leva por isso.
+    """
+    Product.objects.filter(sku="CR").update(shelf_life_days=validade)
+    casa.produz(casa.planeja(20, _dia(2)), 20)
     lote = casa.planeja(42, _dia())
     remarca = porta == "remarcacao"
-    aberto = casa.pdv(casa.pedido(qty if remarca else 10, _dia(2 if remarca else 1), chave="antes"))
+    aberto = casa.pdv(casa.pedido(qty if remarca else 10, _dia(3 if remarca else 1), chave="antes"))
     casa.produz(lote)
     return _recusa({
         "pdv": lambda: casa.pdv(casa.pedido(qty, _dia())),
@@ -128,11 +135,12 @@ def _abre_a_porta(casa, porta, qty) -> str:
     }[porta])
 
 
+@pytest.mark.parametrize("validade", VALIDADE.values(), ids=VALIDADE)
 @pytest.mark.parametrize("porta", PORTAS)
-def test_vende_ate_o_que_o_lote_tem_livre(casa, porta):
+def test_vende_ate_o_que_o_lote_tem_livre(casa, porta, validade):
     cabe, _passa = PORTAS[porta]
 
-    assert _abre_a_porta(casa, porta, cabe) == ""
+    assert _abre_a_porta(casa, porta, cabe, validade=validade) == ""
 
     amanha = Hold.objects.filter(sku="CR", target_date=_dia()).active()
     vendido = sum(hold.quantity for hold in amanha)
@@ -140,12 +148,13 @@ def test_vende_ate_o_que_o_lote_tem_livre(casa, porta):
     assert not amanha.filter(quant=None).exists(), "tudo preso ao pão que existe, nada a produzir"
 
 
+@pytest.mark.parametrize("validade", VALIDADE.values(), ids=VALIDADE)
 @pytest.mark.parametrize("porta", PORTAS)
-def test_uma_a_mais_que_o_livre_ninguem_vende(casa, porta):
+def test_uma_a_mais_que_o_livre_ninguem_vende(casa, porta, validade):
     _cabe, passa = PORTAS[porta]
     resta = {"edicao": "restam 32 além do que este pedido já tem", "remarcacao": "restam 42"}.get(porta, "restam 32")
 
-    frase = _abre_a_porta(casa, porta, passa)
+    frase = _abre_a_porta(casa, porta, passa, validade=validade)
 
     nome = "Item" if porta == "loja" else "Croissant"
     assert f"O lote de {nome} de {_dia():%d/%m} já foi produzido e {resta}. Diminua a quantidade ou combine outra data." in frase
@@ -188,8 +197,11 @@ def test_remarcar_pedido_que_nunca_reservou_segue_a_mesma_conta(casa):
     )
 
 
-def test_as_telas_dizem_o_mesmo_numero_antes_de_fechar(casa):
+@pytest.mark.parametrize("validade", VALIDADE.values(), ids=VALIDADE)
+def test_as_telas_dizem_o_mesmo_numero_antes_de_fechar(casa, validade):
+    Product.objects.filter(sku="CR").update(shelf_life_days=validade)
     casa.produz(casa.planeja(42, _dia()))
+    casa.produz(casa.planeja(20, _dia(2)), 20)
     grade_do_dia = build_pos_schedule(delivery_date=_dia().isoformat(), skus=["CR"])
 
     assert "CR" not in grade_do_dia["sold_out_skus"] and "CR" not in grade_do_dia["unplanned_skus"]
@@ -233,3 +245,70 @@ def test_hoje_e_lote_parte_planejado_seguem_como_antes(casa):
     assert "acima do plano" not in casa.avisos(casa.pedido(20, _dia()))
     assert _recusa(lambda: casa.pdv(casa.pedido(21, _dia()))), "vale o plano (20), sem somar as 30 produzidas"
     assert _recusa(lambda: casa.pdv(casa.pedido(20, _dia()))) == ""
+
+
+def test_a_caixa_que_nao_se_monta_aparece_esgotada(casa):
+    casa.produz(casa.planeja(42, _dia()))
+    casa.pdv(casa.pedido(32, _dia(), chave="antes"))
+    assert "KIT" not in build_pos_schedule(delivery_date=_dia().isoformat(), skus=["KIT"])["sold_out_skus"]
+
+    casa.pdv(casa.pedido(1, _dia(), chave="outro"))
+
+    esgotados = build_pos_schedule(delivery_date=_dia().isoformat(), skus=["KIT"])["sold_out_skus"]
+    assert "KIT" in esgotados and "CR" not in esgotados, "restam 9: vende solto, e a caixa leva dez"
+
+
+@pytest.mark.parametrize("validade", VALIDADE.values(), ids=VALIDADE)
+def test_entre_a_revisao_e_a_gravacao_o_livre_se_mede_de_novo(casa, monkeypatch, validade):
+    """Duas vendas de 30 num lote de 42: a que grava depois não passa, mesmo que as duas tenham começado juntas."""
+    Product.objects.filter(sku="CR").update(shelf_life_days=validade)
+    casa.produz(casa.planeja(42, _dia()))
+    confere, vez = pos._validate_schedule, []
+
+    def outra_grava_antes(payload):
+        if not vez:
+            vez.append(1)
+            casa.pdv(casa.pedido(30, _dia(), chave="outra"))
+        confere(payload)
+
+    monkeypatch.setattr(pos, "_validate_schedule", outra_grava_antes)
+
+    assert "já foi produzido e restam 12." in _recusa(lambda: casa.pdv(casa.pedido(30, _dia())))
+    assert Order.objects.count() == 1
+
+
+def test_o_lote_que_sai_menor_antes_da_gravacao_vale(casa, monkeypatch):
+    lote, confere = casa.planeja(42, _dia()), pos._validate_schedule
+
+    def sai_antes(payload):
+        casa.produz(lote, 20)
+        confere(payload)
+
+    monkeypatch.setattr(pos, "_validate_schedule", sai_antes)
+
+    assert "restam 20." in _recusa(lambda: casa.pdv(casa.pedido(30, _dia())))
+
+
+@pytest.mark.parametrize("validade", VALIDADE.values(), ids=VALIDADE)
+def test_a_entrega_da_baixa_no_pao_do_lote(casa, validade):
+    """O item que só vale no dia em que sai, assado na véspera, também sai do estoque quando o pedido é entregue."""
+    Product.objects.filter(sku="CR").update(shelf_life_days=validade)
+    casa.produz(casa.planeja(42, _dia()))
+    order = casa.pdv(casa.pedido(30, _dia()))
+    assert _recusa(lambda: casa.edita(order, 29)) == ""
+    order.refresh_from_db()
+
+    stock_service.fulfill(order)
+
+    lote = Batch.objects.get(sku="CR", production_date=_dia())
+    assert sum(quant.quantity for quant in Quant.objects.filter(sku="CR", batch=lote.ref)) == 13
+
+
+def test_a_sacola_que_esperava_o_lote_leva_o_pao_dele(casa):
+    """O lote sai com a sacola aberta e o resto todo prometido: o que ela guardava continua dela."""
+    lote = casa.planeja(42, _dia())
+    assert availability.reserve("CR", 5, session_key="S", channel_ref="web", target_date=_dia())["ok"]
+    casa.pdv(casa.pedido(37, _dia(), chave="antes"))
+    casa.produz(lote)
+
+    assert _recusa(lambda: casa.loja(5, _dia())) == ""

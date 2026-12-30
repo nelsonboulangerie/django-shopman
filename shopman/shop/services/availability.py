@@ -332,7 +332,7 @@ def session_holds_on_batch(session_key: str, day: date) -> set[str]:
     """Reservas vivas da sessão presas à fornada DE ``day`` (ids ``hold:N``).
 
     Par de :func:`session_holds_after`: a vaga que a fila já guardou para a
-    sacola no lote planejado desse dia. É o que o pedido para ``day`` adota no
+    sacola no lote planejado desse dia, ou no pão dele, se já saiu. É o que o pedido para ``day`` adota no
     fechamento, em vez de disputar o lote com a própria reserva.
     """
     if not session_key or day is None:
@@ -346,8 +346,8 @@ def session_holds_on_batch(session_key: str, day: date) -> set[str]:
             metadata__reference=session_key,
             status__in=[HoldStatus.PENDING, HoldStatus.CONFIRMED],
             quant__isnull=False,
-            quant__target_date=day,
         )
+        .filter(Q(quant__target_date=day) | Q(quant__target_date=None, target_date=day))
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gte=timezone.now()))
         .values_list("pk", flat=True)
     )
@@ -532,15 +532,16 @@ def decide(
         return gate
 
     adapter = get_adapter("stock")
+    from .stock import with_closed_lots, with_open_day
+
     scope = adapter.get_channel_scope(channel_ref)
     info = adapter.get_availability(sku, target_date=target_date, **availability_kwargs(scope, target_date))
+    info = with_closed_lots({sku: info}, target_date, channel_ref=channel_ref)[sku]
     if session_key:
         info = session_room(session_key, channel_ref=channel_ref).reading(
             {sku: info}, sku=sku, on=target_date, line=line_sku,
         )
     from shopman.stockman.services.availability import decision_from_availability
-
-    from .stock import with_open_day
 
     info = with_open_day({sku: info}, target_date, channel_ref=channel_ref)[sku]
     decision = _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
@@ -569,7 +570,8 @@ def decide_many(
 
     Uma diferença, de propósito: aqui o dia sem plano responde o que há (zero), porque
     quem pergunta em lote é o PDV e o aviso da Produção, que dizem "ainda sem lote
-    planejado". ``decide`` responde até quanto a casa aceita (``stock.with_open_day``).
+    planejado". ``decide`` responde até quanto a casa aceita (``stock.with_open_day``). O lote já
+    produzido da data é o mesmo número nos dois (``stock.with_closed_lots``).
 
     Ficam no caminho de ``decide``, um por um: linha sem ``target_date`` (a data
     ali depende do SKU e da quantidade, via fila de espera) e SKU que é bundle
@@ -610,6 +612,9 @@ def decide_many(
             infos = bulk_read(to_read, target_date=target_date, **kwargs)
         else:
             infos = {sku: adapter.get_availability(sku, target_date=target_date, **kwargs) for sku in to_read}
+        from .stock import with_closed_lots
+
+        infos = with_closed_lots(infos, target_date, channel_ref=channel_ref)
 
     decisions: list[dict] = []
     for sku, qty in items:

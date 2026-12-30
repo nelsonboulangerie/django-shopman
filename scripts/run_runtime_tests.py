@@ -98,6 +98,8 @@ DEFAULT_RUNTIME_TEST_PATHS = (
     # trabalhadores reais (K13), a mesma entrada uma vez (K01) e a caixa de saída sob posse.
     "shopman/shop/tests/test_conversational_conformance.py",
     "shopman/storefront/tests/test_concierge_commercial_races.py",
+    # O pão do lote já produzido: dois balcões, ou o balcão e a Loja, disputam o mesmo saldo livre.
+    "shopman/shop/tests/test_lote_produzido_corrida_postgres.py",
     # A sacola da conversa: a mesma vaga e duas mensagens ao mesmo tempo disputam a trava da conversa.
     "shopman/storefront/tests/conversation/test_acting_race_postgres.py",
     # O turno da Concierge nova com outra fala, a equipe, a troca, a recuperação e a varredura noutra conexão.

@@ -3002,16 +3002,25 @@ def _grid_stock(
 
     ``target_date`` pergunta por OUTRO dia (a encomenda para amanhã): a mesma
     régua por data da reserva que o salvamento usa (``stock_on_dates``).
+
+    O kit não tem saldo próprio: está esgotado quando um componente não chega
+    para montar um (``bundle_availability_for_skus``, a conta do cardápio).
     """
     if not skus:
         return set(), {}, {}
     try:
+        from shopman.shop.adapters import get_adapter
         from shopman.shop.projections.catalog_context import (
             availability_for_skus,
             basic_availability,
+            bundle_availability_for_skus,
         )
 
         avail_map = availability_for_skus(skus, channel_ref=POS_CHANNEL_REF, target_date=target_date)
+        kits = get_adapter("catalog").bulk_bundle_skus(skus)
+        avail_map |= bundle_availability_for_skus(
+            sorted(kits), channel_ref=POS_CHANNEL_REF, today_availability=avail_map, target_date=target_date,
+        )
         sold_out: set[str] = set()
         units_left: dict[str, int] = {}
         shelf: dict[str, Decimal] = {}
@@ -3027,6 +3036,8 @@ def _grid_stock(
             if resolved.status == "unavailable":
                 sold_out.add(sku)
                 continue
+            if sku in kits:
+                continue  # quantos kits dá para montar não é um saldo: quem tem "Restam" é o componente
             breakdown = raw.get("breakdown") or {}
             if target_date is None and (breakdown.get("in_production") or 0) + (breakdown.get("planned") or 0) > 0:
                 shelf[sku] = Decimal(str(raw.get("available") or 0))

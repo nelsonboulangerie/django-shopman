@@ -147,6 +147,8 @@ class SessionRoom:
             not scope["include_nonconforming"] and (lot.lot_nonconformity_percent or 0) > 0)
         if refused and quant.batch and not started:
             return False
+        if lot.lot_production_date is not None and lot.lot_production_date > on > timezone.localdate():
+            return False  # o lote de um dia posterior é das encomendas daquele dia (``adapters.stock``)
         if lot.lot_expiry_date is not None and lot.lot_expiry_date < on + timedelta(days=margin):
             return False
         product = SimpleNamespace(sku=quant.sku, shelf_life_days=self._shelf_life.get(quant.sku))

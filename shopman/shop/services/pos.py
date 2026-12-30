@@ -429,7 +429,6 @@ def close_sale(
     # O motivo da liberação acima do plano é o que o gerente escreveu NO DIÁLOGO e
     # assinou com o carimbo (#3688), lido dele depois do resgate: nunca do corpo.
     approval_note = sale_approval_note(payload) if approver is not None else ""
-    _refuse_closed_lot(payload, channel_ref=channel.ref)
     _refuse_over_proposed_ceiling(payload)
     _validate_schedule(payload)
     _require_customer_if_scheduled(payload)
@@ -495,6 +494,7 @@ def close_sale(
             # que a linha `sale` vai nascer. Sem turno aberto não há onde registrar, e
             # a recusa tem de vir ANTES do commit do pedido, não depois.
             shift = _require_open_shift(payload)
+            _refuse_closed_lot(payload, channel_ref=channel.ref)
             if session is None:
                 if _payload_has_tab_identity(payload):
                     raise OperatorRefusal("Abra a comanda antes de validar.")
@@ -3850,22 +3850,26 @@ def _payload_over_proposed(payload: dict) -> list[dict]:
     ]
 
 
-def _payload_beyond_closed_lots(payload: dict, *, channel_ref: str | None) -> list[dict]:
+def _payload_beyond_closed_lots(payload: dict, *, channel_ref: str | None, lock: bool = False) -> list[dict]:
     """O que a venda pede além do livre do lote já produzido da data (``stock.beyond_closed_lots``)."""
     from shopman.shop.services import stock as stock_service
 
     return stock_service.beyond_closed_lots(
-        _payload_product_lines(payload), _payload_commitment_date(payload), channel_ref=channel_ref,
+        _payload_product_lines(payload), _payload_commitment_date(payload), channel_ref=channel_ref, lock=lock,
     )
 
 
 def _refuse_closed_lot(payload: dict, *, channel_ref: str) -> None:
-    """Acima do livre do lote já produzido, nem com o PIN. O reenvio da venda já fechada devolve o pedido dela."""
+    """Acima do livre do lote já produzido, nem com o PIN.
+
+    Só dentro da transação que grava a venda: o livre fica travado até a reserva dela
+    (``lifecycle.secure_stock``), e a venda ao lado mede o que sobrou.
+    """
     from shopman.shop.services import stock as stock_service
 
-    beyond = _payload_beyond_closed_lots(payload, channel_ref=channel_ref)
+    beyond = _payload_beyond_closed_lots(payload, channel_ref=channel_ref, lock=True)
     message = stock_service.closed_lot_message(beyond, _payload_commitment_date(payload))
-    if message and _existing_sale_by_client_request_id(channel_ref=channel_ref, payload=payload) is None:
+    if message:
         raise PosIntentError(code="preorder_lot_closed", message=message, field="items")
 
 
