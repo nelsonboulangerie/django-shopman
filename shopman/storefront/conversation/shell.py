@@ -100,8 +100,8 @@ def _minds(binding, meter) -> dict:
         raise minds.NotReady("a conexão está em só leitura")
     if not voice:
         raise minds.NotReady("a voz da casa está vazia (Loja, voz da marca)")
-    first, second = (minds.think(purpose, meter) for purpose in ("conversation", "conversation_second"))
-    return {"model": Attendant(first, voice), "checks": (reviewer(first),), "readers": (consent_reader(first), consent_reader(second))}
+    writes, reviews, second = (minds.think(role, meter) for role in (minds.WRITES, minds.REVIEWS, minds.SECOND))
+    return {"model": Attendant(writes, voice), "checks": (reviewer(reviews),), "readers": (consent_reader(reviews), consent_reader(second))}
 
 
 def _door(talk: Conversation, binding, lot: list) -> str | None:

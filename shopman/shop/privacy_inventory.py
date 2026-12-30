@@ -409,6 +409,10 @@ _ROLE_PREFIX = "ajuda o atendimento automático do WhatsApp a "
 #: nada por eles, e a página não os cita. A E2 tira os dois de `ai.PURPOSES` (#2831).
 _WITHOUT_CALLER = frozenset({"concierge", "triage"})
 
+#: A Concierge nova só atende o próprio dono (`allowed_subjects`). O texto da página muda uma vez, com a palavra dele,
+#: antes de ela atender qualquer cliente; quem abrir a lista tira daqui e declara o `AIUse`.
+_OWNER_ONLY = frozenset({"conversation", "conversation_review", "conversation_second"})
+
 
 def _customer_text_purposes() -> tuple[str, ...]:
     """Os propósitos cujo pedido leva mensagem de cliente.
@@ -420,7 +424,7 @@ def _customer_text_purposes() -> tuple[str, ...]:
     """
     from shopman.shop import ai
 
-    return tuple(sorted((set(ai.CUSTOMER_TEXT_PURPOSES) | {"decision"}) - _WITHOUT_CALLER))
+    return tuple(sorted((set(ai.CUSTOMER_TEXT_PURPOSES) | {"decision"}) - _WITHOUT_CALLER - _OWNER_ONLY))
 
 
 def _concierge_setting(key: str):

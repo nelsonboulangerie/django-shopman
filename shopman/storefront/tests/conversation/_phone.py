@@ -24,7 +24,10 @@ from shopman.storefront.concierge import service
 from shopman.storefront.conversation import minds
 
 KEY, SUBJECT, CONNECTION = "chave-de-teste", "4685528796186498", "manychat-whatsapp-primary"
-VOICE = "Fale com carinho e sem rodeio."
+#: A voz que se mediu com IA de verdade, para ``Shop.brand_voice``.
+VOICE = ('Fale curto, com gentileza. Ao perguntar ou oferecer algo, dizemos "gostaria". Para saber como a pessoa recebe o pedido, '
+         'dizemos "Seria para entrega ou retirada?". Ao agradecer, dizemos "obrigada". Quando um item não está disponível, dizemos só '
+         'isso e, se a casa mostra, quando volta; nunca o motivo.')
 
 
 class Mind:

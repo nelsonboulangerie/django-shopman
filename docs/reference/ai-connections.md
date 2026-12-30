@@ -11,7 +11,9 @@ ambiente nem no `settings` ([ADR-042](../decisions/adr-042-schema-por-loja-e-tra
   no banco (`shopman/shop/secret_box.py`, derivada do `SECRET_KEY`). O Admin só a
   substitui e mostra os quatro últimos caracteres.
 - **Rota** (Admin → Loja → Integrações → Inteligência artificial, `Shop.ai_routes`):
-  por propósito, qual conexão e qual modelo.
+  por propósito, qual conexão e qual modelo. A rota aceita também `thinking`, o modo de raciocínio
+  como o provedor o escreve (`{"type": "disabled"}` na DeepSeek); sem ele, vale o padrão do provedor.
+  Vai em todo pedido da função que não traga o próprio. A página ainda não mostra esse campo, e o preserva ao salvar.
 
 Sem rota para o propósito vale a rota `default`; sem ela, a única conexão ativa do
 formato. Com uma conexão só, tudo funciona sem rota nenhuma.
@@ -21,6 +23,9 @@ formato. Com uma conexão só, tudo funciona sem rota nenhuma.
 | Propósito | Função | Leva mensagem de cliente |
 |---|---|---|
 | `concierge` | atendimento no WhatsApp | sim |
+| `conversation` | Concierge nova: quem escreve ao cliente | sim |
+| `conversation_review` | Concierge nova: quem confere a resposta e lê o sim | sim |
+| `conversation_second` | Concierge nova: o segundo a ler o sim; use outro modelo | sim |
 | `triage` | triagem das mensagens | sim |
 | `intents` | leitura de intenções (e seu placar) | sim |
 | `labeling` | pré-rótulo do gabarito do piloto de intenções | sim |
