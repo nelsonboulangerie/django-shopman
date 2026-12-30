@@ -494,7 +494,7 @@ def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
     assert _hours(world, 3) == "das 9h às 13h"
     assert world.look("hours", day=_in(12).isoformat()).read.splitlines() == [
         f"Horário de {_day(12)}, {_in(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}, {_in(21)}: das 8h às 19h"]
-    assert world.look("menu", group="tudo", day=_in(1).isoformat()).read == "Fechado: Feriado. Escolha outra data."
+    assert world.look("menu", group="tudo", day=_in(1).isoformat()).read == "Estamos fechados nesse dia (Feriado). Escolha outra data."
 
 
 def test_a_shop_without_hours_says_it_does_not_know(world):
@@ -508,12 +508,13 @@ def test_the_menu_refuses_the_days_the_site_refuses(world, day):
     assert world.look("menu", group="tudo", day=day).read == chosen_day(day)[1]
 
 
-def test_a_day_the_site_does_not_take_has_no_menu(world):
-    """O dia aceito é o da política do site, também no horário especial que ela hoje recusa."""
+def test_a_day_with_special_hours_has_the_menu_of_the_site(world):
+    """A véspera tem horário próprio, e não é dia fechado."""
     world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [
         {"date": _in(3).isoformat(), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"}]}
     world.shop.save()
-    assert world.look("menu", group="tudo", day=_in(3).isoformat()).read == chosen_day(_in(3).isoformat())[1]
+    assert chosen_day(_in(3).isoformat())[1] is None
+    assert f"Pão de campanha, {_day(3)}" in world.look("menu", group="tudo", day=_in(3).isoformat()).read
 
 
 # ── alergia ──────────────────────────────────────────────────────────────────
