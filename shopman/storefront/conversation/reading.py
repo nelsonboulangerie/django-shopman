@@ -409,10 +409,11 @@ def _cart(page: _Page) -> None:
     data, coupon = page.cart.data or {}, f"Cupom {cart.coupon_code}"
     delivery = data.get("fulfillment_type") == "delivery"
     short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
-    page.add(
-        "Sacola inteira", *(f"{coupon if row.label == coupon else 'desconto'} {row.amount_display}" for row in cart.order_discount_lines),
-        f"total {cart.grand_total_display}", short and f"faltam {short.remaining_display} para o pedido mínimo",
-    )
+    page.add("Sacola inteira", *(f"{coupon if row.label == coupon else 'desconto'} {row.amount_display}" for row in cart.order_discount_lines),
+             f"total {cart.grand_total_display}")
+    if short:        # o total ao lado do que falta parecia a conta: ele tem a taxa, e o mínimo não a conta
+        page.add("Pedido mínimo da sacola", f"contam só os itens, sem taxa nem cupom: {_money(short.minimum_q - short.remaining_q)} de "
+                 f"{_money(short.minimum_q)}", f"faltam {_money(short.remaining_q)}")
     page.add("Recebimento da sacola", *(told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)),
              "com observação no pedido" if data.get("order_notes") else None)
     if data.get("delivery_date") and not data.get("delivery_time_slot"):

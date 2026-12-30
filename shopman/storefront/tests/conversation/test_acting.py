@@ -602,6 +602,21 @@ def test_the_item_that_the_new_day_does_not_have_is_named(world):
     assert refused.block.text.startswith("Bolo de fubá não está disponível para ") and "deixar a sacola como está" in refused.block.text
 
 
+@pytest.mark.parametrize("kind", ["delivery_minimum_q", "minimum_order_q"])
+def test_the_table_says_what_counts_for_the_minimum(world, kind):
+    """Treino, c14: "total R$ 21,00; faltam R$ 9,00" virou "a sacola está em 21, faltam 9 para 25". A taxa não conta."""
+    world.shop.defaults = {**(world.shop.defaults or {}), "rules": {**((world.shop.defaults or {}).get("rules") or {}), kind: 9000}}
+    world.shop.save()
+    act(world, where("Rua Goiás, 45"))
+    page = build_cart(channel_ref=world.talk.channel_ref, session=cart(world))
+    short = page.minimum_order_progress or page.delivery_minimum_progress
+    counted, fee = 9000 - short.remaining_q, page.grand_total_q - (9000 - short.remaining_q)
+    assert fee > 0
+    assert _said(look(world), "Pedido mínimo da sacola") == (
+        f"contam só os itens, sem taxa nem cupom: {reading._money(counted)} de R$ 90,00; faltam {reading._money(short.remaining_q)}")
+    assert "faltam" not in _said(look(world), "Sacola inteira")
+
+
 def test_outside_the_area_the_cart_is_the_one_of_the_site(world):
     """Não se diz que anotou o que não serve. A sacola guarda o que a do site guarda, com a mesma marca de fora da área."""
     act(world, where("Rua Goiás, 45"))
