@@ -23,9 +23,19 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from shopman.shop.conversational.kernel.contracts import Ask, Block, Conversation, Inbound, Profile, Receipt, Say, View
+from shopman.shop.conversational.kernel.contracts import (  # noqa: F401
+    Ask,
+    Block,
+    Conversation,
+    Inbound,
+    Profile,
+    Receipt,
+    Say,
+    View,
+)
 from shopman.shop.conversational.kernel.ears import consent_reader
 from shopman.shop.conversational.kernel.turn import turn as kernel_turn
+from shopman.shop.tests.conversational_kernel.forms import Sight, kernel_view
 
 from .ai import Budget, Cache, Meter, OverBudget, Paid
 
@@ -47,7 +57,7 @@ class OneQuestion:
     def look(self, who, ref, args) -> View:
         done = self.placed or self.declined
         ask = None if done else Ask("atual", "consent", Block(self.text, self.text), (("yes", "Confirmar"), ("no", "Agora não")))
-        return View("A casa mostrou o resumo e espera a confirmação.", {}, (), (), ask, "" if done else NOT_YET)
+        return kernel_view(Sight("A casa mostrou o resumo e espera a confirmação.", {}, (), (), ask, "" if done else NOT_YET))
 
     def act(self, who, change, *, slot) -> Receipt:
         if isinstance(change, tuple) or change.ask != "atual" or self.placed or self.declined:

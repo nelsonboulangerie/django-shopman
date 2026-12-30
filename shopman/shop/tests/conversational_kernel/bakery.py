@@ -8,8 +8,9 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping
 
-from shopman.shop.conversational.kernel.contracts import Answer, Ask, Block, Call, View
+from shopman.shop.conversational.kernel.contracts import Answer, Ask, Block, Call
 
+from .forms import Sight as View
 from .world import FakeStore, Line, money
 
 NOT_YET = "Ainda não registrei o seu pedido. Quando quiser, eu mostro o resumo para você confirmar."

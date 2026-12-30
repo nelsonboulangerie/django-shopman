@@ -6,9 +6,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from shopman.shop.conversational.kernel.contracts import Answer, Ask, Block, Call, View
+from shopman.shop.conversational.kernel.contracts import Answer, Ask, Block, Call
 
 from .bakery import digest
+from .forms import Sight as View
 from .world import FakeStore, Line, money
 
 EXCHANGE_NOT_YET = "A troca ainda não foi registrada. Quando quiser, eu mostro a confirmação de novo."

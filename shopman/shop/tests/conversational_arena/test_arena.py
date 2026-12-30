@@ -5,6 +5,8 @@ import pytest
 
 from shopman.shop.conversational.kernel.contracts import Say
 from shopman.shop.tests.conversational_kernel.bakery import Bakery
+from shopman.shop.tests.conversational_kernel.forms import Form, flaws, lean, written
+from shopman.shop.tests.conversational_kernel.forms import Sight as View
 
 from . import ai, p2, p3
 from .field import stores
@@ -205,3 +207,55 @@ def test_asking_again_what_was_just_refused_is_a_fault():
     assert p3.asked_again(journey, [*talk, {"quem": "casa", "texto": f"Tudo bem.\n{ask}"}])
     assert not p3.asked_again(journey, [*talk, {"quem": "casa", "texto": "Tudo bem, não cancelei nada."}])
     assert not p3.asked_again({}, talk)
+
+
+# ── as duas formas de pôr o valor na frase ───────────────────────────────────
+REAL = View("CRO | Croissant | {price.CRO} = R$ 13,00 | {when.CRO} = Disponível amanhã, quarta, a partir das 9h\n"
+            "hoje, {hours.d} = das 9h às 18h; leva: {has.CRO.leite}",
+            {"price.CRO": "R$ 13,00", "when.CRO": "Disponível amanhã, quarta, a partir das 9h", "hours.d": "das 9h às 18h",
+             "has.CRO.leite": "leva leite"}, (), (), None, "")
+FAKE = View("A loja abre às {hours.open}. Busca: {s1.name}", {"hours.open": "7h", "s1.name": "Baguete"}, (), (), None, "")
+
+
+def test_form_a_keeps_the_id_only_for_a_value_that_fits_in_a_sentence():
+    slim = lean(REAL)
+    assert slim.facts == {"price.CRO": "R$ 13,00", "hours.d": "9h às 18h"}, "frase inteira da casa não é fato"
+    assert slim.read == ("CRO | Croissant | {price.CRO} = R$ 13,00 | Disponível amanhã, quarta, a partir das 9h\n"
+                         "hoje, das {hours.d} = 9h às 18h; leva: leite")
+    fake = lean(FAKE)
+    assert fake.read == "A loja abre às {hours.open} = 7h. Busca: Baguete" and fake.facts == {"hours.open": "7h"}, "o valor fica à vista"
+
+
+def test_form_b_writes_the_value_and_leaves_no_fact():
+    plain = written(REAL)
+    assert plain.facts == {} and "{" not in plain.read
+    assert plain.read.endswith("hoje, das 9h às 18h; leva: leite") and "R$ 13,00 | Disponível amanhã" in plain.read
+    assert written(FAKE).read == "A loja abre às 7h. Busca: Baguete"
+
+
+def test_the_rehearsal_writes_in_the_form_in_use():
+    form = Form("A")
+    form(REAL)
+    assert form.spell("{price.CRO}: {when.CRO}.") == "{price.CRO}: Disponível amanhã, quarta, a partir das 9h."
+    other = Form("B")
+    other(REAL)
+    assert other.spell("Sai por {price.CRO}.") == "Sai por R$ 13,00."
+
+
+@pytest.mark.parametrize(("text", "found"), [
+    ("Você paga com Você paga com Pix ou cartão..", {"palavra dobrada": 1, "pontuação dobrada": 1, "maiúscula no meio": 1}),
+    ("Sim, abrimos hoje das das 9h às 18h.", {"palavra dobrada": 1}),
+    ("os dois ficam disponíveis Disponível amanhã", {"maiúscula no meio": 1}),
+    ("Temos o Pain au Chocolat e o Croissant. Quer um? Custa R$ 13,00...", {}),
+])
+def test_writing_flaws_are_counted(text, found):
+    assert dict(flaws(text, frozenset({"pain", "chocolat", "croissant", "pix"}))) == found
+
+
+def test_journeys_complete_in_both_forms():
+    journeys = json.loads(p3.TRAIN.read_text(encoding="utf-8"))
+    profile = p3.Profile(max_steps=6, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK)
+    for form in ("A", "B"):
+        for journey in journeys:
+            got = p3.run_one(journey, "nucleo:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile, form=form)
+            assert got["faltas"] == [], (form, journey["id"], got["faltas"])

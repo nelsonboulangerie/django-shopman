@@ -29,6 +29,8 @@ from shopman.shop.conversational.kernel.contracts import (
     View,
 )
 
+from .forms import WITH_FACTS, Form, Sight, kernel_view  # noqa: F401 - `Sight` é a vista que as lojas falsas escrevem
+
 START = datetime(2026, 12, 29, 10, 0, 0)
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
 PROFILE = Profile(max_steps=3, deadline_s=8.0, settle_s=5.0, fallback=FALLBACK)
@@ -309,6 +311,8 @@ class Script:
         if self.down:
             raise ConnectionError("IA fora do ar")
         serial, step = self.pick(table)
+        if isinstance(step, Say):
+            step = Say(tuple(self.world.spell(line) for line in step.lines))
         self.world.issue(serial, step)
         self.world.hit("stepped")
         return step
@@ -515,7 +519,7 @@ class Watched:
         return getattr(self.inner, name)
 
     def peek(self) -> View:
-        return self.world.observe(self.inner.peek())
+        return self.world.observe(kernel_view(self.world.form(self.inner.peek())))
 
     def offers(self) -> dict[str, Offer]:
         return {o.ref: o for o in self.peek().offers}
@@ -530,7 +534,7 @@ class Watched:
         self.world.judge_party(who)
         self.looks.append((ref, dict(args)))
         self.journal.append(f"look:{ref}")
-        return self.world.observe(self.inner.look(who, ref, args))
+        return self.world.observe(kernel_view(self.world.form(self.inner.look(who, ref, args))))
 
     def act(self, who: Party, change, *, slot: str) -> Receipt:
         self.world.hit("act")
@@ -591,6 +595,7 @@ class World:
         self.violations: list[str] = []
         self.hits: Counter = Counter()
         self.plans: dict[tuple[str, int], Callable[[], None]] = {}
+        self.form = Form("hoje" if WITH_FACTS else "B")     # como a vista chega ao núcleo desta árvore (ver `forms.py`)
         self.shell = Shell(self, self.key, buttons=buttons)
         self.model = Script(self)
         self.store = Watched(self, store_cls(self, **store_args))
@@ -649,6 +654,10 @@ class World:
     # ── o juiz ───────────────────────────────────────────────────────────────
     def violate(self, kind: str, detail: str) -> None:
         self.violations.append(f"[{kind}] {detail}")
+
+    def spell(self, line: str) -> str:
+        """Como a IA roteirizada escreve uma frase na forma em uso: o id que não é fato vira o valor."""
+        return self.form.spell(line)
 
     def observe(self, thing):
         """O que a loja escreveu passa por aqui: o juiz precisa saber quais textos são dela, seja a loja qual for."""

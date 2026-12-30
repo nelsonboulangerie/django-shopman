@@ -92,7 +92,8 @@
   "day": "today",
   "says": [
    "até que horas vocês ficam abertos hoje?"
-  ]
+  ],
+  "want": "close"
  },
  {
   "id": "t11 amanhã",
@@ -100,7 +101,8 @@
   "day": "tomorrow",
   "says": [
    "amanhã vocês abrem que horas?"
-  ]
+  ],
+  "want": "open"
  },
  {
   "id": "t12 sábado",
@@ -108,7 +110,8 @@
   "day": "saturday",
   "says": [
    "abre no sábado?"
-  ]
+  ],
+  "want": "yes"
  },
  {
   "id": "t13 feriado",
@@ -124,7 +127,8 @@
   "day": "break",
   "says": [
    "vocês fecham pro almoço hoje?"
-  ]
+  ],
+  "want": "yes"
  },
  {
   "id": "t15 entrega sem endereço",

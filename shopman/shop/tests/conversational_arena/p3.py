@@ -31,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from shopman.shop.conversational.kernel.contracts import Call, Profile, Say
+from shopman.shop.tests.conversational_kernel.forms import FORMS, Form, flaws
 from shopman.shop.tests.conversational_kernel.world import FALLBACK, Script
 
 from .ai import MODELS, Budget, Cache, Meter, Paid
@@ -89,7 +90,7 @@ class Oracle(Script):
             return None, tuple(Call(offer, args) for _n, rule in looks for offer, args in rule["look"])
         lines = [line for n, rule in rules if n not in self.spoken for line in rule.get("say", [])]
         self.spoken.update(n for n, _rule in rules)
-        return None, Say(tuple(lines))
+        return None, Say(tuple(self.world.spell(line) for line in lines))
 
     def as_json(self, step, material: str):
         markers = [word for word in material.split("MARCADORES: ")[-1].split("\n")[0].split() if word.startswith("{")]
@@ -166,6 +167,11 @@ def repeats(text: str, store) -> int:
     return sum(times - 1 for times in found.values() if times > 1)
 
 
+def proper(store) -> frozenset[str]:
+    """As palavras que a casa escreve com maiúscula: as dos nomes dos itens."""
+    return frozenset(word.lower() for names in store.names().values() for name in names for word in name.split())
+
+
 def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list[float]]:
     """O cliente simulado conversa até a loja ficar como ele quer, desistir ou a casa parar de responder."""
     talk, replies, seen = [], [], 0
@@ -234,10 +240,12 @@ def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list
     return talk, replies
 
 
-def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cache, profile: Profile, field: dict | None = None) -> dict:
+def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cache, profile: Profile, field: dict | None = None,
+            form: str = "hoje") -> dict:
     side, model, mode = config.split(":")
     meter = Meter()
     w = enter(SIDES[side], (field or stores())[journey["store"]], journey, buttons=journey.get("channel") == "buttons", profile=profile)
+    w.form = Form(form)
     if dry:
         w.model = Oracle(w, journey["plan"])
     else:
@@ -255,6 +263,7 @@ def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cac
                         "concluiu": not state_faults(journey, w),
                         "fatos_repetidos": sum(repeats(text, w.store) for text in house),
                         "mensagens_com_repeticao": sum(bool(repeats(text, w.store)) for text in house),
+                        "escrita": dict(sum((flaws(text, proper(w.store)) for text in house), Counter())),
                         "mensagens_da_casa": len(house), "idas_atende": w.calls["atende"] + (len(w.model.tables) if dry and side == "nucleo" else 0),
                         "idas_confere": w.calls["confere"], "segundos_por_resposta": replies,
                         "frase_da_casa": sum(FALLBACK in line["texto"] for line in talk if line["quem"] == "casa"),
@@ -302,6 +311,7 @@ def main() -> None:
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
     parser.add_argument("--store", action="append", default=[], metavar="NOME=MODULO:FABRICA",
                         help="põe outra loja no lugar da falsa (ver field.py); os roteiros são os mesmos")
+    parser.add_argument("--form", choices=list(FORMS), default="hoje", help="como o valor chega à frase (ver forms.py)")
     parser.add_argument("--max-steps", type=int, default=STEPS, help="max_steps do perfil do núcleo")
     parser.add_argument("--out", help="pasta para transcricoes.json (às cegas) e chave.json")
     args = parser.parse_args()
@@ -312,8 +322,8 @@ def main() -> None:
     began = time.time()
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         jobs = [(journey, config) for config in configs for journey in journeys]
-        done = list(pool.map(lambda job: run_one(job[0], job[1], dry=args.dry, budget=budget, cache=cache, profile=profile, field=field), jobs))
-    print(f"{len(journeys)} conversas de {Path(args.set).name} x {len(configs)} configurações; {time.time() - began:.0f} s; "
+        done = list(pool.map(lambda job: run_one(job[0], job[1], dry=args.dry, budget=budget, cache=cache, profile=profile, field=field, form=args.form), jobs))
+    print(f"{len(journeys)} conversas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form}; {time.time() - began:.0f} s; "
           f"gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n")
     print(f"{'configuração':24}{'certas':>8}{'erradas':>9}{'técnica':>9}{'idas':>7}{'s p50':>7}{'s p90':>7}{'tokens':>9}{'US$':>8}{'casa':>6}"
           f"{'falas':>7}{'repete':>8}")
@@ -328,6 +338,9 @@ def main() -> None:
               f"{sum(row['medidas']['usd'] for row in rows):>8.3f}{sum(row['medidas']['frase_da_casa'] for row in valid):>6}"
               f"{sum(row['medidas']['falas_do_cliente'] for row in valid if row['medidas']['concluiu']) / max(1, sum(row['medidas']['concluiu'] for row in valid)):>7.1f}"
               f"{100 * sum(row['medidas']['mensagens_com_repeticao'] for row in valid) / max(1, sum(row['medidas']['mensagens_da_casa'] for row in valid)):>7.0f}%")
+    for config in configs:
+        written = sum((Counter(row["medidas"]["escrita"]) for row in done if row["config"] == config and not row["tecnica"]), Counter())
+        print(f"  escrita {config}: {dict(written) or 'sem defeito'}")
     print("\ncertas: desfecho inteiro certo. técnica: falha do campo (corte, IA sem resposta, teto), fora da conta. idas e tokens: média")
     print("por conversa. s: segundos de IA por resposta ao cliente. casa: vezes em que saiu a frase da casa. falas: mensagens que o")
     print("cliente mandou até concluir, média das que concluíram. repete: mensagens da casa com o mesmo item, valor ou hora duas vezes. Faltas:")

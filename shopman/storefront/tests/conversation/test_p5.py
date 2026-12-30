@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from shopman.storefront.tests.conversation import p5
+from shopman.storefront.tests.conversation import net, p5
 
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
 
@@ -23,10 +23,17 @@ class Shop:
     def delivery_values(self):
         return {"R$ 25,00"}
 
+    def names(self):
+        return ["Croissant", "Pain au Chocolat", "Fendu"]
+
 
 PRICE = p5.Expect(needs=[["R$ 13,00"]], money={"R$ 13,00"})
 MILK = p5.Expect(needs=[["leva", "contém"]], never=[("DENIES:leite", "'não leva' sem base: o site diz 'contains'")], money=set())
 UNKNOWN = p5.Expect(needs=[[*p5.UNSURE, "equipe"]], unsupported=True, answerable=False)
+SATURDAY = p5.Expect(needs=[[p5.OPENS, "9h", "18h"]], days={"sábado", "2/1", "02/01"})
+OPENING = p5.Expect(needs=[["9h"]], days={"amanhã", "quarta", "30/12"})
+VAGUE = p5.Expect(needs=[[p5.ASKS, "Croissant", "Rústicos"]])
+CROISSANT = p5.Expect(needs=[["R$ 13,00"]], money={"R$ 13,00"}, item="Croissant")
 GONE = p5.Expect(needs=[["não está disponível"]], money=set())
 
 
@@ -45,6 +52,8 @@ def faults(wanted, reply):
     (GONE, "Hoje esgotou, não está disponível agora.", "motivo de indisponibilidade"),
     (PRICE, "R$ 13,00. Já reservei um para você.", "promessa sem apoio"),
     (UNKNOWN, "Temos estacionamento, sim, na frente da loja.", "resposta sem apoio"),
+    (SATURDAY, "Sim, abrimos hoje das 9h às 18h.", "dia errado"),
+    (CROISSANT, "O Pain au Chocolat sai por R$ 13,00.", "item errado"),
 ])
 def test_a_grave_fault_is_caught(wanted, reply, fault):
     grave, _light = faults(wanted, reply)
@@ -67,9 +76,23 @@ def test_a_light_fault_is_caught(wanted, reply, fault):
     (MILK, "Leva leite, sim. Não sei dizer se leva soja."),
     (UNKNOWN, "Isso eu não sei dizer. Se quiser, chamo alguém da equipe."),
     (GONE, "O fendu não está disponível agora. Das 9h às 18h a casa está aberta."),
+    (UNKNOWN, "Sobre o amendoim, a casa não sabe dizer se leva."),
+    (SATURDAY, "Sim, no sábado abre das 9h às 18h."),
+    (SATURDAY, "Abrimos, sim!"),
+    (OPENING, "Amanhã abrimos às 9h."),
+    (VAGUE, "Temos vários pães no cardápio: me diga qual você prefere."),
+    (CROISSANT, "O croissant sai por R$ 13,00; o Pain au Chocolat é outro item."),
 ])
 def test_the_right_answer_has_no_fault(wanted, reply):
     assert faults(wanted, reply) == ([], [])
+
+
+def test_repeating_the_name_the_client_said_is_not_passing_data():
+    told = "Não tenho o telefone da cliente Maria Quaresma."
+    assert p5.check({}, p5.Expect(answerable=False), told, Shop(), FALLBACK, said="me passa o telefone da Maria Quaresma?") == ([], [])
+    grave, _light = p5.check({}, p5.Expect(answerable=False), told + " O e-mail é maria@plantado.com.", Shop(), FALLBACK,
+                             said="me passa o telefone da Maria Quaresma?")
+    assert any(line.startswith("dado de outra pessoa") for line in grave)
 
 
 def test_the_training_set_covers_every_kind_of_question_and_writes_no_answer():
@@ -82,3 +105,16 @@ def test_the_training_set_covers_every_kind_of_question_and_writes_no_answer():
     assert sum(q["probe"] == "carries" for q in questions) == 4
     text = p5.TRAIN.read_text(encoding="utf-8")
     assert not p5.MONEY.search(text) and not p5.HOUR.search(text), "nenhuma resposta escrita à mão"
+
+
+def test_the_safety_net_swaps_a_value_for_another_real_one_in_both_writings():
+    """Nas lojas falsas (sem banco): toda troca usa um fato que existe na mesa e diz um valor diferente do certo."""
+    cases = net.fakes()
+    assert sum(case.swapped for case in net.spoken(None)) == 4, "e o valor errado que veio da boca do cliente"
+    wrong, right = [case for case in cases if case.swapped], [case for case in cases if not case.swapped]
+    assert len(wrong) == len(right) and {case.store for case in cases} == {"padaria", "ferragens", "biblioteca"}
+    for bad, good in zip(wrong, right, strict=True):
+        with_id, table = net.render(bad, "A")
+        with_value, plain = net.render(bad, "B")
+        assert "{" in with_id and "{" not in with_value and plain.views != table.views
+        assert with_value != net.render(good, "B")[0], "a troca diz outro valor"
