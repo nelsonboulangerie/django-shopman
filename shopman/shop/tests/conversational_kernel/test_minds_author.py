@@ -13,7 +13,7 @@ from shopman.shop.conversational.kernel.turn import turn
 
 from .test_kernel_author import ARMED, NOW, PROFILE, Desk, Library, text
 
-TABLE = Table(("quero 2",), (), ("abre às 9h; site loja.com/a; {price}: R$ 12,50",), ("separado",), (), "")
+TABLE = Table(("quero 2",), (), ("abre às 9h; site loja.com/a; preço: R$ 12,50",), ("separado",), (), "")
 PICK = {"calls": [{"offer": "pick", "args": {"book": "Dom", "days": 3}}]}
 
 
@@ -72,7 +72,7 @@ def test_a_yes_and_a_no_are_no_answer():
 def test_a_yes_and_a_question_cost_four_calls():
     more = {"meant": "aceita", "besides": "a hora", "verdict": "yes_and_more"}
     store = Library(book="Dom")
-    out, mind = converse(store, Desk(text("pode; que horas abre?"), **ARMED), more, more, {"lines": ["Das {hours}."]},
+    out, mind = converse(store, Desk(text("pode; que horas abre?"), **ARMED), more, more, {"lines": ["Das 9h às 18h."]},
                          {"approved": [0]})
     assert store.loan and mind.roles == ["yes", "yes", "step", "review"] and out.parts[0] == "Das 9h às 18h."
 
@@ -85,7 +85,7 @@ def test_a_change_costs_two_calls_and_three_if_the_model_speaks():
 
 
 def test_a_question_costs_two_calls():
-    out, mind = converse(Library(), Desk(text("que horas?")), {"lines": ["Das {hours}."]}, {"approved": [0]})
+    out, mind = converse(Library(), Desk(text("que horas?")), {"lines": ["Das 9h às 18h."]}, {"approved": [0]})
     assert mind.roles == ["step", "review"] and out.parts == ("Das 9h às 18h.",)
 
 
@@ -99,7 +99,7 @@ def test_the_model_gets_the_table_the_voice_and_only_legal_requests():
 
 
 @pytest.mark.parametrize(("line", "stays"), [
-    ("Abre às 9h.", True), ("Abre às 8h.", False), ("Custa {price}.", True), ("Custa R$12,50.", True),
+    ("Abre às 9h.", True), ("Abre às 8h.", False), ("Custa R$12,50.", True),
     ("Custa 12.", False), ("Custa 12,5} hoje", False), ("Separei 2.", True), ("Veja em loja.com/a.", True),
     ("Veja em outra.com/a.", False), ("Veja https://loja.com/a", False), ("Claro... já vejo.", True),
 ])

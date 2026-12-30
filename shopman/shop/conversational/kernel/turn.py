@@ -246,8 +246,8 @@ def _steps(
 ) -> tuple[str, ...]:
     """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo.
 
-    Devolve as frases conferidas, ainda com ``{id}``. Se o turno acaba antes de uma fala inteira, as que passaram
-    na última.
+    Devolve as frases conferidas. Se o turno acaba antes de uma fala inteira, as que passaram na última. A mesa que
+    fica é a que as conferiu, ou, sem elas, a de agora: é dela que a mensagem sai inteira.
     """
     lines: tuple[str, ...] = ()
     for _ in range(profile.max_steps):
@@ -277,6 +277,8 @@ def _steps(
         else:
             desk.read()
     desk.reasons.append("silent")
+    if not lines:
+        desk.read()
     return lines
 
 
@@ -299,19 +301,20 @@ def _note(text: str) -> tuple[str, Receipt]:
 def _checked(
     desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]
 ) -> tuple[tuple[str, ...], list[tuple[str, Receipt]]]:
-    """T7. As frases que podem sair, como a IA as escreveu, e os recados sobre as que não podem.
+    """T7. As frases que podem sair, e os recados sobre as que não podem.
 
-    A conferência lê a frase como a IA a escreveu, com ``{id}``: é assim que número digitado se distingue de fato.
-    Fato que não existe na mesa também tira a frase.
+    Aprovada é a frase que passou contra a mesa que vai com ela. Se a casa mudou durante a conferência, nada passou.
     """
     if not lines or desk.sole:
         return (), []
     table, every = desk.table(), frozenset(range(len(lines)))
     out = frozenset().union(*(desk.attempt(every, check, lines, table) for check in checks))
-    facts = _facts(desk.views)
+    desk.read()
+    if desk.table() != table:
+        return (), [_note("nada foi enviado: a casa mudou enquanto você falava. Leia a mesa e escreva a fala de novo.")]
     kept, notes = [], []
     for index, line in enumerate(lines):
-        if index in out or _filled(line, facts) is None:
+        if index in out:
             desk.cut.append(line)
             notes.append(_note(f"nada foi enviado. Escreva a fala inteira de novo, sem isto, que não foi aprovado: {line}"))
         else:
@@ -344,15 +347,8 @@ def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
     pergunta já conta não sai ao lado dela.
     """
-    desk.read()                          # os fatos das frases, os blocos e a pergunta saem desta mesma leitura
-    root, facts = desk.root, _facts(desk.views)
-    if desk.sole:
-        lines = ()
-    if None in (_filled(line, facts) for line in lines):      # o fato sumiu depois da conferência
-        desk.reasons.append("silent")
-        lines = ()
-
     # Uma mensagem, uma pergunta. O resumo espera se a IA perguntou, ou se o cliente acabou de vê-lo e a IA respondeu.
+    root = desk.root
     ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}
     if desk.ask.kind == "consent" and ("?" in "".join(lines) or (lines and desk.ask.id == desk.talk.armed)):
         ask, closing, told = None, _plain(root.missing), set()
@@ -365,31 +361,12 @@ def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
         *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
     ]
-    spoken = [_plain(_filled(line, facts)) for line in lines]
-    message = [block for block in (*spoken, *dict.fromkeys(shop), closing) if block.text]
+    message = [block for block in (*map(_plain, lines), *dict.fromkeys(shop), closing) if block.text]
     if not message:
         desk.reasons.append("empty")
     if desk.reasons:
         message.insert(0, _plain(profile.fallback))
     return Out(tuple(block.text for block in message), "\n".join(block.read for block in message), ask)
-
-
-def _facts(views: list[View]) -> dict[str, str]:
-    """Os fatos da mesa. O id que duas vistas escrevem diferente não vale: seria chutar um valor."""
-    pairs = {pair for view in views for pair in view.facts.items()}
-    ids = [ref for ref, _value in pairs]
-    return {ref: value for ref, value in pairs if ids.count(ref) == 1}
-
-
-def _filled(line: str, facts: Mapping[str, str]) -> str | None:
-    head, *rest = line.split("{")
-    pieces = [head]
-    for piece in rest:
-        ref, closed, tail = piece.partition("}")
-        if not closed or ref not in facts:
-            return None
-        pieces += [facts[ref], tail]
-    return "".join(pieces)
 
 
 def _plain(text: str) -> Block:

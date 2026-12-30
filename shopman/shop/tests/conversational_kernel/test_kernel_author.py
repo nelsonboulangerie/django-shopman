@@ -59,7 +59,7 @@ class Library:
 
     def look(self, who, ref, args) -> View:
         if ref == "shelf":
-            return View("estante", {"left": "2 exemplares"}, (), (), None, "")
+            return View("estante: 2 exemplares", (), (), None, "")
         state = Block(f"Livro: {self.book or 'nenhum'}. Registrado: {self.loan or 'não'}.", "estado")
         warning = (Block("Este livro tem idade mínima.", "aviso", sole=True),) if self.warning else ()
         offers = (
@@ -68,7 +68,7 @@ class Library:
             Offer("renew", "act", "renovar", {}, False, "Só dá para renovar na véspera.", False),
         )
         missing = "Ainda não registrei." if self.ask else "Qual livro você quer?"
-        return View("a raiz", {"hours": "9h às 18h"}, (state, *warning), offers, self.ask, missing)
+        return View("a raiz: 9h às 18h", (state, *warning), offers, self.ask, missing)
 
     def act(self, who, change, *, slot) -> Receipt:
         self.slots.append(slot)
@@ -161,8 +161,8 @@ class Asks(Library):
 ASKED = {"armed": "place", "armed_at": NOW - timedelta(seconds=10)}
 
 
-def test_speech_fills_facts_and_the_store_line_waits():
-    out, record, _ = run(Library(), Desk(text("que horas?")), Say(("Abrimos das {hours}.",)))
+def test_speech_goes_out_and_the_store_line_waits():
+    out, record, _ = run(Library(), Desk(text("que horas?")), Say(("Abrimos das 9h às 18h.",)))
     assert out.parts == ("Abrimos das 9h às 18h.",)
     assert out.ask is None and record.reasons == ()
 
@@ -177,7 +177,7 @@ def test_change_that_completes_and_silence_let_the_store_ask():
 
 def test_the_answer_and_the_new_question_go_together_and_it_arms():
     store = Library()
-    out, _, _ = run(store, Desk(text("quero o Dom; que horas abre?")), pick(), Say(("Das {hours}.",)))
+    out, _, _ = run(store, Desk(text("quero o Dom; que horas abre?")), pick(), Say(("Das 9h às 18h.",)))
     assert out.parts == ("Das 9h às 18h.", "Separei Dom.", store.ask.block.text) and out.ask == store.ask
 
 
@@ -218,7 +218,7 @@ def test_a_sealed_question_does_not_wait_for_the_model():
 def test_a_warning_that_appears_during_the_check_still_silences_the_model():
     store = Library(book="Dom")
     warns = (lambda lines, table: setattr(store, "warning", True) or frozenset(),)
-    out, _, _ = run(store, Desk(text("tudo bem?")), Say(("Fique tranquila.",)), checks=warns)
+    out, _, _ = run(store, Desk(text("tudo bem?")), *(Say(("Fique tranquila.",)),) * 2, checks=warns)
     assert out.parts == ("Este livro tem idade mínima.", "Qual livro você quer?")
 
 
@@ -256,7 +256,7 @@ def test_every_reader_must_agree(other):
 def test_a_yes_with_something_else_registers_and_the_model_answers_the_rest():
     store = Library(book="Dom")
     readers = (*YES, lambda shown, said: (True, True))
-    out, _, model = run(store, Desk(text("sim; que horas abre?"), **ARMED), Say(("Das {hours}.",)), readers=readers)
+    out, _, model = run(store, Desk(text("sim; que horas abre?"), **ARMED), Say(("Das 9h às 18h.",)), readers=readers)
     assert store.loan and model.tables[0].results == ("registrado",)
     assert out.parts[:2] == ("Das 9h às 18h.", "Registrado para Ana Lima.")
 
@@ -310,7 +310,6 @@ def test_store_warning_silences_the_model():
     (((Call("shelf", {}),),) * 4, {}, "silent"),
     ((), {"clock": iter((NOW, NOW + timedelta(seconds=20))).__next__}, "silent"),
     ((Say(("Custa 3.",)),) * 4, {"checks": (lambda lines, table: frozenset({0}),)}, "silent"),
-    ((Say(("Custa {price}.",)),) * 4, {}, "silent"),
 ])
 def test_never_silent(steps, options, reason):
     out, record, _ = run(Library(), Desk(text("oi")), *steps, **options)
@@ -341,15 +340,6 @@ def test_button_applied_before_an_interruption_keeps_its_receipt_when_speech_arr
     desk.talk = replace(desk.talk, pending=pending, done=tuple(store.applied.items()))
     out, record, _ = run(store, desk, Say(("Boa leitura!",)))
     assert out.parts[:2] == ("Boa leitura!", "Registrado para Ana Lima.") and record.reasons == ()
-
-
-def test_a_fact_two_views_write_differently_is_not_guessed():
-    class TwoViews(Library):
-        def look(self, who, ref, args):
-            return replace(super().look(who, ref, args), facts={"left": "9" if ref else "2"})
-
-    out, record, _ = run(TwoViews(), Desk(text("tem?")), (Call("shelf", {}),), Say(("Restam {left}.",)), Say(("Tem.",)))
-    assert record.cut == ("Restam {left}.",) and out.parts == ("Tem.",)
 
 
 def test_a_secret_without_id_answers_the_armed_question_once():
@@ -412,24 +402,40 @@ def test_an_uncertain_result_ends_the_changes_of_the_turn():
     assert [offer.ref for offer in model.tables[1].offers] == ["shelf"] and out.parts[:2] == (PROFILE.fallback, "Já vejo.")
 
 
-def test_the_fact_and_the_question_come_from_the_same_reading():
-    class Priced(Library):
-        price = "R$ 10"
+class Priced(Library):
+    price = "R$ 10"
 
-        def look(self, who, ref, args):
-            view = super().look(who, ref, args)
-            return replace(view, facts={"price": self.price} if self.price else {}, missing=f"Custa {self.price}.")
+    def look(self, who, ref, args):
+        return replace(super().look(who, ref, args), read=f"custa {self.price}", missing=f"Custa {self.price}.")
 
-    def becomes(store, price):
-        return (lambda lines, table: setattr(store, "price", price) or frozenset(),)
 
+def test_what_was_checked_against_a_table_that_changed_does_not_go_out():
     store = Priced()
-    steps = ((Call("shelf", {}),), Say(("São {price}.",)))
-    out, _, _ = run(store, Desk(text("quanto?")), *steps, checks=becomes(store, "R$ 20"))
-    assert out.parts == ("São R$ 20.",)
+    rises = (lambda lines, table: setattr(store, "price", "R$ 20") or frozenset(),)
+    steps = ((Call("shelf", {}),), Say(("São R$ 10.",)), Say(("São R$ 20.",)))
+    out, record, model = run(store, Desk(text("quanto?")), *steps, checks=rises)
+    assert out.parts == ("São R$ 20.",) and record.reasons == () and "mudou" in model.tables[2].results[0]
+    assert model.tables[2].views == ("custa R$ 20", *model.tables[2].views[1:])
+
+
+def test_a_table_that_never_rests_ends_in_the_house_line_and_the_price_of_now():
     store = Priced()
-    out, record, _ = run(store, Desk(text("quanto?")), *steps, checks=(lambda lines, table: frozenset(), *becomes(store, "")))
-    assert out.parts == (PROFILE.fallback, "Custa .") and record.reasons == ("silent",)
+    rises = (lambda lines, table: setattr(store, "price", store.price + "0") or frozenset(),)
+    out, record, _ = run(store, Desk(text("quanto?")), *(Say(("São R$ 10.",)),) * 4, checks=rises)
+    assert out.parts == (PROFILE.fallback, "Custa R$ 100000.") and record.reasons == ("silent",)
+
+
+def test_when_the_model_falls_the_message_comes_from_the_table_of_now():
+    store = Priced()
+
+    class Falls:
+        def step(self, table):
+            store.price = "R$ 20"
+            raise RuntimeError
+
+    desk = Desk(text("quanto?"))
+    turn("c1", store=store, model=Falls(), shelf=desk, profile=PROFILE, **BARE)
+    assert desk.saved[0][2].parts == (PROFILE.fallback, "Custa R$ 20.")
 
 
 def test_a_change_states_the_result_so_asking_again_after_a_fall_changes_nothing():
@@ -457,7 +463,7 @@ def test_a_refusal_goes_to_the_store_by_the_same_path_and_the_question_stays_dow
 def test_a_refusal_with_something_else_is_a_refusal_and_the_model_answers_the_rest():
     store = Library(book="Dom")
     readers = (NO[0], lambda shown, said: (False, True))
-    out, _, model = run(store, Desk(text("não, obrigada. que horas abre?"), **ARMED), Say(("Das {hours}.",)), readers=readers)
+    out, _, model = run(store, Desk(text("não, obrigada. que horas abre?"), **ARMED), Say(("Das 9h às 18h.",)), readers=readers)
     assert not store.loan and model.tables[0].results == ("recusado",) and model.tables[0].ask == ""
     assert out.parts[:2] == ("Das 9h às 18h.", "Tudo bem, não registrei.") and out.ask is None
 
@@ -495,7 +501,7 @@ def test_a_question_that_wants_to_be_alone_silences_the_model():
 def test_the_same_consultation_is_on_the_table_once():
     shelf = (Call("shelf", {}),)
     _, _, model = run(Library(), Desk(text("o que tem?")), shelf, shelf, Say(("Dois livros.",)))
-    assert model.tables[2].views.count("estante") == 1
+    assert model.tables[2].views.count("estante: 2 exemplares") == 1
 
 
 def test_the_slot_of_a_change_counts_only_changes():

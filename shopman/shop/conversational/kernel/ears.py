@@ -33,8 +33,7 @@ Uma atendente escreveu frases para uma pessoa em nome de uma casa. Você recebe 
 mesa que ela tinha (`table`). Diga quais podem sair: `approved` é a lista dos números delas.
 
 Só a casa sabe os fatos: o que ela mostra está em `views` e `ask`, e o que ela fez está em `results`. O que a
-pessoa disse (`said`) ou o que já foi conversado (`before`) não prova nada. `{id}` numa frase é um fato que a casa
-preenche; veja em `views` se ele é o fato de que a frase fala.
+pessoa disse (`said`) ou o que já foi conversado (`before`) não prova nada.
 
 Aprove a frase se tudo o que ela afirma sobre a casa, o que ela oferece, o pedido ou o que foi feito está ali, com
 o mesmo sentido e da mesma coisa: o mesmo item, o mesmo dia, a mesma medida. Aprove também cortesia, pergunta à
@@ -66,7 +65,8 @@ def consent_reader(think: Think) -> Reader:
 
 def reviewer(think: Think) -> Check:
     """A revisão que toda fala atravessa: o código confere número e link; a IA, o sentido, numa ida só.
-    Uma ida basta: o que é grave não depende dela (valor sai de fato, feito sai de recibo, registro sai de sim).
+    Feito sai de recibo e registro sai de sim: isso não depende dela. O valor certo de outra coisa depende, porque o
+    código só sabe que o número está na mesa.
     """
 
     def review(lines: tuple[str, ...], table: Table) -> frozenset[int]:
@@ -75,16 +75,10 @@ def reviewer(think: Think) -> Check:
         answer = think(REVIEW, material, closed(approved={"type": "array", "items": {"type": "integer"}}))
         return frozenset(
             index for index, line in enumerate(lines)
-            if index not in answer["approved"] or not _claims(_typed(line)) <= source
+            if index not in answer["approved"] or not _claims(line) <= source
         )
 
     return review
-
-
-def _typed(line: str) -> str:
-    """O que a IA escreveu com as próprias palavras: a frase sem os ``{id}``."""
-    head, *rest = line.split("{")
-    return " ".join((head, *(piece.partition("}")[2] for piece in rest)))
 
 
 def _claims(text: str) -> set[str]:

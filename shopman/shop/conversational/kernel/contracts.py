@@ -42,8 +42,8 @@ class Ask:                       # a pergunta da loja que está de pé: no máxi
 
 @dataclass(frozen=True, slots=True)
 class View:
-    read: str                    # a vista como a IA a lê
-    facts: Mapping[str, str]     # id -> valor escrito como a casa escreve
+    read: str                    # a vista como a IA a lê, com os valores escritos como a casa os escreve. Só muda se
+                                 # algo mudou: a hora que corre não entra, ou toda fala conferida envelhece
     blocks: tuple[Block, ...]    # os da raiz são o retrato: saem quando algo aconteceu fora da conversa ou quando uma
                                  # pergunta deixou de estar de pé. Os `sole` saem sempre; os de consulta, ao consultar
     offers: tuple[Offer, ...]
@@ -82,7 +82,7 @@ class Store(Protocol):
 # ── IA: 1 operação ───────────────────────────────────────────────────────────
 @dataclass(frozen=True, slots=True)
 class Say:
-    lines: tuple[str, ...]       # uma frase por item; número só por {id} de fato. (): calar de propósito
+    lines: tuple[str, ...]       # uma frase por item; número e link só copiados da mesa. (): calar de propósito
 
 Step = tuple[Call, ...] | Say    # pedidos OU fala
 

@@ -55,6 +55,6 @@ Para calar: `{"lines": []}`
 
 - Uma frase por item, curta, na língua da pessoa e na voz da casa.
 - Só afirme o que está em `views` ou em `results`. O que não está ali você não sabe: diga que não sabe.
-- Não escreva número, preço, data nem hora com as suas palavras. Escreva o id do fato entre chaves, como
-  aparece em `views`: `{id}`. A casa põe o valor.
+- Preço, número, data, hora e link se copiam de `views` como estão ali, do item e do dia de que você fala. Não
+  calcule nem arredonde.
 - Não prometa nem ofereça o que ninguém pediu.
