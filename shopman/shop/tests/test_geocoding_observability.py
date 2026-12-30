@@ -167,3 +167,22 @@ def test_antifraud_check_stays_fail_open_but_alerts_critical() -> None:
     alert = OperatorAlert.objects.get(type="integration_failed")
     assert alert.severity == "critical"
     assert "antifraude" in alert.message
+
+
+@pytest.mark.django_db
+def test_the_text_is_searched_around_the_shop() -> None:
+    """Como a busca de endereço do site, que puxa para 30 km em volta da loja (``AddressPicker``)."""
+    from urllib.parse import parse_qs, urlparse
+
+    from shopman.shop.models import Shop
+
+    shop = Shop.load() or Shop.objects.create(name="Casa")
+    shop.latitude, shop.longitude = "-23.3348384", "-51.1673157"
+    shop.save()
+    with _urlopen_patch({"status": "ZERO_RESULTS", "results": []}) as network:
+        forward_geocode("Rua Bahia, 45")
+
+    [bounds] = parse_qs(urlparse(network.call_args.args[0].full_url).query)["bounds"]
+    (south, west), (north, east) = (map(float, corner.split(",")) for corner in bounds.split("|"))
+    assert south < -23.3348384 < north and west < -51.1673157 < east
+    assert 0.5 < north - south < 0.6 and 0.55 < east - west < 0.65

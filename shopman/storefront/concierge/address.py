@@ -26,6 +26,7 @@ O que falta é perguntado com a MESMA régua da porta do pedido
 from __future__ import annotations
 
 import logging
+import re
 import unicodedata
 
 logger = logging.getLogger(__name__)
@@ -139,7 +140,42 @@ def _from_pin(latitude: float, longitude: float) -> dict:
     return base
 
 
-def _from_text(text: str) -> dict:
+def _from_text(text: str, said: dict) -> dict:
+    """O endereço do texto, ou ``{}``. A cidade que a pessoa não disse é a da loja; a que ela disse vale.
+
+    O mapa só puxa para a loja: se respondeu uma cidade que ninguém disse, pergunta-se de novo com
+    a cidade escrita. Quem deu o CEP já disse onde é. Sem rua, o mapa achou a cidade ou o bairro,
+    e não o endereço.
+    """
+    found = _on_the_map(text)
+    city, where = _city_meant(said)
+    if found and city and _fold(found.get("city")) != _fold(city) and not _says_where(text, said, found):
+        found = _on_the_map(f"{text}, {where}")
+        if _fold(found.get("city")) != _fold(city):
+            return {}
+    return found if found.get("route") or said.get("route") else {}
+
+
+def _city_meant(said: dict) -> tuple[str, str]:
+    """A cidade dita à parte, ou a do cadastro da loja, e como ela se escreve no endereço."""
+    from shopman.shop.models import Shop
+
+    if said.get("city"):
+        return said["city"], "/".join(filter(None, (said["city"], said.get("state_code"))))
+    shop = Shop.load()
+    return (shop.city, shop.location) if shop else ("", "")
+
+
+def _says_where(text: str, said: dict, found: dict) -> bool:
+    """A pessoa disse a cidade que o mapa achou? O nome da rua não conta: há Rua Belo Horizonte aqui."""
+    if said.get("postal_code") or re.search(r"\b\d{5}-?\d{3}\b", text):
+        return True
+    city = _fold(found.get("city"))
+    besides_the_street = _fold(text).replace(_fold(found.get("route")) or "\n", "")
+    return bool(city) and not said.get("city") and re.search(rf"\b{re.escape(city)}\b", besides_the_street) is not None
+
+
+def _on_the_map(text: str) -> dict:
     from shopman.shop.services.geocoding import forward_geocode_structured
 
     result = forward_geocode_structured(text)
@@ -170,7 +206,7 @@ def compose(
     if pin is not None:
         base = _from_pin(*pin)
     elif text:
-        base = _from_text(text)
+        base = _from_text(text, said)
         if not base:
             raise AddressNotLocated(text)
     else:
