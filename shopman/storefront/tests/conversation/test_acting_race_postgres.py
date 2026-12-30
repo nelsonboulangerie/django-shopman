@@ -136,10 +136,10 @@ def test_the_sweep_of_the_minutes_erases_neither_the_receipt_nor_the_allergy(wor
     """A varredura do ManyChat segue viva com a Concierge antiga desligada, e grava nas mesmas marcas da conversa."""
     changing, marked, real = Event(), Event(), _Change._tell
 
-    def holding(self, before):
+    def holding(self, *was_and_is):
         changing.set()
         marked.wait(2)        # sem trava a varredura já leu as marcas de antes; com ela, espera, e isto só passa o prazo
-        return real(self, before)
+        return real(self, *was_and_is)
 
     monkeypatch.setattr(_Change, "_tell", holding)
     allergy = Call("allergy", {"about": "ovos", "whose": "", "words": "", "has": "sim"})
