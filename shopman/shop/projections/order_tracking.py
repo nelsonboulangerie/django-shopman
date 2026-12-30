@@ -313,7 +313,7 @@ class TrackingData:
     money_outcome: TrackingMoneyOutcomeData | None = None
     cancellation_contact: TrackingCancellationContactData | None = None
     # O que entrou de dinheiro, para o diálogo de cancelar dizer quanto volta.
-    paid_amount_q: int = 0
+    paid_amount_q: int | None = 0  # None: não deu para ler
     paid_method: str = ""  # pix | card
     rating_followup: TrackingRatingFollowupData | None = None
     # Fila de espera (WP-P2E): o acompanhamento é a superfície que SEMPRE
@@ -550,6 +550,7 @@ def _build_tracking(order, *, is_debug: bool = False) -> TrackingData:
         can_mock_confirm_payment=can_mock_confirm_payment,
     )
 
+    paid_amount_q = _paid_amount_q(order) if can_cancel else 0
     return TrackingData(
         convenience_pending=convenience_pending(order.ref),
         can_mock_confirm_payment=can_mock_confirm_payment,
@@ -557,8 +558,9 @@ def _build_tracking(order, *, is_debug: bool = False) -> TrackingData:
         cancellation_note=cancellation_note,
         money_outcome=money_outcome,
         cancellation_contact=cancellation_contact,
-        paid_amount_q=_paid_amount_q(order) if can_cancel and payment_confirmed else 0,
-        paid_method="pix" if str(((order_data.get("payment") or {}).get("method")) or "").lower() == "pix" else "card",
+        paid_amount_q=paid_amount_q,
+        paid_method=(paid_amount_q and payment_service.held_method(order))
+        or ("pix" if str(((order_data.get("payment") or {}).get("method")) or "").lower() == "pix" else "card"),
         rating_followup=rating_followup,
         order_ref=interaction.order_ref,
         status=order.status,
@@ -799,12 +801,14 @@ def _cancellation_contact(order) -> TrackingCancellationContactData | None:
     return TrackingCancellationContactData(requested=requested)
 
 
-def _paid_amount_q(order) -> int:
-    try:
-        return int(payment_service.captured_balance_q(order) or 0)
-    except Exception:
-        logger.warning("tracking.paid_amount_unreadable order=%s", order.ref, exc_info=True)
-        return 0
+def _paid_amount_q(order) -> int | None:
+    """O que o cancelamento devolve. A régua é a do estorno: TODOS os intents do pedido, e não só o da cobrança da vez.
+
+    O Pix pago no QR anterior também volta, e a tela dizia "Nada foi cobrado até agora" (o Gestor já somava, #2710).
+    ``None``: o Payman não respondeu, e a tela não afirma nada.
+    """
+    referenced_q, held_q = payment_service.captured_balance_q(order), payment_service.held_by_order_q(order)
+    return None if referenced_q is None or held_q is None else max(referenced_q, held_q)
 
 
 def _rating_followup(order) -> TrackingRatingFollowupData | None:

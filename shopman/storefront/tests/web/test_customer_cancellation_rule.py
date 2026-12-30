@@ -13,7 +13,7 @@ from shopman.payman import PaymentService
 
 from shopman.backstage.models import OperatorAlert
 from shopman.backstage.projections.order_queue import build_operator_order
-from shopman.shop.services import customer_contact, customer_orders
+from shopman.shop.services import customer_contact, customer_orders, pix_confirmation
 from shopman.shop.services import payment as payment_service
 from shopman.storefront.presentation.order_tracking import build_order_tracking
 
@@ -72,6 +72,41 @@ def test_paid_pix_before_preparation_offers_cancel_with_the_refund_in_the_dialog
     assert proj.cancel_dialog_money_line == (
         "O preparo ainda não começou. Cancelamos agora e devolvemos os R$ 25,00 do seu Pix para a mesma conta."
     )
+
+
+def _the_old_pix_was_paid(order: Order, *, now: str) -> None:
+    """O QR velho morreu, o pedido ganhou outra cobrança (``now``), e o Pix do velho caiu."""
+    old = PaymentService.create_intent(order.ref, order.total_q, "pix", gateway="mock", gateway_id="qr-velho")
+    PaymentService.cancel(old.ref, reason="trocado")
+    new = PaymentService.create_intent(order.ref, order.total_q, now, gateway="mock", gateway_id="cobranca-nova")
+    data = {**(order.data or {}), "payment": {"method": now, "intent_ref": new.ref, "status": "pending"}}
+    Order.objects.filter(pk=order.pk).update(data=data, status="accepted")
+    pix_confirmation.confirm_pix(txid="qr-velho", e2e_id="e2e-velho", amount="25.00")
+    order.refresh_from_db()
+
+
+@_MOCK_ADAPTERS
+@pytest.mark.parametrize("now", ["pix", "card"])
+def test_the_pix_paid_on_the_old_qr_is_money_the_dialog_returns(order, now, django_capture_on_commit_callbacks):
+    """A pergunta e o estorno contam o mesmo dinheiro: o de todas as cobranças do pedido."""
+    _the_old_pix_was_paid(order, now=now)
+
+    assert build_order_tracking(order).cancel_dialog_money_line == (
+        "O preparo ainda não começou. Cancelamos agora e devolvemos os R$ 25,00 do seu Pix para a mesma conta."
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        assert customer_orders.cancel(order)
+    order.refresh_from_db()
+    money = payment_service.cancelled_money(order)
+    assert (money.outcome, money.amount_q, money.method) == ("refunded", 2500, "pix")
+
+
+@_MOCK_ADAPTERS
+def test_when_the_money_cannot_be_read_the_dialog_says_nothing_about_it(order, monkeypatch):
+    _the_old_pix_was_paid(order, now="pix")
+    monkeypatch.setattr(payment_service, "held_by_order_q", lambda _order: None)
+
+    assert build_order_tracking(order).cancel_dialog_money_line == ""
 
 
 @_MOCK_ADAPTERS

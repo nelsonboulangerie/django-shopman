@@ -122,10 +122,13 @@ def test_a_yes_while_the_account_is_deleted_never_deadlocks(world, monkeypatch, 
 # ── cancelar e o dinheiro ────────────────────────────────────────────────────
 
 
-def _asked_to_cancel(world, *, status="new", paid=False):
-    """Um pedido com o Pix de pé (``g1``), e a pergunta do cancelamento que a pessoa leu."""
+def _asked_to_cancel(world, *, status="new", paid=False, old=False):
+    """Um pedido com o Pix ``g1``, e a pergunta do cancelamento que a pessoa leu. ``old``: o ``g1`` já foi trocado por outro."""
     order = ordered(world)
     intent = PaymentService.create_intent(order.ref, order.total_q, "pix", gateway="mock", gateway_id="g1")
+    if old:
+        PaymentService.cancel(intent.ref, reason="trocado")
+        intent = PaymentService.create_intent(order.ref, order.total_q, "pix", gateway="mock", gateway_id="g2")
     Order.objects.filter(pk=order.pk).update(status=status, data={**order.data, "payment": {**order.data["payment"], "intent_ref": intent.ref}})
     if paid:
         _pays()
@@ -167,14 +170,15 @@ def _first(work, done: Event, released: Event):
 
 
 @pytest.mark.parametrize("status", ["new", "accepted"])
+@pytest.mark.parametrize("old", [False, True], ids=["o Pix da vez", "o Pix do QR antigo"])
 @pytest.mark.parametrize("winner", ["o sim", "o Pix"])
-def test_the_pix_that_lands_while_the_person_cancels_is_what_she_read_and_never_stays(world, monkeypatch, winner, status):
+def test_the_pix_that_lands_while_the_person_cancels_is_what_she_read_and_never_stays(world, monkeypatch, winner, status, old):
     """O que a pergunta disse do dinheiro é o que há na hora de cancelar, e Pix pago não fica em pedido cancelado."""
-    order, ask = _asked_to_cancel(world, status=status)
+    order, ask = _asked_to_cancel(world, status=status, old=old)
     assert "Nada foi cobrado até agora." in ask.block.text
     landed, answered = Event(), Event()
     if winner == "o sim":
-        checked, seen = _the_yes_holds(monkeypatch, landed, payment.captured_balance_q)
+        checked, seen = _the_yes_holds(monkeypatch, landed, payment.held_by_order_q)
 
         def pays():
             checked.wait(20)
@@ -184,8 +188,18 @@ def test_the_pix_that_lands_while_the_person_cancels_is_what_she_read_and_never_
         receipt, _none = _at_once(lambda: answer(world, ask), pays)
         assert receipt.state == "applied" and seen == [0]        # leu "nada foi cobrado", e era verdade ao cancelar
     else:
-        capture = pix_confirmation._capture_charge
-        monkeypatch.setattr(pix_confirmation, "_capture_charge", lambda *args, **more: _first(lambda: capture(*args, **more), landed, answered))
+        step = "_book_pix_outside_charge" if old else "_capture_charge"        # onde o dinheiro entra no livro
+        books = getattr(pix_confirmation, step)
+
+        def booking(*args, **more):
+            if not old:        # a cobrança da vez fica trancada, e o sim espera por ela
+                return _first(lambda: books(*args, **more), landed, answered)
+            booked = books(*args, **more)        # o do QR antigo nasce noutra cobrança: já está no livro quando o sim chega
+            landed.set()
+            answered.wait(20)
+            return booked
+
+        monkeypatch.setattr(pix_confirmation, step, booking)
 
         def yes():
             landed.wait(20)
@@ -195,7 +209,7 @@ def test_the_pix_that_lands_while_the_person_cancels_is_what_she_read_and_never_
 
         receipt, _none = _at_once(yes, _pays)
         order.refresh_from_db()
-        assert receipt.state == "refused" and order.status == status and _money(order) == (5000, 0)
+        assert receipt.state == "refused" and order.status == status and _money(order) == (5000, 0)        # leu "nada foi cobrado": não vale mais
         again = look(world).ask
         assert again.id != ask.id and "devolvemos os R$ 50,00 do seu Pix" in again.block.text.replace("\u00a0", " ")
         assert answer(world, again).state == "applied"

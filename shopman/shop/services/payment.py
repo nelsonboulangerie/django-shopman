@@ -3034,6 +3034,12 @@ def held_by_order_q(order) -> int | None:
         return None
 
 
+def held_method(order) -> str:
+    """Por onde entrou o que está na casa: ``pix`` ou ``card``. Vazio se não há nada, ou se entrou pelos dois."""
+    methods = {"pix" if intent.method == "pix" else "card" for intent in _held_intents(order) if _net_held_q(intent) > 0}
+    return methods.pop() if len(methods) == 1 else ""
+
+
 def captured_balance_q(order, *, payment_reads=None) -> int | None:
     """O que entrou e continua na casa, somando TODOS os intents do pedido.
 
