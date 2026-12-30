@@ -621,7 +621,7 @@ def n2_resume_with_new_speech_shows_what_was_done(new):
     w.model.then(Say(("Ficou em {cart.total}.",)))
     w.drain()
     assert w.model.tables[before].results == ("Francês: agora são 4.",), "a mesa da retomada traz o recibo"
-    reads(w, "Francês: agora são 4.", "Ficou em R$ 4,00.")
+    reads(w, "Francês: agora são 4.", "Ficou em R$ 4,00.", "Prefere entrega ou retirada?")
     assert w.store.state["cart"] == {"frances": 4} and [slot for slot, _ in w.store.applied] == ["m1:1"]
     quiet(w)
 
@@ -1135,7 +1135,7 @@ def refusal_and_something_else_calls_the_model_for_the_rest(new):
     w.shell.says("não quero. vocês abrem domingo?")
     w.model.then(Say(("Abrimos, sim.",)))
     w.run()
-    reads(w, "Tudo bem, não registrei nada.", "Abrimos, sim.")       # basta um leitor dizer que houve mais
+    reads(w, "Tudo bem, não registrei nada.", "Abrimos, sim.", KEPT)       # basta um leitor dizer que houve mais
     assert orders(w) == {} and w.store.peek().ask is None and len(w.model.tables) == 1
 
 
@@ -1274,7 +1274,8 @@ def view_blocks_come_after_receipts(new):
     w.shell.says("tem furadeira? e separa duas caixas de parafuso")
     w.model.then((call("stock", item="furadeira"), call("reserve:parafuso", qty=2)), Say(("Temos {stock.furadeira} furadeiras.",)))
     w.run()
-    reads(w, "Separei: 2 Caixas de Parafusos.", "Furadeira: 3 em estoque, R$ 250,00 cada.", "Temos 3 furadeiras.")
+    reads(w, "Separei: 2 Caixas de Parafusos.", "Furadeira: 3 em estoque, R$ 250,00 cada.", "Temos 3 furadeiras.",
+          "Prefere retirar hoje ou amanhã?")       # algo mudou e a IA não perguntou: a casa fecha com o que falta
     assert w.store.state["reserved"] == {"parafuso": 2}
     quiet(w)
 
@@ -1462,7 +1463,33 @@ def same_change_twice_in_a_turn_is_done_once(new):
     assert w.store.state["cart"] == {"pao": 1}, "a mudança pedida de novo, igual, no mesmo turno, não se faz outra vez"
     assert len(w.store.acts) == 1, "a loja recebeu a mudança uma vez"
     assert w.model.tables[2].results, "o pedido repetido volta com o recado que já existe"
-    reads(w, "Entrou: 1 Pão.", "Pronto.")
+    reads(w, "Entrou: 1 Pão.", "Pronto.", "Prefere entrega ou retirada?")      # algo mudou e a IA não perguntou: a casa pergunta o que falta
+    quiet(w)
+
+
+# ── Quem pergunta: a IA, ou a casa com o que falta ───────────────────────────
+@proof()
+def the_house_question_for_what_is_missing_follows_who_asked(new):
+    w = new(Bakery)
+    w.shell.says("põe um pão")
+    w.model.then((put("pao", 1),), Say(()))
+    w.run()
+    reads(w, "Entrou: 1 Pão.", "Prefere entrega ou retirada?")       # a IA calou: a casa fecha com o que falta
+    w.clock.advance(30)
+    w.shell.says("vocês abrem amanhã?")
+    w.model.then(Say(("Abrimos, sim.",)))
+    w.run()
+    reads(w, "Abrimos, sim.")                # nada mudou, e a última mensagem já perguntava: não se repete
+    w.clock.advance(30)
+    w.shell.says("põe um pão de queijo também")
+    w.model.then((put("queijo", 1),), Say(("Coloquei. Quer mais alguma coisa?",)))
+    w.run()
+    assert "Prefere entrega ou retirada?" not in w.message, "a IA perguntou: a pergunta da casa espera"
+    w.clock.advance(30)
+    w.shell.says("não, só isso")
+    w.model.then(Say(()))
+    w.run()
+    reads(w, "Prefere entrega ou retirada?")     # a IA calou: a casa pergunta
     quiet(w)
 
 
@@ -1676,7 +1703,7 @@ def sealed_answer_and_speech_in_the_same_lot(new):
     w.model.then((receive("delivery", "15:00"),), Say(("Anotado.",)))
     w.run()
     reads(w, "Entrega em: Av. Higienópolis, 210. Taxa: R$ 6,00.", "Recebimento: entrega às 15h.",
-          "Na sua sacola: 1 Pão: R$ 8,00.", "Anotado.")
+          "Na sua sacola: 1 Pão: R$ 8,00.", "Anotado.", "Como prefere pagar?")
     assert w.store.acts[0].slot == sealed.id and w.store.acts[1].slot == f"{sealed.id}:1", "a vaga do dado é a entrada; a da mudança, a primeira entrada do lote"
     assert w.store.state["address"] == "Av. Higienópolis, 210" and w.store.state["time"] == "15:00"
     quiet(w)

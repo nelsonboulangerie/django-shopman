@@ -184,7 +184,12 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
         ask = None                          # uma mensagem, uma pergunta: o resumo espera
     told = [r.block for r in receipts if not (ask is not None and r.topic and r.topic == ask.topic)]     # o que a pergunta já conta não sai ao lado dela
     blocks = list(dict.fromkeys((*told, *house)))       # cada recibo sai uma vez
-    missing = root.missing if ask is None and (not kept or root.ask is not None) else ""
+    # A pergunta do que falta: sai se a IA calou; se a IA falou, sai só quando algo mudou neste turno, ela não perguntou nada
+    # e a última mensagem ainda não a trazia. Se a IA perguntou, a da casa espera.
+    changed = any(r.state == "applied" for r in receipts)
+    waits = root.ask is not None        # o resumo que espera a vez dele: a casa diz que ainda não registrou
+    missing = root.missing if ask is None and (waits or not kept or (
+        changed and "?" not in "".join(kept) and root.missing not in conv.shown)) else ""
     # A ordem da mensagem: a loja conta, a IA fala, a loja pergunta. A frase da casa sai no lugar da fala da IA; se a fala
     # passou inteira na conferência, ela sai, e a frase da casa vem depois dela.
     tells = [(reason, reason) for reason in reasons] + [(b.text, b.read) for b in blocks]
