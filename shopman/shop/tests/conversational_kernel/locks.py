@@ -20,8 +20,8 @@ FORBIDDEN = {"re": "expressão regular", "time": "relógio do sistema", "socket"
              "importlib": "import escondido", "django": "Django"}
 CLOCK_CALLS = {"now", "utcnow", "today", "monotonic", "perf_counter", "time"}
 CLOCK_OWNERS = {"datetime", "date", "time"}
-CONTRACT_KEYWORDS = ("store", "model", "shelf", "profile", "clock", "checks", "accepts")
-CONTRACTS_AST = "cd347a72"        # resumo da árvore de `contracts.py` como o Chefe o entregou; ver `contracts_digest`
+CONTRACT_KEYWORDS = ("store", "model", "shelf", "profile", "clock", "checks", "readers")
+CONTRACTS_AST = "e5ba5b4e"        # resumo da árvore de `contracts.py` como o Chefe o entregou; ver `contracts_digest`
 
 
 def contracts_digest(source: str) -> str:

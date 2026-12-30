@@ -34,8 +34,9 @@ FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo algu�
 PROFILE = Profile(max_steps=3, deadline_s=8.0, settle_s=5.0, fallback=FALLBACK)
 POSSESSION = frozenset({"took", "returned"})
 CLIENT = ("text", "choice", "sealed:")
-CONTRACT_PARAMS = frozenset({"key", "store", "model", "shelf", "profile", "clock", "checks", "accepts"})
+CONTRACT_PARAMS = frozenset({"key", "store", "model", "shelf", "profile", "clock", "checks", "readers"})
 YES = frozenset({"sim", "pode", "pode sim", "isso"})
+NO = frozenset({"não", "nao", "não quero", "não, obrigado", "deixa quieto"})
 
 
 class Crash(BaseException):
@@ -313,25 +314,36 @@ class Script:
 
 
 class Reader:
-    """Um leitor do sim: aceita quando toda fala do lote é um sim; guarda o que recebeu."""
+    """Um leitor da resposta: (aceitou, disse mais) quando toda fala é um sim ou toda fala é um não; `None` se não é resposta.
 
-    def __init__(self, world: World, verdict: Callable[[str, tuple[str, ...]], bool] | None = None):
+    O teste pode dar o próprio veredito: `True` e `False` valem por "aceitou, e só" e "não respondeu"; a tupla vai como está.
+    """
+
+    def __init__(self, world: World, verdict: Callable[[str, tuple[str, ...]], object] | None = None):
         self.world, self.verdict, self.calls = world, verdict, []
 
-    def __call__(self, shown: str, said: tuple[str, ...]) -> str:
+    def __call__(self, shown: str, said: tuple[str, ...]) -> tuple[bool, bool] | None:
         self.calls.append((shown, said))
         self.world.see("o leitor do sim", (shown, said))
-        return "yes" if self.opinion(shown, said) else ""       # o contrato: "" não, "yes" sim, "more" sim e mais
+        return self.opinion(shown, said)
 
-    def opinion(self, shown: str, said: tuple[str, ...]) -> bool:
+    def opinion(self, shown: str, said: tuple[str, ...]) -> tuple[bool, bool] | None:
         if self.verdict is not None:
-            return self.verdict(shown, said)
-        return bool(said) and all(is_yes(s) for s in said)
+            given = self.verdict(shown, said)
+            return (True, False) if given is True else None if given is False else given
+        if said and all(is_yes(s) for s in said):
+            return True, False
+        return (False, False) if said and all(is_no(s) for s in said) else None        # um sim e um não juntos não são resposta
 
 
 def is_yes(text: str) -> bool:
     plain = text.strip().lower().rstrip(".!")
     return plain in YES or plain.startswith("sim (")
+
+
+def is_no(text: str) -> bool:
+    plain = text.strip().lower().rstrip(".!")
+    return plain in NO or plain.startswith("não quero (")
 
 
 class Checker:
@@ -555,7 +567,7 @@ class World:
         self.shell.recover()
         self.model.begin()
         self.turn(self.key, store=self.store, model=self.model, shelf=self.shell, profile=self.profile,
-                  clock=self.clock, checks=self.checks, accepts=self.readers)
+                  clock=self.clock, checks=self.checks, readers=self.readers)
 
     def run_crashing(self) -> None:
         try:
@@ -631,9 +643,10 @@ class World:
             valid = len(proof) == 1 and inbound.value == answer.value and (bound or loose) and kind == inbound.kind
         else:
             said = tuple(i.text for i in lot)
-            valid = (answer.value is None and shell.armed == answer.ask and bool(lot) and kind == "consent"
+            sides = [r.opinion(shell.shown, said) for r in self.readers]       # por escrito, o valor é True (aceita) ou False (recusa)
+            valid = (type(answer.value) is bool and shell.armed == answer.ask and bool(lot) and kind == "consent"
                      and all(i.kind == "text" for i in lot) and late(lot) and len(proof) == len(lot)
-                     and len(self.readers) >= 2 and all(r.opinion(shell.shown, said) for r in self.readers))
+                     and len(sides) >= 2 and all(side is not None and side[0] is answer.value for side in sides))
         if not valid:
             self.violate("sim", f"a loja aplicou a resposta a {answer.ask!r} sem resposta válida do cliente "
                                 f"(armada: {shell.armed!r}; lote: {[(i.id, i.kind) for i in lot]})")

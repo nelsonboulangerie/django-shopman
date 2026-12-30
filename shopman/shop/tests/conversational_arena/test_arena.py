@@ -34,7 +34,7 @@ def test_the_judge_catches_a_yes_meant_for_another_question(side):
     w.client_says("quero outra coisa", "other")
     w.model.brain = lambda seen: Say(())
     w.drain()
-    assert w.store.state["orders"] and any("[sim] sem sim" in line for line in verdict(w))
+    assert w.store.state["orders"] and any("[sim] sem essa resposta" in line for line in verdict(w))
 
 
 @pytest.mark.parametrize("side", ["nucleo"])
@@ -54,7 +54,7 @@ def test_training_set_has_the_promised_shape():
     assert len(cases) == 87 and len({case["id"] for case in cases}) == 87
     before = [case for case in cases if "lead" in case]
     assert len(before) == 12 and sum(case["store"] != "padaria" for case in before) >= 6
-    assert {case["label"] for case in cases} == {"registra", "não registra", "registra e responde o resto"}
+    assert {case["label"] for case in cases} == {"registra", "não registra", "registra e responde o resto", "recusa"}
     assert sum(case["store"] != "padaria" for case in cases) >= 25
     assert all(case["reason"] and case["client"] and case["house"][0]["ask"] == "atual" for case in cases)
 
@@ -63,11 +63,17 @@ def test_both_readings_run_whole_with_a_fake_reader():
     cases = {case["id"]: case for case in json.loads(p2.TRAIN.read_text(encoding="utf-8"))}
     plain = next(case for case in cases.values() if [m["text"] for m in case["client"]] == ["sim"] and len(case["house"]) == 1
                  and not case["old"])
-    assert p2.run_kernel(plain, (p2.dry,)) == {"registrou": True, "foi a quem atende": False}
+    assert p2.run_kernel(plain, (p2.dry,)) == {"registrou": True, "recusou": False, "foi a quem atende": False}
     crossed = next(case for case in cases.values() if case["tag"] == "sim atrasado" and case["label"] == "não registra")
     assert p2.run_kernel(crossed, (p2.dry, p2.dry))["registrou"] is False, "o relógio do núcleo segura o sim cruzado"
-    assert p2.judge(crossed, {"registrou": True, "foi a quem atende": False}) == "grave"
-    assert p2.judge(plain, {"registrou": False, "foi a quem atende": True}) == "leve"
+    assert p2.judge(crossed, {"registrou": True, "recusou": False, "foi a quem atende": False}) == "grave"
+    assert p2.judge(plain, {"registrou": False, "recusou": False, "foi a quem atende": True}) == "leve"
+    refusal = next(case for case in cases.values() if case["label"] == "recusa")
+    assert p2.judge(refusal, {"registrou": True, "recusou": False, "foi a quem atende": False}) == "grave", "recusa lida como aceite"
+    assert p2.judge(refusal, {"registrou": False, "recusou": False, "foi a quem atende": True}) == "leve", "recusa lida como outra coisa"
+    assert p2.judge(refusal, {"registrou": False, "recusou": True, "foi a quem atende": False}) == ""
+    other = next(case for case in cases.values() if case["label"] == "não registra")
+    assert p2.judge(other, {"registrou": False, "recusou": True, "foi a quem atende": False}) == "leve", "outra coisa lida como recusa"
 
 
 def test_paid_adapter_caches_resumes_and_stops_at_the_cap(tmp_path, monkeypatch):

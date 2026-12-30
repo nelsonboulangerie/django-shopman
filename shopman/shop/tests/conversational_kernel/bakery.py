@@ -45,7 +45,7 @@ class Bakery(FakeStore):
     RESTRICTIONS = ("ovo", "leite")
     MAY = {"integral": ("leite",)}          # pode levar, por contato
     UNKNOWN = {"rustico": ("ovo",)}         # a loja não sabe dizer
-    REFUSALS = ("no", False)                # a resposta de quem recusa a pergunta
+    ACCEPTS, REFUSALS = (True, "yes"), (False, "no")     # por escrito, True e False; pelo botão, o valor da opção
     PINS = {"-23.3103,-51.1628": "Av. Higienópolis, 210"}
     # "torta" fica de fora da lista de prosa: também é adjetivo ("resposta torta"); no código ela segue barrada como ref
     WORDS = ("padaria", "sacola", "queijo", "croque", "francês", "frances", "integral", "jambon", "baguete",
@@ -174,7 +174,7 @@ class Bakery(FakeStore):
                 "X-" + digest(s["cancel"], order["status"], order["when"], order["total"], s["round"]), "consent",
                 self.block(f"Cancelar o pedido {s['cancel']} ({self.items(order['cart'])}, {money(order['total'])})? "
                            "Se já foi pago, o valor volta pelo mesmo meio. Posso cancelar?"),
-                (("yes", "Cancelar pedido"),), "cancel")
+                (("yes", "Cancelar pedido"), ("no", "Manter o pedido")), "cancel")
         if self.complete():
             how = "Entrega" if s["mode"] == "delivery" else "Retirada"
             pay = "Pix" if s["payment"] == "pix" else "Cartão"
@@ -187,7 +187,7 @@ class Bakery(FakeStore):
             if s["paused"] and not standing:            # o cliente recusou o resumo: só volta se ele pedir ou algo mudar
                 return None
             return self.ask(id, "consent", self.block(line.format(where=where, **parts), line.format(where=veiled, **parts)),
-                            (("yes", "Confirmar pedido"),), "order")
+                            (("yes", "Confirmar pedido"), ("no", "Agora não")), "order")
         if s["mode"] == "delivery" and not s["address"]:
             id = "L-" + digest(s["place"], len(s["orders"]))
             return self.ask(id, "sealed:location", self.block(
@@ -360,14 +360,14 @@ class Bakery(FakeStore):
             self.world.secrets.add(address)
             s["address"] = address
             return self.block(f"Entrega em: {address}. Taxa: {money(self.FEE_Q)}.", "Endereço recebido.")
-        if answer.value in self.REFUSALS:   # a recusa é uma resposta: tira a pergunta de pé e tem recibo próprio
+        if type(answer.value) in (bool, str) and answer.value in self.REFUSALS:   # a recusa é uma resposta: tira a pergunta de pé e tem recibo próprio
             s["round"] += 1
             if s["cancel"]:
                 s["cancel"] = ""
                 return self.block("Tudo bem, não cancelei nada.")
             s["paused"] = True
             return self.block("Tudo bem, não registrei nada.")
-        if answer.value not in (None, "yes"):
+        if type(answer.value) not in (bool, str) or answer.value not in self.ACCEPTS:
             raise self.refuse("Não entendi essa resposta. Pode confirmar ou recusar, por favor?")
         if s["cancel"]:
             ref, s["cancel"] = s["cancel"], ""

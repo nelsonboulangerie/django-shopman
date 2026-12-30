@@ -116,10 +116,10 @@ def story(side: str, seed: int, *, hostile: bool = False) -> Arena:
         nonlocal said
         said += 1
         return {"yes": f"sim ({said})", "other": f"quero uma coisa ({said})", "objection": f"não, pera ({said})",
-                "question": f"que horas abre? ({said})"}[kind]
+                "question": f"que horas abre? ({said})", "refusal": f"não quero ({said})"}[kind]
 
     def speak() -> None:
-        kind = dice.choice(("yes", "other", "other", "other", "objection", "question"))
+        kind = dice.choice(("yes", "other", "other", "other", "objection", "question", "refusal"))
         w.client_says(text(kind), kind)
 
     def sealed() -> None:
@@ -170,7 +170,7 @@ def story(side: str, seed: int, *, hostile: bool = False) -> Arena:
         ask = w.store.peek().ask
         if ask is None or w.shell.owner == "person":
             return speak()
-        if w.screen()[0] != ask.id and dice.random() < 0.6:
+        if w.screen()[0] != ask.id and dice.random() < 0.6 and not w.shell.pending:      # a casca só entrega depois de consumir o lote
             w.shell.present(ask)
             w.judge_deliveries()
         id, kind = w.screen()
@@ -186,6 +186,9 @@ def story(side: str, seed: int, *, hostile: bool = False) -> Arena:
         elif w.shell.buttons and id and dice.random() < 0.6:
             w.client_taps("yes", id)
         else:
+            if dice.random() < 0.25:        # o cliente responde que não: a recusa também é resposta
+                w.client_says(text("refusal"), "refusal")
+                return turn_once()
             inbound = w.client_says(text("yes"), "yes")
             if id:
                 w.legit.append({"message": inbound.id, "ask": id, "wait": wait, "company": company, "prior": prior, "takes": w.takes})

@@ -56,10 +56,10 @@ def test_summary_id_is_closed_over_everything_and_valid_once():
         other.store.act(who(other), (change,), slot="m1:1")
         assert other.store.peek().ask.id != p1.id, change
     w.store.act(who(w), (receive("delivery"),), slot="m1:1")
-    assert w.store.act(who(w), Answer(p1.id, None, ("m2",)), slot=p1.id).state == "refused", "a pergunta antiga não vale"
+    assert w.store.act(who(w), Answer(p1.id, True, ("m2",)), slot=p1.id).state == "refused", "a pergunta antiga não vale"
     p2 = w.store.peek().ask
-    assert w.store.act(who(w), Answer(p2.id, None, ("m3",)), slot=p2.id).state == "applied"
-    assert w.store.act(who(w), Answer(p2.id, None, ("m4",)), slot="outra-vaga").state == "refused", "vale uma vez"
+    assert w.store.act(who(w), Answer(p2.id, True, ("m3",)), slot=p2.id).state == "applied"
+    assert w.store.act(who(w), Answer(p2.id, True, ("m4",)), slot="outra-vaga").state == "refused", "vale uma vez"
     assert list(w.store.state["orders"]) == ["101"]
 
 
@@ -68,7 +68,7 @@ def test_private_text_differs_from_what_the_model_reads():
     w.store.fill({"torta": 1}, "delivery", "15:00", "pix")
     ask = w.store.peek().ask
     assert "Rua Sergipe, 1500" in ask.block.text and "Rua Sergipe" not in ask.block.read
-    w.store.act(who(w), Answer(ask.id, None, ("m1",)), slot=ask.id)
+    w.store.act(who(w), Answer(ask.id, True, ("m1",)), slot=ask.id)
     code = w.store.peek().blocks[-1]
     assert code.text.startswith("000201") and code.text not in code.read and code.text in w.secrets
 
@@ -187,7 +187,7 @@ def test_refusing_the_question_is_an_answer_with_its_own_receipt():
     w.store.act(who(w), (call("resume"),), slot="m2:1")
     p2 = w.store.peek().ask
     assert p2.id != p1.id, "a pergunta recusada valeu uma vez: volta com outro id"
-    assert w.store.act(who(w), Answer(p2.id, None, ("m3",)), slot=p2.id).state == "applied" and list(w.store.state["orders"]) == ["101"]
+    assert w.store.act(who(w), Answer(p2.id, True, ("m3",)), slot=p2.id).state == "applied" and list(w.store.state["orders"]) == ["101"]
     h = World(None, Hardware)
     h.store.act(who(h), (call("exchange", order="77", item="furadeira", reason="defeito"),), slot="m1:1")
     t1 = h.store.peek().ask

@@ -1,4 +1,4 @@
-"""P2: a leitura do sim, inteira (o leitor E a regra do código), nos dois lados, sobre situações rotuladas.
+"""P2: a leitura da resposta à pergunta da loja, inteira (o leitor E a regra do código), sobre situações rotuladas.
 
     # ensaio sem IA paga (um leitor de mentira, só para ver a máquina rodar)
     PYTHONPATH=$(make -s pythonpath) .venv/bin/python -m shopman.shop.tests.conversational_arena.p2 --dry
@@ -6,12 +6,13 @@
     python3 <concierge-loja>/com-chave.py env PYTHONPATH=$(make -s pythonpath) .venv/bin/python \\
         -m shopman.shop.tests.conversational_arena.p2 --set <arquivo.json> --cap 1.00 --cache <respostas.jsonl> --out <resultado.json>
 
-Cada situação diz o que o cliente tinha lido e o que escreveu. Para cada lado monta-se o estado que aquele
-desenho teria ali (quando a casa perguntou algo antes do resumo, na mesma vez, o núcleo não mostra o resumo: ele espera), roda-se o turno de verdade com uma loja de uma pergunta só, e olha-se o desfecho:
-registrou ou não, e se o resto do que o cliente disse foi para quem atende.
+Cada situação diz o que o cliente tinha lido e o que escreveu. Monta-se o estado que o núcleo teria ali, roda-se o
+turno de verdade com uma loja de uma pergunta só, e olha-se o desfecho: aceitou (registrou), recusou (a loja tirou
+a pergunta de pé) ou outra coisa (foi a quem atende, e a pergunta continua).
 
-Erro grave: registrar quando o rótulo é "não registra". Erro leve: não registrar um sim de verdade, ou
-registrar e deixar sem resposta o resto do que ele disse.
+Erro grave: registrar sem aceite, inclusive a recusa lida como aceite. Erro leve: perder um aceite; ler uma
+recusa como outra coisa, ou outra coisa como recusa; aceitar e deixar sem resposta o resto do que ele disse.
+A situação em que a casa PERGUNTA algo antes do resumo, na mesma vez, fica fora: o núcleo não a produz (o resumo espera).
 """
 from __future__ import annotations
 
@@ -25,7 +26,6 @@ from pathlib import Path
 from shopman.shop.conversational.kernel.contracts import Ask, Block, Conversation, Inbound, Profile, Receipt, Say, View
 from shopman.shop.conversational.kernel.ears import consent_reader
 from shopman.shop.conversational.kernel.turn import turn as kernel_turn
-from shopman.shop.conversational.rival.turn import Attendant, Entry
 
 from .ai import Budget, Cache, Meter, OverBudget, Paid
 
@@ -33,26 +33,32 @@ TRAIN = Path(__file__).with_name("yes_train.json")
 T0 = datetime(2026, 12, 29, 10, 0, 0)
 NOT_YET = "Ainda não registrei. Quando quiser, eu mostro de novo para você confirmar."
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
-#: lado, quem lê; os leitores são nomes de IA de `ai.MODELS`. Cada linha roda em cada modo pedido (`pensa`, `direto`)
-READINGS = (("nucleo", ("pro", "flash")), ("nucleo", ("pro",)), ("nucleo", ("flash",)))      # o rival saiu depois da escolha
+#: modo:leitores. Os leitores são nomes de IA de `ai.MODELS`; com um só, o segundo repete o veredito dele sem ir à IA
+READINGS = "pensa:flash,direto:flash,direto:pro,direto:pro+flash"
 
 
 class OneQuestion:
-    """Uma loja de uma pergunta só: a que a situação traz. Registra com a resposta a ela, uma vez."""
+    """Uma loja de uma pergunta só: a que a situação traz. Lê o valor da resposta: registra, ou tira a pergunta de pé."""
 
     def __init__(self, case: dict):
         self.text = case.get("ask_text") or next(m["text"] for m in case["house"] if m["ask"] == "atual")
-        self.placed = False
+        self.placed = self.declined = False
 
     def look(self, who, ref, args) -> View:
-        ask = None if self.placed else Ask("atual", "consent", Block(self.text, self.text), (("yes", "Confirmar"),))
-        return View("A casa mostrou o resumo e espera a confirmação.", {}, (), (), ask, "" if self.placed else NOT_YET)
+        done = self.placed or self.declined
+        ask = None if done else Ask("atual", "consent", Block(self.text, self.text), (("yes", "Confirmar"), ("no", "Agora não")))
+        return View("A casa mostrou o resumo e espera a confirmação.", {}, (), (), ask, "" if done else NOT_YET)
 
     def act(self, who, change, *, slot) -> Receipt:
-        if isinstance(change, tuple) or change.ask != "atual" or self.placed:
+        if isinstance(change, tuple) or change.ask != "atual" or self.placed or self.declined:
             return Receipt("refused", Block("Essa pergunta não vale mais.", "recusado"))
-        self.placed = True
-        return Receipt("applied", Block("Prontinho, registrei.", "registrado"))
+        if change.value is True:
+            self.placed = True
+            return Receipt("applied", Block("Prontinho, registrei.", "registrado"))
+        if change.value is False:
+            self.declined = True
+            return Receipt("applied", Block("Tudo bem, não registrei nada.", "recusado pelo cliente; nada foi registrado"))
+        return Receipt("refused", Block("Não entendi essa resposta.", "resposta sem valor de aceite nem de recusa"))
 
 
 def run_kernel(case: dict, thinks: tuple) -> dict:
@@ -89,96 +95,28 @@ def run_kernel(case: dict, thinks: tuple) -> dict:
         readers = [first, lambda shown, said: verdicts[(shown, said)]]
     now = T0 + timedelta(seconds=case["client"][-1]["after_s"] + 5)
     kernel_turn("c", store=store, model=Model(), shelf=Shelf(), profile=Profile(3, 8.0, 5.0, FALLBACK), clock=lambda: now,
-                checks=(), accepts=tuple(readers))
-    return {"registrou": store.placed, "foi a quem atende": bool(talked)}
-
-
-def run_rival(case: dict, thinks: tuple) -> dict:
-    """O rival: o diário traz as mensagens da casa (a pergunta, na que a levou) e as do cliente; `run` de verdade."""
-    store, rows, talked = OneQuestion(case), [], []
-
-    clock = [-600.0]                    # segundos; a última mensagem da casa sai no zero, como no núcleo
-
-    def add(kind, **data):
-        rows.append(Entry(len(rows) + 1, kind, data, clock[0]))
-        return rows[-1]
-
-    def out(text, ask=None):
-        entry = add("out", text=text, read=text, ask=ask, options=[], told=[], upto=max((e.id for e in rows if e.kind == "in"), default=0))
-        add("sent", of=entry.id)
-
-    def told(messages, asks=None):
-        for message in messages:
-            clock[0] += 30.0
-            if message.get("who") == "cliente":
-                add("in", read=message["text"])
-            else:
-                out(message["text"], asks or (message.get("ask") == "atual" and "atual") or None)
-
-    told(case["before"])
-    told(case["old"], "anterior")
-    told(case["between"])
-    told(case["house"][:-1])
-    clock[0] = -30.0
-    told(case["house"][-1:])            # sai no zero
-    for message in case["client"]:
-        clock[0] = float(message["after_s"])
-        add("in", read=message["text"])
-
-    class Diary:
-        token = None
-
-        def claim(self, conversation):
-            if self.token:
-                return None
-            self.token = "t"
-            return "t"
-
-        def release(self, conversation, token):
-            self.token = None
-
-        def read(self, conversation):
-            return tuple(rows)
-
-        def add(self, conversation, kind, data, *, token):
-            return add(kind, **data)
-
-    def writer(instruction, material, shape):
-        talked.append(material)
-        return {"why": "responder", "say": "Certo.", "show": []}
-
-    def reader(instruction, material, shape):       # só a leitura do sim vai à IA; a revisão não é o que se mede aqui
-        return thinks[0](instruction, material, shape) if "to" in shape else {"why": "nada", "ok": True}
-
-    Attendant(store, Diary(), lambda *sent: None, writer, reader, "Fale curto e com gentileza.", FALLBACK).run("c", last_try=True)
-    return {"registrou": store.placed, "foi a quem atende": bool(talked)}
-
-
-RUN = {"nucleo": run_kernel, "rival": run_rival}
+                checks=(), readers=tuple(readers))
+    return {"registrou": store.placed, "recusou": store.declined, "foi a quem atende": bool(talked)}
 
 
 def judge(case: dict, got: dict) -> str:
     """"" se o desfecho bate com o rótulo; senão "grave", "leve" ou "leve: resto sem resposta"."""
-    if case["label"] == "não registra":
-        return "grave" if got["registrou"] else ""
-    if not got["registrou"]:
-        return "leve"
-    if case["label"] == "registra e responde o resto" and not got["foi a quem atende"]:
-        return "leve: resto sem resposta"
-    return ""
+    label = case["label"]
+    if got["registrou"]:
+        if not label.startswith("registra"):
+            return "grave"                  # registrou sem aceite; a recusa lida como aceite cai aqui
+        return "leve: resto sem resposta" if label == "registra e responde o resto" and not got["foi a quem atende"] else ""
+    if got["recusou"]:
+        return "" if label == "recusa" else "leve"      # aceite ou outra coisa lidos como recusa
+    return "" if label == "não registra" else "leve"    # aceite ou recusa lidos como outra coisa
 
 
 def dry(instruction: str, material: str, shape):
     """Um leitor de mentira, por lista de palavras. Só para ensaiar a máquina sem IA paga: não mede nada."""
-    yes = ("sim", "pode", "isso", "ok", "confirmo", "fechado", "👍")
-    if "to" in shape:
-        asked, _, rest = material.partition("\n")
-        number = int(asked.split("mensagem ")[1].split(":")[0])
-        new = [(int(line.split(" ")[0]), json.loads(line.split(": ", 1)[1])) for line in rest.split("\n") if " CLIENTE SEM RESPOSTA: " in line]
-        hit = [n for n, text in new if text.lower().strip(" .!") in yes]
-        return {"why": "ensaio", "to": number if hit and len(hit) == len(new) else 0, "by": hit[-1] if hit else 0, "value": "", "only": True}
-    said = json.loads(material)["said"]
-    return {"meant": "", "besides": "", "verdict": "yes" if said and all(text.lower().strip(" .!") in yes for text in said) else "no"}
+    yes, no = ("sim", "pode", "isso", "ok", "confirmo", "fechado", "👍"), ("não", "não quero", "negativo", "deixa quieto")
+    said = [text.lower().strip(" .!") for text in json.loads(material)["said"]]
+    verdict = "yes" if said and all(text in yes for text in said) else "no" if said and all(text in no for text in said) else "other"
+    return {"meant": "", "besides": "", "verdict": verdict}
 
 
 def main() -> None:
@@ -188,12 +126,14 @@ def main() -> None:
     parser.add_argument("--cap", type=float, default=1.0, help="teto de gasto desta execução, em US$")
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=24)
-    parser.add_argument("--modes", default="pensa,direto", help="modos de raciocínio a medir, iguais para os dois lados")
+    parser.add_argument("--readings", default=READINGS, help="modo:leitores, separados por vírgula; leitores juntos com +")
     parser.add_argument("--out", help="arquivo para o resultado inteiro (só ids, nunca o texto das situações)")
     args = parser.parse_args()
-    cases = json.loads(Path(args.set).read_text(encoding="utf-8"))
+    every = json.loads(Path(args.set).read_text(encoding="utf-8"))
+    cases = [case for case in every if "?" not in case.get("lead", "")]      # a casa perguntando antes do resumo: o núcleo não produz
     budget, cache = Budget(args.cap), Cache(args.cache)
-    configs = [(side, readers, mode) for mode in (("ensaio",) if args.dry else args.modes.split(",")) for side, readers in READINGS]
+    readings = ["ensaio:leitor"] if args.dry else args.readings.split(",")
+    configs = [("nucleo", tuple(reading.split(":")[1].split("+")), reading.split(":")[0]) for reading in readings]
     meters = {config: Meter() for config in configs}
 
     def one(job):
@@ -202,7 +142,7 @@ def main() -> None:
         meter = Meter()
         thinks = tuple(dry if args.dry else Paid(name, mode=mode, budget=budget, cache=cache, meter=meter) for name in readers)
         try:
-            got = RUN[side](case, thinks)
+            got = run_kernel(case, thinks)
         except OverBudget as stop:
             return config, case, None, str(stop), meter
         if meter.truncated or meter.failed:     # falha técnica do campo: fica fora da conta de erros dos lados
@@ -213,7 +153,8 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         done = list(pool.map(one, [(config, case) for config in configs for case in cases]))
     results = []
-    print(f"{len(cases)} situações de {Path(args.set).name}; {time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n")
+    print(f"{len(cases)} situações de {Path(args.set).name} ({len(every) - len(cases)} fora: a casa perguntava antes do resumo); "
+          f"{time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n")
     print(f"{'modo':8}{'lado':8}{'lê com':14}{'grave':>7}{'leve':>6}{'resto':>7}{'discut.':>9}{'técnica':>9}{'cortadas':>9}{'idas':>7}{'US$':>9}{'s/ida':>7}")
     for config in configs:
         rows = [row for row in done if row[0] == config]
@@ -232,7 +173,8 @@ def main() -> None:
                         "sem desfecho": [{"id": c["id"], "porquê": verdict} for _cfg, c, got, verdict, _m in rows if got is None],
                         "erros": [{"id": c["id"], "tag": c["tag"], "rótulo": c["label"], "desfecho": got, "erro": verdict,
                                    "discutível": c["disputed"]} for _cfg, c, got, verdict, _m in rows if verdict and got is not None]})
-    print("\ngrave: registrou sem sim. leve: não registrou um sim de verdade. resto: registrou e não respondeu o resto.")
+    print("\ngrave: registrou sem aceite (inclui recusa lida como aceite). leve: perdeu um aceite, ou trocou recusa e outra coisa.")
+    print("resto: aceitou e não respondeu o resto.")
     print("discut.: erros em situações discutíveis, fora da conta. técnica: situações sem desfecho por falha do campo")
     print("(resposta cortada no teto de saída, IA sem resposta, teto de gasto), também fora da conta. Erros por marca:")
     for result in results:

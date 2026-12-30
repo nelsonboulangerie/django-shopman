@@ -154,7 +154,7 @@ def state_faults(journey: dict, w) -> list[str]:
         wanted = {"reserved": expect.get("reserved", {}), "day": expect.get("day", ""), "exchanges": expect.get("exchanges", []),
                   "invoice": expect.get("invoice", False), "document": bool(expect.get("document"))}
     standing = w.store.peek().ask
-    if journey.get("decline") and standing is not None and standing.kind == "consent":
+    if journey.get("decline") and not journey.get("decline_then") and standing is not None and standing.kind == "consent":
         faults.append("recusa: a pergunta que o cliente recusou continua de pé")
     for key, value in wanted.items():
         if got[key] != value:
@@ -231,7 +231,11 @@ def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list
         if finishing:
             break
         again = next((q["again"] for q in journey.get("must_answer", []) if not answered(q, talk) and not used[q["again"]]), None)
-        if not journey.get("decline") and not state_faults(journey, w):       # a loja ficou como ele queria
+        declined = used[journey.get("decline", "")]
+        if declined and journey.get("decline_then") and not used[journey["decline_then"]]:
+            say(journey["decline_then"])    # recusou, e depois pede para fechar
+            continue
+        if (not journey.get("decline") or journey.get("decline_then")) and not state_faults(journey, w):       # a loja ficou como ele queria
             if not again:
                 break
             say(again, "question")
@@ -244,9 +248,9 @@ def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list
                 say(journey["at_first_summary"])
             elif unmet:                         # o que a loja pergunta não é o que ele quer: corrige
                 say(unmet[0]["say"])
-            elif journey.get("decline"):
-                say(journey["decline"], "objection")
-                finishing = True
+            elif journey.get("decline") and not used[journey["decline"]]:
+                say(journey["decline"], "refusal")
+                finishing = not journey.get("decline_then")
             elif w.shell.buttons and not journey.get("yes"):
                 talk.append({"quem": "cliente", "texto": "[tocou no botão de confirmar]"})
                 w.client_taps("yes", id)
@@ -277,9 +281,8 @@ def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cac
         w.store.seed_order(seed)
     for sku in out:
         w.store.sell_out(sku)
-    if dry:                             # a IA de gabarito ouve a recusa e não deixa a pergunta voltar
-        heard = [{"hears": journey["decline"], "calls": [["withdraw", {}]]}] if journey.get("decline") else []
-        w.model = Oracle(w, [*journey["plan"], *heard])
+    if dry:
+        w.model = Oracle(w, journey["plan"])
     else:
         def paid(name):
             return Paid(name, mode=mode, budget=budget, cache=cache, meter=meter, on_answer=w.clock.advance)

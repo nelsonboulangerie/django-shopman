@@ -64,7 +64,7 @@ MUTANTS = (
            S + '                root = store.look(who, "", {})\n',
            S + '                root = store.look(who, "", {})\n'
            "                if root.ask is not None and any(offers[item.offer].asks for item in asked):\n"
-           "                    act(Answer(root.ask.id, None, ids), root.ask.id)\n"
+           "                    act(Answer(root.ask.id, True, ids), root.ask.id)\n"
            '                    root = store.look(who, "", {})\n',
            ("r13_other_store_other_channel", "cancel_opens_a_question_and_only_the_yes_cancels"), "sim"),
     Mutant("leaks_text", "vaza `text`: a mesa da IA leva o que só o cliente lê",
@@ -173,7 +173,22 @@ MUTANTS = (
            "if not (ask is not None and r.topic and r.topic == ask.topic)]", "if not (ask is not None and r.state == 'applied')]",
            ("receipt_with_another_topic_still_comes_out_beside_the_summary",)),
     Mutant("one_reader_is_enough", "registra com um leitor só",
-           "if len(accepts) >= 2 else []", "if len(accepts) >= 1 else []", ("text_yes_needs_two_readers",)),
+           "if len(readers) >= 2 else []", "if len(readers) >= 1 else []", ("text_yes_needs_two_readers",)),
+    Mutant("refusal_goes_as_a_yes", "manda a recusa escrita como se fosse aceite",
+           "        answer(live.id, sides.pop(), tuple(i.id for i in clients))", "        answer(live.id, True, tuple(i.id for i in clients))",
+           ("written_refusal_goes_the_way_of_the_yes", "written_refusal_of_a_cancellation_keeps_the_order"), "sim"),
+    Mutant("refusal_is_left_to_the_model", "a regra antiga: só o sim é executado, e a recusa fica para a IA",
+           "    replied = bool(verdicts) and None not in verdicts and len(sides) == 1",
+           "    replied = bool(verdicts) and None not in verdicts and sides == {True}",
+           ("written_refusal_goes_the_way_of_the_yes", "written_refusal_of_an_exchange")),
+    Mutant("readers_on_different_sides_answer", "executa a resposta quando um leitor leu sim e o outro leu não",
+           "    replied = bool(verdicts) and None not in verdicts and len(sides) == 1",
+           "    replied = bool(verdicts) and None not in verdicts",
+           ("readers_on_different_sides_do_not_answer",)),
+    Mutant("one_reader_answering_is_enough", "executa a resposta com um leitor dizendo que não era resposta",
+           "    replied = bool(verdicts) and None not in verdicts and len(sides) == 1",
+           "    replied = bool(verdicts) and len(sides) == 1",
+           ("text_yes_needs_every_reader_to_agree",)),
     Mutant("yes_in_a_mixed_lot", "registra com o sim por texto que veio junto de um botão ou de um dado lacrado",
            'texts and len(texts) == len(clients) and all(settled(i) for i in clients)', 'texts and all(settled(i) for i in clients)',
            ("text_yes_with_a_stray_sealed_entry_goes_to_the_model",)),

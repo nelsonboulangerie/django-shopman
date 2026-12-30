@@ -539,7 +539,7 @@ def c10_text_yes_registers_without_the_model(new):
     w.run()
     reads(w, REGISTERED, ORDER_JAMBON, pix("101"))
     pix_alone(w)
-    assert [(a.change, a.slot, a.receipt.state) for a in w.store.acts] == [(Answer(p1.id, None, ("m1",)), p1.id, "applied")]
+    assert [(a.change, a.slot, a.receipt.state) for a in w.store.acts] == [(Answer(p1.id, True, ("m1",)), p1.id, "applied")]
     assert w.model.tables == [], "o sim por texto vai da leitura ao registro sem IA"
     assert all(reader.calls == [(p1.block.read, ("Sim",))] for reader in w.readers)
     assert list(orders(w)) == ["101"]
@@ -842,7 +842,7 @@ def r13_other_store_other_channel(new):
     w.run()
     t1 = w.store.peek().ask
     reads(w, EXCHANGE_ASK)
-    assert w.shell.deliveries[-1].buttons == (("yes", "Confirmar troca"),)
+    assert w.shell.deliveries[-1].buttons == (("yes", "Confirmar troca"), ("no", "Agora não"))
     assert w.shell.armed == t1.id and w.store.state["exchanges"] == [], "pedir não executa: abre a pergunta"
     w.clock.advance(2)
     tap = w.shell.taps()
@@ -1005,6 +1005,138 @@ def wait_then_quick_yes_when_the_model_stayed_silent(new):
     w.shell.says("sim")
     w.run()
     assert list(orders(w)) == ["101"]
+
+
+# ── a recusa segue o caminho do sim ──────────────────────────────────────────
+KEPT = "O pedido está guardado, sem registrar. Quando quiser fechar, é só me dizer."
+
+
+def refusal_registers_nothing(new, store_cls=Bakery):
+    """O cliente recusa o resumo por escrito. Com uma loja que lê o valor da resposta, nada é registrado."""
+    w = new(store_cls)
+    w.store.fill({"torta": 1}, "pickup", "15:00", "pix")
+    p1 = w.store.peek().ask
+    w.shell.present(p1)
+    w.two_readers()
+    w.clock.advance(30)
+    w.shell.says("não quero")
+    w.run()
+    assert [(a.change, a.slot) for a in w.store.acts] == [(Answer(p1.id, False, ("m1",)), p1.id)], "por escrito, a recusa é False"
+    assert orders(w) == {}, "quem recusou não tem pedido registrado"
+    return w, p1
+
+
+@proof()
+def written_refusal_goes_the_way_of_the_yes(new):
+    w, p1 = refusal_registers_nothing(new)
+    assert w.model.tables == [], "numa recusa pura a IA não é chamada"
+    reads(w, "Tudo bem, não registrei nada.", KEPT)
+    assert w.store.peek().ask is None and w.store.state["cart"] == {"torta": 1}
+    quiet(w)
+    w.clock.advance(30)
+    w.shell.says("vocês abrem amanhã?")
+    w.model.then(Say(("Abrimos, sim.",)))
+    w.run()
+    reads(w, "Abrimos, sim.")                # a loja não pergunta de novo sozinha
+    w.clock.advance(30)
+    w.shell.says("pode fechar agora")
+    w.model.then((call("resume"),), Say(()))
+    w.run()
+    p2 = w.store.peek().ask
+    reads(w, P_PICKUP)
+    assert p2.id != p1.id and w.shell.armed == p2.id, "a pergunta refeita tem id novo"
+    w.clock.advance(30)
+    w.shell.says("sim")
+    w.run()
+    assert list(orders(w)) == ["101"], "com o mesmo id, o sim receberia o recibo da recusa"
+    reads(w, REGISTERED, "Pedido 101 registrado: 1 Torta. Total: R$ 50,00. Para pagar, copie o código abaixo.", pix("101"))
+
+
+@proof()
+def written_refusal_of_a_cancellation_keeps_the_order(new):
+    w = new(Bakery)
+    ref = w.store.seed_order({"torta": 1})
+    w.two_readers()
+    w.shell.says("cancela o meu pedido")
+    w.model.then((call("cancel", order=ref),))
+    w.run()
+    w.clock.advance(30)
+    w.shell.says("não")
+    w.run()
+    reads(w, "Tudo bem, não cancelei nada.", "Pedido 101 registrado: 1 Torta. Total: R$ 50,00. O pagamento fica para a hora de receber.")
+    assert orders(w)[ref]["status"] == "registered" and w.store.peek().ask is None      # a pergunta saiu de pé: o retrato do pedido sai
+    quiet(w)
+
+
+@proof()
+def written_refusal_of_an_exchange(new):
+    w = new(Hardware)
+    w.two_readers()
+    w.shell.says("a furadeira do pedido 77 veio com defeito, quero trocar")
+    w.model.then((call("exchange", order="77", item="furadeira", reason="defeito"),))
+    w.run()
+    w.clock.advance(30)
+    w.shell.says("deixa quieto")
+    w.run()
+    reads(w, "Tudo bem, não sigo com a troca. Se mudar de ideia, é só me avisar.")
+    assert w.store.peek().ask is None and w.store.state["exchanges"] == []
+    quiet(w)
+
+
+@proof("buttons")
+def refusal_by_button_carries_the_value_of_the_option(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(2)
+    tap = w.shell.taps("no")
+    w.run()
+    assert w.store.acts[-1].change == Answer(p1.id, "no", (tap.id,)), "pelo botão, o valor é o da opção"
+    reads(w, "Tudo bem, não registrei nada.", KEPT)
+    assert orders(w) == {} and w.store.peek().ask is None
+    quiet(w)
+
+
+@proof()
+def yes_and_no_together_are_not_an_answer(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(30)
+    w.shell.says("sim")
+    w.shell.says("não")
+    w.model.then(Say(("Me diga com calma: registro ou não?",)))
+    w.run()
+    assert w.store.acts == [] and orders(w) == {} and len(w.model.tables) == 1, "um sim e um não juntos são outra coisa"
+    assert w.store.peek().ask.id == p1.id
+
+
+@proof()
+def readers_on_different_sides_do_not_answer(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.readers = (Reader(w, lambda shown, said: (True, False)), Reader(w, lambda shown, said: (False, False)))
+    w.clock.advance(30)
+    w.shell.says("tá")
+    w.run()
+    assert w.store.acts == [] and orders(w) == {} and len(w.model.tables) == 1, "um leitor leu sim e o outro leu não: ninguém responde"
+    assert w.store.peek().ask.id == p1.id
+
+
+@proof()
+def refusal_before_there_was_time_to_read_does_not_count(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(1)
+    w.shell.says("não quero")
+    w.run()
+    assert w.store.acts == [] and w.store.peek().ask.id == p1.id, "o não que chegou antes de dar tempo de ler vale o mesmo que o sim: nada"
+
+
+@proof()
+def refusal_and_something_else_calls_the_model_for_the_rest(new):
+    w, _p1 = summary_on_screen(new, "pickup")
+    w.readers = (Reader(w, lambda shown, said: (False, True)), Reader(w, lambda shown, said: (False, False)))
+    w.clock.advance(30)
+    w.shell.says("não quero. vocês abrem domingo?")
+    w.model.then(Say(("Abrimos, sim.",)))
+    w.run()
+    reads(w, "Abrimos, sim.", "Tudo bem, não registrei nada.")       # basta um leitor dizer que houve mais
+    assert orders(w) == {} and w.store.peek().ask is None and len(w.model.tables) == 1
 
 
 @proof()

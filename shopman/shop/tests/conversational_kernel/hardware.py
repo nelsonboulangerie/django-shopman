@@ -74,7 +74,7 @@ class Hardware(FakeStore):
                 "T-" + digest(order, sku, reason, len(s["exchanges"]), s["round"]), "consent",
                 self.block(line.format(item=self.name(sku), order=order, where=f"em {s['orders'][order]['address']}"),
                            line.format(item=self.name(sku), order=order, where="no endereço do pedido")),
-                (("yes", "Confirmar troca"),), "exchange")
+                (("yes", "Confirmar troca"), ("no", "Agora não")), "exchange")
         if s["invoice"] and not s["document"]:
             id = "D-" + digest("document", len(s["exchanges"]))
             return self.ask(id, "sealed:document", self.block(
@@ -141,10 +141,10 @@ class Hardware(FakeStore):
                 raise self.refuse("Não consegui ler o documento. Pode mandar de novo, por favor?")
             s["document"] = answer.value
             return self.block(f"Nota no documento {answer.value}.", "Documento recebido.")
-        if answer.value in ("no", False):   # a recusa é uma resposta: tira a pergunta de pé e tem recibo próprio
+        if type(answer.value) in (bool, str) and answer.value in (False, "no"):   # a recusa é uma resposta: tira a pergunta de pé e tem recibo próprio
             s["exchange"], s["round"] = None, s["round"] + 1
             return self.block("Tudo bem, não sigo com a troca. Se mudar de ideia, é só me avisar.")
-        if answer.value not in (None, "yes"):
+        if type(answer.value) not in (bool, str) or answer.value not in (True, "yes"):
             raise self.refuse("Não entendi essa resposta. Pode confirmar ou recusar, por favor?")
         s["exchanges"].append(s["exchange"])
         s["exchange"] = None

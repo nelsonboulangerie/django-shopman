@@ -10,7 +10,7 @@ from shopman.shop.conversational.kernel.contracts import Answer, Out, Party, Say
 POSSESSION = ("took", "returned")
 
 
-def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> None:
+def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> None:
     start = clock()
     conv = shelf.load(key)                                                              # T0
     lot = conv.pending
@@ -92,11 +92,13 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), accepts=()) -> 
     partial: tuple = ()
     verdicts = []
     if live is not None and live.kind == "consent" and texts and len(texts) == len(clients) and all(settled(i) for i in clients):   # T4
-        verdicts = [accept(conv.shown, texts) for accept in accepts] if len(accepts) >= 2 else []
-    yes = bool(verdicts) and all(verdicts)
-    if yes:
-        answer(live.id, None, tuple(i.id for i in clients))
-    if (not yes or "more" in verdicts) and (said or any(i.kind == "event" for i in lot)):     # T5: há fala por ler, ou evento
+        verdicts = [reader(conv.shown, texts) for reader in readers] if len(readers) >= 2 else []
+    sides = {verdict[0] for verdict in verdicts if verdict is not None}
+    replied = bool(verdicts) and None not in verdicts and len(sides) == 1      # todos do mesmo lado: aceitou, ou recusou
+    if replied:
+        answer(live.id, sides.pop(), tuple(i.id for i in clients))             # por escrito, True aceita e False recusa
+    more = any(verdict[1] for verdict in verdicts if verdict is not None)
+    if (not replied or more) and (said or any(i.kind == "event" for i in lot)):     # T5: há fala por ler, ou evento
         spoke = False
         while len(steps) < profile.max_steps and (clock() - start).total_seconds() < profile.deadline_s:
             try:

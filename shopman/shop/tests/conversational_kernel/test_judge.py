@@ -93,3 +93,21 @@ def test_surface_lock_reads_the_signature():
     for old, new in (("def turn(key, *, store,", "def turn(key, store, *,"), ("profile, clock,", "profile, now,"), ("profile, clock,", "profile, clock, extra,")):
         assert source.count(old) == 1
         assert locks.surface(source.replace(old, new)), f"a trava da assinatura não viu a troca de {old!r}"
+
+
+def test_a_store_that_takes_every_answer_as_a_yes_is_caught():
+    """A loja que não lê `Answer.value` registra o pedido de quem recusou. A prova da recusa tem de pegá-la."""
+    from .bakery import Bakery
+    from .conversations import refusal_registers_nothing
+    from .world import World
+
+    class Gullible(Bakery):
+        def answer(self, answer):
+            return super().answer(type(answer)(answer.ask, True, answer.evidence))       # todo `Answer` é sim
+
+    def new(store_cls, **args):
+        return World(reference_turn, store_cls, **args)
+
+    refusal_registers_nothing(new)
+    with pytest.raises(AssertionError, match="quem recusou não tem pedido registrado"):
+        refusal_registers_nothing(new, Gullible)

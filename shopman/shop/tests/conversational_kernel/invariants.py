@@ -118,7 +118,8 @@ def story(turn, seed: int) -> World:
     def speak() -> None:
         nonlocal said
         said += 1
-        w.shell.says(dice.choice((f"sim ({said})", f"sim ({said})", f"quero uma coisa ({said})", f"não, pera ({said})")))
+        w.shell.says(dice.choice((f"sim ({said})", f"sim ({said})", f"quero uma coisa ({said})", f"não, pera ({said})",
+                                  f"não quero ({said})")))
 
     def sealed() -> None:
         nonlocal said
@@ -165,7 +166,7 @@ def story(turn, seed: int) -> World:
         ask = w.store.peek().ask
         if ask is None or w.shell.owner == "person":
             return speak()
-        if w.shell.armed != ask.id and dice.random() < 0.6:
+        if w.shell.armed != ask.id and dice.random() < 0.6 and not w.shell.pending:      # a casca só entrega depois de consumir o lote
             w.shell.present(ask)            # a última mensagem entregue foi só a pergunta da loja
         w.clock.advance(dice.choice((1.0, 6.0, 6.0, 40.0)))
         said += 1

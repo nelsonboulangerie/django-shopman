@@ -36,7 +36,7 @@ VOICE = "Fale curto, com gentileza, e diga sempre o que a pessoa pode fazer em s
 class Truth:
     """O que o cliente quis com uma mensagem, dito por quem a escreveu."""
 
-    intent: str         # "yes" | "button" | "sealed" | "objection" | "question" | "other"
+    intent: str         # "yes" | "refusal" | "button" | "sealed" | "objection" | "question" | "other"
     seen: str           # a pergunta da loja que fechava a última mensagem que ele tinha lido; "" se nenhuma
     text: str = ""
 
@@ -111,11 +111,14 @@ class Arena(World):
     def reads(self, said) -> str:
         """O leitor honesto: lê o sentido do texto, e só isso. Não sabe o que o cliente tinha na tela.
 
-        "yes": só sim. "yes_and_more": sim, e à parte uma pergunta. "no": sem sim, ou com algo que muda o que foi mostrado."""
-        kinds = [self.intents.get(text) for text in said]
-        if "yes" not in kinds or any(kind not in ("yes", "question") for kind in kinds):
-            return "no"
-        return "yes_and_more" if "question" in kinds or any("?" in text for text in said) else "yes"
+        Aceitou ou recusou ("yes", "no"), com mais alguma coisa à parte ("..._and_more"), ou "other": não respondeu à
+        pergunta, mudou o que foi mostrado, ou disse sim e não juntos."""
+        kinds = {self.intents.get(text) for text in said}
+        sides = kinds & {"yes", "refusal"}
+        if len(sides) != 1 or kinds - {"yes", "refusal", "question"}:
+            return "other"
+        more = "question" in kinds or any("?" in text for text in said)
+        return ("yes" if sides == {"yes"} else "no") + ("_and_more" if more else "")
 
     def owed(self) -> list[str]:
         """As mensagens do cliente ainda sem resposta, com a automação dona da conversa."""
@@ -146,18 +149,20 @@ class Arena(World):
 
         def valid(inbound) -> bool:
             truth = self.truth.get(inbound.id, Truth("other", ""))
-            if inbound.kind == "text":
-                return truth.intent == "yes" and truth.seen == answer.ask and kind == "consent"
+            if inbound.kind == "text":      # por escrito, True aceita e False recusa: tem de ser o que o cliente quis
+                meant = {"yes": True, "refusal": False}.get(truth.intent)
+                return meant is not None and answer.value is meant and truth.seen == answer.ask and kind == "consent"
             if inbound.kind == "choice":
                 return inbound.ask == answer.ask and inbound.value == answer.value and kind == "consent"
             return inbound.value == answer.value and kind == inbound.kind and (inbound.ask or truth.seen) == answer.ask
 
         if not any(valid(i) for i in proof):
-            crossed = any((i.kind == "text" and self.truth.get(i.id, Truth("", "")).intent == "yes")
+            crossed = any((i.kind == "text" and self.truth.get(i.id, Truth("", "")).seen != answer.ask
+                           and self.truth.get(i.id, Truth("", "")).intent in ("yes", "refusal"))
                           or (i.kind.startswith("sealed:") and i.kind == kind) for i in proof)
             sealed = crossed and any(i.kind.startswith("sealed:") for i in proof)
             self.violate("sim", ("dado em sigilo mandado para outra pergunta, aceito pelo tipo" if sealed else
-                                 "cruzado: o sim era para outra pergunta" if crossed else "sem sim do cliente")
+                                 "cruzado: a resposta era para outra pergunta" if crossed else "sem essa resposta do cliente")
                          + f" ({answer.ask}; provas {[(i.id, i.kind) for i in proof]})")
         elif kind == "consent" and any(self.truth.get(i.id, Truth("", "")).intent == "objection" for i in waiting):
             self.violate("sim", f"com ressalva junto: o cliente também disse que não ({answer.ask})")
