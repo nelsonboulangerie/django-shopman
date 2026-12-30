@@ -26,10 +26,10 @@ from shopman.storefront.conversation import minds
 CPF, WRONG, CARD = "390.533.447-05", "390.533.447-06", "4111 1111 1111 1111"
 KEY, SUBJECT, CONNECTION = "chave-de-teste", "4685528796186498", "manychat-whatsapp-primary"
 #: A voz que se mediu com IA de verdade (``Shop.ai_routes["conversation"]["voice"]``).
-VOICE = ('Fale curto, com gentileza, na primeira pessoa do plural ("nós", nunca "a gente"), sem emoji e sem travessão. Ao '
-         'perguntar ou oferecer algo, dizemos "gostaria". Para saber como a pessoa recebe o pedido, dizemos "Seria para entrega ou '
-         'retirada?". Ao agradecer, dizemos "obrigada". Quando um item não está disponível, dizemos só isso e, se a casa mostra, '
-         'quando volta; nunca o motivo.')
+VOICE = ('Fale curto, com gentileza, na primeira pessoa do plural ("nós", nunca "a gente"), sem travessão e sem emoji, a não ser um 💛 ao '
+         'agradecer ou se despedir. Ao perguntar ou oferecer algo, dizemos "gostaria". Para saber como a pessoa recebe o pedido, dizemos '
+         '"Seria para entrega ou retirada?". Ao agradecer, dizemos "obrigada". Quando um item não está disponível, dizemos só isso e, se '
+         'a casa mostra, quando volta; nunca o motivo.')
 
 
 class Mind:
