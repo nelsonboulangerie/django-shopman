@@ -537,8 +537,14 @@ def boot(db: str | None) -> Path:
 
     connections.settings["default"].update(ENGINE="django.db.backends.sqlite3", NAME=str(path))
     if not path.exists() or not path.stat().st_size:
-        call_command("migrate", verbosity=0, interactive=False)
-        call_command("seed", "--profile", "qa", stdout=io.StringIO())
+        import logging
+
+        logging.disable(logging.CRITICAL)       # o seed registra muita coisa que não é da prova
+        try:
+            call_command("migrate", verbosity=0, interactive=False)
+            call_command("seed", "--profile", "qa", stdout=io.StringIO())
+        finally:
+            logging.disable(logging.NOTSET)
     return path
 
 
