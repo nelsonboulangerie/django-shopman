@@ -30,7 +30,10 @@
             "_when",
             "_day",
             "_address_and_document",
-            "_gift"
+            "_gift",
+            "_DROPS",
+            "settle",
+            "lapsed_day"
           ]
         }
       ],
@@ -7856,7 +7859,10 @@
             "_whole",
             "line_shortage",
             "get_line",
-            "LINE_NOTES_MAX_LENGTH"
+            "LINE_NOTES_MAX_LENGTH",
+            "set_item_qty",
+            "_line_of",
+            "_settled"
           ]
         }
       ],
