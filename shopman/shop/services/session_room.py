@@ -205,6 +205,12 @@ def _refilled(raw: dict, holds: Iterable, *, kept: bool) -> dict:
     if raw.get("is_paused"):
         return raw
     back = _by_stage(holds)
+    if raw.get("closed_lot"):
+        # O lote já saiu, e o livre já desconta a vaga que ficou sem pão: volta tudo, e o que passa do lote não volta.
+        free, margin = _number(raw, "ready_physical") - _number(raw, "held_ready"), _number(raw, "safety_margin")
+        mine = sum(back.values(), _ZERO)
+        left = max(min(free, max(free - margin, _ZERO)) + mine if kept else free + mine - margin, _ZERO)
+        return _shaped(raw, left, left, _ZERO)
     free = _number(raw, "ready_physical") - _number(raw, "held_ready") - _number(raw, "safety_margin")
     coming = free + _number(raw.get("breakdown") or {}, "in_production")
     ready, working = back["ready"], back["ready"] + back["in_production"]

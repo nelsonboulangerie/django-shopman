@@ -328,12 +328,13 @@ def session_holds_after(session_key: str, day: date) -> list[tuple[str, str, dat
     return [(f"hold:{pk}", sku, batch_date) for pk, sku, batch_date in rows]
 
 
-def session_holds_on_batch(session_key: str, day: date) -> set[str]:
+def session_holds_on_batch(session_key: str, day: date, *, baked: bool = False) -> set[str]:
     """Reservas vivas da sessão presas à fornada DE ``day`` (ids ``hold:N``).
 
     Par de :func:`session_holds_after`: a vaga que a fila já guardou para a
     sacola no lote planejado desse dia, ou no pão dele, se já saiu. É o que o pedido para ``day`` adota no
-    fechamento, em vez de disputar o lote com a própria reserva.
+    fechamento, em vez de disputar o lote com a própria reserva. ``baked``: só as presas
+    ao pão que saiu; a vaga do lote que saiu menor não segura pão nenhum.
     """
     if not session_key or day is None:
         return set()
@@ -347,7 +348,7 @@ def session_holds_on_batch(session_key: str, day: date) -> set[str]:
             status__in=[HoldStatus.PENDING, HoldStatus.CONFIRMED],
             quant__isnull=False,
         )
-        .filter(Q(quant__target_date=day) | Q(quant__target_date=None, target_date=day))
+        .filter(Q(quant__target_date=None, target_date=day) | (Q() if baked else Q(quant__target_date=day)))
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gte=timezone.now()))
         .values_list("pk", flat=True)
     )

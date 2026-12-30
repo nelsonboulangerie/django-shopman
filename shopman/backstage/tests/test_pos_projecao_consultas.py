@@ -108,4 +108,6 @@ def test_leitura_do_terminal_nao_cresce_com_catalogo_comandas_e_estacoes(balcao)
 #: o que a projeção já leu.
 #: +1 em 09/12/2026: a venda guardada em outro dispositivo do caixa (DEV-2026-298,
 #: ``pos_offline_queue.unsent_sales``), uma consulta só, a do ``metadata`` do posto.
-TETO_LEITURA_DO_TERMINAL = 50
+#: +1 em 30/12/2026: o que cada kit leva, uma consulta só para a grade inteira: o kit que
+#: um componente esgotado não deixa montar aparece esgotado (DEV-2026-2033).
+TETO_LEITURA_DO_TERMINAL = 51

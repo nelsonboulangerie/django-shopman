@@ -3009,17 +3009,17 @@ def _grid_stock(
     if not skus:
         return set(), {}, {}
     try:
-        from shopman.shop.adapters import get_adapter
         from shopman.shop.projections.catalog_context import (
             availability_for_skus,
             basic_availability,
             bundle_availability_for_skus,
+            bundle_components_for_skus,
         )
 
         avail_map = availability_for_skus(skus, channel_ref=POS_CHANNEL_REF, target_date=target_date)
-        kits = get_adapter("catalog").bulk_bundle_skus(skus)
+        kits = {sku: parts for sku, parts in bundle_components_for_skus(skus).items() if parts}
         avail_map |= bundle_availability_for_skus(
-            sorted(kits), channel_ref=POS_CHANNEL_REF, today_availability=avail_map, target_date=target_date,
+            list(kits), channel_ref=POS_CHANNEL_REF, expanded=kits, today_availability=avail_map, target_date=target_date,
         )
         sold_out: set[str] = set()
         units_left: dict[str, int] = {}

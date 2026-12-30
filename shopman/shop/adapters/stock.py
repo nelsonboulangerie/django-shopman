@@ -116,17 +116,16 @@ def create_hold(
     try:
         from shopman.stockman.models import Hold
 
-        with transaction.atomic():
-            hold_id = held(allowed_positions)
+        hold_id = held(allowed_positions)
+        hold = Hold.objects.get(pk=int(hold_id.split(":")[1]))
+        if target > timezone.localdate() and hold.quant and hold.quant.batch and _lots_after(sku, target).filter(
+            ref=hold.quant.batch,
+        ).exists():
+            # O Stockman prende em qualquer saldo que valha na data, e este é das encomendas de outro dia
+            # (``_quants_in_reach``). Sem saldo nenhum ele responde a demanda, se ela é aceita, ou a falta.
+            stock.release(hold_id, reason="Lote de um dia posterior")
+            hold_id = held([])
             hold = Hold.objects.get(pk=int(hold_id.split(":")[1]))
-            if target > timezone.localdate() and hold.quant and hold.quant.batch and _lots_after(sku, target).filter(
-                ref=hold.quant.batch,
-            ).exists():
-                # O Stockman prende em qualquer saldo que valha na data, e este é das encomendas de outro dia
-                # (``_quants_in_reach``). Sem saldo nenhum ele responde a demanda, se ela é aceita, ou a falta.
-                stock.release(hold_id, reason="Lote de um dia posterior")
-                hold_id = held([])
-                hold = Hold.objects.get(pk=int(hold_id.split(":")[1]))
 
         # Duas reservas SEM PRAZO, e elas não são a mesma coisa (AVAILABILITY-PLAN §8):
         #
