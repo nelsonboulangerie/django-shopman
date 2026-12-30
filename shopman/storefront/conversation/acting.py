@@ -400,8 +400,9 @@ class _Change:
         """A diferença entre a sacola de antes e a de agora, uma vez, em frase inteira. O que não mudou não se diz."""
         where, old, new = self.asked.where, *({line.line_id: line for line in seen.items} for seen in (before, cart))
         steps = (("tirei", [old[key] for key in old if key not in new]), ("coloquei", [new[key] for key in new if key not in old]),
-                 ("mudei para", [new[key] for key in new if key in old and new[key].qty != old[key].qty]))
-        items = ", ".join(f"{verb} {join_words([f'{json_quantity(line.qty)} {line.name}' for line in lines])}" for verb, lines in steps if lines)
+                 ("agora são", [new[key] for key in new if key in old and new[key].qty != old[key].qty]))
+        items = ", ".join(f"{verb} {join_words([f'{json_quantity(line.qty)} × {line.name}' for line in lines])}" for verb, lines in steps if lines)
+        items = items.replace("agora são 1 ×", "agora é 1 ×")
         mode, day, slot, pay = (term if term != past else "" for term, past in zip(reading.terms(data), reading.terms(had), strict=True))
         chosen = [(to := ", ".join(filter(None, ["" if where else mode, day]))) and f"para {to}", slot, pay and f"com {pay}"]
         fee, outside = cart.delivery_fee_display != before.delivery_fee_display and cart.delivery_fee_display, where and cart.delivery_zone_error

@@ -157,7 +157,7 @@ def state(world) -> tuple:
 def test_the_same_slot_changes_once_and_answers_the_same_receipt(world):
     first = act(world, put("PAO", 3))
     after = state(world)
-    assert first.state == "applied" and first.block.text.startswith("Mudei para 3 Pão de campanha, e o total é ")
+    assert first.state == "applied" and first.block.text.startswith("Agora são 3 × Pão de campanha, e o total é ")
     assert act(world, put("PAO", 9), slot="m1:1") == first and state(world) == after
     assert act(world, put("PAO", 4), slot="m1:2").state == "applied" and items(cart(world)) == {"Pão de campanha": 4}
 
@@ -239,12 +239,12 @@ def test_the_item_of_another_day_has_a_way_out(world):
 def test_swap_one_for_another(world):
     receipt = act(world, put("BOLO", 2), receive(day=_in(1).isoformat()), put("PAO", 0))
     assert receipt.state == "applied" and items(cart(world)) == {"Bolo de fubá": 2}
-    assert receipt.block.text.startswith("Tirei 2 Pão de campanha, coloquei 2 Bolo de fubá. Fica para ")
+    assert receipt.block.text.startswith("Tirei 2 × Pão de campanha, coloquei 2 × Bolo de fubá. Fica para ")
 
 
 def test_it_is_two_and_not_three(world):
     act(world, put("PAO", 3))
-    assert "Mudei para 2 Pão" in act(world, put("PAO", 2), slot="m2:1").block.text and items(cart(world)) == {"Pão de campanha": 2}
+    assert "Agora são 2 × Pão" in act(world, put("PAO", 2), slot="m2:1").block.text and items(cart(world)) == {"Pão de campanha": 2}
 
 
 def test_two_more_with_three_in_the_cart_is_five(world):
@@ -519,14 +519,16 @@ def test_the_receipt_is_the_difference_and_only_it(world):
     journey.seed_product("CRO", "Croissant", 1300, stock_qty=60)
     Conversation.objects.filter(pk=world.talk.pk).update(session_key="")
     steps = [
-        ([put("PAO", 1), put("CRO", 2)], "Coloquei 1 Pão de campanha e 2 Croissant na sua sacola, e o total é R$ 51,00. Previsto para hoje."),
-        ([put("CRO", 3)], "Mudei para 3 Croissant, e o total é R$ 64,00."),
+        ([put("PAO", 1), put("CRO", 2)], "Coloquei 1 × Pão de campanha e 2 × Croissant na sua sacola, e o total é R$ 51,00. Previsto para hoje."),
+        ([put("CRO", 3)], "Agora são 3 × Croissant, e o total é R$ 64,00."),
         ([put("CRO", 3)], ""),
+        ([put("CRO", 1)], "Agora é 1 × Croissant, e o total é R$ 38,00."),
+        ([put("CRO", 3)], "Agora são 3 × Croissant, e o total é R$ 64,00."),
         ([receive(mode="pickup")], "Fica para retirada."),
         ([receive(day=_in(1).isoformat())], f"Fica para {reading._label(_in(1))}. Disponível a partir das 9h."),
-        ([put("BOLO", 1)], "Coloquei 1 Bolo de fubá, e o total é R$ 73,60. Também disponível a partir das 9h."),
-        ([put("BOLO", 0), receive(pay="pix")], "Tirei 1 Bolo de fubá. Fica com pagamento Pix, e o total é R$ 64,00."),
-        ([put("CRO", 0), put("PAO", 0)], "Tirei 1 Pão de campanha e 3 Croissant, e a sua sacola ficou vazia."),
+        ([put("BOLO", 1)], "Coloquei 1 × Bolo de fubá, e o total é R$ 73,60. Também disponível a partir das 9h."),
+        ([put("BOLO", 0), receive(pay="pix")], "Tirei 1 × Bolo de fubá. Fica com pagamento Pix, e o total é R$ 64,00."),
+        ([put("CRO", 0), put("PAO", 0)], "Tirei 1 × Pão de campanha e 3 × Croissant, e a sua sacola ficou vazia."),
     ]
     for number, (change, said) in enumerate(steps):
         assert _money(act(world, *change, slot=f"m{number}:1").block.text) == said
@@ -538,7 +540,7 @@ def test_what_enters_always_says_when(world):
     journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
     act(world, receive(day=_in(1).isoformat()))
     entered = act(world, put("PAO", 0), put("CRO", 2), slot="m2:1").block.text
-    assert entered.startswith("Tirei 2 Pão de campanha, coloquei 2 Croissant") and entered.endswith(" Também disponível a partir das 9h.")
+    assert entered.startswith("Tirei 2 × Pão de campanha, coloquei 2 × Croissant") and entered.endswith(" Também disponível a partir das 9h.")
     assert "isponível" not in act(world, put("CRO", 3), slot="m3:1").block.text
     assert act(world, put("BRI", 1), slot="m4:1").block.text.endswith(" Disponível a partir das 15h (Brioche).")
     assert act(world, put("PAO", 1), slot="m5:1").block.text.endswith(" Também disponível a partir das 9h (Pão de campanha).")
@@ -967,7 +969,7 @@ def test_one_more_is_one_more_once(world, said, had, asked, again):
     act(world, put("PAO", had), slot="m0:1")
     heard, states, read = talks(world, [said], (put("PAO", asked),), (put("PAO", again),))
     assert items(cart(world)) == {"Pão de campanha": asked} and states == ["applied"]
-    assert f"Mudei para {asked} Pão de campanha" in heard and "repetido" in read[-1]
+    assert f"Agora são {asked} × Pão de campanha" in heard and "repetido" in read[-1]
 
 
 def test_the_address_in_pieces_is_noted_once(world):
@@ -1009,7 +1011,7 @@ def test_each_choice_of_the_same_item_is_one_thing(world):
 def test_the_limit_is_said_and_never_that_nothing_entered(world):
     Conversation.objects.filter(pk=world.talk.pk).update(session_key="")
     heard, states, _ = talks(world, ["30 pães"], (put("PAO", 30),), (put("PAO", 18),))
-    assert states == ["refused", "applied"] and heard.startswith("De Pão de campanha, consigo até ") and "Coloquei 18 Pão de campanha" in heard
+    assert states == ["refused", "applied"] and heard.startswith("De Pão de campanha, consigo até ") and "Coloquei 18 × Pão de campanha" in heard
     assert "não coloquei" not in heard
 
 
