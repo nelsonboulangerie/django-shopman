@@ -347,7 +347,7 @@ devolve o mesmo recibo e não muda de novo. Recusa não entra. A rua do endereç
 para ela mesma, ou como ela chama a outra pessoa (`"meu filho"`); `words` é o trecho da mensagem dela, literal, ou `""`
 se o trecho não está em nenhuma mensagem dela desde o último silêncio de 24 horas; `at` é a hora (ISO). Um aviso por par
 `about` e `whose`. Deixa de valer depois de 24 horas de silêncio. Fica mesmo que o resto do pedido seja recusado. Não vai
-para a conta.
+para a conta. Na exportação da conta sai só o aviso sobre a própria pessoa (`whose` vazio).
 
 `Conversation.flags["verification"]` = `{v: 1, id, status, opened_at, fence, questions, promise,
 nudge_due_at, handoff_due_at, nudged_at, alert_pk, closed_at?, closed_by?, answer?, reply?, delivered_at?}`, UMA por
