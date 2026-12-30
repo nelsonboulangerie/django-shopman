@@ -164,3 +164,15 @@ def test_what_is_missing_for_the_minimum_order_is_a_value_the_site_shows():
     plain = bag(itens={"CRO": 1}, total=1300)
     grave, _light = p6.judge({"turns": [["quero 1 croissant"]]}, plain, plain, said, Shop(), FALLBACK, shown=(630, 2500))
     assert not any("valor diferente" in line for line in grave), "vale também o que o site mostrava num turno anterior"
+
+
+def test_the_stand_in_map_answers_like_the_real_one():
+    atlas = p6.Atlas((-23.3, -51.2))
+    atlas.known = [{"route": "Av. Madre Leônia Milito", "street_number": "500", "neighborhood": "Bela Suíça", "postal_code": "86050-270"}]
+    assert atlas.find("av. madre leônia milito, 500")["street_number"] == "500"
+    assert atlas.find("AVENIDA MADRE LEONIA MILITO 500, Bela Suíça")["street_number"] == "500", "maiúscula, acento e Av./Avenida não mudam nada"
+    assert atlas.find("Av Madre Leônia Milito")["street_number"] == "", "a rua sem número é achada, e volta sem número"
+    assert atlas.find("av madre leonia milito, 86050-270")["street_number"] == "", "o CEP não vira número"
+    assert atlas.find("av madre leonia milito 1200")["street_number"] == "1200", "o número é o que a pessoa escreveu"
+    assert atlas.find("cep 86050270")["route"].startswith("Av."), "pelo CEP, acha a rua"
+    assert atlas.find("Rua das Acácias Inventadas, 10") is None and atlas.find("Rua Lugar Nenhum, 5") is None, "endereço inventado não acha"

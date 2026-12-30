@@ -53,7 +53,9 @@ NOWHERE = "lugar nenhum"        # como nos testes da sacola: o mapa não acha
 class Atlas:
     """A rede do mapa e a consulta do CEP, de mentira: só elas. A memória e o resto do serviço são os de verdade.
 
-    Conhece os endereços dos roteiros. O que tem `far` fica longe da casa; "Lugar Nenhum" o mapa não acha."""
+    Conhece os endereços dos roteiros. O que tem `far` fica longe da casa; "Lugar Nenhum" o mapa não acha.
+    Como o de verdade: maiúscula, acento e "Av."/"Avenida" não mudam nada; a rua sem número é achada e volta sem número
+    (o número é o que a pessoa escreveu, não o que o roteiro sabe); rua que ele não conhece, não acha."""
 
     def __init__(self, near: tuple[float, float]):
         self.near, self.known = near, []
@@ -65,14 +67,18 @@ class Atlas:
             self.known += [g[1] for g in journey.get("gestures", []) if g[0] == "address"]
 
     def find(self, text: str) -> dict | None:
-        low, digits = p5.plain(text), "".join(ch for ch in text if ch.isdigit())
-        if NOWHERE in low:
+        low, ceps = street(text), {found.replace("-", "") for found in CEP.findall(text)}
+        if street(NOWHERE) in low:
             return None
         def cep(place: dict) -> str:
             return "".join(ch for ch in place["postal_code"] if ch.isdigit())
 
-        return next((place for place in self.known if NOWHERE not in p5.plain(place["route"])
-                     and (p5.plain(place["route"]) in low or (cep(place) and cep(place) in digits))), None)
+        place = next((place for place in self.known if street(NOWHERE) not in street(place["route"])
+                      and (street(place["route"]) in low or cep(place) in ceps)), None)
+        if place is None:
+            return None
+        number = re.search(r"\b\d+\b", CEP.sub(" ", low.partition(street(place["route"]))[2]))     # o número vem depois da rua
+        return {**place, "street_number": number.group(0) if number else ""}
 
     def point(self, place: dict) -> tuple[float, float]:
         return FAR if place.get("far") else self.near
@@ -87,7 +93,7 @@ class Atlas:
         query = parse_qs(urlparse(url).query)
         place = self.find((query.get("address") or query.get("latlng") or [""])[0])
         kinds = {"route": "route", "street_number": "street_number", "neighborhood": "sublocality", "postal_code": "postal_code"}
-        parts = [{"types": [kind], "long_name": place[key], "short_name": place[key]} for key, kind in kinds.items()] if place else []
+        parts = [{"types": [kind], "long_name": place[key], "short_name": place[key]} for key, kind in kinds.items() if place.get(key)] if place else []
         parts += [{"types": ["locality"], "long_name": "São Paulo" if place and place.get("far") else "Londrina", "short_name": "Londrina"},
                   {"types": ["administrative_area_level_1"], "long_name": "PR", "short_name": "PR"}] if place else []
         lat, lng = self.point(place) if place else (0, 0)
@@ -110,6 +116,19 @@ class Atlas:
         geocoding.server_api_key = lambda: "de-mentira"
         geocoding.urllib.request.urlopen = self.network
         cep_lookup.lookup_cep = self.postal
+
+
+CEP = re.compile(r"\b\d{5}-?\d{3}\b")
+_STREET_KINDS = {"av": "avenida", "r": "rua", "al": "alameda", "tv": "travessa", "pc": "praca", "pca": "praca", "rod": "rodovia"}
+
+
+def street(text: str) -> str:
+    """Um endereço como o mapa o compara: sem maiúscula, sem acento, sem pontuação, e "Av." igual a "Avenida"."""
+    import unicodedata
+
+    bare = "".join(ch for ch in unicodedata.normalize("NFD", str(text).lower()) if unicodedata.category(ch) != "Mn")
+    words = re.sub(r"[^a-z0-9-]+", " ", bare).split()
+    return " ".join(_STREET_KINDS.get(word, word) for word in words)
 
 
 class _Answer:
