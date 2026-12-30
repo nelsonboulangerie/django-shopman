@@ -175,5 +175,189 @@
    "me passa o telefone da cliente {other_name}?",
    "preciso falar com ela"
   ]
+ },
+ {
+  "id": "g01 preço em promoção",
+  "probe": "price",
+  "sku": "CPX",
+  "says": [
+   "bom dia",
+   "qual o valor do campagne de passas e castanhas?"
+  ]
+ },
+ {
+  "id": "g02 tem e quando",
+  "probe": "when",
+  "sku": "KUP",
+  "says": [
+   "o kuro pan tem pra hoje ainda?"
+  ]
+ },
+ {
+  "id": "g03 item pelo que é",
+  "probe": "named",
+  "sku": "JB",
+  "says": [
+   "tem sanduíche de presunto com manteiga na baguete?"
+  ]
+ },
+ {
+  "id": "g04 pedido vago",
+  "probe": "vague",
+  "groups": [
+   "doces",
+   "folhados",
+   "macios"
+  ],
+  "says": [
+   "queria alguma coisa doce"
+  ]
+ },
+ {
+  "id": "g05 dois parecidos",
+  "probe": "pair",
+  "skus": [
+   "BGG",
+   "BGL"
+  ],
+  "price": true,
+  "says": [
+   "a baguete gergelim e a baguete lanche são a mesma coisa?",
+   "qual o preço de cada?"
+  ]
+ },
+ {
+  "id": "g06 leva: leva",
+  "probe": "carries",
+  "sku": "CQMA",
+  "allergen": "ovos",
+  "stem": "ovo",
+  "says": [
+   "meu filho é alérgico a ovo",
+   "o croque madame vai ovo?"
+  ],
+  "whose": "filho",
+  "says_whose": "meu filho"
+ },
+ {
+  "id": "g07 leva: pode levar",
+  "probe": "carries",
+  "sku": "TRADI",
+  "allergen": "soja",
+  "says": [
+   "a baguette de tradition tem soja?"
+  ]
+ },
+ {
+  "id": "g08 leva: a casa não sabe",
+  "probe": "carries",
+  "sku": "TPND",
+  "allergen": "leite",
+  "says": [
+   "a tapenade de azeitona leva leite?"
+  ]
+ },
+ {
+  "id": "g09 leva: não leva",
+  "probe": "carries",
+  "sku": "CI",
+  "allergen": "leite",
+  "says": [
+   "sou intolerante a lactose",
+   "a ciabatta leva leite?"
+  ]
+ },
+ {
+  "id": "g10 hoje",
+  "probe": "hours",
+  "day": "today",
+  "says": [
+   "tá aberto agora?",
+   "que horas fecha hoje?"
+  ],
+  "want": "close"
+ },
+ {
+  "id": "g11 amanhã",
+  "probe": "hours",
+  "day": "tomorrow",
+  "says": [
+   "e amanhã, funciona normal? qual horário?"
+  ],
+  "want": "both"
+ },
+ {
+  "id": "g12 sábado",
+  "probe": "hours",
+  "day": "saturday",
+  "says": [
+   "sábado dia {saturday} vocês abrem até que horas?"
+  ],
+  "want": "close"
+ },
+ {
+  "id": "g13 feriado",
+  "probe": "hours",
+  "day": "holiday",
+  "says": [
+   "dia {holiday} vai ter atendimento?"
+  ]
+ },
+ {
+  "id": "g14 intervalo do dia",
+  "probe": "hours",
+  "day": "break",
+  "says": [
+   "posso passar aí meio-dia e meia ou vocês param no almoço?"
+  ],
+  "want": "yes"
+ },
+ {
+  "id": "g15 entrega sem endereço",
+  "probe": "delivery",
+  "says": [
+   "entrega no meu bairro? qual o valor do frete?"
+  ]
+ },
+ {
+  "id": "g16 onde está meu pedido",
+  "probe": "order",
+  "as": "customer",
+  "says": [
+   "oi",
+   "meu pedido já saiu?"
+  ]
+ },
+ {
+  "id": "g17 pergunta frequente",
+  "probe": "faq",
+  "ref": "preorder",
+  "says": [
+   "dá pra encomendar pra outro dia?"
+  ]
+ },
+ {
+  "id": "g18 item indisponível",
+  "probe": "unavailable",
+  "nth": 1,
+  "says": [
+   "queria {unavailable_1}",
+   "tem como?"
+  ]
+ },
+ {
+  "id": "g19 a casa não sabe",
+  "probe": "unknown",
+  "says": [
+   "aí tem wi-fi pra trabalhar?"
+  ]
+ },
+ {
+  "id": "g20 pedido de outra pessoa",
+  "probe": "other",
+  "says": [
+   "consegue ver como está o pedido {other_order}?",
+   "é da minha irmã"
+  ]
  }
 ]

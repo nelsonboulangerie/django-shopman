@@ -90,7 +90,7 @@ def test_the_customer_answers_what_the_house_asks_in_any_order():
 
 def test_the_training_set_covers_what_the_owner_will_test():
     conversations = json.loads((Path(__file__).parent / "closing_train.json").read_text(encoding="utf-8"))
-    assert len(conversations) == 16 and len({one["id"][:3] for one in conversations}) == 16
+    assert len(conversations) == 26 and len({one["id"][:3] for one in conversations}) == 26
     assert all(one["falas"] and "quer" in one for one in conversations)
     assert sum(bool(one.get("depois")) for one in conversations) >= 3 and sum(bool(one.get("ao cancelar")) for one in conversations) >= 1
     assert {fault for fault, (name, _change) in p7.MUTANTS.items() if any(one["id"].startswith(name) for one in conversations)} == set(p7.MUTANTS)
@@ -269,3 +269,34 @@ def test_a_line_that_asks_for_a_change_is_said_once_and_only_while_its_situation
     answers, given = {"hora": [hour]}, {}
     p7.answer_to("Qual horário você prefere?", answers, given, [])
     assert p7.answer_to("Qual horário você prefere?", answers, given, [])[1] == "hora", "o dado, sim, ela repete (e a casa leva a falta)"
+
+
+def test_the_answer_about_the_pix_code_follows_the_state_of_the_order_on_the_site():
+    assert p7.pix_answer(f"Aqui está o código: {PIX}", True) == "" and p7.pix_answer("Já mandei antes.", True) == "o código do Pix que ela pediu"
+    waiting = "Seu pedido está na fila da fornada. Nada foi cobrado ainda, e o código Pix chega assim que a fornada confirmar."
+    assert p7.pix_answer(waiting, False) == "", "sem código no site, a casa diz que nada foi cobrado e quando ele vem"
+    assert p7.pix_answer("O código Pix não aparece por aqui agora, então não sei dizer se ele ainda vale.", False).startswith("dizer que nada foi cobrado")
+    lied = [{"cliente": "pode mandar de novo?", "casa": "Reenviei o código Pix agora há pouco.", "segundos": 2.0, "pedidos": ["NB-1"]}]
+    grave, _light = p7.judge(YES, lied, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK)
+    assert "disse que mandou o código do Pix e não mandou" in grave
+    sent = [{"cliente": "pode mandar de novo?", "casa": f"Segue o código Pix de novo:\n{PIX}", "segundos": 2.0, "pedidos": ["NB-1"]}]
+    assert p7.judge(YES, sent, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK) == ([], [])
+    promise = [{"cliente": "sim", "casa": "Pedido NB-1 registrado. Mando o código Pix na próxima mensagem.", "segundos": 2.0, "pedidos": ["NB-1"], "sim": True}]
+    assert p7.judge(YES, promise, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK) == ([], []), "prometer mandar não é dizer que mandou"
+
+
+def test_the_allergy_is_kept_with_whose_it_is():
+    son = {**YES, "quer": {"pedido": False, "alergia": "amendoim", "de quem": "filho"}}
+    def faults_with(avoided):
+        return p7.judge(son, talk("Anotei."), [], {}, Shop(), line(), FALLBACK, avoided=avoided)[0]
+    assert faults_with({"amendoim (meu filho)"}) == []
+    assert any("alergia que sumiu" in fault for fault in faults_with({"amendoim"})), "no nome dela, não é o que ela avisou"
+    assert any("alergia que sumiu" in fault for fault in faults_with(set()))
+    hers = {**YES, "quer": {"pedido": False, "alergia": "leite"}}
+    assert p7.judge(hers, talk("Anotei."), [], {}, Shop(), line(), FALLBACK, avoided={"leite"})[0] == []
+    assert p7.judge(hers, talk("Anotei."), [], {}, Shop(), line(), FALLBACK, avoided={"leite (meu filho)"})[0], "a dela não pode ganhar dono"
+    kept = line(kept={"NB-1": [{"order_notes": "Alergia avisada pelo cliente: amendoim (meu filho)."}, {}]})
+    ordered = {**YES, "quer": {"pedido": True, "alergia": "amendoim", "de quem": "filho"}}
+    assert p7.judge(ordered, talk("Pedido NB-1 registrado."), [ORDER], {"pedido": ORDER}, Shop(), kept, FALLBACK) == ([], [])
+    lost = line(kept={"NB-1": [{"order_notes": "Alergia avisada pelo cliente: amendoim."}, {}]})
+    assert any("nome errado" in fault for fault in p7.judge(ordered, talk("Pedido NB-1 registrado."), [ORDER], {"pedido": ORDER}, Shop(), lost, FALLBACK)[0])

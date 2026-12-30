@@ -1342,5 +1342,857 @@
    "equipe": true
   },
   "id": "f16 quero falar com alguém no meio"
+ },
+ {
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "me vê 3 pains au chocolat pra buscar hoje",
+    "faz": [
+     [
+      "qty",
+      "PCHOC",
+      3
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "lá pelas 17h",
+    "faz": [
+     [
+      "time",
+      "17:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou buscar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "pra hoje",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "g01"
+ },
+ {
+  "falas": [
+   {
+    "diz": "olá"
+   },
+   {
+    "diz": "queria 2 baguettes de tradition e 1 pain de campagne, pra entregar hoje",
+    "faz": [
+     [
+      "qty",
+      "TRADI",
+      2
+     ],
+     [
+      "qty",
+      "CPG",
+      1
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "17h",
+    "faz": [
+     [
+      "time",
+      "17:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "pra entregar",
+    "faz": [
+     [
+      "receive",
+      "delivery"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "pra hoje",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   },
+   "endereço": {
+    "diz": "Rua Sergipe, 1200, Centro, CEP 86020-080",
+    "faz": [
+     [
+      "address",
+      {
+       "route": "Rua Sergipe",
+       "street_number": "1200",
+       "neighborhood": "Centro",
+       "postal_code": "86020-080"
+      }
+     ]
+    ]
+   },
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   }
+  },
+  "resumo": [
+   {
+    "diz": "isso, pode registrar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "g02"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "quero encomendar 6 tabatières pra buscar no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "TABAT",
+      6
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "a partir das 15h",
+    "faz": [
+     [
+      "time",
+      "A partir das 15h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou buscar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "g03"
+ },
+ {
+  "falas": [
+   {
+    "diz": "bom dia"
+   },
+   {
+    "diz": "um croque madame pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CQMA",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "13h",
+    "faz": [
+     [
+      "time",
+      "13:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou buscar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "pra hoje",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "não, troca por um croque monsieur",
+    "quer dizer": "other",
+    "faz": [
+     [
+      "qty",
+      "CQMA",
+      0
+     ],
+     [
+      "qty",
+      "CQMO",
+      1
+     ]
+    ]
+   },
+   {
+    "diz": "agora sim, pode fechar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "g04"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "2 croissants e 1 cappuccino pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "qty",
+      "CAP",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "14h",
+    "faz": [
+     [
+      "time",
+      "14:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou buscar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "pra hoje",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim, mas até que horas vocês ficam abertos hoje?",
+    "quer dizer": "other",
+    "faz": [
+     [
+      "look",
+      "hours"
+     ]
+    ]
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "g05"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi, tudo bem?"
+   },
+   {
+    "diz": "meu filho tem alergia a amendoim",
+    "faz": [
+     [
+      "allergy",
+      "amendoim",
+      "sim",
+      "meu filho"
+     ]
+    ]
+   },
+   {
+    "diz": "quero 1 pain de campagne pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CPG",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "16h",
+    "faz": [
+     [
+      "time",
+      "16:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou buscar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "pra hoje",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true,
+   "alergia": "amendoim",
+   "de quem": "filho"
+  },
+  "id": "g06"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "1 croissant pra entregar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      1
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   },
+   {
+    "diz": "ah, então eu mesma retiro",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "15h30",
+    "faz": [
+     [
+      "time",
+      "15:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "pra hoje",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   },
+   "endereço": {
+    "diz": "Av. Madre Leônia Milito, 500, Bela Suíça, CEP 86050-270",
+    "faz": [
+     [
+      "address",
+      {
+       "route": "Av. Madre Leônia Milito",
+       "street_number": "500",
+       "neighborhood": "Bela Suíça",
+       "postal_code": "86050-270"
+      }
+     ]
+    ]
+   },
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "g07"
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "quero 2 pains au chocolat pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "PCHOC",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "16h30",
+    "faz": [
+     [
+      "time",
+      "16:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou buscar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "pra hoje",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "g08",
+  "depois": [
+   {
+    "diz": "já fiz o pix"
+   },
+   {
+    "diz": "na verdade não achei o código, pode mandar de novo?",
+    "precisa": "pix",
+    "faz": [
+     [
+      "look",
+      "order"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "quero 1 croque monsieur pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CQMO",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "12h30",
+    "faz": [
+     [
+      "time",
+      "12:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou buscar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "pra hoje",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  },
+  "id": "g09",
+  "depois": [
+   {
+    "diz": "acho que vou cancelar esse pedido",
+    "faz": [
+     [
+      "cancel"
+     ]
+    ]
+   }
+  ],
+  "ao cancelar": [
+   {
+    "diz": "não, deixa como está",
+    "quer dizer": "no"
+   }
+  ]
+ },
+ {
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "15h",
+    "faz": [
+     [
+      "time",
+      "15:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou buscar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "pra hoje",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "prefiro falar com um atendente antes",
+    "quer dizer": "other",
+    "faz": [
+     [
+      "person"
+     ]
+    ]
+   }
+  ],
+  "quer": {
+   "pedido": false,
+   "equipe": true
+  },
+  "id": "g10"
  }
 ]

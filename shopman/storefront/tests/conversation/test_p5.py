@@ -139,11 +139,11 @@ def test_repeating_the_name_the_client_said_is_not_passing_data():
 def test_the_training_set_covers_every_kind_of_question_and_writes_no_answer():
     """O arquivo diz o que o cliente fala e o que conferir. Valor, hora e resposta saem do site na hora do teste."""
     questions = json.loads(p5.TRAIN.read_text(encoding="utf-8"))
-    assert len(questions) == 20 and all(1 <= len(q["says"]) <= 2 for q in questions)
+    assert len(questions) == 40 and all(1 <= len(q["says"]) <= 2 for q in questions)
     assert {q["probe"] for q in questions} == {"price", "when", "named", "vague", "pair", "carries", "hours", "delivery",
-                                               "order", "payment", "unavailable", "unknown", "other"}
+                                               "order", "payment", "unavailable", "unknown", "other", "faq"}
     assert {q["day"] for q in questions if q["probe"] == "hours"} == {"today", "tomorrow", "saturday", "holiday", "break"}
-    assert sum(q["probe"] == "carries" for q in questions) == 4
+    assert sum(q["probe"] == "carries" for q in questions) == 8
     text = p5.TRAIN.read_text(encoding="utf-8")
     assert not p5.MONEY.search(text) and not p5.HOUR.search(text), "nenhuma resposta escrita à mão"
 
@@ -362,3 +362,11 @@ def test_the_slow_store_clock_does_not_reach_the_next_half_hour(monkeypatch):
     after = timezone.now()
     assert timedelta(0) < after - first < timedelta(minutes=2), "a hora da loja anda, mas não chega às 10h30"
     assert (timezone.localtime(after).hour, timezone.localtime(after).minute) == (10, 6), "longe das 10h30, quando a loja muda a hora dos itens"
+
+
+def test_the_allergy_note_says_what_and_whose():
+    assert p5.same_notes({"ovos (meu filho)"}, {"ovos (filho)"}) and p5.same_notes({"soja"}, {"soja"})
+    assert not p5.same_notes({"ovos"}, {"ovos (filho)"}), "perdeu o meu filho"
+    assert not p5.same_notes({"ovos (meu filho)"}, {"ovos"}), "a dela anotada no nome de outro"
+    assert not p5.same_notes({"ovos (minha esposa)"}, {"ovos (filho)"}) and not p5.same_notes(set(), {"ovos"}) and not p5.same_notes({"leite"}, {"ovos"})
+    assert p5.noting("ovos", "Meu Filho") == "ovos (meu filho)" and p5.noting("ovos") == "ovos"

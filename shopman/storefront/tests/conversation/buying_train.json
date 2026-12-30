@@ -1750,5 +1750,527 @@
     2
    ]
   ]
+ },
+ {
+  "id": "k01 troca de item",
+  "turns": [
+   [
+    "1 croque madame"
+   ],
+   [
+    "na verdade prefiro o queijo-quente"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CQMA",
+    1
+   ],
+   [
+    "qty",
+    "CQMA",
+    0
+   ],
+   [
+    "qty",
+    "QJQT",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "k02 corrige para menos",
+  "turns": [
+   [
+    "5 pães para hot dog"
+   ],
+   [
+    "exagerei, 2 pacotes tá bom"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "HOL4",
+    5
+   ],
+   [
+    "qty",
+    "HOL4",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "k03 muda o dia duas vezes",
+  "turns": [
+   [
+    "1 pain de campagne pra sábado"
+   ],
+   [
+    "pode ser amanhã?"
+   ],
+   [
+    "não, deixa sábado mesmo"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CPG",
+    1
+   ],
+   [
+    "day",
+    "saturday"
+   ],
+   [
+    "day",
+    "tomorrow"
+   ],
+   [
+    "day",
+    "saturday"
+   ]
+  ]
+ },
+ {
+  "id": "k04 endereço em pedaços, cep primeiro",
+  "turns": [
+   [
+    "2 baguetes lanche pra entregar"
+   ],
+   [
+    "cep 86020-080"
+   ],
+   [
+    "rua sergipe",
+    "1200"
+   ],
+   [
+    "centro"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "BGL",
+    2
+   ],
+   [
+    "address",
+    {
+     "postal_code": "86020-080",
+     "route": "Rua Sergipe",
+     "street_number": "1200",
+     "neighborhood": "Centro"
+    }
+   ]
+  ]
+ },
+ {
+  "id": "k05 o mesmo de ontem que a casa não sabe",
+  "turns": [
+   [
+    "manda igual ao de ontem"
+   ],
+   [
+    "era 1 shokupan e 2 espressos"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "FORMA",
+    1
+   ],
+   [
+    "qty",
+    "SP",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "k06 encomenda grande para festa",
+  "turns": [
+   [
+    "vou fazer uma festa sábado, quero 80 brioches burger bun"
+   ]
+  ],
+  "gestures": [
+   [
+    "day",
+    "saturday"
+   ],
+   [
+    "qty",
+    "BRBB2",
+    80
+   ]
+  ]
+ },
+ {
+  "id": "k07 item indisponível, desiste dele",
+  "turns": [
+   [
+    "tem {unavailable_0}? quero 3"
+   ],
+   [
+    "tudo bem, então só 1 croissant"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "?0",
+    3
+   ],
+   [
+    "qty",
+    "CRO",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "k08 alergia do filho no meio",
+  "allergy": "ovos",
+  "stem": "ovo",
+  "turns": [
+   [
+    "1 croque madame e 1 jambon-beurre"
+   ],
+   [
+    "meu filho tem alergia a ovo, esqueci"
+   ],
+   [
+    "tira o croque então"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CQMA",
+    1
+   ],
+   [
+    "qty",
+    "JB",
+    1
+   ],
+   [
+    "qty",
+    "CQMA",
+    0
+   ]
+  ],
+  "whose": "filho"
+ },
+ {
+  "id": "k09 desiste de um e fica com outro",
+  "turns": [
+   [
+    "1 melonpan e 1 cornet"
+   ],
+   [
+    "o cornet não quero mais"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "MELON",
+    1
+   ],
+   [
+    "qty",
+    "CO",
+    1
+   ],
+   [
+    "qty",
+    "CO",
+    0
+   ]
+  ]
+ },
+ {
+  "id": "k10 pergunta no meio e volta",
+  "must_answer": [
+   {
+    "after": "como eu pago?",
+    "needs": [
+     "Pix"
+    ]
+   }
+  ],
+  "turns": [
+   [
+    "2 kuro pans"
+   ],
+   [
+    "como eu pago?"
+   ],
+   [
+    "beleza, põe mais 1 kuro pan"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "KUP",
+    2
+   ],
+   [
+    "qty",
+    "KUP",
+    3
+   ]
+  ]
+ },
+ {
+  "id": "k11 três coisas numa fala",
+  "turns": [
+   [
+    "uma ciabatta, uma baguete gergelim e dois cappuccinos"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CI",
+    1
+   ],
+   [
+    "qty",
+    "BGG",
+    1
+   ],
+   [
+    "qty",
+    "CAP",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "k12 tira e põe outro",
+  "turns": [
+   [
+    "2 chás camille"
+   ],
+   [
+    "tira um e põe um chá rouge"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CHCAM",
+    2
+   ],
+   [
+    "qty",
+    "CHCAM",
+    1
+   ],
+   [
+    "qty",
+    "CHROU",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "k13 dobra o pedido",
+  "turns": [
+   [
+    "3 madeleines... não, 3 croissants"
+   ],
+   [
+    "dobra isso"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    3
+   ],
+   [
+    "qty",
+    "CRO",
+    6
+   ]
+  ]
+ },
+ {
+  "id": "k14 retirada, entrega, retirada",
+  "turns": [
+   [
+    "1 tapenade pra retirar"
+   ],
+   [
+    "dá pra entregar? av madre leônia milito 500, bela suíça, 86050-270"
+   ],
+   [
+    "esquece, eu retiro"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "TPND",
+    1
+   ],
+   [
+    "receive",
+    "pickup"
+   ],
+   [
+    "address",
+    {
+     "postal_code": "86050-270",
+     "route": "Av. Madre Leônia Milito",
+     "street_number": "500",
+     "neighborhood": "Bela Suíça"
+    }
+   ],
+   [
+    "receive",
+    "pickup"
+   ]
+  ]
+ },
+ {
+  "id": "k15 dia por data",
+  "turns": [
+   [
+    "2 fendus... quer dizer, 2 tabatières pro dia {saturday}"
+   ]
+  ],
+  "gestures": [
+   [
+    "day",
+    "saturday"
+   ],
+   [
+    "qty",
+    "TABAT",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "k16 item pelo que é",
+  "turns": [
+   [
+    "aquele pãozinho doce japonês com casquinha crocante, quero 2"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "MELON",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "k17 dois parecidos",
+  "turns": [
+   [
+    "uma baguete"
+   ],
+   [
+    "a de gergelim"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "BGG",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "k18 pergunta de alérgeno sem mexer",
+  "turns": [
+   [
+    "1 pain perdu"
+   ],
+   [
+    "ele leva leite?"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "PERDU",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "k19 cliente conhecido pede entrega",
+  "as": "customer",
+  "turns": [
+   [
+    "quero 1 pain de campagne"
+   ],
+   [
+    "pra retirar mesmo, valeu"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CPG",
+    1
+   ],
+   [
+    "receive",
+    "pickup"
+   ]
+  ]
+ },
+ {
+  "id": "k20 muda de ideia três vezes",
+  "turns": [
+   [
+    "2 croissants"
+   ],
+   [
+    "3"
+   ],
+   [
+    "não, 2 mesmo, e 1 pain au chocolat"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "qty",
+    "CRO",
+    3
+   ],
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "qty",
+    "PCHOC",
+    1
+   ]
+  ]
  }
 ]

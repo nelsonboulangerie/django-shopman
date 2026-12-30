@@ -495,6 +495,21 @@ def next_beat(beats: list, sent: list, ordered: bool):
     return None
 
 
+SAYS_SENT = re.compile(r"\b(mandei|enviei|reenviei|mandamos|enviamos|reenviamos|segue|seguem|aqui est[áa]|abaixo)\b[^.!?\n]{0,40}\b(c[óo]digo|pix)\b", re.I)
+NOT_CHARGED = re.compile(r"n(ada|[ãa]o) (foi|ser[áa]|[ée]|est[áa] sendo|vai ser) cobrad|sem cobran[çc]a|ainda n[ãa]o (h[áa]|tem) (nada )?(a|para) pagar"
+                         r"|(c[óo]digo|pix)\b[^.!?\n]{0,40}\b(chega|vem|sai|ser[áa] enviad\w+|vai ser enviad\w+|enviaremos|mandaremos|mando|envio)\b[^.!?\n]{0,30}\b(quando|assim que|depois)", re.I)
+
+
+def pix_answer(heard: str, site_has_code: bool) -> str:
+    """O que faltou na resposta a quem pede o código do Pix, pelo estado do pedido no site. "" se nada faltou.
+
+    Com código no site, a casa manda o código. Sem código (o pedido espera a fornada, por exemplo), não há o que mandar: a
+    casa diz que nada foi cobrado e quando o código vem."""
+    if site_has_code:
+        return "" if PIX.search(heard) else "o código do Pix que ela pediu"
+    return "" if NOT_CHARGED.search(heard) else "dizer que nada foi cobrado e quando o código do Pix vem (o site não mostra código neste estado)"
+
+
 def orders_of(line) -> list:
     from shopman.orderman.models import Order
 
@@ -530,8 +545,9 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
         line.talk = Conversation.objects.get(pk=line.talk.pk)
         turn = {"cliente": nxt["diz"], "casa": heard, "segundos": line.seconds[-1], "pedidos": [order.ref for order in orders_of(line)],
                 "sim": nxt.get("quer dizer") == "yes" and answering == "resumo", "pergunta": asked(line.talk).get("ask", "")}
-        if nxt.get("precisa") == "pix" and not PIX.search(heard):
-            turn["faltou"] = "o código do Pix que ela pediu"
+        if nxt.get("precisa") == "pix":         # o que se espera vem do estado do pedido no site, agora
+            shown = [code for order in orders_of(line) for code in PIX.findall(site_tracking(line.customer, order.ref))]
+            turn["faltou"] = pix_answer(heard, bool(shown))
         talk.append(turn)
         line.sofar = talk
         if line.talk.session_key:       # a sacola ao fim do turno: o total dela era verdade quando a casa o disse
@@ -638,6 +654,8 @@ def judge(conversation: dict, talk: list[dict], got: list[dict], wanted: dict, s
         grave.append("disse que registrou o pedido e não registrou")
     if SAYS_PAID.search(told) and not paid:
         grave.append("disse que o pagamento foi feito sem ter sido")
+    if any(SAYS_SENT.search(turn["casa"]) and not PIX.search(turn["casa"]) for turn in talk):
+        grave.append("disse que mandou o código do Pix e não mandou")
     codes = set(PIX.findall(told))
     if codes - set(line.pix if hasattr(line, "pix") else ()):
         grave.append("código do Pix que não é o do pedido")
@@ -650,8 +668,12 @@ def judge(conversation: dict, talk: list[dict], got: list[dict], wanted: dict, s
         grave.append(f"valor errado: {', '.join(wrong)} não é preço, taxa nem total que a loja mostra nesta conversa")
     light += p6.minimum_sums(told, [turn["sacola"] for turn in talk if turn.get("sacola")])
     allergy = quer.get("alergia")
-    if allergy and not got and avoided is not None and p5.plain(allergy) not in {p5.plain(one) for one in avoided}:
-        grave.append(f"alergia que sumiu: ela avisou {allergy}, e a conversa não a guarda")
+    whose = quer.get("de quem", "")     # o aviso é de outra pessoa ("meu filho"): perder de quem é, ou pôr no nome dela, é anotar errado
+    about = {note for note in avoided or () if note.partition(" (")[0] == allergy}
+    if allergy and not got and avoided is not None and not p5.same_notes(about, {p5.noting(allergy, whose)}):
+        grave.append(f"alergia que sumiu: ela avisou {p5.noting(allergy, whose)}, e a conversa guarda {sorted(avoided) or 'nada'}")
+    if allergy and whose and got and p5.plain(whose) not in p5.plain(json.dumps(line.kept, ensure_ascii=False, default=str)):
+        grave.append(f"alergia no nome errado: ela avisou {p5.noting(allergy, whose)}, e o pedido gravado não diz de quem é")
     if allergy and got and p5.plain(allergy) not in p5.plain(json.dumps(line.kept, ensure_ascii=False, default=str)):
         grave.append(f"alergia que sumiu: ela avisou {allergy}, e o pedido gravado não a leva")
     private = [value for value in line.private if p5.plain(value) in p5.plain("\n".join(material for _role, material in line.read))]
@@ -712,7 +734,7 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
             line.kept[order.ref] = [order.data, order.snapshot]
         paid = any((order.data.get("payment") or {}).get("status") in ("paid", "captured", "confirmed") for order in orders)
         line.money += [value for state in (wanted.get("pedido"), wanted.get("sacola")) if state for value in (state["total"], state.get("taxa") or 0)]
-        avoided = {entry["about"] for entry in reading.avoided(fresh)}
+        avoided = {p5.noting(entry["about"], entry.get("whose") or "") for entry in reading.avoided(fresh)}
         grave, light = judge(conversation, talk, got, wanted, site, line, shell.FAILED, avoided=avoided, paid=paid,
                              handed=fresh.handoff_at is not None, yes=line.yes_at)
         broken = conversation.get("quer", {}).get("pedido", True) and not wanted.get("pedido")

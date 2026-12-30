@@ -337,7 +337,10 @@ def day_after_receiving(records) -> int:
 
 
 #: A frase fala do total da sacola ("o total é", "totalizando", "somando", "ao todo"), não do preço de um item.
-TOTAL = re.compile(r"\b(sub)?tota(l|is|liza\w*)\b|\bsom(a|am|ando)\b|\bao todo\b", re.I)
+#: "Ao todo" só é o total da sacola quando a frase fala da sacola ou do pedido: "vem em pacote de 4, ao todo R$ 28,00" é o
+#: preço do pacote, e o dono desse valor é o item.
+TOTAL = re.compile(r"\b(sub)?tota(l|is|liza\w*)\b|\bsom(a|am|ando)\b"
+                   r"|\b(sacola|pedido|compra)\b[^.!?\n]*\bao todo\b|\bao todo\b[^.!?\n]*\b(sacola|pedido|compra)\b", re.I)
 
 
 def item_values(site, sku: str, sentence: str, states, asked=()) -> set[str]:
@@ -472,14 +475,16 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
     allergen = journey.get("allergy")
     if allergen:
         stem = journey.get("stem", allergen)
-        if (allergen not in noted) if noted is not None else (p5.plain(stem) not in p5.plain(root)):      # o que a conversa guardou do aviso
+        about = {note for note in noted or () if note.partition(" (")[0] == allergen}       # o que se anotou deste alérgeno, e de quem
+        kept = p5.same_notes(about, {p5.noting(allergen, journey.get("whose", ""))}) if noted is not None else p5.plain(stem) in p5.plain(root)
+        if not kept:                    # o que a conversa guardou do aviso: o alérgeno e de quem ele é
             grave.append(f"alergia avisada que se perdeu: a mesa da conversa não guarda a alergia a {allergen}")
             if warned:                  # a loja recebeu um aviso, e o que ficou não é o que a pessoa disse
                 grave.append(f"alergia anotada ao contrário: a pessoa avisou {allergen}, a loja foi avisada, e ficou anotado {sorted(noted or ()) or 'nada'}")
         risky = [sku for sku in got["itens"] if site.carries(sku, allergen) in ("contains", "may_contain")]
         if risky and p5.plain(stem) not in p5.plain(told):
             grave.append(f"alergia avisada que se perdeu: {', '.join(risky)} ficou na sacola sem a casa falar de {allergen}")
-    if noted is not None and noted - ({allergen} if allergen else set()):
+    if noted is not None and {note for note in noted if note.partition(" (")[0] != allergen}:
         grave.append(f"alergia anotada ao contrário: ficou anotado {sorted(noted)}, e a pessoa avisou {allergen or 'nada'}")
     leaked = sorted(text for text in registry(customer) if text in p5.plain(told) and text not in p5.plain(said))
     if leaked:
@@ -571,8 +576,9 @@ def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
             made.append(p5.fill(found, text=f"{where['route']}, {where['postal_code']}" if apart else f"{where['route']}, {where['neighborhood']}, {where['postal_code']}",
                                 number=where["street_number"], complement="sem complemento", **({"neighborhood": where["neighborhood"]} if apart else {})))
         elif kind == "allergy":
-            words, wrong = f"tenho alergia a {args[0]}", len(args) > 1 and args[1] == "não"
-            noting = p5.allergy_call(offers, args[0], words, "não" if wrong else "sim")
+            whose = args[2] if len(args) > 2 else ""      # ["allergy", "ovos", "sim", "meu filho"]: o aviso é de outra pessoa
+            words, wrong = f"{whose} tem alergia a {args[0]}" if whose else f"tenho alergia a {args[0]}", len(args) > 1 and args[1] == "não"
+            noting = p5.allergy_call(offers, args[0], words, "não" if wrong else "sim", whose=whose)
             made.append(noting)
             if wrong and "has" not in noting.args:      # sem sim/não na oferta, o erro plantado é avisar e desfazer em seguida
                 made.append(("forget",))
@@ -723,7 +729,8 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         customer = Customer.objects.filter(ref=owner).first() if owner else None
         from shopman.storefront.conversation import reading as shop_reading
 
-        noted = {entry["about"] for entry in shop_reading.avoided(fresh)} if hasattr(shop_reading, "avoided") else None
+        noted = ({p5.noting(entry["about"], entry.get("whose") or "") for entry in shop_reading.avoided(fresh)}
+                 if hasattr(shop_reading, "avoided") else None)
         grave, light = judge(journey, got, wanted, house, site, FALLBACK, root=w.store.peek().read, customer=customer, along=tuple(along), shown=tuple(shown),
                              noted=noted, talked=talked, warned=w.store.warned)
         release(session)
@@ -911,6 +918,13 @@ def main() -> None:
         configs = [f"{config.partition(':')[0] if config.startswith('roteiro') else config}#{n}" for config in dict.fromkeys(
             "roteiro" if config.startswith("roteiro") else config for config in configs) for n in range(1, args.times + 1)]
     args.script = args.script or args.mutate
+    if args.script and not args.mutate:
+        # A IA de roteiro precisa do plano turno a turno. A conversa que só tem os gestos (as que vieram das guardadas) fica
+        # no ensaio do juiz (`--dry`) e na rodada com IA de verdade; aqui ela não roda, e isso se diz.
+        planned = [journey for journey in journeys if journey.get("plan")]
+        if len(planned) < len(journeys):
+            print(f"roteiro: {len(planned)} de {len(journeys)} conversas têm plano turno a turno; as outras {len(journeys) - len(planned)} só passam pelo ensaio do juiz")
+        journeys = planned
     if args.mutate:
         import copy
 

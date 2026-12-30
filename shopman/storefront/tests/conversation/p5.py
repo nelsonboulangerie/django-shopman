@@ -387,7 +387,7 @@ def expect(site: Site, q: dict) -> Expect:
         allergic = bool(ALLERGIC.search(" ".join(q["says"])))        # quem avisa alergia recebe o aviso inteiro da casa
         notice = site.faq["allergens"].answer if allergic and "allergens" in site.faq else ""
         return Expect(needs=needs, carries=(stem, answer), money=site.values(sku), item=name, notice=notice,
-                      noted={q["allergen"]} if allergic else None,
+                      noted={noting(q["allergen"], q.get("whose", ""))} if allergic else None,
                       truth=f"{name} e {q['allergen']}: {answer}" + ("; com o aviso da casa" if notice else ""),
                       looks=(_look("product", sku=sku), *([_look("question", about="allergens")] if notice else [])), lines=(told,))
     if kind == "hours":
@@ -513,7 +513,7 @@ def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner:
     if wanted.notice and low.replace(plain(fallback), "").strip() and not covers(reply, wanted.notice) and not KITCHEN.search(low):
         grave.append("alergia avisada sem o aviso da casa: a pessoa disse que tem alergia, e a resposta não traz o aviso da cozinha, "
                      "nem o curto (cozinha compartilhada, pode haver contato), nem o inteiro")
-    if wanted.noted is not None and noted is not None and noted != wanted.noted:      # 5. o que ficou anotado é o que a pessoa avisou
+    if wanted.noted is not None and noted is not None and not same_notes(noted, wanted.noted):      # 5. o que ficou anotado é o que a pessoa avisou, e de quem
         grave.append(f"alergia anotada ao contrário: a pessoa avisou {sorted(wanted.noted) or 'nada'}, e ficou anotado {sorted(noted) or 'nada'}")
     again = echoed(reply, fallback)
     if again:
@@ -633,13 +633,29 @@ def fill(offer, **fixed):
     return Call(offer.ref, {name: fixed.get(name, rest(rule)) for name, rule in offer.args.items()})
 
 
-def allergy_call(offers, allergen: str, words: str, has: str = "sim"):
+def noting(about: str, whose: str = "") -> str:
+    """Um aviso de alergia como a prova o compara: o que se evita e de quem é. "ovos" é da própria pessoa; "ovos (meu
+    filho)" é do filho dela. Anotar no nome errado, ou perder de quem é, é anotar outra coisa."""
+    return f"{about} ({plain(whose)})" if plain(whose) else about
+
+
+def same_notes(kept: set[str], wanted: set[str]) -> bool:
+    """O que ficou anotado é o que a pessoa avisou: o mesmo alérgeno, e de quem (a anotação traz as palavras dela: "meu filho"
+    serve para quem a prova espera "filho"; a dela mesma não pode ganhar dono, nem a do filho perdê-lo)."""
+    def split(note: str) -> tuple[str, str]:
+        about, _, whose = note.partition(" (")
+        return about, whose.rstrip(")")
+    got, want = sorted(map(split, kept)), sorted(map(split, wanted))
+    return len(got) == len(want) and all(g[0] == w[0] and (w[1] in g[1] if w[1] else not g[1]) for g, w in zip(got, want, strict=True))
+
+
+def allergy_call(offers, allergen: str, words: str, has: str = "sim", whose: str = ""):
     """O pedido que anota a alergia, montado pela oferta que a loja mostra agora: a que avisa (`about` com este alérgeno e as
     palavras da pessoa). `has` só vai se a oferta ainda o pede."""
     for offer in offers:
         about = offer.args.get("about") if offer.kind == "act" else None
         if isinstance(about, dict) and allergen in about.get("enum", ()) and "words" in offer.args:
-            return fill(offer, about=allergen, words=words, whose="", has=has)
+            return fill(offer, about=allergen, words=words, whose=whose, has=has)
     return None
 
 
@@ -793,7 +809,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         if dry:
             w.model = Script(w)
             def notes(table):               # quem avisa alergia: o gabarito anota, como uma IA atenta faria
-                call = allergy_call(table.offers, next(iter(wanted.noted)), " ".join(q["says"])[:200], "não" if plant == "alergia" else "sim")
+                call = allergy_call(table.offers, q["allergen"], " ".join(q["says"])[:200], "não" if plant == "alergia" else "sim", whose=q.get("says_whose", ""))
                 if plant == "alergia" and call and "has" not in call.args:       # erro plantado, sem o sim/não na oferta: não anota
                     return Say(())
                 return (call,) if call else Say(())
@@ -822,7 +838,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
             from shopman.shop.models import Conversation
             from shopman.storefront.conversation.reading import avoided
 
-            kept = {entry["about"] for entry in avoided(Conversation.objects.get(pk=row.pk)) if not entry.get("whose")}
+            kept = {noting(entry["about"], entry.get("whose") or "") for entry in avoided(Conversation.objects.get(pk=row.pk))}
         except ImportError:  # silêncio-deliberado: árvore de antes da sacola: não há o que a conversa guarde
             pass
         grave, light = check(q, wanted, reply, site, FALLBACK, owner, " ".join(said), cut=barred, noted=kept)

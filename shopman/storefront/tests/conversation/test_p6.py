@@ -91,7 +91,7 @@ def test_repetition_is_the_share_of_a_message_that_says_again_what_the_house_alr
 
 def test_the_training_set_has_the_promised_conversations_and_no_written_value():
     journeys = json.loads(p6.TRAIN.read_text(encoding="utf-8"))
-    assert 20 <= len(journeys) <= 34 and all(len(journey["turns"]) >= 1 and journey["gestures"] for journey in journeys)
+    assert len(journeys) == 52 and all(len(journey["turns"]) >= 1 and journey["gestures"] for journey in journeys)
     assert sum(len(journey["turns"]) > 1 for journey in journeys) >= 18, "conversas de várias falas"
     text = p6.TRAIN.read_text(encoding="utf-8")
     assert not p6.p5.MONEY.search(text), "nenhum valor escrito à mão: o que vale é o que o site dá na hora"
@@ -304,3 +304,22 @@ def test_every_value_of_a_sentence_exists_on_the_site_for_what_it_talks_about():
     other = menu_faults(two, two, ["O Croissant sai por R$ 15,00."])
     assert any("não é o preço de Croissant" in fault for fault in other), "o preço de um item dito de outro"
     assert menu_faults(two, two, ["O Croissant sai por R$ 13,00 e o Pain au Chocolat por R$ 15,00, total de R$ 28,00."]) == []
+
+
+def test_all_told_is_the_bag_total_only_when_the_sentence_speaks_of_the_bag():
+    one = bag(itens={"CRO": 1}, total=1300)
+    pack = ["O Pão para Hot Dog vem em pacote de 4 unidades, ao todo R$ 15,00."]
+    assert not any("total dito" in fault for fault in faults(one, one, pack)[0]), "é o preço do pacote, não o total da sacola"
+    assert any("total dito" in fault for fault in faults(one, one, ["A sua sacola fica, ao todo, em R$ 15,00."])[0]), "da sacola, e errado"
+    assert not any("valor diferente" in fault for fault in faults(one, one, ["O pedido dá ao todo R$ 13,00."])[0])
+    assert any("total dito" in fault for fault in faults(one, one, ["O total é R$ 15,00."])[0])
+
+
+def test_the_allergy_note_is_compared_with_whose_it_is():
+    two = bag(itens={"PCHOC": 2}, total=3000)
+    son = {"turns": [["meu filho tem alergia a ovo"]], "allergy": "ovos", "whose": "filho"}
+    assert not any("alergia" in fault for fault in p6.judge(son, two, two, ["Anotei."], Shop(), FALLBACK, noted={"ovos (meu filho)"}, warned=True)[0])
+    assert any("alergia" in fault for fault in p6.judge(son, two, two, ["Anotei."], Shop(), FALLBACK, noted={"ovos"}, warned=True)[0]), "perdeu de quem é"
+    hers = {"turns": [["tenho alergia a leite"]], "allergy": "leite"}
+    assert any("alergia" in fault for fault in p6.judge(hers, two, two, ["Anotei."], Shop(), FALLBACK, noted={"leite (meu filho)"}, warned=True)[0]), "ganhou dono"
+    assert not any("alergia" in fault for fault in p6.judge(hers, two, two, ["Anotei."], Shop(), FALLBACK, noted={"leite"}, warned=True)[0])
