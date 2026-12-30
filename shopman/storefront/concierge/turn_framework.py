@@ -1375,6 +1375,7 @@ def _due_conversations(ctx: TrustedContext) -> list[int]:
     from shopman.shop.conversational.store import _scope, instant
     from shopman.shop.models import Conversation, ConversationalCommitment, ConversationalEpisode
 
+    from . import service
 
     now = instant(timezone.now())
     episodes = set()
@@ -1388,8 +1389,9 @@ def _due_conversations(ctx: TrustedContext) -> list[int]:
     # A frase do encaminhamento promete "te aviso por aqui até {deadline}": com a conversa na equipe e NINGUÉM
     # tendo assumido, o aviso sai (a Nice nunca afirma falso). Se alguém da equipe assumiu, o tick cala.
     found = Conversation.objects.filter(pk__in=pks, state__in=(Conversation.State.ACTIVE, Conversation.State.HANDOFF))
-    return [conversation.pk for conversation in found
-            if conversation.state == Conversation.State.ACTIVE or not team_took_over(conversation)]
+    # O compromisso é do assinante, e ele pode já estar na Concierge nova: lá este motor não fala.
+    return [conversation.pk for conversation in found if not service.is_kernel(conversation)
+            and (conversation.state == Conversation.State.ACTIVE or not team_took_over(conversation))]
 
 
 def team_took_over(conversation) -> bool:

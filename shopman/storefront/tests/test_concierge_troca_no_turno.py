@@ -707,6 +707,20 @@ def test_the_team_took_over_and_the_tick_stays_quiet(order_on_air, outbox, monke
     assert counts["notices"] == 0 and len(outbox.sent) == 1
 
 
+@pytest.mark.django_db(transaction=True)
+def test_the_tick_never_speaks_in_a_talk_of_the_new_concierge(order_on_air, outbox, monkeypatch):
+    """O compromisso é do assinante, e o assinante já está na outra conversa: quem fala lá não é este motor."""
+    from shopman.shop.models import Conversation
+
+    _human_on_air(order_on_air, monkeypatch)
+    talk = Conversation.objects.get(pk=order_on_air.pk)
+    Conversation.objects.filter(pk=talk.pk).update(flags={**talk.flags, "engine": "kernel"})
+    _after_the_accept_window(monkeypatch)
+    with override_settings(SHOPMAN_CONCIERGE=CONCIERGE_SETTINGS):
+        assert turn_framework.tick()["notices"] == 0
+    assert len(outbox.sent) == 1
+
+
 # ── #3482: o quando antes do "Posso registrar?" ──────────────────────────────────────────────────
 
 
