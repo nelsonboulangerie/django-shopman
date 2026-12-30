@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from django.db import connection
@@ -13,7 +15,7 @@ from shopman.orderman.models import Session
 from shopman.stockman.models import Hold
 
 from shopman.shop.conversational.kernel.contracts import Answer, Call, Party
-from shopman.shop.models import Conversation, ConversationBinding
+from shopman.shop.models import Conversation, ConversationBinding, DeliveryDistanceBand
 from shopman.shop.services import attributes, cep_lookup, geocoding
 from shopman.storefront.conversation import reading
 from shopman.storefront.conversation.acting import ShopStore
@@ -32,32 +34,52 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_cloc
 STREET = {"route": "Rua Goiás", "neighborhood": "Centro", "city": "Londrina", "state_code": "PR", "postal_code": "86010-000"}
 
 
+class _Google:
+    """A resposta da rede do mapa, e só ela: a memória e o resto do serviço são os de verdade."""
+
+    def __init__(self, text):
+        said = {**STREET, "street_number": "45" if "45" in text else ""}
+        kinds = {"route": "route", "street_number": "street_number", "neighborhood": "sublocality", "city": "locality",
+                 "state_code": "administrative_area_level_1", "postal_code": "postal_code"}
+        parts = [{"types": [kind], "long_name": said[key], "short_name": said[key]} for key, kind in kinds.items() if said[key]]
+        found = [{"address_components": parts, "geometry": {"location": {"lat": -23.31, "lng": -51.16}}, "place_id": "p"}]
+        self.body = {"status": "OK", "results": [] if "Lugar Nenhum" in text else found}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_error):
+        return False
+
+    def read(self):
+        return json.dumps(self.body).encode()
+
+
 @pytest.fixture
 def atlas(monkeypatch):
-    """O mapa e o CEP de mentira. Chamados com a sacola trancada, reprovam: a trava é um savepoint dentro do teste."""
-    asked = []
+    """O mapa e o CEP de mentira. Chamados com a sacola trancada, reprovam no fim (o serviço engole exceção): dentro do
+    teste, a trava é um savepoint."""
+    asked, locked = [], []
 
-    def found(kind, answer):
-        def call(*args):
-            assert not connection.savepoint_ids, f"{kind} com a sacola trancada"
-            asked.append((kind, *args))
-            return answer(*args)
-        return call
+    def network(request, timeout):
+        query = parse_qs(urlparse(request.full_url).query)
+        asked.append((query.get("address") or query["latlng"])[0])
+        locked.extend(asked[-1:] if connection.savepoint_ids else [])
+        if "Mapa Fora" in asked[-1]:
+            raise OSError("o mapa caiu")
+        return _Google(asked[-1])
 
-    def structured(text):
-        if "Lugar Nenhum" in text:
-            return None
-        number = {"street_number": "45"} if "45" in text else {}
-        return geocoding.ReverseGeocodeResult(**{**dict.fromkeys(geocoding.ReverseGeocodeResult.__dataclass_fields__, ""),
-                                                 **STREET, **number, "latitude": -23.31, "longitude": -51.16})
+    def postal(cep):
+        asked.append(cep)
+        locked.extend(asked[-1:] if connection.savepoint_ids else [])
+        return cep_lookup.CepAddress(route=STREET["route"], neighborhood=STREET["neighborhood"], city=STREET["city"], state_code="PR",
+                                     postal_code=STREET["postal_code"], formatted_address="Rua Goiás, Centro, Londrina/PR")
 
-    monkeypatch.setattr(geocoding, "forward_geocode_structured", found("texto", structured))
-    monkeypatch.setattr(geocoding, "forward_geocode", found("ponto", lambda text: None if "Lugar Nenhum" in text else (-23.31, -51.16)))
-    monkeypatch.setattr(geocoding, "reverse_geocode", found("pin", lambda *_point: structured("")))
-    monkeypatch.setattr(cep_lookup, "lookup_cep", found("cep", lambda _cep: cep_lookup.CepAddress(
-        route=STREET["route"], neighborhood=STREET["neighborhood"], city=STREET["city"], state_code="PR",
-        postal_code=STREET["postal_code"], formatted_address="Rua Goiás, Centro, Londrina/PR")))
-    return asked
+    monkeypatch.setattr(geocoding, "server_api_key", lambda: "de-mentira")
+    monkeypatch.setattr(geocoding.urllib.request, "urlopen", network)
+    monkeypatch.setattr(cep_lookup, "lookup_cep", postal)
+    yield asked
+    assert locked == [], "chamada lá fora com a sacola trancada"
 
 
 def put(sku, qty, **choices):
@@ -68,7 +90,7 @@ def receive(**said):
     return Call("receive", {**dict.fromkeys(("mode", "day", "time", "place", "pay"), ""), **said})
 
 
-def avoid(about, whose="da própria pessoa", words="", has="sim"):
+def avoid(about, whose="", words="", has="sim"):
     return Call("allergy", {"about": about, "whose": whose, "words": words, "has": has})
 
 
@@ -105,7 +127,7 @@ def state(world) -> tuple:
 def test_the_same_slot_changes_once_and_answers_the_same_receipt(world):
     first = act(world, put("PAO", 3))
     after = state(world)
-    assert first.state == "applied" and "Pão de campanha: agora são 3." in first.block.text
+    assert first.state == "applied" and "Pão de campanha: agora são 3 unidades." in first.block.text
     assert act(world, put("PAO", 9), slot="m1:1") == first and state(world) == after
     assert act(world, put("PAO", 4), slot="m1:2").state == "applied" and items(cart(world)) == {"Pão de campanha": 4}
 
@@ -184,6 +206,26 @@ def test_it_is_two_and_not_three(world):
     assert "agora são 2" in act(world, put("PAO", 2), slot="m2:1").block.text and items(cart(world)) == {"Pão de campanha": 2}
 
 
+def test_two_requests_of_the_same_kind_are_one(world):
+    """A segunda apagava a primeira, e o recibo dizia que deu certo."""
+    act(world, receive(mode="pickup"))
+    receipt = act(world, receive(day=_in(1).isoformat()), receive(pay="pix"), slot="m2:1")
+    data = cart(world).data
+    assert receipt.state == "applied" and data["delivery_date"] == _in(1).isoformat() and data["payment"] == {"method": "pix"}
+    act(world, where("Rua Goiás"), slot="m3:1")
+    act(world, where(number="45"), where(complement="apto 12"), slot="m4:1")
+    assert {"street_number": "45", "complement": "apto 12"}.items() <= cart(world).data["delivery_address_structured"].items()
+
+
+@pytest.mark.parametrize("change", [
+    lambda: (receive(day=_in(1).isoformat()), receive(day=_in(2).isoformat())), lambda: (receive(mode="pickup"), where("Rua Goiás, 45")),
+])
+def test_two_answers_for_the_same_thing_change_nothing(world, change):
+    before = state(world)
+    receipt = act(world, *change(), put("PAO", 5))
+    assert receipt.state == "refused" and "duas respostas" in receipt.block.text and state(world) == before
+
+
 def test_tomorrow_without_the_item_that_does_not_go(world):
     journey.seed_product("CAFE", "Café coado", 800, stock_qty=5)
     Product.objects.filter(sku="CAFE").update(shelf_life_days=0)
@@ -202,14 +244,14 @@ def test_the_address_is_completed_part_by_part(world, atlas):
     done = act(world, where(complement="apto 12"), slot="m3:1")
     data = cart(world).data
     assert data["delivery_address"] == "Rua Goiás, 45 - apto 12 - Centro, Londrina - PR, CEP 86010-000"
-    assert data["delivery_address_structured"]["latitude"] and "Rua Goiás, 45 - apto 12" in done.block.text
+    assert data["delivery_address_structured"]["latitude"] and "No endereço da entrega: apto 12." in done.block.text
     assert "Goiás" not in done.block.read and "Goiás" not in _table(look(world))
-    assert [kind for kind, *_ in atlas] == ["texto", "ponto"]        # o complemento não muda o lugar
+    assert len(atlas) == 2        # a rua e o número; o complemento não muda o lugar
 
 
 def test_the_postal_code_alone_is_an_address_to_complete(world, atlas):
     act(world, where("86010-000", number="45"))
-    assert cart(world).data["delivery_address"].startswith("Rua Goiás, 45") and atlas[0] == ("cep", "86010-000")
+    assert cart(world).data["delivery_address"].startswith("Rua Goiás, 45") and atlas[0] == "86010-000"
 
 
 def test_today_is_a_day_too(world):
@@ -266,20 +308,63 @@ def test_every_gesture_leaves_the_value_of_the_site(world):
 # ── prova 7: nada lá fora com a sacola trancada ──────────────────────────────
 
 
-def test_the_map_is_asked_before_the_cart_is_locked(world, atlas):
+def _no_point(world, **where):
+    """Um endereço que o site gravou sem ponto no mapa, fora de toda zona, numa loja com o próprio ponto."""
     world.shop.latitude, world.shop.longitude = -23.30, -51.15
+    world.shop.formatted_address, world.shop.city, world.shop.state_code = "Rua da Loja, 1", "Londrina", "PR"
     world.shop.save()
-    far = {**STREET, "postal_code": "87000-000", "street_number": "1", "formatted_address": "Rua Goiás, 1"}
+    DeliveryDistanceBand.objects.create(shop=world.shop, max_distance_km=10, fee_q=900)
     session = cart(world)
-    session.data = {**session.data, "delivery_address_structured": far}        # do site, fora da zona e sem ponto
+    session.data = {**session.data, "delivery_address_structured": {
+        **STREET, "postal_code": "87000-000", "neighborhood": "Longe", "street_number": "1", "formatted_address": "Rua Goiás, 1", **where}}
     session.save(update_fields=["data"])
-    assert act(world, put("PAO", 3)).state == "applied"
-    assert cart(world).data["delivery_address_structured"]["latitude"] == -23.31 and [kind for kind, *_ in atlas] == ["ponto"]
+
+
+def test_the_map_is_asked_before_the_cart_is_locked(world, atlas):
+    _no_point(world)
+    assert act(world, put("PAO", 3)).state == "applied" and atlas == ["Rua Goiás, 1"]
+    assert cart(world).data["delivery_fee_q"] == 900        # a faixa da distância, com o mapa perguntado uma vez
     act(world, where("Rua Goiás, 45"), put("PAO", 1), slot="m2:1")
-    assert [kind for kind, *_ in atlas] == ["ponto", "texto"]
+    assert atlas == ["Rua Goiás, 1", "Rua Goiás, 45"]
+
+
+def test_going_to_pickup_with_another_quantity_never_asks_the_map(world, atlas):
+    _no_point(world)
+    receipt = act(world, receive(mode="pickup"), put("PAO", 3))
+    assert receipt.state == "applied" and atlas == [] and "delivery_fee_q" not in cart(world).data
+
+
+def test_when_the_map_is_down_the_fee_is_the_one_of_the_site(world, atlas):
+    """O site cobra a taxa padrão da cidade da loja; a conversa recusava a mudança inteira."""
+    _no_point(world, formatted_address="Rua Mapa Fora, 1")
+    world.shop.defaults = {**(world.shop.defaults or {}), "rules": {**((world.shop.defaults or {}).get("rules") or {}), "default_delivery_fee_q": 1100}}
+    world.shop.save()
+    receipt = act(world, put("PAO", 3))
+    assert receipt.state == "applied" and cart(world).data["delivery_fee_q"] == 1100
 
 
 # ── o resto dos gestos ───────────────────────────────────────────────────────
+
+
+def test_an_ownerless_cart_of_another_conversation_does_not_open(world):
+    other = Conversation.objects.create(phone="+5543911112222", channel_ref="web")
+    session = cart(world)
+    session.data = {**session.data, "customer": {}, "concierge": {"conversation_id": other.pk}}
+    session.save(update_fields=["data"])
+    assert "Sacola: vazia" in look(world).read
+    act(world, put("BOLO", 1), receive(day=_in(1).isoformat()))
+    assert cart(world).pk != session.pk and not (Session.objects.get(pk=session.pk).data["customer"])
+
+
+def test_the_words_of_the_receipt(world, monkeypatch):
+    assert "Pão de campanha: agora são 3 unidades." in act(world, put("PAO", 3)).block.text
+    assert "Pão de campanha: agora é 1 unidade." in act(world, put("PAO", 1), slot="m2:1").block.text
+    monkeypatch.setattr("shopman.storefront.conversation.acting.conversation_payment_methods", lambda channel: ("card",))
+    refused = act(world, receive(pay="pix"), slot="m3:1").block
+    assert "forma de pagamento" in refused.text and "próximos dias" not in refused.read        # o problema não é o dia
+    monkeypatch.undo()
+    gone = act(world, put("SUMIU", 1), slot="m4:1").block
+    assert "SUMIU" not in gone.text + gone.read
 
 
 def test_the_same_item_with_two_choices_is_two_lines(world):
@@ -335,19 +420,55 @@ def test_an_allergy_told_warns_of_what_is_in_the_cart_and_of_what_comes_after(wo
     assert not world.customer.metadata.get("avoids") and "avoids" not in cart(world).data        # nem na conta, nem no pedido
 
 
+def _hears(world, text, hours_ago=0):
+    bound, _new = ConversationBinding.objects.get_or_create(conversation=world.talk, provider="manychat", account="a",
+                                                            transport_channel="whatsapp", subject="s", connection_key="k")
+    message = world.talk.messages.create(role="user", kind="inbound", text=text, binding=bound)
+    world.talk.messages.filter(pk=message.pk).update(created_at=timezone.now() - timedelta(hours=hours_ago))
+
+
 def test_the_allergy_keeps_whose_it_is_and_only_the_words_the_person_wrote(world):
-    """No sim, isto vai à observação que a cozinha lê: o que a IA reescreveu não entra."""
-    bound = ConversationBinding.objects.create(conversation=world.talk, provider="manychat", account="a", transport_channel="whatsapp",
-                                               subject="s", connection_key="k")
-    world.talk.messages.create(role="user", kind="inbound", text="Meu filho tem alergia forte a ovo, tá?", binding=bound)
-    act(world, avoid("ovos", "de outra pessoa", "Meu filho tem alergia forte a ovo"), avoid("ovos", words="alergia grave a ovos"))
-    act(world, avoid("ovos", "de outra pessoa", "Meu filho tem alergia forte a ovo"), slot="m2:1")        # de novo não repete
+    """No sim, isto vai à observação que a cozinha lê: o que a IA reescreveu não entra, nem fala de outro dia."""
+    _hears(world, "sou alérgica a soja", hours_ago=60)
+    _hears(world, "Meu filho tem alergia forte a ovo, tá?")
+    act(world, avoid("ovos", "meu filho", "Meu filho tem alergia forte a ovo"), avoid("ovos", words="alergia grave a ovos"),
+        avoid("soja", words="sou alérgica a soja"))
+    act(world, avoid("ovos", "meu filho", "Meu filho tem alergia forte a ovo"), slot="m2:1")        # de novo não repete
     noted = Conversation.objects.get(pk=world.talk.pk).flags["avoids"]
     assert sorted((one["about"], one["whose"], one["words"]) for one in noted) == [
-        ("ovos", "da própria pessoa", ""), ("ovos", "de outra pessoa", "Meu filho tem alergia forte a ovo")]
-    assert "avisou que evita: ovos (da própria pessoa), ovos (de outra pessoa)" in look(world).read
-    act(world, avoid("ovos", has="não"), slot="m3:1")
-    assert "avisou que evita: ovos (de outra pessoa)" in look(world).read        # tirar a dela não tira a do filho
+        ("ovos", "", ""), ("ovos", "meu filho", "Meu filho tem alergia forte a ovo"), ("soja", "", "")]
+
+
+def test_the_allergy_of_one_person_is_not_the_one_of_another(world):
+    act(world, avoid("ovos", "minha filha"), avoid("ovos", "meu filho"), avoid("ovos"))
+    act(world, avoid("ovos", "meu filho", has="não"), slot="m2:1")
+    assert "avisou que evita: ovos (minha filha), ovos" in look(world).read
+    assert "Não encontrei esse aviso" in act(world, avoid("ovos", "meu avô", has="não"), slot="m3:1").block.text
+
+
+@pytest.mark.parametrize("other", [lambda: put("FORA", 1), lambda: where("Rua Lugar Nenhum, 1")])
+def test_the_allergy_stays_when_the_rest_is_refused(world, other):
+    """É um fato sobre a pessoa, não uma mudança na sacola."""
+    before = state(world)[:4]
+    receipt = act(world, avoid("ovos"), put("PAO", 5), other())
+    assert receipt.state == "refused" and receipt.block.text.startswith("Anotei a alergia a ovos.") and state(world)[:4] == before
+    assert "avisou que evita: ovos" in look(world).read and "receipts" not in Conversation.objects.get(pk=world.talk.pk).flags
+
+
+def test_two_choices_with_the_same_name_are_two_choices(world):
+    """O cadastro aceita: a referência é que distingue. A segunda linha escondia o alérgeno da primeira."""
+    _options(("creme", 1, {"nata": ["leite"], "vegetal": []}))
+    product = Product.objects.get(sku="PAO")
+    for option in product.metadata["option_groups"][0]["options"]:
+        option["label"] = "Creme"
+    product.save(update_fields=["metadata"])
+    offer = next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO")
+    first, second = offer.args["creme"]["enum"]
+    act(world, put("PAO", 0))
+    assert act(world, put("PAO", 1, creme=first), put("PAO", 2, creme=second), avoid("leite"), slot="m2:1").state == "applied"
+    lines = reading.lines_of(cart(world))
+    assert sorted(line["qty"] for line in lines.values()) == [1, 2]
+    assert [answer for _name, _about, answer in reading.suits(lines.values(), ["leite"])].count("contains") == 1
 
 
 def test_the_cart_says_from_the_start_in_which_conversation_it_was_born(world):
@@ -357,16 +478,13 @@ def test_the_cart_says_from_the_start_in_which_conversation_it_was_born(world):
 
 
 def test_an_allergy_is_forgotten_after_a_day_of_silence(world):
+    _hears(world, "tenho alergia a ovo", hours_ago=30)
     act(world, avoid("ovos"))
-    assert "avisou que evita: ovos" in look(world).read
     talk = Conversation.objects.get(pk=world.talk.pk)
     talk.flags["avoids"][0]["at"] = (timezone.now() - timedelta(hours=30)).isoformat()
     talk.save(update_fields=["flags"])
     assert "avisou que evita" not in look(world).read
-    bound = ConversationBinding.objects.create(conversation=talk, provider="manychat", account="a", transport_channel="whatsapp", subject="s",
-                                               connection_key="k")
-    message = talk.messages.create(role="user", kind="inbound", text="oi", binding=bound)
-    talk.messages.filter(pk=message.pk).update(created_at=timezone.now() - timedelta(hours=20))
+    _hears(world, "oi", hours_ago=15)
     assert "avisou que evita: ovos" in look(world).read        # a conversa seguiu: nunca houve um dia de silêncio
 
 
@@ -392,7 +510,12 @@ def test_a_saved_address_is_chosen_by_its_nickname_and_the_street_is_only_for_th
     assert "Rua Secreta, 7" in root.ask.block.text and "Secreta" not in _table(root) + root.ask.block.read
     names = next(offer for offer in root.offers if offer.ref == "receive").args["place"]["enum"]
     receipt = act(world, receive(place=names[1]), slot="m3:1")
-    assert "Rua Secreta, 7" in receipt.block.text and "Secreta" not in receipt.block.read and cart(world).data["saved_address_id"]
+    assert cart(world).data["saved_address_id"] and cart(world).data["delivery_address"].startswith("Rua Secreta, 7")
+    more = act(world, where(number="9", complement="apto 2"), slot="m4:1")
+    assert cart(world).data["delivery_address_structured"]["street_number"] == "9"
+    kept = json.dumps(Conversation.objects.get(pk=world.talk.pk).flags, ensure_ascii=False)
+    assert "Secreta" not in receipt.block.text + receipt.block.read + more.block.text + more.block.read + kept        # nem no recibo guardado
+    assert f"Entrega em: {names[1]}." in receipt.block.text and "No endereço da entrega: número 9, apto 2." in more.block.text
     assert next(o for o in look(world, assurance="transported").offers if o.ref == "receive").args["place"] == {"enum": [""]}
 
 

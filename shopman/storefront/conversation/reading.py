@@ -12,7 +12,6 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
-from itertools import pairwise
 
 from django.conf import settings
 from django.utils import timezone
@@ -72,7 +71,6 @@ UNDECIDED = ("entrega ou retirada a definir", "dia a definir", "horário a defin
 #: O que a pessoa pode avisar que evita: o alérgeno, e a restrição da conta que a loja sabe responder.
 AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label in FOOD_PREFERENCE_OPTIONS if dietary.answerable([key])}
 SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não sei dizer se é", "free": "é"}
-WHOSE = ("da própria pessoa", "de outra pessoa")
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
 OTHER_PLACE = "outro endereço salvo"
 WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
@@ -126,7 +124,7 @@ def open_page(talk: Conversation, who: Party) -> _Page:
     cart = get_open_session(session_key=talk.session_key, channel_ref=talk.channel_ref) if talk.session_key else None
     data = (cart.data or {}) if cart else {}
     owner, born = (data.get("customer") or {}).get("ref") or "", (data.get("concierge") or {}).get("conversation_id")
-    if owner in ("", talk.customer_ref) if page.verified else not owner and born == talk.pk:
+    if page.verified and owner == talk.customer_ref if owner else born == talk.pk:
         page.cart = cart
     return page
 
@@ -138,7 +136,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
     page.add(shop.brand_name or shop.name, "aberta agora" if status["is_open"] else "fechada agora",
              until and f"até as {format_clock(until)}" if status["is_open"] else opens and f"abre {opens}")
     for ahead in range(WEEK_DAYS):
-        _day(page, _today() + timedelta(days=ahead))
+        _day(page, calendar.today() + timedelta(days=ahead))
     _cart(page)
     _receiving(page)
     _yours(page)
@@ -157,7 +155,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
     mine = [order.ref for order in page.orders]
     return (
         _look("menu", "Preço e disponibilidade de um grupo do cardápio num dia, AAAA-MM-DD. Os próximos dias: " + "; ".join(
-            f"{_label(ahead)} é {ahead}" for ahead in (_today() + timedelta(days=days) for days in range(WEEK_DAYS))) + ".",
+            f"{_label(ahead)} é {ahead}" for ahead in (calendar.today() + timedelta(days=days) for days in range(WEEK_DAYS))) + ".",
               {"group": {"enum": groups}, "day": day}),
         _look("product", "Tudo de um item: preço, quando tem, ingredientes, alérgenos, opções e conservação. O código de cada item: "
               + "; ".join(f"{sku} é {item.name}" for sku, item in items.items()) + ".",
@@ -175,6 +173,10 @@ def _look(ref: str, what: str, args: Mapping[str, Json]) -> Offer:
     return Offer(ref, "look", what, args, True, "", asks=False)
 
 
+def _act(ref: str, what: str, /, **args: Json) -> Offer:
+    return Offer(ref, "act", what, args, True, "", asks=False)
+
+
 def _acts(page: _Page, skus: list[str]) -> list[Offer]:
     """O que se pode mudar. Toda oferta declara o resultado, e "" mantém o que já está."""
     kinds, twins = resolve_channel_policy(page.channel).fulfillment_types, [name for name in lines_of(page.cart) if name not in skus]
@@ -189,28 +191,32 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
           if "delivery" in kinds else []),
         _act("note", 'A observação do pedido, da entrega ou de um item, com as palavras da pessoa. "" apaga.',
              about={"enum": ["pedido", "entrega", *skus, *twins]}, text={"text": LINE_NOTES_MAX_LENGTH}),
-        _act("allergy", "Só quando a pessoa avisa que ela, ou quem vai comer, evita algo; não é para pergunta. words é o trecho em que "
-             "ela avisou, copiado da mensagem.", about={"enum": list(AVOIDS)}, whose={"enum": list(WHOSE)}, words={"text": 200},
+        _act("allergy", 'Só quando a pessoa avisa que ela, ou quem vai comer, evita algo; não é para pergunta. whose "" é ela mesma; senão, '
+             'quem é, como ela o chama ("meu filho"). words é o trecho em que ela avisou, copiado da mensagem.',
+             about={"enum": list(AVOIDS)}, whose={"text": 40}, words={"text": 200},
              has={"enum": ["sim", "não"]}),
         *([_act("bring", "Traz para esta conversa a sacola que a pessoa tem aberta no site.")] if site_cart(page) else []),
     ]
 
 
-def _act(ref: str, what: str, /, **args: Json) -> Offer:
-    return Offer(ref, "act", what, args, True, "", asks=False)
-
-
 def lines_of(cart) -> dict[str, dict]:
     """As linhas da sacola pelo nome com que se apontam: o SKU, e a escolha junto se o item está nela duas vezes."""
-    lines = [line for line in merged_for_display(list(cart.items) if cart else []) if line["sku"] != "__DELIVERY_FEE__"]
-    skus = [line["sku"] for line in lines]
-    choice = {line["line_id"]: product_options.summary(product_options.line_options(line)) or "sem escolhas" for line in lines}
-    return {line["sku"] if skus.count(line["sku"]) == 1 else f"{line['sku']}: {choice[line['line_id']]}": line for line in lines}
+    lines = {line["line_id"]: line for line in merged_for_display(list(cart.items) if cart else []) if line["sku"] != "__DELIVERY_FEE__"}
+    skus = [line["sku"] for line in lines.values()]
+    return {name: lines[key] for name, key in choices((key, line["sku"] if skus.count(line["sku"]) == 1 else (
+        f"{line['sku']}: {product_options.summary(product_options.line_options(line)) or 'sem escolhas'}")) for key, line in lines.items()).items()}
+
+
+def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
+    """Cada referência pelo rótulo com que se aponta; se duas têm o mesmo, pelo rótulo com a referência."""
+    options = list(options)
+    labels = [label for _ref, label in options]
+    return {label if labels.count(label) == 1 else f"{label} ({ref})": ref for ref, label in options}
 
 
 def windows() -> dict[str, str]:
     """Os horários que a casa usa nestes dias, pelo rótulo. Qual serve em cada dia, a loja confere."""
-    grid = [window for ahead in range(WEEK_DAYS) for window in delivery_windows_for(_today() + timedelta(days=ahead))]
+    grid = [window for ahead in range(WEEK_DAYS) for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))]
     return {window["label"]: window["ref"] for window in (*grid, no_set_time.NO_SET_TIME)}
 
 
@@ -254,15 +260,21 @@ def terms(data: Mapping) -> list[str]:
             _inside(window_label(slot, for_customer=True)) if slot else "", f"pagamento {payment_method_label(method)}" if method else ""]
 
 
+def heard_since(talk: Conversation) -> datetime:
+    """Quando começou o trecho de conversa que ainda vale: depois do último silêncio de 24 horas."""
+    start = now = timezone.now()
+    for heard in talk.messages.order_by("-created_at").values_list("created_at", flat=True).iterator():
+        if start - heard > REMEMBERED:
+            break
+        start = heard
+    return min(start, now - REMEMBERED)
+
+
 def avoided(talk: Conversation) -> list[dict[str, str]]:
-    """O que a pessoa avisou, ``{about, whose, words, at}``. Vale até 24 horas de silêncio nesta conversa."""
-    noted = (talk.flags or {}).get("avoids") or []
-    if not noted:
-        return []
-    first = datetime.fromisoformat(min(one["at"] for one in noted))
-    heard = talk.messages.filter(created_at__gt=first).order_by("created_at").values_list("created_at", flat=True)
-    silent = [later for earlier, later in pairwise([first, *heard, timezone.now()]) if later - earlier > REMEMBERED]
-    return [one for one in noted if not silent or datetime.fromisoformat(one["at"]) >= silent[-1]]
+    """O que a pessoa avisou neste trecho de conversa, ``{about, whose, words, at}``. ``whose`` vazio é ela mesma."""
+    noted = (talk.flags or {}).get("avoids")
+    since = heard_since(talk) if noted else None
+    return [one for one in noted or () if datetime.fromisoformat(one["at"]) >= since]
 
 
 def suits(lines: Iterable[dict], avoids: Iterable[str]) -> list[tuple[str, str, str]]:
@@ -282,7 +294,7 @@ def _cart(page: _Page) -> None:
     que a equipe escreve é livre, e pode falar da pessoa."""
     cart = build_cart(channel_ref=page.channel, session=page.cart) if page.cart else None
     avoids = avoided(page.talk)
-    page.add("A pessoa avisou que evita", ", ".join(f"{one['about']} ({one['whose']})" for one in avoids))
+    page.add("A pessoa avisou que evita", ", ".join(f"{one['about']}" + (f" ({one['whose']})" if one["whose"] else "") for one in avoids))
     if cart is None or cart.is_empty:
         page.add("Sacola", "vazia")
         return
@@ -396,9 +408,9 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
         return None
     args: dict[str, Json] = {"qty": COUNT}
     for group in item.option_groups:
-        labels = {f"{group['ref']}_{option['ref']}": option["label"] for option in group["options"]}
-        args |= {group["ref"]: {"enum": [*([] if group["min"] else [""]), *labels.values()]}} if group["max"] == 1 else dict.fromkeys(
-            labels, {"enum": ["sim", "não"]})
+        named = choices((option["ref"], option["label"]) for option in group["options"])
+        args |= {group["ref"]: {"enum": [*([] if group["min"] else [""]), *named]}} if group["max"] == 1 else {
+            f"{group['ref']}_{ref}": {"enum": ["sim", "não"]} for ref in named.values()}
     return [_act(f"put:{sku}", f"Na sacola ficam qty de {name} com exatamente estas escolhas. Zero tira. Trocar a escolha é zero na "
                  "antiga e qty na nova.", **args)]
 
@@ -410,7 +422,7 @@ def _offered(page: _Page, item, day: date | None, most: str | None = None) -> No
     when = _inside(promise.text if promise else item.availability_label)
     if day and promise:
         when = f"disponível {when}".strip()
-    page.add(f"{item.name}, {_label(day or _today())}",
+    page.add(f"{item.name}, {_label(day or calendar.today())}",
              _money(final) + (f", em promoção (era {_money(listed)})" if final < listed else ""),
              when if item.can_add_to_cart else UNAVAILABLE, most if item.can_add_to_cart else None)
 
@@ -438,7 +450,7 @@ def _allergens(page: _Page, item) -> None:
                                                    for name in (*label["allergens"], *label["allergens_may_contain"]))))
     must = [part for key, part in options.items() if key[1] in {group["ref"] for group in item.option_groups if group["min"]}]
     page.add(f"{item.name}, dieta declarada da receita, sem contar escolhas", ", ".join(labels[item.sku]["dietary_info"]))
-    page.add("Alérgenos", "fale deles só se a pessoa perguntar ou avisar", item.trace_notice and
+    page.add("Alérgenos", "a casa só fala deles a quem pergunta ou avisa", item.trace_notice and
              "o aviso inteiro da cozinha é a resposta de question com allergens")
     page.add(f"{item.name}, alérgenos", *told(comes + must, comes))
     for (_sku, _group, option), part in options.items():
@@ -474,7 +486,7 @@ def _day(page: _Page, day: date, of: str = "Horário de") -> None:
     told = f"das {format_shifts(shifts)}" if shifts else "a casa não informou o horário"
     if not calendar.is_open_on(day):
         told = f"fechado ({label})" if label else "fechado"
-    elif shifts and day == _today() and not (now := calendar.current_business_state()).is_open and (
+    elif shifts and day == calendar.today() and not (now := calendar.current_business_state()).is_open and (
             now.next_open_at is None or now.next_open_at.date() > day):
         told = f"o atendimento de hoje já terminou; foi {told}"
     page.add(f"{of} {_label(day)}", told)
@@ -540,10 +552,6 @@ def units(count: int) -> str:
     return f"{count} unidade{'' if count == 1 else 's'}"
 
 
-def _today() -> date:
-    return timezone.localdate(timezone=calendar.shop_timezone())
-
-
 def _date(text: str) -> date | None:
     try:
         return date.fromisoformat(text)
@@ -555,7 +563,7 @@ def _label(day: date | None) -> str:
     """"terça, 29/12 (hoje)", "quinta, 31/12": o dia com a data sempre, para o valor não mudar de dia ao ser copiado."""
     if day is None:
         return "dia a conferir"
-    near = {0: " (hoje)", 1: " (amanhã)"}.get((day - _today()).days, "")
+    near = {0: " (hoje)", 1: " (amanhã)"}.get((day - calendar.today()).days, "")
     return day_label_for(day, today=date.min) + near        # longe de hoje, a loja escreve o dia da semana e a data
 
 

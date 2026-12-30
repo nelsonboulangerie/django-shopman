@@ -340,13 +340,14 @@ como funciona a casa) sem fato vira pergunta à equipe, e a conversa segue com a
 
 `Conversation.flags["receipts"]` (`storefront/conversation/acting.py`) = `[[slot, text, read, topic], …]`, os 20 últimos:
 o recibo de cada mudança que a conversa fez na sacola, gravado na mesma transação da mudança. A mesma vaga (`slot`)
-devolve o mesmo recibo e não muda de novo. Recusa não entra.
+devolve o mesmo recibo e não muda de novo. Recusa não entra. A rua do endereço salvo não entra: o recibo diz o apelido.
 
 `Conversation.flags["avoids"]` (`storefront/conversation/reading.py`, `avoided`) =
-`[{about, whose, words, at}, …]`: o que a pessoa avisou que evita. `about` é o alérgeno ou a restrição; `whose` é
-`"da própria pessoa"` ou `"de outra pessoa"`; `words` é o trecho da mensagem dela, literal, ou `""` se o trecho não está
-em nenhuma mensagem dela; `at` é a hora (ISO). Um aviso por par `about` e `whose`. Deixa de valer depois de 24 horas de
-silêncio. Não vai para a conta.
+`[{about, whose, words, at}, …]`: o que a pessoa avisou que evita. `about` é o alérgeno ou a restrição; `whose` é `""`
+para ela mesma, ou como ela chama a outra pessoa (`"meu filho"`); `words` é o trecho da mensagem dela, literal, ou `""`
+se o trecho não está em nenhuma mensagem dela desde o último silêncio de 24 horas; `at` é a hora (ISO). Um aviso por par
+`about` e `whose`. Deixa de valer depois de 24 horas de silêncio. Fica mesmo que o resto do pedido seja recusado. Não vai
+para a conta.
 
 `Conversation.flags["verification"]` = `{v: 1, id, status, opened_at, fence, questions, promise,
 nudge_due_at, handoff_due_at, nudged_at, alert_pk, closed_at?, closed_by?, answer?, reply?, delivered_at?}`, UMA por

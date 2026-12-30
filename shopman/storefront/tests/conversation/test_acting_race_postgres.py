@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
 from django.db import close_old_connections, connection, connections
@@ -11,7 +11,8 @@ from shopman.orderman.models import Session
 
 from shopman.shop.conversational.kernel.contracts import Call, Party
 from shopman.shop.models import Conversation
-from shopman.storefront.conversation.acting import ShopStore, _Change
+from shopman.shop.services import account
+from shopman.storefront.conversation.acting import ShopStore, _Asked, _Change
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -20,25 +21,31 @@ pytestmark = [
 ]
 
 
-def _together(world, monkeypatch, *asked):
-    """Os pedidos partem juntos: cada um já leu a sacola, e só então disputam a trava da conversa."""
-    ready, read = Barrier(len(asked)), Conversation.objects.select_for_update
+def _alone(work):
+    """Numa linha de execução com a sua conexão."""
+    close_old_connections()
+    try:
+        return work()
+    finally:
+        connections.close_all()
 
-    def after_both_read(*args, **kwargs):
+
+def _at_once(*works):
+    with ThreadPoolExecutor(len(works)) as pool:
+        return [done.result(60) for done in [pool.submit(_alone, work) for work in works]]
+
+
+def _together(world, monkeypatch, *asked, assurance="verified"):
+    """Os pedidos partem juntos: cada um já leu a sacola, e só então disputam as travas."""
+    ready, locate = Barrier(len(asked)), _Asked.locate
+
+    def after_both_read(self, page):
+        locate(self, page)
         ready.wait(20)
-        return read(*args, **kwargs)
 
-    monkeypatch.setattr(Conversation.objects, "select_for_update", after_both_read)
-
-    def one(call, slot):
-        close_old_connections()
-        try:
-            return ShopStore().act(Party(str(world.talk.pk), "verified", 0), (call,), slot=slot)
-        finally:
-            connections.close_all()
-
-    with ThreadPoolExecutor(len(asked)) as pool:
-        return [done.result(60) for done in [pool.submit(one, *each) for each in asked]]
+    monkeypatch.setattr(_Asked, "locate", after_both_read)
+    return _at_once(*(lambda call=call, slot=slot: ShopStore().act(Party(str(world.talk.pk), assurance, 0), (call,), slot=slot)
+                      for call, slot in asked))
 
 
 def _items(world) -> dict[str, int]:
@@ -69,3 +76,48 @@ def test_two_messages_at_once_lose_neither_the_change_nor_the_receipt(world, mon
 def test_two_quantities_at_once_never_add_up(world, monkeypatch):
     _together(world, monkeypatch, *((Call("put", {"sku": "PAO", "qty": qty}), f"m{qty}:1") for qty in (3, 5)))
     assert _items(world)["PAO"] in (3, 5) and _slots(world) == ["m3:1", "m5:1"]
+
+
+def test_two_first_messages_of_someone_unknown_open_one_cart(world, monkeypatch):
+    """Sem conta não há cliente a trancar: quem segura é a conversa."""
+    Session.objects.all().delete()
+    Conversation.objects.filter(pk=world.talk.pk).update(customer_ref="", session_key="")
+    done = _together(world, monkeypatch, *((Call("put", {"sku": "PAO", "qty": qty}), f"m{qty}:1") for qty in (3, 5)), assurance="anonymous")
+    assert [receipt.state for receipt in done] == ["applied", "applied"] and _slots(world) == ["m3:1", "m5:1"]
+    assert Session.objects.filter(state="open").count() == 1 and _items(world)["PAO"] in (3, 5)
+
+
+@pytest.mark.parametrize("winner", ["a mudança", "a exclusão"])
+def test_deleting_the_account_at_the_same_time_never_deadlocks(world, monkeypatch, winner):
+    """A exclusão tranca o cliente e depois apaga a conversa. Quem tranca na ordem contrária espera por ela para sempre."""
+    changing, deleting = Event(), Event()
+    real, revoke = _Change._own, account.hashlib.sha256
+
+    def holding(self):
+        changing.set()
+        deleting.wait(2)        # com a ordem certa a exclusão espera do lado de fora, e isto só passa o prazo
+        return real(self)
+
+    def locked(*args):        # a primeira coisa que a exclusão faz com o cliente trancado
+        deleting.set()
+        if winner == "a exclusão":
+            changing.wait(2)
+        return revoke(*args)
+
+    monkeypatch.setattr(_Change, "_own", holding)
+    monkeypatch.setattr(account.hashlib, "sha256", locked)
+
+    def change():
+        if winner == "a exclusão":
+            deleting.wait(20)
+        return ShopStore().act(Party(str(world.talk.pk), "verified", 0), (Call("put", {"sku": "PAO", "qty": 5}),), slot="m1:1")
+
+    def delete():
+        if winner == "a mudança":
+            changing.wait(20)
+        return account.anonymize_customer(world.customer)
+
+    receipt, gone = _at_once(change, delete)
+    assert receipt.state == ("applied" if winner == "a mudança" else "refused") and gone[0] == world.customer.ref
+    assert not Conversation.objects.filter(pk=world.talk.pk).exists()
+    assert not Session.objects.filter(state="open", data__customer__ref=world.customer.ref).exists()

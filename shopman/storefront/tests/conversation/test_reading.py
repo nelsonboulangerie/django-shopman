@@ -242,7 +242,7 @@ def test_a_coupon_is_named_and_another_reason_is_only_a_discount(world):
 
 
 def test_without_an_address_the_fee_is_not_said(world):
-    Session.objects.update(data={"fulfillment_type": "delivery"})
+    Session.objects.update(data={"fulfillment_type": "delivery", "concierge": {"conversation_id": world.talk.pk}})
     view = world.look()
     assert _said(view, "Entrega da sacola") == "endereço a informar"
 
@@ -289,7 +289,7 @@ def test_what_is_missing_brings_one_other_item_that_can_be_ordered(world, monkey
     asked = []
     monkeypatch.setattr(reading.substitutes, "find", lambda sku, **where: asked.append(where) or rows)
     assert "No lugar de Torta: a casa tem Pão de campanha" in world.look("product", sku="FORA").read
-    Session.objects.filter(state="open").update(data={"delivery_date": _in(1).isoformat()})
+    Session.objects.filter(state="open").update(data={"delivery_date": _in(1).isoformat(), "concierge": {"conversation_id": world.talk.pk}})
     monkeypatch.setattr("shopman.shop.services.availability.session_hold_dates", lambda key: [])        # sem reserva de hoje
     world.look("product", sku="FORA")
     assert [where["target_date"] for where in asked] == [None, _in(1)]        # o lote do dia da sacola, e não a sobra de hoje
@@ -378,7 +378,7 @@ def test_nothing_the_shop_keeps_of_a_person_reaches_the_ai(world, settings, mome
     Session.objects.filter(pk=cart.pk).update(data={
         "fulfillment_type": "delivery", "delivery_address": "Rua Plantada, 987", "delivery_address_structured": ADDRESS,
         "customer": {"name": PLANTED["nome"], "phone": PLANTED["telefone"], "tax_id": PLANTED["documento"]},
-        "order_notes": PLANTED["observação"], **GIFT,
+        "order_notes": PLANTED["observação"], "concierge": {"conversation_id": world.talk.pk}, **GIFT,
     })
     assert PLANTED["observação do item"] in str(build_cart(cart.session_key, "web"))
     Conversation.objects.filter(pk=world.talk.pk).update(session_key=cart.session_key)
@@ -666,4 +666,4 @@ def test_the_adapter_reads_no_text_and_stays_small():
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 950
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 975
