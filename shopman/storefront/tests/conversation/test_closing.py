@@ -35,7 +35,7 @@ from shopman.storefront.tests.conversation.test_acting import (
     receive,
     where,
 )
-from shopman.storefront.tests.conversation.test_reading import PLANTED, _in, _table
+from shopman.storefront.tests.conversation.test_reading import PLANTED, _day, _in, _table
 from shopman.storefront.tests.e2e import _journey as journey
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
@@ -691,6 +691,27 @@ def test_a_yes_to_what_is_gone_says_so_once(world, monkeypatch):
     monkeypatch.setattr(checkout, "process_ops", gone)
     out, _record = _turn(world, "sim", armed=ask, readers=(lambda _shown, _said: (True, False),) * 2)
     assert out.parts == (f"Ainda não registrei o seu pedido. Pão de campanha não está disponível agora. {closing.SWAP}",)
+
+
+def test_what_is_gone_on_another_day_is_said_with_the_day(world, monkeypatch):
+    """A sacola é de outro dia: "agora" responderia outra pergunta. Vale para a recusa do envio e para o que falta."""
+    Product.objects.filter(sku="PAO").update(shelf_life_days=None)
+    ready(world)
+    hour = next(label for label, ref in reading.windows().items() if ref == journey.first_pickup_slot())
+    moved = act(world, receive(day=_in(3).isoformat(), time=hour), slot="m2:1")
+    assert moved.state == "applied", moved
+    view, gone = look(world), f"Pão de campanha não está disponível para {_day(3)}."
+    ask = view.ask
+    assert ask and ask.kind == "consent", view.missing
+
+    def refuse(**_):
+        raise ValidationError(code="insufficient_supply", message="interno", context={"sku": "PAO"})
+
+    monkeypatch.setattr(checkout, "process_ops", refuse)
+    assert answer(world, ask).block.text == f"Ainda não registrei o seu pedido. {gone} {closing.SWAP}"
+    _sold_out(world)
+    view = look(world)
+    assert (view.ask, view.missing) == (None, gone)
 
 
 def test_with_two_orders_the_one_of_the_receipt_comes_first_and_the_other_keeps_its_name(world):

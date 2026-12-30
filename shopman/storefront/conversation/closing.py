@@ -173,12 +173,12 @@ def _noted(notes: str, had: list[dict], now: list[dict]) -> str:
     return f"{_warned(now)} {(notes or '').removeprefix(_warned(had)).strip()}".strip()
 
 
-def _why(error: Exception) -> Refused:
+def _why(error: Exception, gone: str) -> Refused:
     """A recusa do envio com a frase do site. O que não é recusa sobe."""
     if getattr(error, "code", "") == "insufficient_supply":
         found = catalog_context.products_by_sku([(error.context or {}).get("sku")], only_published=False)
         name = next((product.name for product in found.values()), "Um item")
-        return Refused(f"Ainda não registrei o seu pedido. {name} {reading.UNAVAILABLE}. {SWAP}")
+        return Refused(f"Ainda não registrei o seu pedido. {name} {gone}. {SWAP}")
     known, fields = checkout.map_order_error(error), checkout.map_checkout_error(error)
     if not (known or fields):
         raise error
@@ -257,6 +257,11 @@ class _Desk:
         return {reading.named(one): one for one in self.asks["told"].get(order.ref) or []}
 
     @cached_property
+    def gone(self) -> str:
+        """Que o item não dá, no dia da sacola."""
+        return reading.unavailable(reading._date(self.data.get("delivery_date") or ""))
+
+    @cached_property
     def harm(self) -> tuple[str, str]:
         """O item da sacola que leva o que a pessoa avisou: o fato, como o recibo o conta, e a frase que segura o pedido."""
         lines, avoids = reading.lines_of(self.page.cart).values(), (one["about"] for one in reading.avoided(self.talk))
@@ -269,7 +274,7 @@ class _Desk:
         """Por que o pedido ainda não fecha, na frase da loja; "" se não falta nada."""
         cart = self.cart
         if cart.has_unavailable_items:
-            return f"{next(line.name for line in cart.items if not line.is_available)} {reading.UNAVAILABLE}."
+            return f"{next(line.name for line in cart.items if not line.is_available)} {self.gone}."
         if self.harm[1]:
             return self.harm[1]
         wants = requirements.pending(
@@ -343,7 +348,7 @@ class _Desk:
                     "concierge": {"conversation_id": talk.pk}, "save_as_default": False}.items()])
         except Exception as error:
             self.asks["told"] = told        # a sacola recalculada ficou, com o aviso escrito nela
-            raise _why(error) from error
+            raise _why(error, self.gone) from error
         del told[cart.session_key]
         self.asks |= {"told": dict([*told.items(), (made.order_ref, avoids)][-reading.ORDERS:]), "later": "", "open": None}
         talk.session_key, talk.last_order_ref, talk.flags = "", made.order_ref, {**(talk.flags or {}), "avoids": []}
