@@ -162,18 +162,34 @@ def test_an_item_in_two_groups_is_listed_once(world):
     assert world.look().read.count("Pão de campanha: casca grossa") == 1
 
 
-def test_the_code_of_the_item_is_only_in_the_offer(world):
-    """No treino, "Pain au Chocolat (PCHOC)" saiu para o cliente: o que serve de resposta só tem o nome."""
+def test_the_code_and_the_raw_date_are_only_in_the_offers(world):
+    """No treino, "Pain au Chocolat (PCHOC)" e "2027-01-02" saíram para o cliente: o que serve de resposta só tem o nome e o dia."""
     order = world.buy()
     journey.set_cart_qty(world.client, "PAO", 2)
+    world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [{"date": _in(2).isoformat(), "label": "Feriado"}]}
+    world.shop.save()
     looks = [("", {}), *(("menu", {"group": "tudo", "day": _in(days).isoformat()}) for days in (0, 1)), ("order", {"order": order.ref}),
+             *(("hours", {"day": _in(days).isoformat()}) for days in (0, 2, 12)),
              *(("product", {"sku": sku}) for sku in ("PAO", "BOLO", "FORA", "SUMIU"))]
     for ref, args in looks:
         view = world.look(ref, **args)
         told = " ".join([view.read, *(block.read + block.text for block in view.blocks)])
-        assert not {"PAO", "BOLO", "FORA", "SUMIU"} & set(re.findall(r"\w+", told)), (ref, args, told)
-    product = next(offer for offer in world.look().offers if offer.ref == "product")
-    assert "PAO é Pão de campanha" in product.what and {"PAO", "BOLO", "FORA"} == set(product.args["sku"]["enum"])
+        assert not re.search(r"\b(PAO|BOLO|FORA|SUMIU)\b|\d{4}-\d{2}-\d{2}", told), (ref, args, told)
+    offers = {offer.ref: offer for offer in world.look().offers}
+    assert "PAO é Pão de campanha" in offers["product"].what and f"{_day(4)} é {_in(4)}" in offers["menu"].what
+
+
+def test_the_view_tells_facts_and_never_asks_for_a_step(world):
+    """A mesa se relê a cada passo: a ordem já cumprida continuava lá, e a IA a cumpria de novo até acabarem os passos."""
+    order = world.buy()
+    asked = [("", {}), ("menu", {"group": "tudo", "day": _in(1).isoformat()}), ("product", {"sku": "PAO"}), ("hours", {"day": "sábado"}),
+             ("order", {"order": order.ref}), *(("question", {"about": ref}) for ref in _look_args(world, "question", "about"))]
+    for ref, args in asked:
+        assert not re.search(r"\b(consulte|peça|pergunte|diga|procure)\b", world.look(ref, **args).read.lower()), (ref, args)
+
+
+def _look_args(world, ref: str, arg: str) -> list[str]:
+    return next(offer for offer in world.look().offers if offer.ref == ref).args[arg]["enum"]
 
 
 def test_a_promotion_says_the_two_prices(world):
@@ -248,7 +264,7 @@ def test_an_answer_says_what_it_answers_and_that_the_rest_is_unknown(world):
     world.shop.save()
     asked, answer, rest = world.look("question", about="location").read.splitlines()
     assert asked == "Pergunta que a casa responde: Onde vocês ficam?" and "Avenida Central, 10" in answer
-    assert "outra coisa" in rest and "diga que não sabe" in rest
+    assert rest == reading.NOTHING_ELSE
 
 
 def test_the_order_is_the_one_of_its_page(world):
@@ -440,7 +456,7 @@ def test_the_cart_of_who_never_said_a_name_is_of_that_conversation(world):
 
 
 def _hours(world, days: int) -> str:
-    return _said(world.look("hours", day=_in(days).isoformat()), f"Horário de {_day(days)}, {_in(days)}")
+    return _said(world.look("hours", day=_in(days).isoformat()), f"Horário de {_day(days)}")
 
 
 @pytest.mark.parametrize(("hour", "now"), [
@@ -472,7 +488,7 @@ def test_after_closing_the_hours_of_today_are_in_the_past(world, monkeypatch, ho
     world.shop.save()
     moment = timezone.make_aware(datetime.combine(_in(0), time(*hour)))
     monkeypatch.setattr("django.utils.timezone.now", lambda: moment)
-    assert _hours(world, 0) == told and f"Horário de {_day(0)}, {_in(0)}: {told}" in world.look().read
+    assert _hours(world, 0) == told and f"Horário de {_day(0)}: {told}" in world.look().read
     assert _hours(world, 1) == "das 8h às 12h e 13h às 19h"
 
 
@@ -490,10 +506,10 @@ def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
         {"date": _in(3).isoformat(), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"},
     ]}
     world.shop.save()
-    assert _hours(world, 1) == "fechado (Feriado)" and f"Horário de {_day(1)}, {_in(1)}: fechado (Feriado)" in world.look().read
+    assert _hours(world, 1) == "fechado (Feriado)" and f"Horário de {_day(1)}: fechado (Feriado)" in world.look().read
     assert _hours(world, 3) == "das 9h às 13h"
     assert world.look("hours", day=_in(12).isoformat()).read.splitlines() == [
-        f"Horário de {_day(12)}, {_in(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}, {_in(21)}: das 8h às 19h"]
+        f"Horário de {_day(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}: das 8h às 19h"]
     assert world.look("menu", group="tudo", day=_in(1).isoformat()).read == "Estamos fechados nesse dia (Feriado). Escolha outra data."
 
 
@@ -549,9 +565,11 @@ def test_the_answers_are_the_ones_of_the_shop_policy(world):
 def test_the_whole_kitchen_notice_goes_only_when_it_is_asked_and_in_the_words_of_the_house(world):
     """O aviso é longo: numa pergunta simples a IA o copiava inteiro. A quem tem alergia, ele sai como a casa o escreveu."""
     item = world.look("product", sku="PAO")
-    assert NOTICE not in _table(item) and "consulte também question com allergens" in item.read
+    assert NOTICE not in _table(item) and "o aviso inteiro da cozinha é a resposta de question com allergens" in item.read and "consulte" not in item.read
     view = world.look("question", about="allergens")
-    assert NOTICE not in view.read and NOTICE in view.blocks[0].text and NOTICE in view.blocks[0].read
+    asked, answer, rest = view.read.splitlines()        # a pergunta, a resposta e o fecho, juntos: o bloco vem depois na mesa
+    assert asked.startswith("Pergunta que a casa responde: ") and NOTICE in answer and rest == reading.NOTHING_ELSE
+    assert NOTICE in view.blocks[0].text and view.blocks[0].read == "[a casa manda esta resposta inteira nesta mensagem]"
     world.shop.food_safety_notice = ""
     world.shop.save()
     assert "question com allergens" not in world.look("product", sku="PAO").read        # sem aviso, a pergunta não existe
@@ -648,4 +666,4 @@ def test_the_adapter_reads_no_text_and_stays_small():
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 915
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 920

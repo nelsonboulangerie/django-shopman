@@ -40,7 +40,7 @@ LOST = ("Não consegui localizar esse endereço para calcular a entrega. Confira
         "localização pelo WhatsApp.", "o mapa não achou o endereço")
 NO_STREET = ("Para a entrega, preciso também da rua. Pode escrever o endereço ou enviar sua localização pelo WhatsApp.", "falta a rua")
 NOT_IN_CART = ("Esse item não está na sua sacola.", "o item não está na sacola")
-WHICH = ("Esse item está na sua sacola com escolhas diferentes. Deixei como estava.", "pergunte qual deles, e aponte com a escolha")
+WHICH = ("Esse item está na sua sacola com escolhas diferentes. Deixei como estava.", "há mais de uma linha deste item, cada uma com a sua escolha")
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
 CLEARS = {"delivery_time_slot": ("delivery_time_slot", ""), "payment_method": ("payment", {})}
 
@@ -109,7 +109,7 @@ def _why(page, error: Exception) -> Refused:
 
 
 def _next_days() -> str:
-    return "Os próximos dias: " + ", ".join(f"{reading._label(day)}, {day}" for day in calendar.available_dates()) + "."
+    return "Os próximos dias: " + ", ".join(f"{reading._label(day)}" for day in calendar.available_dates()) + "."
 
 
 class _Asked:
