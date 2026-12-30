@@ -11003,8 +11003,8 @@
             "_handle_phone",
             "_ifood_customer_id",
             "_maybe_update_name",
-            "_only_typed_the_phone",
             "_normalize_phone_safe",
+            "_only_typed_the_phone",
             "_save_delivery_address",
             "_update_insights",
             "logger"
