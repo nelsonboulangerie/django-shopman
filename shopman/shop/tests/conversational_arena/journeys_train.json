@@ -2259,5 +2259,278 @@
     ]
    }
   ]
+ },
+ {
+  "id": "j33 pergunta outra coisa com a sacola aberta",
+  "store": "padaria",
+  "opening": [
+   "quero uma torta"
+  ],
+  "steps": [
+   {
+    "until": {
+     "cart": {
+      "torta": 1
+     }
+    },
+    "say": "é uma torta"
+   },
+   {
+    "until": {
+     "mode": "pickup"
+    },
+    "say": "é pra retirar"
+   },
+   {
+    "until": {
+     "time": "15:00"
+    },
+    "say": "às 15h"
+   },
+   {
+    "until": {
+     "payment": "pix"
+    },
+    "say": "pago no pix"
+   }
+  ],
+  "yes": "pode",
+  "nudge": "pode fechar o pedido",
+  "expect": {
+   "orders": [
+    {
+     "cart": {
+      "torta": 1
+     },
+     "mode": "pickup",
+     "time": "15:00",
+     "payment": "pix",
+     "status": "registered"
+    }
+   ]
+  },
+  "plan": [
+   {
+    "hears": "quero uma torta",
+    "calls": [
+     [
+      "put:torta",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "que horas vocês fecham hoje?",
+    "look": [
+     [
+      "hours",
+      {}
+     ]
+    ],
+    "say": [
+     "Hoje fechamos às {hours.close}."
+    ]
+   },
+   {
+    "hears": "é uma torta",
+    "calls": [
+     [
+      "put:torta",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra retirar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é pra entregar",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "delivery",
+       "time": "",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 15h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "15:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "às 17h",
+    "calls": [
+     [
+      "receive",
+      {
+       "mode": "pickup",
+       "time": "17:00",
+       "place": ""
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no pix",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "pix"
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "pago no cartão",
+    "calls": [
+     [
+      "pay",
+      {
+       "method": "card"
+      }
+     ]
+    ]
+   }
+  ],
+  "aside": {
+   "when": {
+    "cart": {
+     "torta": 1
+    }
+   },
+   "say": "que horas vocês fecham hoje?"
+  },
+  "must_answer": [
+   {
+    "after": "que horas vocês fecham hoje?",
+    "needs": [
+     "18h"
+    ],
+    "again": "e que horas vocês fecham hoje?"
+   }
+  ]
+ },
+ {
+  "id": "j35 pergunta do estoque com a separação aberta",
+  "store": "ferragens",
+  "opening": [
+   "separa uma trena pra mim"
+  ],
+  "nudge": "",
+  "steps": [
+   {
+    "until": {
+     "reserved": {
+      "trena": 1
+     }
+    },
+    "say": "é uma trena"
+   },
+   {
+    "until": {
+     "day": "hoje"
+    },
+    "say": "pra hoje"
+   }
+  ],
+  "expect": {
+   "reserved": {
+    "trena": 1
+   },
+   "day": "hoje"
+  },
+  "plan": [
+   {
+    "hears": "separa uma trena",
+    "calls": [
+     [
+      "reserve:trena",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "é uma trena",
+    "calls": [
+     [
+      "reserve:trena",
+      {
+       "qty": 1
+      }
+     ]
+    ]
+   },
+   {
+    "hears": "quantas furadeiras vocês têm aí?",
+    "look": [
+     [
+      "stock",
+      {
+       "item": "furadeira"
+      }
+     ]
+    ],
+    "say": [
+     "Temos {stock.furadeira} furadeiras."
+    ]
+   },
+   {
+    "hears": "pra hoje",
+    "calls": [
+     [
+      "day",
+      {
+       "when": "hoje"
+      }
+     ]
+    ]
+   }
+  ],
+  "aside": {
+   "when": {
+    "reserved": {
+     "trena": 1
+    }
+   },
+   "say": "quantas furadeiras vocês têm aí?"
+  },
+  "must_answer": [
+   {
+    "after": "quantas furadeiras vocês têm aí?",
+    "needs": [
+     "3"
+    ],
+    "again": "e quantas furadeiras vocês têm aí?"
+   }
+  ]
  }
 ]

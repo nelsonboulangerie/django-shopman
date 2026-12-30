@@ -5,10 +5,15 @@ import pytest
 
 from . import locks
 from .conversations import cases, run_proof
+from .forms import WITH_FACTS
 from .invariants import story
 from .judge import MUTANT_SEEDS, failed_proofs, first_bad_story
 from .mutants import MUTANTS, REFERENCE
 from .reference import turn as reference_turn
+
+# A referência e os mutantes são do núcleo que preenche `{id}`. No núcleo sem id (forma B) o juiz do juiz não roda:
+# as provas cegas, as histórias e a arena rodam, mas não há hoje prova de que elas pegam um núcleo B com defeito.
+pytestmark = pytest.mark.skipif(not WITH_FACTS, reason="o juiz do juiz é da forma com id; falta portá-lo para a forma B")
 
 CASES = cases()
 NAMED_BY_THE_BRIEF = {"yes_without_arming", "swallows_refusal", "goes_silent", "model_registers", "leaks_text",

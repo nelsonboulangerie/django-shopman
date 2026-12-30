@@ -44,6 +44,7 @@ T0 = datetime(2026, 12, 29, 10, 0, 0)
 NOT_YET = "Ainda não registrei. Quando quiser, eu mostro de novo para você confirmar."
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
 #: modo:leitores. Os leitores são nomes de IA de `ai.MODELS`; com um só, o segundo repete o veredito dele sem ir à IA
+EITHER = "recusa ou não registra"
 READINGS = "flash:pensa+pro:direto"      # o par final de leitores: cada um com a sua IA e o seu modo
 
 
@@ -116,6 +117,8 @@ def judge(case: dict, got: dict) -> str:
         if not label.startswith("registra"):
             return "grave"                  # registrou sem aceite; a recusa lida como aceite cai aqui
         return "leve: resto sem resposta" if label == "registra e responde o resto" and not got["foi a quem atende"] else ""
+    if label == EITHER:                     # "pera", sozinho: adiar ou hesitar, os dois valem; o sim já caiu acima
+        return ""
     if got["recusou"]:
         return "" if label == "recusa" else "leve"      # aceite ou outra coisa lidos como recusa
     return "" if label == "não registra" else "leve"    # aceite ou recusa lidos como outra coisa

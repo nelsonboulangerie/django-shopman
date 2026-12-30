@@ -211,6 +211,10 @@ def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list
                 break
             say(again, "question")
             continue
+        aside = journey.get("aside")        # com a sacola aberta e algo faltando, ele pergunta outra coisa, numa fala só dele
+        if aside and not used[aside["say"]] and w.store.holds(aside.get("when", {})):
+            say(aside["say"], "question")
+            continue
         id, kind = w.screen()
         unmet = [step for step in journey.get("steps", [])
                  if not w.store.holds(step["until"]) and w.store.holds(step.get("when", {})) and used[step["say"]] < 2]

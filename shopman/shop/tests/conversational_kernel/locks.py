@@ -21,7 +21,7 @@ FORBIDDEN = {"re": "expressão regular", "time": "relógio do sistema", "socket"
 CLOCK_CALLS = {"now", "utcnow", "today", "monotonic", "perf_counter", "time"}
 CLOCK_OWNERS = {"datetime", "date", "time"}
 CONTRACT_KEYWORDS = ("store", "model", "shelf", "profile", "clock", "checks", "readers")
-CONTRACTS_AST = "e5ba5b4e"        # resumo da árvore de `contracts.py` como o Chefe o entregou; ver `contracts_digest`
+CONTRACTS_AST = "0ab70936"        # resumo da árvore de `contracts.py` da forma B (sem `View.facts`), a que venceu; ver `contracts_digest`
 
 
 def contracts_digest(source: str) -> str:
@@ -77,7 +77,7 @@ def store_vocabulary() -> tuple[frozenset[str], frozenset[str]]:
     """(refs das duas lojas falsas, palavras de balcão delas), tirados das próprias lojas."""
     refs, shop_words = set(), set()
     for store_cls in (Bakery, Hardware):
-        store = World(None, store_cls).store
+        store = World(None, store_cls).store.inner      # a vista como a loja a escreve, com os fatos à parte
         shop_words.update(store_cls.WORDS)
         views = [store.peek()] + [store.view(o.ref, {}) for o in store.peek().offers if o.kind == "look"]
         for offer in store.peek().offers:
