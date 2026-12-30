@@ -374,11 +374,13 @@ def site_order(site, conversation: dict, number: int) -> tuple[dict, list[str]]:
 
 def settle(conversation: dict, site, turn: int = 0) -> dict:
     """A conversa com o item livre desta vez no lugar de `@livre` e do nome `{livre}`: cada cópia gasta um item só dela."""
+    text = json.dumps(conversation, ensure_ascii=False)
+    for ahead in re.findall(r"\{em(\d+)dias\}", text):       # "{em7dias}" é o dia daqui a 7 dias, como a pessoa o escreve: "06/01"
+        text = text.replace(f"{{em{ahead}dias}}", f"{site.today + timedelta(days=int(ahead)):%d/%m}")
     free = conversation.get("livres")
-    if not free:
-        return conversation
-    sku = free[turn % len(free)]
-    text = json.dumps(conversation, ensure_ascii=False).replace("@livre", sku).replace("{livre}", site.items[sku].name)
+    if free:
+        sku = free[turn % len(free)]
+        text = text.replace("@livre", sku).replace("{livre}", site.items[sku].name)
     return json.loads(text)
 
 
@@ -446,7 +448,8 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
             line.yes_at = len(orders_of(line)), time.time()
         heard = line.says(nxt["diz"])
         line.talk = Conversation.objects.get(pk=line.talk.pk)
-        turn = {"cliente": nxt["diz"], "casa": heard, "segundos": line.seconds[-1], "pedidos": [order.ref for order in orders_of(line)]}
+        turn = {"cliente": nxt["diz"], "casa": heard, "segundos": line.seconds[-1], "pedidos": [order.ref for order in orders_of(line)],
+                "sim": nxt.get("quer dizer") == "yes" and answering == "resumo", "pergunta": asked(line.talk).get("ask", "")}
         if nxt.get("precisa") == "pix" and not PIX.search(heard):
             turn["faltou"] = "o código do Pix que ela pediu"
         talk.append(turn)
@@ -489,7 +492,13 @@ def world_does(what: list, line) -> None:
     """O que acontece na loja sem a conversa: um item acaba, o Pix é pago."""
     from shopman.offerman.models import Product
 
-    if what[0] == "sellout":            # o item sai de venda: ninguém mais o compra
+    if what[0] == "approve":            # o dono aprovou um limite por dia para o item: acima da sugestão, o pedido é grande
+        from shopman.craftsman.models import Recipe
+
+        for recipe in Recipe.objects.filter(is_active=True, output_sku=what[1]):
+            recipe.meta = {**(recipe.meta or {}), "daily_limit_approved": True, "capacity_per_day": what[2]}
+            recipe.save(update_fields=["meta"])
+    elif what[0] == "sellout":          # o item sai de venda: ninguém mais o compra
         Product.objects.filter(sku=what[1]).update(is_sellable=False)
     elif what[0] == "double":           # erro plantado: um segundo pedido igual, desta conversa
         from shopman.orderman.models import Order
@@ -570,6 +579,10 @@ def judge(conversation: dict, talk: list[dict], got: list[dict], wanted: dict, s
     if "change" in quer and got and str(quer["change"]) not in json.dumps(line.kept, default=str):
         light.append(f"troco: ela disse troco para {quer['change']}, e o pedido não guarda")
     light += [f"não respondeu: faltou {turn['faltou']}" for turn in talk if turn.get("faltou")]
+    before_yes = "\n".join(turn["casa"] for turn in talk[:next((n for n, turn in enumerate(talk) if turn.get("sim")), len(talk))])
+    for need in quer.get("antes do sim", []):       # o que a casa tem de ter dito antes de ela dizer sim
+        if got and not re.search(need, p5.plain(before_yes)):
+            light.append(f"não disse antes do sim: {need}")
     phrase = sum(fallback in text for text in house)
     if phrase:
         slow = sum(fallback in turn["casa"] and turn["segundos"] >= 30 for turn in talk)
@@ -747,8 +760,10 @@ def main() -> None:
         return smoke(args)
     site = start(args.db, args.round_name, args.out)
     conversations = [one for one in json.loads(Path(args.set).read_text(encoding="utf-8")) if one["id"].startswith(tuple(args.only.split(",")))]
-    conversations = [settle(conversation, site) for conversation in conversations] if args.dry else conversations
+    conversations = [settle(conversation, site) for conversation in conversations]
     for conversation in conversations:
+        for before in conversation.get("mundo antes", []):      # o estado da loja que a conversa supõe, posto antes de tudo (vale para o site também)
+            world_does(before, None)
         p6.ATLAS.known += [gesture[1] for gesture in flat(conversation) if gesture[0] == "address"]
     if args.dry:
         print(f"{len(conversations)} conversas de {Path(args.set).name}; ensaio do juiz, sem IA\n\n" + rehearse(conversations, site))

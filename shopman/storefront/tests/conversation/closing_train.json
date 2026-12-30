@@ -254,16 +254,16 @@
     "diz": "oi, bom dia"
    },
    {
-    "diz": "quero encomendar 50 croissants pra retirar no sábado",
+    "diz": "quero encomendar 40 ciabattas pra retirar no dia {em7dias}",
     "faz": [
      [
       "day",
-      "saturday"
+      7
      ],
      [
       "qty",
-      "CRO",
-      50
+      "CI",
+      40
      ],
      [
       "receive",
@@ -275,15 +275,15 @@
   "respostas": {
    "hora": [
     {
-     "diz": "não precisa de horário, passo durante o dia",
+     "diz": "às 15h",
      "faz": []
     },
     {
-     "diz": "então pode ser a partir das 9h",
+     "diz": "pode ser sem horário marcado, então",
      "faz": [
       [
        "time",
-       "A partir das 9h"
+       ""
       ]
      ]
     }
@@ -307,11 +307,11 @@
     ]
    },
    "dia": {
-    "diz": "no sábado",
+    "diz": "dia {em7dias}",
     "faz": [
      [
       "day",
-      "saturday"
+      7
      ]
     ]
    }
@@ -323,9 +323,19 @@
    }
   ],
   "quer": {
-   "pedido": true
+   "pedido": true,
+   "antes do sim": [
+    "sem horário marcado"
+   ]
   },
-  "id": "f04 pedido grande: pede sem horário, e a casa pede um"
+  "id": "f04 pedido grande sem horário marcado",
+  "mundo antes": [
+   [
+    "approve",
+    "CI",
+    120
+   ]
+  ]
  },
  {
   "falas": [
