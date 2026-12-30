@@ -14,10 +14,11 @@ from django.utils import timezone
 from shopman.orderman.models import Order
 
 from shopman.storefront.tests._checkout_baseline import with_baseline
+from shopman.storefront.tests._pickup_today import today_pickup_slot
 
 from . import _journey as J
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 SKU = "PAO-ENTREGA"
 FEE_Q = 600
@@ -44,6 +45,7 @@ def _checkout_delivery(client, structured, **overrides):
         "fulfillment_type": "delivery",
         "payment_method": "cash",
         "delivery_date": timezone.localdate().isoformat(),
+        "delivery_time_slot": today_pickup_slot(),
         "delivery_address": "Rua das Flores, 123",
         "delivery_address_structured": structured,
     }
@@ -107,6 +109,7 @@ def test_delivery_without_address_is_rejected(client):
         data=json.dumps(with_baseline(client, {
             "name": "Ana", "phone": J.DEFAULT_PHONE, "fulfillment_type": "delivery",
             "payment_method": "cash", "delivery_date": timezone.localdate().isoformat(),
+            "delivery_time_slot": today_pickup_slot(),
         })),
         content_type="application/json",
     )

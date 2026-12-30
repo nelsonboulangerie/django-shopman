@@ -709,7 +709,7 @@ class TestPickupSlots:
     def _validate(self, slot, *, hour, minute=0, close="19:00"):
         from datetime import datetime
 
-        from shopman.storefront.services import pickup_slots
+        from shopman.shop.policies import slot_choice
 
         shop = _shop()
         shop.opening_hours = {
@@ -718,7 +718,7 @@ class TestPickupSlots:
         }
         shop.save(update_fields=["opening_hours"])
         now = timezone.make_aware(datetime.combine(timezone.localdate(), time(hour, minute)))
-        return pickup_slots.validate_pickup_slot_selection(slot, now=now)
+        return slot_choice.validate_pickup_slot_selection(slot, now=now)
 
     def test_past_slot_today_rejected(self):
         err = self._validate("09:00-09:30", hour=15)

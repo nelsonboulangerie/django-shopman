@@ -2,6 +2,96 @@
   "schema_version": 1,
   "units": [
     {
+      "id": "checkout.requirements",
+      "question": "O que falta, ou ficou inválido, para este pedido fechar?",
+      "owner": "checkout.requirements",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.checkout_requirements:pending",
+      "authoritative_symbols": [
+        "shopman.shop.policies.checkout_requirements:pending"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/checkout_requirements.py",
+          "symbols": [
+            "MISSING",
+            "INVALID",
+            "CLOSED",
+            "FULFILLMENT_REQUIRED",
+            "DATE_REQUIRED",
+            "ADDRESS_REQUIRED",
+            "PAYMENT_REQUIRED",
+            "Requirement",
+            "pending",
+            "_receiving",
+            "_when",
+            "_day",
+            "_address_and_document"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_checkout_requirements.py::test_cada_pendencia_sai_no_campo_que_a_conserta"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
+      "id": "fulfillment.slot-choice",
+      "question": "O horário que o cliente escolheu pode ser prometido, ou por que não?",
+      "owner": "fulfillment.slot-choice",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.slot_choice:delivery_slot_error",
+      "authoritative_symbols": [
+        "shopman.shop.policies.slot_choice:delivery_slot_error"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/slot_choice.py",
+          "symbols": [
+            "PICKUP_SLOT_REQUIRED",
+            "DELIVERY_SLOT_REQUIRED",
+            "PICKUP_SLOT_PASSED",
+            "PICKUP_TODAY_OVER",
+            "PICKUP_SLOT_UNKNOWN",
+            "LARGE_ORDER_NO_SET_TIME",
+            "day_from",
+            "acceptance_deadline",
+            "starts_before",
+            "acceptance_slot_error",
+            "set_time_error",
+            "validate_pickup_slot_selection",
+            "delivery_slot_error"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_checkout_requirements.py::test_horario_antes_de_o_item_ficar_pronto_e_recusado_nos_dois_recebimentos"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
       "id": "payment.link-expiry-policy",
       "question": "Em qual instante o link de pagamento deve vencer respeitando janela, corte de atendimento e limites do gateway?",
       "owner": "payment.link-expiry-policy",
@@ -7733,6 +7823,7 @@
             "CartUnavailableError",
             "CartDateMismatchError",
             "CartDateRefused",
+            "_open_day_of",
             "_refuse_a_second_date",
             "lock_cart_session",
             "get_open_session",
@@ -15712,7 +15803,10 @@
             "build_session_ops",
             "validate_manager_approval",
             "_payload_over_plan",
+            "_payload_product_lines",
             "_payload_over_proposed",
+            "_closed_lot_message",
+            "_refuse_closed_lot",
             "_refuse_over_proposed_ceiling",
             "over_plan_scope",
             "_scope_qty",
@@ -15747,7 +15841,8 @@
       "domains": [
         "doorman",
         "guestman",
-        "offerman"
+        "offerman",
+        "orderman"
       ],
       "ports": [],
       "events": [],
@@ -17561,9 +17656,19 @@
             "over_plan_approved_skus",
             "plan_locked_skus",
             "_positive_decimal",
+            "approved_limits",
             "proposed_ceiling_on",
+            "_sells_planned",
+            "_suggested_lots",
+            "with_open_day",
+            "beyond_suggestion",
+            "over_on_demand_limit",
             "over_proposed_ceiling",
             "over_plan_lines",
+            "closed_on",
+            "open_bundles",
+            "closed_lot_message",
+            "refuse_closed_lots",
             "hold",
             "fulfill",
             "release",
@@ -17600,7 +17705,6 @@
         "adapter:catalog",
         "adapter:production",
         "adapter:stock",
-        "shopman.craftsman.protocols.demand",
         "shopman.stockman.adapters.sku_validation",
         "shopman.stockman.protocols.sku"
       ],
@@ -17713,6 +17817,7 @@
         {
           "path": "shopman/shop/policies/preorder_date.py",
           "symbols": [
+            "DATE_UNREADABLE",
             "_demand",
             "_lead_time_refusal",
             "cart_day_change_refusal",
@@ -20593,6 +20698,41 @@
       ],
       "test_gap_reason": null,
       "policy": false,
+      "out_of_extraction": false
+    },
+    {
+      "id": "shop.no-set-time",
+      "question": "Como o pedido grande, que não promete hora, se escreve e se lê na grade de horários?",
+      "owner": "fulfillment.no-set-time",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.no_set_time:is_no_set_time",
+      "authoritative_symbols": [
+        "shopman.shop.policies.no_set_time:is_no_set_time"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/no_set_time.py",
+          "symbols": [
+            "NO_SET_TIME",
+            "is_no_set_time",
+            "no_set_time_until"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_sem_horario_marcado.py::test_a_linha_tem_rotulo_nao_tem_hora_e_e_aceita"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
       "out_of_extraction": false
     },
     {

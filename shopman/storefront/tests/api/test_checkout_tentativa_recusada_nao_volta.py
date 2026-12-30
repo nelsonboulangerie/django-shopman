@@ -24,7 +24,7 @@ from shopman.storefront.tests.api.test_checkout_keeps_customer_identity import (
 )
 from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 PHONE = "+5543991111111"
 
@@ -128,7 +128,6 @@ def test_a_entrega_nova_sem_cep_nao_herda_a_rua_nem_a_taxa_da_recusada(client, r
     assert data["delivery_address_structured"]["route"] == "Rua Nova" and data["delivery_fee_q"] == 600
 
 
-@pytest.mark.usefixtures("service_hours_clock")
 def test_a_retirada_depois_da_entrega_recusada_nao_leva_endereco_nem_taxa(client, refused_gift):
     # O total errado de propósito: a sacola grava o envio e recusa, sem passar pela prévia, que já limpa.
     pickup = with_baseline(client, {

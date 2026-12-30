@@ -13,15 +13,15 @@ relógio parado em ``shop/tests/test_delivery_window_grid.py``.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from unittest.mock import Mock
 
 import pytest
 from django.utils import timezone
 from shopman.orderman.models import Order
 
-from shopman.shop.models import DeliveryZone, Shop
-from shopman.shop.services import fiscal
+from shopman.shop.models import Channel, DeliveryZone, Shop
+from shopman.shop.services import fiscal, fulfillment_window
 from shopman.shop.services.fulfillment_window import DELIVERY_WINDOW_UNKNOWN, delivery_windows_for
 from shopman.storefront.tests._checkout_auth import authenticate_checkout
 from shopman.storefront.tests._checkout_baseline import with_baseline
@@ -117,3 +117,35 @@ def test_turno_de_retirada_numa_entrega_de_hoje_e_recusado(client, entrega):
     assert resp.status_code == 400, resp.content
     assert resp.json()["field"] in {"delivery_time_slot", "delivery_date"}
     assert not Order.objects.exists()
+
+
+def _assert_refused(resp, field: str) -> None:
+    assert resp.status_code == 400, resp.content
+    body = resp.json()
+    assert body["field"] == field and body["errors"] == {field: body["detail"]}
+    assert not Order.objects.exists()
+
+
+def test_entrega_sem_horario_nao_vira_pedido(client, entrega):
+    """A tela exige a hora; o servidor criava o pedido sem ela."""
+    _assert_refused(_post(client), "delivery_time_slot")
+
+
+def test_data_ilegivel_nao_vira_pedido(client, entrega):
+    """Era gravada como veio: ``delivery_date = "amanha"``."""
+    _assert_refused(_post(client, delivery_date="amanha", delivery_time_slot="slot-12"), "delivery_date")
+
+
+def test_canal_so_com_retirada_recusa_a_entrega(client, entrega):
+    channel = Channel.objects.get(ref="web")
+    channel.config = {**(channel.config or {}), "surface_policy": {"fulfillment_types": ["pickup"]}}
+    channel.save()
+    _assert_refused(_post(client, delivery_time_slot="slot-12"), "fulfillment_type")
+
+
+def test_entrega_antes_de_o_item_ficar_pronto_e_recusada(client, entrega, monkeypatch):
+    """A tela risca a janela; o servidor só conferia isso na retirada."""
+    ready = timezone.make_aware(datetime.combine(_tomorrow(), time(15, 0)))
+    monkeypatch.setattr(fulfillment_window, "readiness_for", lambda *a, **k: (ready, "PAO-FRANCES", "Pão francês"))
+    _assert_refused(_post(client, delivery_time_slot="slot-12"), "delivery_time_slot")
+    assert _post(client, delivery_time_slot="slot-15").status_code == 201

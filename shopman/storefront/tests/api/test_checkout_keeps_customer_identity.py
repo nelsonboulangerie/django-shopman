@@ -27,9 +27,10 @@ from shopman.orderman.models import Session
 
 from shopman.storefront.tests._checkout_auth import authenticate_checkout
 from shopman.storefront.tests._checkout_baseline import with_baseline
+from shopman.storefront.tests._pickup_today import today_pickup_slot
 from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 
 def _add_item(client) -> None:
@@ -84,6 +85,7 @@ def _checkout_payload(client):
                 "neighborhood": "Centro",
             },
             "delivery_date": timezone.localdate().isoformat(),
+            "delivery_time_slot": today_pickup_slot(),
         },
     )
 

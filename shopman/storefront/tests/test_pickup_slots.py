@@ -20,15 +20,14 @@ from django.utils import timezone
 from shopman.offerman.models import Product
 
 from shopman.shop.models import Shop
-from shopman.storefront.services.pickup_slots import (
+from shopman.shop.policies.slot_choice import (
     PICKUP_SLOT_PASSED,
     PICKUP_SLOT_REQUIRED,
     PICKUP_SLOT_UNKNOWN,
     PICKUP_TODAY_OVER,
-    annotate_slots_for_checkout,
-    get_slots,
     validate_pickup_slot_selection,
 )
+from shopman.storefront.services.pickup_slots import annotate_slots_for_checkout, get_slots
 from shopman.storefront.tests._pickup_slots import PICKUP_SLOTS
 
 pytestmark = pytest.mark.django_db

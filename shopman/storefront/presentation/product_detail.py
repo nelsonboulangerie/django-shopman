@@ -29,6 +29,7 @@ from shopman.shop.projections.types import (
     Availability,
     CategoryProjection,
 )
+from shopman.storefront.constants import MAX_CART_LINE_QTY
 from shopman.storefront.identity import customer_pricing_hints
 from shopman.storefront.presentation.catalog import ready_now, unit_weight_label, viewer_collection_access
 from shopman.storefront.presentation.fomo import FomoBadge, showcase_badges
@@ -418,7 +419,7 @@ def build_product_detail(
         is_favorite=is_favorite,
         dietary_warnings=dietary_warns,
         dietary_missing=dietary_missing,
-        max_qty=99,  # storefront cap; matches v1 <input max="99">
+        max_qty=MAX_CART_LINE_QTY,
         qty_in_cart=qty_in_cart,
         is_bundle=is_bundle,
         components=components,

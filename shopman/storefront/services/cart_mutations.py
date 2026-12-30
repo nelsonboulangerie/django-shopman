@@ -22,8 +22,6 @@ from shopman.storefront.intents.cart import interpret_set_qty
 from shopman.storefront.intents.types import SetQtyIntent
 from shopman.storefront.presentation.cart import present_minimum_order
 
-MAX_CART_LINE_QTY = 99
-
 
 class CartMutationNotFound(Exception):
     """Raised when a SKU cannot be resolved for a cart mutation."""

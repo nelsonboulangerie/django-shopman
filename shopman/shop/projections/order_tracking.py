@@ -2266,7 +2266,11 @@ def _eta_at(order) -> str | None:
         not_before: datetime | None = None
         ready_at = None
         if order.status == "preparing":
+            from shopman.shop.policies.no_set_time import is_no_set_time
             from shopman.shop.services import kitchen_eta
+
+            if is_no_set_time((order.data or {}).get("delivery_time_slot")):
+                return None  # "Sem horário marcado": a casa avisa quando fica disponível, não promete hora
 
             minutes = 0
             baseline = getattr(order, "preparing_at", None)

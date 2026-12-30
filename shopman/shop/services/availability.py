@@ -46,6 +46,7 @@ from shopman.shop.protocols import ReserveRefusal
 
 from . import substitutes, waitlist
 from .session_room import session_room
+from .stock import closed_on
 from .weighed_sale import sellable_qty
 
 logger = logging.getLogger(__name__)
@@ -540,7 +541,14 @@ def decide(
         )
     from shopman.stockman.services.availability import decision_from_availability
 
-    return _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
+    from .stock import with_open_day
+
+    info = with_open_day({sku: info}, target_date, channel_ref=channel_ref)[sku]
+    decision = _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
+    if info and info.get("without_plan"):
+        # Aprovado até o limite do item, sem lote que a sacola possa prender.
+        decision["without_plan"] = True
+    return decision
 
 
 def decide_many(
@@ -559,6 +567,10 @@ def decide_many(
     a detecção de bundle e a leitura do Stockman são feitas uma vez para todos os
     SKUs, e cada linha é decidida pelos MESMOS passos de ``decide``
     (``_listing_gate_decision`` e ``decision_from_availability`` do Stockman).
+
+    Uma diferença, de propósito: aqui o dia sem plano responde o que há (zero), porque
+    quem pergunta em lote é o PDV e o aviso da Produção, que dizem "ainda sem lote
+    planejado". ``decide`` responde até quanto a casa aceita (``stock.with_open_day``).
 
     Ficam no caminho de ``decide``, um por um: linha sem ``target_date`` (a data
     ali depende do SKU e da quantidade, via fila de espera) e SKU que é bundle
@@ -583,12 +595,13 @@ def decide_many(
     simple = [sku for sku in skus if sku not in bundles]
 
     listing_items = _listing_items_for_skus(simple, channel_ref)
+    closed = closed_on(simple, target_date)
     adapter = get_adapter("stock")
     infos: dict[str, dict] = {}
     to_read = [
         sku for sku in simple
         if _listing_gate_decision(
-            sku, Decimal("0"), listing_items[sku], target_date=target_date,
+            sku, Decimal("0"), listing_items[sku], target_date=target_date, closed=closed,
         ) is None
     ]
     if to_read:
@@ -606,7 +619,7 @@ def decide_many(
             decisions.append(decide(sku, qty, channel_ref=channel_ref, target_date=target_date))
             continue
         gate = _listing_gate_decision(
-            sku, qty, listing_items[sku], target_date=target_date,
+            sku, qty, listing_items[sku], target_date=target_date, closed=closed,
         )
         if gate is not None:
             decisions.append(gate)
@@ -641,8 +654,9 @@ def _listing_gate_decision(
     listing_item: dict | bool,
     *,
     target_date: date | None,
+    closed: set[str] | None = None,
 ) -> dict | None:
-    """A recusa do portão da vitrine, ou ``None`` quando o SKU passa por ele."""
+    """A recusa do portão da vitrine, ou ``None``. ``closed``: ``stock.closed_on`` já lido por quem chama."""
     if listing_item is False and _DENTRO_DO_KIT.get():
         listing_item = True  # componente não precisa estar listado; pausado no canal, sim, recusa
     if listing_item is False:
@@ -678,6 +692,15 @@ def _listing_gate_decision(
     # ``ListingItem.min_qty`` is kept in the model but not enforced at the
     # gate (AVAILABILITY-PLAN §10 — ``below_min_qty`` is YAGNI today).
     # Future B2B/MOQ scenarios should resurrect this with proper UX.
+    if closed is None:
+        closed = closed_on([sku], target_date)
+    if sku in closed:
+        return {
+            "approved": False, "sku": sku, "requested_qty": qty_d,
+            "available_qty": Decimal("0"), "orderable_ceiling": Decimal("0"), "is_tracked": True,
+            "reason_code": ReserveRefusal.INSUFFICIENT_SUPPLY.value, "is_paused": False, "is_planned": False,
+            "target_date": target_date, "failed_sku": None, "source": "availability.closed_lot",
+        }
     return None
 
 
@@ -776,6 +799,7 @@ def check(
         "is_bundle": decision["source"] == "availability.bundle_decision",
         "failed_sku": decision.get("failed_sku"),
         "target_date": target_date,
+        "without_plan": decision.get("without_plan", False),
         "_component_tracking": decision.get("_component_tracking", {}),
     }
 
@@ -859,7 +883,8 @@ def _check_bundle(
             ):
                 min_factual_constructable = factual_constructable
         is_tracked = result.get("is_tracked") is not False
-        component_tracking[comp_sku] = is_tracked
+        # Componente de dia sem plano não tem lote a reservar na sacola, como o sem ledger.
+        component_tracking[comp_sku] = is_tracked and not result.get("without_plan")
         any_component_tracked = any_component_tracked or is_tracked
 
         component_ceiling = result.get("orderable_ceiling")
@@ -1016,6 +1041,7 @@ def reserve(
         sku,
         qty_d,
         channel_ref=channel_ref,
+        target_date=target_date,
     )
     if listing_error is not None:
         return listing_error
@@ -1037,7 +1063,11 @@ def reserve(
         )
 
     adapter = get_adapter("stock")
-    result = adapter.create_hold(
+    from .stock import over_on_demand_limit
+
+    result = {"success": False, "error_code": ReserveRefusal.INSUFFICIENT_SUPPLY} if over_on_demand_limit(
+        sku, qty_d, target_date,
+    ) else adapter.create_hold(
         sku=sku,
         qty=qty_d,
         ttl_minutes=ttl_minutes,
@@ -1075,13 +1105,14 @@ def _reserve_listing_gate_error(
     qty_d: Decimal,
     *,
     channel_ref: str | None,
+    target_date: date | None = None,
 ) -> dict | None:
     """O portão da vitrine na reserva: a MESMA decisão de ``_listing_gate_decision``."""
     gate = _listing_gate_decision(
         sku,
         qty_d,
         _sku_in_channel_listing(sku, channel_ref),
-        target_date=None,
+        target_date=target_date,
     )
     if gate is None:
         return None
@@ -1142,7 +1173,8 @@ def _reserve_checked_status(
     # A simple SKU outside Stockman scope needs no hold. Bundles are handled
     # above even when every component is untracked so the result can record
     # precisely which components were skipped.
-    if status.get("is_tracked") is False:
+    # Dia sem plano também não tem lote a reservar (aqui já aprovado): quem reserva é o pedido.
+    if status.get("is_tracked") is False or status.get("without_plan"):
         return {
             "ok": True,
             "hold_ids": [],
@@ -1492,6 +1524,7 @@ def _reconcile_simple(
             sku,
             delta,
             channel_ref=channel_ref,
+            target_date=target_date,
         )
         if listing_error is not None:
             return {
@@ -1505,7 +1538,11 @@ def _reconcile_simple(
                 "substitutes": listing_error["substitutes"],
             }
 
-        result = adapter.create_hold(
+        from .stock import over_on_demand_limit
+
+        result = {"success": False, "error_code": ReserveRefusal.INSUFFICIENT_SUPPLY} if over_on_demand_limit(
+            sku, new_qty, target_date,
+        ) else adapter.create_hold(
             sku=sku,
             qty=delta,
             ttl_minutes=ttl_minutes,
@@ -1526,9 +1563,16 @@ def _reconcile_simple(
             }
 
         status = check(sku, delta, channel_ref=channel_ref, target_date=target_date)
+        if status.get("without_plan"):
+            # O limite do dia é do total da linha; quem soma o já reservado é o chamador.
+            status = check(
+                sku, new_qty, channel_ref=channel_ref, target_date=target_date, session_key=session_key,
+            )
+            if status["available_qty"] is not None:
+                status["available_qty"] = max(status["available_qty"] - current_total, Decimal("0"))
 
-        if status.get("is_tracked") is False:
-            # SKU outside Stockman scope — no hold needed, treat as ok.
+        if status.get("is_tracked") is False or (status["ok"] and status.get("without_plan")):
+            # Sem ledger, ou dia sem plano: não há lote a reservar na sacola.
             return {
                 "ok": True,
                 "hold_ids": [],
@@ -1725,7 +1769,7 @@ def _reconcile_bundle_components(
             channel_ref=channel_ref,
             target_date=target_date,
         )
-        if component_status.get("is_tracked") is False:
+        if component_status.get("is_tracked") is False or component_status.get("without_plan"):
             untracked_skus.append(comp_sku)
         result = _reconcile_simple(
             comp_sku, comp_qty,

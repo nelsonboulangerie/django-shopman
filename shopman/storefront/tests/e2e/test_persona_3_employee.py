@@ -19,10 +19,11 @@ from shopman.guestman.models import Customer, PriceTier
 from shopman.orderman.models import Order
 
 from shopman.shop.models import Promotion
+from shopman.storefront.tests._pickup_today import today_pickup_slot
 
 from . import _journey as J
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 SKU = "PAO-STAFF"
 
@@ -113,6 +114,7 @@ def test_staff_customer_loses_the_discount_on_delivery(client, equipe_discount):
         payment_method="cash",
         fulfillment_type="delivery",
         delivery_date=timezone.localdate().isoformat(),
+        delivery_time_slot=today_pickup_slot(),
         delivery_address="Rua das Flores, 1",
         delivery_address_structured={
             "formatted_address": "Rua das Flores, 1 - Centro, Londrina - PR",

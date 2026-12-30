@@ -24,9 +24,10 @@ from django.utils import timezone
 
 from shopman.storefront.tests._checkout_auth import authenticate_checkout
 from shopman.storefront.tests._checkout_baseline import with_baseline
+from shopman.storefront.tests._pickup_today import today_pickup_slot
 from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 # shopman/storefront/tests/api/ → raiz do repo
 _REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -54,6 +55,7 @@ def _checkout(client):
                 "neighborhood": "Centro",
             },
             "delivery_date": timezone.localdate().isoformat(),
+            "delivery_time_slot": today_pickup_slot(),
         }),
         content_type="application/json",
     )

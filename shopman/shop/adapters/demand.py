@@ -72,24 +72,28 @@ class LedgerAwareDemandBackend(OrderingDemandBackend):
         encomenda e a fila da fornada, a reserva manual do operador e o insumo
         da produção. A sacola entra quando vira pedido, no commit.
         """
+        return self.committed_by_ref([product_ref], target_date).get(product_ref, Decimal("0"))
+
+    def committed_by_ref(self, product_refs, target_date: date) -> dict[str, Decimal]:
+        """``committed`` de vários itens numa consulta; item sem compromisso fica de fora."""
         from shopman.stockman import Hold
 
         from shopman.shop.adapters.stock import is_held_by_a_cart
 
+        committed: dict[str, Decimal] = {}
         try:
-            holds = Hold.objects.filter(sku=product_ref, target_date=target_date).active()
-            return sum(
-                (hold.quantity for hold in holds if not is_held_by_a_cart(hold)),
-                Decimal("0"),
-            )
+            for hold in Hold.objects.filter(sku__in=list(product_refs), target_date=target_date).active():
+                if not is_held_by_a_cart(hold):
+                    committed[hold.sku] = committed.get(hold.sku, Decimal("0")) + hold.quantity
         except Exception:
             logger.warning(
                 "reservas de %s em %s indisponíveis; prometido segue zero",
-                product_ref,
+                ", ".join(product_refs),
                 target_date,
                 exc_info=True,
             )
-            return Decimal("0")
+            return {}
+        return committed
 
 
 def _soldout_times(sku: str, *, days: int) -> dict[date, object]:

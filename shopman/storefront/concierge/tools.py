@@ -1106,8 +1106,8 @@ def set_fulfillment(
     para o cliente responder antes de qualquer pergunta.
     """
     from shopman.shop.policies.preorder_date import preorder_date_errors
+    from shopman.shop.policies.slot_choice import validate_pickup_slot_selection
     from shopman.shop.services import cart as cart_service
-    from shopman.storefront.services.pickup_slots import validate_pickup_slot_selection
 
     fulfillment_type = str(fulfillment_type or "").strip().lower()
     if fulfillment_type not in FULFILLMENT_TYPES:
@@ -1248,8 +1248,8 @@ def set_fulfillment(
                 )
             values["delivery_address"] = structured["formatted_address"]
         if slot_ref:
+            from shopman.shop.policies.slot_choice import acceptance_slot_error
             from shopman.shop.services.fulfillment_window import delivery_window_error
-            from shopman.storefront.services.pickup_slots import acceptance_slot_error
 
             slot_error = delivery_window_error(day, slot_ref) or acceptance_slot_error(
                 day, slot_ref, ctx.channel_ref,
@@ -1733,15 +1733,15 @@ def place_order(ctx: ToolContext, quote_token: str, payment_method: str, order_n
             errors = preorder_date_errors(str(locked.data.get("delivery_date") or ""), cart_lines=locked.items,
                 channel_ref=ctx.channel_ref, session_key=locked.session_key)
             if locked.data.get("fulfillment_type") == "pickup":
-                from shopman.storefront.services.pickup_slots import validate_pickup_slot_selection
+                from shopman.shop.policies.slot_choice import validate_pickup_slot_selection
                 slot_error = validate_pickup_slot_selection(locked.data.get("delivery_time_slot", ""),
                     delivery_date=locked.data.get("delivery_date", ""), cart_skus=[str(i.get("sku")) for i in locked.items],
                     channel_ref=ctx.channel_ref)
                 if slot_error:
                     errors["delivery_time_slot"] = slot_error
             elif locked.data.get("fulfillment_type") == "delivery" and locked.data.get("delivery_time_slot"):
+                from shopman.shop.policies.slot_choice import acceptance_slot_error
                 from shopman.shop.services.fulfillment_window import delivery_window_error
-                from shopman.storefront.services.pickup_slots import acceptance_slot_error
                 locked_day = _parse_date(locked.data.get("delivery_date", ""))
                 locked_slot = locked.data["delivery_time_slot"]
                 if (

@@ -4781,6 +4781,34 @@
       "support_claims": []
     },
     {
+      "path": "shopman/shop/policies/checkout_requirements.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "checkout.requirements"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/policies/slot_choice.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "fulfillment.slot-choice"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/services/manychat_retry.py",
       "touchpoints": [
         "service"
@@ -8156,6 +8184,20 @@
       "out_of_extraction": false,
       "unit_ids": [
         "shop.preorder-kitchen-policy"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/policies/no_set_time.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.no-set-time"
       ],
       "responsibilities": [
         "decisão"
