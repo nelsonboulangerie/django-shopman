@@ -374,8 +374,9 @@ def flat(conversation: dict) -> list:
 SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem não importa: vale a pergunta que vem primeiro na mensagem
     "modo": r"entrega ou (a )?retirada|retirada ou (a )?entrega|retirar ou (receber|entregar)|como (voc[eê] )?(gostaria|prefere|quer) receber",
     "dia": r"para quando|pra quando|qual (o )?dia|que dia|em que dia|qual (a )?data|escolha (a data|o dia)|outro dia|no dia \d",
-    "hora": r"hor[áa]rio|que horas|a que horas|qual (a )?hora|pode ser assim",      # "Avisamos assim que ficar pronto. Pode ser assim?"
-    "pagamento": r"pagar|pagamento",
+    # a hora se pergunta de muitos jeitos: pelo nome ("horário"), ou dizendo as horas ("a partir das 12h ou das 15h?")
+    "hora": r"hor[áa]rio|que horas|a que horas|qual (a )?hora|pode ser assim|\b\d{1,2}h(\d\d)?\b|\b\d{1,2}:\d\d\b|meio[- ]dia",
+    "pagamento": r"pagar|pagamento|\bpix\b|cart[ãa]o",      # "Gostaria de escolher Pix ou cartão?"
     "endereço": r"endere[çc]o|a rua|localiza[çc][ãa]o",
     "complemento": r"complemento|apartamento|bloco",
     "troco": r"troco",
@@ -387,7 +388,11 @@ SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem
 #: não na forma ("Gostaria de escolher um horário para a retirada?" se responde "às 15h"). Fazer outra coisa que só cita o
 #: assunto, ela deixa passar: a casa se oferece para agir ("que eu..."), chamar alguém, a equipe, verificar.
 #: Medido nas 513 mensagens da casa dos fechamentos r1 a r3 (30/12).
-OTHER = re.compile(r"\bque (eu|a gente|n[óo]s)\b|\bcham(ar|e|o|asse|ássemos|emos)\b|\bequipe\b|\batendente\b|\bverific\w+")
+#: A pergunta que traz a hora E a forma de pagar já escolhidas repassa o pedido ("Posso confirmar: 1 Croissant, entrega hoje
+#: das 16h às 16h30, Pix?"): pede um sim, não um dado.
+RECAP = (r"\b\d{1,2}h(\d\d)?\b", r"\bpix\b|cart[ãa]o")
+OTHER = re.compile(r"\bque (eu|a gente|n[óo]s)\b|\bcham(ar|e|o|asse|ássemos|emos)\b|\bequipe\b|\batendente\b|\bverific\w+"
+                   r"|\b(re)?(mand|envi)(o|ar|e|amos|emos)\b")        # "Mando o código Pix de novo?" é a casa agindo
 ASKED_TWICE = 2         # quantas vezes a pessoa responde o mesmo assunto
 
 #: A casa também pede sem interrogação: "Selecione um horário de retirada.", "Escolha a data."
@@ -400,8 +405,8 @@ def asked_about(heard: str, left) -> str:
     Vale a última pergunta que fala de um assunto dela: é a que fica esperando. Na mesma frase, o que vem primeiro."""
     heard = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]\s*", ". ", heard)      # o 💛 fecha a frase, como um ponto
     for question in reversed([sentence for sentence in p6.sentences(heard) if sentence.endswith("?") or PROMPT.match(sentence)]):
-        if OTHER.search(p5.plain(question)):        # a casa oferece fazer outra coisa, que só cita o assunto: a pessoa deixa passar
-            continue
+        if OTHER.search(p5.plain(question)) or all(re.search(value, p5.plain(question)) for value in RECAP):
+            continue                    # a casa oferece fazer outra coisa, ou repassa o pedido já preenchido: a pessoa não dá dado
         found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left
                  for match in [re.search(pattern, p5.plain(question))] if match]
         if found:
@@ -409,7 +414,7 @@ def asked_about(heard: str, left) -> str:
     return ""
 
 
-CHOICE = re.compile(r"\bqua(l|is)\b", re.I)
+CHOICE = re.compile(r"\bqua(l|is)\b|\bassim\b", re.I)       # "Qual deles?", e a confirmação do que acabou de dizer: "assim mesmo?"
 
 
 def left_open(heard: str) -> bool:

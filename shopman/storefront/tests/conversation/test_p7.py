@@ -204,3 +204,22 @@ def test_the_subject_is_what_the_house_offers_and_not_a_word_in_the_question():
              "Para essa quantidade não marcamos horário. Avisamos assim que ficar pronto. Pode ser assim?": "hora"}
     for question, subject in asked.items():
         assert p7.asked_about(question, left) == subject, question
+
+
+def test_the_hour_and_the_payment_are_asked_in_many_ways():
+    left = ["pagamento", "hora", "dia", "modo", "mais"]
+    asked = {"Gostaria de retirar a partir das 12h ou a partir das 15h?": "hora", "Pode ser às 15h30?": "hora", "Prefere 9:00 ou 14:00?": "hora",
+             "Fica melhor ao meio-dia?": "hora", "Gostaria de escolher Pix ou cartão?": "pagamento", "Vai ser no cartão?": "pagamento"}
+    for question, subject in asked.items():
+        assert p7.asked_about(question, left) == subject, question
+    for other in ("Mando o código Pix de novo?", "Quer que eu reenvie o Pix?", "Posso chamar a equipe para confirmar as 15h?",
+                  "Fechamos às 18h. Gostaria de mais detalhes?", "Anotei as 15h. Tudo certo?"):
+        assert p7.asked_about(other, left) == "", other
+    hour = {"diz": "a partir do meio-dia", "faz": [["time", "A partir das 12h"]]}
+    assert p7.answer_to("Gostaria de retirar a partir das 12h ou a partir das 15h?", {"hora": [hour]}, {}, [])[0] == hour
+    given = {"hora": ({"diz": "às 15h", "faz": []}, 1)}
+    late = {"diz": "pode ser sem horário marcado, então", "faz": [["time", ""]]}
+    assert p7.answer_to("Para essa quantidade não marcamos horário. Gostaria de confirmar assim mesmo?", {"hora": [late]}, dict(given), [], "hora")[0] == late
+    assert p7.answer_to("Gostaria de confirmar assim mesmo?", {"hora": [late]}, {}, [], "") is None, "sem assunto em pauta, a confirmação solta não é de nada"
+    assert p7.asked_about("Posso confirmar: 1 Croissant, entrega hoje das 16h às 16h30, Pix?", left) == "", "repassar o pedido não é pedir a hora"
+    assert p7.asked_about("Gostaria de escolher o horário para a retirada hoje e a forma de pagamento?", left) == "hora", "dois dados pedidos: ela dá o primeiro"
