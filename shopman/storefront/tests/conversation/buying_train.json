@@ -338,7 +338,7 @@
     "quero 1 {unavailable_0}"
    ],
    [
-    "então me vê 2 tabatières"
+    "então me vê 2 baguettes de tradition"
    ]
   ],
   "gestures": [
@@ -349,7 +349,7 @@
    ],
    [
     "qty",
-    "TABAT",
+    "TRADI",
     2
    ]
   ],
@@ -370,7 +370,7 @@
      [
       [
        "qty",
-       "TABAT",
+       "TRADI",
        2
       ]
      ]
@@ -1064,10 +1064,10 @@
   "id": "c21 quantidade e dia juntos, depois corrige",
   "turns": [
    [
-    "10 tabatières pra sábado"
+    "6 tabatières pra sábado"
    ],
    [
-    "faz 12"
+    "faz 8"
    ]
   ],
   "gestures": [
@@ -1078,12 +1078,12 @@
    [
     "qty",
     "TABAT",
-    10
+    6
    ],
    [
     "qty",
     "TABAT",
-    12
+    8
    ]
   ],
   "plan": [
@@ -1099,7 +1099,7 @@
       [
        "qty",
        "TABAT",
-       10
+       6
       ]
      ]
     ]
@@ -1110,7 +1110,7 @@
       [
        "qty",
        "TABAT",
-       12
+       8
       ]
      ]
     ]

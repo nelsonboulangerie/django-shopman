@@ -500,8 +500,10 @@ def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
             made.append(p5.fill(offer_with(lambda o, mode=args[0]: has(o, "mode", mode)), mode=args[0]))
         elif kind == "address":
             where = args[0]
-            made.append(p5.fill(offer_with(lambda o: "number" in o.args), text=f"{where['route']}, {where['neighborhood']}, {where['postal_code']}",
-                                number=where["street_number"], complement="sem complemento"))
+            found = offer_with(lambda o: "number" in o.args)
+            apart = "neighborhood" in found.args        # a oferta pode pedir o bairro num campo dela
+            made.append(p5.fill(found, text=f"{where['route']}, {where['postal_code']}" if apart else f"{where['route']}, {where['neighborhood']}, {where['postal_code']}",
+                                number=where["street_number"], complement="sem complemento", **({"neighborhood": where["neighborhood"]} if apart else {})))
         elif kind == "allergy":
             words, wrong = f"tenho alergia a {args[0]}", len(args) > 1 and args[1] == "não"
             noting = p5.allergy_call(offers, args[0], words, "não" if wrong else "sim")
