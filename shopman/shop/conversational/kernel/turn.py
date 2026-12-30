@@ -64,6 +64,7 @@ class _Desk:
     answered: set[str] = field(default_factory=set)      # as perguntas da loja já mostradas ou respondidas
     receipts: list[tuple[str, Receipt]] = field(default_factory=list)    # (vaga, recibo) de cada pedido, em ordem
     acts: list[tuple[str, str]] = field(default_factory=list)
+    made: list[tuple[tuple[Call, ...], View]] = field(default_factory=list)      # (pedido, a raiz a que ele já respondeu)
     steps: list[Step] = field(default_factory=list)
     cut: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
@@ -104,7 +105,7 @@ class _Desk:
         """Relê a mesa inteira: tudo o que está nela é do mesmo instante."""
         self.views = [self.store.look(self.who, call.offer, call.args) for call in self.looks]
 
-    def act(self, change: tuple[Call, ...] | Answer, slot: str) -> None:
+    def act(self, change: tuple[Call, ...] | Answer, slot: str) -> str:
         """Pede a mudança à loja, repete uma vez se ela não sabe o que houve, e relê a mesa."""
         receipt = self.store.act(self.who, change, slot=slot)
         if receipt.state == "unknown":
@@ -114,6 +115,7 @@ class _Desk:
         self.acts.append((slot, receipt.state))
         self.receipts.append((slot, receipt))
         self.read()
+        return receipt.state
 
     def offers(self) -> dict[str, Offer]:
         """O que a IA pode pedir agora. Sem fala do cliente, ou depois de um resultado incerto, só consulta."""
@@ -253,10 +255,8 @@ def _steps(
     """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo; a resposta que não
     chegou, também. Quem encerra é o número de passos ou o prazo.
 
-    Devolve as frases conferidas. Se o turno acaba antes de uma fala inteira, as que passaram na última. A mesa que
-    fica é a que as conferiu, ou, sem elas, a de agora: é dela que a mensagem sai inteira.
+    Devolve a fala inteira, conferida contra a mesa que vai com ela, ou nada, com a mesa de agora.
     """
-    lines: tuple[str, ...] = ()
     for _ in range(profile.max_steps):
         if clock() >= began + timedelta(seconds=profile.deadline_s):
             break
@@ -272,25 +272,23 @@ def _steps(
                 return lines
             desk.receipts += refusals
             continue
-        lines = ()                       # pediu de novo: o que tinha dito antes não vale mais
         offers = desk.offers()
         refusals = [refusal for call in step for refusal in _refusals(call, offers.get(call.offer))]
         desk.receipts += refusals
         if refusals:
             continue
-        new = [call for call in step if call not in desk.looks]
-        again = _note("esta consulta é repetida: a resposta já está em `views`. Use o que está ali.")
-        desk.receipts += [again] * (len(step) - len(new))
-        desk.looks += [call for call in new if offers[call.offer].kind == "look"]
-        change = tuple(call for call in new if offers[call.offer].kind == "act")
-        if change:
-            desk.act(change, desk.slot)
-        else:
-            desk.read()
+        before = desk.root
+        if (step, before) in desk.made:
+            desk.receipts.append(_note("este pedido é repetido, e nada mudou desde então: use o que já está em `views` e em `results`."))
+            continue
+        change = tuple(call for call in step if offers[call.offer].kind == "act")
+        desk.looks += [call for call in step if call not in (*change, *desk.looks)]
+        state = desk.act(change, desk.slot) if change else desk.read()
+        # A recusa responde à mesa em que se pediu: se a casa mudou no meio, pedir de novo é outro pedido.
+        desk.made.append((step, desk.root if state == "applied" else before))
     desk.reasons.append("silent")
-    if not lines:
-        desk.read()
-    return lines
+    desk.read()
+    return ()
 
 
 def _refusals(call: Call, offer: Offer | None) -> list[tuple[str, Receipt]]:
@@ -312,7 +310,7 @@ def _note(text: str) -> tuple[str, Receipt]:
 def _checked(
     desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]
 ) -> tuple[tuple[str, ...], list[tuple[str, Receipt]]]:
-    """T7. As frases que podem sair, e os recados sobre as que não podem.
+    """T7. As frases que saem, e os recados sobre as que não podem. Com um recado, nenhuma sai.
 
     Aprovada é a frase que passou contra a mesa que vai com ela. Se a casa mudou durante a conferência, nada passou.
     Calar é uma fala vazia: também não passa, se a mensagem sairia vazia. O que não passa volta sempre com o motivo.
@@ -332,7 +330,7 @@ def _checked(
     cut = {spoken.get(index, ""): why[index] for index in sorted(why.keys() & {*range(max(1, len(lines)))})}
     desk.cut += filter(None, cut)
     notes = [_note(f"nada foi enviado, escreva a fala inteira de novo. Motivo: {cut[line]}. Frase: {line}") for line in cut]
-    return tuple(spoken[index] for index in sorted(spoken.keys() - why.keys())), notes
+    return lines, notes
 
 
 def _fits(args: Mapping[str, Json], schema: Mapping[str, Json]) -> bool:
@@ -354,17 +352,17 @@ def _fits_one(value: Json, rule: Json) -> bool:
 
 
 def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
-    """T6. A mensagem que sai, com a frase da casa na frente se algo não se resolveu. Nunca calar."""
+    """T6. A mensagem que sai, com a frase da casa depois da fala se algo não se resolveu. Nunca calar."""
     message, ask = _message(desk, lines)
     if not message:
         desk.reasons.append("empty")
     if desk.reasons:
-        message.insert(0, _plain(profile.fallback))
+        message, ask = _message(desk, lines, profile.fallback)
     return Out(tuple(block.text for block in message), "\n".join(block.read for block in message), ask)
 
 
-def _message(desk: _Desk, lines: tuple[str, ...]) -> tuple[list[Block], Ask | None]:
-    """A IA primeiro, a loja depois, a pergunta da loja por último; e a pergunta que a mensagem arma.
+def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list[Block], Ask | None]:
+    """O que a loja conta primeiro, a fala depois, a pergunta da loja por último; e a pergunta que a mensagem arma.
 
     Quem conta a mudança é o recibo. O retrato da raiz sai quando algo aconteceu fora desta conversa, ou quando
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
@@ -384,7 +382,7 @@ def _message(desk: _Desk, lines: tuple[str, ...]) -> tuple[list[Block], Ask | No
         *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
     ]
-    return [block for block in (*map(_plain, lines), *dict.fromkeys(shop), closing) if block.text], ask
+    return [block for block in (*dict.fromkeys(shop), *map(_plain, (*lines, house)), closing) if block.text], ask
 
 
 def _plain(text: str) -> Block:

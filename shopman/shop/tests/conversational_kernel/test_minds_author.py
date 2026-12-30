@@ -76,14 +76,14 @@ def test_a_yes_and_a_question_cost_four_calls():
     store = Library(book="Dom")
     out, mind = converse(store, Desk(text("pode; que horas abre?"), **ARMED), more, more, {"lines": ["Das 9h às 18h."]},
                          PASS)
-    assert store.loan and mind.roles == ["yes", "yes", "step", "review"] and out.parts[0] == "Das 9h às 18h."
+    assert store.loan and mind.roles == ["yes", "yes", "step", "review"] and "Das 9h às 18h." in out.parts[1:]
 
 
 def test_a_change_costs_two_calls_and_three_if_the_model_speaks():
     out, mind = converse(Library(), Desk(text("quero o Dom")), PICK, {"lines": []})
     assert mind.roles == ["step", "step"] and out.ask
     out, mind = converse(Library(), Desk(text("quero o Dom")), PICK, {"lines": ["Boa escolha."]}, PASS)
-    assert mind.roles == ["step", "step", "review"] and out.parts[0] == "Boa escolha."
+    assert mind.roles == ["step", "step", "review"] and out.parts[1] == "Boa escolha."
 
 
 def test_a_question_costs_two_calls():
@@ -144,13 +144,13 @@ def test_who_fails_is_on_the_record_and_in_the_log(desk, answers, who, caplog, m
     monkeypatch.setattr(logging.getLogger("shopman"), "propagate", True)       # o projeto desliga, e o caplog ouve na raiz
     _, mind = converse(Library(book="Dom"), record := Desk(text("pode sim"), **desk), *answers)
     assert record.saved[-1][3].failures == ("KeyError",)
-    (entry,) = [entry for entry in caplog.records if entry.name.endswith("kernel.turn")]
-    assert "c1" in entry.getMessage() and who in caplog.text and entry.exc_info[0] is KeyError
+    heard = [entry for entry in caplog.records if entry.name.endswith("kernel.turn")]       # quantas cópias, depende de quem mais ouve o log
+    assert heard and who in caplog.text and all("c1" in entry.getMessage() and entry.exc_info[0] is KeyError for entry in heard)
 
 
 def test_speech_that_came_with_a_request_is_dropped_and_the_model_speaks_after_the_result():
     store = Library()
     out, mind = converse(store, Desk(text("quero o Dom")), PICK | {"lines": ["Dom custa 99."]}, {"lines": ["Boa escolha."]}, PASS)
     assert store.book == "Dom" and mind.roles == ["step", "step", "review"]
-    assert out.parts[0] == "Boa escolha."
+    assert out.parts[1] == "Boa escolha."
     assert "99" not in str(out.parts) and "99" not in str(mind.seen[1][1])
