@@ -716,7 +716,7 @@ def test_only_the_large_order_can_go_without_an_hour(world, large):
     assert NO_HOUR not in _times(world)        # sem o dia, a casa ainda não sabe se é grande
     act(world, receive(day=_in(1).isoformat()), slot="m2:1")
     assert _times(world) == ["", NO_HOUR]
-    assert act(world, receive(time=NO_HOUR), slot="m3:1").block.text == "Fica sem horário marcado."
+    assert act(world, receive(time=NO_HOUR), slot="m3:1").block.text.startswith("Fica sem horário marcado.")
     assert _times(world) == ["", NO_HOUR]
     act(world, put("PAO", 2), slot="m4:1")
     assert NO_HOUR not in _times(world) and not cart(world).data["delivery_time_slot"]
@@ -732,6 +732,44 @@ def test_the_large_order_that_arrives_whole_enters_and_then_goes_without_an_hour
     assert f"Servem, com estes itens: {NO_HOUR}." in refused.block.read
     assert act(world, put("PAO", 16), receive(mode="pickup", day=day), slot="m1:2").state == "applied"
     assert NO_HOUR in _said(look(world), "Horários que servem para a sacola") and NO_HOUR in _times(world)
+
+
+PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."
+
+
+def _missing_hour(world):
+    want = Requirement("delivery_time_slot", requirements.MISSING, slot_choice.PICKUP_SLOT_REQUIRED)
+    return acting.spoken(want, reading.open_page(Conversation.objects.get(pk=world.talk.pk), Party(str(world.talk.pk), "verified", 0)))
+
+
+def test_the_hour_is_asked_with_what_the_shop_offers(world, large):
+    """Sem hora a marcar, perguntar "qual horário?" é pedir o que a loja não aceita: a pergunta é a frase do dono."""
+    act(world, put("PAO", 2), receive(mode="pickup", day=_in(1).isoformat()))
+    assert _missing_hour(world) == "Qual horário você prefere?"
+    act(world, put("PAO", 16), slot="m2:1")
+    assert _missing_hour(world) == f"Para essa quantidade não marcamos horário. {PROMISE} Pode ser assim?"
+
+
+def test_who_goes_without_an_hour_always_reads_the_promise_once(world, large):
+    """Se ela mesma disse "sem horário", ou se a IA perguntou com as palavras dela, quem promete avisar é o recibo."""
+    act(world, put("PAO", 16), receive(mode="pickup", day=_in(1).isoformat()))
+    world.talk.messages.create(role="assistant", kind="note", text="Pode ser sem horário marcado?")
+    told = act(world, receive(time=NO_HOUR, pay="pix"), slot="m2:1")
+    assert told.block.text == f"Fica sem horário marcado, com pagamento Pix. {PROMISE}" and not told.topic
+    act(world, put("PAO", 2), slot="m3:1")
+    world.talk.messages.create(role="assistant", kind="note", text=f"Para essa quantidade não marcamos horário. {PROMISE} Pode ser assim?")
+    act(world, put("PAO", 16), slot="m4:1")
+    assert act(world, receive(time=NO_HOUR), slot="m5:1").block.text == "Fica sem horário marcado."
+
+
+def test_the_day_refused_comes_back_to_the_model_with_the_year(world):
+    """A IA escreveu 06/01 com o ano que acaba: só com os dois anos à vista ela conserta, e a pessoa lê a frase da loja."""
+    meant = _in(3)
+    wrong = meant - timedelta(days=365)
+    refused = act(world, put("PAO", 3), receive(day=wrong.isoformat()))
+    assert refused.state == "refused" and refused.block.text == "Não é possível encomendar para uma data passada."
+    assert refused.block.read.endswith(f"data passada. Recebi {wrong:%d/%m/%Y}, e hoje é {_in(0):%d/%m/%Y}.")
+    assert act(world, put("PAO", 3), receive(day=meant.isoformat())).state == "applied" and cart(world).data["delivery_date"] == meant.isoformat()
 
 
 def test_how_to_receive_is_noted_as_soon_as_it_is_said(world):
