@@ -139,6 +139,28 @@ def pick(book="Dom", days=3):
 ARMED = {"armed": "loan:Dom", "armed_at": NOW - timedelta(seconds=10), "shown": "resumo de Dom"}
 
 
+HERE = Inbound("l1", NOW, "sealed:place", value="Rua A")
+
+@dataclass
+class Asks(Library):
+    """Pede um lugar até recebê-lo; depois segue como a biblioteca. O recibo de um dado fica na vaga da entrada."""
+
+    place: str = ""
+
+    @property
+    def ask(self):
+        return Library.ask.fget(self) if self.place else Ask("place", "sealed:place", Block("Onde você está?", "lugar"), ())
+
+    def act(self, who, change, *, slot):
+        if slot not in self.applied and isinstance(change, Answer) and change.ask == "place":
+            self.place = change.value
+            self.applied[slot] = Receipt("applied", Block(f"Anotei {change.value}.", "lugar anotado"))
+        return self.applied[slot] if slot in self.applied else super().act(who, change, slot=slot)
+
+
+ASKED = {"armed": "place", "armed_at": NOW - timedelta(seconds=10)}
+
+
 def test_speech_fills_facts_and_the_store_line_waits():
     out, record, _ = run(Library(), Desk(text("que horas?")), Say(("Abrimos das {hours}.",)))
     assert out.parts == ("Abrimos das 9h às 18h.",)
@@ -330,27 +352,17 @@ def test_a_fact_two_views_write_differently_is_not_guessed():
     assert record.cut == ("Restam {left}.",) and out.parts == ("Tem.",)
 
 
-def test_loose_answer_goes_once_to_the_armed_question_even_after_an_interruption():
-    class Place(Library):
-        @property
-        def ask(self):
-            return None if "place" in self.applied else Ask("place", "sealed:place", Block("Onde você está?", "lugar"), ())
-
-        def act(self, who, change, *, slot):
-            return self.applied.setdefault(slot, Receipt("applied", Block(f"Anotei {change.value}.", "lugar anotado")))
-
-    here = Inbound("l1", NOW, "sealed:place", value="Rua A")
-    talk = {"armed": "place", "armed_at": NOW - timedelta(seconds=10)}
-    for done in ((), (("place", Receipt("applied", Block("Anotei Rua A.", "lugar anotado"))),)):
-        out, record, _ = run(Place(applied=dict(done)), Desk(here, **talk, done=done))
+def test_a_secret_without_id_answers_the_armed_question_once():
+    for done in ((), (("l1", Receipt("applied", Block("Anotei Rua A.", "lugar anotado"))),)):
+        store = Asks(applied=dict(done), place="Rua A" if done else "")
+        out, record, _ = run(store, Desk(HERE, **ASKED, done=done))
         assert record.reasons == () and out.parts[0] == "Anotei Rua A." and out.parts.count("Anotei Rua A.") == 1
-        _, _, model = run(Place(applied=dict(done)), Desk(here, text("cheguei", id="m2"), **talk, done=done), Say(("Oi.",)))
+        store = Asks(applied=dict(done), place="Rua A" if done else "")
+        _, _, model = run(store, Desk(HERE, text("cheguei", id="m2"), **ASKED, done=done), Say(("Oi.",)))
         assert model.tables[0].results == ("lugar anotado",)
-    _, record, _ = run(Place(), Desk(here, armed="place", armed_at=NOW))      # veio antes de dar tempo de ler
+    _, record, _ = run(Asks(), Desk(HERE, armed="place", armed_at=NOW))      # veio antes de dar tempo de ler
     assert not record.acts and record.reasons == ("unheard",)
-    out, record, _ = run(Place(), Desk(here, replace(here, id="l2", value="Rua B"), **talk))
-    assert record.acts == (("place", "applied"),) and record.reasons == ("unheard",)
-    out, record, _ = run(Library(book="Dom"), Desk(here, **ARMED))      # outra pergunta não recebe o lugar
+    _, record, _ = run(Library(book="Dom"), Desk(HERE, **ARMED))             # outra pergunta não recebe o lugar
     assert not record.acts and record.reasons == ("unheard",)
 
 
@@ -486,19 +498,10 @@ def test_the_same_consultation_is_on_the_table_once():
     assert model.tables[2].views.count("estante") == 1
 
 
-HERE = Inbound("l1", NOW, "sealed:place", value="Rua A")
-
-
 def test_the_slot_of_a_change_counts_only_changes():
-    """A resposta que vale num turno e não vale na retomada não muda a vaga da mudança seguinte."""
-    store = Library(applied={"place": Receipt("applied", Block("Anotei Rua A.", "lugar anotado"))})
-    desk = Desk(replace(HERE, ask="place"), text("quero o Dom", id="m2"))
-    desk.refuses = 1
-    run(store, desk, pick(), Say(()))
-    done = tuple(item for item in store.applied.items() if item[0] != "place")      # a de outro lote não volta
-    desk.talk = replace(desk.talk, pending=(replace(HERE, ask=""), desk.talk.pending[1]), done=done)
-    run(store, desk, pick("Iaiá"), Say(()))
-    assert store.book == "Iaiá" and store.slots == ["place", "l1:1", "l1:2"]
+    store, desk = Asks(), Desk(HERE, text("quero o Dom", id="m2"), **ASKED)
+    run(store, desk, pick(), pick("Iaiá"), Say(()))
+    assert store.book == "Iaiá" and [slot for slot, _state in desk.saved[0][3].acts] == ["l1", "l1:1", "l1:2"]
 
 
 @pytest.mark.parametrize("answered", ["loan:Dom", "place"])
@@ -506,3 +509,57 @@ def test_a_loose_answer_does_not_go_to_a_question_answered_in_another_lot(answer
     store = Library(book="Dom", loan="E1", applied={answered: Receipt("applied", Block("Registrado para Ana Lima.", "registrado"))})
     out, record, _ = run(store, Desk(HERE, armed=answered, armed_at=NOW - timedelta(seconds=10)))
     assert not record.acts and record.reasons == ("unheard",) and "Registrado para Ana Lima." not in out.parts
+
+
+def test_a_secret_that_arrives_while_the_yes_runs_is_not_an_answer_to_it():
+    store, desk = Library(book="Dom"), Desk(text("sim"), **ARMED)
+    desk.refuses = 1
+    run(store, desk, readers=YES)
+    desk.talk = replace(desk.talk, pending=(*desk.talk.pending, HERE), done=tuple(store.applied.items()))
+    out, record, _ = run(store, desk, Say(()), readers=YES)
+    assert store.loan and not record.acts and record.reasons == ("unheard",)
+    assert out.parts[:2] == (PROFILE.fallback, "Registrado para Ana Lima.")
+
+
+@pytest.mark.parametrize("ask", ["", "place"])
+def test_two_secrets_never_share_a_receipt_with_or_without_a_fall(ask):
+    store, desk = Asks(), Desk(replace(HERE, ask=ask), **ASKED)
+    desk.refuses = 1
+    run(store, desk)
+    second = replace(HERE, id="l2", ask=ask, value="Rua B")
+    desk.talk = replace(desk.talk, pending=(*desk.talk.pending, second), done=tuple(store.applied.items()))
+    for resumed in (desk, Desk(*desk.talk.pending, **ASKED)):
+        store = store if resumed is desk else Asks()
+        out, record, _ = run(store, resumed)
+        assert store.place == "Rua A" and record.reasons == ("unheard",)
+        assert out.parts[:2] == (PROFILE.fallback, "Anotei Rua A.") and out.parts.count("Anotei Rua A.") == 1
+
+
+def test_a_fall_does_not_hide_the_state_after_an_answered_question():
+    store, desk = Asks(), Desk(replace(HERE, ask="place"))
+    desk.refuses = 1
+    first, _, _ = run(store, desk)
+    desk.talk = replace(desk.talk, done=tuple(store.applied.items()))
+    again, _, _ = run(store, desk)
+    assert again == first and "Livro: nenhum. Registrado: não." in again.parts
+
+
+def test_a_secret_with_the_id_of_a_question_of_another_kind_is_not_its_answer():
+    store = Library(book="Dom")
+    _, record, _ = run(store, Desk(replace(HERE, ask="loan:Dom"), **ARMED))
+    assert not record.acts and not store.closed and record.reasons == ("unheard",)
+
+
+def test_a_written_yes_to_a_question_that_changed_is_not_an_answer():
+    store = Library(book="Dom")
+    _, record, model = run(store, Desk(text("sim"), **{**ARMED, "armed": "loan:Iaiá"}), Say(()), readers=YES)
+    assert not record.acts and not store.loan and model.tables[0].said == ("sim",)
+
+
+def test_a_click_redone_after_a_fall_is_read_once():
+    store, desk = Library(book="Dom"), Desk(PRESS, EVENT, **ARMED)
+    desk.refuses = 1
+    run(store, desk, Say(()))
+    desk.talk = replace(desk.talk, done=tuple(store.applied.items()))
+    _, _, model = run(store, desk, Say(()))
+    assert model.tables[0].results == ("registrado",)

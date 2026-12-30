@@ -162,11 +162,10 @@ def turn(
 
     desk = _Desk(store=store, who=Party(key, talk.assurance, talk.rev), talk=talk, answered={talk.armed})    # T2
     desk.read()
-    live = desk.ask if desk.ask.id == talk.armed else NOTHING
 
     lines: tuple[str, ...] = ()
-    _bound_answers(desk, live, profile)                                          # T3
-    _written_answer(desk, live, readers, profile)                                # T4
+    _bound_answers(desk, profile)                                                # T3
+    _written_answer(desk, readers, profile)                                      # T4
     if desk.said or "event" in _kinds(talk):
         lines = _steps(desk, model, checks, profile, clock, began)               # T5
     out = _compose(desk, lines, profile)                                         # T6 e T7
@@ -180,41 +179,39 @@ def turn(
 # ── T3 e T4: quem respondeu à pergunta da loja ───────────────────────────────
 
 
-def _bound_answers(desk: _Desk, live: Ask, profile: Profile) -> None:
+def _bound_answers(desk: _Desk, profile: Profile) -> None:
     """T3. Executa as respostas vinculadas; o resto do que o cliente disse fica para a IA.
 
-    O botão só vale se é tudo o que o cliente mandou; com outra entrada dele, é mais uma fala. A resposta sem
-    id é para a pergunta que fechou a última mensagem, uma vez só: se é do mesmo tipo e está de pé, ou se foi
-    respondida por este mesmo lote, antes de uma queda.
+    O botão só vale se é tudo o que o cliente mandou; com outra entrada dele, é mais uma fala. O dado em sigilo só
+    responde à pergunta do tipo dele que está de pé: a que ele traz ou, se não traz, a que fechou a última mensagem.
     """
-    talk, loose, said = desk.talk, desk.talk.armed, []
+    talk, said = desk.talk, []
     for entry in desk.heard:
+        asked = entry.ask or (talk.armed if _settled(entry, talk, profile) else "")
+        desk.answered.add(asked)
         if entry.kind == "text":
             said.append(entry.text)
         elif entry.kind == "choice" and len(desk.heard) > 1:
             said += [label for value, label in desk.ask.options if (desk.ask.id, value) == (entry.ask, entry.value)]
-        else:
-            fits = (loose, entry.kind) in {(live.id, live.kind), *((slot, entry.kind) for slot, _receipt in talk.done)}
-            target = entry.ask or (loose if fits and _settled(entry, talk, profile) else "")
-            if target:
-                desk.act(Answer(target, entry.value, (entry.id,)), target)
-                desk.answered.add(target)
-                loose = ""
-            else:
-                desk.reasons.append("unheard")
+        elif entry.kind == "choice":
+            desk.act(Answer(entry.ask, entry.value, (entry.id,)), entry.ask)
+        elif (asked, entry.kind) == (desk.ask.id, desk.ask.kind):
+            desk.act(Answer(asked, entry.value, (entry.id,)), entry.id)
+        elif entry.id not in dict(talk.done):      # não teve destino, nem agora nem antes de uma queda
+            desk.reasons.append("unheard")
     desk.said = tuple(said)
     # A resposta executada antes de uma queda volta com a mesma vaga e o mesmo recibo: é o mesmo fato.
     desk.receipts = list(dict.fromkeys((*talk.done, *desk.receipts)))
 
 
-def _written_answer(desk: _Desk, live: Ask, readers: tuple[Reader, ...], profile: Profile) -> None:
+def _written_answer(desk: _Desk, readers: tuple[Reader, ...], profile: Profile) -> None:
     """T4. O sim ou o não por escrito: só à pergunta de pé, lida com calma, e com todos os leitores de acordo.
 
     São dois ou mais. A resposta que não diz mais nada está ouvida: a IA não a lê.
     """
     talk = desk.talk
     if (
-        live.kind != "consent"
+        (desk.ask.id, desk.ask.kind) != (talk.armed, "consent")
         or {entry.kind for entry in desk.heard} != {"text"}
         or not all(_settled(entry, talk, profile) for entry in desk.heard)
     ):
@@ -223,7 +220,7 @@ def _written_answer(desk: _Desk, live: Ask, readers: tuple[Reader, ...], profile
     answers = [accepted for accepted, _more in heard]
     if max(answers.count(True), answers.count(False)) < max(2, len(readers)):
         return
-    desk.act(Answer(live.id, answers[0], tuple(entry.id for entry in desk.heard)), live.id)
+    desk.act(Answer(talk.armed, answers[0], tuple(entry.id for entry in desk.heard)), talk.armed)
     if not any(more for _accepted, more in heard):
         desk.said = ()
 
