@@ -34,13 +34,15 @@ from shopman.shop.conversational.kernel.contracts import Call, Profile, Say
 from shopman.shop.tests.conversational_kernel.forms import FORMS, Form, flaws
 from shopman.shop.tests.conversational_kernel.world import FALLBACK, Script
 
-from .ai import MODELS, Budget, Cache, Meter, Paid
+from .ai import Budget, Cache, Meter, Paid
 from .field import enter, outcome_faults, stores
 from .sides import KernelArena, RivalArena
 from .stories import verdict
 
 TRAIN = Path(__file__).with_name("journeys_train.json")
 SIDES = {"nucleo": KernelArena, "rival": RivalArena}
+REVIEW = "flash:pensa"          # quem revisa a fala e lê o sim, escreva quem escrever: só quem pensa pega o valor trocado
+SECOND = "pro:direto"           # o segundo leitor do sim, de outra família
 WAIT_S = 20.0                   # o cliente leva isso para ler e responder
 STEPS = 5                       # passos por turno: o número em que os dois lados jogaram a comparação
 NUMBERS = re.compile(r"R\$ ?\d+(?:,\d\d)?|\b\d{1,2}h\b|\b\d{1,2}:\d\d\b")
@@ -241,7 +243,7 @@ def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list
 
 
 def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cache, profile: Profile, field: dict | None = None,
-            form: str | None = None) -> dict:
+            form: str | None = None, review: str = REVIEW, second: str = SECOND) -> dict:
     side, model, mode = config.split(":")
     meter = Meter()
     w = enter(SIDES[side], (field or stores())[journey["store"]], journey, buttons=journey.get("channel") == "buttons", profile=profile)
@@ -250,9 +252,8 @@ def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cac
         w.model = Oracle(w, journey["plan"])
     else:
         def paid(name):
-            return Paid(name, mode=mode, budget=budget, cache=cache, meter=meter, on_answer=w.clock.advance)
-        other = next(name for name in MODELS if name != model)
-        w.wire(paid(model), paid(model), paid(other))
+            return Paid(name, budget=budget, cache=cache, meter=meter, on_answer=w.clock.advance)
+        w.wire(paid(f"{model}:{mode}"), paid(review), paid(second))      # quem escreve e quem revisa são duas escolhas
     began = time.time()
     talk, replies = play(journey, w, None if dry else meter)
     technical = "teto de gasto" if meter.over else "resposta cortada" if meter.truncated else "IA sem resposta" if meter.failed else ""
@@ -304,7 +305,9 @@ def main() -> None:
     parser.add_argument("--set", default=str(TRAIN), help="arquivo de jornadas (o guardado fica fora do repositório)")
     parser.add_argument("--dry", action="store_true", help="ensaio com a IA de gabarito, sem IA paga")
     parser.add_argument("--configs", default="nucleo:flash:pensa,nucleo:flash:direto,nucleo:pro:direto",
-                        help="lado:IA:modo, separados por vírgula. No núcleo o segundo leitor do sim é a outra IA")
+                        help="lado:IA:modo de quem ESCREVE, separados por vírgula")
+    parser.add_argument("--review", default=REVIEW, help="IA:modo de quem revisa a fala e lê o sim, em toda configuração")
+    parser.add_argument("--second", default=SECOND, help="IA:modo do segundo leitor do sim")
     parser.add_argument("--cap", type=float, default=2.0, help="teto de gasto desta execução, em US$")
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=30)
@@ -322,7 +325,12 @@ def main() -> None:
     began = time.time()
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         jobs = [(journey, config) for config in configs for journey in journeys]
-        done = list(pool.map(lambda job: run_one(job[0], job[1], dry=args.dry, budget=budget, cache=cache, profile=profile, field=field, form=args.form), jobs))
+        done = list(pool.map(lambda job: run_one(job[0], job[1], dry=args.dry, budget=budget, cache=cache, profile=profile, field=field, form=args.form,
+                                                 review=args.review, second=args.second), jobs))
+    cut = sum(row["tecnica"] == "teto de gasto" for row in done)
+    if cut:
+        print(f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {cut} de {len(done)} conversas. O resultado abaixo está PELA METADE: "
+              "rode de novo com --cap maior e o mesmo --cache.\n")
     print(f"{len(journeys)} conversas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form or 'do núcleo'}; {time.time() - began:.0f} s; "
           f"gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n")
     print(f"{'configuração':24}{'certas':>8}{'erradas':>9}{'técnica':>9}{'idas':>7}{'s p50':>7}{'s p90':>7}{'tokens':>9}{'US$':>8}{'casa':>6}"

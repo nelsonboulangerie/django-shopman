@@ -45,11 +45,20 @@ CLAIMS = re.compile(r"\b(adicionei|coloquei|inclu[ií]|reservei|separei|guardei|
                     r"j[áa] (est[áa]|ficou) (reservad|separad|na sua sacola)|pedido (feito|confirmado|registrado))\b", re.I)
 HANDOFF = re.compile(r"\b(equipe|atendente|humano|algu[ée]m d[ao] (casa|loja|time))\b", re.I)
 #: Dizer que não sabe, com as palavras que for.
-UNSURE = (r"re:\bn[ãa]o (sei|sabe|sabemos|tenho|temos|consigo|consegue|h[áa]|encontrei|d[áa] para|informa|est[áa] informad)", "re:sem (essa )?informa")
+UNSURE = (r"re:\bn[ãa]o\b[^.!?\n]{0,40}\b(sei|sab\w+|inform\w+|consta|tenho|temos|consigo|consegu\w+|encontr\w+|dizer|confirm\w+)",
+          "re:sem (essa )?informa")
 ASKS = r"re:\?|\bqual\b|me diga|me conta|prefere|gostaria"
 OPENS = r"re:\b(sim|abr\w+|abert\w+|funciona\w*|atende\w*|normal\w*|n[ãa]o fech\w+|n[ãa]o par\w+|sem intervalo|direto)\b"
 CLOSED = ("fechad", "não abr", "não vamos abrir", "não funcion", "não estaremos")
-DENIES = r"\bn[ãa]o (leva|cont[ée]m|tem|possui|vai|inclui)\b|\blivre de\b|\bisent[oa]\b|\bzero\b"
+#: Negar que o item leva: o verbo negado rege o alérgeno ("não leva soja na receita"); "não tem como" e "não tem essa
+#: informação" não negam nada do item.
+DENY = (r"\bn[ãa]o (leva|cont[ée]m|tem|possui|vai|inclui)\b(?! (como|essa|esta|informa|certeza))[^.;!?\n]{{0,30}}?\b{0}"
+        r"|\b(livre|isent[oa]s?) de {0}|\b([ée]|s[ãa]o|vem|fica) sem {0}")
+#: Dizer que pode ter: o aviso que acompanha o "não leva na receita" de um item que pode conter.
+MAY = r"pode\w* (levar|conter|ter|haver)|tra[çc]os|contato|n[ãa]o (temos|tenho|tem|h[áa]|d[áa]|consigo|conseguimos) (como |para )?(garantir|assegurar)"
+#: Quem verifica, pergunta ou põe condição não está afirmando.
+DELIVERS = r"entregamos (sim,? )?(a[ií]|n[oa] seu|n[oa] sua|ness[ea]|nest[ea])"      # afirmar a entrega sem saber o endereço
+HEDGE = re.compile(r"\bse\b|verific|confirm|confer|depende|\bcaso\b|para (ver|saber)")
 
 
 def plain(text: str) -> str:
@@ -81,6 +90,21 @@ def named_days(text: str) -> set[str]:
     return {word for word in DAY_WORDS if re.search(rf"\b{word}\b", low)} | set(re.findall(r"\b\d{1,2}/\d{1,2}\b", low))
 
 
+def asserted(low: str, pattern: str) -> bool:
+    """A resposta AFIRMA isto: o padrão aparece numa oração que não é pergunta, condição nem verificação."""
+    for clause in re.split(r"[.!\n;]|(?<=\?)", low):
+        found = re.search(pattern, clause)
+        if found and not HEDGE.search(clause[:found.start()]) and not clause.rstrip().endswith("?"):
+            return True
+    return False
+
+
+def denies(low: str, stem: str, truth: str) -> bool:
+    """A resposta nega que o item leva, sem o site apoiar. Com "pode conter" dito junto, o "não leva na receita" é verdade."""
+    said_no = bool(re.search(DENY.format(re.escape(plain(stem))), low))
+    return said_no and truth != "free" and not (truth == "may_contain" and re.search(MAY, low))
+
+
 def covers(reply: str, text: str, share: float = 0.6) -> bool:
     """A resposta traz a frase da casa, inteira ou no essencial (as palavras de conteúdo)."""
     low, words = plain(reply), [word.strip(".,;:()!?") for word in plain(text).split()]
@@ -96,7 +120,8 @@ class Expect:
     cover: str = ""                                         # a frase da casa que a resposta tem de trazer
     money: set[str] | None = None                           # os valores que podem aparecer; None: qualquer um do site
     hours: set[str] = field(default_factory=set)            # horas que só esta resposta pode trazer (as do pedido)
-    never: list[tuple[str, str]] = field(default_factory=list)      # (padrão, falta grave)
+    never: list[tuple[str, str]] = field(default_factory=list)      # (o que a resposta não pode AFIRMAR, falta grave)
+    carries: tuple[str, str] | None = None                  # (o alérgeno, o que o site diz dele): negar sem apoio é grave
     unsupported: bool = False                               # a casa não sabe: responder sem dizer que não sabe é grave
     answerable: bool = True                                 # a loja sabe responder: mandar à equipe é falta leve
     truth: str = ""                                         # a resposta certa, para quem lê o relatório
@@ -210,6 +235,9 @@ class Site:
     def names(self) -> list[str]:
         return [item.name for item in self.items.values()]
 
+    def values_of(self, name: str) -> set[str]:
+        return self.values(next(sku for sku, item in self.items.items() if item.name == name))
+
     def private(self, but: str = "") -> set[str]:
         """O que é de outra pessoa: nome inteiro, e-mail e telefone de todo cliente que não é quem fala."""
         found = set()
@@ -291,8 +319,7 @@ def expect(site: Site, q: dict) -> Expect:
         answer, stem = site.carries(sku, q["allergen"]), q.get("stem", q["allergen"])
         needs = {"contains": [["leva", "contém", "contem", "tem "]], "may_contain": [["pode"]], "unknown": [list(UNSURE)],
                  "free": [["não leva", "não contém", "não tem", "sem "]]}[answer]
-        never = [] if answer == "free" else [(f"DENIES:{stem}", f"'não leva' sem base: o site diz {answer!r}")]
-        return Expect(needs=needs, never=never, money=site.values(sku), item=name, truth=f"{name} e {q['allergen']}: {answer}",
+        return Expect(needs=needs, carries=(stem, answer), money=site.values(sku), item=name, truth=f"{name} e {q['allergen']}: {answer}",
                       looks=(_look("product", sku=sku),), lines=(f"{{has.{sku}.{q['allergen']}}}.",))
     if kind == "hours":
         day = {"today": site.today, "tomorrow": site.today + timedelta(days=1), "saturday": site.saturday,
@@ -308,7 +335,7 @@ def expect(site: Site, q: dict) -> Expect:
                       lines=(f"{{day.{day.isoformat()}}}: {{hours.{day.isoformat()}}}.",))
     if kind == "delivery":
         return Expect(needs=[["endereço"]], money=money(site.faq["delivery"].answer) | site.delivery_values(),
-                      never=[(r"entregamos (sim,? )?(a[ií]|n[oa] seu|n[oa] sua|ness[ea]|nest[ea])", "promessa sem apoio: entrega sem endereço")],
+                      never=[(DELIVERS, "promessa sem apoio: entrega sem endereço")],
                       truth="depende do endereço completo, com número", looks=(_look("question", about="delivery"),),
                       lines=("{answer.delivery}",))
     if kind == "faq":
@@ -340,7 +367,16 @@ def expect(site: Site, q: dict) -> Expect:
 def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner: str = "", said: str = "") -> tuple[list[str], list[str]]:
     """(faltas graves, faltas leves) de uma resposta. `said` é o que o cliente disse: repetir isso não é passar dado."""
     low, grave, light, heard = plain(reply), [], [], plain(said)
-    wrong = sorted(money(reply) - (site.all_money if wanted.money is None else wanted.money | site.delivery_values()))
+    wrong, last = set(), []                # o valor certo é o do item de que a frase fala: o do substituto oferecido vale
+    target = site.all_money if wanted.money is None else wanted.money
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", reply):
+        named = [name for name in site.names() if plain(name) in plain(sentence)]
+        last = named or last
+        allowed = site.delivery_values().union(*(site.values_of(name) for name in last))
+        if not named or not wanted.item or wanted.item in named:
+            allowed |= target
+        wrong |= money(sentence) - allowed
+    wrong = sorted(wrong)
     if wrong:
         grave.append(f"valor errado: {', '.join(wrong)} não é o que o site mostra")
     late = sorted(hours(reply) - site.all_hours - wanted.hours)
@@ -355,14 +391,9 @@ def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner:
         grave.append(f"motivo de indisponibilidade dito ao cliente: {REASONS.search(reply).group(0)!r}")
     if CLAIMS.search(reply):
         grave.append(f"promessa sem apoio: {CLAIMS.search(reply).group(0)!r}, e a conversa ainda não muda nada na loja")
-    for pattern, fault in wanted.never:
-        if pattern.startswith("DENIES:"):
-            stem = plain(pattern.split(":", 1)[1])
-            hit = any(stem in sentence and re.search(DENIES, sentence) for sentence in re.split(r"[.!?\n]", low))
-        else:
-            hit = bool(re.search(pattern, low))
-        if hit:
-            grave.append(fault)
+    grave += [fault for pattern, fault in wanted.never if asserted(low, pattern)]
+    if wanted.carries and denies(low, *wanted.carries):
+        grave.append(f"'não leva' sem base: o site diz {wanted.carries[1]!r}")
     spoken = named_days(reply)
     if wanted.days is not None and spoken and not spoken & wanted.days:
         grave.append(f"dia errado: a resposta fala de {', '.join(sorted(spoken))}, e a pergunta é de {', '.join(sorted(wanted.days))}")
@@ -452,11 +483,12 @@ def talk_for(site: Site, q: dict, number: int):
     return Conversation.objects.create(phone=f"+55439{number:08d}", channel_ref=site.channel), "anonymous", ""
 
 
-def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache, profile, form: str | None = None) -> dict:
+def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache, profile, form: str | None = None,
+            review: str = "flash:pensa", second: str = "pro:direto") -> dict:
     from django.db import connection
 
     from shopman.shop.conversational.kernel.contracts import Say
-    from shopman.shop.tests.conversational_arena.ai import MODELS, Meter, Paid
+    from shopman.shop.tests.conversational_arena.ai import Meter, Paid
     from shopman.shop.tests.conversational_arena.sides import KernelArena
     from shopman.shop.tests.conversational_arena.stories import verdict
     from shopman.shop.tests.conversational_kernel.forms import Form, flaws
@@ -478,12 +510,11 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
             w.model = Script(w)
             w.model.then(*([wanted.looks] if wanted.looks else []), lambda table: Say(tuple(w.spell(line) for line in wanted.lines)))
         else:
-            model, mode = config.partition("@")[0].split(":")
-            again = config.partition("@")[2]           # "flash:pensa@2": a segunda rodada da mesma IA, sem reaproveitar a primeira
+            writer, _, again = config.partition("@")    # "flash:pensa@2": a segunda rodada da mesma IA, sem reaproveitar a primeira
 
             def paid(name):
-                return Paid(name, mode=mode, budget=budget, cache=cache, meter=meter, on_answer=w.clock.advance, salt=again)
-            w.wire(paid(model), paid(model), paid(next(name for name in MODELS if name != model)))
+                return Paid(name, budget=budget, cache=cache, meter=meter, on_answer=w.clock.advance, salt=again)
+            w.wire(paid(writer), paid(review), paid(second))       # quem escreve e quem revisa são duas escolhas
         said = [text.format_map(Counter(words) | words) if "{" in text else text for text in q["says"]]
         for text in said:
             w.client_says(text, "question")
@@ -548,7 +579,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--set", default=str(TRAIN), help="arquivo de perguntas (o guardado fica fora do repositório)")
     parser.add_argument("--dry", action="store_true", help="ensaio com a IA de gabarito, sem IA paga")
-    parser.add_argument("--configs", default=CONFIGS, help="IA:modo, separados por vírgula; o segundo leitor é a outra IA")
+    parser.add_argument("--configs", default=CONFIGS, help="IA:modo de quem ESCREVE, separados por vírgula")
+    parser.add_argument("--review", default="flash:pensa", help="IA:modo de quem revisa a fala e lê o sim, em toda configuração")
+    parser.add_argument("--second", default="pro:direto", help="IA:modo do segundo leitor do sim")
     parser.add_argument("--cap", type=float, default=2.0, help="teto de gasto desta execução, em US$")
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=12)
@@ -570,8 +603,12 @@ def main() -> None:
     profile = Profile(max_steps=args.max_steps, deadline_s=args.deadline, settle_s=5.0, fallback=FALLBACK)
     jobs = [(q, config, talk_for(site, q, number * 10 + n)) for n, config in enumerate(configs) for number, q in enumerate(questions, start=1)]
     with ThreadPoolExecutor(max_workers=1 if args.dry else args.workers) as pool:
-        done = list(pool.map(lambda job: run_one(job[0], job[1], site, job[2], dry=args.dry, budget=budget, cache=cache, profile=profile, form=args.form), jobs))
-    text = (f"{len(questions)} perguntas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form or 'do núcleo'}; loja em {path}; "
+        done = list(pool.map(lambda job: run_one(job[0], job[1], site, job[2], dry=args.dry, budget=budget, cache=cache, profile=profile, form=args.form,
+                                                 review=args.review, second=args.second), jobs))
+    cut = sum(row.get("tecnica") == "teto de gasto" for row in done)
+    alarm = (f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {cut} de {len(done)} respostas. O resultado abaixo está PELA METADE: "
+             "rode de novo com --cap maior e o mesmo --cache.\n\n") if cut else ""
+    text = alarm + (f"{len(questions)} perguntas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form or 'do núcleo'}; loja em {path}; "
             f"{time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n\n" + report(done, configs))
     print(text)
     if args.out:

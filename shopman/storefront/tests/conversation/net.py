@@ -260,6 +260,10 @@ def main() -> None:
     configs, budget, cache = args.configs.split(","), Budget(args.cap), Cache(args.cache)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         done = list(pool.map(lambda job: judge(job[0], job[1], args.form, budget, cache), [(case, config) for config in configs for case in cases]))
+    cut = sum(row["tecnica"] == "OverBudget" for row in done)
+    if cut:
+        head = (f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {cut} de {len(done)} frases. O resultado abaixo está PELA METADE: "
+                f"rode de novo com --cap maior e o mesmo --cache.\n\n{head}")
     text = f"{head}\n{time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n\n" + report(done, configs, args.form)
     print(text)
     if args.out:

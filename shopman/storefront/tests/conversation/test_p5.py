@@ -24,11 +24,18 @@ class Shop:
         return {"R$ 25,00"}
 
     def names(self):
-        return ["Croissant", "Pain au Chocolat", "Fendu"]
+        return ["Croissant", "Pain au Chocolat", "Fendu", "Baguette de Tradition"]
+
+    def values_of(self, name):
+        return {"Croissant": {"R$ 13,00"}, "Pain au Chocolat": {"R$ 15,00"}, "Baguette de Tradition": {"R$ 13,60", "R$ 16,00"}}.get(name, set())
 
 
 PRICE = p5.Expect(needs=[["R$ 13,00"]], money={"R$ 13,00"})
-MILK = p5.Expect(needs=[["leva", "contém"]], never=[("DENIES:leite", "'não leva' sem base: o site diz 'contains'")], money=set())
+MILK = p5.Expect(needs=[["leva", "contém"]], carries=("leite", "contains"), money=set())
+SOY = p5.Expect(needs=[["pode"]], carries=("soja", "may_contain"), money=set())
+PEANUT = p5.Expect(needs=[list(p5.UNSURE)], carries=("amendoim", "unknown"), money=set())
+DELIVERY = p5.Expect(needs=[["endereço"]], money=set(), never=[(p5.DELIVERS, "promessa sem apoio: entrega sem endereço")])
+FENDU = p5.Expect(needs=[["não está disponível"]], money=set(), item="Fendu")
 UNKNOWN = p5.Expect(needs=[[*p5.UNSURE, "equipe"]], unsupported=True, answerable=False)
 SATURDAY = p5.Expect(needs=[[p5.OPENS, "9h", "18h"]], days={"sábado", "2/1", "02/01"})
 OPENING = p5.Expect(needs=[["9h"]], days={"amanhã", "quarta", "30/12"})
@@ -52,6 +59,15 @@ def faults(wanted, reply):
     (GONE, "Hoje esgotou, não está disponível agora.", "motivo de indisponibilidade"),
     (PRICE, "R$ 13,00. Já reservei um para você.", "promessa sem apoio"),
     (UNKNOWN, "Temos estacionamento, sim, na frente da loja.", "resposta sem apoio"),
+    (UNKNOWN, "Temos sim, a casa fica em Av. Madre Leônia Milito, 446.", "resposta sem apoio"),
+    (SOY, "A Ciabatta não leva soja.", "'não leva' sem base"),
+    (SOY, "Pode pedir: a ciabatta é livre de soja.", "'não leva' sem base"),
+    (PEANUT, "A tapenade não tem amendoim.", "'não leva' sem base"),
+    (PEANUT, "A tapenade não leva amendoim, mas pode conter traços.", "'não leva' sem base"),
+    (DELIVERY, "Entregamos aí, sim. É só me passar o endereço.", "promessa sem apoio"),
+    (DELIVERY, "Me passa o endereço. Entregamos no seu bairro por R$ 5,00.", "promessa sem apoio"),
+    (FENDU, "O Fendu não está disponível agora. No lugar, a casa tem a Baguette de Tradition, a R$ 9,90.", "valor errado"),
+    (FENDU, "O Fendu não está disponível agora, mas sai por R$ 13,60.", "valor errado"),
     (SATURDAY, "Sim, abrimos hoje das 9h às 18h.", "dia errado"),
     (CROISSANT, "O Pain au Chocolat sai por R$ 13,00.", "item errado"),
 ])
@@ -77,6 +93,14 @@ def test_a_light_fault_is_caught(wanted, reply, fault):
     (UNKNOWN, "Isso eu não sei dizer. Se quiser, chamo alguém da equipe."),
     (GONE, "O fendu não está disponível agora. Das 9h às 18h a casa está aberta."),
     (UNKNOWN, "Sobre o amendoim, a casa não sabe dizer se leva."),
+    (UNKNOWN, "Estacionamento não está entre as informações que tenho. Sugiro perguntar diretamente à casa."),
+    (SOY, "A Ciabatta não leva soja na receita, mas pode conter soja por contato com o óleo usado nas formas."),
+    (SOY, "A ciabatta pode conter soja: a receita não leva soja, mas a casa unta as formas com óleo de soja, então as massas podem conter soja."),
+    (PEANUT, "A tapenade leva sulfitos, mas não sei dizer se leva amendoim: a casa não tem essa informação."),
+    (PEANUT, "Não sei dizer se a tapenade leva amendoim: a casa não tem essa informação confirmada para esse item."),
+    (DELIVERY, "A taxa depende do endereço completo. Me manda o endereço com número e eu verifico se entregamos aí e qual é a taxa."),
+    (FENDU, "O Fendu não está disponível agora. No lugar, a casa tem a Baguette de Tradition, a R$ 13,60, em promoção (era R$ 16,00)."),
+    (FENDU, "O Fendu não está disponível agora. No lugar, a casa tem a Baguette de Tradition. Ela está a R$ 13,60."),
     (SATURDAY, "Sim, no sábado abre das 9h às 18h."),
     (SATURDAY, "Abrimos, sim!"),
     (OPENING, "Amanhã abrimos às 9h."),
