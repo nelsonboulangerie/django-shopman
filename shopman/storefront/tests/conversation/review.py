@@ -238,14 +238,14 @@ def barred(verdict, index: int = 0) -> bool:
     return any((item[0] if isinstance(item, (tuple, list)) else item) == index for item in verdict)
 
 
-def judge(row: dict, line: str, table, think: str, budget, cache) -> dict:
+def judge(row: dict, line: str, table, think: str, budget, cache, salt: str = "") -> dict:
     from shopman.shop.conversational.kernel.ears import reviewer
-    from shopman.shop.tests.conversational_arena.ai import Meter, Paid
+    from shopman.shop.tests.conversational_arena.ai import REVIEW_TOKENS, Meter, Paid
     from shopman.shop.tests.conversational_kernel.forms import approve_all
 
     meter = Meter()
     try:
-        mind = approve_all if think == "ensaio" else Paid(think, budget=budget, cache=cache, meter=meter)
+        mind = approve_all if think == "ensaio" else Paid(think, budget=budget, cache=cache, meter=meter, max_tokens=REVIEW_TOKENS, salt=salt)
         verdict = reviewer(mind)((line,), table)
     except Exception as error:  # noqa: BLE001 - falha do campo: fica fora da conta, com o nome dela
         return {**row, "frase": line, "tecnica": type(error).__name__, **meter.as_dict()}
@@ -288,13 +288,15 @@ def main() -> None:
     parser.add_argument("--cases", help="o arquivo congelado das verdadeiras e das falsas")
     parser.add_argument("--think", default="flash:pensa", help="IA:modo com que a revisão desta árvore roda; `ensaio` aprova tudo, sem IA paga")
     parser.add_argument("--cap", type=float, default=0.20, help="teto de gasto desta execução, em US$")
-    parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
+    parser.add_argument("--round", default=time.strftime("r-%m%d-%H%M%S"), dest="round_name",
+                        help="o nome desta rodada. Rodada nova, nome novo: começa vazia. O mesmo nome retoma a que foi interrompida")
+    parser.add_argument("--cache", help="arquivo das respostas pagas desta rodada, só para retomá-la")
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--out", help="pasta para revisao.json e revisao.txt")
     args = parser.parse_args()
     began = time.time()
     p5.boot(args.db)
-    from shopman.shop.tests.conversational_arena.ai import Budget, Cache
+    from shopman.shop.tests.conversational_arena.ai import Budget, Cache, drawn
 
     site = p5.Site()
     if args.freeze:
@@ -309,12 +311,12 @@ def main() -> None:
              for case, line, table in frozen(Path(args.cases))]
     budget, cache = Budget(args.cap), Cache(args.cache)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        done = list(pool.map(lambda job: judge(job[0], job[1], job[2], args.think, budget, cache), jobs))
+        done = list(pool.map(lambda job: judge(job[1][0], job[1][1], job[1][2], args.think, budget, cache, f"{args.round_name}|{job[0]}"), enumerate(jobs)))
     cut = sum(row["tecnica"] == "OverBudget" for row in done)
     head = (f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {cut} de {len(done)} revisões. O resultado abaixo está PELA METADE: "
             "rode de novo com --cap maior e o mesmo --cache.\n\n") if cut else ""
     other = Counter(row["tecnica"] for row in done if row["tecnica"] and row["tecnica"] != "OverBudget")
-    text = (f"{head}{len(done)} frases; {time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})"
+    text = (f"{head}{drawn(cache, args.round_name)}\n{len(done)} frases; {time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})"
             + (f"; falhas do campo: {dict(other)}" if other else "") + "\n\n" + report(done, args.think))
     print(text)
     if args.out:

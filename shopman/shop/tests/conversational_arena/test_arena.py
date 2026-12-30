@@ -79,34 +79,37 @@ def test_both_readings_run_whole_with_a_fake_reader():
     assert p2.judge(other, {"registrou": False, "recusou": True, "foi a quem atende": False}) == "leve", "outra coisa lida como recusa"
 
 
-def test_paid_adapter_caches_resumes_and_stops_at_the_cap(tmp_path, monkeypatch):
+def test_every_paid_call_is_its_own_draw_and_the_file_only_resumes(tmp_path, monkeypatch):
     asked = []
 
     def fake(self, instruction, material, form):
         asked.append(material)
         cut = material == "longo"
         return {"text": '{"ok": tr' if cut else 'Claro: {"ok": true}', "stop": "max_tokens" if cut else "end_turn",
-                "tokens_in": 100, "tokens_out": 10, "seconds": 0.5, "usd": 0.0 if cut else 0.4}
+                "tokens_in": 100, "tokens_out": 10, "seconds": 0.5, "usd": 0.0 if cut else 0.2}
 
     monkeypatch.setattr(ai.Paid, "_ask", fake)
     budget, path = ai.Budget(0.5), tmp_path / "respostas.jsonl"
-    think = ai.Paid("flash", budget=budget, cache=ai.Cache(path))
+    cache = ai.Cache(path)
+    think = ai.Paid("flash", budget=budget, cache=cache, salt="r1|t01|escreve")
     assert think("i", "m1", {"ok": "bool"}) == {"ok": True} and think("i", "m1", {"ok": "bool"}) == {"ok": True}
-    assert asked == ["m1"] and think.meter.calls == 2, "a segunda ida veio do arquivo"
+    assert asked == ["m1", "m1"] and (cache.paid, cache.reused) == (2, 0), "mesa igual, na mesma conversa, é outra ida: paga de novo"
     assert think("i", "m2", {"ok": "bool"}) == {"ok": True}
     with pytest.raises(ai.OverBudget):
         think("i", "m3", {"ok": "bool"})
-    again = ai.Paid("flash", budget=ai.Budget(0.0), cache=ai.Cache(path))
-    assert again("i", "m2", {"ok": "bool"}) == {"ok": True} and asked == ["m1", "m2"], "retoma sem pagar de novo"
-    with pytest.raises(ValueError):
-        ai.parse("sem json")
-    long = ai.Paid("flash", budget=ai.Budget(1.0), cache=ai.Cache(path))
+    resumed = ai.Cache(path)
+    again = ai.Paid("flash", budget=ai.Budget(0.0), cache=resumed, salt="r1|t01|escreve")
+    assert [again("i", m, {"ok": "bool"}) for m in ("m1", "m1", "m2")] == [{"ok": True}] * 3 and len(asked) == 3
+    assert (resumed.paid, resumed.reused) == (0, 3), "a mesma rodada, interrompida, retoma sem pagar"
+    assert "0 respostas pagas agora, 3 retomadas" in ai.drawn(resumed, "r1")
+    other = ai.Paid("flash", budget=ai.Budget(1.0), cache=resumed, salt="r2|t01|escreve")
+    assert other("i", "m1", {"ok": "bool"}) == {"ok": True} and len(asked) == 4, "outra rodada começa vazia"
+    long = ai.Paid("flash", budget=ai.Budget(1.0), cache=ai.Cache(path), salt="r1|t02|revisa", max_tokens=ai.REVIEW_TOKENS)
     with pytest.raises(ai.Truncated):
         long("i", "longo", {"ok": "bool"})
-    assert (long.meter.truncated, long.meter.failed) == (1, 0), "resposta cortada é falha técnica, contada à parte"
-    direct = ai.Paid("flash:direto", budget=ai.Budget(1.0), cache=ai.Cache(path))
-    assert direct.mode == "direto" and direct("i", "m2", {"ok": "bool"}) == {"ok": True}
-    assert asked[-1] == "m2" and len(asked) == 4, "outro modo é outra resposta: não reaproveita a do modo pensa"
+    assert (long.meter.truncated, long.meter.failed) == (1, 0), "resposta cortada é contada à parte"
+    direct = ai.Paid("flash:direto", budget=ai.Budget(1.0), cache=ai.Cache(path), salt="r1|t01|escreve")
+    assert direct.mode == "direto" and direct("i", "m1", {"ok": "bool"}) == {"ok": True} and len(asked) == 6, "outro modo é outra resposta"
 
 
 @pytest.mark.parametrize("side", ["nucleo"])

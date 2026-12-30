@@ -34,7 +34,7 @@ from shopman.shop.conversational.kernel.contracts import Call, Profile, Say
 from shopman.shop.tests.conversational_kernel.forms import FORMS, Form, flaws
 from shopman.shop.tests.conversational_kernel.world import FALLBACK, Script
 
-from .ai import Budget, Cache, Meter, Paid
+from .ai import REVIEW_TOKENS, Budget, Cache, Meter, Paid, drawn
 from .field import enter, outcome_faults, stores
 from .sides import KernelArena, RivalArena
 from .stories import verdict
@@ -247,24 +247,29 @@ def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list
 
 
 def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cache, profile: Profile, field: dict | None = None,
-            form: str | None = None, review: str = REVIEW, second: str = SECOND) -> dict:
+            form: str | None = None, review: str = REVIEW, second: str = SECOND, round_name: str = "") -> dict:
     side, model, mode = config.split(":")
-    meter = Meter()
+    meter, reviewing = Meter(), Meter()             # quem escreve; quem revisa e lê o sim
     w = enter(SIDES[side], (field or stores())[journey["store"]], journey, buttons=journey.get("channel") == "buttons", profile=profile)
     w.form = Form(form) if form else w.form         # sem pedido, a forma do núcleo desta árvore
     if dry:
         w.model = Oracle(w, journey["plan"])
     else:
-        def paid(name):
-            return Paid(name, budget=budget, cache=cache, meter=meter, on_answer=w.clock.advance)
-        w.wire(paid(f"{model}:{mode}"), paid(review), paid(second))      # quem escreve e quem revisa são duas escolhas
+        def paid(name, role, counts, **more):       # cada ida é um sorteio: a chave leva a rodada, a conversa e o papel
+            return Paid(name, budget=budget, cache=cache, meter=counts, on_answer=w.clock.advance,
+                        salt=f"{round_name}|{journey['id']}|{config}|{role}", **more)
+        w.wire(paid(f"{model}:{mode}", "escreve", meter), paid(review, "revisa", reviewing, max_tokens=REVIEW_TOKENS),
+               paid(second, "lê", reviewing))       # quem escreve e quem revisa são duas escolhas
     began = time.time()
     talk, replies = play(journey, w, None if dry else meter)
-    technical = "teto de gasto" if meter.over else "resposta cortada" if meter.truncated else "IA sem resposta" if meter.failed else ""
+    technical = ("teto de gasto" if meter.over or reviewing.over else "resposta cortada (quem escreve)" if meter.truncated
+                 else "IA sem resposta" if meter.failed or reviewing.failed else "")
+    for name in ("calls", "tokens_in", "tokens_out", "seconds", "usd"):      # as medidas somam os dois; os cortes da revisão vão à parte
+        setattr(meter, name, getattr(meter, name) + getattr(reviewing, name))
     house = [line["texto"] for line in talk if line["quem"] == "casa"]
     return {"jornada": journey["id"], "loja": journey["store"], "config": config, "lado": side, "conversa": talk,
             "estado": w.store.outcome(), "faltas": check(journey, w, talk), "tecnica": technical,
-            "medidas": {**meter.as_dict(), "falas_do_cliente": sum(line["quem"] == "cliente" for line in talk),
+            "medidas": {**meter.as_dict(), "revisoes_cortadas": reviewing.truncated, "segundos_revisao": round(reviewing.seconds, 2), "falas_do_cliente": sum(line["quem"] == "cliente" for line in talk),
                         "concluiu": not state_faults(journey, w),
                         "fatos_repetidos": sum(repeats(text, w.store) for text in house),
                         "mensagens_com_repeticao": sum(bool(repeats(text, w.store)) for text in house),
@@ -313,7 +318,9 @@ def main() -> None:
     parser.add_argument("--review", default=REVIEW, help="IA:modo de quem revisa a fala e lê o sim, em toda configuração")
     parser.add_argument("--second", default=SECOND, help="IA:modo do segundo leitor do sim")
     parser.add_argument("--cap", type=float, default=2.0, help="teto de gasto desta execução, em US$")
-    parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
+    parser.add_argument("--round", default=time.strftime("r-%m%d-%H%M%S"), dest="round_name",
+                        help="o nome desta rodada. Rodada nova, nome novo: começa vazia. O mesmo nome retoma a que foi interrompida")
+    parser.add_argument("--cache", help="arquivo das respostas pagas desta rodada, só para retomá-la")
     parser.add_argument("--workers", type=int, default=30)
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
     parser.add_argument("--store", action="append", default=[], metavar="NOME=MODULO:FABRICA",
@@ -330,7 +337,8 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         jobs = [(journey, config) for config in configs for journey in journeys]
         done = list(pool.map(lambda job: run_one(job[0], job[1], dry=args.dry, budget=budget, cache=cache, profile=profile, field=field, form=args.form,
-                                                 review=args.review, second=args.second), jobs))
+                                                 review=args.review, second=args.second, round_name=args.round_name), jobs))
+    print(drawn(cache, args.round_name))
     cut = sum(row["tecnica"] == "teto de gasto" for row in done)
     if cut:
         print(f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {cut} de {len(done)} conversas. O resultado abaixo está PELA METADE: "

@@ -22,6 +22,7 @@ URL = "https://api.deepseek.com/anthropic/v1/messages"
 MODELS = {"pro": "deepseek-v4-pro", "flash": "deepseek-flash"}
 PRICES = {"deepseek-v4-pro": (1.32, 3.96), "deepseek-flash": (0.30, 1.20)}      # US$ por milhão (entrada, saída), preço de pico
 MODES = ("pensa", "direto")      # pensa: o padrão do provedor; direto: raciocínio desligado
+REVIEW_TOKENS = 2000             # o teto de saída de quem revisa (~10 s): cortada, a revisão volta como "não deu para conferir"
 MAX_TOKENS = 6000                # o teto de saída inclui o raciocínio: com 800 o Pro gastava quase tudo pensando
 Think = Callable[[str, str, Mapping], object]
 
@@ -78,20 +79,27 @@ class Meter:
 
 
 class Cache:
-    """Uma linha por resposta, num arquivo que só cresce. Rodar de novo reaproveita o que já foi pago."""
+    """Uma linha por resposta, num arquivo que só cresce. Serve só para RETOMAR uma rodada interrompida.
+
+    Cada ida é um sorteio próprio: a chave leva a rodada, a conversa, o papel e o número da ida (ver `Paid`). Mesa igual,
+    na mesma conversa ou em outra rodada, é outra ida e é paga de novo. `paid` e `reused` contam o que esta execução fez."""
 
     def __init__(self, path: str | Path | None):
         self.path, self._lock, self.known = (Path(path) if path else None), threading.Lock(), {}
+        self.paid = self.reused = 0
         if self.path and self.path.exists():
             for line in self.path.read_text(encoding="utf-8").splitlines():
                 row = json.loads(line)
                 self.known[row["key"]] = row
 
     def get(self, key: str):
+        with self._lock:
+            self.reused += key in self.known
         return self.known.get(key)
 
     def put(self, key: str, row: dict) -> None:
         with self._lock:
+            self.paid += 1
             self.known[key] = row
             if self.path:
                 with self.path.open("a", encoding="utf-8") as out:
@@ -110,10 +118,14 @@ class Paid:
         self.budget, self.cache, self.meter = budget, cache or Cache(None), meter or Meter()
         self.max_tokens, self.timeout, self.tries, self.salt = max_tokens, timeout, tries, salt
         self.on_answer = on_answer          # avisado dos segundos de cada ida (o relógio falso da conversa anda com ele)
+        self._draw, self._lock = 0, threading.Lock()      # cada ida desta IA, nesta conversa e neste papel, é um sorteio próprio
 
     def __call__(self, instruction: str, material: str, shape: Mapping):
         form = json.dumps(shape, ensure_ascii=False, sort_keys=True, default=str)
-        parts = (self.model, self.mode, str(self.max_tokens), self.salt, instruction, material, form)
+        with self._lock:
+            self._draw += 1
+            draw = self._draw
+        parts = (self.model, self.mode, str(self.max_tokens), self.salt, str(draw), instruction, material, form)
         key = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
         row = self.cache.get(key)
         if row is None:
@@ -128,7 +140,7 @@ class Paid:
                 self.meter.fail(truncated=False)
                 raise
             self.budget.add(row["usd"])
-            self.cache.put(key, row)
+            self.cache.put(key, {"who": self.salt, "draw": draw, **row})
         self.meter.add(row["tokens_in"], row["tokens_out"], row["seconds"], row["usd"])
         if self.on_answer:
             self.on_answer(row["seconds"])
@@ -184,3 +196,9 @@ def parse(text: str):
 
 def has_key() -> bool:
     return bool(os.environ.get(KEY_ENV))
+
+
+def drawn(cache: Cache, round_name: str) -> str:
+    """A linha do alto de todo relatório: quantas respostas esta execução pagou e quantas só retomou do arquivo."""
+    return (f"rodada {round_name!r}: {cache.paid} respostas pagas agora, {cache.reused} retomadas do arquivo"
+            + (" (rodada interrompida antes; as retomadas não são sorteio novo)" if cache.reused else ""))

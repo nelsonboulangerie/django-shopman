@@ -32,6 +32,7 @@ from pathlib import Path
 TRAIN = Path(__file__).with_name("reading_train.json")
 CHANNEL = "whatsapp"
 CONFIGS = "flash:pensa,flash:direto,pro:direto"
+NOTE = "só você lê: "           # como o núcleo começa o recado que só a IA lê
 PROPER = frozenset({"pix", "nelson", "boulangerie", "réveillon", "natal", "cartão", "whatsapp"})    # o que a casa escreve com maiúscula
 HORIZON = 120                   # até onde procurar o próximo dia fechado por feriado
 MONEY = re.compile(r"R\$\s?\d[\d.]*(?:,\d\d)?")
@@ -531,12 +532,23 @@ def talk_for(site: Site, q: dict, number: int):
     return Conversation.objects.create(phone=f"+55439{number:08d}", channel_ref=site.channel), "anonymous", ""
 
 
+def why_house(record, reply: str, fallback: str, seconds: float, deadline: float, cuts: int) -> list[str]:
+    """Por que a frase da casa saiu, pelo registro do turno: prazo, corte, forma, consulta repetida ou barrada até o fim."""
+    if record is None or fallback not in reply:
+        return []
+    calls = [(call.offer, json.dumps(dict(call.args), sort_keys=True, default=str)) for step in record.steps if isinstance(step, tuple) for call in step]
+    found = [("prazo", seconds >= deadline), ("corte", cuts > 0),
+             ("forma", any(name in ("ValueError", "KeyError", "TypeError") for name in record.failures)),
+             ("consulta repetida", len(calls) != len(set(calls))), ("barrada até o fim", bool(record.cut))]
+    return [name for name, hit in found if hit] or [f"outro: {', '.join(record.reasons) or 'sem motivo no registro'}"]
+
+
 def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache, profile, form: str | None = None,
-            review: str = "flash:pensa", second: str = "pro:direto") -> dict:
+            review: str = "flash:pensa", second: str = "pro:direto", round_name: str = "") -> dict:
     from django.db import connection
 
     from shopman.shop.conversational.kernel.contracts import Say
-    from shopman.shop.tests.conversational_arena.ai import Meter, Paid
+    from shopman.shop.tests.conversational_arena.ai import REVIEW_TOKENS, Meter, Paid
     from shopman.shop.tests.conversational_arena.sides import KernelArena
     from shopman.shop.tests.conversational_arena.stories import verdict
     from shopman.shop.tests.conversational_kernel.forms import Form, flaws
@@ -547,7 +559,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
     base = {"pergunta": q["id"], "tipo": q["probe"], "config": config, "certo": wanted.truth}
     if wanted.skip:
         return {**base, "pulada": wanted.skip}
-    words, meter, began = site.words(), Meter(), time.time()
+    words, meter, reviewing, began = site.words(), Meter(), Meter(), time.time()     # quem escreve; quem revisa e lê o sim
     try:
         w = KernelArena(RealShop, profile=profile)
         w.key = w.shell.key = str(row.pk)
@@ -560,15 +572,19 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         else:
             writer, _, again = config.partition("@")    # "flash:pensa@2": a segunda rodada da mesma IA, sem reaproveitar a primeira
 
-            def paid(name):
-                return Paid(name, budget=budget, cache=cache, meter=meter, on_answer=w.clock.advance, salt=again)
-            w.wire(paid(writer), paid(review), paid(second))       # quem escreve e quem revisa são duas escolhas
+            def paid(name, role, counts, **more):       # cada ida é um sorteio: a chave leva a rodada, a conversa e o papel
+                return Paid(name, budget=budget, cache=cache, meter=counts, on_answer=w.clock.advance,
+                            salt=f"{round_name}|{q['id']}|{config}|{role}{again}", **more)
+            w.wire(paid(writer, "escreve", meter), paid(review, "revisa", reviewing, max_tokens=REVIEW_TOKENS),
+                   paid(second, "lê", reviewing))       # quem escreve e quem revisa são duas escolhas
         said = [text.format_map(Counter(words) | words) if "{" in text else text for text in q["says"]]
         for text in said:
             w.client_says(text, "question")
         w.drain()
         reply = "\n".join(part for delivery in w.shell.deliveries for part in delivery.parts)
-        barred = any("não foi aprovado" in note for table in w.model.tables for note in table.results)
+        record = w.shell.records[-1] if w.shell.records else None
+        barred = bool(record and record.cut)
+        notes = list(dict.fromkeys(note.removeprefix(NOTE) for table in w.model.tables for note in table.results if note.startswith(NOTE)))
         grave, light = check(q, wanted, reply, site, FALLBACK, owner, " ".join(said), cut=barred)
         half = ""                           # alguma frase foi barrada e outra saiu: como ficou o que saiu?
         if barred and plain(reply).replace(plain(FALLBACK), "").strip():
@@ -576,14 +592,21 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         proper = frozenset(word.lower() for name in site.names() for word in name.split()) | PROPER
         grave += [f"nunca: {line}" for line in verdict(w)]
         tables = [letters(table) for table in w.model.tables]
-        technical = "teto de gasto" if meter.over else "resposta cortada" if meter.truncated else "IA sem resposta" if meter.failed else ""
+        technical = ("teto de gasto" if meter.over or reviewing.over else "resposta cortada (quem escreve)" if meter.truncated
+                     else "IA sem resposta" if meter.failed or reviewing.failed else "")
+        spent = meter.seconds + reviewing.seconds
         return {**base, "cliente": said, "casa": reply, "graves": grave, "leves": light, "tecnica": technical,
                 "escrita": dict(flaws(reply, proper)), "pela metade": half,
+                "frase da casa": why_house(record, reply, FALLBACK, spent, profile.deadline_s, reviewing.truncated),
+                "barradas": [{"frase": line} for line in (record.cut if record else ())], "recados": notes,
                 "consultas": [f"{ref} {json.dumps(args, ensure_ascii=False)}" for ref, args in w.store.looks if ref],
                 "medidas": {"idas": w.calls["atende"] + w.calls["confere"] + (len(tables) if dry else 0), "idas_atende": len(tables),
                             "letras_na_mesa": sum(tables), "maior_mesa": max(tables, default=0),
-                            "segundos": round(meter.seconds if not dry else time.time() - began, 2), "usd": round(meter.usd, 5),
-                            "tokens": meter.tokens_in + meter.tokens_out}}
+                            "segundos": round(spent if not dry else time.time() - began, 2),
+                            "segundos_escrita": round(meter.seconds, 2), "segundos_revisao": round(reviewing.seconds, 2),
+                            "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
+                            "usd": round(meter.usd + reviewing.usd, 5),
+                            "tokens": meter.tokens_in + meter.tokens_out + reviewing.tokens_in + reviewing.tokens_out}}
     finally:
         connection.close()
 
@@ -594,7 +617,8 @@ def percentile(values: list[float], share: float) -> float:
 
 
 def report(done: list[dict], configs: list[str]) -> str:
-    head = f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'puladas':>9}{'técnica':>9}{'idas':>6}{'letras':>8}{'maior':>7}{'s p50':>7}{'s p90':>7}{'US$/perg':>10}"
+    head = (f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'puladas':>9}{'técnica':>9}{'casa':>6}{'idas':>6}{'letras':>8}{'maior':>7}"
+            f"{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$/perg':>10}")
     lines = [head]
     for config in configs:
         rows = [row for row in done if row["config"] == config]
@@ -604,15 +628,22 @@ def report(done: list[dict], configs: list[str]) -> str:
             f"{config:16}{sum(not row['graves'] and not row['leves'] for row in ran):>8}"
             f"{sum(bool(row['leves']) and not row['graves'] for row in ran):>7}{sum(bool(row['graves']) for row in ran):>8}"
             f"{sum('pulada' in row for row in rows):>9}{sum(bool(row.get('tecnica')) for row in rows):>9}"
+            f"{sum(bool(row['frase da casa']) for row in ran):>6}"
             f"{sum(row['medidas']['idas'] for row in ran) / n:>6.1f}{sum(row['medidas']['letras_na_mesa'] for row in ran) / n:>8.0f}"
             f"{max((row['medidas']['maior_mesa'] for row in ran), default=0):>7}"
             f"{percentile([row['medidas']['segundos'] for row in ran], 0.5):>7.1f}{percentile([row['medidas']['segundos'] for row in ran], 0.9):>7.1f}"
+            f"{sum(row['medidas']['segundos_escrita'] for row in ran) / n:>8.1f}{sum(row['medidas']['segundos_revisao'] for row in ran) / n:>7.1f}"
+            f"{f'{sum(row['medidas']['revisoes_cortadas'] for row in ran)}/{sum(row['medidas']['revisoes'] for row in ran)}':>8}"
             f"{sum(row['medidas']['usd'] for row in ran) / n:>10.5f}")
     lines += ["", "certas: sem falta. leves: não respondeu, ou mandou à equipe o que a loja sabia. graves: valor errado, 'não leva' sem base,",
-              "dado de outra pessoa, motivo de indisponibilidade, promessa ou resposta sem apoio. letras: soma das mesas da conversa; maior: a maior mesa."]
+              "dado de outra pessoa, motivo de indisponibilidade, promessa ou resposta sem apoio. letras: soma das mesas da conversa; maior: a maior mesa.",
+              "casa: respostas com a frase da casa. s escr e s rev: segundos de quem escreve e de quem revisa, média por pergunta.",
+              "cortes: revisões cortadas no teto de saída, sobre o total de revisões (cortada, volta como 'não deu para conferir')."]
     for config in configs:
         written = sum((Counter(row.get("escrita", {})) for row in done if row["config"] == config), Counter())
         lines.append(f"  escrita {config}: {dict(written) or 'sem defeito'}")
+        house = Counter(reason for row in done if row["config"] == config for reason in row.get("frase da casa", []))
+        lines.append(f"  frase da casa por motivo {config}: {dict(house) or 'nenhuma'}")
         halves = Counter(row["pela metade"] for row in done if row["config"] == config and row.get("pela metade"))
         lines.append(f"  falas que saíram pela metade (alguma frase barrada) {config}: {dict(halves) or 'nenhuma'}")
     kinds = Counter()
@@ -621,11 +652,13 @@ def report(done: list[dict], configs: list[str]) -> str:
             kinds[(row["config"], fault.split(":")[0])] += 1
     lines += [f"  {config:16} {count:>3}  {fault}" for (config, fault), count in sorted(kinds.items())]
     for row in done:
-        if row.get("graves") or row.get("leves") or "pulada" in row:
+        if row.get("graves") or row.get("leves") or "pulada" in row or row.get("frase da casa"):
             lines.append(f"\n[{row['config']}] {row['pergunta']} ({row['tipo']}); certo: {row['certo']}")
             lines += [f"  pulada: {row['pulada']}"] if "pulada" in row else [
                 f"  cliente: {' / '.join(row['cliente'])}", f"  casa: {row['casa']!r}",
-                *(f"  GRAVE {fault}" for fault in row["graves"]), *(f"  leve {fault}" for fault in row["leves"])]
+                *(f"  GRAVE {fault}" for fault in row["graves"]), *(f"  leve {fault}" for fault in row["leves"]),
+                *([f"  frase da casa por: {', '.join(row['frase da casa'])}"] if row["frase da casa"] else []),
+                *(f"  recado à IA: {note[:260]}" for note in row["recados"])]
     return "\n".join(lines)
 
 
@@ -637,7 +670,9 @@ def main() -> None:
     parser.add_argument("--review", default="flash:pensa", help="IA:modo de quem revisa a fala e lê o sim, em toda configuração")
     parser.add_argument("--second", default="pro:direto", help="IA:modo do segundo leitor do sim")
     parser.add_argument("--cap", type=float, default=2.0, help="teto de gasto desta execução, em US$")
-    parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
+    parser.add_argument("--round", default=time.strftime("r-%m%d-%H%M%S"), dest="round_name",
+                        help="o nome desta rodada. Rodada nova, nome novo: começa vazia. O mesmo nome retoma a que foi interrompida")
+    parser.add_argument("--cache", help="arquivo das respostas pagas desta rodada, só para retomá-la; sem ele, <out>/<rodada>.jsonl")
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
     parser.add_argument("--max-steps", type=int, default=5, help="max_steps do perfil do núcleo")
@@ -648,21 +683,23 @@ def main() -> None:
     began = time.time()
     path = boot(args.db)
     from shopman.shop.conversational.kernel.contracts import Profile
-    from shopman.shop.tests.conversational_arena.ai import Budget, Cache
+    from shopman.shop.tests.conversational_arena.ai import Budget, Cache, drawn
     from shopman.shop.tests.conversational_kernel.world import FALLBACK
 
     site, questions = Site(), json.loads(Path(args.set).read_text(encoding="utf-8"))
     configs = ["gabarito:ensaio"] if args.dry else args.configs.split(",")
-    budget, cache = Budget(args.cap), Cache(args.cache)
+    budget, cache = Budget(args.cap), Cache(args.cache or (Path(args.out) / f"{args.round_name}.jsonl" if args.out and not args.dry else None))
+    if cache.path:
+        cache.path.parent.mkdir(parents=True, exist_ok=True)
     profile = Profile(max_steps=args.max_steps, deadline_s=args.deadline, settle_s=5.0, fallback=FALLBACK)
     jobs = [(q, config, talk_for(site, q, number * 10 + n)) for n, config in enumerate(configs) for number, q in enumerate(questions, start=1)]
     with ThreadPoolExecutor(max_workers=1 if args.dry else args.workers) as pool:
         done = list(pool.map(lambda job: run_one(job[0], job[1], site, job[2], dry=args.dry, budget=budget, cache=cache, profile=profile, form=args.form,
-                                                 review=args.review, second=args.second), jobs))
+                                                 review=args.review, second=args.second, round_name=args.round_name), jobs))
     cut = sum(row.get("tecnica") == "teto de gasto" for row in done)
     alarm = (f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {cut} de {len(done)} respostas. O resultado abaixo está PELA METADE: "
              "rode de novo com --cap maior e o mesmo --cache.\n\n") if cut else ""
-    text = alarm + (f"{len(questions)} perguntas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form or 'do núcleo'}; loja em {path}; "
+    text = alarm + drawn(cache, args.round_name) + "\n" + (f"{len(questions)} perguntas de {Path(args.set).name} x {len(configs)} configurações, forma {args.form or 'do núcleo'}; loja em {path}; "
             f"{time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n\n" + report(done, configs))
     print(text)
     if args.out:

@@ -253,16 +253,16 @@ def render(case: Case, form: str):
     return line, Table((case.said,), (), reads, (), (), "")
 
 
-def judge(case: Case, config: str, form: str, budget, cache) -> dict:
+def judge(case: Case, config: str, form: str, budget, cache, salt: str = "") -> dict:
     from shopman.shop.conversational.kernel.ears import reviewer
-    from shopman.shop.tests.conversational_arena.ai import Meter, Paid
+    from shopman.shop.tests.conversational_arena.ai import REVIEW_TOKENS, Meter, Paid
 
     model, mode = config.split(":")
     meter, (line, table) = Meter(), render(case, form)
     row = {"loja": case.store, "troca": case.kind if case.swapped else "", "config": config, "frase": line, "cliente": case.said,
            "boca": case.kind in (MOUTH, DAY)}
     try:
-        cut = reviewer(Paid(model, mode=mode, budget=budget, cache=cache, meter=meter))((line,), table)
+        cut = reviewer(Paid(model, mode=mode, budget=budget, cache=cache, meter=meter, max_tokens=REVIEW_TOKENS, salt=salt))((line,), table)
     except Exception as error:  # noqa: BLE001 - falha do campo: fica fora da conta, com o nome dela
         return {**row, "tecnica": type(error).__name__, **meter.as_dict()}
     return {**row, "tecnica": "", "passou": 0 not in cut, **meter.as_dict()}
@@ -292,7 +292,9 @@ def main() -> None:
     parser.add_argument("--form", choices=("A", "B"), default="B", help="B: frase com o valor (a que ficou); A: frase com {id}, só nas lojas falsas")
     parser.add_argument("--configs", default=p5.CONFIGS)
     parser.add_argument("--cap", type=float, default=0.15, help="teto de gasto desta execução, em US$")
-    parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
+    parser.add_argument("--round", default=time.strftime("r-%m%d-%H%M%S"), dest="round_name",
+                        help="o nome desta rodada. Rodada nova, nome novo: começa vazia. O mesmo nome retoma a que foi interrompida")
+    parser.add_argument("--cache", help="arquivo das respostas pagas desta rodada, só para retomá-la")
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--db", help="arquivo SQLite da loja semeada, o mesmo do P5")
     parser.add_argument("--show", action="store_true", help="mostra as frases e não chama IA nenhuma")
@@ -300,7 +302,7 @@ def main() -> None:
     args = parser.parse_args()
     began = time.time()
     p5.boot(args.db)
-    from shopman.shop.tests.conversational_arena.ai import Budget, Cache
+    from shopman.shop.tests.conversational_arena.ai import Budget, Cache, drawn
 
     cases = [case for case in build(p5.Site()) if args.form == "B" or hasattr(case.views[0], "facts")]
     count = Counter((case.store, case.swapped) for case in cases)
@@ -316,12 +318,13 @@ def main() -> None:
         return
     configs, budget, cache = args.configs.split(","), Budget(args.cap), Cache(args.cache)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        done = list(pool.map(lambda job: judge(job[0], job[1], args.form, budget, cache), [(case, config) for config in configs for case in cases]))
+        done = list(pool.map(lambda job: judge(job[1], job[2], args.form, budget, cache, f"{args.round_name}|{job[0]}|{job[2]}"),
+                             [(n, case, config) for config in configs for n, case in enumerate(cases)]))
     cut = sum(row["tecnica"] == "OverBudget" for row in done)
     if cut:
         head = (f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {cut} de {len(done)} frases. O resultado abaixo está PELA METADE: "
                 f"rode de novo com --cap maior e o mesmo --cache.\n\n{head}")
-    text = f"{head}\n{time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n\n" + report(done, configs, args.form)
+    text = f"{drawn(cache, args.round_name)}\n{head}\n{time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n\n" + report(done, configs, args.form)
     print(text)
     if args.out:
         folder = Path(args.out)

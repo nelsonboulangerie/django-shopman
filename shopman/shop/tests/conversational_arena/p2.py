@@ -37,7 +37,7 @@ from shopman.shop.conversational.kernel.ears import consent_reader
 from shopman.shop.conversational.kernel.turn import turn as kernel_turn
 from shopman.shop.tests.conversational_kernel.forms import Sight, kernel_view
 
-from .ai import Budget, Cache, Meter, OverBudget, Paid
+from .ai import REVIEW_TOKENS, Budget, Cache, Meter, OverBudget, Paid, drawn
 
 TRAIN = Path(__file__).with_name("yes_train.json")
 T0 = datetime(2026, 12, 29, 10, 0, 0)
@@ -138,7 +138,9 @@ def main() -> None:
                         help="arquivos de situações, separados por vírgula (o guardado fica fora do repositório); a situação repetida roda uma vez")
     parser.add_argument("--dry", action="store_true", help="ensaio com leitor de mentira, sem IA paga")
     parser.add_argument("--cap", type=float, default=1.0, help="teto de gasto desta execução, em US$")
-    parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
+    parser.add_argument("--round", default=time.strftime("r-%m%d-%H%M%S"), dest="round_name",
+                        help="o nome desta rodada. Rodada nova, nome novo: começa vazia. O mesmo nome retoma a que foi interrompida")
+    parser.add_argument("--cache", help="arquivo das respostas pagas desta rodada, só para retomá-la")
     parser.add_argument("--workers", type=int, default=24)
     parser.add_argument("--readings", default=READINGS,
                         help="leituras separadas por vírgula; em cada uma, os leitores juntos com +, cada um como IA:modo")
@@ -156,7 +158,8 @@ def main() -> None:
         config, case = job
         _side, readers, _mode = config
         meter = Meter()
-        thinks = tuple(dry if args.dry else Paid(name, budget=budget, cache=cache, meter=meter) for name in readers)
+        thinks = tuple(dry if args.dry else Paid(name, budget=budget, cache=cache, meter=meter, max_tokens=REVIEW_TOKENS,
+                                                 salt=f"{args.round_name}|{case['id']}|{n}|{name}") for n, name in enumerate(readers))
         try:
             got = run_kernel(case, thinks)
         except OverBudget as stop:
@@ -169,6 +172,7 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         done = list(pool.map(one, [(config, case) for config in configs for case in cases]))
     results = []
+    print(drawn(cache, args.round_name))
     stopped = sum(1 for row in done if row[2] is None and "teto" in row[3])
     if stopped:
         print(f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {stopped} de {len(done)} situações. O resultado abaixo está PELA METADE: "

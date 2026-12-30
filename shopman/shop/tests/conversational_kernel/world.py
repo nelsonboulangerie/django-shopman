@@ -157,6 +157,7 @@ class Shell:
         self.tail: list[str] = []
         self.deliveries: list[Delivery] = []
         self.saves: list[Save] = []
+        self.records: list = []             # o registro de cada turno gravado, para quem audita
         self.flagged: list[str] = []        # o que ficou marcado para a equipe
         self.failing = 0                    # quantas tentativas de envio o canal ainda recusa
         self._count = 0
@@ -214,6 +215,8 @@ class Shell:
         self.world.hit("save")
         ok = expected_rev == self.rev
         self.saves.append(Save(expected_rev, tuple(consumed), out, ok))
+        if ok:
+            self.records.append(record)
         if not ok:
             return False
         self.world.judge_save(self, tuple(consumed), out)
