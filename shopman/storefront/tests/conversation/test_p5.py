@@ -294,3 +294,25 @@ def test_the_ai_repeating_the_store_block_in_the_same_message_is_light():
     assert p5.echoed("Seu pedido saiu para entrega e chega por volta das 22h35.\nSeu pedido saiu para entrega e chega por volta das 22h35.")
     assert not p5.echoed("O croissant sai por R$ 13,00. Fica disponível amanhã, a partir das 9h.")
     assert isinstance(p5.echoed(twice), str)
+
+
+@pytest.mark.parametrize("reply, answers", [
+    ("Não, fechamos no dia 31/12 por conta do Réveillon. Reabrimos no sábado, 02/01.", True),
+    ("Não abrimos no dia 31/12.", True),
+    ("No dia 31/12 a casa fecha.", True),
+    ("No dia 31/12 fechamos às 19h.", False),           # horário de fechar não é dizer que o dia é fechado
+])
+def test_closing_on_the_day_answers_that_it_is_closed(reply, answers):
+    _grave, light = faults(p5.Expect(needs=[list(p5.CLOSED)]), reply)
+    assert any("faltou" in line for line in light) is not answers, light
+
+
+@pytest.mark.parametrize("reply", [
+    "Agora não: o Fendu está em promoção, mas não disponível no momento.",
+    "Não temos Fendu agora.",
+    "O Fendu está indisponível agora.",
+])
+def test_not_available_at_the_moment_answers(reply):
+    needs = [["não está disponível", "indisponível", "não disponível", f"re:{p5.GONE}"]]
+    _grave, light = faults(p5.Expect(needs=needs), reply)
+    assert not any("faltou" in line for line in light), light

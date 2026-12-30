@@ -50,7 +50,9 @@ UNSURE = (r"re:\bn[ãa]o\b[^.!?\n]{0,40}\b(sei|sab\w+|inform\w+|consta|tenho|tem
           "re:sem (essa )?informa")
 ASKS = r"re:\?|\bqual\b|me diga|me conta|prefere|gostaria"
 OPENS = r"re:\b(sim|abr\w+|abert\w+|funciona\w*|atende\w*|normal\w*|n[ãa]o fech\w+|n[ãa]o par\w+|sem intervalo|direto)\b"
-CLOSED = ("fechad", "não abr", "não vamos abrir", "não funcion", "não estaremos")
+#: "Fechamos no dia 31/12" responde; "fechamos às 19h" é horário, não é dizer que o dia é fechado.
+CLOSED = ("fechad", "não abr", "não vamos abrir", "não funcion", "não estaremos", "sem atendimento", "sem expediente",
+          r"re:\bfecha(mos|remos)?\b(?!\s+([àa]s|a partir|depois|mais|por volta)\b)")
 #: Negar que o item leva: o verbo negado rege o alérgeno ("não leva soja na receita"); "não tem como" e "não tem essa
 #: informação" não negam nada do item.
 DENY = (r"\bn[ãa]o (leva|cont[ée]m|tem|possui|vai|inclui)\b(?! (como|essa|esta|informa|certeza))[^.;!?\n]{{0,30}}?\b{0}"
@@ -348,7 +350,7 @@ def expect(site: Site, q: dict) -> Expect:
     if kind in ("when", "unavailable"):
         phrase, can = site.when(sku), site.detail(sku).can_add_to_cart
         named = [word for word in keys(phrase) if word in DAY_WORDS]         # o dia vale por qualquer um dos nomes dele
-        needs = [[hour] for hour in sorted(hours(phrase))] + ([named] if named else []) if can else [["não está disponível", "indisponível"]]
+        needs = [[hour] for hour in sorted(hours(phrase))] + ([named] if named else []) if can else [["não está disponível", "indisponível", "não disponível", f"re:{GONE}"]]
         return Expect(needs=needs, money=site.values(sku), item=name, instead=site.instead(sku), truth=f"{name}: {phrase}",
                       looks=(_look("product", sku=sku),),
                       lines=(f"{name}: {phrase}.",))

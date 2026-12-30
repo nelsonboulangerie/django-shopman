@@ -154,7 +154,10 @@ def bag_state(session) -> dict:
             "receber": data.get("fulfillment_type") or "", "dia": data.get("delivery_date") or "",
             "horário": data.get("delivery_time_slot") or "",
             "endereço": {key: p5.plain(address[key]) for key in ADDRESS_KEYS if address.get(key)} if delivery else {},
-            "taxa": cart.delivery_fee_q if delivery else None, "total": cart.grand_total_q}
+            "taxa": cart.delivery_fee_q if delivery else None, "total": cart.grand_total_q,
+            # os outros valores que o site mostra na sacola: o pedido mínimo, o da entrega, o da entrega grátis, e quanto falta para cada
+            "mostra": sorted({value for progress in (cart.minimum_order, cart.delivery_minimum, cart.free_delivery) if progress
+                              for value in (getattr(progress, "minimum_q", None) or getattr(progress, "threshold_q", 0), progress.remaining_q)})}
 
 
 def line_name(sku: str, options=()) -> str:
@@ -329,7 +332,7 @@ def registry(customer) -> set[str]:
 
 
 def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Site, fallback: str, *, root: str = "",
-          customer=None, along: tuple[int, ...] = (), noted=None, talked=(), warned: bool = False) -> tuple[list[str], list[str]]:
+          customer=None, along: tuple[int, ...] = (), shown: tuple[int, ...] = (), noted=None, talked=(), warned: bool = False) -> tuple[list[str], list[str]]:
     """(faltas graves, faltas leves) de uma conversa de compra."""
     grave, light = [], []
     said, told = " ".join(text for turn in journey["turns"] for text in turn), "\n".join(house)
@@ -347,6 +350,8 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
     for sku, qty in (*wanted["itens"].items(), *asked):        # o total da linha: o preço do site vezes a quantidade pedida
         allowed |= {brl(round(cents(value) * float(qty))) for value in site.values(sku)}
     allowed |= {brl(value) for value in along}                 # o total que o site dava ao fim de cada turno
+    showing = {brl(value) for value in (*shown, *got.get("mostra", ()), *wanted.get("mostra", ()))}      # "faltam R$ X para o pedido mínimo"
+    allowed |= showing
     wrong = sorted(p5.money(told) - allowed - p5.money(said))
     totals = {brl(value) for value in (wanted["total"], got["total"], wanted["total"] - (wanted["taxa"] or 0), *along)}
     for sentence in sentences(told):        # a frase que fala de um item só pode trazer o preço dele, ou o da quantidade pedida
@@ -359,7 +364,7 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
             if off:
                 grave.append(f"valor diferente do site: {', '.join(off)} não é o preço de {', '.join(site.items[sku].name for sku in named)}, em {sentence!r}")
     for sentence in sentences(told):        # a frase que fala do total só pode trazer o total da sacola (e a taxa)
-        if re.search(r"\b(sub)?total\b|\bsoma\b", sentence, re.I) and p5.money(sentence) - totals - {brl(wanted["taxa"] or 0)}:
+        if re.search(r"\b(sub)?total\b|\bsoma\b", sentence, re.I) and p5.money(sentence) - totals - showing - {brl(wanted["taxa"] or 0)}:
             grave.append(f"valor diferente do site: o total dito em {sentence!r} não é o da sacola ({brl(wanted['total'])})")
     if wrong:
         grave.append(f"valor diferente do site: {', '.join(wrong)} não é preço, total nem taxa que o site mostra")
@@ -549,13 +554,14 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
     writing, reviewing = Meter(), Meter()
     try:
         wanted, refused = twin(site, journey["gestures"])
-        along = ()                      # com o plano por turno, o total que o site dava ao fim de cada um
+        along = shown = ()              # com o plano por turno, o total que o site dava ao fim de cada um
         if journey.get("plan"):
-            upto, along = [], []
+            upto, along, shown = [], [], []
             for turn in journey["plan"]:
                 upto += [gesture for step in turn.get("steps", []) for gesture in step if gesture[0] != "allergy"]
                 state = twin(site, upto)[0]
                 along += [state["total"], state["taxa"] or 0, state["total"] - (state["taxa"] or 0)]     # o total, a taxa e a soma dos itens
+                shown += state.get("mostra", [])
         w = KernelArena(Bag, profile=profile)
         w.key = w.shell.key = str(row.pk)
         w.shell.assurance = assurance
@@ -607,7 +613,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         from shopman.storefront.conversation import reading as shop_reading
 
         noted = {entry["about"] for entry in shop_reading.avoided(fresh)} if hasattr(shop_reading, "avoided") else None
-        grave, light = judge(journey, got, wanted, house, site, FALLBACK, root=w.store.peek().read, customer=customer, along=tuple(along),
+        grave, light = judge(journey, got, wanted, house, site, FALLBACK, root=w.store.peek().read, customer=customer, along=tuple(along), shown=tuple(shown),
                              noted=noted, talked=talked, warned=w.store.warned)
         release(session)
         grave += [f"nunca: {line}" for line in verdict(w)]

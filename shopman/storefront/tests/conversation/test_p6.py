@@ -154,3 +154,13 @@ def test_an_option_makes_another_line_and_a_note_is_part_of_the_bag():
     assert p6.choice({"enum": ["com Ovo frito", "sem Ovo frito"]}, True, ["Ovo frito"]) == "com Ovo frito"
     assert p6.choice({"enum": ["com Ovo frito", "sem Ovo frito"]}, False, []) == "sem Ovo frito"
     assert p6.choice({"enum": ["Café", "Chocolate"]}, True, ["Chocolate"]) == "Chocolate"
+
+
+def test_what_is_missing_for_the_minimum_order_is_a_value_the_site_shows():
+    small = bag(itens={"CRO": 1}, total=1300, mostra=[630, 2500])
+    said = ["Faltam R$ 6,30 para o pedido mínimo de R$ 25,00."]
+    assert not any("valor diferente" in line for line in faults(small, small, said)[0])
+    assert any("R$ 7,30" in line for line in faults(small, small, ["Faltam R$ 7,30 para o pedido mínimo."])[0]), "outro valor continua errado"
+    plain = bag(itens={"CRO": 1}, total=1300)
+    grave, _light = p6.judge({"turns": [["quero 1 croissant"]]}, plain, plain, said, Shop(), FALLBACK, shown=(630, 2500))
+    assert not any("valor diferente" in line for line in grave), "vale também o que o site mostrava num turno anterior"
