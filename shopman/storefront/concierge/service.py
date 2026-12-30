@@ -442,8 +442,11 @@ def receive_inbound(event: InboundEvent) -> IntakeResult:
         if not is_allowed(binding):
             logger.info("concierge.not_allowed")
             return IntakeResult(binding.conversation_id, None, False, "not_allowed")
-        conversation = binding.conversation
-        conversation = Conversation.objects.select_for_update().get(pk=conversation.pk)
+        conversation = Conversation.objects.select_for_update().get(pk=binding.conversation_id)
+        if not ConversationBinding.objects.filter(pk=binding.pk, subject=event.scope.subject).exists():
+            # O endereço foi para outra conversa enquanto esta entrada esperava a trava.
+            binding = _get_or_create_binding(event)
+            conversation = Conversation.objects.select_for_update().get(pk=binding.conversation_id)
         values = {
             "role": ConversationMessage.Role.USER,
             "kind": ConversationMessage.Kind.INBOUND,
@@ -670,7 +673,6 @@ def detach_reassigned_number(customer_ref: str, phone: str) -> int:
     """
     if not customer_ref or not phone:
         return 0
-    now = timezone.now()
     detached = 0
     conversation_ids = list(
         Conversation.objects.filter(customer_ref=customer_ref, phone=phone).values_list("pk", flat=True)
@@ -681,12 +683,7 @@ def detach_reassigned_number(customer_ref: str, phone: str) -> int:
             conversation=conversation,
         ).exclude(status=ConversationBinding.Status.DISABLED)
         for binding in bindings:
-            binding.identity_assurance = ConversationBinding.IdentityAssurance.UNVERIFIED
-            binding.status = ConversationBinding.Status.DISABLED
-            binding.deactivated_at = now
-            # O endereço é único por provedor: só solto ele nasce o vínculo do novo titular.
-            binding.subject = f"{binding.subject}#desligado-{binding.pk}"[:512]
-            binding.save(update_fields=["identity_assurance", "status", "deactivated_at", "subject", "updated_at"])
+            _let_go(binding)
             detached += 1
         Conversation.objects.filter(pk=conversation.pk).update(
             turn_fence=F("turn_fence") + 1,
@@ -695,6 +692,15 @@ def detach_reassigned_number(customer_ref: str, phone: str) -> int:
     if detached:
         logger.warning("concierge.binding_detached_number_left customer=%s bindings=%s", customer_ref, detached)
     return detached
+
+
+def _let_go(binding: ConversationBinding) -> None:
+    """O vínculo sai de serviço e solta o endereço, que é único por provedor: só solto ele nasce o da conversa seguinte."""
+    binding.identity_assurance = ConversationBinding.IdentityAssurance.UNVERIFIED
+    binding.status = ConversationBinding.Status.DISABLED
+    binding.deactivated_at = timezone.now()
+    binding.subject = f"{binding.subject}#desligado-{binding.pk}"[:512]
+    binding.save(update_fields=["identity_assurance", "status", "deactivated_at", "subject", "updated_at"])
 
 
 def _number_proof_lapsed(conversation: Conversation, binding: ConversationBinding) -> bool:

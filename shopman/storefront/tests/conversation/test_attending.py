@@ -128,6 +128,32 @@ def test_without_the_voice_of_the_house_the_team_attends(phone):
     assert phone.talk.state == "handoff" and phone.heard == [service.copy_message("CONCIERGE_HANDOFF_ACK")]
 
 
+def test_what_was_written_down_goes_out_even_if_another_message_came_first(phone, monkeypatch):
+    send = service._dispatch_reply
+
+    def and_a_message_arrives(talk, part):
+        if len(phone.talk.messages.filter(kind="inbound")) == 1:
+            phone.writes("e um bolo")
+        return send(talk, part)
+    monkeypatch.setattr(service, "_dispatch_reply", and_a_message_arrives)
+    phone.says("quero mais um pão", ask("put", sku="PAO", total_in_cart=3), say("Que bom!"), say("Bolo também, claro."))
+    assert phone.heard[0].startswith("Que bom!") and phone.heard[1].startswith("Bolo também, claro.")
+
+
+@pytest.mark.parametrize("meanwhile", [None, "e um bolo"])
+def test_what_was_written_down_and_not_sent_goes_out_when_the_house_recovers(phone, monkeypatch, meanwhile):
+    send = service._dispatch_reply
+    monkeypatch.setattr(service, "_dispatch_reply", lambda *args: (_ for _ in ()).throw(SystemExit))
+    with pytest.raises(SystemExit):
+        phone.says("oi", say("Oi!"))
+    monkeypatch.setattr(service, "_dispatch_reply", send)
+    if meanwhile:
+        phone.writes(meanwhile)
+    service.recover_pending()
+    service.recover_pending()
+    assert len(phone.heard) == 1 and phone.heard[0].startswith("Oi!")
+
+
 # ── as portas que não são conversa, e quem não é atendido ────────────────────
 
 
