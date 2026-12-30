@@ -3,23 +3,27 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from decimal import Decimal
 from io import BytesIO
 from urllib.error import HTTPError
 
 import pytest
 from django.core.management import call_command
 from django.utils import timezone
+from shopman.craftsman.models import ProductionMode, Recipe
 from shopman.offerman.models import Product
 from shopman.orderman.models import Order
 
 from shopman.shop.adapters import notification_manychat
 from shopman.shop.conversational.kernel.contracts import Call, Party
 from shopman.shop.services import attributes, order_view_link, waitlist
+from shopman.shop.tests.test_teto_proposto_dia_sem_plano import _sugestao
 from shopman.storefront.conversation import closing, reading, shell
 from shopman.storefront.conversation.shelf import ShopShelf
 from shopman.storefront.tests.conversation._phone import CPF, SUBJECT, ask, say
-from shopman.storefront.tests.conversation.test_acting import avoid, put, receive
+from shopman.storefront.tests.conversation.test_acting import NO_HOUR, PROMISE, avoid, put, receive
 from shopman.storefront.tests.conversation.test_closing import act, ordered, ready
+from shopman.storefront.tests.conversation.test_reading import _in
 from shopman.storefront.tests.e2e import _journey as journey
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
@@ -161,3 +165,40 @@ def test_the_allergy_is_said_once_and_again_when_it_holds_the_order(phone):
     assert heard.count("Pão de campanha leva leite") == 1 and "Se preferir, eu troco" in heard and "você comentou" not in heard
     heard = phone.says("pode fechar", ask("close"), say())
     assert heard.count("Pão de campanha leva leite") == 1 and heard.endswith(closing.TEAM)
+
+
+def _bakes_to_order(monkeypatch, sku, usual, limit):
+    """A casa costuma fazer ``usual`` por dia deste item, e o dono aprovou encomendas até ``limit``."""
+    Recipe.objects.create(ref=f"ficha-{sku}", name=sku, output_sku=sku, batch_size=Decimal("1"), is_active=True,
+                          production_mode=ProductionMode.BATCH, meta={"capacity_per_day": limit, "daily_limit_approved": True})
+    _sugestao(monkeypatch, {sku: usual})
+
+
+def test_the_large_order_reads_the_promise_accepts_and_is_born_without_an_hour(phone, monkeypatch):
+    """40 unidades: a casa não marca hora, diz isso no lugar de "qual horário?", e o "pode ser" fica sem horário marcado."""
+    _bakes_to_order(monkeypatch, "PAO", usual=20, limit=120)
+    question = f"Para essa quantidade não marcamos horário. {PROMISE} Pode ser assim?"
+    heard = phone.says("quero 40 pães para retirar", {"calls": [
+        *ask("put", sku="PAO", total_in_cart=40)["calls"],
+        *ask("receive", mode="pickup", day=_in(3).isoformat(), time="", place="", pay="pix")["calls"]]}, say())
+    assert "Coloquei" in heard or "Agora são 40" in heard, heard
+    assert heard.endswith(question), heard
+    heard = phone.says("queria às 15h", say())        # não há 15h na lista: a IA não tem o que pedir, e quem responde é a casa
+    assert heard.endswith(question), heard
+    assert '"Sem horário marcado"' in phone.mind.read[-1] and "15h às" not in phone.mind.read[-1].partition('"offers"')[2]
+    phone.mind.verdicts["sim"] = "yes"
+    heard = phone.says("pode ser", ask("receive", mode="", day="", time=NO_HOUR, place="", pay=""), say())
+    assert heard.endswith("Posso registrar?") and "sem horário marcado" in heard and PROMISE not in heard, heard
+    phone.takes_a_minute()
+    phone.says("sim")
+    order = Order.objects.get()
+    assert (order.data["delivery_time_slot"], [int(item.qty) for item in order.items.exclude(sku__startswith="__")]) == ("no-set-time", [40])
+
+
+def test_the_promise_is_heard_even_after_the_mind_asked_the_hour_in_its_own_words(phone, monkeypatch):
+    _bakes_to_order(monkeypatch, "PAO", usual=20, limit=120)
+    act(phone.world, receive(mode="pickup", day=_in(3).isoformat()))
+    heard = phone.says("quero 40 pães", ask("put", sku="PAO", total_in_cart=40), say("Qual horário você prefere?"))
+    assert heard.endswith("Qual horário você prefere?") and PROMISE not in heard
+    heard = phone.says("às 15h", say())
+    assert PROMISE in heard and heard.endswith("Pode ser assim?")
