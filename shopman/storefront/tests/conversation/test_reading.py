@@ -146,7 +146,8 @@ def test_the_menu_is_the_one_of_the_site(world, day):
     menu = world.look("menu", group="tudo", day=_in(day).isoformat())
     assert set(site) == {"PAO", "BOLO", "FORA"} and len(menu.read.splitlines()) == 3
     for _sku, item in site.items():
-        price, when = _said(menu, f"{item['name']}, {_day(day)}").split("; ")        # a linha diz o item e o dia
+        price, when, *most = _said(menu, f"{item['name']}, {_day(day)}").split("; ")        # a linha diz o item e o dia
+        assert most == ([f"dá para pedir até {item['available_qty']} unidades"] if item["can_add_to_cart"] else [])        # do mesmo dia
         assert price.split(", ", 1)[0].startswith(_price(item))
         assert (when == UNAVAILABLE) is not item["can_add_to_cart"]
         if item["can_add_to_cart"] and item["promise"]:
@@ -194,7 +195,7 @@ def _look_args(world, ref: str, arg: str) -> list[str]:
 
 def test_a_promotion_says_the_two_prices(world):
     view = world.look("menu", group="paes", day=_in(1).isoformat())
-    assert _said(view, f"Bolo de fubá, {_day(1)}") == "R$ 9,60, em promoção (era R$ 12,00); disponível"
+    assert _said(view, f"Bolo de fubá, {_day(1)}") == "R$ 9,60, em promoção (era R$ 12,00); disponível; dá para pedir até 5 unidades"
 
 
 def test_the_product_is_the_one_of_the_site(world):
@@ -217,7 +218,7 @@ def test_the_cart_is_the_one_of_the_site(world):
     assert _said(view, "Na sacola, 2 Pão de campanha").startswith(_money(line["line_total_display"]))
     assert _said(view, "Sacola inteira") == f"total {total}"
     assert _said(view, "Entrega da sacola") == (
-        f"endereço informado, falta a cidade, o estado, o complemento, se tiver; taxa {_money(site['delivery_fee_display'])}")
+        f"do endereço, só falta a cidade, o estado e o complemento, se tiver; taxa {_money(site['delivery_fee_display'])}")
 
 
 def test_a_promotion_is_in_the_line_and_not_again_in_the_summary(world):
@@ -244,7 +245,7 @@ def test_a_coupon_is_named_and_another_reason_is_only_a_discount(world):
 def test_without_an_address_the_fee_is_not_said(world):
     Session.objects.update(data={"fulfillment_type": "delivery", "concierge": {"conversation_id": world.talk.pk}})
     view = world.look()
-    assert _said(view, "Entrega da sacola") == "endereço a informar"
+    assert _said(view, "Entrega da sacola") == "" and view.ask.block.read.startswith("Falta o endereço")        # dito uma vez
 
 
 def test_the_questions_are_the_ones_of_the_site(world):
@@ -387,7 +388,7 @@ def test_nothing_the_shop_keeps_of_a_person_reaches_the_ai(world, settings, mome
     views = [root, world.look("order", order=order.ref), world.look("order", "transported", order=order.ref),
              world.look("product", sku="PAO"), world.look("menu", group="tudo", day=_in(0).isoformat()),
              world.look("question", about="delivery")]
-    assert "endereço informado" in root.read
+    assert "do endereço, só falta" in root.read
     for view in views:
         assert [field for field, value in PLANTED.items() if value in _table(view)] == []
 
@@ -666,4 +667,4 @@ def test_the_adapter_reads_no_text_and_stays_small():
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 990
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1005

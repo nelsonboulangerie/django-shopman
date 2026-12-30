@@ -39,6 +39,7 @@ from shopman.shop.services.auth import customer_by_ref
 from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH, get_open_session
 from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter, last_reorder_context
+from shopman.shop.services.delivery_fiscal_identity import join_words
 from shopman.shop.services.fulfillment_window import delivery_windows_for, window_label
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge import address, service
@@ -74,7 +75,8 @@ SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
 OTHER_PLACE = "outro endereço salvo"
 WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
-         "A casa pergunta o endereço da entrega.")
+         "Falta o endereço da entrega, e a casa o pergunta.")
+WHERE_AGAIN = "Pode escrever a rua, o número e o bairro da entrega, ou enviar sua localização?"
 EVERYTHING = "tudo"
 
 
@@ -186,8 +188,9 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
         _act("receive", 'Como a pessoa recebe e paga: day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
              mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows()]}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
-        *([_act("address", 'O endereço que a pessoa escreveu, ou só o CEP. text "" mantém a rua e troca o número ou o complemento; '
-                'complement aceita "sem complemento".', text={"text": 200}, number={"text": 20}, complement={"text": 60})]
+        *([_act("address", 'O endereço que a pessoa escreveu, mesmo só a rua ou só o CEP: a casa o anota, completa pelo mapa e mostra o que '
+                'falta. text "" mantém a rua e troca só o resto; complement aceita "sem complemento".',
+                text={"text": 200}, number={"text": 20}, neighborhood={"text": 60}, complement={"text": 60})]
           if "delivery" in kinds else []),
         _act("note", "Anota a observação do pedido, da entrega ou de um item, com as palavras da pessoa, no lugar da que houver.",
              about={"enum": ["pedido", "entrega", *skus, *twins]}, text={"text": LINE_NOTES_MAX_LENGTH}),
@@ -263,7 +266,7 @@ def _ask_where(page: _Page) -> None:
     names = places(page)
     told = (address.saved_offer(list(names.values())), f"A casa pergunta se entrega em {next(iter(names))}.") if names else WHERE
     if page.talk.messages.filter(role="assistant", text__contains=told[0], created_at__gte=page.cart.opened_at).exists():
-        told = ("Ainda falta o endereço da entrega.", told[1])        # da segunda vez, só o que falta
+        told = (WHERE_AGAIN, WHERE[1])
     page.ask = Ask(f"location:{page.cart.session_key}", "sealed:location", Block(*told), (), "")
 
 
@@ -341,15 +344,15 @@ def _cart(page: _Page) -> None:
         page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(open_windows(page)))
     if delivery:
         where = data.get("delivery_address_structured") or {}
-        page.add("Entrega da sacola", placed(where) if where or data.get("delivery_address") else "endereço a informar",
+        page.add("Entrega da sacola", placed(where) if where or data.get("delivery_address") else None,        # sem ele, quem diz é a pergunta
                  "esse endereço está fora da área de entrega" if cart.delivery_zone_error
                  else cart.delivery_fee_display and f"taxa {cart.delivery_fee_display}")
 
 
 def placed(where: Mapping) -> str:
-    """O endereço como a IA o lê: que existe, e o que falta dele. A rua fica com a loja."""
+    """O endereço como a IA o lê: que está inteiro, ou o que falta dele. A rua fica com a loja."""
     gaps = address.missing_words(where) + ([] if "complement" in where else ["o complemento, se tiver"])
-    return "endereço informado" + (f", falta {', '.join(gaps)}" if gaps else "")
+    return f"do endereço, só falta {join_words(gaps)}" if gaps else "endereço completo"
 
 
 def _receiving(page: _Page) -> None:
@@ -362,7 +365,7 @@ def _receiving(page: _Page) -> None:
     minimum = carts.build_delivery_minimum_progress(0, page.channel)
     free = carts.build_free_delivery_progress(0, page.channel, price_tier_refs=groups)
     page.add(
-        "Entrega", "a área e a taxa dependem do endereço completo, com número, na sacola",
+        "Entrega", not (page.cart and page.cart.data.get("delivery_address")) and "a área e a taxa dependem do endereço, com número, na sacola",
         f"pedido mínimo {_money(minimum.minimum_q)}" if minimum else None,
         f"grátis a partir de {_money(free.threshold_q)}" if free else None,
     )
@@ -402,7 +405,7 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
         page.add(known.name if known else "Este item", UNAVAILABLE)
         return
     name = item.name
-    _offered(page, item, None, f"dá para pedir até {units(item.available_qty)}" if item.available_qty is not None else None)
+    _offered(page, item, None)
     page.add(name, _inside(item.short_description),
              _inside(item.long_description) if item.long_description != item.short_description else None)
     page.add(name, item.unit_weight_label, item.approx_dimensions_label, _inside(item.made_to_order_label),
@@ -434,14 +437,15 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
                  "antiga e a quantidade na nova.", **args)]
 
 
-def _offered(page: _Page, item, day: date | None, most: str | None = None) -> None:
-    """O item num dia, numa linha só: o preço e quando está disponível, com a frase da loja. O motivo de não estar nunca
-    chega aqui. Num dia escolhido, a loja só diz a hora de quem não está disponível desde a abertura."""
+def _offered(page: _Page, item, day: date | None) -> None:
+    """O item num dia, numa linha só: o preço, quando está disponível, com a frase da loja, e quantos dá. O motivo de não
+    estar nunca chega aqui. Num dia escolhido, a loja só diz a hora de quem não está disponível desde a abertura."""
     final, listed, promise = item.quote.final_unit_price_q, item.quote.list_unit_price_q, item.promise
     when = f"{'disponível ' if day and promise else ''}{_inside(promise.text if promise else item.availability_label)}".strip()
     page.add(f"{item.name}, {_label(day or calendar.today())}",
              _money(final) + (f", em promoção (era {_money(listed)})" if final < listed else ""),
-             when if item.can_add_to_cart else UNAVAILABLE, most if item.can_add_to_cart else None)
+             when if item.can_add_to_cart else UNAVAILABLE,
+             f"dá para pedir até {units(item.available_qty)}" if item.can_add_to_cart and item.available_qty is not None else None)
 
 
 def _allergens(page: _Page, item) -> None:

@@ -176,6 +176,13 @@ def compose(
     else:
         base = {key: value for key, value in (current or {}).items() if key in _STRUCTURED_KEYS}
 
+    # A parte que o mapa já deu fica como ele a escreve ("centro" é o "Centro"), e o bairro dito como
+    # complemento é o bairro: não se escreve duas vezes.
+    said = {key: value for key, value in said.items() if key not in base or _fold(value) != _fold(base[key])}
+    hood = _fold(said.get("neighborhood") or base.get("neighborhood"))
+    if hood and _fold(said.get("complement")) == hood:
+        del said["complement"]
+
     structured = {**base, **said}
     changed = [key for key in _LOCATING_KEYS if key in said and said[key] != base.get(key)]
     if "route" in said and said["route"] != base.get("route"):
