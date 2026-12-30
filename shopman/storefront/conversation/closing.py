@@ -35,7 +35,6 @@ from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ORDER, OUTSIDE, Refused
-from shopman.storefront.presentation.cart import build_cart
 from shopman.storefront.presentation.legal import order_legal_snapshot
 from shopman.storefront.presentation.status import payment_method_label
 
@@ -57,11 +56,11 @@ Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a p
 class ClosingStore(acting.ShopStore):
     """``Store`` inteiro: ler, mudar a sacola e fechar."""
 
-    def look(self, who: Party, ref: str, args) -> View:
-        view = super().look(who, ref, args)
+    def _view(self, page, ref: str, args) -> View:
+        view = super()._view(page, ref, args)
         if ref:
             return view
-        desk = _Desk(reading.open_page(Conversation.objects.get(pk=who.conversation), who))
+        desk = _Desk(page)
         ask = next((found for found in (desk.opened(), view.ask, desk.summary()) if found), None)
         ask = ask[0] if isinstance(ask, tuple) else ask
         lines, blocks = desk.told()
@@ -147,8 +146,7 @@ class _Desk:
     def __init__(self, page):
         self.page, self.talk, self.data = page, page.talk, (page.cart.data or {}) if page.cart else {}
         self.asks = {"n": 0, "open": None, "later": "", "told": {}, **((self.talk.flags or {}).get("asks") or {})}
-        cart = build_cart(channel_ref=page.channel, session=page.cart) if page.cart else None
-        self.cart = None if cart is None or cart.is_empty else cart
+        self.cart = None if page.shown is None or page.shown.is_empty else page.shown
         self.orders = [order for order in page.orders if page.opens(order)]
 
     def _held(self, ref: str) -> Order:

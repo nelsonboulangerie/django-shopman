@@ -45,7 +45,7 @@ from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge import address, service
 from shopman.storefront.constants import MAX_CART_LINE_QTY, STOREFRONT_CHANNEL_REF
 from shopman.storefront.presentation.account import FOOD_PREFERENCE_OPTIONS
-from shopman.storefront.presentation.cart import build_cart
+from shopman.storefront.presentation.cart import CartProjection, build_cart
 from shopman.storefront.presentation.catalog import build_catalog
 from shopman.storefront.presentation.checkout import _delivery_windows, _pickup_slots
 from shopman.storefront.presentation.order_tracking import present_tracking
@@ -91,6 +91,7 @@ class _Page:
     lines: list[str] = field(default_factory=list)
     blocks: list[Block] = field(default_factory=list)
     ask: Ask | None = None
+    _shown: tuple | None = None
 
     @property
     def verified(self) -> bool:
@@ -99,6 +100,15 @@ class _Page:
     @property
     def channel(self) -> str:
         return self.talk.channel_ref
+
+    @property
+    def shown(self) -> CartProjection | None:
+        """A sacola como o site a mostra, montada uma vez por sacola lida: a mudança põe outra no lugar."""
+        if self.cart is None:
+            return None
+        if self._shown is None or self._shown[0] is not self.cart:
+            self._shown = (self.cart, build_cart(channel_ref=self.channel, session=self.cart))
+        return self._shown[1]
 
     @cached_property
     def orders(self) -> list[Order]:
@@ -119,7 +129,9 @@ class ShopReading:
     """``Store.look`` sobre a loja de verdade."""
 
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View:
-        page = open_page(Conversation.objects.get(pk=who.conversation), who)
+        return self._view(open_page(Conversation.objects.get(pk=who.conversation), who), ref, args)
+
+    def _view(self, page: _Page, ref: str, args: Mapping[str, Json]) -> View:
         show = {"": _root, "menu": _menu, "product": _product, "hours": _hours, "order": _order, "question": _question}
         offers = show[ref](page, **args)
         return View("\n".join(page.lines), tuple(page.blocks), offers or (), page.ask, "")
@@ -232,7 +244,7 @@ def windows() -> dict[str, str]:
 
 def open_windows(page: _Page) -> list[str]:
     """Os horários que servem para esta sacola no dia dela: os que o checkout do site deixa escolher."""
-    data, cart = page.cart.data or {}, build_cart(channel_ref=page.channel, session=page.cart)
+    data, cart = page.cart.data or {}, page.shown
     grid = _delivery_windows if data.get("fulfillment_type") == "delivery" else _pickup_slots
     return [window.label for window in grid(cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled]
 
@@ -304,7 +316,7 @@ def suited(about: str, answer: str) -> str:
 def _cart(page: _Page) -> None:
     """A sacola do site. Do endereço, só que existe: a rua fica com a loja. Do desconto, só o nome do cupom: o motivo
     que a equipe escreve é livre, e pode falar da pessoa."""
-    cart = build_cart(channel_ref=page.channel, session=page.cart) if page.cart else None
+    cart = page.shown
     avoids = avoided(page.talk)
     page.add("A pessoa avisou que evita", ", ".join(f"{one['about']}" + (f" ({one['whose']})" if one["whose"] else "") for one in avoids))
     if cart is None or cart.is_empty:
@@ -471,7 +483,7 @@ def _allergens(page: _Page, item) -> None:
 
 def _instead(page: _Page, sku: str) -> dict | None:
     """Um substituto só, da mesma função, que dá para pedir no dia da sacola."""
-    day = build_cart(channel_ref=page.channel, session=page.cart).day if page.cart else None
+    day = page.shown.day if page.shown else None
     found = substitutes.find(sku, channel=page.channel, target_date=day and date.fromisoformat(day.date))
     rows = [row for row in found if row["can_order"]]
     entries = {entry.ref: entry for entry in reference.catalog_entries([sku, *(row["sku"] for row in rows)])}

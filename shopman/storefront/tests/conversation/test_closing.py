@@ -110,6 +110,16 @@ def test_the_address_goes_to_the_person_and_never_to_the_model(world):
     assert not [name for name, value in PLANTED.items() if value in told and name not in ("nome",)]
 
 
+def test_one_look_reads_the_conversation_and_builds_the_cart_once(world, monkeypatch):
+    ready(world)
+    reads, builds, get, build = [], [], Conversation.objects.get, reading.build_cart
+    monkeypatch.setattr(type(Conversation.objects), "get", lambda self, *args, **by: (reads.append(1), get(*args, **by))[1])
+    for module in (reading, closing):
+        monkeypatch.setattr(module, "build_cart", lambda **of: (builds.append(1), build(**of))[1], raising=False)
+    assert look(world).ask.topic == "order"
+    assert (len(reads), len(builds)) == (1, 1)
+
+
 # ── o sim ────────────────────────────────────────────────────────────────────
 
 
