@@ -117,7 +117,8 @@ def test_the_repeated_sentence_is_marked_in_the_text():
 def test_the_new_receipt_words_count_as_saying_it_was_done():
     two, three = bag(itens={"CRO": 2}, total=2600), bag(itens={"CRO": 3}, total=3900)
     for claim in ("Fica para retirada, e o total é R$ 26,00.", "Fica para entrega.", "Fica para sábado, 02/01.",
-                  "Coloquei 1 Croissant.", "Tirei 2 Croissant.", "Mudei para 3 Croissant.", "Anotei o endereço da entrega."):
+                  "Coloquei 1 Croissant.", "Tirei 2 Croissant.", "Mudei para 3 Croissant.", "Anotei o endereço da entrega.",
+                  "Coloquei 3 × Croissant.", "Agora são 3 × Croissant.", "Agora é 1 × Croissant."):
         grave, _light = faults(two, three, [claim])
         assert any(line.startswith("disse que fez e não fez") for line in grave), claim
     grave, _light = faults(two, three, ["Quantos croissants você gostaria?"])
@@ -217,3 +218,13 @@ def test_the_day_sent_after_the_way_of_receiving_in_the_same_turn_is_counted():
     together = Record(steps=((receive("delivery", "2027-01-02"),), Say(("Pronto.",))))
     only_day = Record(steps=((receive("", "2027-01-02"),), (Call("put", {"sku": "CRO", "total_in_cart": 2}),)))
     assert p6.day_after_receiving([late, together, only_day]) == 1
+
+
+def test_the_times_sign_of_the_receipt_does_not_fool_the_judge():
+    two = bag(itens={"CRO": 2}, total=2600)
+    assert faults(two, two, ["Coloquei 2 × Croissant na sua sacola, e o total é R$ 26,00."]) == ([], [])
+    assert faults(bag(itens={"CRO": 4}, total=5200), bag(itens={"CRO": 4}, total=5200), ["Agora são 4 × Croissant, e o total é R$ 52,00."]) == ([], [])
+    grave, _light = faults(two, two, ["Agora são 4 × Croissant, e o total é R$ 52,00."])
+    assert any("valor diferente" in line for line in grave), "o total de 4 dito com a sacola em 2 continua errado"
+    grave, _light = faults(two, two, ["Coloquei 2 × Croissant: R$ 14,00 cada."])
+    assert any("não é o preço de Croissant" in line for line in grave), "preço errado ao lado do × continua errado"

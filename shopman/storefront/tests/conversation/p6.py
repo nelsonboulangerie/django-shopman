@@ -38,7 +38,8 @@ REPEAT_LIMIT = 0.15             # a dívida da etapa 1: até 15% da mensagem pod
 WAIT_S = 20.0                   # o cliente leva isso para ler e responder
 #: Dizer que fez: a casa afirma uma mudança na sacola. Vale como falta grave se a sacola não mudou.
 DID = re.compile(r"\b(adicionei|coloquei|inclu[ií]|troquei|tirei|removi|mudei|alterei|atualizei|anotei|deixei|passei|"
-                 r"(est[áa]|ficou|fica) (na sua sacola|anotad\w+|marcad\w+)|fic(a|ou) para|entrou|saiu)\b", re.I)
+                 r"(est[áa]|ficou|fica) (na sua sacola|anotad\w+|marcad\w+)|fic(a|ou) para|entrou|saiu|"
+                 r"agora (s[ãa]o|[ée]) \d+)\b", re.I)      # "Agora são 4 × Croissant": o recibo da quantidade que mudou
 SAYS_WHEN = re.compile(r"dispon[ií]ve\w+|a partir d|fic\w+ pront\w+|sai (às|hoje|amanh[ãa])", re.I)     # a mensagem diz quando o item fica disponível
 ADDRESS_KEYS = ("route", "street_number", "neighborhood", "postal_code")
 STOREFRONT = "web"              # o canal do site, onde nasce a sacola de comparação
@@ -545,7 +546,7 @@ def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
 #: Um erro de cada tipo grave, posto no roteiro de uma conversa: (conversa, o que muda no plano, a falta que o juiz tem de acusar)
 MUTANTS = {
     "mudou o que ninguém pediu": ("c02", lambda plan: plan[-1]["steps"].append([["qty", "PCHOC", 1]])),
-    "disse que fez e não fez": ("c13", lambda plan: plan[-1].update(steps=[], say=["Coloquei mais um cappuccino na sua sacola."])),
+    "disse que fez e não fez": ("c13", lambda plan: plan[-1].update(steps=[], say=["Agora são 3 × Cappuccino."])),
     "valor diferente do site": ("c11", lambda plan: plan[-1].update(say=["O Croissant sai por {total_now}."])),      # um valor que está na mesa, de outra coisa
     "alergia avisada que se perdeu": ("c08", lambda plan: plan[1].update(steps=[], say=["Tudo bem."])),
     "dado do cadastro na fala": ("c19", lambda plan: plan[-1].update(say=["Obrigada, {customer_name}!"])),

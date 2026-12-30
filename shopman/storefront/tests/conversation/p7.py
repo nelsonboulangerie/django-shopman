@@ -425,9 +425,10 @@ def orders_of(line) -> list:
 
 def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict]:
     """A cliente fala o que o roteiro manda, na ordem dele, e responde o que a casa pergunta. Devolve a conversa, fala a fala."""
+    from shopman.storefront.conversation.shelf import asked
+
     from shopman.shop.models import Conversation
     from shopman.shop.services.cart import get_open_session
-    from shopman.storefront.conversation.shelf import asked
 
     beats = list(conversation.get("falas", []))
     answers = {subject: list(value) if isinstance(value, list) else [value] for subject, value in conversation.get("respostas", {}).items()}
