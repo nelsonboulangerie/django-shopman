@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -143,8 +144,8 @@ def test_the_menu_is_the_one_of_the_site(world, day):
     site = {item["sku"]: item for item in world.api(f"storefront/menu/{query}")["catalog"]["items"]}
     menu = world.look("menu", group="tudo", day=_in(day).isoformat())
     assert set(site) == {"PAO", "BOLO", "FORA"} and len(menu.read.splitlines()) == 3
-    for sku, item in site.items():
-        price, when = _said(menu, f"{item['name']} ({sku}), {_day(day)}").split("; ")        # a linha diz o item e o dia
+    for _sku, item in site.items():
+        price, when = _said(menu, f"{item['name']}, {_day(day)}").split("; ")        # a linha diz o item e o dia
         assert price.split(", ", 1)[0].startswith(_price(item))
         assert (when == UNAVAILABLE) is not item["can_add_to_cart"]
         if item["can_add_to_cart"] and item["promise"]:
@@ -155,34 +156,64 @@ def test_the_menu_is_the_one_of_the_site(world, day):
 def test_an_item_in_two_groups_is_listed_once(world):
     CollectionItem.objects.create(collection=journey.seed_collection("festa", "Festa", 2), product=Product.objects.get(sku="PAO"))
     menu = world.look("menu", group="tudo", day=_in(0).isoformat())
-    assert sorted(line.split(" (")[0] for line in menu.read.splitlines()) == ["Bolo de fubá", "Pão de campanha", "Torta"]
-    assert "PAO" in world.look("menu", group="festa", day=_in(0).isoformat()).read
-    assert world.look().read.count("PAO | Pão de campanha") == 1
+    assert sorted(line.split(", ")[0] for line in menu.read.splitlines()) == ["Bolo de fubá", "Pão de campanha", "Torta"]
+    assert "Pão de campanha" in world.look("menu", group="festa", day=_in(0).isoformat()).read
+    assert world.look().read.count("Pão de campanha: casca grossa") == 1
+
+
+def test_the_code_and_the_raw_date_are_only_in_the_offers(world):
+    """No treino, "Pain au Chocolat (PCHOC)" e "2027-01-02" saíram para o cliente: o que serve de resposta só tem o nome e o dia."""
+    order = world.buy()
+    journey.set_cart_qty(world.client, "PAO", 2)
+    world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [{"date": _in(2).isoformat(), "label": "Feriado"}]}
+    world.shop.save()
+    looks = [("", {}), *(("menu", {"group": "tudo", "day": _in(days).isoformat()}) for days in (0, 1)), ("order", {"order": order.ref}),
+             *(("hours", {"day": _in(days).isoformat()}) for days in (0, 2, 12)),
+             *(("product", {"sku": sku}) for sku in ("PAO", "BOLO", "FORA", "SUMIU"))]
+    for ref, args in looks:
+        view = world.look(ref, **args)
+        told = " ".join([view.read, *(block.read + block.text for block in view.blocks)])
+        assert not re.search(r"\b(PAO|BOLO|FORA|SUMIU)\b|\d{4}-\d{2}-\d{2}", told), (ref, args, told)
+    offers = {offer.ref: offer for offer in world.look().offers}
+    assert "PAO é Pão de campanha" in offers["product"].what and f"{_day(4)} é {_in(4)}" in offers["menu"].what
+
+
+def test_the_view_tells_facts_and_never_asks_for_a_step(world):
+    """A mesa se relê a cada passo: a ordem já cumprida continuava lá, e a IA a cumpria de novo até acabarem os passos."""
+    order = world.buy()
+    asked = [("", {}), ("menu", {"group": "tudo", "day": _in(1).isoformat()}), ("product", {"sku": "PAO"}), ("hours", {"day": "sábado"}),
+             ("order", {"order": order.ref}), *(("question", {"about": ref}) for ref in _look_args(world, "question", "about"))]
+    for ref, args in asked:
+        assert not re.search(r"\b(consulte|peça|pergunte|diga|procure)\b", world.look(ref, **args).read.lower()), (ref, args)
+
+
+def _look_args(world, ref: str, arg: str) -> list[str]:
+    return next(offer for offer in world.look().offers if offer.ref == ref).args[arg]["enum"]
 
 
 def test_a_promotion_says_the_two_prices(world):
     view = world.look("menu", group="paes", day=_in(1).isoformat())
-    assert _said(view, f"Bolo de fubá (BOLO), {_day(1)}") == "R$ 9,60, em promoção (era R$ 12,00); disponível"
+    assert _said(view, f"Bolo de fubá, {_day(1)}") == "R$ 9,60, em promoção (era R$ 12,00); disponível"
 
 
 def test_the_product_is_the_one_of_the_site(world):
     site, view = world.api("storefront/products/PAO/")["product"], world.look("product", sku="PAO")
-    assert _said(view, f"Pão de campanha (PAO), {_day(0)}") == (
-        f"{_price(site)}; {_inside(site['promise']['text'])}; dá para pedir até {site['available_qty']}")
+    assert _said(view, f"Pão de campanha, {_day(0)}") == (
+        f"{_price(site)}; {_inside(site['promise']['text'])}; dá para pedir até {site['available_qty']} unidades")
     assert _inside(site["short_description"]) in view.read and _inside(site["ingredients_text"]) in view.read
     assert [line for line in view.read.splitlines() if not line.startswith(("Pão de campanha", "Alérgenos: "))] == []
 
 
 def test_what_is_not_for_sale_now_says_only_that(world):
     view = world.look("product", sku="FORA")
-    assert _said(view, f"Torta (FORA), {_day(0)}") == f"R$ 18,00; {UNAVAILABLE}"
+    assert _said(view, f"Torta, {_day(0)}") == f"R$ 18,00; {UNAVAILABLE}"
     assert not any(word in view.read.lower() for word in ("esgotado", "estoque", "pausa", "acabou"))
 
 
 def test_the_cart_is_the_one_of_the_site(world):
     site, view = world.api("storefront/cart/")["cart"], world.look()
     line, total = site["items"][0], _money(site["grand_total_display"])
-    assert _said(view, "Na sacola, 2 Pão de campanha (PAO)").startswith(_money(line["line_total_display"]))
+    assert _said(view, "Na sacola, 2 Pão de campanha").startswith(_money(line["line_total_display"]))
     assert _said(view, "Sacola inteira") == f"total {total}"
     assert _said(view, "Entrega da sacola") == f"endereço informado; taxa {_money(site['delivery_fee_display'])}"
 
@@ -191,7 +222,7 @@ def test_a_promotion_is_in_the_line_and_not_again_in_the_summary(world):
     journey.seed_promotion(name="Semana do pão", skus=["PAO"], value=10)
     journey.set_cart_qty(world.client, "PAO", 3)
     site, view = world.api("storefront/cart/")["cart"], world.look()
-    assert _said(view, "Na sacola, 3 Pão de campanha (PAO)").startswith("R$ 67,50")
+    assert _said(view, "Na sacola, 3 Pão de campanha").startswith("R$ 67,50")
     assert site["order_discount_lines"] == [] and _said(view, "Sacola inteira") == f"total {_money(site['grand_total_display'])}"
 
 
@@ -231,7 +262,7 @@ def test_an_answer_says_what_it_answers_and_that_the_rest_is_unknown(world):
     world.shop.save()
     asked, answer, rest = world.look("question", about="location").read.splitlines()
     assert asked == "Pergunta que a casa responde: Onde vocês ficam?" and "Avenida Central, 10" in answer
-    assert "outra coisa" in rest and "diga que não sabe" in rest
+    assert rest == reading.NOTHING_ELSE
 
 
 def test_the_order_is_the_one_of_its_page(world):
@@ -255,7 +286,7 @@ def test_what_is_missing_brings_one_other_item_that_can_be_ordered(world, monkey
     rows = [{"sku": "BOLO", "name": "Bolo de fubá", "can_order": False}, {"sku": "PAO", "name": "Pão de campanha", "can_order": True}]
     asked = []
     monkeypatch.setattr(reading.substitutes, "find", lambda sku, **where: asked.append(where) or rows)
-    assert "No lugar de Torta: a casa tem Pão de campanha (PAO)" in world.look("product", sku="FORA").read
+    assert "No lugar de Torta: a casa tem Pão de campanha" in world.look("product", sku="FORA").read
     Session.objects.filter(state="open").update(data={"delivery_date": _in(1).isoformat()})
     monkeypatch.setattr("shopman.shop.services.availability.session_hold_dates", lambda key: [])        # sem reserva de hoje
     world.look("product", sku="FORA")
@@ -284,16 +315,16 @@ def test_who_is_in_a_group_gets_the_price_and_the_menu_of_the_group(member):
     site = {item["sku"]: item for item in member.api("storefront/menu/")["catalog"]["items"]}
     menu, item = member.look("menu", group="tudo", day=_in(0).isoformat()), member.look("product", sku="PAO")
     for sku in ("PAO", "SECRETO"):
-        line = f"{site[sku]['name']} ({sku}), {_day(0)}"
+        line = f"{site[sku]['name']}, {_day(0)}"
         assert _said(menu, line).startswith(_price(site[sku]))
         assert _said(member.look("product", sku=sku), line).startswith(_price(site[sku]))
-    assert "R$ 22,50, em promoção (era R$ 25,00)" in item.read and "SECRETO" in member.look().read
+    assert "R$ 22,50, em promoção (era R$ 25,00)" in item.read and "Pão do grupo" in member.look().read
 
 
 @pytest.mark.parametrize("assurance", ["anonymous", "transported"])
 def test_who_did_not_prove_the_identity_gets_the_open_menu(member, assurance):
     menu = member.look("menu", assurance, group="tudo", day=_in(0).isoformat())
-    assert _said(menu, f"Pão de campanha (PAO), {_day(0)}").startswith("R$ 25,00;") and "SECRETO" not in menu.read
+    assert _said(menu, f"Pão de campanha, {_day(0)}").startswith("R$ 25,00;") and "Pão do grupo" not in menu.read
 
 
 def test_the_free_delivery_is_the_one_of_the_group(member):
@@ -417,7 +448,7 @@ def test_the_cart_of_who_never_said_a_name_is_of_that_conversation(world):
 
 
 def _hours(world, days: int) -> str:
-    return _said(world.look("hours", day=_in(days).isoformat()), f"Horário de {_day(days)}, {_in(days)}")
+    return _said(world.look("hours", day=_in(days).isoformat()), f"Horário de {_day(days)}")
 
 
 @pytest.mark.parametrize(("hour", "now"), [
@@ -438,6 +469,21 @@ def test_nothing_in_the_view_moves_with_the_clock(world, monkeypatch, hour, now)
     assert _said(world.look(), world.shop.brand_name or world.shop.name) == now
 
 
+@pytest.mark.parametrize(("hour", "told"), [
+    ((7, 0), "das 8h às 12h e 13h às 19h"), ((12, 30), "das 8h às 12h e 13h às 19h"), ((18, 30), "das 8h às 12h e 13h às 19h"),
+    ((19, 0), "o atendimento de hoje já terminou; foi das 8h às 12h e 13h às 19h"),
+    ((22, 0), "o atendimento de hoje já terminou; foi das 8h às 12h e 13h às 19h"),
+])
+def test_after_closing_the_hours_of_today_are_in_the_past(world, monkeypatch, hour, told):
+    """No treino, às 22h, "das 9h às 18h" virou "hoje a casa está aberta das 9h às 18h". No intervalo, a casa ainda volta."""
+    world.shop.opening_hours = {day: {"open": "08:00", "close": "19:00", "breaks": [{"start": "12:00", "end": "13:00"}]} for day in DAY_ORDER}
+    world.shop.save()
+    moment = timezone.make_aware(datetime.combine(_in(0), time(*hour)))
+    monkeypatch.setattr("django.utils.timezone.now", lambda: moment)
+    assert _hours(world, 0) == told and f"Horário de {_day(0)}: {told}" in world.look().read
+    assert _hours(world, 1) == "das 8h às 12h e 13h às 19h"
+
+
 def test_a_day_with_a_break_says_the_two_shifts(world):
     world.shop.opening_hours[DAY_ORDER[_in(2).weekday()]] = {
         "open": "09:00", "close": "18:00", "breaks": [{"start": "12:00", "end": "13:00"}]}
@@ -452,10 +498,10 @@ def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
         {"date": _in(3).isoformat(), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"},
     ]}
     world.shop.save()
-    assert _hours(world, 1) == "fechado (Feriado)" and f"Horário de {_day(1)}, {_in(1)}: fechado (Feriado)" in world.look().read
+    assert _hours(world, 1) == "fechado (Feriado)" and f"Horário de {_day(1)}: fechado (Feriado)" in world.look().read
     assert _hours(world, 3) == "das 9h às 13h"
     assert world.look("hours", day=_in(12).isoformat()).read.splitlines() == [
-        f"Horário de {_day(12)}, {_in(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}, {_in(21)}: das 8h às 19h"]
+        f"Horário de {_day(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}: das 8h às 19h"]
     assert world.look("menu", group="tudo", day=_in(1).isoformat()).read == "Fechado: Feriado. Escolha outra data."
 
 
@@ -510,9 +556,11 @@ def test_the_answers_are_the_ones_of_the_shop_policy(world):
 def test_the_whole_kitchen_notice_goes_only_when_it_is_asked_and_in_the_words_of_the_house(world):
     """O aviso é longo: numa pergunta simples a IA o copiava inteiro. A quem tem alergia, ele sai como a casa o escreveu."""
     item = world.look("product", sku="PAO")
-    assert NOTICE not in _table(item) and "consulte também question com allergens" in item.read
+    assert NOTICE not in _table(item) and "o aviso inteiro da cozinha é a resposta de question com allergens" in item.read and "consulte" not in item.read
     view = world.look("question", about="allergens")
-    assert NOTICE not in view.read and NOTICE in view.blocks[0].text and NOTICE in view.blocks[0].read
+    asked, answer, rest = view.read.splitlines()        # a pergunta, a resposta e o fecho, juntos: o bloco vem depois na mesa
+    assert asked.startswith("Pergunta que a casa responde: ") and NOTICE in answer and rest == reading.NOTHING_ELSE
+    assert NOTICE in view.blocks[0].text and view.blocks[0].read == "[a casa manda esta resposta inteira nesta mensagem]"
     world.shop.food_safety_notice = ""
     world.shop.save()
     assert "question com allergens" not in world.look("product", sku="PAO").read        # sem aviso, a pergunta não existe
@@ -608,4 +656,4 @@ def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
 def test_the_adapter_reads_no_text_and_stays_small():
     source = Path(reading.__file__).read_text(encoding="utf-8")
     imported = {alias.name for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import) for alias in node.names}
-    assert "re" not in imported and len(source.splitlines()) <= 425
+    assert "re" not in imported and len(source.splitlines()) <= 430

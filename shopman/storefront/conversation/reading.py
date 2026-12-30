@@ -56,6 +56,7 @@ WEEK_DAYS = 7           # os dias que a raiz já mostra com o horário
 ORDERS = 10             # os pedidos que a pessoa pode apontar
 SOMEONE = "o entregador"
 SAYS = "A casa diz nesta mensagem, e você não repete"
+NOTHING_ELSE = "A casa só informou isso. O que esta resposta não diz, a casa não sabe dizer."
 ANSWERS = {"contains": "leva", "may_contain": "pode levar", "unknown": "não sei dizer se leva", "free": "a receita não leva"}
 CONTACT = "a cozinha é compartilhada, e pode haver contato"
 MODES = {"delivery": "entrega", "pickup": "retirada"}
@@ -113,20 +114,22 @@ def _root(page: _Page) -> tuple[Offer, ...]:
     _yours(page)
 
     items, listed = {item.sku: item for item in catalog.items}, set()
-    page.lines.append("Cardápio, sem preço nem disponibilidade: consulte menu ou product.")
+    page.lines.append("Cardápio, sem preço nem disponibilidade, que estão em menu e em product:")
     for section in catalog.sections:
         fresh = [sku for sku in section.skus if sku not in listed] if not section.is_dynamic else []
         if fresh:
             page.lines.append(f"[{section.category.name if section.category else section.label}]")
-        page.lines += [" | ".join(filter(None, (sku, items[sku].name, _inside(items[sku].short_description)))) for sku in fresh]
+        page.lines += [": ".join(filter(None, (items[sku].name, _inside(items[sku].short_description)))) for sku in fresh]
         listed.update(fresh)
 
     day, groups = {"text": 10}, [EVERYTHING, *(section.category.ref for section in catalog.sections if section.category)]
     mine = [order.ref for order in page.orders]
     return (
-        _look("menu", "Preço e disponibilidade de um grupo do cardápio num dia, AAAA-MM-DD.",
+        _look("menu", "Preço e disponibilidade de um grupo do cardápio num dia, AAAA-MM-DD. Os próximos dias: " + "; ".join(
+            f"{_label(ahead)} é {ahead}" for ahead in (_today() + timedelta(days=days) for days in range(WEEK_DAYS))) + ".",
               {"group": {"enum": groups}, "day": day}),
-        _look("product", "Tudo de um item: preço, quando tem, ingredientes, alérgenos, opções e conservação.",
+        _look("product", "Tudo de um item: preço, quando tem, ingredientes, alérgenos, opções e conservação. O código de cada item: "
+              + "; ".join(f"{sku} é {item.name}" for sku, item in items.items()) + ".",
               {"sku": {"enum": list(items)}}),
         _look("hours", "Se a casa abre num dia, e a que horas, AAAA-MM-DD.", {"day": day}),
         *([_look("order", "Onde está um pedido desta pessoa, em andamento ou já encerrado.", {"order": {"enum": mine}})] if mine else []),
@@ -150,7 +153,7 @@ def _cart(page: _Page) -> None:
     for line in cart.items:
         waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
         page.add(
-            f"Na sacola, {json_quantity(line.qty)} {line.name} ({line.sku})", line.options_summary, line.line_total_display,
+            f"Na sacola, {json_quantity(line.qty)} {line.name}", line.options_summary, line.line_total_display,
             None if line.is_available or waiting else UNAVAILABLE,
             _inside(line.promise.text if line.promise else line.planned_for_notice or line.waitlist_notice),
         )
@@ -222,10 +225,11 @@ def _menu(page: _Page, group: str, day: str) -> None:
 def _product(page: _Page, sku: str) -> None:
     item = build_product_detail(sku=sku, channel_ref=page.channel, session=page.cart, customer=page.customer)
     if item is None:        # saiu do canal entre a mesa e o pedido
-        page.add(sku, UNAVAILABLE)
+        known = catalog_context.products_by_sku([sku], only_published=False).get(sku)
+        page.add(known.name if known else "Este item", UNAVAILABLE)
         return
     name = item.name
-    _offered(page, item, None, f"dá para pedir até {item.available_qty}" if item.available_qty is not None else None)
+    _offered(page, item, None, f"dá para pedir até {units(item.available_qty)}" if item.available_qty is not None else None)
     page.add(name, _inside(item.short_description),
              _inside(item.long_description) if item.long_description != item.short_description else None)
     page.add(name, item.unit_weight_label, item.approx_dimensions_label, _inside(item.made_to_order_label),
@@ -245,7 +249,7 @@ def _product(page: _Page, sku: str) -> None:
                  *(f"{_inside(row.label)} {row.value_display} {row.unit}" for row in item.nutrition.rows))
     if not item.can_add_to_cart:
         other = _instead(page, sku)
-        page.add(f"No lugar de {name}", f"a casa tem {other['name']} ({other['sku']})" if other else "a casa não tem outro parecido")
+        page.add(f"No lugar de {name}", f"a casa tem {other['name']}" if other else "a casa não tem outro parecido")
 
 
 def _offered(page: _Page, item, day: date | None, most: str | None = None) -> None:
@@ -255,7 +259,7 @@ def _offered(page: _Page, item, day: date | None, most: str | None = None) -> No
     when = _inside(promise.text if promise else item.availability_label)
     if day and promise:
         when = f"disponível {when}".strip()
-    page.add(f"{item.name} ({item.sku}), {_label(day or _today())}",
+    page.add(f"{item.name}, {_label(day or _today())}",
              _money(final) + (f", em promoção (era {_money(listed)})" if final < listed else ""),
              when if item.can_add_to_cart else UNAVAILABLE, most if item.can_add_to_cart else None)
 
@@ -291,7 +295,7 @@ def _allergens(page: _Page, item) -> None:
     must = [part for key, part in options.items() if key[1] in {group["ref"] for group in item.option_groups if group["min"]}]
     page.add(f"{item.name}, dieta declarada da receita, sem contar escolhas", ", ".join(labels[item.sku]["dietary_info"]))
     page.add("Alérgenos", "fale deles só se a pessoa perguntar ou avisar", item.trace_notice and
-             "se ela contou que tem alergia, consulte também question com allergens: o aviso inteiro da cozinha sai na mensagem")
+             "o aviso inteiro da cozinha é a resposta de question com allergens")
     page.add(f"{item.name}, alérgenos", *told(comes + must, comes))
     for (_sku, _group, option), part in options.items():
         page.add(f"{item.name}, alérgenos só da escolha {option}", *told([part], [part]))
@@ -309,7 +313,7 @@ def _instead(page: _Page, sku: str) -> dict | None:
 def _hours(page: _Page, day: str) -> None:
     target = _date(day)
     if target is None:
-        page.lines.append("Não entendi o dia: peça de novo, como AAAA-MM-DD")
+        page.lines.append("O dia não foi entendido: a loja lê AAAA-MM-DD")
         return
     _day(page, target)
     if not calendar.is_open_on(target):
@@ -326,7 +330,10 @@ def _day(page: _Page, day: date, of: str = "Horário de") -> None:
     told = f"das {format_shifts(shifts)}" if shifts else "a casa não informou o horário"
     if not calendar.is_open_on(day):
         told = f"fechado ({label})" if label else "fechado"
-    page.add(f"{of} {_label(day)}, {day}", told)
+    elif shifts and day == _today() and not (now := calendar.current_business_state()).is_open and (
+            now.next_open_at is None or now.next_open_at.date() > day):
+        told = f"o atendimento de hoje já terminou; foi {told}"
+    page.add(f"{of} {_label(day)}", told)
 
 
 def _questions(channel: str) -> list:
@@ -339,12 +346,9 @@ def _question(page: _Page, about: str) -> None:
     if found is None:
         page.lines.append("A casa não tem essa resposta publicada")
         return
-    page.lines.append(f"Pergunta que a casa responde: {found.question}")
+    page.lines += [f"Pergunta que a casa responde: {found.question}", " ".join(found.answer.split()), NOTHING_ELSE]
     if about == "allergens":        # é de saúde: sai com as palavras da casa
-        page.blocks.append(Block(found.answer, f"{SAYS}: {found.answer}"))
-    else:
-        page.lines.append(found.answer)
-    page.lines.append("É só isso que a casa informou. Se a pessoa perguntou outra coisa, a resposta não está aqui: diga que não sabe.")
+        page.blocks.append(Block(found.answer, "[a casa manda esta resposta inteira nesta mensagem]"))
     maps = Shop.load().maps_url
     if about == "location" and maps:
         page.blocks.append(Block(DIRECTIONS.format(url=maps), "[a casa manda o link do mapa nesta mensagem]"))
@@ -385,6 +389,11 @@ def _order(page: _Page, order: str) -> None:
     page.add(f"{ref}, itens", ", ".join(f"{line.qty} {line.name}" for line in shown.items))
     page.add(ref, f"total {shown.total_display}", _inside(shown.payment_status_label), until and f"prazo {until}")
     page.add(ref, _inside(shown.cancellation_note), _inside(shown.cancellation_money_line))
+
+
+def units(count: int) -> str:
+    """A quantidade com a unidade: "até 29", ao lado de "terça, 29/12", foi lido como o dia 29."""
+    return f"{count} unidade{'' if count == 1 else 's'}"
 
 
 def _today() -> date:
