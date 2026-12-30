@@ -12,10 +12,10 @@ import PreferencesPage from '~/pages/conta/preferencias.vue'
 import ProductPage from '~/pages/produto/[sku].vue'
 
 const STATES = [
-  { sku: 'TEM', dietary_warnings: ['Contém ovos'], dietary_missing: [], allergens_status: 'informed' },
-  { sku: 'PODE-CONTER', dietary_warnings: ['Pode conter soja'], dietary_may_contain: ['soja'], dietary_missing: [], allergens_status: 'informed' },
-  { sku: 'NAO-INFORMADO', dietary_warnings: [], dietary_missing: ['Alérgenos não informados'], allergens_status: 'unknown' },
-  { sku: 'NAO-TEM', dietary_warnings: [], dietary_missing: [], allergens_status: 'informed' }
+  { sku: 'TEM', dietary_answer: 'contains', dietary_warnings: ['Contém ovos'], dietary_missing: [], allergens_status: 'informed' },
+  { sku: 'PODE-CONTER', dietary_answer: 'may_contain', dietary_warnings: ['Pode conter soja'], dietary_may_contain: ['soja'], dietary_missing: [], allergens_status: 'informed' },
+  { sku: 'NAO-INFORMADO', dietary_answer: 'unknown', dietary_warnings: [], dietary_missing: ['Alérgenos não informados'], allergens_status: 'unknown' },
+  { sku: 'NAO-TEM', dietary_answer: 'free', dietary_warnings: [], dietary_missing: [], allergens_status: 'informed' }
 ]
 const BADGES: Record<string, string> = { TEM: 'Contém ovos', 'PODE-CONTER': 'Pode conter soja', 'NAO-INFORMADO': 'Alérgenos não informados' }
 const ANY_BADGE = /Contém|Pode conter|não informad/

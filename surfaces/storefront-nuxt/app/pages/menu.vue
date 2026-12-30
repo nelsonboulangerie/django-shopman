@@ -894,7 +894,7 @@ useHead({
                 <!-- "Compatível" fala da composição; o contato na produção quem diz é o aviso da casa. -->
                 <p v-if="dietaryFilterOn && catalog?.food_safety_notice" class="mt-2 shop-meta" data-menu-food-safety-notice>{{ catalog.food_safety_notice }}</p>
                 <UiButton
-                  v-if="dietaryFilterOn && dietaryHidden.mayContain"
+                  v-if="dietaryFilterOn && dietaryHidden.may_contain"
                   variant="outline"
                   size="sm"
                   class="mr-2 mt-2 h-auto min-h-8 whitespace-normal text-left"
@@ -904,7 +904,7 @@ useHead({
                   {{ showMayContain ? 'Esconder' : 'Ver' }} itens que podem conter {{ mayContainWhat }}
                 </UiButton>
                 <UiButton
-                  v-if="dietaryFilterOn && dietaryHidden.uninformed"
+                  v-if="dietaryFilterOn && dietaryHidden.unknown"
                   variant="outline"
                   size="sm"
                   class="mt-2"

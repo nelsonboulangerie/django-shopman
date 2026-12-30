@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-1999",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "Agora faça o #6339, porque é saúde: a loja calar no Con panna para quem marcou Sem Lactose não pode chegar à abertura",
+  "dono": "Engenharia",
+  "criado": "2026-12-28",
+  "revisar_em": "2027-01-04",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-1999: a escolha diz o alérgeno que ela traz, na opção e na linha da sacola; aceite em shopman/storefront/tests/web/test_alergeno_do_adicional.py e surfaces/storefront-nuxt/tests/components/productOptionsSheet.test.ts, vermelho-verde na CI"
+}

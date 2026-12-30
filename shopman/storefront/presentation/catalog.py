@@ -25,6 +25,7 @@ from shopman.utils.monetary import format_money
 
 from shopman.shop.discount_spread import SPLIT_OF
 from shopman.shop.observability import catalog_stage
+from shopman.shop.policies import dietary
 from shopman.shop.policies.exclusive_collections import CollectionAccess
 from shopman.shop.projections import catalog_context
 from shopman.shop.projections.copy import build_copy
@@ -39,15 +40,7 @@ from shopman.shop.projections.types import (
     CategoryProjection,
 )
 from shopman.storefront.identity import customer_pricing_hints
-from shopman.storefront.presentation.dietary import (
-    asks_diet,
-    diet_unknown,
-    has_restriction,
-    may_contain_conflicts,
-    missing_information,
-    product_notices,
-)
-from shopman.storefront.presentation.dietary import dietary_warnings as _dietary_warnings
+from shopman.storefront.presentation.dietary import DietaryNotices, dietary_notices
 from shopman.storefront.presentation.fomo import FomoBadge, showcase_badges
 from shopman.storefront.presentation.icons import collection_icon
 from shopman.storefront.presentation.promise import (
@@ -144,6 +137,9 @@ class CatalogItemProjection:
     # conflita com uma preferência ATIVA do cliente logado. Vazio p/ anônimo ou
     # sem conflito (omotenashi: avisar, nunca esconder).
     dietary_warnings: tuple[str, ...] = field(default_factory=tuple)
+    # A resposta que o filtro do cardápio segue (``shop.policies.dietary``): ``contains``, ``may_contain``, ``unknown``
+    # ou ``free``. Só ``free`` é compatível.
+    dietary_answer: str = dietary.UNKNOWN
 
     # Available quantity for stock-aware UX. None = demand-based/untracked
     # (sem teto). Integer = exato. Permite o menu abrir o modal de estoque
@@ -153,7 +149,6 @@ class CatalogItemProjection:
     # Alérgenos vêm do atributo `alergenos` do registro — dado de busca/índice.
     allergens: tuple[str, ...] = field(default_factory=tuple)
     # O quanto a lista responde: ``informed`` (conferida), ``partial`` (gravada, não revisada) ou ``unknown``.
-    # Só ``informed`` sem aviso é compatível com uma preferência (#5851).
     allergens_status: str = "unknown"
     # O que o item pode conter e o cliente evita ("soja"), quando a composição não conflita: sai do filtro com
     # contagem própria. O aviso no card ("Pode conter soja") vem em ``dietary_warnings``, com os outros.
@@ -389,7 +384,7 @@ def build_catalog(
         subscribed_skus = notify_subscribed_skus(request)
         session_key = _session_key(request, session)
         active_food_prefs = _active_food_prefs(request)
-        has_food_restrictions = has_restriction(active_food_prefs)
+        has_food_restrictions = bool(dietary.answerable(active_food_prefs))
 
     # Flatten once for batching; remember grouping for sections.
     all_products: list[Any] = []
@@ -783,7 +778,8 @@ def _build_items(
     # Batch: rotulagem do registro de atributos, pela projection (presentation
     # não alcança `shop.services`). Uma leitura de definição para N produtos.
     label_by_sku = catalog_context.label_attributes_by_sku(products)
-    recipe_diets = catalog_context.recipe_diets(skus) if asks_diet(active_food_prefs) else {}
+    recipe_diets = catalog_context.recipe_diets(skus) if dietary.asks_diet(active_food_prefs) else {}
+    option_groups_by_sku = option_groups_with_notices(products, active_food_prefs)
 
     # Batch: listing prices.
     price_map = catalog_context.listing_price_map(skus, channel_ref)
@@ -866,15 +862,11 @@ def _build_items(
         primary = collections_by_sku[p.sku].primary
         primary_meta = primary.metadata if primary and isinstance(primary.metadata, dict) else {}
 
-        rotulo = label_by_sku.get(p.sku) or {}
-        dietary = list(rotulo.get("dietary_info") or ())
-        allergens = tuple(rotulo.get("allergens") or ())
+        rotulo = label_by_sku[p.sku]
+        dietary_info = rotulo["dietary_info"]
+        allergens = rotulo["allergens"]
         tags = _product_tags(p)
-        recipe_diet = recipe_diets.get(p.sku)
-        conflicts = _dietary_warnings(
-            active_food_prefs, dietary_info=dietary, allergens=allergens, recipe_diet=recipe_diet
-        )
-        may_contain = may_contain_conflicts(active_food_prefs, rotulo.get("allergens_may_contain") or ())
+        restriction = dietary_notices(active_food_prefs, [(rotulo, recipe_diets.get(p.sku))])
 
         result.append(
             CatalogItemProjection(
@@ -889,7 +881,7 @@ def _build_items(
                     p,
                     tags=tags,
                     allergens=allergens,
-                    dietary=tuple(str(d) for d in dietary),
+                    dietary=dietary_info,
                 ),
                 quote=price,
                 unit_weight_label=unit_weight_label(p),
@@ -900,26 +892,24 @@ def _build_items(
                 is_notifiable=is_notifiable,
                 is_notify_subscribed=is_notifiable and p.sku in subscribed_skus,
                 available_qty=available_qty,
-                dietary_info=tuple(str(d) for d in dietary),
+                dietary_info=dietary_info,
                 is_new=bool(meta.get("is_new", False)),
                 is_featured=p.sku in popular,
                 qty_in_cart=int(qty_in_cart_by_sku.get(p.sku, 0)),
                 is_favorite=p.sku in favorite_skus,
-                dietary_warnings=(*conflicts, *(f"Pode conter {name}" for name in may_contain)),
-                dietary_may_contain=() if conflicts else may_contain,
+                dietary_answer=restriction.answer,
+                dietary_warnings=restriction.warnings,
+                dietary_may_contain=restriction.may_contain,
                 dietary_unread=active_food_prefs is None,
-                dietary_unknown=diet_unknown(active_food_prefs, dietary_info=dietary, recipe_diet=recipe_diet),
-                dietary_missing=missing_information(
-                    active_food_prefs, allergens_status=rotulo.get("allergens_status") or "unknown",
-                    dietary_info=dietary, recipe_diet=recipe_diet,
-                ),
+                dietary_unknown=restriction.diet_unknown,
+                dietary_missing=restriction.missing,
                 allergens=allergens,
-                allergens_status=rotulo.get("allergens_status") or "unknown",
+                allergens_status=rotulo["allergens_status"],
                 category_color=str(primary_meta.get("color") or "") or None,
                 category_icon=str(primary_meta.get("icon") or "") or None,
                 choice_group=catalog_context.choice_group(p) or None,
                 choice_group_label=catalog_context.choice_group_label(p) or None,
-                option_groups=tuple(catalog_context.option_groups(p)),
+                option_groups=option_groups_by_sku[p.sku],
                 promise=promise,
                 fomo_badges=showcase_badges(
                     p.sku,
@@ -1352,15 +1342,37 @@ def _active_food_prefs(request: HttpRequest | None) -> frozenset[str] | None:
         return None
 
 
-def restriction_notices(request: HttpRequest | None, skus) -> dict[str, tuple[tuple[str, ...], tuple[str, ...]]]:
-    """``{sku: (warnings, missing)}`` for the customer looking (``dietary.product_notices``); empty when nothing is marked."""
-    prefs, skus = _active_food_prefs(request), list(skus)
-    if not skus or not (prefs is None or has_restriction(prefs)):
+def restriction_notices(request: HttpRequest | None, lines) -> dict[Any, DietaryNotices]:
+    """``{key: notices}`` of each ``(key, sku, options of the line)``, for the customer looking
+    (``dietary_notices``); empty when nothing is marked."""
+    prefs, lines = _active_food_prefs(request), list(lines)
+    if not lines or not (prefs is None or dietary.answerable(prefs)):
         return {}
-    products = catalog_context.products_by_sku(skus, only_published=False)
-    labels = catalog_context.label_attributes_by_sku(list(products.values()))
-    diets = catalog_context.recipe_diets(skus) if asks_diet(prefs) else {}
-    return {sku: product_notices(prefs, label, diets.get(sku)) for sku, label in labels.items()}
+    skus = {sku for _key, sku, _options in lines}
+    products = list(catalog_context.products_by_sku(skus, only_published=False).values())
+    labels = catalog_context.label_attributes_by_sku(products)
+    diets = catalog_context.recipe_diets(skus) if dietary.asks_diet(prefs) else {}
+    chosen = catalog_context.option_labels(products, [(sku, option) for _key, sku, options in lines for option in options])
+    return {
+        key: dietary_notices(prefs, [
+            (labels[sku], diets.get(sku)), *(chosen[sku, str(option.get("group") or ""), str(option["ref"])] for option in options),
+        ])
+        for key, sku, options in lines if sku in labels
+    }
+
+
+def option_groups_with_notices(products, active_prefs) -> dict[str, tuple[dict, ...]]:
+    """``{sku: option_groups}``; for who marked a restriction, each option says what IT brings, before the choice (#6339)."""
+    groups_by_sku = {product.sku: tuple(catalog_context.option_groups(product)) for product in products}
+    if not any(groups_by_sku.values()) or not (active_prefs is None or dietary.answerable(active_prefs)):
+        return groups_by_sku
+    labels = catalog_context.option_labels(products)
+    for sku, groups in groups_by_sku.items():
+        for group in groups:
+            for option in group["options"]:
+                found = dietary_notices(active_prefs, [labels[sku, group["ref"], option["ref"]]])
+                option["dietary_warnings"], option["dietary_missing"] = found.warnings, found.missing
+    return groups_by_sku
 
 
 def _food_safety_notice() -> str:

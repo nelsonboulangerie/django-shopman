@@ -87,6 +87,26 @@ def option_groups(product) -> list[dict]:
     return product_options.public_groups(product)
 
 
+def option_labels(products, line_options=()) -> dict[tuple[str, str, str], tuple[dict, str]]:
+    """``{(sku, grupo, opção): (rótulo, dieta)}`` do que cada escolha acrescenta ao produto, pelo insumo que ela gasta.
+
+    ``line_options`` são os ``(sku, opção gravada na linha)`` de uma sacola: vale o cadastro de agora, e o insumo gravado
+    responde só pela opção que já saiu dele.
+    """
+    from shopman.shop import product_options
+    from shopman.shop.services import dietary_from_recipe
+
+    ingredients = {
+        (sku, str(option.get("group") or ""), str(option["ref"])): [str(entry.get("sku")) for entry in option.get("consumes") or ()]
+        for sku, option in line_options
+    }
+    for product in products:
+        for group in product_options.parse(product):
+            for option in group.options:
+                ingredients[product.sku, group.ref, option.ref] = [entry["sku"] for entry in option.consumes]
+    return dietary_from_recipe.labels_from_ingredients(ingredients)
+
+
 def commercial_identity(product) -> CommercialIdentity:
     from shopman.offerman import get_social_attributes
 
@@ -1377,7 +1397,7 @@ def listing_validity_q(prefix: str = "listing_items__listing__") -> models.Q:
     )
 
 
-def label_attributes_by_sku(products) -> dict[str, dict]:
+def label_attributes_by_sku(products, *, with_recipe: bool = False) -> dict[str, dict]:
     """Rotulagem de compra remota por SKU: alérgenos (e o quanto a lista responde), dieta e porção.
 
     Existe aqui, e não no service, porque **presentation lê projection, nunca
@@ -1392,8 +1412,13 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
     informada; a lista vazia que ninguém revisou também não diz nada.
 
     ``allergens_may_contain`` é o contato na produção, fora o que a lista já diz que contém.
+
+    ``ingredients`` é o texto do produto; com ``with_recipe``, também o nome dos insumos da ficha (o texto do sanduíche
+    diz "pão", e é a ficha que diz de que farinha). Pede três consultas, por isso só quem pergunta por um alérgeno.
     """
-    from shopman.shop.services import attributes
+    from shopman.shop.services import attributes, dietary_from_recipe
+
+    recipe = dietary_from_recipe.recipe_ingredients([p.sku for p in products]) if with_recipe else {}
 
     allergens = attributes.get_many(products, "alergenos")
 
@@ -1413,6 +1438,7 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
             "allergens_status": allergens_status(p),
             "allergens_may_contain": attributes.may_contain(p, allergens.get(p.sku)),
             "dietary_info": tuple(str(d) for d in (dietary.get(p.sku) or []) if d),
+            "ingredients": ", ".join(filter(None, (p.ingredients_text, *recipe.get(p.sku, ())))),
             "serves": str(serves.get(p.sku) or "") or None,
         }
         for p in products

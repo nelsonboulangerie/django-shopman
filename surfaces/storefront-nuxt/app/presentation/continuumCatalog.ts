@@ -87,6 +87,7 @@ function pendingItem (item: CatalogStructureState['items'][string]): CatalogItem
     is_notifiable: false,
     is_notify_subscribed: false,
     is_favorite: false,
+    dietary_answer: 'unknown',
     dietary_warnings: [],
     dietary_may_contain: [],
     dietary_unread: false,

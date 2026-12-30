@@ -80,6 +80,9 @@ def test_the_four_states_read_the_same_on_the_menu_the_page_and_the_cart(client,
     _mark(signed_in, pref)
 
     assert _everywhere(client, in_cart.sku) == {"cardápio": badges, "produto": badges, "sacola": badges}
+    item = next(i for i in client.get("/api/v1/storefront/catalog/").json()["catalog"]["items"] if i["sku"] == in_cart.sku)
+    assert item.get("dietary_answer") == {
+        "tem": "contains", "pode conter": "may_contain", "não informado": "unknown", "não tem": "free"}[state]
 
 
 def test_who_marked_nothing_sees_no_badge(client, signed_in, in_cart):

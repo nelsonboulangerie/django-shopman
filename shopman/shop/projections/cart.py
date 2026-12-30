@@ -144,6 +144,8 @@ class CartLineProjection:
     # e se a linha tem escolha (aí ela só muda pela ``line_id``).
     options_summary: str = ""
     has_options: bool = False
+    # As escolhas como a linha as gravou, com o insumo que gastam: dado da casa, que a apresentação lê e não publica.
+    options: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -739,6 +741,7 @@ def _build_line(
         notes=str((item.get("meta") or {}).get("notes") or ""),
         options_summary=product_options.summary(product_options.line_options(item)),
         has_options=bool(product_options.own_options(product_options.line_options(item))),
+        options=tuple(product_options.own_options(product_options.line_options(item))),
         is_awaiting_confirmation=is_awaiting,
         is_ready_for_confirmation=is_ready,
         confirmation_deadline_iso=deadline_iso,

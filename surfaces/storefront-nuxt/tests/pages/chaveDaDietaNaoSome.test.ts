@@ -9,11 +9,11 @@ import MenuPage from '~/pages/menu.vue'
 
 const base = catalogContract.items.find(item => item.can_add_to_cart)!
 const item = (sku: string, extra: Record<string, unknown> = {}) => ({
-  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status: 'informed', dietary_warnings: [], dietary_may_contain: [], dietary_unknown: false, ...extra
+  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status: 'informed', dietary_answer: 'free', dietary_warnings: [], dietary_may_contain: [], dietary_unknown: false, ...extra
 })
 const bread = item('PAO-CONFERIDO')
-const cake = item('BOLO-COM-LEITE', { dietary_warnings: ['Contém lactose'] })
-const juice = item('SUCO-SEM-LISTA', { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] })
+const cake = item('BOLO-COM-LEITE', { dietary_answer: 'contains', dietary_warnings: ['Contém lactose'] })
+const juice = item('SUCO-SEM-LISTA', { allergens_status: 'unknown', dietary_answer: 'unknown', dietary_missing: ['Alérgenos não informados'] })
 
 let catalog = { items: [bread], has_food_restrictions: true } as { items: Array<ReturnType<typeof item>>, has_food_restrictions: boolean }
 registerEndpoint('/api/v1/storefront/catalog/', () => ({
@@ -89,7 +89,7 @@ it('quem não marcou nada não vê a chave nem marca nenhuma', async () => {
 
 it('o cartão de escolha diz que alguma opção está sem informação, com a chave ligada ou não', async () => {
   const option = (sku: string, extra: Record<string, unknown> = {}) => item(sku, { choice_group: 'Sucos da casa', ...extra })
-  const mixed = [option('SUCO-UVA', { allergens_status: 'partial', dietary_missing: ['Lista de alérgenos incompleta'] }), option('SUCO-LARANJA', { allergens_status: 'unknown', dietary_missing: ['Alérgenos não informados'] }), bread]
+  const mixed = [option('SUCO-UVA', { allergens_status: 'partial', dietary_answer: 'unknown', dietary_missing: ['Lista de alérgenos incompleta'] }), option('SUCO-LARANJA', { allergens_status: 'unknown', dietary_answer: 'unknown', dietary_missing: ['Alérgenos não informados'] }), bread]
   const menu = await openMenu({ items: mixed, has_food_restrictions: true })
   expect(menu.onScreen()).toContain('Há opção sem informação completa')
   await menu.toggle()
