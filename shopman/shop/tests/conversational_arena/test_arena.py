@@ -1,4 +1,5 @@
 """A arena roda: os dois lados entram no mesmo mundo, o juiz neutro conta, e a máquina do P2 funciona sem IA paga."""
+import hashlib
 import json
 
 import pytest
@@ -296,3 +297,40 @@ def test_cost_counts_what_came_from_the_cache_and_halves_off_peak(tmp_path, monk
     old = ai.Cache(None)
     old.known["k"] = {"text": "{}", "usd": 0.1, "tokens_in": 1, "tokens_out": 1, "seconds": 1.0}       # paga antes de haver o dado do cache
     assert old.get("k") and old.incomplete == 1 and "INCOMPLETO" in ai.drawn(old, "antiga")
+
+
+def test_the_empty_reviewer_measure_separates_the_request_from_the_luck(tmp_path, monkeypatch):
+    from . import empty
+
+    log = tmp_path / "pedidos.jsonl"
+    monkeypatch.setenv(ai.REQUESTS_ENV, str(log))
+    cache = ai.Cache(tmp_path / "rodada.jsonl")
+    for number in range(30):            # 30 pedidos da revisora já respondidos; dois bateram no teto. E um de quem escreve
+        stop = "max_tokens" if number in (3, 7) else "end_turn"
+        for role in ("revisa", "escreve")[: 1 + (number == 0)]:
+            asked = ai.Paid("flash:pensa", budget=ai.Budget(1), cache=cache, max_tokens=2000, salt=f"r|c{number:02d}|flash:direto|{role}")
+            key = hashlib.sha256("\x1f".join((asked.model, "pensa", "2000", asked.salt, "1", "confira", f"mesa {number}", "{}")).encode()).hexdigest()
+            cache.known[key] = {"key": key, "stop": stop, "tokens_out": 2000 if stop == "max_tokens" else 200, "seconds": 9.0, "text": "{}",
+                                "tokens_in": 1, "usd": 0.0}
+            try:
+                asked("confira", f"mesa {number}", {})
+            except ai.Truncated:
+                pass
+    requests = empty.load(log)
+    assert len(requests) == 31 and requests[0]["material"] == "mesa 0", "o pedido inteiro fica anotado"
+    picked = empty.pick(requests, cache.known)
+    assert [row["kind"] for row in picked].count("teto") == 2 and [row["kind"] for row in picked].count("comum") == 20
+    assert all(row["who"].endswith("|revisa") for row in picked) and len({row["key"] for row in picked}) == 22
+
+    def think(ceiling):                 # a mesa 3 volta sempre vazia; a 7, só com o teto menor; as outras nunca
+        def answer(instruction, material, shape):
+            if material == "mesa 3" or (material == "mesa 7" and ceiling == 1000):
+                raise ai.Truncated("cortada")
+            return {}
+        return answer
+    rows = empty.measure(picked, ai.Cache(None), ai.Budget(1), think=think)
+    assert len(rows) == 22 * 2 * 5
+    text = empty.table(picked, rows)
+    assert "teto 2000, bateram no teto: 5 de 10 idas vazias; pedidos sempre vazios 1, nunca vazios 1, às vezes 0 (de 2)" in text
+    assert "teto 1000, bateram no teto: 10 de 10 idas vazias; pedidos sempre vazios 2" in text
+    assert "teto 2000, comuns: 0 de 100 idas vazias" in text

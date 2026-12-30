@@ -18,6 +18,17 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 KEY_ENV = "CONCIERGE_PROVA_KEY"
+#: Com esta variável dizendo um arquivo, cada pedido feito a uma IA paga fica anotado nele (a chave, quem, e o pedido inteiro).
+#: Serve para refazer depois um pedido já respondido: rodar de novo a mesma rodada, sobre as respostas guardadas, não paga nada.
+REQUESTS_ENV = "CONCIERGE_PROVA_PEDIDOS"
+_requests_lock = threading.Lock()
+
+
+def keep_request(row: dict) -> None:
+    path = os.environ.get(REQUESTS_ENV)
+    if path:
+        with _requests_lock, open(path, "a", encoding="utf-8") as out:
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
 URL = "https://api.deepseek.com/anthropic/v1/messages"
 MODELS = {"pro": "deepseek-v4-pro", "flash": "deepseek-flash"}
 #: US$ por milhão no pico (entrada, entrada que veio do cache, saída). Fora do pico, metade. Conferido em 29/12/2026 em
@@ -151,6 +162,8 @@ class Paid:
             draw = self._draw
         parts = (self.model, self.mode, str(self.max_tokens), self.salt, str(draw), instruction, material, form)
         key = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
+        keep_request({"key": key, "who": self.salt, "draw": draw, "model": self.model, "mode": self.mode, "max_tokens": self.max_tokens,
+                      "instruction": instruction, "material": material, "form": form})
         row = self.cache.get(key)
         if row is None:
             try:
