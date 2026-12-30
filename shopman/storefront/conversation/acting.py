@@ -103,8 +103,8 @@ class ShopStore(reading.ShopReading):
 
 
 def _refusal(why: Refused, noted: list[tuple[str, str, str]]) -> Receipt:
-    told = [text for text, _read, _topic in noted]
-    return Receipt("refused", Block(" ".join([*told, why.text]), " ".join([*told, f"Recusado, a sacola não mudou: {why.read}"])))
+    told, read = ([one[at] or one[0] for one in noted] for at in (0, 1))
+    return Receipt("refused", Block(" ".join([*told, why.text]), " ".join([*read, f"Recusado, a sacola não mudou: {why.read}"])))
 
 
 def _when(line, data: Mapping) -> str:
@@ -328,6 +328,7 @@ class _Change:
             one = {"about": about, "whose": whose, "words": words if hers else "", "at": timezone.now().isoformat()}
             kept[reading.named(one)] = one
             self.told.append((f"Anotei a {reading.named(one)}.", "", ""))
+        self.told += [(reading._joined(reading.CONTACT), f"{reading.SAYS}: {reading.CONTACT}.", "")] if asked["allergy"] else []
         self.noted = len(self.told)
         if self.noted:
             self.talk.flags = {**(self.talk.flags or {}), "avoids": list(kept.values())}
@@ -341,7 +342,7 @@ class _Change:
         said = [f"{name} {reading.suited(about, answer)}" for name, about, answer in found]
         for opening, joint in ((" não sei dizer se ", ""), (" a receita ", "de ")):        # a frase abre com o que a casa sabe
             said = [f"{opening[1:]}{joint}{' '.join(one.split(opening))}" if opening in one else one for one in said]
-        said += [reading.CONTACT] if any(answer == "free" for *_, answer in found) else []
+        said += [reading.CONTACT] if not now and any(answer == "free" for *_, answer in found) else []        # o aviso já a disse
         said += ["se preferir, eu troco ou tiro da sacola"] if any(answer != "free" for *_, answer in found) else []
         self.told += [(reading._joined(one), "", "") for one in said]
 

@@ -35,6 +35,7 @@ from shopman.storefront.tests.e2e import _journey as journey
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock", "atlas")]
 
+KITCHEN = "A cozinha é compartilhada, e pode haver contato."
 STREET = {"route": "Rua Goiás", "neighborhood": "Centro", "city": "Londrina", "state_code": "PR", "postal_code": "86010-000"}
 
 
@@ -524,9 +525,8 @@ def test_an_allergy_told_warns_of_what_is_in_the_cart_and_of_what_comes_after(wo
     attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["trigo"], source="manual", reviewed=True)
     attributes.set(Product.objects.get(sku="BOLO"), "alergenos", ["ovos"], source="manual", reviewed=True)
     told = act(world, avoid("ovos"), assurance="transported")
-    assert told.block.text == "Anotei a alergia a ovos."        # a sacola da conta não se abre, nem para avisar
-    assert "A receita de Pão de campanha não leva ovos. A cozinha é compartilhada, e pode haver contato." in act(
-        world, avoid("ovos"), slot="m2:1").block.text
+    assert told.block.text == f"Anotei a alergia a ovos. {KITCHEN}"        # a sacola da conta não se abre, nem para avisar
+    assert act(world, avoid("ovos"), slot="m2:1").block.text == f"Anotei a alergia a ovos. {KITCHEN} A receita de Pão de campanha não leva ovos."
     receipt = act(world, receive(day=_in(1).isoformat()), put("BOLO", 1), slot="m3:1")
     assert receipt.block.text.endswith("Bolo de fubá leva ovos. Se preferir, eu troco ou tiro da sacola.") and receipt.topic == ""
     assert "Na sacola, Bolo de fubá: leva ovos" in look(world).read
@@ -560,6 +560,18 @@ def test_the_allergy_of_one_person_is_not_the_one_of_another(world):
     assert "avisou que evita: ovos (minha filha), ovos" in look(world).read
     late = act(world, forget("alergia a ovos (meu filho)"), slot="m3:1")        # a mesa era a de antes
     assert late.block.text == "Não encontrei esse aviso: a alergia a ovos (meu filho)."
+
+
+def test_who_warns_hears_about_the_kitchen_once(world):
+    """A casa diz, sem depender de a IA lembrar; e a IA lê que já foi dito, também quando o resto se recusa."""
+    attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["trigo"], source="manual", reviewed=True)
+    done = act(world, avoid("soja"), avoid("ovos", "meu filho"), put("PAO", 3)).block
+    refused = act(world, avoid("leite"), put("FORA", 1), slot="m2:1").block
+    for block in (done, refused):
+        assert block.text.count("cozinha") == block.read.count("cozinha") == 1 and KITCHEN in block.text
+        assert f"{reading.SAYS}: {reading.CONTACT}." in block.read
+    assert refused.text.startswith(f"Anotei a alergia a leite. {KITCHEN}") and "Recusado" in refused.read
+    assert act(world, forget("alergia a soja"), slot="m3:1").block.text == "Tirei a alergia a soja."
 
 
 def test_a_notice_cannot_be_taken_for_its_opposite(world):
