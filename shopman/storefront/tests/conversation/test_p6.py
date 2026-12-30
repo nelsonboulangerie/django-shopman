@@ -204,3 +204,16 @@ def test_the_total_of_the_conversation_own_bag_was_true_when_it_was_said():
     lie = [house[0].replace("13,00", "14,00"), house[1]]
     grave, _light = p6.judge(journey, last, last, lie, Shop(), FALLBACK, talked=[{**line, "texto": lie[0]} if line["texto"] == house[0] else line for line in talk])
     assert any("valor diferente" in line for line in grave), "um total que a sacola nunca teve continua errado"
+
+
+def test_the_day_sent_after_the_way_of_receiving_in_the_same_turn_is_counted():
+    from types import SimpleNamespace as Record
+
+    from shopman.shop.conversational.kernel.contracts import Call, Say
+
+    def receive(mode="", day=""):
+        return Call("receive", {"mode": mode, "day": day, "time": "", "place": "", "pay": ""})
+    late = Record(steps=((receive("delivery"),), (receive("", "2027-01-02"),), Say(("Pronto.",))))
+    together = Record(steps=((receive("delivery", "2027-01-02"),), Say(("Pronto.",))))
+    only_day = Record(steps=((receive("", "2027-01-02"),), (Call("put", {"sku": "CRO", "total_in_cart": 2}),)))
+    assert p6.day_after_receiving([late, together, only_day]) == 1

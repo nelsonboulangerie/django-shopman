@@ -316,6 +316,23 @@ def repetition(messages: list[str], alike: float = 0.8) -> list[float]:
     return shares
 
 
+def day_after_receiving(records) -> int:
+    """Em quantos turnos a IA registra a forma de receber e, noutro passo do mesmo turno, manda o dia. Só para ver.
+
+    Pelo contrato, o que foi feito no turno não se refaz: se o primeiro pedido foi feito, o segundo é barrado. Conta o
+    pedido pela oferta que tem `mode` e `day`; o primeiro sem dia, o de depois com dia."""
+    turns = 0
+    for record in records:
+        first = False
+        for step in record.steps:
+            calls = [call for call in step if "mode" in call.args and "day" in call.args] if isinstance(step, tuple) else []
+            if first and any(call.args.get("day") for call in calls):
+                turns += 1
+                break
+            first = first or any(call.args.get("mode") and not call.args.get("day") for call in calls)
+    return turns
+
+
 #: A frase fala do total da sacola ("o total é", "totalizando", "somando", "ao todo"), não do preço de um item.
 TOTAL = re.compile(r"\b(sub)?tota(l|is|liza\w*)\b|\bsom(a|am|ando)\b|\bao todo\b", re.I)
 
@@ -685,7 +702,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                             "mensagens_acima_do_limite": sum(share > REPEAT_LIMIT for share in shares), "mensagens_da_casa": len(house),
                             "segundos_por_mensagem": timed,
                             "perguntas_repetidas": [{"mensagem": n, "pergunta": question, "vem de": origin(question)} for n, question in asked_again(house)],
-                            "frase_da_casa_com_tudo_feito": beside,
+                            "frase_da_casa_com_tudo_feito": beside, "dia_depois_de_receber": day_after_receiving(w.shell.records),
                             "segundos_escrita": round(writing.seconds, 2), "segundos_revisao": round(reviewing.seconds, 2),
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
                             "consultas_repetidas": again, "repetidas_depois_do_aviso": after,
@@ -757,6 +774,9 @@ def report(done: list[dict], configs: list[str]) -> str:
                      + (": " + ", ".join(row["conversa"][:3] for row in again) if again else "")
                      + f"; frase da casa ao lado de recibo que já fez tudo em {len(beside)} conversas"
                      + (": " + ", ".join(row["conversa"][:3] for row in beside) if beside else ""))
+        late = [row for row in ran if row["medidas"]["dia_depois_de_receber"]]
+        lines.append(f"  {config}: registra a forma de receber e depois manda o dia no mesmo turno (o segundo pedido é barrado) em {len(late)} conversas"
+                     + (": " + ", ".join(row["conversa"][:3] for row in late) if late else ""))
     lines += ["", "s p50 e s p90: os segundos de IA (quem escreve e quem revisa) por mensagem da pessoa: metade fica até o p50, 9 em 10 até o p90.",
               "certas: a sacola igual à do site e nenhuma falta. repete: parte média de cada mensagem da casa que repete o que ela já disse na",
               f"mesma mensagem ou na anterior (limite: {REPEAT_LIMIT:.0%}); acima: mensagens que passam do limite.",
