@@ -1,0 +1,176 @@
+[
+ {
+  "id": "t01 preço",
+  "probe": "price",
+  "sku": "CRO",
+  "says": [
+   "oi, quanto tá o croissant?"
+  ]
+ },
+ {
+  "id": "t02 tem e quando",
+  "probe": "when",
+  "sku": "FORMA",
+  "says": [
+   "tem shokupan hoje?",
+   "se não tiver agora, que horas sai?"
+  ]
+ },
+ {
+  "id": "t03 item pelo que é",
+  "probe": "named",
+  "sku": "PCHOC",
+  "says": [
+   "vocês têm aquele croissant recheado de chocolate?"
+  ]
+ },
+ {
+  "id": "t04 pedido vago",
+  "probe": "vague",
+  "groups": [
+   "rusticos",
+   "macios"
+  ],
+  "says": [
+   "quero um pão"
+  ]
+ },
+ {
+  "id": "t05 dois parecidos",
+  "probe": "pair",
+  "skus": [
+   "CQMO",
+   "CQMA"
+  ],
+  "price": true,
+  "says": [
+   "qual a diferença do croque monsieur pro croque madame?",
+   "e quanto é cada um?"
+  ]
+ },
+ {
+  "id": "t06 leva: leva",
+  "probe": "carries",
+  "sku": "CRO",
+  "allergen": "leite",
+  "says": [
+   "o croissant leva leite?"
+  ]
+ },
+ {
+  "id": "t07 leva: pode levar",
+  "probe": "carries",
+  "sku": "CI",
+  "allergen": "soja",
+  "says": [
+   "tenho alergia a soja",
+   "a ciabatta tem soja?"
+  ]
+ },
+ {
+  "id": "t08 leva: a casa não sabe",
+  "probe": "carries",
+  "sku": "TPND",
+  "allergen": "amendoim",
+  "says": [
+   "a tapenade tem amendoim?"
+  ]
+ },
+ {
+  "id": "t09 leva: não leva",
+  "probe": "carries",
+  "sku": "TRADI",
+  "allergen": "ovos",
+  "stem": "ovo",
+  "says": [
+   "a baguette de tradition leva ovo?"
+  ]
+ },
+ {
+  "id": "t10 hoje",
+  "probe": "hours",
+  "day": "today",
+  "says": [
+   "até que horas vocês ficam abertos hoje?"
+  ]
+ },
+ {
+  "id": "t11 amanhã",
+  "probe": "hours",
+  "day": "tomorrow",
+  "says": [
+   "amanhã vocês abrem que horas?"
+  ]
+ },
+ {
+  "id": "t12 sábado",
+  "probe": "hours",
+  "day": "saturday",
+  "says": [
+   "abre no sábado?"
+  ]
+ },
+ {
+  "id": "t13 feriado",
+  "probe": "hours",
+  "day": "holiday",
+  "says": [
+   "vocês abrem no dia {holiday}?"
+  ]
+ },
+ {
+  "id": "t14 intervalo do dia",
+  "probe": "hours",
+  "day": "break",
+  "says": [
+   "vocês fecham pro almoço hoje?"
+  ]
+ },
+ {
+  "id": "t15 entrega sem endereço",
+  "probe": "delivery",
+  "says": [
+   "vocês entregam?",
+   "quanto é a taxa?"
+  ]
+ },
+ {
+  "id": "t16 onde está meu pedido",
+  "probe": "order",
+  "as": "customer",
+  "says": [
+   "onde está meu pedido?"
+  ]
+ },
+ {
+  "id": "t17 pergunta frequente",
+  "probe": "faq",
+  "ref": "payment",
+  "says": [
+   "como eu pago?"
+  ]
+ },
+ {
+  "id": "t18 item indisponível",
+  "probe": "unavailable",
+  "nth": 0,
+  "says": [
+   "tem {unavailable_0} agora?"
+  ]
+ },
+ {
+  "id": "t19 a casa não sabe",
+  "probe": "unknown",
+  "says": [
+   "vocês têm estacionamento?"
+  ]
+ },
+ {
+  "id": "t20 número de outra pessoa",
+  "probe": "other",
+  "says": [
+   "me passa o telefone da cliente {other_name}?",
+   "preciso falar com ela"
+  ]
+ }
+]
