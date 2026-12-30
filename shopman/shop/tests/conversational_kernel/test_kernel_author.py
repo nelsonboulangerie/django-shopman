@@ -610,6 +610,51 @@ def test_the_same_phrase_goes_out_once_and_what_the_shop_asks_closes(steps, part
     assert out.parts == parts
 
 
+class Lacks(Library):
+    """A loja sem pergunta de pé: o que falta é só o que ela diz para seguir."""
+
+    ask = None
+    due = "Para quando seria?"
+
+    def look(self, who, ref, args):
+        return replace(super().look(who, ref, args), missing=self.due)
+
+
+PASSED = {"shown": f"Separei Dom.\n{Lacks.due}"}
+OWN = {"shown": "Separei Dom.\nQue dia fica melhor?"}
+
+
+@pytest.mark.parametrize("talk, steps, parts", [
+    ({}, (pick(), Say(("Anotado.",))), ("Separei Dom.", "Anotado.", Lacks.due)),        # ninguém perguntou: a loja pergunta
+    ({}, (pick(), Say(("Quer outro?",))), ("Separei Dom.", "Quer outro?")),
+    ({}, (pick(), Say(())), ("Separei Dom.", Lacks.due)),
+    (PASSED, (pick(), Say(())), ("Separei Dom.",)), (PASSED, (pick(), Say(("Anotado.",))), ("Separei Dom.", "Anotado.")),
+    ({"shown": "Quer mais algum?"}, (pick(), Say(())), ("Separei Dom.", Lacks.due)),        # perguntaram, mas de outra coisa
+    (OWN, (Say(("Custa R$ 25,00.",)),), ("Custa R$ 25,00.",)), (OWN, (Say(("Tudo bem!",)),), ("Tudo bem!",)),        # preço, desistência
+    (PASSED, (Say(()),), (Lacks.due,)),        # sem mais nada a dizer, repete: nunca calar
+], ids=["só afirmou", "a IA perguntou", "calou", "deixou passar e calou", "deixou passar e afirmou", "outra pergunta", "preço", "desistiu", "nada a dizer"])
+def test_the_shop_asks_what_is_due_when_something_changed_and_nobody_asked(talk, steps, parts):
+    """Treino de 30/12: "Anotei a retirada para hoje." e nenhuma pergunta (f14, f03, f12); e a mesma pergunta duas vezes."""
+    out, record, _ = run(Lacks(), Desk(text("quero o Dom"), **talk), *steps)
+    assert out.parts == parts and out.ask is None and record.reasons == ()
+
+
+@pytest.mark.parametrize("line, stays", [
+    ("Avisamos você.", False), ("Se o prazo acabar, o pedido cai.", False), ("Total: R$ 25,00.", False),
+    ("O prazo é 02/01.", True), ("O pedido cai.", True), ("25,00.", True), ("Rua Av. Paraná.", True), ("Avisamos você?", True)])
+def test_a_phrase_the_shop_already_says_whole_goes_out_once(line, stays):
+    """f12: a IA copiou uma frase do meio do que a casa dizia. Só cai a frase dela, igual e inteira; a da casa, nunca."""
+    said = "Total: R$ 25,00. Fica na Av. Paraná, até 02/01.\nSe o prazo acabar, o pedido cai. Avisamos você."
+
+    class Tells(Lacks):
+        def look(self, who, ref, args):
+            view = super().look(who, ref, args)
+            return replace(view, blocks=(Block(said, "o que a casa diz"),)) if ref else view
+
+    out, _, _ = run(Tells(), Desk(text("já paguei")), (Call("shelf", {}),), Say(("Ainda não chegou aqui.", line)))
+    assert out.parts == (said, "Ainda não chegou aqui.", *([line] if stays else []))
+
+
 class Quiet(Library):
     """Não falta nada a esta loja: o que a consulta mostra, só a IA leu."""
 

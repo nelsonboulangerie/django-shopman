@@ -137,6 +137,15 @@ def test_the_question_the_person_let_pass_does_not_come_back_until_it_matters(ph
     assert heard.count(WHEN) == 1 and "Agora é 1 × Pão de campanha" in heard
 
 
+def test_the_shop_asks_what_is_due_when_the_mind_only_states(phone):
+    """Treino de 30/12, f14, f03 e f12: "Anotei a retirada para hoje.", e a conversa parava ali, sem ninguém perguntar o horário."""
+    act(phone.world, receive(mode="pickup"))
+    assert phone.says("3 pães", ask("put", sku="PAO", total_in_cart=3), say("Anotei os pães.")).endswith(f"Anotei os pães.\n\n{WHEN}")
+    assert phone.says("e um bolo", ask("put", sku="BOLO", total_in_cart=1), say("Quer algo mais?")).endswith("Quer algo mais?")
+    assert phone.says("quanto custa o bolo?", say("O bolo sai do forno cedo.")) == "O bolo sai do forno cedo."
+    assert phone.says("deixa, desisti", say("Tudo bem!")) == "Tudo bem!"
+
+
 def test_a_question_that_did_not_arrive_is_made_again(phone):
     act(phone.world, receive(mode="pickup"))
     phone.says("oi", say("Bom dia!"))

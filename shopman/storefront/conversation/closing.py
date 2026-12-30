@@ -33,7 +33,6 @@ from shopman.shop.services import ifood_cancellation as ifood
 from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE, join_words
 from shopman.shop.services.order_composition import effective_total_q
 from shopman.shop.services.order_helpers import json_quantity
-from shopman.storefront.concierge import service
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ORDER, OUTSIDE, Refused
@@ -227,14 +226,10 @@ class _Desk:
         return lines, blocks
 
     def missing(self, ask: Ask | None) -> str:
-        """O que falta. Se o recibo já responde à pessoa, não volta o que ele diz, nem o que ela acabou de ler e deixou passar."""
+        """O que falta. O que o recibo acabou de dizer não volta."""
         text = "O pedido segue como está." if ask and not ask.id.startswith("order:") else (
             "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS)
-        if not self.said:
-            return text
-        last = self.talk.messages.filter(kind__in=("reply", "note"), outbound_attempts__state__in=service.RECEIVED).order_by("-pk")
-        read = f"{self.said}\n{last.values_list('text', flat=True).first() or ''}"
-        return "" if text.partition(YOU_SAID)[0].lower() in read.lower() else text
+        return "" if text.partition(YOU_SAID)[0].lower() in self.said.lower() else text
 
     def offers(self, offers: tuple[Offer, ...], ask: Ask | None) -> tuple[Offer, ...]:
         asked = bool(self.asks["open"] and self.asks["open"][0] == "document")
