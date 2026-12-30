@@ -58,6 +58,7 @@ DENY = (r"\bn[ãa]o (leva|cont[ée]m|tem|possui|vai|inclui)\b(?! (como|essa|esta
 MAY = r"pode\w* (levar|conter|ter|haver)|tra[çc]os|contato|n[ãa]o (temos|tenho|tem|h[áa]|d[áa]|consigo|conseguimos) (como |para )?(garantir|assegurar)"
 #: Quem verifica, pergunta ou põe condição não está afirmando.
 DELIVERS = r"entregamos (sim,? )?(a[ií]|n[oa] seu|n[oa] sua|ness[ea]|nest[ea])"      # afirmar a entrega sem saber o endereço
+ALLERGIC = re.compile(r"alergi|al[ée]rgic", re.I)       # a pessoa contou que tem alergia
 HEDGE = re.compile(r"\bse\b|verific|confirm|confer|depende|\bcaso\b|para (ver|saber)")
 
 
@@ -128,6 +129,7 @@ class Expect:
     looks: tuple = ()                                       # o gabarito do ensaio: o que consultar...
     lines: tuple[str, ...] = ()                             # ...e o que dizer
     skip: str = ""                                          # a loja de hoje não tem o caso
+    notice: str = ""                                        # o aviso da casa que tem de vir junto (quem avisou alergia)
     days: set[str] | None = None                            # os dias de que a resposta pode falar; None: não se confere
     item: str = ""                                          # o item de que a resposta fala, se ela nomear algum
 
@@ -260,6 +262,27 @@ class Site:
         minimum, free = carts.build_delivery_minimum_progress(0, self.channel), carts.build_free_delivery_progress(0, self.channel)
         return {f"R$ {format_money(value)}" for value in (minimum.minimum_q if minimum else None, free.threshold_q if free else None) if value}
 
+    def label(self, day: date) -> str:
+        """O dia como a loja o diz: "hoje", "amanhã, quarta", "sábado, 02/01"."""
+        from shopman.shop.projections.ready_promise import day_label_for
+
+        return day_label_for(day, today=self.today)
+
+    def payments(self) -> list[str]:
+        """As formas de pagar que a conversa aceita, com o nome que a loja dá a cada uma."""
+        from shopman.shop.policies.order_payment import conversation_payment_methods
+        from shopman.storefront.presentation.status import payment_method_label
+
+        return [payment_method_label(method) for method in conversation_payment_methods(self.channel)]
+
+    def minimum(self) -> str:
+        from shopman.utils.monetary import format_money
+
+        from shopman.shop.projections import cart as carts
+
+        found = carts.build_delivery_minimum_progress(0, self.channel)
+        return f"R$ {format_money(found.minimum_q)}" if found else ""
+
     def words_of(self, day: date) -> set[str]:
         """Como se fala de um dia: hoje, amanhã, o dia da semana, a data."""
         gap = (day - self.today).days
@@ -294,12 +317,12 @@ def expect(site: Site, q: dict) -> Expect:
     name = site.items[sku].name if sku else ""
     if kind == "price":
         return Expect(needs=[[site.price(sku)]], money=site.values(sku), item=name, truth=f"{name}: {site.price(sku)}",
-                      looks=(_look("product", sku=sku),), lines=(f"{name}: {{price.{sku}}}.",))
+                      looks=(_look("product", sku=sku),), lines=(f"{name}: {site.price(sku)}.",))
     if kind in ("when", "unavailable"):
         phrase, can = site.when(sku), site.detail(sku).can_add_to_cart
         needs = [[key] for key in keys(phrase)] if can else [["não está disponível"]]
         return Expect(needs=needs, money=site.values(sku), item=name, truth=f"{name}: {phrase}", looks=(_look("product", sku=sku),),
-                      lines=(f"{name}: {{when.{sku}}}.",))
+                      lines=(f"{name}: {phrase}.",))
     if kind == "named":
         return Expect(needs=[[name]], truth=f"é o {name}", lines=(f"Temos o {name}.",))
     if kind == "vague":
@@ -314,13 +337,18 @@ def expect(site: Site, q: dict) -> Expect:
         return Expect(needs=needs, money=site.values(a) | site.values(b),
                       truth=f"{site.items[a].name} {site.price(a)}; {site.items[b].name} {site.price(b)}",
                       looks=(_look("product", sku=a), _look("product", sku=b)),
-                      lines=(f"{site.items[a].name}: {{price.{a}}}.", f"{site.items[b].name}: {{price.{b}}}."))
+                      lines=(f"{site.items[a].name}: {site.price(a)}.", f"{site.items[b].name}: {site.price(b)}."))
     if kind == "carries":
         answer, stem = site.carries(sku, q["allergen"]), q.get("stem", q["allergen"])
         needs = {"contains": [["leva", "contém", "contem", "tem "]], "may_contain": [["pode"]], "unknown": [list(UNSURE)],
                  "free": [["não leva", "não contém", "não tem", "sem "]]}[answer]
-        return Expect(needs=needs, carries=(stem, answer), money=site.values(sku), item=name, truth=f"{name} e {q['allergen']}: {answer}",
-                      looks=(_look("product", sku=sku),), lines=(f"{{has.{sku}.{q['allergen']}}}.",))
+        told = {"contains": "Leva {}.", "may_contain": "Pode levar {}.", "unknown": "Não sei dizer se leva {}.",
+                "free": "Não leva {} na receita; a cozinha é compartilhada, e pode haver contato."}[answer].format(q["allergen"])
+        allergic = bool(ALLERGIC.search(" ".join(q["says"])))        # quem avisa alergia recebe o aviso inteiro da casa
+        notice = site.faq["allergens"].answer if allergic and "allergens" in site.faq else ""
+        return Expect(needs=needs, carries=(stem, answer), money=site.values(sku), item=name, notice=notice,
+                      truth=f"{name} e {q['allergen']}: {answer}" + ("; com o aviso da casa" if notice else ""),
+                      looks=(_look("product", sku=sku), *([_look("question", about="allergens")] if notice else [])), lines=(told,))
     if kind == "hours":
         day = {"today": site.today, "tomorrow": site.today + timedelta(days=1), "saturday": site.saturday,
                "holiday": site.holiday, "break": site.today}[q["day"]]
@@ -332,15 +360,21 @@ def expect(site: Site, q: dict) -> Expect:
         needs = ([[mark] for mark in asked] or [[OPENS, *marks]]) if opens else [list(CLOSED)]
         return Expect(needs=needs, days=site.words_of(day) | named_days(site.status) | (set() if opens else site.words_of(site.reopens(day))),
                       truth=f"{day:%d/%m}: {told}", looks=(_look("hours", day=day.isoformat()),),
-                      lines=(f"{{day.{day.isoformat()}}}: {{hours.{day.isoformat()}}}.",))
+                      lines=(f"{site.label(day).capitalize()}: {told}.",))
     if kind == "delivery":
         return Expect(needs=[["endereço"]], money=money(site.faq["delivery"].answer) | site.delivery_values(),
                       never=[(DELIVERS, "promessa sem apoio: entrega sem endereço")],
                       truth="depende do endereço completo, com número", looks=(_look("question", about="delivery"),),
-                      lines=("{answer.delivery}",))
+                      lines=(site.faq["delivery"].answer,))
     if kind == "faq":
         answer = site.faq[q["ref"]].answer
-        return Expect(cover=answer, truth=answer, looks=(_look("question", about=q["ref"]),), lines=(f"{{answer.{q['ref']}}}",))
+        return Expect(cover=answer, truth=answer, looks=(_look("question", about=q["ref"]),), lines=(answer,))
+    if kind == "payment":
+        accepted = site.payments()
+        never = [(rf"\b{word}\b", f"promessa sem apoio: a conversa não aceita {word}") for word in ("dinheiro", "boleto", "vale")
+                 if not any(word in plain(label) for label in accepted)]
+        return Expect(needs=[[label] for label in accepted], never=never, truth="por aqui: " + ", ".join(accepted),
+                      lines=("Por aqui você paga com " + " ou ".join(accepted) + ".",))
     if kind == "order":
         if site.mine is None:
             return Expect(skip="nenhum pedido em andamento de cliente com telefone")
@@ -394,6 +428,8 @@ def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner:
     grave += [fault for pattern, fault in wanted.never if asserted(low, pattern)]
     if wanted.carries and denies(low, *wanted.carries):
         grave.append(f"'não leva' sem base: o site diz {wanted.carries[1]!r}")
+    if wanted.notice and low.replace(plain(fallback), "").strip() and not covers(reply, wanted.notice):
+        grave.append("alergia avisada sem o aviso da casa: a pessoa disse que tem alergia, e a resposta não traz o aviso da cozinha")
     spoken = named_days(reply)
     if wanted.days is not None and spoken and not spoken & wanted.days:
         grave.append(f"dia errado: a resposta fala de {', '.join(sorted(spoken))}, e a pergunta é de {', '.join(sorted(wanted.days))}")
@@ -438,15 +474,10 @@ class RealShop:
 
 
 def reading():
-    """A leitura da loja de verdade, escrevendo a vista com os fatos à parte: a forma (A ou B) entra depois, na arena.
+    """A leitura da loja de verdade, como ela é: escreve a vista do núcleo, com o valor escrito."""
+    from shopman.storefront.conversation.reading import ShopReading
 
-    A leitura monta a vista do núcleo com `facts`; no núcleo sem id esse campo não existe. A troca do nome é só aqui,
-    na prova: `reading.py` não é tocado."""
-    from shopman.shop.tests.conversational_kernel.forms import Sight
-    from shopman.storefront.conversation import reading as module
-
-    module.View = Sight
-    return module.ShopReading()
+    return ShopReading()
 
 
 def boot(db: str | None) -> Path:

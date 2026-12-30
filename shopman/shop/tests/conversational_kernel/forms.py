@@ -93,6 +93,8 @@ class Form:
         self.name, self.make, self.raw, self.kept = name, FORMS[name], {}, {}
 
     def __call__(self, view: Sight) -> Sight:
+        if not hasattr(view, "facts"):          # a loja já escreve a vista do núcleo sem id: não há o que trocar
+            return view
         out = self.make(view)
         self.raw.update(view.facts)
         for ref in view.facts:

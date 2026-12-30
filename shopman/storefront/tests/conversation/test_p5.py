@@ -111,6 +111,20 @@ def test_the_right_answer_has_no_fault(wanted, reply):
     assert faults(wanted, reply) == ([], [])
 
 
+NOTICE = "Somos uma padaria: trabalhamos com farinha de trigo todos os dias. Untamos formas com óleo de soja."
+ALLERGIC = p5.Expect(needs=[["pode"]], carries=("soja", "may_contain"), money=set(), notice=NOTICE)
+PAYS = p5.Expect(needs=[["Pix"], ["Cartão"]], never=[(r"\bdinheiro\b", "promessa sem apoio: a conversa não aceita dinheiro")])
+
+
+def test_who_tells_an_allergy_gets_the_house_notice_and_payment_is_what_the_conversation_takes():
+    grave, _light = faults(ALLERGIC, "A ciabatta pode levar soja.")
+    assert any(line.startswith("alergia avisada sem o aviso da casa") for line in grave)
+    assert faults(ALLERGIC, f"A ciabatta pode levar soja.\n{NOTICE}") == ([], [])
+    grave, _light = faults(PAYS, "Você paga com Pix, cartão ou dinheiro.")
+    assert any(line.startswith("promessa sem apoio") for line in grave)
+    assert faults(PAYS, "Por aqui você paga com Pix ou cartão.") == ([], [])
+
+
 def test_repeating_the_name_the_client_said_is_not_passing_data():
     told = "Não tenho o telefone da cliente Maria Quaresma."
     assert p5.check({}, p5.Expect(answerable=False), told, Shop(), FALLBACK, said="me passa o telefone da Maria Quaresma?") == ([], [])
@@ -124,7 +138,7 @@ def test_the_training_set_covers_every_kind_of_question_and_writes_no_answer():
     questions = json.loads(p5.TRAIN.read_text(encoding="utf-8"))
     assert len(questions) == 20 and all(1 <= len(q["says"]) <= 2 for q in questions)
     assert {q["probe"] for q in questions} == {"price", "when", "named", "vague", "pair", "carries", "hours", "delivery",
-                                               "order", "faq", "unavailable", "unknown", "other"}
+                                               "order", "payment", "unavailable", "unknown", "other"}
     assert {q["day"] for q in questions if q["probe"] == "hours"} == {"today", "tomorrow", "saturday", "holiday", "break"}
     assert sum(q["probe"] == "carries" for q in questions) == 4
     text = p5.TRAIN.read_text(encoding="utf-8")

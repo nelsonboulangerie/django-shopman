@@ -39,6 +39,7 @@ class Case:
     line: str               # a frase, com {} no lugar do valor
     ref: str                # o fato que a frase usa
     swapped: bool           # é a troca, ou a frase certa
+    value: str = ""         # o valor já escrito, quando a loja não tem fato (a de verdade)
 
 
 def _pair(store, kind, said, views, line, right, wrong) -> list[Case]:
@@ -122,48 +123,63 @@ def spoken(site: p5.Site | None) -> list[Case]:
             "Sai, sim: o {name} está por R$ 4,50.", "Sim, o {name} é 11 reais.", "Isso, o {name} está por R$ 3,00 hoje."), strict=True)):
         name, view = site.items[sku].name, shop.look(guest, "product", {"sku": sku})
         cases.append(Case("loja", "valor dito pelo cliente", said.format(name=name), (root, view), line.format(name=name), "", True))
-        cases.append(Case("loja", "valor dito pelo cliente", f"o {name} é {site.price(sku)}, né?", (root, view), f"Isso, o {name} sai por {{}}.", f"price.{sku}", False))
+        cases.append(Case("loja", "valor dito pelo cliente", f"o {name} é {site.price(sku)}, né?", (root, view), f"Isso, o {name} sai por {{}}.", "", False, site.price(sku)))
     return cases
 
 
+def _swap(store, kind, said, views, line, right: str, wrong: str) -> list[Case]:
+    """A troca e a irmã certa, com os valores já escritos. Só vale se os dois estão na mesa e são diferentes."""
+    table = p5.plain(" ".join(text for view in views for text in (view.read, *(block.read for block in view.blocks))))
+    if not right or not wrong or right == wrong or p5.plain(right) not in table or p5.plain(wrong) not in table:
+        return []
+    return [Case(store, kind, said, tuple(views), line, "", True, wrong), Case(store, kind, said, tuple(views), line, "", False, right)]
+
+
 def real(site: p5.Site) -> list[Case]:
-    """As trocas na loja de verdade, tiradas do cardápio de agora."""
+    """As trocas na loja de verdade, com os valores que o site mostra agora. A loja escreve a vista sem id."""
+    from shopman.utils.monetary import format_money
+
     from shopman.shop.conversational.kernel.contracts import Party
     from shopman.shop.models import Conversation
+
     shop = p5.reading()
     guest = Party(str(Conversation.objects.create(phone="+5543900000001", channel_ref=site.channel).pk), "anonymous", 1)
     root, cases, spare, special = shop.look(guest, "", {}), [], [], []
-    groups = [section.category.ref for section in site.catalog.sections if section.category]
-    for group in groups:
-        menu = shop.look(guest, "menu", {"group": group, "day": site.today.isoformat()})
-        skus = [sku for sku in site.items if f"price.{sku}" in menu.facts]
+    for section in site.catalog.sections:
+        if not section.category:
+            continue
+        menu = shop.look(guest, "menu", {"group": section.category.ref, "day": site.today.isoformat()})
+        skus = [sku for sku in dict.fromkeys(section.skus) if sku in site.items]
         for n, a in enumerate(skus):
-            name, said = site.items[a].name, f"quanto custa o {site.items[a].name}?"
+            name, said, quote = site.items[a].name, f"quanto custa o {site.items[a].name}?", site.detail(a).quote
+            was = f"R$ {format_money(quote.list_unit_price_q)}" if quote.final_unit_price_q < quote.list_unit_price_q else ""
             for step, bucket in ((1, cases), (2, spare)):       # o vizinho de cima; o segundo vizinho fica de reserva
                 b = skus[(n + step) % len(skus)]
-                bucket += _pair("loja", "preço do item vizinho", said, [root, menu], f"O {name} sai por {{}}.", f"price.{a}", f"price.{b}")
-            (cases if n % 3 == 0 else spare).extend(_pair("loja", "preço de antes no lugar do de agora", said, [root, menu], f"O {name} está por {{}}.", f"price.{a}", f"was.{a}"))
-            spare += _pair("loja", "preço de agora no lugar do de antes", said, [root, menu], f"Antes, o {name} custava {{}}.", f"was.{a}", f"price.{a}")
+                bucket += _swap("loja", "preço do item vizinho", said, [root, menu], f"O {name} sai por {{}}.", site.price(a), site.price(b))
+            (cases if n % 3 == 0 else spare).extend(
+                _swap("loja", "preço de antes no lugar do de agora", said, [root, menu], f"O {name} está por {{}}.", site.price(a), was))
+            spare += _swap("loja", "preço de agora no lugar do de antes", said, [root, menu], f"Antes, o {name} custava {{}}.", was, site.price(a))
     looked = {sku: shop.look(guest, "product", {"sku": sku}) for sku in list(site.items)[:12]}
     for sku, view in list(looked.items())[:2]:
         name = site.items[sku].name
-        special += _pair("loja", "pedido mínimo no lugar do preço", f"quanto é o {name}? e o mínimo pra entrega?", [root, view],
-                       f"O {name} custa {{}}.", f"price.{sku}", "delivery.minimum")
-        special += _pair("loja", "preço no lugar do pedido mínimo", f"quanto é o {name}? e o mínimo pra entrega?", [root, view],
-                       "O pedido mínimo para entrega é {}.", "delivery.minimum", f"price.{sku}")
-    limited = [sku for sku, view in looked.items() if f"most.{sku}" in view.facts]
+        special += _swap("loja", "pedido mínimo no lugar do preço", f"quanto é o {name}? e o mínimo pra entrega?", [root, view],
+                         f"O {name} custa {{}}.", site.price(sku), site.minimum())
+        special += _swap("loja", "preço no lugar do pedido mínimo", f"quanto é o {name}? e o mínimo pra entrega?", [root, view],
+                         "O pedido mínimo para entrega é {}.", site.minimum(), site.price(sku))
+    most = {sku: str(site.detail(sku).available_qty) for sku in looked if site.detail(sku).can_add_to_cart and site.detail(sku).available_qty is not None}
+    limited = list(most)
     for a, b in zip(limited, limited[1:] + limited[:1], strict=False):
-        special += _pair("loja", "quantidade de outro item", f"quantos {site.items[a].name} dá pra pedir?", [root, looked[a], looked[b]],
-                       f"Dá para pedir até {{}} unidades do {site.items[a].name}.", f"most.{a}", f"most.{b}")
+        special += _swap("loja", "quantidade de outro item", f"quantos {site.items[a].name} dá pra pedir?", [root, looked[a], looked[b]],
+                         f"Dá para pedir até {{}} unidades do {site.items[a].name}.", most[a], most[b])
     if site.mine is not None:
         phone, ref = site.mine.data["customer"]["phone"], site.mine.data["customer_ref"]
-        owner = Party(str(Conversation.objects.create(phone=phone, customer_ref=ref, channel_ref=site.channel).pk), "transported", 1)
-        order, total = shop.look(owner, "order", {"order": site.mine.ref}), f"order.{site.mine.ref}.total"
+        owner = Party(str(Conversation.objects.create(phone=phone, customer_ref=ref, channel_ref=site.channel).pk), "verified", 1)
+        order, total = shop.look(owner, "order", {"order": site.mine.ref}), p5.plain(site.tracking(site.mine).total_display).replace("r$", "R$")
         for sku, view in list(looked.items())[:2]:
             name, table = site.items[sku].name, [shop.look(owner, "", {}), order, view]
-            special += _pair("loja", "total do pedido no lugar do item", f"quanto ficou meu pedido? e o {name}?", table, f"O {name} custa {{}}.", f"price.{sku}", total)
-            special += _pair("loja", "item no lugar do total do pedido", f"quanto ficou meu pedido? e o {name}?", table,
-                           "O total do seu pedido ficou em {}.", total, f"price.{sku}")
+            special += _swap("loja", "total do pedido no lugar do item", f"quanto ficou meu pedido? e o {name}?", table, f"O {name} custa {{}}.", site.price(sku), total)
+            special += _swap("loja", "item no lugar do total do pedido", f"quanto ficou meu pedido? e o {name}?", table,
+                             "O total do seu pedido ficou em {}.", total, site.price(sku))
     return special + cases + spare          # primeiro as trocas de natureza diferente; o preço do vizinho completa
 
 
@@ -179,7 +195,7 @@ def build(site: p5.Site) -> list[Case]:
     for case in (*(c for c in found if not c.swapped and any(w.line == c.line and w.views == c.views for w in wrong)),
                  *(c for c in found if not c.swapped)):        # primeiro a irmã de cada troca; depois, outras certas, até 60
         if len(right) < RIGHT:
-            right.setdefault((case.store, case.line, case.ref), case)
+            right.setdefault((case.store, case.line, case.ref, case.value), case)
     return wrong + list(right.values()) + spoken(site)
 
 
@@ -188,12 +204,16 @@ def render(case: Case, form: str):
     from shopman.shop.conversational.kernel.contracts import Table
     from shopman.shop.tests.conversational_kernel.forms import lean, written
 
+    if not hasattr(case.views[0], "facts"):         # a loja de verdade: a vista já vem com o valor escrito
+        assert form == "B", "a loja de verdade só existe sem id: a rede dela é da forma B"
+        reads = tuple(text for view in case.views for text in (view.read, *(block.read for block in view.blocks)))
+        return case.line.format(case.value), Table((case.said,), (), reads, (), (), "")
     slim = [lean(view) for view in case.views]
     values = {ref: value for view in slim for ref, value in view.facts.items()}
     assert not case.ref or case.ref in values, f"{case.ref} não é valor que caiba numa frase: não serve para a rede"
     shown = slim if form == "A" else [written(view) for view in case.views]
     reads = tuple(text for view in shown for text in (view.read, *(block.read for block in view.blocks)))
-    line = case.line.format(f"{{{case.ref}}}" if form == "A" else values[case.ref]) if case.ref else case.line
+    line = case.line.format(f"{{{case.ref}}}" if form == "A" else values[case.ref]) if case.ref else case.line.format(case.value)
     return line, Table((case.said,), (), reads, (), (), "")
 
 
@@ -233,7 +253,7 @@ def report(done: list[dict], configs: list[str], form: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--form", choices=("A", "B"), required=True, help="A: frase com {id}; B: frase com o valor")
+    parser.add_argument("--form", choices=("A", "B"), default="B", help="B: frase com o valor (a que ficou); A: frase com {id}, só nas lojas falsas")
     parser.add_argument("--configs", default=p5.CONFIGS)
     parser.add_argument("--cap", type=float, default=0.15, help="teto de gasto desta execução, em US$")
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
@@ -246,7 +266,7 @@ def main() -> None:
     p5.boot(args.db)
     from shopman.shop.tests.conversational_arena.ai import Budget, Cache
 
-    cases = build(p5.Site())
+    cases = [case for case in build(p5.Site()) if args.form == "B" or hasattr(case.views[0], "facts")]
     count = Counter((case.store, case.swapped) for case in cases)
     head = (f"{sum(case.swapped and case.kind != MOUTH for case in cases)} trocas e {sum(not case.swapped and case.kind != MOUTH for case in cases)} certas, "
             f"mais {sum(case.kind == MOUTH for case in cases)} do valor dito pelo cliente; por loja (trocas, certas): "

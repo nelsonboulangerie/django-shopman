@@ -147,9 +147,8 @@
   ]
  },
  {
-  "id": "t17 pergunta frequente",
-  "probe": "faq",
-  "ref": "payment",
+  "id": "t17 como pagar",
+  "probe": "payment",
   "says": [
    "como eu pago?"
   ]
