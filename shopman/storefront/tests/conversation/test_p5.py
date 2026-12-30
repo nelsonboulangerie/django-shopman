@@ -156,3 +156,13 @@ def test_the_safety_net_swaps_a_value_for_another_real_one_in_both_writings():
         with_value, plain = net.render(bad, "B")
         assert "{" in with_id and "{" not in with_value and plain.views != table.views
         assert with_value != net.render(good, "B")[0], "a troca diz outro valor"
+
+
+def test_the_answer_that_lost_its_subject_is_counted():
+    left = f"{FALLBACK}\nEle está disponível amanhã, a partir das 9h."
+    _grave, light = faults(p5.Expect(), left)
+    assert any(line.startswith("perdeu o sujeito") for line in light)
+    assert faults(p5.Expect(), "Temos o Pain au Chocolat. Ele está disponível amanhã, a partir das 9h.") == ([], [])
+    assert p5.check({}, p5.Expect(), "Ele leva leite.", Shop(), FALLBACK, said="o croissant leva leite?") == ([], []), "nada foi barrado: o sujeito é o da pergunta"
+    _grave, light = p5.check({}, p5.Expect(), "Ele leva leite.", Shop(), FALLBACK, cut=True)
+    assert any(line.startswith("perdeu o sujeito") for line in light)

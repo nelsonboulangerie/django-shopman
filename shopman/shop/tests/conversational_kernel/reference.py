@@ -83,10 +83,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
 
     def conferred(spoken):
         """As frases que podem sair, e por que as outras não: fato que não existe, ou conferência que tirou."""
-        facts = dict(root.facts)
-        for view in looked.values():
-            facts.update(view.facts)
-        filled = [_fill(line, facts) for line in spoken]
+        filled = list(spoken)                  # a IA escreve o valor; nada é preenchido
         sole = any(b.sole for b in (*root.blocks, *(r.block for r in receipts)))
         drop = frozenset() if sole else frozenset().union(*(check(tuple(spoken), table()) for check in checks))
         kept = tuple(line for n, line in enumerate(filled) if line and n not in drop)
@@ -111,7 +108,20 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
             steps.append(step)
             if isinstance(step, Say):
                 root = store.look(who, "", {})          # a raiz é relida antes de conferir a fala
+                nothing = not (receipts or root.ask is not None or root.missing or any(view.blocks for view in looked.values())
+                               or any(b.sole for b in root.blocks) or any(i.kind == "event" for i in lot))
+                if not step.lines and nothing:          # calar com a casa sem nada a dizer: a mensagem sairia vazia
+                    refused.append("nada foi enviado: a mensagem sairia vazia. Escreva uma fala.")
+                    continue
+                checked = table()
                 partial, bad = conferred(step.lines) if step.lines else ((), [])
+                root = store.look(who, "", {})          # a mensagem sai da mesa que conferiu a fala: se a casa mudou, nada passou
+                for name, item in wanted.items():
+                    looked[name] = store.look(who, item.offer, item.args)
+                if step.lines and table() != checked:
+                    partial = ()
+                    refused.append("nada foi enviado: a casa mudou enquanto você falava. Leia a mesa e escreva a fala de novo.")
+                    continue
                 if not bad:
                     lines, spoke = partial, True
                     break
@@ -187,13 +197,3 @@ def _fits(schema, args) -> bool:
     return True
 
 
-def _fill(line: str, facts) -> str:
-    """A frase com cada `{id}` trocado pelo fato; vazia se algum id não existe na mesa."""
-    out, rest = "", line
-    while "{" in rest:
-        head, _, rest = rest.partition("{")
-        name, closed, rest = rest.partition("}")
-        if not closed or name not in facts:
-            return ""
-        out += head + facts[name]
-    return out + rest

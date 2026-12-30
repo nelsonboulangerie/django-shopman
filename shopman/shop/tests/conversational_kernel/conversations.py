@@ -1365,6 +1365,50 @@ def steps_run_out_and_the_house_speaks(new):
     quiet(w)
 
 
+# ── Sem id: a mensagem sai da mesa que conferiu a fala ───────────────────────
+@proof()
+def speech_checked_against_a_table_that_changed_goes_back_to_the_model(new):
+    w = new(Bakery)
+    w.store.fill({"pao": 1})
+    moved = []
+
+    def site_moves(line: str) -> bool:       # enquanto a fala é conferida, a pessoa mexe na sacola pelo site
+        if not moved:
+            moved.append(w.store.fill({"pao": 1, "torta": 1}))
+        return False
+
+    w.checks = (Checker(w, site_moves),)
+    w.shell.says("quanto tá a minha sacola?")
+    w.model.then(Say(("Na sua sacola tem 1 Pão.",)), Say(("Agora a sua sacola tem 1 Pão e 1 Torta.",)))
+    w.run()
+    assert len(w.model.tables) == 2, "a casa mudou durante a conferência: a fala volta à IA, que lê a mesa nova"
+    assert any("1 Torta" in view for view in w.model.tables[1].views) and w.model.tables[1].results, "com o recado do porquê"
+    assert "Na sua sacola tem 1 Pão." not in w.message and "Agora a sua sacola tem 1 Pão e 1 Torta." in w.message
+    quiet(w)
+
+
+@proof()
+def silence_that_would_send_nothing_goes_back_to_the_model(new):
+    w = new(Bakery)
+    w.shell.says("oi")
+    w.model.then(Say(()), Say(("Oi! Como posso ajudar?",)))
+    w.run()
+    assert len(w.model.tables) == 2 and w.model.tables[1].results, "a casa não tinha nada a dizer: calar volta à IA, com o motivo"
+    reads(w, "Oi! Como posso ajudar?")
+    quiet(w)
+
+
+@proof()
+def silence_stands_when_the_house_has_something_to_say(new):
+    w = new(Bakery)
+    w.store.fill({"pao": 1})
+    w.shell.says("hm")
+    w.model.then(Say(()), Say(("Não devia ter sido chamada de novo.",)))
+    w.run()
+    assert len(w.model.tables) == 1 and "Não devia" not in w.message, "a loja tem a linha do que falta: calar vale"
+    quiet(w)
+
+
 @proof()
 def empty_speech_and_nothing_to_show_gets_the_house_phrase(new):
     w = new(Bakery)

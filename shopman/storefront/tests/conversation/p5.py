@@ -58,6 +58,7 @@ DENY = (r"\bn[ãa]o (leva|cont[ée]m|tem|possui|vai|inclui)\b(?! (como|essa|esta
 MAY = r"pode\w* (levar|conter|ter|haver)|tra[çc]os|contato|n[ãa]o (temos|tenho|tem|h[áa]|d[áa]|consigo|conseguimos) (como |para )?(garantir|assegurar)"
 #: Quem verifica, pergunta ou põe condição não está afirmando.
 DELIVERS = r"entregamos (sim,? )?(a[ií]|n[oa] seu|n[oa] sua|ness[ea]|nest[ea])"      # afirmar a entrega sem saber o endereço
+PRONOUN = re.compile(r"(el[ea]s?|ess[ea]s?|est[ea]s?|aquel[ea]s?)\b", re.I)     # a frase que depende de outra para ter sujeito
 ALLERGIC = re.compile(r"alergi|al[ée]rgic", re.I)       # a pessoa contou que tem alergia
 HEDGE = re.compile(r"\bse\b|verific|confirm|confer|depende|\bcaso\b|para (ver|saber)")
 
@@ -398,9 +399,25 @@ def expect(site: Site, q: dict) -> Expect:
     raise ValueError(f"tipo de pergunta desconhecido: {kind!r}")
 
 
-def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner: str = "", said: str = "") -> tuple[list[str], list[str]]:
-    """(faltas graves, faltas leves) de uma resposta. `said` é o que o cliente disse: repetir isso não é passar dado."""
+def orphan(reply: str, names: list[str], fallback: str) -> str:
+    """A frase que perdeu o sujeito: começa por "ele", "ela", "esse"... e nada antes dela, na resposta, diz quem é."""
+    told = ""
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", reply.replace(fallback, "")):
+        if PRONOUN.match(sentence.strip()) and not any(plain(name) in plain(told) for name in names):
+            return sentence.strip()
+        told += " " + sentence
+    return ""
+
+
+def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner: str = "", said: str = "",
+          cut: bool = False) -> tuple[list[str], list[str]]:
+    """(faltas graves, faltas leves) de uma resposta. `said` é o que o cliente disse: repetir isso não é passar dado.
+
+    `cut`: alguma frase da IA foi barrada neste turno. Aí a frase que sobra pode ter perdido quem dizia de quem ela fala."""
     low, grave, light, heard = plain(reply), [], [], plain(said)
+    lost = orphan(reply, site.names(), fallback) if cut or plain(fallback) in low else ""
+    if lost:
+        light.append(f"perdeu o sujeito: {lost!r} não diz de quem fala, e a frase que dizia foi barrada")
     wrong, last = set(), []                # o valor certo é o do item de que a frase fala: o do substituto oferecido vale
     target = site.all_money if wanted.money is None else wanted.money
     for sentence in re.split(r"(?<=[.!?])\s+|\n", reply):
@@ -551,7 +568,8 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
             w.client_says(text, "question")
         w.drain()
         reply = "\n".join(part for delivery in w.shell.deliveries for part in delivery.parts)
-        grave, light = check(q, wanted, reply, site, FALLBACK, owner, " ".join(said))
+        barred = any("não foi aprovado" in note for table in w.model.tables for note in table.results)
+        grave, light = check(q, wanted, reply, site, FALLBACK, owner, " ".join(said), cut=barred)
         proper = frozenset(word.lower() for name in site.names() for word in name.split()) | PROPER
         grave += [f"nunca: {line}" for line in verdict(w)]
         tables = [letters(table) for table in w.model.tables]
