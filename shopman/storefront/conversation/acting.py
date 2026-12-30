@@ -91,7 +91,7 @@ def _why(page, error: Exception) -> Refused:
         return error
     if isinstance(error, carts.CartDayChangeRefused):
         return Refused(f"{error.title}. {error.detail}", f"{error.title}; " + ", ".join(
-            f"de {item['name']} dá até {item['available_qty']}" for item in error.items))
+            f"de {item['name']} dá até {reading.units(item['available_qty'])}" for item in error.items))
     if isinstance(error, carts.CartDateRefused):
         return Refused(error.message, f"{error.message} {_next_days()}")
     if not isinstance(error, carts.CartUnavailableError):
@@ -102,10 +102,10 @@ def _why(page, error: Exception) -> Refused:
         item, cart = (reading._label(day) for day in (error.item_date, error.cart_date))
         return Refused(f"{name} é para {item}, e a sua sacola é para {cart}. {STAYS}")
     if error.available_qty > 0:
-        return Refused(f"{name}: consigo até {error.available_qty}. {STAYS}")
+        return Refused(f"{name}: consigo até {reading.units(error.available_qty)}. {STAYS}")
     other = reading._instead(page, error.sku)
     return Refused(f"{name} {reading.UNAVAILABLE}. {STAYS}", f"{name} {reading.UNAVAILABLE}; " + (
-        f"no lugar, a casa tem {other['name']} ({other['sku']})" if other else "a casa não tem outro parecido"))
+        f"no lugar, a casa tem {other['name']}" if other else "a casa não tem outro parecido"))
 
 
 def _next_days() -> str:

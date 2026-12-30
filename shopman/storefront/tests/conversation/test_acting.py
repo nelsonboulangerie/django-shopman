@@ -160,7 +160,7 @@ def test_when_the_last_change_is_refused_nothing_changed(world, last):
 
 def test_the_refusal_says_what_is_possible(world):
     much, none = act(world, put("PAO", 500)), act(world, put("FORA", 1))
-    assert much.block.text == "Pão de campanha: consigo até 20. Deixei a sua sacola como estava."
+    assert much.block.text == "Pão de campanha: consigo até 20 unidades. Deixei a sua sacola como estava."
     assert none.block.text == "Torta não está disponível agora. Deixei a sua sacola como estava." and "outro parecido" in none.block.read
     late = act(world, receive(day=_in(400).isoformat()))
     assert "Data máxima" in late.block.text and "Os próximos dias" in late.block.read

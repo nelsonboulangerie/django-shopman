@@ -147,7 +147,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
         fresh = [sku for sku in section.skus if sku not in listed] if not section.is_dynamic else []
         if fresh:
             page.lines.append(f"[{section.category.name if section.category else section.label}]")
-        page.lines += [" | ".join(filter(None, (sku, items[sku].name, _inside(items[sku].short_description)))) for sku in fresh]
+        page.lines += [": ".join(filter(None, (items[sku].name, _inside(items[sku].short_description)))) for sku in fresh]
         listed.update(fresh)
 
     _ask_where(page)
@@ -156,7 +156,8 @@ def _root(page: _Page) -> tuple[Offer, ...]:
     return (
         _look("menu", "Preço e disponibilidade de um grupo do cardápio num dia, AAAA-MM-DD.",
               {"group": {"enum": groups}, "day": day}),
-        _look("product", "Tudo de um item: preço, quando tem, ingredientes, alérgenos, opções e conservação.",
+        _look("product", "Tudo de um item: preço, quando tem, ingredientes, alérgenos, opções e conservação. O código de cada item, para "
+              "consultar e para mudar a sacola: " + "; ".join(f"{sku} é {item.name}" for sku, item in items.items()),
               {"sku": {"enum": list(items)}}),
         _look("hours", "Se a casa abre num dia, e a que horas, AAAA-MM-DD.", {"day": day}),
         *([_look("order", "Onde está um pedido desta pessoa, em andamento ou já encerrado.", {"order": {"enum": mine}})] if mine else []),
@@ -238,7 +239,7 @@ def terms(data: Mapping) -> list[str]:
     """Como a pessoa recebe e paga, na ordem de ``UNDECIDED``; "" no que falta decidir."""
     day, slot, method = data.get("delivery_date"), data.get("delivery_time_slot"), (data.get("payment") or {}).get("method")
     return [MODES.get(data.get("fulfillment_type"), ""), _label(_date(day)) if day else "",
-            window_label(slot, for_customer=True) if slot else "", f"pagamento {payment_method_label(method)}" if method else ""]
+            _inside(window_label(slot, for_customer=True)) if slot else "", f"pagamento {payment_method_label(method)}" if method else ""]
 
 
 def avoided(talk: Conversation) -> dict[str, str]:
@@ -276,7 +277,7 @@ def _cart(page: _Page) -> None:
     for line in cart.items:
         waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
         page.add(
-            f"Na sacola, {json_quantity(line.qty)} {line.name} ({line.sku})", line.options_summary, line.line_total_display,
+            f"Na sacola, {json_quantity(line.qty)} {line.name}", line.options_summary, line.line_total_display,
             None if line.is_available or waiting else UNAVAILABLE,
             _inside(line.promise.text if line.promise else line.planned_for_notice or line.waitlist_notice),
             "com observação" if line.notes else None,
@@ -354,10 +355,11 @@ def _menu(page: _Page, group: str, day: str) -> None:
 def _product(page: _Page, sku: str) -> list[Offer] | None:
     item = build_product_detail(sku=sku, channel_ref=page.channel, session=page.cart, customer=page.customer)
     if item is None:        # saiu do canal entre a mesa e o pedido
-        page.add(sku, UNAVAILABLE)
+        known = catalog_context.products_by_sku([sku], only_published=False).get(sku)
+        page.add(known.name if known else "Este item", UNAVAILABLE)
         return
     name = item.name
-    _offered(page, item, None, f"dá para pedir até {item.available_qty}" if item.available_qty is not None else None)
+    _offered(page, item, None, f"dá para pedir até {units(item.available_qty)}" if item.available_qty is not None else None)
     page.add(name, _inside(item.short_description),
              _inside(item.long_description) if item.long_description != item.short_description else None)
     page.add(name, item.unit_weight_label, item.approx_dimensions_label, _inside(item.made_to_order_label),
@@ -377,7 +379,7 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
                  *(f"{_inside(row.label)} {row.value_display} {row.unit}" for row in item.nutrition.rows))
     if not item.can_add_to_cart:
         other = _instead(page, sku)
-        page.add(f"No lugar de {name}", f"a casa tem {other['name']} ({other['sku']})" if other else "a casa não tem outro parecido")
+        page.add(f"No lugar de {name}", f"a casa tem {other['name']}" if other else "a casa não tem outro parecido")
     if not item.option_groups:
         return None
     args: dict[str, Json] = {"qty": COUNT}
@@ -396,7 +398,7 @@ def _offered(page: _Page, item, day: date | None, most: str | None = None) -> No
     when = _inside(promise.text if promise else item.availability_label)
     if day and promise:
         when = f"disponível {when}".strip()
-    page.add(f"{item.name} ({item.sku}), {_label(day or _today())}",
+    page.add(f"{item.name}, {_label(day or _today())}",
              _money(final) + (f", em promoção (era {_money(listed)})" if final < listed else ""),
              when if item.can_add_to_cart else UNAVAILABLE, most if item.can_add_to_cart else None)
 
@@ -460,6 +462,9 @@ def _day(page: _Page, day: date, of: str = "Horário de") -> None:
     told = f"das {format_shifts(shifts)}" if shifts else "a casa não informou o horário"
     if not calendar.is_open_on(day):
         told = f"fechado ({label})" if label else "fechado"
+    elif shifts and day == _today() and not (now := calendar.current_business_state()).is_open and (
+            now.next_open_at is None or now.next_open_at.date() > day):
+        told = f"o atendimento de hoje já terminou; foi {told}"
     page.add(f"{of} {_label(day)}, {day}", told)
 
 
@@ -519,6 +524,11 @@ def _order(page: _Page, order: str) -> None:
     page.add(f"{ref}, itens", ", ".join(f"{line.qty} {line.name}" for line in shown.items))
     page.add(ref, f"total {shown.total_display}", _inside(shown.payment_status_label), until and f"prazo {until}")
     page.add(ref, _inside(shown.cancellation_note), _inside(shown.cancellation_money_line))
+
+
+def units(count: int) -> str:
+    """A quantidade com a unidade: "até 29", ao lado de "terça, 29/12", foi lido como o dia 29."""
+    return f"{count} unidade{'' if count == 1 else 's'}"
 
 
 def _today() -> date:
