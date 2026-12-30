@@ -380,7 +380,7 @@ SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem
     "endereço": r"endere[çc]o|a rua|localiza[çc][ãa]o",
     "complemento": r"complemento|apartamento|bloco",
     "troco": r"troco",
-    "mais": r"mais alguma coisa|algo mais|deseja mais",
+    "mais": r"mais alguma coisa|algo mais|algo a mais|mais algo|mais algum|mais nada|deseja mais|s[óo] isso",
 }
 
 
@@ -393,6 +393,18 @@ SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem
 RECAP = (r"\b\d{1,2}h(\d\d)?\b", r"\bpix\b|cart[ãa]o")
 OTHER = re.compile(r"\bque (eu|a gente|n[óo]s)\b|\bcham(ar|e|o|asse|ássemos|emos)\b|\bequipe\b|\batendente\b|\bverific\w+"
                    r"|\b(re)?(mand|envi)(o|ar|e|amos|emos)\b")        # "Mando o código Pix de novo?" é a casa agindo
+ONLY_THIS = "não, só isso"       # o que a pessoa diz, uma vez, quando a casa pergunta se ela quer mais alguma coisa
+SUMMARY = re.compile(r"posso registrar", re.I)
+
+
+def wants_no_more(heard: str) -> bool:
+    """A casa pergunta se a pessoa quer mais alguma coisa, e só isso: não pede dado nenhum, e a mensagem não traz o resumo.
+
+    Aí quem não tem mais nada a pedir diz "não, só isso". Com o resumo na mensagem, a resposta é a do resumo."""
+    asks_data = asked_about(heard, [subject for subject in SUBJECTS if subject != "mais"])
+    return not asks_data and not SUMMARY.search(heard) and asked_about(heard, ["mais"]) == "mais"
+
+
 ASKED_TWICE = 2         # quantas vezes a pessoa responde o mesmo assunto
 
 #: A casa também pede sem interrogação: "Selecione um horário de retirada.", "Escolha a data."
@@ -404,6 +416,11 @@ def asked_about(heard: str, left) -> str:
 
     Vale a última pergunta que fala de um assunto dela: é a que fica esperando. Na mesma frase, o que vem primeiro."""
     heard = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]\s*", ". ", heard)      # o 💛 fecha a frase, como um ponto
+    data = [subject for subject in left if subject != "mais"]      # com duas perguntas na mensagem, vale a que pede um dado
+    return _asked(heard, data) or _asked(heard, [subject for subject in left if subject == "mais"])
+
+
+def _asked(heard: str, left) -> str:
     for question in reversed([sentence for sentence in p6.sentences(heard) if sentence.endswith("?") or PROMPT.match(sentence)]):
         if OTHER.search(p5.plain(question)) or all(re.search(value, p5.plain(question)) for value in RECAP):
             continue                    # a casa oferece fazer outra coisa, ou repassa o pedido já preenchido: a pessoa não dá dado
@@ -480,6 +497,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
     replies, later, talk, turn = list(conversation.get("resumo", [])), list(conversation.get("depois", [])), [], None
     cancel = list(conversation.get("ao cancelar", []))
     nxt, answering, known = beats.pop(0), "", set()
+    no_more = False                     # ela já disse "não, só isso"
     last_subject = ""                   # o assunto da última resposta dela, enquanto a conversa não muda de assunto
     given, sent = {}, []                # o que ela já respondeu de cada assunto (e quantas vezes), e os gestos já ditos
     for _ in range(limit):
@@ -529,6 +547,10 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
             nxt, answering, last_subject = beats.pop(0), "", ""
         elif later and orders_of(line):
             nxt, answering, last_subject = later.pop(0), "", ""
+        elif not no_more and not pending.get("ask") and wants_no_more(heard):
+            # A casa perguntou se ela quer mais alguma coisa, e o roteiro não tem nada para esse momento: ela diz que não, uma
+            # vez. A casa que perguntar de novo fica sem resposta. Não é resposta a resumo nem desistência: nada está de pé.
+            nxt, answering, last_subject, no_more = {"diz": ONLY_THIS}, "", "", True
         else:
             break
     return talk

@@ -223,3 +223,32 @@ def test_the_hour_and_the_payment_are_asked_in_many_ways():
     assert p7.answer_to("Gostaria de confirmar assim mesmo?", {"hora": [late]}, {}, [], "") is None, "sem assunto em pauta, a confirmação solta não é de nada"
     assert p7.asked_about("Posso confirmar: 1 Croissant, entrega hoje das 16h às 16h30, Pix?", left) == "", "repassar o pedido não é pedir a hora"
     assert p7.asked_about("Gostaria de escolher o horário para a retirada hoje e a forma de pagamento?", left) == "hora", "dois dados pedidos: ela dá o primeiro"
+
+
+def test_no_only_this_is_said_to_the_question_of_something_else_and_never_to_the_summary():
+    for asks in ("Gostaria de mais algo?", "Algo mais?", "Gostaria de mais alguma coisa?", "Coloquei 2 × Croissant. Mais alguma coisa?", "É só isso?"):
+        assert p7.wants_no_more(asks), asks
+    summary = "Seu pedido:\n2 × Croissant: R$ 26,00\nTotal: R$ 26,00\nPosso registrar?"
+    assert not p7.wants_no_more(summary) and not p7.wants_no_more(summary + " Ou gostaria de mais alguma coisa?"), "com o resumo, a resposta é a do resumo"
+    assert not p7.wants_no_more("Qual horário você prefere? Gostaria de mais alguma coisa?"), "com duas perguntas, vale a que pede um dado"
+    assert not p7.wants_no_more("Gostaria de mais alguma coisa? Qual horário você prefere?")
+    assert not p7.wants_no_more("Anotado, obrigada.") and not p7.wants_no_more("Quer que eu chame a equipe para ver mais alguma coisa?")
+    hour = {"diz": "às 15h", "faz": [["time", "15:00"]]}
+    assert p7.answer_to("Qual horário você prefere? Gostaria de mais alguma coisa?", {"hora": [hour]}, {}, [])[0] == hour
+    more = {"diz": "põe mais 1 croissant então", "faz": [["qty", "CRO", 2]]}
+    assert p7.answer_to("Gostaria de mais alguma coisa?", {"mais": [more]}, {}, [])[0] == more, "a fala própria da conversa vem primeiro"
+    assert p7.answer_to("Gostaria de mais alguma coisa?", {"hora": [hour]}, {}, []) is None, "sem fala própria, quem responde é o 'não, só isso' da conversa"
+
+
+def test_no_only_this_is_not_a_no_to_the_summary_nor_giving_up():
+    mind = p7.Scripted(None)
+    mind.hears([])
+    assert mind.verdicts.get(p7.ONLY_THIS, "other") == "other", "quem lê o sim não o lê como não"
+    said = {"resumo": [{"diz": "sim", "quer dizer": "yes"}], "quer": {"pedido": True}}
+    turns = [{"cliente": "quero 2 croissants", "casa": "Coloquei 2 × Croissant. Gostaria de mais alguma coisa?", "segundos": 1.0, "pedidos": []},
+             {"cliente": p7.ONLY_THIS, "casa": "Qual horário você prefere?", "segundos": 1.0, "pedidos": []},
+             {"cliente": "sim", "casa": "Pedido NB-1 registrado.", "segundos": 1.0, "pedidos": ["NB-1"], "sim": True}]
+    assert p7.judge(said, turns, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK) == ([], []), "o pedido segue e fecha: não houve desistência"
+    emptied = [dict(ORDER, itens={})]
+    grave, _light = p7.judge(said, turns, emptied, {"pedido": ORDER}, Shop(), line(), FALLBACK)
+    assert any("itens" in fault for fault in grave), "a casa que esvazia a sacola por causa do 'só isso' é acusada pelo pedido diferente"
