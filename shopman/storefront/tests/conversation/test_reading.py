@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 import pytest
@@ -113,6 +113,21 @@ def _price(item: dict) -> str:
     return f"R$ {reais},{cents:02d}"
 
 
+def _said(view, of: str) -> str:
+    """O que a vista diz de uma coisa: o resto das linhas que começam por ela."""
+    return "\n".join(line.removeprefix(of).lstrip(",: ") for line in view.read.splitlines() if line.startswith(of))
+
+
+def _day(days: int) -> str:
+    """O dia como a vista o escreve: sempre com a data."""
+    names = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
+    return f"{names[_in(days).weekday()]}, {_in(days):%d/%m}" + {0: " (hoje)", 1: " (amanhã)"}.get(days, "")
+
+
+def _inside(phrase: str) -> str:
+    return phrase[:1].lower() + phrase[1:]
+
+
 def _table(view) -> str:
     """Tudo o que o núcleo entrega à IA: a leitura da vista e dos blocos, e as ofertas."""
     offers = [(offer.ref, offer.what, offer.args, offer.reason) for offer in view.offers]
@@ -126,78 +141,77 @@ def _table(view) -> str:
 def test_the_menu_is_the_one_of_the_site(world, day):
     query = f"?date={_in(day).isoformat()}" if day else ""
     site = {item["sku"]: item for item in world.api(f"storefront/menu/{query}")["catalog"]["items"]}
-    facts, suffix = world.look("menu", group="tudo", day=_in(day).isoformat()).facts, f".{_in(day)}" if day else ""
-    assert set(site) == {"PAO", "BOLO", "FORA"}
+    menu = world.look("menu", group="tudo", day=_in(day).isoformat())
+    assert set(site) == {"PAO", "BOLO", "FORA"} and len(menu.read.splitlines()) == 3
     for sku, item in site.items():
-        assert facts[f"price.{sku}{suffix}"] == _price(item)
-        assert (facts[f"when.{sku}{suffix}"] == UNAVAILABLE) is not item["can_add_to_cart"]
-        if item["can_add_to_cart"] and item["promise"] and item["promise"]["text"]:
-            assert facts[f"when.{sku}{suffix}"] == item["promise"]["text"]
+        price, when = _said(menu, f"{item['name']} ({sku}), {_day(day)}").split("; ")        # a linha diz o item e o dia
+        assert price.split(", ", 1)[0].startswith(_price(item))
+        assert (when == UNAVAILABLE) is not item["can_add_to_cart"]
+        if item["can_add_to_cart"] and item["promise"]:
+            text = _inside(item["promise"]["text"])
+            assert when == (f"disponível {text}".strip() if day else text)
 
 
 def test_an_item_in_two_groups_is_listed_once(world):
     CollectionItem.objects.create(collection=journey.seed_collection("festa", "Festa", 2), product=Product.objects.get(sku="PAO"))
     menu = world.look("menu", group="tudo", day=_in(0).isoformat())
-    assert sorted(line.split(" | ")[0] for line in menu.read.splitlines()[1:]) == ["BOLO", "FORA", "PAO"]
+    assert sorted(line.split(" (")[0] for line in menu.read.splitlines()) == ["Bolo de fubá", "Pão de campanha", "Torta"]
     assert "PAO" in world.look("menu", group="festa", day=_in(0).isoformat()).read
     assert world.look().read.count("PAO | Pão de campanha") == 1
 
 
 def test_a_promotion_says_the_two_prices(world):
     view = world.look("menu", group="paes", day=_in(1).isoformat())
-    assert (view.facts[f"price.BOLO.{_in(1)}"], view.facts[f"was.BOLO.{_in(1)}"]) == ("R$ 9,60", "R$ 12,00")
+    assert _said(view, f"Bolo de fubá (BOLO), {_day(1)}") == "R$ 9,60, em promoção (era R$ 12,00); disponível"
 
 
 def test_the_product_is_the_one_of_the_site(world):
     site, view = world.api("storefront/products/PAO/")["product"], world.look("product", sku="PAO")
-    assert view.facts["price.PAO"] == _price(site)
-    assert view.facts["when.PAO"] == site["promise"]["text"]
-    assert view.facts["most.PAO"] == str(site["available_qty"])
-    assert site["short_description"] in view.read and site["ingredients_text"] in view.read
+    assert _said(view, f"Pão de campanha (PAO), {_day(0)}") == (
+        f"{_price(site)}; {_inside(site['promise']['text'])}; dá para pedir até {site['available_qty']}")
+    assert _inside(site["short_description"]) in view.read and _inside(site["ingredients_text"]) in view.read
+    assert [line for line in view.read.splitlines() if not line.startswith(("Pão de campanha", "Alérgenos: "))] == []
 
 
 def test_what_is_not_for_sale_now_says_only_that(world):
     view = world.look("product", sku="FORA")
-    assert view.facts["when.FORA"] == UNAVAILABLE
+    assert _said(view, f"Torta (FORA), {_day(0)}") == f"R$ 18,00; {UNAVAILABLE}"
     assert not any(word in view.read.lower() for word in ("esgotado", "estoque", "pausa", "acabou"))
 
 
 def test_the_cart_is_the_one_of_the_site(world):
     site, view = world.api("storefront/cart/")["cart"], world.look()
-    assert view.facts["cart.total"] == _money(site["grand_total_display"])
-    assert view.facts["cart.fee"] == _money(site["delivery_fee_display"]) == "R$ 6,00"
-    assert view.facts["cart.1"] == "2 Pão de campanha"
-
-
-def _cart_facts(world) -> tuple[dict, list[str], str]:
-    view = world.look()
-    return view.facts, [value for ref, value in view.facts.items() if ref.startswith("cart.discount.")], view.read
+    line, total = site["items"][0], _money(site["grand_total_display"])
+    assert _said(view, "Na sacola, 2 Pão de campanha (PAO)").startswith(_money(line["line_total_display"]))
+    assert _said(view, "Sacola inteira") == f"total {total}"
+    assert _said(view, "Entrega da sacola") == f"endereço informado; taxa {_money(site['delivery_fee_display'])}"
 
 
 def test_a_promotion_is_in_the_line_and_not_again_in_the_summary(world):
     journey.seed_promotion(name="Semana do pão", skus=["PAO"], value=10)
     journey.set_cart_qty(world.client, "PAO", 3)
-    site, (facts, discounts, _read) = world.api("storefront/cart/")["cart"], _cart_facts(world)
-    assert facts["cart.1.total"] == _money(site["items"][0]["line_total_display"]) == "R$ 67,50"
-    assert discounts == [_money(row["amount_display"]) for row in site["order_discount_lines"]] == []
+    site, view = world.api("storefront/cart/")["cart"], world.look()
+    assert _said(view, "Na sacola, 3 Pão de campanha (PAO)").startswith("R$ 67,50")
+    assert site["order_discount_lines"] == [] and _said(view, "Sacola inteira") == f"total {_money(site['grand_total_display'])}"
 
 
 def test_a_coupon_is_named_and_another_reason_is_only_a_discount(world):
     journey.seed_coupon("BEMVINDO", value=10)
     journey.apply_coupon(world.client, "BEMVINDO")
-    site, (_facts, discounts, read) = world.api("storefront/cart/")["cart"], _cart_facts(world)
-    assert "Cupom BEMVINDO" in read and discounts == [_money(row["amount_display"]) for row in site["order_discount_lines"]]
+    site = world.api("storefront/cart/")["cart"]
+    amount = _money(site["order_discount_lines"][0]["amount_display"])
+    assert _said(world.look(), "Sacola inteira") == f"Cupom BEMVINDO {amount}; total {_money(site['grand_total_display'])}"
     cart = Session.objects.get(state="open")
     cart.pricing = {**cart.pricing, "manual_discount": {"total_discount_q": 500, "label": "Atraso com a dona Zuleica"}}
     cart.save(update_fields=["pricing"])
     view = world.look()
-    assert "Zuleica" not in _table(view) + str(view.facts) and "desconto: {cart.discount." in view.read
+    assert "Zuleica" not in _table(view) and "desconto " in _said(view, "Sacola inteira")
 
 
 def test_without_an_address_the_fee_is_not_said(world):
     Session.objects.update(data={"fulfillment_type": "delivery"})
     view = world.look()
-    assert "cart.fee" not in view.facts and "endereço a informar" in view.read
+    assert _said(view, "Entrega da sacola") == "endereço a informar"
 
 
 def test_the_questions_are_the_ones_of_the_site(world):
@@ -205,7 +219,17 @@ def test_the_questions_are_the_ones_of_the_site(world):
     offered = next(offer for offer in world.look().offers if offer.ref == "question").args["about"]["enum"]
     assert offered == list(site)
     for ref, answer in site.items():
-        assert world.look("question", about=ref).facts[f"answer.{ref}"] == answer
+        view = world.look("question", about=ref)
+        assert answer in view.read.splitlines() + [block.text for block in view.blocks]
+
+
+def test_an_answer_says_what_it_answers_and_that_the_rest_is_unknown(world):
+    """"Vocês têm estacionamento?" levou a IA ao endereço, e ela respondeu "temos sim" (treino, 29/12)."""
+    world.shop.formatted_address = "Avenida Central, 10, Londrina"
+    world.shop.save()
+    asked, answer, rest = world.look("question", about="location").read.splitlines()
+    assert asked == "Pergunta que a casa responde: Onde vocês ficam?" and "Avenida Central, 10" in answer
+    assert "outra coisa" in rest and "diga que não sabe" in rest
 
 
 def test_the_order_is_the_one_of_its_page(world):
@@ -213,8 +237,8 @@ def test_the_order_is_the_one_of_its_page(world):
     page, view = world.api(f"tracking/{order.ref}/"), world.look("order", order=order.ref)
     said = view.blocks[0].text
     assert page["promise"]["title"] in said and page["promise"]["message"] in said and f"/pedido/{order.ref}" in said
-    assert page["status_label"] in view.read
-    assert view.facts[f"order.{order.ref}.total"] == _money(page["total_display"])
+    assert _inside(page["status_label"]) in view.read and f"total {_money(page['total_display'])}" in view.read
+    assert all(line.startswith(f"Pedido {order.ref}") for line in view.read.splitlines())
     assert view.blocks[0].read.count("/pedido/") == 0        # o link abre o pedido: a IA não o vê
 
 
@@ -229,7 +253,7 @@ def test_what_is_missing_brings_one_other_item_that_can_be_ordered(world, monkey
     rows = [{"sku": "BOLO", "name": "Bolo de fubá", "can_order": False}, {"sku": "PAO", "name": "Pão de campanha", "can_order": True}]
     asked = []
     monkeypatch.setattr(reading.substitutes, "find", lambda sku, **where: asked.append(where) or rows)
-    assert "No lugar, a casa tem Pão de campanha (PAO)" in world.look("product", sku="FORA").read
+    assert "No lugar de Torta: a casa tem Pão de campanha (PAO)" in world.look("product", sku="FORA").read
     Session.objects.filter(state="open").update(data={"delivery_date": _in(1).isoformat()})
     monkeypatch.setattr("shopman.shop.services.availability.session_hold_dates", lambda key: [])        # sem reserva de hoje
     world.look("product", sku="FORA")
@@ -257,20 +281,22 @@ def member(world):
 def test_who_is_in_a_group_gets_the_price_and_the_menu_of_the_group(member):
     site = {item["sku"]: item for item in member.api("storefront/menu/")["catalog"]["items"]}
     menu, item = member.look("menu", group="tudo", day=_in(0).isoformat()), member.look("product", sku="PAO")
-    assert menu.facts["price.PAO"] == item.facts["price.PAO"] == _price(site["PAO"]) == "R$ 22,50"
-    assert menu.facts["price.SECRETO"] == member.look("product", sku="SECRETO").facts["price.SECRETO"] == _price(site["SECRETO"])
-    assert "SECRETO" in member.look().read
+    for sku in ("PAO", "SECRETO"):
+        line = f"{site[sku]['name']} ({sku}), {_day(0)}"
+        assert _said(menu, line).startswith(_price(site[sku]))
+        assert _said(member.look("product", sku=sku), line).startswith(_price(site[sku]))
+    assert "R$ 22,50, em promoção (era R$ 25,00)" in item.read and "SECRETO" in member.look().read
 
 
 @pytest.mark.parametrize("assurance", ["anonymous", "transported"])
 def test_who_did_not_prove_the_identity_gets_the_open_menu(member, assurance):
     menu = member.look("menu", assurance, group="tudo", day=_in(0).isoformat())
-    assert menu.facts["price.PAO"] == "R$ 25,00" and "price.SECRETO" not in menu.facts
+    assert _said(menu, f"Pão de campanha (PAO), {_day(0)}").startswith("R$ 25,00;") and "SECRETO" not in menu.read
 
 
 def test_the_free_delivery_is_the_one_of_the_group(member):
-    assert member.look().facts["delivery.free"] == "R$ 70,00"
-    assert member.look(assurance="anonymous").facts["delivery.free"] == "R$ 150,00"
+    assert "grátis a partir de R$ 70,00" in member.look().read
+    assert "grátis a partir de R$ 150,00" in member.look(assurance="anonymous").read
 
 
 # ── a pessoa ─────────────────────────────────────────────────────────────────
@@ -328,9 +354,7 @@ def test_nothing_the_shop_keeps_of_a_person_reaches_the_ai(world, settings, mome
              world.look("question", about="delivery")]
     assert "endereço informado" in root.read
     for view in views:
-        # O fato preenchido volta à IA na fala do turno seguinte, e por isso o valor dele também é limpo.
-        seen = f"{_table(view)}\n{json.dumps(view.facts, ensure_ascii=False)}"
-        assert [field for field, value in PLANTED.items() if value in seen] == []
+        assert [field for field, value in PLANTED.items() if value in _table(view)] == []
 
 
 def test_the_customer_reads_the_courier_name_and_the_ai_does_not(world, settings):
@@ -353,14 +377,14 @@ def test_only_the_owner_reads_the_order(world):
 def test_who_is_not_identified_sees_the_shop_and_no_past(world):
     order = world.buy()
     root = world.look(assurance="anonymous")
-    assert order.ref not in _table(root) and "usual" not in root.facts
+    assert order.ref not in _table(root) and "último pedido" not in root.read
     assert "Não encontrei" in world.look("order", assurance="anonymous", order=order.ref).read
 
 
-def test_the_last_order_comes_as_a_fact_to_ask_about(world):
+def test_the_last_order_comes_to_be_asked_about(world):
     journey.seed_past_order(world.customer, ref="WEB-9", items=[
         {"sku": "PAO", "name": "Pão de campanha", "qty": 3, "unit_price_q": 2500}])
-    assert world.look().facts["usual"] == "3 Pão de campanha"
+    assert "último pedido desta pessoa, para sugerir só como pergunta: 3 Pão de campanha" in world.look().read
 
 
 def test_who_only_has_the_address_of_the_channel_hears_the_state_and_no_more(world):
@@ -371,35 +395,52 @@ def test_who_only_has_the_address_of_the_channel_hears_the_state_and_no_more(wor
     assert guest.ref in _table(world.look()) and "WEB-GUEST" not in _table(world.look(assurance="transported"))
     view = world.look("order", "transported", order=order.ref)
     assert "/pedido/" not in view.blocks[0].text and view.blocks[0].text.startswith("Pedido recebido")
-    assert f"order.{order.ref}.total" not in view.facts
-    assert "usual" not in world.look(assurance="transported").facts
+    assert view.read == "" and "último pedido" not in world.look(assurance="transported").read
 
 
 @pytest.mark.parametrize("assurance", ["anonymous", "transported"])
 def test_the_cart_of_a_known_person_does_not_open_to_whoever_took_the_number(world, assurance):
     """A prova do número venceu (12 meses): o canal é o mesmo, a chave da sacola continua, e a pessoa pode ser outra."""
-    assert "cart.1" in world.look().facts
+    assert "Na sacola, 2 Pão" in world.look().read
     root = world.look(assurance=assurance)
-    assert "cart.1" not in root.facts and "Sacola: vazia" in root.read
+    assert "Na sacola" not in root.read and "Sacola: vazia" in root.read
 
 
 def test_the_cart_of_who_never_said_a_name_is_of_that_conversation(world):
     Conversation.objects.filter(pk=world.talk.pk).update(customer_ref="", phone="")
-    assert "cart.1" in world.look(assurance="anonymous").facts
+    assert "Na sacola, 2 Pão" in world.look(assurance="anonymous").read
 
 
 # ── o calendário ─────────────────────────────────────────────────────────────
 
 
-def _hours(world, day: date) -> str:
-    return world.look("hours", day=day.isoformat()).facts[f"hours.{day}"]
+def _hours(world, days: int) -> str:
+    return _said(world.look("hours", day=_in(days).isoformat()), f"Horário de {_day(days)}, {_in(days)}")
+
+
+@pytest.mark.parametrize(("hour", "now"), [
+    ((7, 0), "fechada agora; abre hoje às 8h"), ((10, 0), "aberta agora; até as 19h"), ((18, 30), "aberta agora; até as 19h"),
+    ((22, 13), "fechada agora; abre amanhã às 8h"),
+])
+def test_nothing_in_the_view_moves_with_the_clock(world, monkeypatch, hour, now):
+    """O núcleo relê a mesa depois da conferência e, se ela mudou, nada sai: a hora que corre calaria toda fala."""
+    order = world.buy()
+    looks = [("", {}), ("menu", {"group": "tudo", "day": _in(0).isoformat()}), ("menu", {"group": "tudo", "day": _in(1).isoformat()}),
+             ("product", {"sku": "PAO"}), ("product", {"sku": "BOLO"}), ("hours", {"day": _in(0).isoformat()}), ("order", {"order": order.ref})]
+    read = []
+    for minutes in (0, 4):
+        moment = timezone.make_aware(datetime.combine(_in(0), time(*hour))) + timedelta(minutes=minutes)
+        monkeypatch.setattr("django.utils.timezone.now", lambda moment=moment: moment)
+        read.append([_table(world.look(ref, **args)) for ref, args in looks])
+    assert read[0] == read[1]
+    assert _said(world.look(), world.shop.brand_name or world.shop.name) == now
 
 
 def test_a_day_with_a_break_says_the_two_shifts(world):
     world.shop.opening_hours[DAY_ORDER[_in(2).weekday()]] = {
         "open": "09:00", "close": "18:00", "breaks": [{"start": "12:00", "end": "13:00"}]}
     world.shop.save()
-    assert _hours(world, _in(2)) == "das 9h às 12h e 13h às 18h"
+    assert _hours(world, 2) == "das 9h às 12h e 13h às 18h"
 
 
 def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
@@ -409,19 +450,17 @@ def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
         {"date": _in(3).isoformat(), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"},
     ]}
     world.shop.save()
-    assert _hours(world, _in(1)) == world.look().facts[f"hours.{_in(1)}"] == "fechado (Feriado)"
-    assert _hours(world, _in(3)) == "das 9h às 13h"
-    vacation = world.look("hours", day=_in(12).isoformat()).facts
-    assert vacation[f"hours.{_in(12)}"] == "fechado (Férias coletivas)"
-    assert vacation[f"hours.{_in(21)}"] == "das 8h às 19h"        # e quando volta
-    closed = world.look("menu", group="tudo", day=_in(1).isoformat())
-    assert closed.read == "Fechado: Feriado. Escolha outra data." and not [ref for ref in closed.facts if ref.startswith("price")]
+    assert _hours(world, 1) == "fechado (Feriado)" and f"Horário de {_day(1)}, {_in(1)}: fechado (Feriado)" in world.look().read
+    assert _hours(world, 3) == "das 9h às 13h"
+    assert world.look("hours", day=_in(12).isoformat()).read.splitlines() == [
+        f"Horário de {_day(12)}, {_in(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}, {_in(21)}: das 8h às 19h"]
+    assert world.look("menu", group="tudo", day=_in(1).isoformat()).read == "Fechado: Feriado. Escolha outra data."
 
 
 def test_a_shop_without_hours_says_it_does_not_know(world):
     world.shop.opening_hours = {}
     world.shop.save()
-    assert _hours(world, _in(1)) == "a casa não informou o horário"
+    assert _hours(world, 1) == "a casa não informou o horário"
 
 
 @pytest.mark.parametrize("day", ["amanhã", "2026-02-30", "2020-01-01", "2999-01-01"])
@@ -440,18 +479,41 @@ def test_a_day_the_site_does_not_take_has_no_menu(world):
 # ── alergia ──────────────────────────────────────────────────────────────────
 
 
+def _answers(view, of: str = "Pão de campanha, alérgenos") -> dict[str, str]:
+    """Alérgeno -> a resposta da casa, como a vista a escreve."""
+    found = {}
+    for part in _said(view, f"{of}:").split("; "):
+        for says in ("pode levar", "não sei dizer se leva", "a receita não leva", "leva"):
+            if part.startswith(says):
+                found |= dict.fromkeys(part.removeprefix(says).strip().split(", "), says)
+                break
+    return found
+
+
 def test_every_allergen_of_the_house_has_an_answer(world):
-    facts = world.look("product", sku="PAO").facts
-    assert {ref.removeprefix("has.PAO.") for ref in facts if ref.startswith("has.")} == set(ALERGENOS_CANONICOS)
-    assert facts["has.PAO.leite"] == "não sei dizer se leva leite"        # ninguém informou, e o silêncio não libera
+    answers = _answers(world.look("product", sku="PAO"))
+    assert set(answers) == set(ALERGENOS_CANONICOS)
+    assert answers["leite"] == "não sei dizer se leva"        # ninguém informou, e o silêncio não libera
 
 
 def test_the_answers_are_the_ones_of_the_shop_policy(world):
     pytest.importorskip("shopman.shop.policies.dietary", reason="entra com a branch concierge/loja-alergia")
     attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["trigo"], source="manual", reviewed=True)
-    facts = world.look("product", sku="PAO").facts
-    assert facts["has.PAO.trigo"] == "leva trigo"
-    assert facts["has.PAO.leite"] == f"não leva leite na receita. {NOTICE}"
+    view = world.look("product", sku="PAO")
+    answers = _answers(view)
+    assert (answers["trigo"], answers["leite"]) == ("leva", "a receita não leva")
+    assert _said(view, "Pão de campanha, alérgenos").endswith(f"; {reading.CONTACT}")        # nunca um "não leva" sem o contato
+
+
+def test_the_whole_kitchen_notice_goes_only_when_it_is_asked_and_in_the_words_of_the_house(world):
+    """O aviso é longo: numa pergunta simples a IA o copiava inteiro. A quem tem alergia, ele sai como a casa o escreveu."""
+    item = world.look("product", sku="PAO")
+    assert NOTICE not in _table(item) and "consulte também question com allergens" in item.read
+    view = world.look("question", about="allergens")
+    assert NOTICE not in view.read and NOTICE in view.blocks[0].text and NOTICE in view.blocks[0].read
+    world.shop.food_safety_notice = ""
+    world.shop.save()
+    assert "question com allergens" not in world.look("product", sku="PAO").read        # sem aviso, a pergunta não existe
 
 
 def _options(*groups) -> None:
@@ -472,23 +534,25 @@ def _options(*groups) -> None:
 
 def test_the_same_option_in_two_groups_keeps_its_own_price(world):
     _options(("creme", 0, {"leve": []}), ("cobertura", 0, {"leve": []}))
-    facts = world.look("product", sku="PAO").facts
-    assert (facts["option.PAO.creme.leve"], facts["option.PAO.cobertura.leve"]) == ("R$ 5,00", "R$ 9,00")
+    view = world.look("product", sku="PAO")
+    prices = [_said(view, f"Pão de campanha, {group}, escolher de 0 a 1") for group in ("creme", "cobertura")]
+    assert prices == ["leve (mais R$ 5,00)", "leve (mais R$ 9,00)"]
 
 
 @pytest.mark.parametrize(("creams", "milk"), [
-    ({"nata": ["leite"], "fruta": []}, "leva leite, conforme a escolha"),
-    ({"segredo": None, "fruta": []}, "não sei dizer se leva leite, conforme a escolha"),
-    ({"fruta": []}, f"não leva leite na receita. {NOTICE}"),
+    ({"nata": ["leite"], "fruta": []}, ("leite (conforme a escolha)", "leva")),
+    ({"segredo": None, "fruta": []}, ("leite (conforme a escolha)", "não sei dizer se leva")),
+    ({"fruta": []}, ("leite", "a receita não leva")),
 ])
 def test_a_mandatory_choice_counts_in_the_answer_of_the_item(world, creams, milk):
     """O cliente come o item montado: o "não leva" vale para ele inteiro, e não só para a receita."""
     pytest.importorskip("shopman.shop.policies.dietary", reason="entra com a branch concierge/loja-alergia")
     _options(("creme", 1, creams), ("extra", 0, {"ovo": ["ovos"]}))
     view = world.look("product", sku="PAO")
-    assert view.facts["has.PAO.leite"] == milk and view.facts["has.PAO.trigo"] == "leva trigo"
-    assert view.facts["has.PAO.ovos"].startswith("não ")        # o adicional é opcional, e se diz à parte
-    assert "A escolha ovo: leva ovos" in view.read
+    answers = _answers(view)
+    assert milk in answers.items() and answers["trigo"] == "leva"
+    assert not any(says == "leva" for name, says in answers.items() if "ovos" in name)        # o adicional se diz à parte
+    assert _answers(view, "Pão de campanha, alérgenos só da escolha ovo")["ovos"] == "leva"
 
 
 def test_what_comes_in_a_set_counts_in_the_answer_of_the_set(world):
@@ -496,7 +560,7 @@ def test_what_comes_in_a_set_counts_in_the_answer_of_the_set(world):
     journey.seed_bundle("COMBO", "Combo", 3000, [(Product.objects.get(sku="PAO"), 1)], collection=Collection.objects.get(ref="paes"))
     attributes.set(Product.objects.get(sku="COMBO"), "alergenos", [], source="manual", reviewed=True)
     attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["leite"], source="manual", reviewed=True)
-    assert world.look("product", sku="COMBO").facts["has.COMBO.leite"] == "leva leite"
+    assert _answers(world.look("product", sku="COMBO"), "Combo, alérgenos")["leite"] == "leva"
 
 
 # ── a página do produto e o adaptador ────────────────────────────────────────
@@ -515,7 +579,7 @@ def test_the_product_page_answers_the_same_with_the_cart_of_the_conversation(wor
 def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
     """O núcleo de verdade sobre a loja de verdade; só a IA e a estante são de mentira."""
     asked = [(Call("product", {"sku": "PAO"}), Call("order", {"order": world.buy().ref})),
-             Say(("O pão sai por {price.PAO}. {when.PAO}.",))]
+             Say(("O pão sai por R$ 25,00 e está disponível agora.",))]
     saved = []
 
     class Script:
@@ -535,11 +599,11 @@ def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
          profile=Profile(max_steps=4, deadline_s=20, settle_s=3, fallback="Tive um tropeço aqui."))
     (out, record), said = saved[0], "\n".join(saved[0][0].parts)
     assert not record.failures and not record.cut
-    assert "O pão sai por R$ 25,00. Disponível agora." in said and "Acompanhe por aqui: " in said
+    assert "O pão sai por R$ 25,00 e está disponível agora." in said and "Acompanhe por aqui: " in said
     assert "Acompanhe por aqui" not in out.read
 
 
 def test_the_adapter_reads_no_text_and_stays_small():
     source = Path(reading.__file__).read_text(encoding="utf-8")
     imported = {alias.name for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import) for alias in node.names}
-    assert "re" not in imported and len(source.splitlines()) <= 480
+    assert "re" not in imported and len(source.splitlines()) <= 425
