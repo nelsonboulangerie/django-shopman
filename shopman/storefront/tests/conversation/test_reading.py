@@ -401,6 +401,12 @@ def _options(*groups) -> None:
     attributes.set(bread, "alergenos", ["trigo"], source="manual", reviewed=True)
 
 
+def test_the_same_option_in_two_groups_keeps_its_own_price(world):
+    _options(("creme", 0, {"leve": []}), ("cobertura", 0, {"leve": []}))
+    facts = world.look("product", sku="PAO").facts
+    assert (facts["option.PAO.creme.leve"], facts["option.PAO.cobertura.leve"]) == ("R$ 5,00", "R$ 9,00")
+
+
 # ── a página do produto e o adaptador ────────────────────────────────────────
 
 

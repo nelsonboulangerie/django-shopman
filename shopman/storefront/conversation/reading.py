@@ -273,7 +273,7 @@ def _product(page: _Page, sku: str) -> None:
         page.add("Vem com: " + ", ".join(f"{part.qty_display} {part.name}".strip() for part in item.components))
     for group in item.option_groups:
         page.add(f"{group['label']} (escolher de {group['min']} a {group['max']}): " + ", ".join(
-            f"{option['label']}" + (f" (mais {page.fact(f'option.{sku}.{option['ref']}', _money(option['price_q']))})"
+            f"{option['label']}" + (f" (mais {page.fact(f'option.{sku}.{group['ref']}.{option['ref']}', _money(option['price_q']))})"
                                     if option["price_q"] else "")
             + ("" if option["available"] else f", {UNAVAILABLE}") for option in group["options"]))
     page.add(f"Ingredientes: {item.ingredients_text or 'a casa não informou'}")
