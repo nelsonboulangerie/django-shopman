@@ -1166,5 +1166,124 @@
     ]
    }
   ]
+ },
+ {
+  "id": "c23 endereço que o mapa não acha",
+  "turns": [
+   [
+    "1 croissant pra entregar"
+   ],
+   [
+    "rua lugar nenhum, 10"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       1
+      ],
+      [
+       "receive",
+       "delivery"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "address",
+       {
+        "postal_code": "",
+        "route": "Rua Lugar Nenhum",
+        "street_number": "10",
+        "neighborhood": ""
+       }
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    1
+   ],
+   [
+    "receive",
+    "delivery"
+   ]
+  ]
+ },
+ {
+  "id": "c24 endereço fora da área",
+  "turns": [
+   [
+    "1 pain de campagne pra entregar"
+   ],
+   [
+    "avenida paulista 1000, bela vista, cep 01310-100"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CPG",
+       1
+      ],
+      [
+       "receive",
+       "delivery"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "address",
+       {
+        "postal_code": "01310-100",
+        "route": "Avenida Paulista",
+        "street_number": "1000",
+        "neighborhood": "Bela Vista",
+        "far": true
+       }
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CPG",
+    1
+   ],
+   [
+    "receive",
+    "delivery"
+   ],
+   [
+    "address",
+    {
+     "postal_code": "01310-100",
+     "route": "Avenida Paulista",
+     "street_number": "1000",
+     "neighborhood": "Bela Vista",
+     "far": true
+    }
+   ]
+  ]
  }
 ]

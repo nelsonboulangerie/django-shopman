@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 
 from shopman.storefront.tests.conversation import p6
 
@@ -16,6 +17,7 @@ class Item:
 
 
 class Shop:
+    today = date(2026, 12, 30)
     all_money = {"R$ 13,00", "R$ 15,00"}
     items = {"CRO": Item("Croissant"), "PCHOC": Item("Pain au Chocolat")}
 
@@ -90,3 +92,20 @@ def test_the_training_set_has_the_promised_conversations_and_no_written_value():
     assert sum(len(journey["turns"]) > 1 for journey in journeys) >= 18, "conversas de várias falas"
     text = p6.TRAIN.read_text(encoding="utf-8")
     assert not p6.p5.MONEY.search(text), "nenhum valor escrito à mão: o que vale é o que o site dá na hora"
+
+
+def test_no_day_and_today_are_the_same_state_and_only_today():
+    """No site o formulário de envio diz o dia, e vazio vira hoje. Qualquer outro dia de um lado e vazio do outro é diferença."""
+    one = bag(itens={"CRO": 1}, total=1300)
+    assert p6.differences({**one, "dia": "2026-12-30"}, one, "2026-12-30") == ([], [])
+    assert p6.differences(one, {**one, "dia": "2026-12-30"}, "2026-12-30") == ([], [])
+    extra, _missing = p6.differences({**one, "dia": "2026-12-31"}, one, "2026-12-30")
+    assert extra, "amanhã na sacola e nada no site: alguém mudou o dia"
+    _extra, missing = p6.differences(one, {**one, "dia": "2027-01-02"}, "2026-12-30")
+    assert missing, "o site tem sábado e a sacola não tem dia: faltou"
+    assert p6.differences({**one, "dia": "2026-12-30"}, one) != ([], []), "sem saber que dia é hoje, nada se iguala"
+
+
+def test_the_repeated_sentence_is_marked_in_the_text():
+    told = p6.marked(["Entrou: 2 Croissant. Total: R$ 26,00.", "Entrou: 2 Croissant. Seria para entrega ou retirada?"])
+    assert told[1][1].startswith("«Entrou: 2 Croissant.»") and told[1][2] == ["Entrou: 2 Croissant."] and told[0][2] == []

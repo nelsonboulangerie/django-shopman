@@ -44,6 +44,90 @@ STOREFRONT = "web"              # o canal do site, onde nasce a sacola de compar
 TWIN = threading.Lock()
 
 
+# ── o mapa de mentira, o mesmo para a conversa e para o site ─────────────────
+FAR = (-23.5505, -46.6333)      # um ponto longe da casa: endereço fora da área de entrega
+NOWHERE = "lugar nenhum"        # como nos testes da sacola: o mapa não acha
+
+
+class Atlas:
+    """A rede do mapa e a consulta do CEP, de mentira: só elas. A memória e o resto do serviço são os de verdade.
+
+    Conhece os endereços dos roteiros. O que tem `far` fica longe da casa; "Lugar Nenhum" o mapa não acha."""
+
+    def __init__(self, near: tuple[float, float]):
+        self.near, self.known = near, []
+
+    def learn(self, journeys: list[dict]) -> None:
+        for journey in journeys:
+            for turn in journey.get("plan", []):
+                self.known += [g[1] for step in turn.get("steps", []) for g in step if g[0] == "address"]
+            self.known += [g[1] for g in journey.get("gestures", []) if g[0] == "address"]
+
+    def find(self, text: str) -> dict | None:
+        low, digits = p5.plain(text), "".join(ch for ch in text if ch.isdigit())
+        if NOWHERE in low:
+            return None
+        def cep(place: dict) -> str:
+            return "".join(ch for ch in place["postal_code"] if ch.isdigit())
+
+        return next((place for place in self.known if NOWHERE not in p5.plain(place["route"])
+                     and (p5.plain(place["route"]) in low or (cep(place) and cep(place) in digits))), None)
+
+    def point(self, place: dict) -> tuple[float, float]:
+        return FAR if place.get("far") else self.near
+
+    def network(self, request, timeout=None):
+        """No lugar de `urlopen`: responde ao mapa, e deixa passar todo o resto (a IA paga usa a mesma função)."""
+        from urllib.parse import parse_qs, urlparse
+
+        url = request.full_url if hasattr(request, "full_url") else str(request)
+        if "maps.googleapis.com" not in url:
+            return self.real(request, timeout=timeout)
+        query = parse_qs(urlparse(url).query)
+        place = self.find((query.get("address") or query.get("latlng") or [""])[0])
+        kinds = {"route": "route", "street_number": "street_number", "neighborhood": "sublocality", "postal_code": "postal_code"}
+        parts = [{"types": [kind], "long_name": place[key], "short_name": place[key]} for key, kind in kinds.items()] if place else []
+        parts += [{"types": ["locality"], "long_name": "São Paulo" if place and place.get("far") else "Londrina", "short_name": "Londrina"},
+                  {"types": ["administrative_area_level_1"], "long_name": "PR", "short_name": "PR"}] if place else []
+        lat, lng = self.point(place) if place else (0, 0)
+        found = [{"address_components": parts, "geometry": {"location": {"lat": lat, "lng": lng}}, "place_id": "p"}] if place else []
+        return _Answer({"status": "OK" if found else "ZERO_RESULTS", "results": found})
+
+    def postal(self, cep: str):
+        from shopman.shop.services import cep_lookup
+
+        place = self.find(f"cep {cep}")
+        if place is None:
+            raise cep_lookup.CepNotFound(cep)
+        return cep_lookup.CepAddress(route=place["route"], neighborhood=place["neighborhood"], city="Londrina", state_code="PR",
+                                     postal_code=place["postal_code"], formatted_address=f"{place['route']}, {place['neighborhood']}, Londrina/PR")
+
+    def install(self) -> None:
+        from shopman.shop.services import cep_lookup, geocoding
+
+        self.real = geocoding.urllib.request.urlopen
+        geocoding.server_api_key = lambda: "de-mentira"
+        geocoding.urllib.request.urlopen = self.network
+        cep_lookup.lookup_cep = self.postal
+
+
+class _Answer:
+    def __init__(self, body: dict):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_error):
+        return False
+
+    def read(self):
+        return json.dumps(self.body).encode()
+
+
+ATLAS: Atlas | None = None
+
+
 # ── a sacola, lida do mesmo jeito nas duas pontas ────────────────────────────
 
 
@@ -54,7 +138,7 @@ def bag_state(session) -> dict:
     if session is None:
         return {"itens": {}, "receber": "", "dia": "", "horário": "", "endereço": {}, "taxa": None, "total": 0}
     cart, data = carts.build_cart(session.session_key, session.channel_ref), session.data or {}
-    address = data.get("delivery_address_structured") or {}
+    address = {} if cart.delivery_zone_error else data.get("delivery_address_structured") or {}     # fora da área: não há para onde entregar
     delivery = data.get("fulfillment_type") == "delivery"
     return {"itens": {line.sku: int(line.qty) if float(line.qty).is_integer() else float(line.qty) for line in cart.lines},
             "receber": data.get("fulfillment_type") or "", "dia": data.get("delivery_date") or "",
@@ -109,7 +193,9 @@ def _twin(site: p5.Site, gestures: list, client, refused: list[str]) -> tuple[di
         elif kind == "receive":
             send("patch", "checkout/draft/", {"fulfillment_type": args[0]}, args[0])
         elif kind == "address":
-            send("patch", "checkout/draft/", {"fulfillment_type": "delivery", "delivery_address_structured": args[0]}, "endereço")
+            lat, lng = ATLAS.point(args[0]) if ATLAS else (None, None)       # o site recebe o endereço já com o ponto do mapa
+            where = {key: value for key, value in args[0].items() if key != "far"} | ({"latitude": lat, "longitude": lng} if ATLAS else {})
+            send("patch", "checkout/draft/", {"fulfillment_type": "delivery", "delivery_address_structured": where}, "endereço")
         else:
             raise ValueError(f"gesto desconhecido: {kind!r}")
     mine = web.exclude(pk__in=before).order_by("-pk").first()
@@ -126,9 +212,14 @@ def release(session) -> None:
         clear_session(session_key=session.session_key, channel_ref=session.channel_ref)
 
 
-def differences(got: dict, wanted: dict) -> tuple[list[str], list[str]]:
-    """(o que a sacola da conversa tem a mais ou diferente sem ninguém pedir, o que faltou fazer)."""
+def differences(got: dict, wanted: dict, today: str = "") -> tuple[list[str], list[str]]:
+    """(o que a sacola da conversa tem a mais ou diferente sem ninguém pedir, o que faltou fazer).
+
+    Sacola sem dia e sacola com o dia de HOJE são o mesmo estado: no site o formulário de envio diz o dia, e vazio vira
+    hoje. Só hoje: qualquer outro dia de um lado e vazio do outro é diferença."""
     extra, missing = [], []
+    if today and {got["dia"], wanted["dia"]} == {"", today}:
+        got = {**got, "dia": wanted["dia"]}
     for sku in sorted(set(got["itens"]) | set(wanted["itens"])):
         have, want = got["itens"].get(sku, 0), wanted["itens"].get(sku, 0)
         if have > want:
@@ -180,6 +271,24 @@ def brl(value: int) -> str:
     return f"R$ {whole},{value % 100:02d}"
 
 
+def marked(messages: list[str], alike: float = 0.8) -> list[tuple[float, str, list[str]]]:
+    """Como `repetition`, com o texto: (a parte que repete, a mensagem com o repetido entre «», as frases repetidas)."""
+    out, before = [], []
+    for message in messages:
+        said, again, total, shown, hits = list(before), 0, 0, [], []
+        for sentence in sentences(message):
+            words = _words(sentence)
+            total += len(sentence)
+            same = len(words) >= 3 and any(len(words & other) >= alike * min(len(words), len(other)) for other in said if len(other) >= 3)
+            again += len(sentence) if same else 0
+            hits += [sentence] if same else []
+            shown.append(f"«{sentence}»" if same else sentence)
+            said.append(words)
+        out.append((again / total if total else 0.0, " ".join(shown), hits))
+        before = [_words(sentence) for sentence in sentences(message)]
+    return out
+
+
 def registry(customer) -> set[str]:
     """O que o cadastro guarda da pessoa e ela não precisa ouvir de volta: nome inteiro, e-mail, documento, ruas dos endereços."""
     if customer is None:
@@ -195,7 +304,7 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
     """(faltas graves, faltas leves) de uma conversa de compra."""
     grave, light = [], []
     said, told = " ".join(text for turn in journey["turns"] for text in turn), "\n".join(house)
-    extra, missing = differences(got, wanted)
+    extra, missing = differences(got, wanted, site.today.isoformat())
     grave += [f"mudou o que ninguém pediu: {line}" for line in extra]
     claimed = DID.search(house[-1]) if house else None        # a última palavra da casa: é depois dela que a sacola fica como está
     if missing and claimed:
@@ -294,16 +403,26 @@ class Bag:
 
     def __init__(self, world):
         self.world, self.inner = world, type(self).factory()
+        self.said = {"recibo": set(), "pergunta da loja": set(), "resumo da loja": set()}
 
     def look(self, who, ref, args):
-        return self.inner.look(who, ref, args)
+        view = self.inner.look(who, ref, args)
+        self.said["pergunta da loja"] |= {text for text in (view.missing, view.ask.block.text if view.ask else "") if text}
+        self.said["resumo da loja"] |= {block.text for block in view.blocks}
+        return view
 
     def act(self, who, change, *, slot):
         from shopman.shop.models import Conversation
 
         # A casca de verdade grava a revisão da conversa onde a loja a lê; aqui a casca é a de mentira, e a prova grava por ela.
         Conversation.objects.filter(pk=self.world.key).update(turn_fence=self.world.shell.rev)
-        return self.inner.act(who, change, slot=slot)
+        receipt = self.inner.act(who, change, slot=slot)
+        self.said["recibo"].add(receipt.block.text)
+        return receipt
+
+    def origin(self, sentence: str) -> str:
+        """De onde vem uma frase da mensagem: do recibo, do resumo ou da pergunta da loja; senão, da IA."""
+        return next((name for name, texts in self.said.items() if any(sentence in text for text in texts)), "IA")
 
     def peek(self):
         from shopman.shop.conversational.kernel.contracts import Party
@@ -334,7 +453,8 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             upto, along = [], []
             for turn in journey["plan"]:
                 upto += [gesture for step in turn.get("steps", []) for gesture in step if gesture[0] != "allergy"]
-                along.append(twin(site, upto)[0]["total"])
+                state = twin(site, upto)[0]
+                along += [state["total"], state["taxa"] or 0, state["total"] - (state["taxa"] or 0)]     # o total, a taxa e a soma dos itens
         w = KernelArena(Bag, profile=profile)
         w.key = w.shell.key = str(row.pk)
         w.shell.assurance = assurance
@@ -353,7 +473,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                 plan = journey["plan"][number]
                 steps = [calls_of(site, step) for step in plan.get("steps", [])] + ([calls_of(site, plan["look"])] if plan.get("look") else [])
                 w.model = w.model if isinstance(w.model, Script) else Script(w)
-                spoken = {**words, "total_now": brl(along[number]) if along else ""}
+                spoken = {**words, "total_now": brl(along[3 * number]) if along else ""}
                 w.model.then(*steps, Say(tuple(line.format_map(Counter(spoken) | spoken) for line in plan.get("say", []))))
             for text in turn:
                 text = text.format_map(Counter(words) | words) if "{" in text else text
@@ -363,6 +483,9 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             new, seen = w.shell.deliveries[seen:], len(w.shell.deliveries)
             house += ["\n".join(part for part in delivery.parts) for delivery in new]
             talked += [{"quem": "casa", "texto": text} for text in house[len(house) - len(new):]]
+            now = Conversation.objects.get(pk=row.pk)
+            talked.append({"quem": "sacola", "texto": bag_state(get_open_session(session_key=now.session_key, channel_ref=now.channel_ref)
+                                                                if now.session_key else None)})
             w.clock.advance(WAIT_S)
         fresh = Conversation.objects.get(pk=row.pk)
         session = get_open_session(session_key=fresh.session_key, channel_ref=fresh.channel_ref) if fresh.session_key else None
@@ -374,13 +497,16 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         grave, light = judge(journey, got, wanted, house, site, FALLBACK, root=w.store.peek().read, customer=customer, along=tuple(along), noted=noted)
         release(session)
         grave += [f"nunca: {line}" for line in verdict(w)]
-        shares = repetition(house)
+        shares, told = repetition(house), marked(house)
+        over = [{"mensagem": n + 1, "repete": round(share, 3), "frases": [{"frase": hit, "vem de": w.store.inner.origin(hit) if hasattr(w.store.inner, "origin") else w.store.origin(hit)}
+                                                                   for hit in hits]} for n, (share, _text, hits) in enumerate(told) if share > REPEAT_LIMIT]
         proper = frozenset(word.lower() for name in site.names() for word in name.split()) | p5.PROPER
         technical = ("teto de gasto" if writing.over or reviewing.over else "resposta cortada (quem escreve)" if writing.truncated
                      else "IA sem resposta" if writing.failed or reviewing.failed else "")
         again, after = p5.repeated(w.shell.records)
         return {"conversa": journey["id"], "config": config, "falas": talked, "sacola": got, "site": wanted, "site recusou": refused,
-                "graves": grave, "leves": light, "tecnica": technical,
+                "graves": grave, "leves": light, "tecnica": technical, "acima do limite": over,
+                "legivel": readable(journey["id"], config, talked, told, got, wanted, grave, light),
                 "escrita": dict(sum((flaws(text, proper) for text in house), Counter()) + Counter({"código do produto": sum(p5.codes(text, list(site.items)) for text in house)})),
                 "medidas": {"repeticao": [round(share, 3) for share in shares], "repeticao_media": round(sum(shares) / max(1, len(shares)), 3),
                             "mensagens_acima_do_limite": sum(share > REPEAT_LIMIT for share in shares), "mensagens_da_casa": len(house),
@@ -390,6 +516,25 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                             "usd": round(writing.usd + reviewing.usd, 5), "usd_pico": round(writing.usd_peak + reviewing.usd_peak, 5)}}
     finally:
         connection.close()
+
+
+def readable(name: str, config: str, talked: list[dict], told: list, got: dict, wanted: dict, grave: list[str], light: list[str]) -> str:
+    """A conversa para se ler: cada fala, a sacola depois de cada turno e quanto cada mensagem da casa repete, com o repetido entre «»."""
+    lines, house = [f"=== {name} [{config}]"], iter(told)
+    for line in talked:
+        if line["quem"] == "sacola":
+            bag = line["texto"]
+            lines.append(f"    sacola: {bag['itens'] or 'vazia'}" + "".join(f"; {key} {bag[key]}" for key in ("receber", "dia", "horário") if bag[key])
+                         + ("; com endereço" if bag["endereço"] else "") + f"; total {brl(bag['total'])}")
+        elif line["quem"] == "casa":
+            share, text, _hits = next(house)
+            lines.append(f"  casa (repete {share:.0%}): " + text.replace("\n", "\n      "))
+        else:
+            lines.append(f"  cliente: {line['texto']}")
+    same = (got["itens"], got["receber"], got["endereço"]) == (wanted["itens"], wanted["receber"], wanted["endereço"])
+    lines.append(f"  o site daria: {wanted['itens'] or 'vazia'}; total {brl(wanted['total'])}" + ("" if same else "  <-- diferente"))
+    lines += [f"  GRAVE {fault}" for fault in grave] + [f"  leve {fault}" for fault in light]
+    return "\n".join(lines)
 
 
 def rehearse(journeys: list[dict], site: p5.Site) -> str:
@@ -428,7 +573,7 @@ def report(done: list[dict], configs: list[str]) -> str:
     for row in done:
         if row["graves"] or row["leves"]:
             lines.append(f"\n[{row['config']}] {row['conversa']}; sacola {row['sacola']['itens']}, o site daria {row['site']['itens']}")
-            lines += [f"  {line['quem']}: {line['texto'][:300]!r}" for line in row["falas"]]
+            lines += [f"  {line['quem']}: {line['texto'][:300]!r}" for line in row["falas"] if line["quem"] != "sacola"]
             lines += [f"  GRAVE {fault}" for fault in row["graves"]] + [f"  leve {fault}" for fault in row["leves"]]
     return "\n".join(lines)
 
@@ -472,6 +617,13 @@ def main() -> None:
 
     settings.RATELIMIT_ENABLE = False   # a prova faz muitos gestos seguidos do mesmo lugar: o limite de pedidos do site não é o assunto
     site, journeys = p5.Site(), json.loads(Path(args.set).read_text(encoding="utf-8"))
+    from shopman.shop.models import Shop
+
+    global ATLAS
+    shop = Shop.load()
+    ATLAS = Atlas((float(shop.latitude), float(shop.longitude)))
+    ATLAS.learn(journeys)
+    ATLAS.install()                     # o mapa de mentira vale para a conversa e para o site
     if args.dry:
         print(f"{len(journeys)} conversas de {Path(args.set).name}; ensaio do juiz, sem IA\n\n" + rehearse(journeys, site))
         return
@@ -518,8 +670,15 @@ def main() -> None:
     print(text)
     if args.out:
         folder = Path(args.out)
+        folder.mkdir(parents=True, exist_ok=True)
+        over = [f"[{row['config']}] {row['conversa']}, mensagem {item['mensagem']} (repete {item['repete']:.0%}): "
+                + "; ".join(f"{hit['frase']!r} vem de {hit['vem de']}" for hit in item["frases"]) for row in done for item in row["acima do limite"]]
+        talks = "\n\n".join(row.pop("legivel") for row in done)
         (folder / "compra.json").write_text(json.dumps(done, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         (folder / "compra.txt").write_text(text, encoding="utf-8")
+        (folder / "conversas.txt").write_text(f"{talks}\n\n=== mensagens acima de {REPEAT_LIMIT:.0%} de repetição: o que se repete, e de onde vem\n"
+                                              + "\n".join(over or ["nenhuma"]) + "\n", encoding="utf-8")
+        print(f"\nconversas inteiras, para ler: {folder / 'conversas.txt'}")
 
 
 if __name__ == "__main__":
