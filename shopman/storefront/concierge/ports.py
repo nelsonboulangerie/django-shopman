@@ -341,15 +341,32 @@ def _repayment_acts(text: str, allowed: set) -> list[dict]:
     return []
 
 
-#: As palavras da pergunta "tem X?" que não são o produto (a queda sem modelo; as palavras ficam na borda).
+#: As palavras das perguntas "tem X?" e "quanto custa X?" que não são o produto (a queda sem modelo; as palavras ficam
+#: na borda).
 _ASK_FILLER = frozenset({"tem", "teria", "voces", "vcs", "vc", "ainda", "hoje", "agora", "ha", "algum", "alguma",
-                         "existe", "vende", "vendem", "sai", "saiu"})
+                         "existe", "vende", "vendem", "sai", "saiu", "quanto", "custa", "custam", "custaria", "esta",
+                         "estao", "ta", "qual", "quais", "preco", "precos", "valor", "valores", "queria",
+                         "gostaria", "quero", "saber"})
+#: As palavras que fazem da fala uma pergunta de preço, mesmo com verbo de pedido ("queria saber quanto custa...").
+_PRICE_WORDS = frozenset({"quanto", "preco", "precos", "valor", "valores"})
+#: O que liga a pergunta ao nome e sobra na frente dele ("o preço DO brioche", "quanto É o brioche").
+_ASK_LINKS = frozenset({"e", "o", "a", "os", "as", "um", "uma", "de", "do", "da", "dos", "das"})
+
+
+def _asked_name(words) -> str:
+    """Só o nome do produto perguntado, sem as palavras da pergunta."""
+    kept = [word for word in words if word not in _ASK_FILLER]
+    while kept and kept[0] in _ASK_LINKS:
+        kept.pop(0)
+    while kept and kept[-1] in _ASK_LINKS:
+        kept.pop()
+    return " ".join(kept)
 
 
 def _item_fields(act, text: str) -> dict:
     """O que o ``ask_item`` pede, como a regra local leu: só o trecho do produto ("tem pão francês?"). Qual item é,
     o motor decide pela porta (``engine.reference``, O2), como na leitura pela IA."""
-    mention = " ".join(word for word in _cart_fields(act, text).get("mention", "").split() if word not in _ASK_FILLER)
+    mention = _asked_name(_cart_fields(act, text).get("mention", "").split())
     return {"mention": mention} if mention else {}
 
 
@@ -371,7 +388,7 @@ def _named_items(span: str, entries) -> list[str]:
     found = []
     for part in re.split(_AND_SPLIT, span or ""):
         part = re.sub(r"^(?:o|a|os|as|um|uma)\s+", "", part.strip())
-        mention =" ".join(word for word in answer_reading.words(part) if word not in _ASK_FILLER)
+        mention = _asked_name(answer_reading.words(part))
         if mention and (reference.candidates(mention, entries) or reference.corrected(mention, entries)):
             found.append(mention)
     return found
@@ -387,6 +404,7 @@ class LocalReader:
                             guarantees={"priced": False, "calls_model": False})
 
     def interpret(self, ctx: TrustedContext, request) -> tuple[Understanding, Consumption]:
+        from . import answer_reading
         from .channel_reading import channel_acts
         from .local_reader import local_acts
 
@@ -395,11 +413,17 @@ class LocalReader:
         text = resolve_text(request.content_ref)
         allowed = set(request.allowed_acts)
         acts = _repayment_acts(text, allowed)
-        entries = None
+        entries, leftover = None, ""
         for act in () if acts else local_acts(text):
             name = ACT_MAP.get(act.act, "unknown")
+            said = answer_reading.words(act.span or text)
+            if name == "change_quantity" and _PRICE_WORDS & set(said):
+                name = "ask_item"
             if allowed and name not in allowed:
                 name = "unknown"
+            if name in {"unknown", "ask_item"} and said and not _asked_name(said):
+                leftover = leftover or name  # só palavras da pergunta ("quanto é", "qual o preço"): o produto está noutro trecho
+                continue
             if name in {"unknown", "ask_item"} and (not allowed or "ask_item" in allowed):
                 # O trecho que nomeia o catálogo é pergunta pelo item, um por nome ("X e Y" são dois).
                 if entries is None:
@@ -414,6 +438,8 @@ class LocalReader:
             fields = _cart_fields(act, text) if name == "change_quantity" else _item_fields(act, text) if (
                 name == "ask_item") else {}
             acts.append({"act": name, "fields": fields, "confidence": UNAVAILABLE})
+        if leftover and not any(act["fields"].get("mention") for act in acts):
+            acts.append({"act": leftover, "fields": {}, "confidence": UNAVAILABLE})
         passage = [act for act in channel_acts(text) if not allowed or act["act"] in allowed]
         if passage:
             # A passagem lida responde sozinha, como respondia antes do motor (OC-18): o resto da fala não
