@@ -821,7 +821,7 @@ def test_the_allergy_of_one_person_is_not_the_one_of_another(world):
     act(world, forget("alergia a ovos (meu filho)"), slot="m2:1")
     assert "avisou que evita: ovos (minha filha), ovos" in look(world).read
     late = act(world, forget("alergia a ovos (meu filho)"), slot="m3:1")        # a mesa era a de antes
-    assert late.block.text == "Não encontrei esse aviso: a alergia a ovos (meu filho)."
+    assert late.block.text == "Não havia aviso de alergia a ovos (meu filho)."
 
 
 def test_who_warns_hears_about_the_kitchen_once(world):

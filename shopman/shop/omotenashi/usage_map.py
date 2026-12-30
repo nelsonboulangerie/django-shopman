@@ -1283,7 +1283,6 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("shopman/storefront/presentation/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_CANCELLATION_CONTACT_MESSAGE": (
-        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
         ("shopman/storefront/presentation/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_CANCELLATION_CONTACT_TITLE": (

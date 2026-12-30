@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 KEPT = 20               # os recibos guardados; a casca consome os do lote, e o do sim (etapa 5) dura mais
 ORDER = "order"         # o assunto que o resumo do pedido já conta
-MOVED = ("A conversa andou enquanto eu preparava isso. Vou olhar de novo com o que chegou.", "a conversa mudou depois da leitura")
+MOVED = ("Algo mudou enquanto eu preparava isso. Vou olhar tudo de novo.", "a conversa mudou depois da leitura")
 UNSURE = ("Não consegui confirmar se isso foi feito. Vou conferir antes de seguir.", "Sem confirmação: não se sabe se foi aplicado.")
 LOST = ("Não encontrei esse endereço no mapa.", "o mapa não achou o endereço escrito agora")
 NO_STREET = ("Para a entrega, preciso também da rua.", "número, bairro e complemento só se anotam com a rua")
@@ -55,7 +55,7 @@ ASKS = {
 ORDERS = re.compile(r"\b(?:Escolha|Selecione|Informe|Confira)\b.*")        # a ordem da tela fecha a frase; o motivo vem antes dela
 NO_PICKUP = "Por aqui não fazemos retirada."
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
-CLASH = ("Entendi duas respostas para a mesma coisa. Qual delas você gostaria?", "dois valores para o mesmo campo, ou retirada com endereço")
+CLASH = ("Entendi duas respostas diferentes. Pode me dizer de novo como você gostaria?", "dois valores para o mesmo campo, ou retirada com endereço")
 
 
 class Refused(Exception):
@@ -370,7 +370,7 @@ class _Change:
     def avoid(self) -> None:
         kept, asked = {reading.named(one): one for one in reading.avoided(self.talk)}, self.asked.of
         for noted in (args["noted"] for args in asked["forget_allergy"]):
-            self.told.append((f"Tirei a {noted}." if kept.pop(noted, None) else f"Não encontrei esse aviso: a {noted}.", "", ""))
+            self.told.append((f"Tirei a {noted}." if kept.pop(noted, None) else f"Não havia aviso de {noted}.", "", ""))
         for about, whose, words in ((args["about"], args["whose"].strip(), args["words"].strip()) for args in asked["allergy"]):
             # as palavras só ficam se são mesmo dela, e de agora: a cozinha as lê, e a IA não escreve para a cozinha
             hers = words and self.talk.messages.filter(role="user", text__contains=words, created_at__gte=reading.heard_since(self.talk)).exists()

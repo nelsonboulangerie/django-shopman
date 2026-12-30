@@ -30,7 +30,7 @@ from shopman.shop.projections import catalog_context
 from shopman.shop.projections.delivery_fiscal import FROM_DOCUMENT, delivery_tax_id_prefill
 from shopman.shop.services import checkout, customer_contact, customer_orders, order_edit, order_view_link, payment
 from shopman.shop.services import ifood_cancellation as ifood
-from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE
+from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE, join_words
 from shopman.shop.services.order_composition import effective_total_q
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge.service import copy_message
@@ -372,7 +372,7 @@ class _Desk:
         items = ", ".join(f"{line.qty} × {line.name}" for line in shown.items)
         said = {
             "cancel": [shown.cancel_dialog_money_line, copy_message("CONCIERGE_CANCEL_CONFIRM").format(order_ref=order.ref, items=items)],
-            "contact": [copy_message("TRACKING_CANCELLATION_CONTACT_MESSAGE"), "Quer que o responsável fale com você?"],
+            "contact": ["O preparo já começou, e o pedido não pode mais ser cancelado. Quer que o responsável fale com você?"],
         }.get(way)
 
         def cancel() -> Receipt:
@@ -452,7 +452,7 @@ class _Desk:
                 if self.cart:
                     self._open("document")
                 elif self.live:
-                    done.append(self._to_team(self.live[0], "pediu CPF ou CNPJ na nota", "CPF ou CNPJ na nota"))
+                    done.append(self._to_team(self.live[0], "pediu CPF ou CNPJ na nota", "do CPF ou CNPJ na nota"))
             elif call.offer == "no_document":
                 self.asks["open"] = None
                 self._set(fiscal={})
@@ -468,7 +468,7 @@ class _Desk:
     def _document(self, value: Json) -> Receipt:
         digits = "".join(filter(str.isdecimal, str(value or "")))
         if self.cart is None and self.live:
-            return self._to_team(self.live[0], "pediu CPF ou CNPJ na nota", "CPF ou CNPJ na nota")
+            return self._to_team(self.live[0], "pediu CPF ou CNPJ na nota", "do CPF ou CNPJ na nota")
         several = len(str(value or "").split()) > 1        # dois números na fala: a pessoa diz qual
         if several or not digits:
             self._open("document", "other" if several else "loose")
@@ -484,7 +484,7 @@ class _Desk:
         alert.create(
             "customer_contact_requested", "warning", f"O cliente do pedido {order.ref} {said}, e o pedido já não muda sozinho. "
             "Resolva e chame no WhatsApp.", order_ref=order.ref, audience="orders")
-        return _done(f"No pedido {order.ref}, quem cuida disso agora é a nossa equipe, e eu já avisei: {what}.")
+        return _done(f"O pedido {order.ref} já não muda por aqui. Avisei a equipe {what}, e ela fala com você.")
 
     def _write(self, order: Order, had: list[dict], now: list[dict]) -> None:
         order = self._held(order.ref)        # o que a equipe escreveu até aqui fica na observação
@@ -515,8 +515,8 @@ class _Desk:
                     self._write(order, list(had.values()), [*(one for name, one in had.items() if name not in warned), *new])
                     told.append(f"Avisei a cozinha no pedido {order.ref}. {_warned([{**one, 'words': ''} for one in new])}")
                 except Refused:
-                    names = ", ".join(one["about"] for one in new)
-                    told.append(self._to_team(order, f"avisou agora que evita: {names}", names).block.text)
+                    told.append(self._to_team(order, f"avisou agora que evita: {', '.join(one['about'] for one in new)}",
+                                              join_words([f"da {reading.named(one)}" for one in new])).block.text)
             for name in gone & had.keys():
                 self._open("untell", order.ref, name)
                 asks = True

@@ -343,10 +343,10 @@ def test_the_notice_that_only_the_order_keeps_can_be_forgotten(world):
     assert sorted(noted()) == ["alergia a castanhas", "alergia a soja (meu filho)"]        # o mesmo aviso não sai duas vezes
     told = act(world, forget("alergia a castanhas"), slot="m3:1")
     ask = look(world).ask
-    assert "Não encontrei" not in told.block.text and ask.id.startswith(f"untell:{order_ref}") and "castanhas" in ask.block.text
+    assert "Não havia" not in told.block.text and ask.id.startswith(f"untell:{order_ref}") and "castanhas" in ask.block.text
     assert answer(world, ask).state == "applied" and noted() == ["alergia a soja (meu filho)"]
     late = act(world, forget("alergia a castanhas"), slot="m4:1")        # a mesa era a de antes
-    assert late.block.text.startswith("Não encontrei esse aviso: a alergia a castanhas.")
+    assert late.block.text.startswith("Não havia aviso de alergia a castanhas.")
 
 
 def test_who_warns_with_the_order_made_also_hears_about_the_kitchen_once(world):
@@ -370,7 +370,8 @@ def test_an_allergy_told_when_the_order_is_ready_goes_to_the_team_and_is_not_sai
     Order.objects.filter(pk=order.pk).update(status="ready")
     told = act(world, avoid("castanhas"), slot="m2:1")
     alert = OperatorAlert.objects.filter(order_ref=order.ref, audience="orders").latest("pk")
-    assert "castanhas" in alert.message and "equipe" in told.block.text and "Anotei" not in told.block.text
+    assert told.block.text.startswith(f"O pedido {order.ref} já não muda por aqui. Avisei a equipe da alergia a castanhas, e ela fala com você.")
+    assert "castanhas" in alert.message and "Anotei" not in told.block.text
     order.refresh_from_db()
     assert not order.data.get("order_notes")
 
@@ -525,7 +526,7 @@ def test_when_the_kitchen_has_started_the_order_stays_and_the_person_in_charge_i
     Order.objects.filter(pk=order.pk).update(status="preparing")
     assert answer(world, ask).state == "refused"
     offered = look(world).ask
-    assert "não pode mais ser cancelado" in offered.block.text and "responsável" in offered.block.text
+    assert offered.block.text == "O preparo já começou, e o pedido não pode mais ser cancelado. Quer que o responsável fale com você?"
     assert "O responsável pela casa vai te chamar" in answer(world, offered).block.text
     order.refresh_from_db()
     assert order.status == "preparing" and order.events.filter(type="customer_contact_requested").exists()
@@ -641,7 +642,8 @@ def test_after_the_order_the_document_goes_to_the_team(world):
     order = ordered(world)
     told = act(world, Answer(closing.TAX_ID, CPF, ("m2",)), slot="m2")
     alert = OperatorAlert.objects.filter(order_ref=order.ref, audience="orders").latest("pk")
-    assert "equipe" in told.block.text and "CPF" in alert.message and CPF not in alert.message + str(told) + str(flags(world))
+    assert told.block.text == f"O pedido {order.ref} já não muda por aqui. Avisei a equipe do CPF ou CNPJ na nota, e ela fala com você."
+    assert "CPF" in alert.message and CPF not in alert.message + str(told) + str(flags(world))
 
 
 # ── o turno inteiro ──────────────────────────────────────────────────────────
