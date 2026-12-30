@@ -88,12 +88,14 @@ class Say:
 
 Step = tuple[Call, ...] | Say    # pedidos OU fala
 
+NOTE = "só você lê: "            # o recado é para quem escreve: não é fato da casa, e nenhuma frase se prova com ele
+
 @dataclass(frozen=True, slots=True)
 class Table:                     # só texto: nenhum Block chega aqui
     said: tuple[str, ...]        # as falas do lote
     before: tuple[str, ...]      # o fim da conversa
     views: tuple[str, ...]       # View.read e Block.read das vistas na mesa
-    results: tuple[str, ...]     # Receipt.block.read deste turno
+    results: tuple[str, ...]     # Receipt.block.read deste turno, e os recados do núcleo, que começam com ``NOTE``
     offers: tuple[Offer, ...]
     ask: str                     # a pergunta da loja que existe agora, como se lê; "" se não há
 
@@ -143,9 +145,11 @@ class Shelf(Protocol):
         # mensagem entregue desarma. É a casca que grava `took` e `returned`, muda `owner` e desarma
 
 # ── Núcleo: 1 função ─────────────────────────────────────────────────────────
-Check = Callable[[tuple[str, ...], Table], frozenset[int]]     # frases a tirar. A IA que revisa é sempre uma que pensa
-                                 # antes de responder, escreva quem escrever. De 60 frases com o valor certo de outra
-                                 # coisa, a que pensa deixou passar 0; as que respondem direto, 14 e 17 (29/12/2026)
+Check = Callable[[tuple[str, ...], Table], Mapping[int, str]]  # frases a tirar -> por quê, para quem escreve corrigir;
+                                 # o motivo só a IA lê. A IA que revisa pensa antes de responder, escreva quem escrever:
+                                 # a direta confere valor, não sentido. Em 29/12/2026 a que pensa deixou passar 0 de 60
+                                 # valores trocados, 0 de 20 frases falsas e 2 de 9 dias trocados; a direta, mesmo
+                                 # escrevendo a prova antes, 1, 2 e 4 (branch concierge/revisao-2, só registro)
 Reader = Callable[[str, tuple[str, ...]], tuple[bool, bool] | None]    # (última mensagem entregue, falas do lote) ->
                                  # (aceitou ou recusou, disse mais alguma coisa) | None: não respondeu à pergunta
 

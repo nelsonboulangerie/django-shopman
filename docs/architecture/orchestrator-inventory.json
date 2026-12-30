@@ -3272,6 +3272,139 @@
       ]
     },
     {
+      "path": "shopman/shop/conversational/kernel/__init__.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": []
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/kernel/contracts.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "contrato"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "contrato",
+          "symbols": [
+            "Answer",
+            "Ask",
+            "Block",
+            "Call",
+            "Check",
+            "Conversation",
+            "Inbound",
+            "Json",
+            "Model",
+            "NOTE",
+            "Offer",
+            "Out",
+            "Party",
+            "Profile",
+            "Reader",
+            "Receipt",
+            "Say",
+            "Shelf",
+            "Step",
+            "Store",
+            "Table",
+            "TurnRecord",
+            "View"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/kernel/ears.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "conversational.speech-review",
+        "conversational.written-consent"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/conversational/kernel/model.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Attendant",
+            "INSTRUCTION"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "shopman/shop/conversational/kernel/turn.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "conversational.turn"
+      ],
+      "responsibilities": [
+        "composição"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/conversational/kernel/wire.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [],
+      "responsibilities": [
+        "infraestrutura"
+      ],
+      "support_claims": [
+        {
+          "responsibility": "infraestrutura",
+          "symbols": [
+            "Think",
+            "_argument",
+            "_as_json",
+            "_call",
+            "as_text",
+            "closed",
+            "read_step",
+            "step_shape"
+          ]
+        }
+      ]
+    },
+    {
       "path": "shopman/shop/conversational/reference.py",
       "touchpoints": [
         "outro"
