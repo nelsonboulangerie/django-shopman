@@ -537,8 +537,7 @@ def _order(page: _Page, order: str) -> None:
     if not page.verified:       # o site só abre o pedido a quem provou o número: aqui sai o estado, e o resto não
         page.blocks.append(Block(told, f"{SAYS}: {read}"))
         return
-    follow = FOLLOW.format(url=order_view_link.url_for(found))
-    page.blocks.append(Block(f"{told}\n{follow}", f"{SAYS}: {read} [link do pedido]"))
+    page.blocks.append(Block(f"{told}\n{FOLLOW.format(url=order_view_link.url_for(found))}", f"{SAYS}: {read} [link do pedido]"))
     deadline, ref = shown.promise.deadline_at, f"Pedido {order}"
     until = calendar.format_deadline(datetime.fromisoformat(deadline)) if deadline else ""
     page.add(ref, f"feito em {timezone.localtime(found.created_at):%d/%m}", _inside(shown.status_label),

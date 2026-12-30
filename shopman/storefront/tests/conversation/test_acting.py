@@ -19,8 +19,10 @@ from shopman.shop.conversational.kernel.contracts import Answer, Call, Party
 from shopman.shop.models import Conversation, ConversationBinding, DeliveryDistanceBand, DeliveryZone
 from shopman.shop.services import attributes, cep_lookup, geocoding
 from shopman.shop.services import cart as carts
+from shopman.shop.services.business_calendar import DAY_ORDER
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ShopStore
+from shopman.storefront.presentation.promise import PromiseProjection
 from shopman.storefront.tests.conversation.test_reading import (
     PLANTED,
     _in,
@@ -391,7 +393,7 @@ def test_the_receipt_is_the_difference_and_only_it(world):
         ([put("CRO", 3)], ""),
         ([receive(mode="pickup")], "Fica para retirada."),
         ([receive(day=_in(1).isoformat())], f"Fica para {reading._label(_in(1))}. Disponível a partir das 9h."),
-        ([put("BOLO", 1)], "Coloquei 1 Bolo de fubá, e o total é R$ 73,60."),
+        ([put("BOLO", 1)], "Coloquei 1 Bolo de fubá, e o total é R$ 73,60. Também disponível a partir das 9h."),
         ([put("BOLO", 0), receive(pay="pix")], "Tirei 1 Bolo de fubá. Fica com pagamento Pix, e o total é R$ 64,00."),
         ([put("CRO", 0), put("PAO", 0)], "Tirei 1 Pão de campanha e 3 Croissant, e a sua sacola ficou vazia."),
     ]
@@ -399,21 +401,63 @@ def test_the_receipt_is_the_difference_and_only_it(world):
         assert _money(act(world, *change, slot=f"m{number}:1").block.text) == said
 
 
-def test_with_two_hours_each_one_says_of_what(world, monkeypatch):
-    """A mesma hora se diz uma vez; duas horas, com o nome de quem é cada uma."""
+def test_what_enters_always_says_when(world):
+    """A hora do Pão não é a do Croissant: quem entra diz a sua, igual ou não. Quem só muda de quantidade não repete."""
     journey.seed_product("CRO", "Croissant", 1300, stock_qty=60)
-    monkeypatch.setattr("shopman.storefront.conversation.acting._when", lambda line, data: "às 15h" if line.sku == "CRO" else "às 9h")
-    assert act(world, put("CRO", 1), receive(day=_in(1).isoformat())).block.text.endswith(" Às 15h (Croissant).")
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
+    act(world, receive(day=_in(1).isoformat()))
+    entered = act(world, put("PAO", 0), put("CRO", 2), slot="m2:1").block.text
+    assert entered.startswith("Tirei 2 Pão de campanha, coloquei 2 Croissant") and entered.endswith(" Também disponível a partir das 9h.")
+    assert "isponível" not in act(world, put("CRO", 3), slot="m3:1").block.text
+    assert act(world, put("BRI", 1), slot="m4:1").block.text.endswith(" Disponível a partir das 15h (Brioche).")
+    assert act(world, put("PAO", 1), slot="m5:1").block.text.endswith(" Também disponível a partir das 9h (Pão de campanha).")
 
 
-def test_outside_the_area_there_is_a_way_out(world):
+def test_the_new_day_says_the_hour_that_changed(world):
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
+    world.shop.opening_hours = {**world.shop.opening_hours, DAY_ORDER[_in(2).weekday()]: {"open": "11:00", "close": "19:00"}}
+    world.shop.save()
+    act(world, put("BRI", 1), receive(day=_in(1).isoformat()))
+    assert act(world, receive(day=_in(2).isoformat()), slot="m2:1").block.text == (
+        f"Fica para {reading._label(_in(2))}. Disponível a partir das 12h (Pão de campanha).")        # a do Brioche é a mesma
+
+
+def test_the_day_of_the_item_is_only_left_out_when_it_is_the_day_of_the_cart(world):
+    promise = PromiseProjection("batch", "2026-12-31", "09:00", "amanhã, quinta", "Disponível amanhã, quinta, a partir das 9h")
+    line = SimpleNamespace(promise=promise, planned_for_notice="")
+    assert acting._when(line, {"delivery_date": "2026-12-31"}) == "disponível a partir das 9h"
+    assert acting._when(line, {"delivery_date": "2026-12-30"}) == acting._when(line, {}) == "disponível amanhã, quinta, a partir das 9h"
+
+
+def test_the_item_that_the_new_day_does_not_have_is_named(world):
+    Product.objects.filter(sku="BOLO").update(shelf_life_days=0)
+    act(world, put("BOLO", 1), receive(day=_in(1).isoformat()))
+    before = state(world)
+    refused = act(world, receive(day=_in(2).isoformat()), slot="m2:1")
+    assert refused.state == "refused" and state(world) == before
+    assert refused.block.text.startswith("Bolo de fubá não está disponível para ") and "manter o dia que tinha" in refused.block.text
+
+
+def test_outside_the_area_the_cart_is_the_one_of_the_site(world):
+    """Não se diz que anotou o que não serve. A sacola guarda o que a do site guarda, com a mesma marca de fora da área."""
+    act(world, where("Rua Goiás, 45"))
     DeliveryZone.objects.all().delete()
     world.shop.latitude, world.shop.longitude = -23.30, -51.15
     world.shop.save()
     DeliveryDistanceBand.objects.create(shop=world.shop, max_distance_km=1, fee_q=900)
-    text = act(world, where("Rua Goiás, 45")).block.text
-    assert text.endswith("Esse endereço está fora da nossa área de entrega. Se preferir, mande outro endereço ou escolha a retirada.")
-    assert "taxa" not in text
+    text = act(world, where("Rua Goiás, 45", complement="casa 2"), slot="m2:1").block.text
+    assert text == "Esse endereço está fora da nossa área de entrega. Se preferir, mande outro endereço ou escolha a retirada."
+    mine = cart(world)
+    other = Client()
+    journey.authenticate(other, journey.make_customer(first_name="Outra", phone="+5543988887777"))
+    journey.set_cart_qty(other, "PAO", 2)
+    journey.checkout_draft(other, structured=mine.data["delivery_address_structured"])
+    site = Session.objects.exclude(pk=mine.pk).get(state="open")
+    places = [{**one.data["delivery_address_structured"], "is_verified": False} for one in (mine, site)]
+    keys = ("fulfillment_type", "delivery_zone_error", "delivery_fee_q", "delivery_distance_km")
+    assert site.data["delivery_zone_error"] is True
+    assert places[0] == places[1] and [mine.data.get(key) for key in keys] == [site.data.get(key) for key in keys]
+    assert "fora da área de entrega" in look(world).read
 
 
 @pytest.mark.parametrize("made_of, answer", [

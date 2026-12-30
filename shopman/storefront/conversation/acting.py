@@ -109,8 +109,8 @@ def _refusal(why: Refused, noted: list[tuple[str, str, str]]) -> Receipt:
 
 def _when(line, data: Mapping) -> str:
     """Quando o item fica disponível, com a frase da loja. O dia que a sacola já tem não se repete."""
-    promise = line.promise
-    return reading._inside((promise.text_without_day if data.get("delivery_date") else promise.text) if promise else line.planned_for_notice)
+    promise, day = line.promise, data.get("delivery_date")
+    return reading._inside(line.planned_for_notice if not promise else promise.text_without_day if promise.date == day else promise.text)
 
 
 def _made(talk: Conversation, slot: str) -> Receipt | None:
@@ -372,19 +372,20 @@ class _Change:
                  ("mudei para", [new[key] for key in new if key in old and new[key].qty != old[key].qty]))
         items = ", ".join(f"{verb} {join_words([f'{json_quantity(line.qty)} {line.name}' for line in lines])}" for verb, lines in steps if lines)
         mode, day, slot, pay = (term if term != past else "" for term, past in zip(reading.terms(data), reading.terms(had), strict=True))
-        chosen = [", ".join(filter(None, ["" if where else mode, day])), slot, pay and f"com {pay}"]
-        chosen[0] = chosen[0] and f"para {chosen[0]}"
-        fee = "" if cart.delivery_zone_error or cart.delivery_fee_display == before.delivery_fee_display else cart.delivery_fee_display
+        chosen = [(to := ", ".join(filter(None, ["" if where else mode, day]))) and f"para {to}", slot, pay and f"com {pay}"]
+        fee, outside = cart.delivery_fee_display != before.delivery_fee_display and cart.delivery_fee_display, where and cart.delivery_zone_error
         said = list(filter(None, [
-            items and items + ("" if old else " na sua sacola"), where and f"anotei o endereço da entrega: {self.asked.shown}",
+            items and items + ("" if old else " na sua sacola"), where and not outside and f"anotei o endereço da entrega: {self.asked.shown}",
             any(chosen) and f"fica {', '.join(filter(None, chosen))}", fee and f"a taxa de entrega é {fee.replace('G', 'g')}"]))
-        if (old or new) and cart.grand_total_display != before.grand_total_display:
+        if (said or not outside) and (old or new) and cart.grand_total_display != before.grand_total_display:
             said[-1:] = [", e ".join([*said[-1:], f"o total é {cart.grand_total_display}" if new else "a sua sacola ficou vazia"])]
-        said += [OUTSIDE, "se preferir, mande outro endereço ou escolha a retirada"] if where and cart.delivery_zone_error else []
-        past, when = ({_when(line, seen) for line in lines.values()} for lines, seen in ((old, had), (new, data)))
-        fresh = dict.fromkeys(_when(line, data) for key, line in new.items() if _when(line, data) not in past or len(when) > 1 and key not in old)
-        said.append(join_words([one + (  # com horas diferentes na sacola, cada uma diz de quem é
-            f" ({join_words([line.name for line in new.values() if _when(line, data) == one])})" if len(when) > 1 else "") for one in fresh if one]))
+        said += [OUTSIDE, "se preferir, mande outro endereço ou escolha a retirada"] if outside else []
+        past, now = ({key: _when(line, seen) for key, line in lines.items()} for lines, seen in ((old, had), (new, data)))
+        fresh = defaultdict(list)        # o que entrou sempre diz quando; o que já estava, só se o dia novo mudou a hora
+        for key, when in now.items():
+            if when and when != past.get(key):
+                fresh["também " * (key not in old and when in past.values()) + when].append(new[key].name)
+        said.append(join_words([f"{when} ({join_words(names)})" if len({*now.values()}) > 1 else when for when, names in fresh.items()]))
         for one in filter(None, map(reading._joined, said)):
             self.told.append((one, one.replace(self.asked.shown, reading.placed(where)) if where else "", "" if where else ORDER))
         self._warn(old)
