@@ -20,7 +20,10 @@ from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, 
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
 from shopman.shop.conversational.kernel.turn import turn
 from shopman.shop.models import Conversation, ConversationBinding, DeliveryDistanceBand, DeliveryZone
-from shopman.shop.services import attributes, cep_lookup, geocoding
+from shopman.shop.policies import checkout_requirements as requirements
+from shopman.shop.policies import order_payment, preorder_date, slot_choice
+from shopman.shop.policies.checkout_requirements import Requirement
+from shopman.shop.services import attributes, cep_lookup, fulfillment_window, geocoding
 from shopman.shop.services import cart as carts
 from shopman.shop.services.business_calendar import DAY_ORDER
 from shopman.storefront.conversation import acting, reading
@@ -505,10 +508,29 @@ def test_an_ownerless_cart_of_another_conversation_does_not_open(world):
     assert cart(world).pk != session.pk and not (Session.objects.get(pk=session.pk).data["customer"])
 
 
+@pytest.mark.parametrize("field, asks", acting.ASKS.items())
+def test_no_order_of_the_screen_reaches_the_conversation(world, field, asks):
+    """O que falta sai pelo campo, com qualquer frase do site. O que não vale guarda o motivo e perde a ordem."""
+    texts = [text for module in (requirements, slot_choice, order_payment, preorder_date, fulfillment_window)
+             for name, text in vars(module).items() if name.isupper() and isinstance(text, str) and text.endswith(".")]
+    assert acting.spoken(Requirement(field, requirements.MISSING, "A frase que o site quiser.")) == asks
+    assert acting.spoken(Requirement(field, requirements.INVALID, "Este horário já passou. Selecione um horário futuro.")) == f"Este horário já passou. {asks}"
+    said = [acting.spoken(Requirement(field, requirements.INVALID, text)) for text in texts]
+    assert len(said) > 9 and not [one for one in said if re.search(r"\b(Escolha|Selecione|Informe|canal)\b", one)], said
+
+
+def test_a_day_that_has_passed_asks_for_another_at_the_end(world):
+    act(world, receive(mode="pickup", day=_in(1).isoformat()))
+    session = cart(world)
+    session.data = {**session.data, "delivery_date": _in(-1).isoformat()}
+    session.save(update_fields=["data"])
+    assert act(world, put("BOLO", 1), slot="m2:1").block.text.endswith("O dia combinado já passou. Para quando você gostaria?")
+
+
 def test_the_words_of_the_receipt(world, monkeypatch):
     monkeypatch.setattr("shopman.storefront.conversation.acting.conversation_payment_methods", lambda channel: ("card",))
     refused = act(world, receive(pay="pix"), slot="m3:1").block
-    assert "forma de pagamento" in refused.text and "próximos dias" not in refused.read        # o problema não é o dia
+    assert refused.text == "Como você prefere pagar?" and "próximos dias" not in refused.read        # o problema não é o dia
     monkeypatch.undo()
     gone = act(world, put("SUMIU", 1), slot="m4:1").block
     assert "SUMIU" not in gone.text + gone.read

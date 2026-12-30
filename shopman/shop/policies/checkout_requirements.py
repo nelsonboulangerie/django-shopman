@@ -59,7 +59,7 @@ _DROPS = {
 }
 
 
-def settle(draft: dict, lines, *, asked=(), **where) -> tuple[Requirement | None, dict, list[str]]:
+def settle(draft: dict, lines, *, asked=(), **where) -> tuple[Requirement | None, dict, list[Requirement]]:
     """O rascunho depois de uma mudança: ``(a recusa, as chaves a limpar, o que dizer)``.
 
     O que se pediu agora (``asked``, nomes de campo) e não vale recusa a mudança inteira. O que já
@@ -72,7 +72,7 @@ def settle(draft: dict, lines, *, asked=(), **where) -> tuple[Requirement | None
             return found, {}, []
         if found.code != MISSING and found.field in _DROPS:
             drops |= _DROPS[found.field]
-            told.append(found.message)
+            told.append(found)
     return None, drops, told
 
 

@@ -112,8 +112,8 @@ def test_the_complement_is_said_once_in_the_summary(world, complement):
 def test_what_is_missing_is_said_and_closing_says_why_it_waits(world):
     act(world, receive(mode="pickup", pay="pix"))
     view = look(world)
-    assert view.ask is None and view.missing == "Escolha a data."
-    assert (offers(view)["close"].enabled, offers(view)["close"].reason, offers(view)["close"].asks) == (False, "Escolha a data.", True)
+    assert view.ask is None and view.missing == "Para quando você gostaria?"
+    assert (offers(view)["close"].enabled, offers(view)["close"].reason, offers(view)["close"].asks) == (False, "Para quando você gostaria?", True)
 
 
 def test_the_address_goes_to_the_person_and_never_to_the_model(world):

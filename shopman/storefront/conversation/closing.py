@@ -173,18 +173,18 @@ def _noted(notes: str, had: list[dict], now: list[dict]) -> str:
     return f"{_warned(now)} {(notes or '').removeprefix(_warned(had)).strip()}".strip()
 
 
-def _why(error: Exception) -> str:
+def _why(error: Exception) -> Refused:
     """A recusa do envio com a frase do site. O que não é recusa sobe."""
     if getattr(error, "code", "") == "insufficient_supply":
         found = catalog_context.products_by_sku([(error.context or {}).get("sku")], only_published=False)
         name = next((product.name for product in found.values()), "Um item")
-        return f"Ainda não registrei o seu pedido. {name} {reading.UNAVAILABLE}. {SWAP}"
+        return Refused(f"Ainda não registrei o seu pedido. {name} {reading.UNAVAILABLE}. {SWAP}")
     known, fields = checkout.map_order_error(error), checkout.map_checkout_error(error)
     if not (known or fields):
         raise error
     if known and known.error_code in ("total_changed", "revision_changed"):
-        return CHANGED[0]
-    return next(iter(fields.values())) if fields else known.detail
+        return Refused(CHANGED[0])
+    return next(Refused(text, field=field) for field, text in (fields or {"": known.detail}).items())
 
 
 class _Desk:
@@ -268,7 +268,7 @@ class _Desk:
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))
         if wants:
-            return wants[0].message
+            return acting.spoken(wants[0])
         delivery = self.data.get("fulfillment_type") == "delivery"
         short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
         if delivery and cart.delivery_zone_error:
@@ -336,7 +336,7 @@ class _Desk:
                     "concierge": {"conversation_id": talk.pk}, "save_as_default": False}.items()])
         except Exception as error:
             self.asks["told"] = told        # a sacola recalculada ficou, com o aviso escrito nela
-            raise Refused(_why(error)) from error
+            raise _why(error) from error
         del told[cart.session_key]
         self.asks |= {"told": dict([*told.items(), (made.order_ref, avoids)][-reading.ORDERS:]), "later": "", "open": None}
         talk.session_key, talk.last_order_ref, talk.flags = "", made.order_ref, {**(talk.flags or {}), "avoids": []}

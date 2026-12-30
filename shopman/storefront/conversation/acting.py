@@ -8,6 +8,7 @@ exclusão da conta. O mapa é consultado antes delas; com elas, a taxa só usa o
 from __future__ import annotations
 
 import logging
+import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 
@@ -44,17 +45,33 @@ NO_PLACE = ("Para anotar isso, preciso antes do endereço da entrega.", "a obser
 NOT_IN_CART = ("Esse item não está na sua sacola.", "o item não está na sacola")
 WHICH = ("Esse item está na sua sacola com escolhas diferentes. Qual deles você gostaria de mudar?", "há mais de uma linha deste item")
 ELSEWHERE = ("A sacola do site mudou enquanto eu preparava isso. Vou olhar de novo.", "a sacola do site mudou ou fechou depois da leitura")
+#: O que falta, perguntado por quem conversa, pelo campo que a loja devolve. O site manda escolher na tela, e lá a ordem fica.
+ASKS = {
+    "fulfillment_type": "Seria para entrega ou retirada?",
+    "delivery_date": "Para quando você gostaria?",
+    "delivery_time_slot": "Qual horário você prefere?",
+    "payment_method": "Como você prefere pagar?",
+}
+ORDERS = re.compile(r"\b(?:Escolha|Selecione|Informe|Confira)\b.*")        # a ordem da tela fecha a frase; o motivo vem antes dela
+NO_PICKUP = "Por aqui não fazemos retirada."
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
 CLASH = ("Entendi duas respostas para a mesma coisa. Qual delas você gostaria?", "dois valores para o mesmo campo, ou retirada com endereço")
 
 
 class Refused(Exception):
-    def __init__(self, text: str, read: str = ""):
+    def __init__(self, text: str, read: str = "", *, field: str = ""):
         days = join_words([reading._label(day) for day in calendar.available_dates()]) or "a conferir"        # o site manda escolher na tela
-        self.text = text.replace("Escolha outra data.", f"Os próximos dias em que abrimos são {days}. Qual você prefere?").replace(
-            "Escolha um dos horários da lista.", "Qual horário você prefere?").replace(
+        text = text.replace("Escolha outra data.", f"Os próximos dias em que abrimos são {days}. Qual você prefere?").replace(
             'Confira a opção "Sem horário marcado" e envie de novo.', "Avisamos assim que ficar pronto, dentro do expediente. Pode ser assim?")
+        self.text = ORDERS.sub(ASKS[field], text) if field in ASKS else text
         self.read = read or self.text
+
+
+def spoken(want: requirements.Requirement) -> str:
+    """A pendência da loja dita na conversa. O que só falta é a pergunta do campo, qualquer que seja a frase do site."""
+    if want.message == requirements.PICKUP_NOT_OFFERED:
+        return NO_PICKUP
+    return ASKS[want.field] if want.code == requirements.MISSING and want.field in ASKS else Refused(want.message, field=want.field).text
 
 
 class Unplaced(Refused):
@@ -242,6 +259,7 @@ class _Change:
 
     def __init__(self, page, asked: _Asked):
         self.page, self.talk, self.asked, self.noted = page, page.talk, asked, 0
+        self.lapsed = ""
         self.told: list[tuple[str, str, str]] = []        # (o que o cliente lê, o que a IA lê ou "", o assunto)
 
     @property
@@ -278,6 +296,7 @@ class _Change:
                 self._note(**note)
             self._settle()
         self._tell(*was, *self._seen())
+        self.told += [(self.lapsed, "", "")] if self.lapsed else []
         read = " ".join(read or text for text, read, _topic in self.told) or "Já estava assim: nada mudou."
         topics = {topic for _text, _read, topic in self.told}
         return Receipt("applied", Block(" ".join(text for text, _read, _topic in self.told), read), topics.pop() if len(topics) == 1 else "")
@@ -310,7 +329,7 @@ class _Change:
             raise Refused("Não entendi o dia. Escolha outra data.")
         if not day and (lapsed := requirements.lapsed_day(self.data)):
             self._set(**lapsed)
-            self.told.append(("O dia combinado já passou.", "", ""))
+            self.lapsed = f"O dia combinado já passou. {ASKS['delivery_date']}"        # a pergunta fecha o recibo
         for call in (call for call in self.asked.puts if not call.args["total_in_cart"]):
             self._put(call)
         if day:
@@ -389,9 +408,9 @@ class _Change:
             self.data, self.page.cart.items, asked={field for field, said in now.items() if said}, payment_methods=methods, **self.door)
         if refusal:
             served = f" Servem, com estes itens: {', '.join(reading.open_windows(self.page))}." if refusal.field == "delivery_time_slot" else ""
-            raise Refused(refusal.message, served and refusal.message + served)
+            raise Refused(said := spoken(refusal), served and said + served)
         self._set(**drops)
-        self.told += [(Refused(text).text, "", "") for text in told]
+        self.told += [(spoken(want), "", "") for want in told]
 
     def _seen(self) -> tuple:
         return build_cart(channel_ref=self.talk.channel_ref, session=self.page.cart or Session()), self.data
