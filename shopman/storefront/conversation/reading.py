@@ -421,9 +421,7 @@ def _offered(page: _Page, item, day: date | None, most: str | None = None) -> No
     """O item num dia, numa linha só: o preço e quando está disponível, com a frase da loja. O motivo de não estar nunca
     chega aqui. Num dia escolhido, a loja só diz a hora de quem não está disponível desde a abertura."""
     final, listed, promise = item.quote.final_unit_price_q, item.quote.list_unit_price_q, item.promise
-    when = _inside(promise.text if promise else item.availability_label)
-    if day and promise:
-        when = f"disponível {when}".strip()
+    when = f"{'disponível ' if day and promise else ''}{_inside(promise.text if promise else item.availability_label)}".strip()
     page.add(f"{item.name}, {_label(day or calendar.today())}",
              _money(final) + (f", em promoção (era {_money(listed)})" if final < listed else ""),
              when if item.can_add_to_cart else UNAVAILABLE, most if item.can_add_to_cart else None)
@@ -469,22 +467,19 @@ def _instead(page: _Page, sku: str) -> dict | None:
 
 
 def _hours(page: _Page, day: str) -> None:
-    target = _date(day)
-    if target is None:
+    if (target := _date(day)) is None:
         page.lines.append("O dia não foi entendido: a loja lê AAAA-MM-DD")
         return
     _day(page, target)
     if not calendar.is_open_on(target):
         after = datetime.combine(target, time.max, tzinfo=calendar.shop_timezone())
-        reopens = calendar.available_dates(max_count=1, horizon_days=60, now=after)
-        if reopens:
-            _day(page, reopens[0], "Volta a abrir")
+        for reopens in calendar.available_dates(max_count=1, horizon_days=60, now=after):
+            _day(page, reopens, "Volta a abrir")
 
 
 def _day(page: _Page, day: date, of: str = "Horário de") -> None:
     """Um dia do calendário vivo: os turnos, com o intervalo; ou fechado, com o nome do feriado ou das férias."""
-    _closed, label = calendar.calendar_closure_on(day)
-    shifts = calendar.shifts_for(day)
+    label, shifts = calendar.calendar_closure_on(day)[1], calendar.shifts_for(day)
     told = f"das {format_shifts(shifts)}" if shifts else "a casa não informou o horário"
     if not calendar.is_open_on(day):
         told = f"fechado ({label})" if label else "fechado"
@@ -500,15 +495,13 @@ def _questions(channel: str) -> list:
 
 
 def _question(page: _Page, about: str) -> None:
-    found = next((item for item in _questions(page.channel) if item.ref == about), None)
-    if found is None:
+    if (found := next((item for item in _questions(page.channel) if item.ref == about), None)) is None:
         page.lines.append("A casa não tem essa resposta publicada")
         return
     page.lines += [f"Pergunta que a casa responde: {found.question}", " ".join(found.answer.split()), NOTHING_ELSE]
     if about == "allergens":        # é de saúde: sai com as palavras da casa
         page.blocks.append(Block(found.answer, "[a casa manda esta resposta inteira nesta mensagem]"))
-    maps = Shop.load().maps_url
-    if about == "location" and maps:
+    if about == "location" and (maps := Shop.load().maps_url):
         page.blocks.append(Block(DIRECTIONS.format(url=maps), "[a casa manda o link do mapa nesta mensagem]"))
 
 
@@ -529,8 +522,7 @@ def _sentence(order: Order):
 
 
 def _order(page: _Page, order: str) -> None:
-    found = next((mine for mine in page.orders if mine.ref == order), None)
-    if found is None:
+    if (found := next((mine for mine in page.orders if mine.ref == order), None)) is None:
         page.lines.append("Não encontrei esse pedido entre os desta pessoa")
         return
     told, read, shown = _sentence(found)
