@@ -859,7 +859,7 @@ def main() -> None:
     args = parser.parse_args()
     began = time.time()
     p5.isolate(p5.boot(args.db), args.round_name, args.out)      # cada rodada na sua cópia da loja, que espera a vez
-    p5.service_clock()                  # a hora da loja é 10h em toda rodada
+    p5.service_clock(pace=p5.SLOW)      # a hora da loja é 10h em toda rodada, e fica perto disso até o fim
     from django.test.utils import setup_test_environment
 
     from shopman.shop.conversational.kernel.contracts import Profile

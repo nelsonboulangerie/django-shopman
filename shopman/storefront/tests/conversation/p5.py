@@ -675,12 +675,17 @@ def boot(db: str | None) -> Path:
     return path
 
 
-def service_clock() -> None:
+def service_clock(pace: float = 1.0) -> None:
     """O relógio da loja nas provas: o dia de hoje, a hora começa às 10h e anda (como `service_hours_clock` dos testes da casca).
 
     A loja escreve coisas diferentes conforme a hora ("Disponível a partir das 15h30" de manhã, "Previsto para hoje" à
     tarde): com a hora fixa, uma rodada vale contra a outra. Só o relógio do Django muda; os segundos da IA se medem
-    com `time.time`, que continua o de verdade."""
+    com `time.time`, que continua o de verdade.
+
+    `pace`: quanto esse relógio anda por segundo de verdade. A leitura e a compra tiram o gabarito da loja uma vez, no
+    começo, e a loja arredonda a hora do item à meia hora ("a partir das 12h30" vira "13h" às 10h30): rodada que passa
+    de meia hora leria uma mesa e seria julgada por outra. Nelas o relógio quase não anda (`pace` pequeno); a conversa
+    não depende dele, que tem relógio próprio. No fechamento a casca mede prazo com ele, e ele anda de verdade."""
     from datetime import datetime, time
 
     from django.apps import apps
@@ -690,10 +695,10 @@ def service_clock() -> None:
     if getattr(wall, "service_hours", False):
         return
     started = wall()
-    opened = timezone.make_aware(datetime.combine(timezone.localdate(started), time(10, 0)))
+    opened = timezone.make_aware(datetime.combine(timezone.localdate(started), time(*OPENS_AT)))
 
     def now():
-        return opened + (wall() - started)
+        return opened + (wall() - started) * pace
 
     now.service_hours = True
     timezone.now = now
@@ -702,6 +707,12 @@ def service_clock() -> None:
             if column.default is wall:
                 column.default = now
                 column.__dict__["_get_default"] = now
+
+
+SLOW = 0.01                     # uma hora de rodada anda 36 s no relógio da loja
+#: A hora em que o relógio da prova começa. Não é 10h em ponto: a loja arredonda a hora do item para cima, à meia hora, e
+#: às 10h00min00s ela diz "12h30" e um segundo depois "13h". Às 10h05 a hora cheia seguinte está a 25 minutos.
+OPENS_AT = (10, 5)
 
 
 def letters(table) -> int:
@@ -914,7 +925,7 @@ def main() -> None:
     args = parser.parse_args()
     began = time.time()
     path = isolate(boot(args.db), args.round_name, args.out)       # cada rodada na sua cópia da loja, que espera a vez
-    service_clock()                     # a hora da loja é 10h em toda rodada
+    service_clock(pace=SLOW)            # a hora da loja é 10h em toda rodada, e fica perto disso até o fim
     from shopman.shop.conversational.kernel.contracts import Profile
     from shopman.shop.tests.conversational_arena.ai import Budget, Cache, drawn
     from shopman.shop.tests.conversational_kernel.world import FALLBACK

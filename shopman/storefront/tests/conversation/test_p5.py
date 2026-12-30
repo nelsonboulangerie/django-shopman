@@ -334,7 +334,31 @@ def test_the_store_clock_starts_at_ten_and_the_ai_seconds_stay_real(monkeypatch)
     before = real.time()
     p5.service_clock()
     now = timezone.now()
-    assert (timezone.localtime(now).hour, timezone.localtime(now).minute) == (10, 0) and timezone.localdate(now) == timezone.localdate(wall())
+    assert (timezone.localtime(now).hour, timezone.localtime(now).minute) == p5.OPENS_AT and timezone.localdate(now) == timezone.localdate(wall())
     assert getattr(timezone.now, "service_hours", False) and abs(real.time() - before) < 5, "os segundos da IA são de `time.time`, que não mudou"
     p5.service_clock()
     assert timezone.localtime(timezone.now()).hour == 10, "ligar duas vezes não soma"
+
+
+def test_the_slow_store_clock_does_not_reach_the_next_half_hour(monkeypatch):
+    from datetime import timedelta
+
+    from django.apps import apps
+    from django.utils import timezone
+
+    wall = timezone.now
+    monkeypatch.setattr(timezone, "now", wall)
+    for model in apps.get_models():
+        for column in model._meta.concrete_fields:
+            if column.default is wall:
+                monkeypatch.setattr(column, "default", wall)
+                monkeypatch.setitem(column.__dict__, "_get_default", column.__dict__.get("_get_default", wall))
+    started = wall()
+    later = {"now": started}
+    monkeypatch.setattr(timezone, "now", lambda: later["now"])
+    p5.service_clock(pace=p5.SLOW)
+    first = timezone.now()
+    later["now"] = started + timedelta(hours=2)          # duas horas de rodada de verdade
+    after = timezone.now()
+    assert timedelta(0) < after - first < timedelta(minutes=2), "a hora da loja anda, mas não chega às 10h30"
+    assert (timezone.localtime(after).hour, timezone.localtime(after).minute) == (10, 6), "longe das 10h30, quando a loja muda a hora dos itens"
