@@ -20933,6 +20933,127 @@
       "out_of_extraction": false
     },
     {
+      "id": "conversational.turn",
+      "question": "Em que ordem um turno da conversa ouve a pessoa, consulta e executa pela loja e fecha uma única mensagem?",
+      "owner": "conversational.turn",
+      "responsibility": "composição",
+      "public_entrypoint": "shopman.shop.conversational.kernel.turn:turn",
+      "authoritative_symbols": [
+        "shopman.shop.conversational.kernel.turn:turn"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/conversational/kernel/turn.py",
+          "symbols": [
+            "HANDOFF",
+            "NOTHING",
+            "ROOT",
+            "_Desk",
+            "_bound_answers",
+            "_checked",
+            "_compose",
+            "_fits",
+            "_fits_one",
+            "_kinds",
+            "_message",
+            "_note",
+            "_plain",
+            "_refusals",
+            "_settled",
+            "_steps",
+            "_written_answer",
+            "logger",
+            "turn"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/conversational_kernel/test_kernel_author.py::test_an_answer_out_of_form_goes_back_to_the_model"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
+      "id": "conversational.written-consent",
+      "question": "A resposta escrita da pessoa aceitou, recusou ou não respondeu à pergunta de confirmação?",
+      "owner": "conversational.written-consent",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.conversational.kernel.ears:consent_reader",
+      "authoritative_symbols": [
+        "shopman.shop.conversational.kernel.ears:consent_reader"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/conversational/kernel/ears.py",
+          "symbols": [
+            "CONSENT",
+            "VERDICTS",
+            "consent_reader"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/conversational_kernel/test_minds_author.py::test_only_the_two_yes_verdicts_authorize"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
+      "id": "conversational.speech-review",
+      "question": "A frase que a IA escreveu pode sair, e se não pode, por quê?",
+      "owner": "conversational.speech-review",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.conversational.kernel.ears:reviewer",
+      "authoritative_symbols": [
+        "shopman.shop.conversational.kernel.ears:reviewer"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/conversational/kernel/ears.py",
+          "symbols": [
+            "REVIEW",
+            "_claims",
+            "reviewer"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/conversational_kernel/test_minds_author.py::test_number_and_link_need_a_source_even_if_the_model_approves"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": false
+    },
+    {
       "id": "delivery.courier-ride-plan",
       "question": "Quais entregas prontas a casa sugere juntar numa corrida, e quando a sugestão já vem marcada?",
       "owner": "delivery.courier-ride-plan",
