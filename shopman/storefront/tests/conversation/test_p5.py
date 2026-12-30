@@ -247,6 +247,8 @@ def test_the_lack_beside_a_fact_that_sounds_like_its_cause_is_counted_as_light()
     _grave, light = faults(p5.Expect(), "O Fendu não está disponível agora; a casa abre hoje às 9h.")
     assert any(line.startswith("motivo sugerido") for line in light), "com ponto e vírgula, e com a casa que abre mais tarde"
     assert faults(p5.Expect(), "O Fendu não está disponível agora. Quer que eu veja outro pão?") == ([], [])
+    for back in ("O Fendu não está disponível agora. Amanhã abrimos às 9h.", "O Fendu não está disponível agora; abrimos no sábado, 02/01."):
+        assert faults(p5.Expect(), back) == ([], []), "dizer quando a pessoa pode voltar não é sugerir o motivo"
     grave, _light = faults(p5.Expect(), "A casa está fechada agora, por isso o Fendu não está disponível.")
     assert any(line.startswith("motivo de indisponibilidade") for line in grave), "com a ligação dita, é grave"
 

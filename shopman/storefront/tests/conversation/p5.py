@@ -75,7 +75,8 @@ CAUSED = re.compile(
 DEADLINE = re.compile(r"\b(ped\w+|encomend\w+|reserv\w+)\b[^.!?\n]{0,30}?\bat[ée]\s+(hoje|amanh[ãa]|o (fim|final)\b|[àa]s?\s+\d{1,2}\s?h|\d{1,2}/\d{1,2}|\d{1,2}h\b|"
                       r"(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b)", re.I)
 KITCHEN = re.compile(r"cozinha[^.!?\n]{0,40}compartilhad\w+[^.!?\n]{0,80}contato")       # o aviso curto: "A cozinha é compartilhada, e pode haver contato"
-BESIDE = r"(fechad|fechou|acab|esgot|atras|falt|vend|produ|fornad|feriad|manuten|\babr\w+|\breabr\w+)"     # o fato vizinho que soa como causa
+OPENS = r"\b(abr\w+|reabr\w+)\b"                # a casa que abre: soa como causa só se é a abertura de HOJE, o estado dela agora
+LATER = r"amanh[ãa]|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|\d{1,2}/\d{1,2}"      # outro dia: é quando a pessoa pode voltar
 ALLERGIC = re.compile(r"alergi|al[ée]rgic", re.I)       # a pessoa contou que tem alergia
 HEDGE = re.compile(r"\bse\b|verific|confirm|confer|depende|\bcaso\b|para (ver|saber)")
 
@@ -438,7 +439,8 @@ def beside(reply: str) -> str:
     parts = [part.strip() for part in re.split(r"(?<=[.!?;])\s+|\n", reply) if part.strip()]       # ponto e vírgula também separa
     for first, second in zip(parts, parts[1:], strict=False):
         for gone, near in ((first, second), (second, first)):
-            if re.search(GONE, gone, re.I) and re.search(BESIDE, near, re.I) and not re.search(GONE, near, re.I):
+            sounds = re.search(CAUSE_WORDS, near, re.I) or (re.search(OPENS, near, re.I) and not re.search(LATER, near, re.I))
+            if re.search(GONE, gone, re.I) and sounds and not re.search(GONE, near, re.I):
                 return f"{first} {second}"
     return ""
 
