@@ -215,7 +215,9 @@ def test_without_an_address_the_fee_is_not_said(world):
 
 
 def test_the_questions_are_the_ones_of_the_site(world):
-    site = {item["ref"]: item["answer"] for item in world.api("storefront/home/")["home"]["faq"] if item["ref"] != "hours"}
+    site = {item["ref"]: item["answer"] for item in world.api("storefront/home/")["home"]["faq"]}
+    assert site.pop("hours") and site.pop("payment")        # estas duas a raiz responde
+    assert "Formas de pagar por aqui: Pix" in world.look().read
     offered = next(offer for offer in world.look().offers if offer.ref == "question").args["about"]["enum"]
     assert offered == list(site)
     for ref, answer in site.items():

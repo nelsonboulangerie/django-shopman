@@ -179,7 +179,7 @@ def _cart(page: _Page) -> None:
 def _receiving(page: _Page) -> None:
     kinds = resolve_channel_policy(page.channel).fulfillment_types
     page.add("Formas de receber", ", ".join(MODES[kind] for kind in kinds))
-    page.add("Formas de pagar", ", ".join(payment_method_label(method) for method in conversation_payment_methods(page.channel)))
+    page.add("Formas de pagar por aqui", ", ".join(payment_method_label(method) for method in conversation_payment_methods(page.channel)))
     if "delivery" not in kinds:
         return
     groups = page.customer.price_tiers.values_list("ref", flat=True) if page.customer else ()
@@ -235,14 +235,14 @@ def _product(page: _Page, sku: str) -> None:
         page.add(f"{name}, {group['label']}, escolher de {group['min']} a {group['max']}", ", ".join(
             option["label"] + (f" (mais {_money(option['price_q'])})" if option["price_q"] else "")
             + ("" if option["available"] else f" ({UNAVAILABLE})") for option in group["options"]))
-    page.add(f"{name}, ingredientes", _inside(item.ingredients_text) or "a casa não informou")
+    page.add(f"{name}, ingredientes", ", ".join(map(_inside, (item.ingredients_text or "a casa não informou").split(", "))))
     _allergens(page, item)
     if item.conservation:
         page.add(f"{name}, conservação", _inside(item.conservation.shelf_life_label), _inside(item.conservation.storage_tip))
     if item.nutrition:
         energy = item.nutrition.energy_kcal_display
         page.add(f"{name}, informação nutricional de {item.nutrition.serving_size_display}", energy and f"{energy} kcal",
-                 *(f"{row.label} {row.value_display} {row.unit}" for row in item.nutrition.rows))
+                 *(f"{_inside(row.label)} {row.value_display} {row.unit}" for row in item.nutrition.rows))
     if not item.can_add_to_cart:
         other = _instead(page, sku)
         page.add(f"No lugar de {name}", f"a casa tem {other['name']} ({other['sku']})" if other else "a casa não tem outro parecido")
@@ -330,8 +330,8 @@ def _day(page: _Page, day: date, of: str = "Horário de") -> None:
 
 
 def _questions(channel: str) -> list:
-    """As publicadas. O horário fica de fora: quem responde é o calendário."""
-    return [item for item in build_public_faq(channel_ref=channel) if item.ref != "hours"]
+    """As publicadas, menos as que a raiz responde: o horário é do calendário, e o pagamento da conversa não tem dinheiro."""
+    return [item for item in build_public_faq(channel_ref=channel) if item.ref not in ("hours", "payment")]
 
 
 def _question(page: _Page, about: str) -> None:
