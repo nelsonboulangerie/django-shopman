@@ -29,14 +29,10 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     answered = {slot for slot, _receipt in conv.done}           # a resposta que já fez efeito não se manda de novo
     changes = sum(slot.startswith(f"{ids[0]}:") for slot in answered)       # mudanças que já fizeram efeito pelo lote
     wanted, looked, reasons, said, steps, acts, cut, refused = {}, {}, [], [], [], [], [], []
-    lines, spoke, stray = (), True, False
+    lines, spoke, stray, pointed = (), True, False, set()
 
     def settled(inbound) -> bool:
         return conv.armed_at is not None and (inbound.at - conv.armed_at).total_seconds() >= profile.settle_s
-
-    def stands(kind) -> bool:
-        """A pergunta armada está de pé e é deste tipo: só então a resposta sem id é para ela."""
-        return live is not None and (live.id, live.kind) == (conv.armed, kind)
 
     def act(change, slot):
         receipt = store.act(who, change, slot=slot)
@@ -60,10 +56,13 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                 labels = dict(root.ask.options) if root.ask is not None and root.ask.id == inbound.ask else {}
                 said.append(f"[{labels.get(inbound.value, inbound.value)}]")
         elif inbound.kind.startswith("sealed:"):
-            if inbound.ask:
-                answer(inbound.ask, inbound.value, (inbound.id,))
-            elif settled(inbound) and (stands(inbound.kind) or conv.armed in answered):
-                answer(conv.armed, inbound.value, (inbound.id,))
+            asked = inbound.ask or (conv.armed if settled(inbound) else "")
+            pointed.add(asked)
+            if inbound.id in answered:                  # já fez efeito antes de uma queda: o recibo está na mesa
+                continue
+            if root.ask is not None and (root.ask.id, root.ask.kind) == (asked, inbound.kind):     # só à pergunta de pé, do mesmo tipo
+                act(Answer(asked, inbound.value, (inbound.id,)), inbound.id)       # a vaga do dado é a entrada que o trouxe
+                root = store.look(who, "", {})
             else:
                 stray = True
 
@@ -147,7 +146,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     root = store.look(who, "", {})                                                      # T6
     kept = tuple(lines)
     asked_now = {slot for slot in (*answered, *(slot for slot, _state in acts)) if not slot.startswith(f"{ids[0]}:")}
-    gone = {conv.armed, *asked_now} - {"", root.ask.id if root.ask is not None else ""}
+    gone = {conv.armed, *asked_now, *pointed} - {"", root.ask.id if root.ask is not None else ""}
     whole = bool(gone) or any(i.kind == "event" for i in lot)       # uma pergunta da loja deixou de estar de pé, ou a loja abriu o turno
     house = [b for view in looked.values() for b in view.blocks] + [b for b in root.blocks if whole or b.sole]
     if any(b.sole for b in (*house, *(r.block for r in receipts))):

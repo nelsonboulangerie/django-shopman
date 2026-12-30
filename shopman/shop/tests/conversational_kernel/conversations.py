@@ -411,14 +411,13 @@ def c6_late_location_has_no_destination(new):
 
 
 @proof("buttons")
-def c6_address_from_the_store_screen_is_refused_by_the_store(new):
+def c6_address_for_a_question_that_left_gets_the_house_phrase(new):
     w, l1 = c6_changed_to_pickup(new)
     sealed = w.shell.sends_sealed("sealed:location", PIN, ask=l1.id)
     w.run()
-    reads(w, "Esse pedido de endereço não vale mais, porque o seu pedido agora é para retirada. "
-             "Se mudar de ideia, é só me avisar.", "Na sua sacola: 1 Pão: R$ 8,00.", "Como prefere pagar?")     # a pergunta respondida não está de pé: sai o retrato
-    last = w.store.acts[-1]
-    assert (last.change, last.slot, last.receipt.state) == (Answer(l1.id, PIN, (sealed.id,)), l1.id, "refused")
+    reads(w, FALLBACK, "Na sua sacola: 1 Pão: R$ 8,00.", "Como prefere pagar?")     # a pergunta que o dado aponta não está de pé: a casa diz, e sai o retrato
+    assert all(isinstance(a.change, tuple) or sealed.id not in a.change.evidence for a in w.store.acts), \
+        "o dado só vai à pergunta de pé, com o mesmo id e do mesmo tipo"
     assert w.store.state["address"] == ""
     quiet(w)
 
@@ -668,7 +667,7 @@ def n3_limit_location_later_than_settle_is_taken(new):
     sealed = w.shell.sends_sealed("sealed:location", PIN)
     w.run()
     reads(w, "Entrega em: Av. Higienópolis, 210. Taxa: R$ 6,00.", "Na sua sacola: 1 Pão: R$ 8,00.", "Para que horas?")
-    assert w.store.acts[-1].change == Answer(l2.id, PIN, (sealed.id,)) and w.store.acts[-1].slot == l2.id
+    assert w.store.acts[-1].change == Answer(l2.id, PIN, (sealed.id,)) and w.store.acts[-1].slot == sealed.id
     assert w.store.state["address"] == "Av. Higienópolis, 210", "o limite dito: o recibo mostra o endereço gravado"
     quiet(w)
 
@@ -1171,6 +1170,55 @@ def change_slot_is_the_same_when_the_answer_was_made_before_a_crash(new):
     assert resumed.message == straight.message, "retomar é igual a não ter caído"
 
 
+# ── O dado do cliente não some calado ────────────────────────────────────────
+DOCUMENT, SECOND = "123.456.789-09", "987.654.321-00"
+
+
+@proof("text")
+def yes_and_a_document_in_the_same_turn_the_document_does_not_vanish(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(30)
+    w.shell.says("sim")
+    w.on("save", 1, lambda: w.shell.sends_sealed("sealed:document", DOCUMENT))       # o documento chega com o turno do sim rodando
+    w.model.then(Say(()))
+    w.drain()
+    assert list(orders(w)) == ["101"], "o sim registrou, uma vez"
+    assert [a.change for a in w.store.acts if a.receipt.state == "applied"] == [Answer(p1.id, True, ("m1",))]
+    assert all(isinstance(a.change, tuple) or a.change.value != DOCUMENT for a in w.store.acts), "o documento não é resposta ao resumo"
+    assert REGISTERED in w.message and FALLBACK in w.message, "o cliente lê que o pedido foi registrado e que o documento não foi aproveitado"
+    quiet(w)
+
+
+def two_documents(new, crash: bool) -> World:
+    w = new(Hardware)
+    w.shell.says("quero nota no pedido")
+    w.model.then((call("invoice"),))
+    w.run()
+    ask = w.store.peek().ask
+    assert ask.kind == "sealed:document" and w.shell.armed == ask.id
+    w.clock.advance(30)
+    first, second = w.shell.sends_sealed("sealed:document", DOCUMENT), w.shell.sends_sealed("sealed:document", SECOND)
+    if crash:
+        w.on("acted", 1, w.crash)            # o primeiro documento foi gravado; o turno caiu antes de responder
+        w.run_crashing()
+    w.drain()
+    applied = [(a.slot, a.change) for a in w.store.acts if a.receipt.state == "applied" and not isinstance(a.change, tuple)]
+    assert applied[0] == (first.id, Answer(ask.id, DOCUMENT, (first.id,))), "a vaga do dado é a entrada que o trouxe"
+    assert {change.value for _slot, change in applied} == {DOCUMENT} and w.store.state["document"] == DOCUMENT
+    assert all(isinstance(a.change, tuple) or a.change.value != SECOND or a.receipt.state != "applied" for a in w.store.acts)
+    assert w.message.count(f"Nota no documento {DOCUMENT}.") == 1 and FALLBACK in w.message, \
+        "o cliente lê o recibo do primeiro e que o segundo não foi aproveitado"
+    assert second.id not in {slot for slot, _change in applied}
+    quiet(w)
+    return w
+
+
+@proof("text")
+def two_documents_in_a_row_the_second_is_told_it_was_not_used(new):
+    straight, resumed = two_documents(new, crash=False), two_documents(new, crash=True)
+    assert resumed.message == straight.message, "retomar é igual a não ter caído"
+
+
 # ── Resposta sem id não vai a pergunta que já não está de pé ─────────────────
 @proof("text")
 def sealed_without_id_does_not_answer_a_question_already_answered(new):
@@ -1364,7 +1412,7 @@ def sealed_answer_and_speech_in_the_same_lot(new):
     w.run()
     reads(w, "Anotado.", "Entrega em: Av. Higienópolis, 210. Taxa: R$ 6,00.", "Recebimento: entrega às 15h.",
           "Na sua sacola: 1 Pão: R$ 8,00.")
-    assert w.store.acts[0].slot == l1.id and w.store.acts[1].slot.startswith(f"{sealed.id}:"), "a vaga leva a primeira entrada do lote"
+    assert w.store.acts[0].slot == sealed.id and w.store.acts[1].slot == f"{sealed.id}:1", "a vaga do dado é a entrada; a da mudança, a primeira entrada do lote"
     assert w.store.state["address"] == "Av. Higienópolis, 210" and w.store.state["time"] == "15:00"
     quiet(w)
 

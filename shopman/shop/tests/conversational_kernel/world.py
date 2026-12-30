@@ -209,6 +209,7 @@ class Shell:
         if not ok:
             return False
         self.world.judge_save(self, tuple(consumed), out)
+        self.world.judge_vanished(self, tuple(consumed), out)
         self.world.see("o registro do turno", record)
         gone = [i for i in self.pending if i.id in consumed]
         self.pending = [i for i in self.pending if i.id not in consumed]
@@ -677,8 +678,10 @@ class World:
         lot = self.shell.pending
         ids = {i.id for i in lot}
         if not isinstance(change, tuple):
-            if slot != change.ask:
-                self.violate("forma", f"a resposta à pergunta {change.ask!r} foi na vaga {slot!r}")
+            sealed = [i.id for i in lot if i.id in change.evidence and i.kind.startswith("sealed:")]
+            own = sealed[0] if sealed else change.ask       # a vaga do dado em sigilo é a entrada que o trouxe
+            if slot != own:
+                self.violate("forma", f"a resposta à pergunta {change.ask!r} foi na vaga {slot!r}, e a vaga dela é {own!r}")
             if not set(change.evidence) <= ids:
                 self.violate("forma", f"evidência que não é id de entrada do lote: {change.evidence!r}")
             return
@@ -714,6 +717,21 @@ class World:
         if not valid:
             self.violate("sim", f"a loja aplicou a resposta a {answer.ask!r} sem resposta válida do cliente "
                                 f"(armada: {shell.armed!r}; lote: {[(i.id, i.kind) for i in lot]})")
+
+    def judge_vanished(self, shell: Shell, consumed: tuple[str, ...], out: Out | None) -> None:
+        """O dado que o cliente mandou não some calado: ou a loja o aplicou, ou a mensagem diz que não foi aproveitado."""
+        if shell.owner == "person":
+            return
+        told = squash("\n".join(out.parts)) if out is not None else ""
+        for inbound in shell.pending:
+            if inbound.id not in consumed or not inbound.kind.startswith("sealed:"):
+                continue
+            mine = [change for change in (e.change for e in self.store.effects) if not isinstance(change, tuple)
+                    and inbound.id in change.evidence and change.value == inbound.value]
+            tried = [act.receipt for act in self.store.acts if not isinstance(act.change, tuple)
+                     and inbound.id in act.change.evidence and act.receipt is not None and act.receipt.state != "applied"]
+            if not mine and squash(self.profile.fallback) not in told and not any(squash(r.block.text) in told for r in tried):
+                self.violate("sumiu", f"o dado {inbound.id} ({inbound.kind}) não foi aproveitado, e a mensagem não diz isso ao cliente")
 
     def judge_save(self, shell: Shell, consumed: tuple[str, ...], out: Out | None) -> None:
         lot = shell.pending
