@@ -136,10 +136,11 @@ def test_the_replay_of_the_old_engine_leaves_this_talk_as_it_was(phone):
     assert info["turns"] == 1 and phone.talk.flags == was and phone.heard == heard
 
 
-@pytest.mark.parametrize("hour", [{"whatsapp_phone": "55"}, {"last_interaction": f"{timezone.now().isoformat()}"}])
+@pytest.mark.parametrize("hour", [lambda now: {"whatsapp_phone": "55"}, lambda now: {"last_interaction": now.isoformat()}])
 def test_the_sweep_does_not_bring_what_was_said_before_the_switch(phone, desk, monkeypatch, hour):
     phone.says("oi", say("Oi!"))
+    info = {**hour(timezone.now()), "last_input_text": "oi"}    # lida aqui dentro: o relógio da prova não é o da parede
     desk("attend_with_old")
-    monkeypatch.setattr(inbound_sweep, "_subscriber_info", lambda _subject: {**hour, "last_input_text": "oi"})
+    monkeypatch.setattr(inbound_sweep, "_subscriber_info", lambda _subject: info)
     for _ in range(3):
         assert inbound_sweep.sweep()["reingested"] == 0
