@@ -356,6 +356,17 @@ def test_a_secret_without_id_answers_the_armed_question_once():
     assert not record.acts and record.reasons == ("unheard",)
 
 
+def test_a_request_that_came_with_speech_is_the_request():
+    calls = [{"offer": "x", "args": {"n": 1}}]
+    for lines in (["Já vi."], [], ["Um.", "Dois."]):
+        assert read_step({"calls": calls, "lines": lines}) == read_step({"lines": lines, "calls": calls}) == (Call("x", {"n": 1}),)
+    for answer in ({"calls": calls, "lines": None}, {"calls": calls, "lines": "Oi."}, {"calls": calls, "lines": [], "why": ""},
+                   {"calls": calls, "why": ""}, {"calls": [], "lines": []}, {"calls": [{"offer": "x"}], "lines": ["Oi."]},
+                   {"calls": [{**calls[0], "why": ""}]}):
+        with pytest.raises(ValueError):
+            read_step(answer)
+
+
 def test_wire_reads_two_shapes_and_nothing_else():
     assert read_step({"lines": ["Oi."]}) == Say(("Oi.",)) and read_step({"lines": []}) == Say(())
     assert read_step({"calls": [{"offer": "x", "args": {"n": 1}}]}) == (Call("x", {"n": 1}),)

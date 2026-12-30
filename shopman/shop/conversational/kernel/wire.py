@@ -1,7 +1,8 @@
 """A fronteira com a IA: o que ela recebe em texto, a forma que se pede e a leitura do que ela devolve.
 
-Dois formatos de passo, e só eles: ``{"calls": [{"offer": "...", "args": {...}}]}`` ou ``{"lines": ["..."]}``.
-Lista de frases vazia é a IA calando de propósito. O que está fora do formato é recusado, nunca adivinhado.
+Um passo é um pedido, ``{"calls": [{"offer": "...", "args": {...}}]}``, ou uma fala, ``{"lines": ["..."]}``; lista de
+frases vazia é a IA calando de propósito. Se os dois vêm juntos, vale o pedido: a fala foi escrita antes do resultado
+dele, sai de cena, e a IA fala no passo seguinte. O que está fora disso é recusado, nunca adivinhado.
 """
 
 from __future__ import annotations
@@ -46,9 +47,9 @@ def step_shape(offers: tuple[Offer, ...]) -> dict[str, Json]:
 
 
 def read_step(answer: Json) -> Step:
-    """Lê a resposta da IA. ``ValueError`` se ela não for exatamente um dos dois formatos."""
+    """Lê a resposta da IA. ``ValueError`` se ela não for um pedido nem uma fala."""
     match answer:
-        case {"calls": [_, *_] as calls, **rest} if not rest:
+        case {"calls": [_, *_] as calls, "lines": [*_], **rest} | {"calls": [_, *_] as calls, **rest} if not rest:
             return tuple(_call(item) for item in calls)
         case {"lines": [*lines], **rest} if not rest and all(isinstance(line, str) and line.strip() for line in lines):
             return Say(tuple(lines))
