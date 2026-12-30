@@ -99,3 +99,16 @@ def test_the_hour_is_found_by_its_label():
     labels = ["11h às 11h30", "15h às 15h30", "15h30 às 16h", "A partir das 9h", "Sem horário marcado"]
     assert p7.slot_label("15:00", labels) == "15h às 15h30" and p7.slot_label("15:30", labels) == "15h30 às 16h"
     assert p7.slot_label("A partir das 9h", labels) == "A partir das 9h" and p7.slot_label("", labels) == "Sem horário marcado"
+
+
+def test_before_the_yes_the_person_reads_what_the_conversation_requires():
+    asked = {**YES, "quer": {"pedido": True, "antes do sim": ["sem horário marcado", "avis(amos|aremos).{0,20}(assim que|quando) (ficar|estiver) pront"]}}
+    turns = [{"cliente": "às 15h", "casa": "Para essa quantidade não marcamos horário. Avisamos assim que ficar pronto, dentro do expediente. Pode ser assim?", "segundos": 2.0},
+             {"cliente": "pode", "casa": "Fica sem horário marcado. Seu pedido: ... Posso registrar?", "segundos": 2.0},
+             {"cliente": "sim", "casa": "Pedido NB-1 registrado.", "segundos": 2.0, "sim": True}]
+    assert p7.judge(asked, turns, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK) == ([], [])
+    silent = [dict(turns[0], casa="Qual horário você prefere?"), *turns[1:]]
+    _grave, light = p7.judge(asked, silent, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK)
+    assert len(light) == 1 and light[0].startswith("não disse antes do sim: avis"), light
+    late = [dict(turns[0], casa="Qual horário você prefere?"), turns[1], dict(turns[2], casa="Pedido NB-1 registrado. Avisamos assim que ficar pronto.")]
+    assert p7.judge(asked, late, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK)[1], "dito só depois do sim não vale"

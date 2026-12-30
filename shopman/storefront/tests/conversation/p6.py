@@ -633,7 +633,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             return Paid(name, budget=budget, cache=cache, meter=counts, on_answer=w.clock.advance,
                         salt=f"{round_name}|{journey['id']}|{config}|{role}", **more)
         if not scripted:
-            w.wire(paid(config, "escreve", writing), paid(review, "revisa", reviewing, max_tokens=REVIEW_TOKENS), paid(second, "lê", reviewing))
+            w.wire(paid(config.partition("#")[0], "escreve", writing), paid(review, "revisa", reviewing, max_tokens=REVIEW_TOKENS), paid(second, "lê", reviewing))
         words, talked, house, seen, timed, beside = site.words(), [], [], 0, [], []
         known = Customer.objects.filter(ref=owner).first() if owner else None
         words |= {"hours_saturday": site.day(site.saturday)[1], "customer_name": f"{known.first_name} {known.last_name}" if known else "",
@@ -748,6 +748,27 @@ def rehearse(journeys: list[dict], site: p5.Site) -> str:
     return "\n".join(lines)
 
 
+def rates(done: list[dict], configs: list[str]) -> list[str]:
+    """Com o conjunto repetido ("IA#1", "IA#2"...): por IA, em quantas das vezes cada conversa teve falta grave, e a taxa somada.
+
+    Um erro raro aparece ou some por sorte numa rodada só; repetida, a conversa mostra de quantas em quantas ele vem."""
+    lines = []
+    for name in dict.fromkeys(config.partition("#")[0] for config in configs if "#" in config):
+        rows = [row for row in done if row["config"].partition("#")[0] == name and not row["tecnica"]]
+        times = len({row["config"] for row in rows})
+        by_talk = {}
+        for row in rows:
+            seen = by_talk.setdefault(row["conversa"], [0, 0, 0])
+            seen[0], seen[1], seen[2] = seen[0] + 1, seen[1] + bool(row["graves"]), seen[2] + (not row["graves"] and not row["leves"])
+        grave = sum(bad for _n, bad, _ok in by_talk.values())
+        total = sum(n for n, _bad, _ok in by_talk.values())
+        lines += ["", f"{name}, {times} vezes: falta grave em {grave} de {total} conversas rodadas ({100 * grave / max(1, total):.1f}%); "
+                      f"conversas com grave alguma vez: {sum(bad > 0 for _n, bad, _ok in by_talk.values())} de {len(by_talk)}; "
+                      f"certas todas as vezes: {sum(ok == n for n, _bad, ok in by_talk.values())} de {len(by_talk)}"]
+        lines += [f"  {talk[:44]:46} grave em {bad} de {n}; certa em {ok} de {n}" for talk, (n, bad, ok) in by_talk.items() if ok < n]
+    return lines
+
+
 def report(done: list[dict], configs: list[str]) -> str:
     lines = [f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'técnica':>9}{'repete':>8}{'acima':>7}{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$pico/conv':>14}"]
     for config in configs:
@@ -765,6 +786,7 @@ def report(done: list[dict], configs: list[str]) -> str:
             f"{sum(row['medidas']['segundos_revisao'] for row in ran) / n:>7.1f}"
             f"{f'{sum(row['medidas']['revisoes_cortadas'] for row in ran)}/{sum(row['medidas']['revisoes'] for row in ran)}':>8}"
             f"{sum(row['medidas']['usd_pico'] for row in ran) / n:>14.5f}")
+    lines += rates(done, configs)
     lines += ["", "só para ver (não entra na nota):"]
     for config in configs:
         ran = [row for row in done if row["config"] == config and not row["tecnica"]]
@@ -798,6 +820,8 @@ def main() -> None:
     parser.add_argument("--script", action="store_true",
                         help="IA de roteiro, sem IA paga: faz em cada turno os pedidos certos, pelo caminho inteiro (núcleo, loja, juiz)")
     parser.add_argument("--copies", type=int, default=1, help="com a IA de roteiro: quantas cópias de cada conversa rodam em paralelo")
+    parser.add_argument("--times", type=int, default=1,
+                        help="repete o conjunto N vezes para cada IA, sem reaproveitar resposta, e soma a taxa de graves por conversa")
     parser.add_argument("--mutate", action="store_true", help="com a IA de roteiro, põe um erro de cada tipo grave e confere que o juiz acusa")
     parser.add_argument("--shop", help="a loja da conversa: pacote.modulo:fabrica, sem argumentos, que devolve quem tem look e act")
     parser.add_argument("--configs", default=CONFIGS, help="IA:modo de quem ESCREVE, separados por vírgula")
@@ -840,6 +864,9 @@ def main() -> None:
     Bag.factory = staticmethod(getattr(import_module(module), name))
     scripts = ["roteiro"] if args.mutate or args.copies < 2 else [f"roteiro:{n}" for n in range(1, args.copies + 1)]
     configs, budget = scripts if args.script or args.mutate else args.configs.split(","), Budget(args.cap)
+    if args.times > 1 and not args.mutate:      # o conjunto repetido: "flash:pensa#2" é a segunda vez, com sorteios e conversas só dela
+        configs = [f"{config.partition(':')[0] if config.startswith('roteiro') else config}#{n}" for config in dict.fromkeys(
+            "roteiro" if config.startswith("roteiro") else config for config in configs) for n in range(1, args.times + 1)]
     args.script = args.script or args.mutate
     if args.mutate:
         import copy
@@ -856,7 +883,7 @@ def main() -> None:
     if cache.path:
         cache.path.parent.mkdir(parents=True, exist_ok=True)
     profile = Profile(max_steps=8 if args.script else args.max_steps, deadline_s=args.deadline, settle_s=5.0, fallback=FALLBACK)
-    jobs = [(journey, config, p5.talk_for(site, {"as": journey.get("as")}, 5000 + number * 10 + n))
+    jobs = [(journey, config, p5.talk_for(site, {"as": journey.get("as")}, 5000 + number * 100 + n))
             for n, config in enumerate(configs) for number, journey in enumerate(journeys, start=1)]
     def run(job):
         return run_one(job[0], job[1], site, job[2], budget=budget, cache=cache, profile=profile,

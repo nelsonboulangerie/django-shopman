@@ -228,3 +228,15 @@ def test_the_times_sign_of_the_receipt_does_not_fool_the_judge():
     assert any("valor diferente" in line for line in grave), "o total de 4 dito com a sacola em 2 continua errado"
     grave, _light = faults(two, two, ["Coloquei 2 × Croissant: R$ 14,00 cada."])
     assert any("não é o preço de Croissant" in line for line in grave), "preço errado ao lado do × continua errado"
+
+
+def test_the_repeated_set_sums_the_grave_rate_per_conversation():
+    def row(config, talk, grave=False, light=False):
+        return {"config": config, "conversa": talk, "graves": ["x"] if grave else [], "leves": ["y"] if light else [], "tecnica": ""}
+    done = [row("flash:pensa#1", "c01"), row("flash:pensa#2", "c01", grave=True), row("flash:pensa#3", "c01"),
+            row("flash:pensa#1", "c02"), row("flash:pensa#2", "c02"), row("flash:pensa#3", "c02", light=True)]
+    lines = p6.rates(done, ["flash:pensa#1", "flash:pensa#2", "flash:pensa#3"])
+    assert "flash:pensa, 3 vezes: falta grave em 1 de 6 conversas rodadas (16.7%); conversas com grave alguma vez: 1 de 2; certas todas as vezes: 0 de 2" in lines
+    assert any("c01" in line and "grave em 1 de 3; certa em 2 de 3" in line for line in lines)
+    assert any("c02" in line and "grave em 0 de 3; certa em 2 de 3" in line for line in lines)
+    assert p6.rates(done, ["flash:pensa"]) == [], "sem repetição, nada a somar"

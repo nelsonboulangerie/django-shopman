@@ -325,7 +325,8 @@
   "quer": {
    "pedido": true,
    "antes do sim": [
-    "sem horário marcado"
+    "sem horário marcado",
+    "avis\\w*.{0,25}(assim que|quando) (ficar|estiver) pront"
    ]
   },
   "id": "f04 pedido grande sem horário marcado",
