@@ -64,7 +64,8 @@ def consent_reader(think: Think) -> Reader:
 
 
 def reviewer(think: Think) -> Check:
-    """A revisão que toda fala atravessa: o código confere número e link; a IA, o sentido, numa ida só.
+    """A revisão que toda fala atravessa: o código confere número e link; a IA, o sentido, numa ida só. ``think`` é
+    a IA que pensa, mesmo que quem escreve responda direto (o porquê está em ``Check``).
     Feito sai de recibo e registro sai de sim: isso não depende dela. O valor certo de outra coisa depende, porque o
     código só sabe que o número está na mesa.
     """
