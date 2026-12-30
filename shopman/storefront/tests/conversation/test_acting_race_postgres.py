@@ -15,6 +15,7 @@ from shopman.shop.models import Conversation
 from shopman.shop.services import account
 from shopman.storefront.concierge import inbound_sweep
 from shopman.storefront.conversation.acting import ShopStore, _Asked, _Change
+from shopman.storefront.tests.conversation.test_reading import _options
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -84,6 +85,19 @@ def test_two_messages_at_once_lose_neither_the_change_nor_the_receipt(world, mon
 def test_two_quantities_at_once_never_add_up(world, monkeypatch):
     _together(world, monkeypatch, *((Call("put", {"sku": "PAO", "total_in_cart": qty}), f"m{qty}:1") for qty in (3, 5)))
     assert _items(world)["PAO"] in (3, 5) and _slots(world) == ["m3:1", "m5:1"]
+
+
+@pytest.mark.parametrize("slots", [("m1:1", "m1:1"), ("m1:1", "m2:1")])
+def test_two_changes_of_the_same_line_at_once_never_change_both(world, monkeypatch, slots):
+    """Dois com ovo, e "um sem ovo" chega duas vezes. Na mesma vaga, um recibo; em duas, a segunda não acha mais uma linha só."""
+    _options(("adicional", 0, {"ovo": ["ovos"]}))
+    who = Party(str(world.talk.pk), "verified", 0)
+    ShopStore().act(who, (Call("put", {"sku": "PAO", "total_in_cart": 0}), Call("put:PAO", {"total_in_cart": 2, "adicional": "ovo"})), slot="m0:1")
+    swap = Call("change:PAO", {"how_many": 1, "adicional": "sem adicional"})
+    first, second = _together(world, monkeypatch, *((swap, slot) for slot in slots))
+    assert sorted((first.state, second.state)) == (["applied", "applied"] if len({*slots}) == 1 else ["applied", "refused"])
+    session = Session.objects.get(state="open")
+    assert {line["name"]: int(line["qty"]) for line in session.items if line["sku"] == "PAO"} == {"Pão de campanha": 1, "Pão de campanha (+ ovo)": 1}
 
 
 def test_two_first_messages_of_someone_unknown_open_one_cart(world, monkeypatch):

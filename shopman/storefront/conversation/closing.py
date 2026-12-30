@@ -26,8 +26,8 @@ from shopman.shop.conversational.kernel.contracts import Answer, Ask, Block, Cal
 from shopman.shop.models import Conversation
 from shopman.shop.policies import checkout_requirements as requirements
 from shopman.shop.policies.order_payment import conversation_payment_methods
-from shopman.shop.projections import catalog_context
 from shopman.shop.projections.delivery_fiscal import FROM_DOCUMENT, delivery_tax_id_prefill
+from shopman.shop.services import cart as carts
 from shopman.shop.services import checkout, customer_contact, customer_orders, order_edit, order_view_link, payment
 from shopman.shop.services import ifood_cancellation as ifood
 from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE, join_words
@@ -52,6 +52,7 @@ WAITS = "Quando quiser fechar o pedido, é só dizer."
 WHICH_DOCUMENT = "Qual CPF ou CNPJ você gostaria na nota?"
 LOOSE_DOCUMENT = "Esse número é o CPF ou CNPJ que você gostaria na nota? Se for, me mande de novo, por favor."
 SWAP = "Gostaria de trocar por outro item ou tirar da sacola?"        # o que a conversa sabe fazer com o item
+LESS = "Gostaria de diminuir a quantidade, trocar por outro item ou tirar da sacola?"        # quando ainda há algum
 TEAM = "Se preferir, chamo alguém da equipe para ajudar."
 
 Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a pergunta, o que o sim faz, o que o não diz
@@ -70,8 +71,8 @@ class ClosingStore(acting.ShopStore):
         ask = next((found for found in (desk.opened(), view.ask, desk.summary()) if found), None)
         ask = ask[0] if isinstance(ask, tuple) else ask
         lines, blocks = desk.told()
-        return replace(view, read="\n".join([view.read, *lines]), blocks=(*view.blocks, *blocks), ask=ask,
-                       missing="" if (missing := desk.missing(ask)) in self.said else missing, offers=desk.offers(view.offers, ask))
+        return replace(view, read="\n".join([view.read, *lines]), blocks=(*view.blocks, *blocks), ask=ask, missing=desk.missing(ask),
+                       offers=desk.offers(view.offers, ask))
 
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt:
         """Uma fala, uma transação e um recibo: ou tudo, ou só o aviso de alergia, que é um fato sobre a pessoa."""
@@ -173,12 +174,15 @@ def _noted(notes: str, had: list[dict], now: list[dict]) -> str:
     return f"{_warned(now)} {(notes or '').removeprefix(_warned(had)).strip()}".strip()
 
 
-def _why(error: Exception) -> Refused:
+def _why(error: Exception, page) -> Refused:
     """A recusa do envio com a frase do site. O que não é recusa sobe."""
     if getattr(error, "code", "") == "insufficient_supply":
-        found = catalog_context.products_by_sku([(error.context or {}).get("sku")], only_published=False)
-        name = next((product.name for product in found.values()), "Um item")
-        return Refused(f"Ainda não registrei o seu pedido. {name} {reading.UNAVAILABLE}. {SWAP}")
+        page.cart = carts.get_open_session(session_key=page.cart.session_key, channel_ref=page.channel)        # como ficou
+        lines = [line for line in page.shown.items if line.sku == error.context["sku"]] if page.cart else []
+        if not lines:
+            return Refused(CHANGED[0])
+        line = min(lines, key=lambda line: line.is_available)
+        return Refused(f"Ainda não registrei o seu pedido. {page.short(line)}. {SWAP if line.is_available or not line.available_qty else LESS}")
     known, fields = checkout.map_order_error(error), checkout.map_checkout_error(error)
     if not (known or fields):
         raise error
@@ -225,9 +229,13 @@ class _Desk:
         return lines, blocks
 
     def missing(self, ask: Ask | None) -> str:
-        if ask and not ask.id.startswith("order:"):
-            return "O pedido segue como está."
-        return "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS
+        """O que falta. O que o recibo acabou de contar não volta."""
+        text = "O pedido segue como está." if ask and not ask.id.startswith("order:") else (
+            "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS)
+        if not (text and self.said):
+            return text
+        fact, phrase = self.harm if self.cart else ("", "")
+        return "" if (fact if text == phrase else text).lower() in self.said.lower() else text
 
     def offers(self, offers: tuple[Offer, ...], ask: Ask | None) -> tuple[Offer, ...]:
         asked = bool(self.asks["open"] and self.asks["open"][0] == "document")
@@ -253,19 +261,26 @@ class _Desk:
         return {reading.named(one): one for one in self.asks["told"].get(order.ref) or []}
 
     @cached_property
+    def harm(self) -> tuple[str, str]:
+        """O item da sacola que leva o que a pessoa avisou: o fato, como o recibo o conta, e a frase que segura o pedido."""
+        lines, avoids = reading.lines_of(self.page.cart).values(), (one["about"] for one in reading.avoided(self.talk))
+        found = ((f"{name} {reading.suited(about, answer)}", "restrição" if reading.AVOIDS[about] else "alergia")
+                 for name, about, answer in reading.suits(lines, avoids) if answer == "contains")
+        return next(((fact, f"{fact}, e você comentou da {kind}. {SWAP} {TEAM}") for fact, kind in found), ("", ""))
+
+    @cached_property
     def lacking(self) -> str:
         """Por que o pedido ainda não fecha, na frase da loja; "" se não falta nada."""
-        cart, lines = self.cart, reading.lines_of(self.page.cart).values()
+        cart = self.cart
         if cart.has_unavailable_items:
-            return f"{next(line.name for line in cart.items if not line.is_available)} {reading.UNAVAILABLE}."
-        for name, about, answer in reading.suits(lines, (one["about"] for one in reading.avoided(self.talk))):
-            if answer == "contains":
-                return f"{name} {reading.suited(about, answer)}, e você comentou da {'restrição' if reading.AVOIDS[about] else 'alergia'}. {SWAP} {TEAM}"
+            return f"{self.page.short(next(line for line in cart.items if not line.is_available))}."
+        if self.harm[1]:
+            return self.harm[1]
         wants = requirements.pending(
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))
         if wants:
-            return acting.spoken(wants[0])
+            return acting.spoken(wants[0], self.page)
         delivery = self.data.get("fulfillment_type") == "delivery"
         short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
         if delivery and cart.delivery_zone_error:
@@ -332,7 +347,7 @@ class _Desk:
                     "concierge": {"conversation_id": talk.pk}, "save_as_default": False}.items()])
         except Exception as error:
             self.asks["told"] = told        # a sacola recalculada ficou, com o aviso escrito nela
-            raise _why(error) from error
+            raise _why(error, self.page) from error
         del told[cart.session_key]
         self.asks |= {"told": dict([*told.items(), (made.order_ref, avoids)][-reading.ORDERS:]), "later": "", "open": None}
         talk.session_key, talk.last_order_ref, talk.flags = "", made.order_ref, {**(talk.flags or {}), "avoids": []}

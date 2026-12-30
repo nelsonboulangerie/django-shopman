@@ -51,13 +51,14 @@ class ShopShelf:
 
     def _armed(self) -> tuple[str, datetime | None, str]:
         last = self.talk.messages.filter(kind__in=(KIND.REPLY, KIND.NOTE)).order_by("-pk").first()
-        if last is None or not last.envelope.get("ask"):
-            return "", None, ""
-        sent = last.outbound_attempts.filter(state__in=service.RECEIVED).last()
+        sent = last and last.outbound_attempts.filter(state__in=service.RECEIVED).last()
+        shown = last.envelope.get("read", last.text) if sent else ""
+        if not (sent and last.envelope.get("ask")):
+            return "", None, shown
         after = self.talk.messages.filter(kind=KIND.INBOUND, pk__gt=last.envelope["inbound_max_id"])
-        if sent is None or any(_written_at(one) <= sent.completed_at for one in after):
-            return "", None, ""
-        return last.envelope["ask"], sent.completed_at, last.envelope["read"]
+        if any(_written_at(one) <= sent.completed_at for one in after):
+            return "", None, shown
+        return last.envelope["ask"], sent.completed_at, shown
 
     def _tail(self) -> tuple[str, ...]:
         rows = self.talk.messages.filter(kind__in=(KIND.INBOUND, KIND.REPLY, KIND.NOTE), automation_eligible=True).exclude(
