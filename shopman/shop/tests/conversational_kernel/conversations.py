@@ -1457,10 +1457,8 @@ def what_comes_with_a_repeated_look_is_not_lost(new):
 @proof()
 def number_the_model_invented_never_leaves_even_after_being_refused(new):
     """O recado do núcleo cita a frase recusada. Citada, ela não pode virar "número que está na mesa"."""
-    from shopman.shop.conversational.kernel.ears import reviewer
-
     w = new(Bakery)
-    w.checks = (reviewer(approve_all),)      # a IA da revisão aprova tudo: o que segura o número é a conferência do código
+    w.checks = (house_review(approve_all),)      # a IA da revisão aprova tudo: o que segura o número é a conferência do código
     w.shell.says("quanto custa a torta?")
     invented = Say(("A torta custa 77 reais.",))
     w.model.then(invented, invented, invented)

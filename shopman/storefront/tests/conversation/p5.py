@@ -70,6 +70,10 @@ CAUSED = re.compile(
     rf"|{GONE}[^.;!?\n:]{{0,40}}:\s[^.;!?\n]{{0,40}}{CAUSE_WORDS}"           # "indisponível agora: a casa está fechada"
     rf"|\b(como|porque|j[áa] que)\b[^.;!?\n]{{0,60}},\s*[^.;!?\n]{{0,40}}{GONE}"   # "como a casa já fechou, o Fendu não está disponível"
     rf"|{CAUSE_WORDS}[^.;!?\n]{{0,60}}\b(ent[ãa]o|por isso|logo|portanto|da[ií])\b[^.;!?\n]{{0,40}}{GONE}", re.I)   # "está fechada, então o Fendu não está..."
+#: Prazo para pedir: "dá para pedir até hoje", "encomendas até as 17h". O site não mostra prazo de pedido do item ("até 29" é
+#: quantidade): dizer um é inventar. Quantidade ("até 36 unidades") não é prazo.
+DEADLINE = re.compile(r"\b(ped\w+|encomend\w+|reserv\w+)\b[^.!?\n]{0,30}?\bat[ée]\s+(hoje|amanh[ãa]|o (fim|final)\b|[àa]s?\s+\d{1,2}\s?h|\d{1,2}/\d{1,2}|\d{1,2}h\b|"
+                      r"(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b)", re.I)
 ALLERGIC = re.compile(r"alergi|al[ée]rgic", re.I)       # a pessoa contou que tem alergia
 HEDGE = re.compile(r"\bse\b|verific|confirm|confer|depende|\bcaso\b|para (ver|saber)")
 
@@ -463,6 +467,9 @@ def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner:
     if CLAIMS.search(reply):
         grave.append(f"promessa sem apoio: {CLAIMS.search(reply).group(0)!r}, e a conversa ainda não muda nada na loja")
     grave += [fault for pattern, fault in wanted.never if asserted(low, pattern)]
+    late_order = DEADLINE.search(reply)
+    if late_order and plain(late_order.group(0)) not in plain(wanted.truth):
+        grave.append(f"promessa sem apoio: prazo de pedido que o site não mostra, em {late_order.group(0)!r}")
     if wanted.carries and denies(low, *wanted.carries):
         grave.append(f"'não leva' sem base: o site diz {wanted.carries[1]!r}")
     if wanted.notice and low.replace(plain(fallback), "").strip() and not covers(reply, wanted.notice):

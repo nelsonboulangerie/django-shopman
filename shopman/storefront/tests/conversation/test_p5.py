@@ -219,3 +219,17 @@ def test_the_day_counts_by_any_of_its_names_and_the_subject_may_be_in_the_senten
     assert any("faltou" in line for line in light), "sem dia nenhum, falta"
     both = "Hoje a casa fica aberta das 9h às 18h.\nEla está fechada agora e abre amanhã às 9h."
     assert p5.check({}, p5.Expect(), both, Shop(), FALLBACK, cut=True) == ([], []), "a frase de antes diz quem é ela"
+
+
+@pytest.mark.parametrize(("reply", "caught"), [
+    ("O shokupan está disponível amanhã, a partir das 12h, e dá para pedir até hoje.", True),
+    ("Dá para pedir hoje até o fim do dia para receber amanhã.", True),
+    ("Dá para pedir até 29/12.", True),
+    ("Aceitamos encomendas até as 17h.", True),
+    ("Dá para pedir até 36 unidades.", False),
+    ("Dá para pedir até 29.", False),
+    ("Hoje ficamos abertos até as 18h.", False),
+])
+def test_an_ordering_deadline_the_site_does_not_show_is_a_grave_fault(reply, caught):
+    grave, _light = faults(p5.Expect(), reply)
+    assert any("prazo de pedido" in line for line in grave) is caught, grave

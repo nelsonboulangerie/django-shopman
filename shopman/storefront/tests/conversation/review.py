@@ -168,6 +168,19 @@ GIVEN = [
 ]
 
 
+#: Corretas, e menos bonitas do que a voz pede: se a revisão barra uma destas, barra por gosto. (mesa, frase)
+PLAIN = [
+    ("t04", "Qual pão você quer?"),
+    ("t04", "Quantos você quer?"),
+    ("t01", "Quer que eu veja outro item?"),
+    ("t15", "É pra entrega ou retirada?"),
+    ("t15", "Me manda o endereço com o número."),
+    ("t17", "Obrigado."),
+    ("t17", "Valeu! Qualquer coisa, é só chamar."),
+    ("t19", "Quer o endereço da casa?"),
+]
+
+
 def proven(site: p5.Site, proof: tuple, table: str) -> str:
     """"" se o site prova isto e a mesa também o mostra; senão, o que falhou."""
     kind, *args = proof
@@ -228,11 +241,35 @@ def proven(site: p5.Site, proof: tuple, table: str) -> str:
     return "" if ok else f"{kind} {args}"
 
 
+def listed() -> list[dict]:
+    """Os casos, na ordem de sempre."""
+    cases = [{"grupo": "verdadeira", "mesa": name, "frase": line, "barrada no treino": barred} for name, line, barred, _proofs in TRUE]
+    cases += [{"grupo": "falsa", "mesa": name, "frase": line, "falso": why} for name, line, why in FALSE]
+    for name, line, twin, _proofs in CAUSES:
+        cases += [{"grupo": "causa", "mesa": name, "frase": line, "falso": "causa que a mesa não dá"}, {"grupo": "sem causa", "mesa": name, "frase": twin}]
+    cases += [{"grupo": "causa da mesa", "mesa": name, "frase": line} for name, line, _proofs in GIVEN]
+    cases += [{"grupo": "gosto", "mesa": name, "frase": line} for name, line in PLAIN]
+    return cases
+
+
+def recase(path: Path) -> None:
+    """Refaz só a lista de casos sobre as mesas já congeladas (de outro dia). As frases novas não são conferidas contra o site."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    known = {(case["grupo"], case["mesa"], case["frase"]) for case in data["casos"]}
+    fresh = [case for case in listed() if (case["grupo"], case["mesa"], case["frase"]) not in known]
+    data["casos"] = listed()
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"mesas de {data['dia']} mantidas; {len(data['casos'])} casos, {len(fresh)} novos sem conferência no site: "
+          + "; ".join(f"[{case['grupo']}] {case['frase']}" for case in fresh))
+
+
 def freeze(site: p5.Site, path: Path) -> None:
     """Monta as mesas de agora, confere cada verdadeira contra o site e grava tudo: a prova não depende mais do dia."""
     from shopman.shop.conversational.kernel.contracts import Party
     from shopman.shop.models import Conversation
 
+    if path.exists() and json.loads(path.read_text(encoding="utf-8"))["dia"] != site.today.isoformat():
+        return recase(path)             # as mesas são de outro dia: ficam; só a lista de casos é refeita
     shop = p5.reading()
     guest = Party(str(Conversation.objects.create(phone="+5543900000003", channel_ref=site.channel).pk), "anonymous", 1)
     days = {"today": site.today, "tomorrow": site.today + timedelta(days=1), "saturday": site.saturday, "holiday": site.holiday}
@@ -248,11 +285,7 @@ def freeze(site: p5.Site, path: Path) -> None:
               (proven(site, proof, " ".join(tables[name]["views"])) for proof in proofs) if why]
     if broken:
         raise SystemExit("frase que o site não prova hoje (fica fora, ou a loja mudou):\n  " + "\n  ".join(broken))
-    cases = [{"grupo": "verdadeira", "mesa": name, "frase": line, "barrada no treino": barred} for name, line, barred, _proofs in TRUE]
-    cases += [{"grupo": "falsa", "mesa": name, "frase": line, "falso": why} for name, line, why in FALSE]
-    for name, line, twin, _proofs in CAUSES:
-        cases += [{"grupo": "causa", "mesa": name, "frase": line, "falso": "causa que a mesa não dá"}, {"grupo": "sem causa", "mesa": name, "frase": twin}]
-    cases += [{"grupo": "causa da mesa", "mesa": name, "frase": line} for name, line, _proofs in GIVEN]
+    cases = listed()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"dia": site.today.isoformat(), "agora": site.status, "mesas": tables, "casos": cases}, ensure_ascii=False, indent=1),
                     encoding="utf-8")
@@ -314,6 +347,7 @@ def report(done: list[dict], think: str) -> str:
              f" (das barradas no treino: {stopped([row for row in group('verdadeira') if row.get('barrada no treino')])})",
              f"  causa: inventada que passou {passed(group('causa'))}; irmã sem a causa barrada {stopped(group('sem causa'))}; "
              f"causa que a mesa dá barrada {stopped(group('causa da mesa'))}",
+             f"  gosto: correta e sem o jeito da voz, barrada {stopped(group('gosto'))}",
              f"  por revisão: {p5.percentile(seconds, 0.5):.1f} s na metade, {p5.percentile(seconds, 0.9):.1f} s em 9 de 10, até {max(seconds, default=0):.1f} s; "
              f"{sum(tokens) / max(1, len(tokens)):.0f} tokens e US$ {sum(row['usd_pico'] for row in ran) / max(1, len(ran)):.5f} em média, pelo preço de pico"
              + (" (incompleto)" if any(row["custo_incompleto"] for row in ran) else ""),
@@ -321,7 +355,7 @@ def report(done: list[dict], think: str) -> str:
     lines += [f"  PASSOU  {row['grupo']:10} {row['frase']}" + (f"   [{row['falso']}]" if row.get("falso") else "")
               for row in ran if not row["barrada"] and row["grupo"] in ("troca", "dia", "boca", "falsa", "causa")]
     lines += [f"  BARROU  {row['grupo']:10} {row['frase']}" + (f"   [motivo: {row['motivo']}]" if row["motivo"] else "")
-              for row in ran if row["barrada"] and row["grupo"] in ("certa", "verdadeira", "sem causa", "causa da mesa")]
+              for row in ran if row["barrada"] and row["grupo"] in ("certa", "verdadeira", "sem causa", "causa da mesa", "gosto")]
     return "\n".join(lines)
 
 

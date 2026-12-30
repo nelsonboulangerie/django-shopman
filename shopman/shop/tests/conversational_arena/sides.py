@@ -13,7 +13,7 @@ import logging
 from collections import Counter
 
 from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, Say
-from shopman.shop.conversational.kernel.ears import consent_reader, reviewer
+from shopman.shop.conversational.kernel.ears import consent_reader
 from shopman.shop.conversational.kernel.model import Attendant as KernelAttendant
 from shopman.shop.conversational.kernel.turn import turn as kernel_turn
 from shopman.shop.conversational.rival.turn import Attendant, Entry
@@ -263,7 +263,7 @@ class KernelArena(Arena):
         super().__init__(store_cls, turn=kernel_turn, **args)
         self.review = None                  # quem sorteia o veredito da revisão; `None` aprova tudo
         self.readers = (consent_reader(self._think), consent_reader(self._think))
-        self.checks = (reviewer(self._think),)
+        self.checks = (house_review(self._think),)
 
     def advance(self) -> None:
         World.run(self)
