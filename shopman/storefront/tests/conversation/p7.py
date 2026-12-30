@@ -424,13 +424,41 @@ def asked_about(heard: str, left) -> str:
     return ""
 
 
-def answer_to(heard: str, answers: dict, given: dict, sent: list):
+CHOICE = re.compile(r"\bqua(l|is)\b", re.I)
+
+
+def left_open(heard: str) -> bool:
+    """A mensagem termina numa pergunta de escolha que não diz de quê: "Qual delas você gostaria?", "Qual deles?".
+
+    Só vale a última frase, só se é pergunta, e só se ela não fala de assunto nenhum: aí é do assunto de que se falava."""
+    said = p6.sentences(heard)
+    last = said[-1] if said else ""
+    return bool(last.endswith("?") and CHOICE.search(last) and not any(re.search(pattern, p5.plain(last)) for pattern in SUBJECTS.values()))
+
+
+def whole(reply: dict) -> dict:
+    """A mesma resposta dita de novo, inteira: quem disse "às 15h" e ouviu a pergunta outra vez diz "das 15h às 15h30"."""
+    hour = next((args[0] for kind, *args in reply.get("faz", []) if kind == "time" and re.fullmatch(r"\d\d:\d\d", str(args[0]))), "")
+    if not hour:
+        return reply
+    start = int(hour[:2]) * 60 + int(hour[3:])
+
+    def said(minutes: int) -> str:
+        return f"{minutes // 60}h" + (f"{minutes % 60:02d}" if minutes % 60 else "")
+    return {**reply, "diz": f"das {said(start)} às {said(start + 30)}"}
+
+
+def answer_to(heard: str, answers: dict, given: dict, sent: list, last: str = ""):
     """(a resposta da pessoa à pergunta em que a mensagem termina, o assunto se a casa perguntou de novo o que ela já disse).
 
     Uma pessoa de verdade responde de novo o que já sabe, até `ASKED_TWICE` vezes por assunto. Perguntar o que ela já disse
     com clareza é falta leve da casa: a resposta repetida, ou a que só repete o que uma fala dela já trazia (`sent`).
+    `last`: o assunto da resposta que ela acabou de dar, para a pergunta que não diz de quê ("Qual delas?").
     `None` se a casa não pergunta nada que ela saiba, ou se já respondeu o assunto as vezes que responde."""
-    subject = asked_about(heard, [one for one in (*answers, *given) if given.get(one, (None, 0))[1] < ASKED_TWICE])
+    open_subjects = [one for one in (*answers, *given) if given.get(one, (None, 0))[1] < ASKED_TWICE]
+    subject = asked_about(heard, open_subjects)
+    if not subject and last in open_subjects and left_open(heard):
+        subject = last                  # a pergunta sem assunto próprio é do assunto da resposta que ela acabou de dar
     if not subject:
         return None
     if subject in answers:
@@ -439,9 +467,9 @@ def answer_to(heard: str, answers: dict, given: dict, sent: list):
             del answers[subject]
         again = bool(reply.get("faz")) and all(gesture in sent for gesture in reply["faz"])
     else:
-        reply, again = given[subject][0], True
+        reply, again = whole(given[subject][0]), True
     given[subject] = (reply, given.get(subject, (None, 0))[1] + 1)
-    return reply, subject if again else ""
+    return reply, subject if again else "", subject
 
 
 def orders_of(line) -> list:
@@ -462,6 +490,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
     replies, later, talk, turn = list(conversation.get("resumo", [])), list(conversation.get("depois", [])), [], None
     cancel = list(conversation.get("ao cancelar", []))
     nxt, answering, known = beats.pop(0), "", set()
+    last_subject = ""                   # o assunto da última resposta dela, enquanto a conversa não muda de assunto
     given, sent = {}, []                # o que ela já respondeu de cada assunto (e quantas vezes), e os gestos já ditos
     for _ in range(limit):
         if nxt.get("mundo"):
@@ -498,18 +527,18 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
         pending = asked(line.talk)
         if pending.get("ask_kind") == "consent" and str(pending.get("ask", "")).startswith("cancel:") and cancel:
             line.takes_a_minute()
-            nxt, answering = cancel.pop(0), "cancelar"
+            nxt, answering, last_subject = cancel.pop(0), "cancelar", ""
         elif pending.get("ask_kind") == "consent" and not str(pending.get("ask", "")).startswith("cancel:") and replies:
             line.takes_a_minute()
-            nxt, answering = replies.pop(0), "resumo"
-        elif (found := answer_to(heard, answers, given, sent)):
-            nxt, answering = found[0], ""
+            nxt, answering, last_subject = replies.pop(0), "resumo", ""
+        elif (found := answer_to(heard, answers, given, sent, last_subject)):
+            nxt, answering, last_subject = found[0], "", found[2]
             if found[1]:
                 turn["perguntou de novo"] = found[1]
         elif beats:
-            nxt, answering = beats.pop(0), ""
+            nxt, answering, last_subject = beats.pop(0), "", ""
         elif later and orders_of(line):
-            nxt, answering = later.pop(0), ""
+            nxt, answering, last_subject = later.pop(0), "", ""
         else:
             break
     return talk
