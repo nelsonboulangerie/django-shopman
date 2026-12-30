@@ -86,7 +86,7 @@ def test_every_paid_call_is_its_own_draw_and_the_file_only_resumes(tmp_path, mon
         asked.append(material)
         cut = material == "longo"
         return {"text": '{"ok": tr' if cut else 'Claro: {"ok": true}', "stop": "max_tokens" if cut else "end_turn",
-                "tokens_in": 100, "tokens_out": 10, "seconds": 0.5, "usd": 0.0 if cut else 0.2}
+                "tokens_in": 100, "tokens_out": 10, "seconds": 0.5, "usd": 0.0 if cut else 0.2, "usd_peak": 0.0 if cut else 0.4}
 
     monkeypatch.setattr(ai.Paid, "_ask", fake)
     budget, path = ai.Budget(0.5), tmp_path / "respostas.jsonl"
@@ -262,3 +262,36 @@ def test_journeys_complete_in_both_forms():
         for journey in journeys:
             got = p3.run_one(journey, "nucleo:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile, form=form)
             assert got["faltas"] == [], (form, journey["id"], got["faltas"])
+
+
+def test_cost_counts_what_came_from_the_cache_and_halves_off_peak(tmp_path, monkeypatch):
+    """O custo certo: entrada + o que veio do cache (ao preço dele) + saída; metade fora do pico. E o esforço baixo vai no pedido."""
+    import calendar
+    import io
+
+    asked = []
+
+    def fake_open(request, timeout):
+        asked.append(json.loads(request.data))
+        usage = {"input_tokens": 1_000_000, "cache_read_input_tokens": 1_000_000, "output_tokens": 1_000_000}
+        return io.BytesIO(json.dumps({"content": [{"type": "text", "text": '{"ok": true}'}], "stop_reason": "end_turn", "usage": usage}).encode())
+
+    monkeypatch.setattr(ai.urllib.request, "urlopen", fake_open)
+    monkeypatch.setenv(ai.KEY_ENV, "chave-de-mentira")
+    monday_peak = calendar.timegm((2026, 12, 28, 2, 0, 0))            # segunda, 2h UTC
+    assert ai.peak(monday_peak) and not ai.peak(calendar.timegm((2026, 12, 28, 5, 0, 0))), "das 4h às 6h não é pico"
+    assert not ai.peak(calendar.timegm((2026, 12, 27, 2, 0, 0))) and not ai.peak(calendar.timegm((2027, 1, 1, 2, 0, 0))), "domingo e feriado"
+    monkeypatch.setattr(ai.time, "time", lambda: monday_peak)
+    cache = ai.Cache(tmp_path / "r.jsonl")
+    ai.Paid("flash:pensa-pouco", budget=ai.Budget(9), cache=cache)("i", "m", {})
+    assert asked[0]["output_config"] == {"effort": "low"} and "thinking" not in asked[0]
+    assert round(cache.usd, 3) == round(cache.usd_peak, 3) == 1.506, "0,30 + 0,006 + 1,20 por milhão, no pico"
+    monkeypatch.setattr(ai.time, "time", lambda: monday_peak + 3 * 3600)      # 5h UTC: fora do pico
+    off = ai.Cache(None)
+    meter = ai.Meter()
+    ai.Paid("pro:direto", budget=ai.Budget(9), cache=off, meter=meter)("i", "m", {})
+    assert asked[1]["thinking"] == {"type": "disabled"} and "output_config" not in asked[1]
+    assert (round(off.usd, 3), round(off.usd_peak, 3)) == (2.662, 5.324) and round(meter.usd_peak, 3) == 5.324
+    old = ai.Cache(None)
+    old.known["k"] = {"text": "{}", "usd": 0.1, "tokens_in": 1, "tokens_out": 1, "seconds": 1.0}       # paga antes de haver o dado do cache
+    assert old.get("k") and old.incomplete == 1 and "INCOMPLETO" in ai.drawn(old, "antiga")

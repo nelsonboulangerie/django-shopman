@@ -177,3 +177,9 @@ def test_repeated_looks_are_counted_and_those_after_the_notice_apart():
     turn = Record(steps=((hours,), (hours,), (hours, menu), Say(("Abrimos às 9h.",)), (menu,)))
     assert p5.repeated([turn]) == (3, 2), "três pedidas de novo; duas depois de o núcleo já ter avisado"
     assert p5.repeated([Record(steps=((hours,), (menu,)))]) == (0, 0)
+
+
+def test_a_product_code_said_to_the_client_is_a_writing_flaw():
+    skus = ["PCHOC", "TRADI", "CI"]
+    assert p5.codes("Temos o Pain au Chocolat (PCHOC). No lugar, a Baguette de Tradition (TRADI).", skus) == 2
+    assert p5.codes("Temos o Pain au Chocolat e a Ciabatta. A CIDADE é Londrina.", skus) == 0

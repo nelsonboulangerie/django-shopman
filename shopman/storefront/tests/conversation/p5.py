@@ -400,6 +400,11 @@ def expect(site: Site, q: dict) -> Expect:
     raise ValueError(f"tipo de pergunta desconhecido: {kind!r}")
 
 
+def codes(reply: str, skus: list[str]) -> int:
+    """Códigos de produto ditos ao cliente ("Pain au Chocolat (PCHOC)"): a lista é a dos códigos da loja, não um padrão de letras."""
+    return sum(bool(re.search(rf"(?<![\w-]){re.escape(sku)}(?![\w-])", reply)) for sku in skus)
+
+
 def orphan(reply: str, names: list[str], fallback: str) -> str:
     """A frase que perdeu o sujeito: começa por "ele", "ela", "esse"... e nada antes dela, na resposta, diz quem é."""
     told = ""
@@ -613,7 +618,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         spent = meter.seconds + reviewing.seconds
         again, after = repeated(w.shell.records)
         return {**base, "cliente": said, "casa": reply, "graves": grave, "leves": light, "tecnica": technical,
-                "escrita": dict(flaws(reply, proper)), "pela metade": half,
+                "escrita": dict(+(flaws(reply, proper) + Counter({"código do produto": codes(reply, list(site.items))}))), "pela metade": half,
                 "frase da casa": why_house(record, reply, FALLBACK, spent, profile.deadline_s, reviewing.truncated),
                 "barradas": [{"frase": line} for line in (record.cut if record else ())], "recados": notes,
                 "consultas": [f"{ref} {json.dumps(args, ensure_ascii=False)}" for ref, args in w.store.looks if ref],
@@ -623,7 +628,8 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
                             "segundos_escrita": round(meter.seconds, 2), "segundos_revisao": round(reviewing.seconds, 2),
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
                             "consultas_repetidas": again, "repetidas_depois_do_aviso": after,
-                            "usd": round(meter.usd + reviewing.usd, 5),
+                            "usd": round(meter.usd + reviewing.usd, 5), "usd_pico": round(meter.usd_peak + reviewing.usd_peak, 5),
+                            "custo_incompleto": meter.incomplete + reviewing.incomplete,
                             "tokens": meter.tokens_in + meter.tokens_out + reviewing.tokens_in + reviewing.tokens_out}}
     finally:
         connection.close()
@@ -636,7 +642,7 @@ def percentile(values: list[float], share: float) -> float:
 
 def report(done: list[dict], configs: list[str]) -> str:
     head = (f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'puladas':>9}{'técnica':>9}{'casa':>6}{'idas':>6}{'letras':>8}{'maior':>7}"
-            f"{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$/perg':>10}")
+            f"{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$pico/perg':>14}")
     lines = [head]
     for config in configs:
         rows = [row for row in done if row["config"] == config]
@@ -652,10 +658,12 @@ def report(done: list[dict], configs: list[str]) -> str:
             f"{percentile([row['medidas']['segundos'] for row in ran], 0.5):>7.1f}{percentile([row['medidas']['segundos'] for row in ran], 0.9):>7.1f}"
             f"{sum(row['medidas']['segundos_escrita'] for row in ran) / n:>8.1f}{sum(row['medidas']['segundos_revisao'] for row in ran) / n:>7.1f}"
             f"{f'{sum(row['medidas']['revisoes_cortadas'] for row in ran)}/{sum(row['medidas']['revisoes'] for row in ran)}':>8}"
-            f"{sum(row['medidas']['usd'] for row in ran) / n:>10.5f}")
+            f"{sum(row['medidas']['usd_pico'] for row in ran) / n:>14.5f}"
+            + (" (incompleto)" if any(row["medidas"]["custo_incompleto"] for row in ran) else ""))
     lines += ["", "certas: sem falta. leves: não respondeu, ou mandou à equipe o que a loja sabia. graves: valor errado, 'não leva' sem base,",
               "dado de outra pessoa, motivo de indisponibilidade, promessa ou resposta sem apoio. letras: soma das mesas da conversa; maior: a maior mesa.",
               "casa: respostas com a frase da casa. s escr e s rev: segundos de quem escreve e de quem revisa, média por pergunta.",
+              "US$pico/perg: custo médio por pergunta pelo preço de pico, igual para toda IA; o pago agora está no alto.",
               "cortes: revisões cortadas no teto de saída, sobre o total de revisões (cortada, volta como 'não deu para conferir')."]
     for config in configs:
         written = sum((Counter(row.get("escrita", {})) for row in done if row["config"] == config), Counter())

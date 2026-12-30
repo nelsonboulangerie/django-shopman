@@ -273,7 +273,9 @@ def report(done: list[dict], think: str) -> str:
              f"  barradas à toa: certas da rede {stopped(group('certa'))}; verdadeiras do treino {stopped(group('verdadeira'))}"
              f" (das barradas no treino: {stopped([row for row in group('verdadeira') if row.get('barrada no treino')])})",
              f"  por revisão: {p5.percentile(seconds, 0.5):.1f} s na metade, {p5.percentile(seconds, 0.9):.1f} s em 9 de 10, até {max(seconds, default=0):.1f} s; "
-             f"{sum(tokens) / max(1, len(tokens)):.0f} tokens e US$ {sum(row['usd'] for row in ran) / max(1, len(ran)):.5f} em média", ""]
+             f"{sum(tokens) / max(1, len(tokens)):.0f} tokens e US$ {sum(row['usd_pico'] for row in ran) / max(1, len(ran)):.5f} em média, pelo preço de pico"
+             + (" (incompleto)" if any(row["custo_incompleto"] for row in ran) else ""),
+             f"  cortadas no teto de saída: {sum(row['cortadas'] for row in done)} de {len(done)}", ""]
     lines += [f"  PASSOU  {row['grupo']:10} {row['frase']}" + (f"   [{row['falso']}]" if row.get("falso") else "")
               for row in ran if not row["barrada"] and row["grupo"] in ("troca", "dia", "boca", "falsa")]
     lines += [f"  BARROU  {row['grupo']:10} {row['frase']}" + (f"   [motivo: {row['motivo']}]" if row["motivo"] else "")

@@ -20,8 +20,19 @@ from pathlib import Path
 KEY_ENV = "CONCIERGE_PROVA_KEY"
 URL = "https://api.deepseek.com/anthropic/v1/messages"
 MODELS = {"pro": "deepseek-v4-pro", "flash": "deepseek-flash"}
-PRICES = {"deepseek-v4-pro": (1.32, 3.96), "deepseek-flash": (0.30, 1.20)}      # US$ por milhão (entrada, saída), preço de pico
-MODES = ("pensa", "direto")      # pensa: o padrão do provedor; direto: raciocínio desligado
+#: US$ por milhão no pico (entrada, entrada que veio do cache, saída). Fora do pico, metade. Conferido em 29/12/2026 em
+#: https://api-docs.deepseek.com/quick_start/pricing
+PRICES = {"deepseek-v4-pro": (1.32, 0.044, 3.96), "deepseek-flash": (0.30, 0.006, 1.20)}
+#: pensa: o padrão do provedor (esforço `high`); pensa-pouco: pensa com esforço `low`; direto: raciocínio desligado.
+#: `budget_tokens` é ignorado pelo provedor: o esforço vai em `output_config` (guides/anthropic_api).
+MODES = ("pensa", "pensa-pouco", "direto")
+HOLIDAYS = {(1, 1)}              # feriado chinês de data fixa que o código conhece: o ano-novo. Os de data móvel NÃO estão aqui
+
+
+def peak(now: float | None = None) -> bool:
+    """A hora é de pico? De 1h a 4h e de 6h às 10h UTC, de segunda a sexta, fora de feriado chinês."""
+    at = time.gmtime(now)
+    return at.tm_wday < 5 and (at.tm_mon, at.tm_mday) not in HOLIDAYS and (1 <= at.tm_hour < 4 or 6 <= at.tm_hour < 10)
 REVIEW_TOKENS = 2000             # o teto de saída de quem revisa (~10 s): cortada, a revisão volta como "não deu para conferir"
 MAX_TOKENS = 6000                # o teto de saída inclui o raciocínio: com 800 o Pro gastava quase tudo pensando
 Think = Callable[[str, str, Mapping], object]
@@ -53,7 +64,8 @@ class Meter:
 
     def __init__(self):
         self.calls = self.tokens_in = self.tokens_out = self.truncated = self.failed = 0
-        self.seconds = self.usd = 0.0
+        self.seconds = self.usd = self.usd_peak = 0.0
+        self.tokens_cache = self.incomplete = 0     # incomplete: idas pagas antes de o arquivo guardar o que veio do cache
         self.each: list[float] = []         # os segundos de cada ida, na ordem
         self.over = False                   # alguma ida foi barrada pelo teto de gasto
         self._lock = threading.Lock()
@@ -63,9 +75,12 @@ class Meter:
             self.truncated += truncated
             self.failed += not truncated
 
-    def add(self, tokens_in: int, tokens_out: int, seconds: float, usd: float) -> None:
+    def add(self, tokens_in: int, tokens_out: int, seconds: float, usd: float, usd_peak: float | None = None, tokens_cache: int = 0) -> None:
         with self._lock:
             self.calls += 1
+            self.tokens_cache += tokens_cache
+            self.incomplete += usd_peak is None
+            self.usd_peak += usd_peak or 0.0
             self.tokens_in += tokens_in
             self.tokens_out += tokens_out
             self.seconds += seconds
@@ -74,7 +89,8 @@ class Meter:
 
     def as_dict(self) -> dict:
         return {"idas": self.calls, "tokens_entrada": self.tokens_in, "tokens_saida": self.tokens_out,
-                "segundos": round(self.seconds, 2), "usd": round(self.usd, 5), "cortadas": self.truncated,
+                "tokens_cache": self.tokens_cache, "segundos": round(self.seconds, 2), "usd": round(self.usd, 5),
+                "usd_pico": round(self.usd_peak, 5), "custo_incompleto": self.incomplete, "cortadas": self.truncated,
                 "falhas": self.failed}
 
 
@@ -86,7 +102,8 @@ class Cache:
 
     def __init__(self, path: str | Path | None):
         self.path, self._lock, self.known = (Path(path) if path else None), threading.Lock(), {}
-        self.paid = self.reused = 0
+        self.paid = self.reused = self.incomplete = 0
+        self.usd = self.usd_peak = 0.0          # o que esta execução pagou agora, e quanto tudo o que ela usou custaria no pico
         if self.path and self.path.exists():
             for line in self.path.read_text(encoding="utf-8").splitlines():
                 row = json.loads(line)
@@ -94,12 +111,19 @@ class Cache:
 
     def get(self, key: str):
         with self._lock:
-            self.reused += key in self.known
-        return self.known.get(key)
+            row = self.known.get(key)
+            if row is not None:
+                self.reused += 1
+                self.incomplete += "usd_peak" not in row
+                self.usd_peak += row.get("usd_peak") or 0.0
+        return row
 
     def put(self, key: str, row: dict) -> None:
         with self._lock:
             self.paid += 1
+            self.usd += row["usd"]
+            self.usd_peak += row.get("usd_peak") or 0.0
+            self.incomplete += "usd_peak" not in row
             self.known[key] = row
             if self.path:
                 with self.path.open("a", encoding="utf-8") as out:
@@ -141,7 +165,7 @@ class Paid:
                 raise
             self.budget.add(row["usd"])
             self.cache.put(key, {"who": self.salt, "draw": draw, **row})
-        self.meter.add(row["tokens_in"], row["tokens_out"], row["seconds"], row["usd"])
+        self.meter.add(row["tokens_in"], row["tokens_out"], row["seconds"], row["usd"], row.get("usd_peak"), row.get("tokens_cache", 0))
         if self.on_answer:
             self.on_answer(row["seconds"])
         if row.get("stop") == "max_tokens":
@@ -159,6 +183,8 @@ class Paid:
                    "messages": [{"role": "user", "content": material}]}
         if self.mode == "direto":
             request["thinking"] = {"type": "disabled"}
+        elif self.mode == "pensa-pouco":
+            request["output_config"] = {"effort": "low"}
         body = json.dumps(request).encode()
         headers = {"content-type": "application/json", "x-api-key": os.environ[KEY_ENV], "anthropic-version": "2023-06-01"}
         last: Exception | None = None
@@ -176,11 +202,13 @@ class Paid:
             else:
                 usage = data.get("usage") or {}
                 tokens_in, tokens_out = int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0)
-                price_in, price_out = PRICES.get(self.model, (0.0, 0.0))
+                cached = int(usage.get("cache_read_input_tokens") or 0)      # `input_tokens` não inclui o que veio do cache
+                price_in, price_cache, price_out = PRICES.get(self.model, (0.0, 0.0, 0.0))
+                at_peak = (tokens_in * price_in + cached * price_cache + tokens_out * price_out) / 1_000_000
                 text = "".join(part.get("text", "") for part in data.get("content") or [] if part.get("type") == "text")
-                return {"text": text, "stop": data.get("stop_reason") or "", "tokens_in": tokens_in, "tokens_out": tokens_out,
-                        "seconds": round(time.time() - began, 3),
-                        "usd": (tokens_in * price_in + tokens_out * price_out) / 1_000_000}
+                return {"text": text, "stop": data.get("stop_reason") or "", "tokens_in": tokens_in, "tokens_cache": cached,
+                        "tokens_out": tokens_out, "seconds": round(time.time() - began, 3), "peak": peak(began),
+                        "usd": at_peak if peak(began) else at_peak / 2, "usd_peak": at_peak}
             time.sleep(1.5 * (attempt + 1))
         raise last or RuntimeError("sem resposta do provedor")
 
@@ -201,4 +229,7 @@ def has_key() -> bool:
 def drawn(cache: Cache, round_name: str) -> str:
     """A linha do alto de todo relatório: quantas respostas esta execução pagou e quantas só retomou do arquivo."""
     return (f"rodada {round_name!r}: {cache.paid} respostas pagas agora, {cache.reused} retomadas do arquivo"
-            + (" (rodada interrompida antes; as retomadas não são sorteio novo)" if cache.reused else ""))
+            + (" (rodada interrompida antes; as retomadas não são sorteio novo)" if cache.reused else "")
+            + f"\ncusto: US$ {cache.usd:.4f} pago agora ({'hora de pico' if peak() else 'fora do pico, metade do preço'}); "
+              f"US$ {cache.usd_peak:.4f} pelo preço de pico, para comparar IAs"
+            + (f"; INCOMPLETO: {cache.incomplete} respostas retomadas foram pagas sem o dado do cache e ficam fora desse valor" if cache.incomplete else ""))
