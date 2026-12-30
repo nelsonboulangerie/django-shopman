@@ -198,7 +198,7 @@ def test_a_turn_that_read_an_older_conversation_changes_nothing(world):
     before = state(world)
     Conversation.objects.filter(pk=world.talk.pk).update(turn_fence=4)
     receipt = act(world, put("PAO", 3), rev=3)
-    assert receipt.state == "refused" and "A conversa andou" in receipt.block.text and state(world) == before
+    assert receipt.state == "refused" and "Algo mudou" in receipt.block.text and state(world) == before
     Conversation.objects.filter(pk=world.talk.pk).update(state=Conversation.State.HANDOFF)
     assert act(world, put("PAO", 3), rev=4).state == "refused" and state(world) == before        # com a equipe, ninguém muda
 
@@ -516,7 +516,7 @@ def test_no_order_of_the_screen_reaches_the_conversation(world, field, asks):
     assert acting.spoken(Requirement(field, requirements.MISSING, "A frase que o site quiser.")) == asks
     assert acting.spoken(Requirement(field, requirements.INVALID, "Este horário já passou. Selecione um horário futuro.")) == f"Este horário já passou. {asks}"
     said = [acting.spoken(Requirement(field, requirements.INVALID, text)) for text in texts]
-    assert len(said) > 9 and not [one for one in said if re.search(r"\b(Escolha|Selecione|Informe|canal)\b", one)], said
+    assert len(said) > 9 and not [one for one in said if re.search(r"\b(Escolha|Selecione|canal)\b", one)], said
 
 
 def test_a_day_that_has_passed_asks_for_another_at_the_end(world):

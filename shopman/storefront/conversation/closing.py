@@ -212,12 +212,11 @@ class _Desk:
     def told(self) -> tuple[list[str], list[Block]]:
         """Os pedidos feitos aqui, como estão, com o link e o Pix; e o de qualquer lugar que acabou há pouco."""
         lines, blocks, heard = [], [], [order.ref for order in self.orders if order.ref in self.said]
-        for order in self.orders:
+        for order in sorted(self.orders, key=lambda order: order.ref not in heard):        # o do recibo vem logo depois dele
             ended = order_view_link.closed_at(order)
             if timezone.now() - ended > JUST_ENDED if ended else not reading.born_here(self.talk, order):
                 continue
             text, known, shown = reading._sentence(order, sends=True)
-            # o recibo desta mensagem já disse de que pedido fala, e o que se fez com ele
             text = f"Pedido {order.ref}: {text}" if heard != [order.ref] else "" if ended else text.removeprefix("Pedido recebido. ")
             text = " ".join(filter(None, [text, shown.cancellation_money_line]))
             lines += [f"Pedido encerrado {order.ref}: {known}"] if ended else []

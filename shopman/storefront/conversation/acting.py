@@ -8,7 +8,6 @@ exclusão da conta. O mapa é consultado antes delas; com elas, a taxa só usa o
 from __future__ import annotations
 
 import logging
-import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping
 
@@ -52,7 +51,6 @@ ASKS = {
     "delivery_time_slot": "Qual horário você prefere?",
     "payment_method": "Como você prefere pagar?",
 }
-ORDERS = re.compile(r"\b(?:Escolha|Selecione|Informe|Confira)\b.*")        # a ordem da tela fecha a frase; o motivo vem antes dela
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
 CLASH = ("Entendi duas respostas diferentes. Pode me dizer de novo como você gostaria?", "dois valores para o mesmo campo, ou retirada com endereço")
 
@@ -62,7 +60,9 @@ class Refused(Exception):
         days = join_words([reading._label(day) for day in calendar.available_dates()]) or "a conferir"        # o site manda escolher na tela
         text = text.replace("Escolha outra data.", f"Os próximos dias em que abrimos são {days}. Qual você prefere?").replace(
             'Confira a opção "Sem horário marcado" e envie de novo.', "Avisamos assim que ficar pronto, dentro do expediente. Pode ser assim?")
-        self.text = ORDERS.sub(ASKS[field], text) if field in ASKS else text
+        for order in ("Escolha ", "Selecione ") if field in ASKS else ():        # a ordem da tela fecha a frase; o motivo vem antes
+            text = text.partition(order)[0] + ASKS[field] if order in text else text
+        self.text = text
         self.read = read or self.text
 
 

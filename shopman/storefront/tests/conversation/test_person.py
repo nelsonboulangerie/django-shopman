@@ -36,7 +36,7 @@ def test_what_was_asked_together_is_answered_and_done(phone):
     both = {"calls": ask("put", sku="PAO", total_in_cart=3)["calls"] + ask("person")["calls"]}
     heard = phone.says("mais um pão, e me chama alguém", both, say("Obrigada por avisar!"))
     assert items(phone)["PAO"] == 3 and phone.talk.state == "handoff"
-    assert "3 Pão de campanha" in heard and person.CALLED in heard and "Obrigada por avisar!" in heard
+    assert "3 × Pão de campanha" in heard and person.CALLED in heard and "Obrigada por avisar!" in heard
 
 
 def test_if_the_rest_is_refused_nobody_is_called(phone):

@@ -693,12 +693,20 @@ def test_a_yes_to_what_is_gone_says_so_once(world, monkeypatch):
     assert out.parts == (f"Ainda não registrei o seu pedido. Pão de campanha não está disponível agora. {closing.SWAP}",)
 
 
-def test_with_two_orders_in_the_receipt_each_one_keeps_its_name(world):
-    made = [ordered(world)]
+def test_with_two_orders_the_one_of_the_receipt_comes_first_and_the_other_keeps_its_name(world):
+    old = ordered(world)
     answer(world, ready(world, put("PAO", 1), slot="m5:1"))
-    made.append(Order.objects.exclude(pk=made[0].pk).get())
-    out, _record = _turn(world, "sou alérgica a castanhas", (avoid("castanhas"),), Say(("Anotado.",)))
-    assert all(f"Pedido {order.ref}: " in "\n".join(out.parts) for order in made)
+    new = Order.objects.exclude(pk=old.pk).get()
+    act(world, Call("cancel", {"order": old.ref}), slot="m6:1")
+    out, _record = _turn(world, "sim", armed=look(world).ask, readers=(lambda _shown, _said: (True, False),) * 2)
+    done, mine, other = out.parts
+    assert old.ref in done and mine.startswith("Nada foi cobrado.\nAcompanhe") and old.ref in mine and other.startswith(f"Pedido {new.ref}: ")
+    store, who = ClosingStore(), Party(str(world.talk.pk), "verified", 0)
+    act(world, put("PAO", 1), slot="m7:1")
+    answer(world, ready(world, slot="m8:1"))
+    store.act(who, (avoid("castanhas"),), slot="m9:1")        # o recibo fala dos dois: nenhum fica sem nome
+    told = [block.text for block in store.look(who, "", {}).blocks if "Acompanhe" in block.text]
+    assert len(told) == 3 and all(text.startswith("Pedido ") for text in told)
 
 
 def test_a_cancelled_order_is_said_once_with_the_money(world):
