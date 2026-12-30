@@ -155,12 +155,15 @@ def _from_text(text: str) -> dict:
     return base
 
 
-def compose(*, current: dict | None, pin: tuple[float, float] | None, text: str, parts: dict) -> dict:
+def compose(
+    *, current: dict | None, pin: tuple[float, float] | None, text: str, parts: dict, need_point: bool = True,
+) -> dict:
     """O endereço estruturado da entrega depois desta chamada.
 
     ``pin`` recomeça pela localização; ``text`` recomeça pelo texto; nenhum dos
     dois continua o que já está na sacola (``current``). ``parts`` vão por
-    cima. Levanta ``AddressNotLocated`` quando não há coordenada.
+    cima. Levanta ``AddressNotLocated`` quando não há coordenada; sem ``need_point``,
+    só quando o texto não se achou (a taxa sem coordenada é a padrão, como no site).
     """
     said = normalize_parts(parts)
     text = _clean(text)
@@ -190,7 +193,7 @@ def compose(*, current: dict | None, pin: tuple[float, float] | None, text: str,
             # Outra rua sem coordenada: a taxa antiga seria de outro lugar.
             structured.pop("latitude", None)
             structured.pop("longitude", None)
-    if "latitude" not in structured:
+    if need_point and "latitude" not in structured:
         raise AddressNotLocated(formatted(structured))
     structured["formatted_address"] = formatted(structured)
     structured["is_verified"] = False
@@ -303,7 +306,7 @@ def pick_saved(saved_list: list, label: str):
     return matches[0] if len(matches) == 1 else None
 
 
-def from_saved(saved) -> dict:
+def from_saved(saved, *, need_point: bool = True) -> dict:
     """O endereço estruturado da entrega a partir do cadastro.
 
     Complemento vazio no cadastro é resposta (não tem), não pergunta pendente.
@@ -324,9 +327,10 @@ def from_saved(saved) -> dict:
         from shopman.shop.services.geocoding import forward_geocode
 
         coords = forward_geocode(formatted({**structured, "complement": ""}) or _clean(saved.formatted_address))
-        if not coords:
+        if coords:
+            structured["latitude"], structured["longitude"] = coords
+        elif need_point:
             raise AddressNotLocated(short_line(saved))
-        structured["latitude"], structured["longitude"] = coords
     structured["coordinates_source"] = SAVED
     # O texto do cadastro, como o checkout do site: é por ele que o pedido
     # reconhece o endereço já cadastrado (e não cria uma cópia).

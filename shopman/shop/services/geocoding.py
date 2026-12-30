@@ -13,6 +13,8 @@ import json
 import logging
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 
 from django.core.cache import cache
@@ -181,6 +183,19 @@ def _parse_result(result: dict, lat: float, lng: float) -> ReverseGeocodeResult:
     )
 
 
+_MEMORY_ONLY: ContextVar[bool] = ContextVar("geocoding_memory_only", default=False)
+
+
+@contextmanager
+def from_memory():
+    """Aqui dentro o endereço em texto só se acha na memória: ninguém espera o mapa com a sacola trancada."""
+    token = _MEMORY_ONLY.set(True)
+    try:
+        yield
+    finally:
+        _MEMORY_ONLY.reset(token)
+
+
 def reverse_geocode(lat: float, lng: float) -> ReverseGeocodeResult:
     """Reverse-geocode (lat, lng) via Google. Raises GeocodingError on failure.
 
@@ -269,6 +284,8 @@ def forward_geocode_structured(address: str) -> ReverseGeocodeResult | None:
     cached = cache.get(key)
     if cached is not None:
         return ReverseGeocodeResult(**cached) if cached else None  # {} = negativo
+    if _MEMORY_ONLY.get():
+        return None
 
     params = {"address": address, "key": api_key, "language": "pt-BR", "region": "br"}
     url = f"{GEOCODE_URL}?{urllib.parse.urlencode(params)}"
