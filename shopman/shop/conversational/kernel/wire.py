@@ -1,8 +1,8 @@
 """A fronteira com a IA: o que ela recebe em texto, a forma que se pede e a leitura do que ela devolve.
 
 Um passo é um pedido, ``{"calls": [{"offer": "...", "args": {...}}]}``, ou uma fala, ``{"lines": ["..."]}``; lista de
-frases vazia é a IA calando de propósito. Se os dois vêm juntos, vale o pedido: a fala foi escrita antes do resultado
-dele, sai de cena, e a IA fala no passo seguinte. O que está fora disso é recusado, nunca adivinhado.
+frases vazia, sozinha, é a IA calando. Vieram os dois: se há pedido, vale ele, e a IA fala de novo depois de ver o
+resultado; se não há, vale a fala. O que está fora disso é recusado, nunca adivinhado.
 """
 
 from __future__ import annotations
@@ -26,9 +26,7 @@ def as_text(value: Any) -> str:
 
 def closed(**properties: Json) -> dict[str, Json]:
     """Objeto com exatamente estes campos."""
-    return {
-        "type": "object", "properties": properties, "required": list(properties), "additionalProperties": False,
-    }
+    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
 def step_shape(offers: tuple[Offer, ...]) -> dict[str, Json]:
@@ -51,7 +49,9 @@ def read_step(answer: Json) -> Step:
     match answer:
         case {"calls": [_, *_] as calls, "lines": [*_], **rest} | {"calls": [_, *_] as calls, **rest} if not rest:
             return tuple(_call(item) for item in calls)
-        case {"lines": [*lines], **rest} if not rest and all(isinstance(line, str) and line.strip() for line in lines):
+        case {"calls": [], "lines": [_, *_] as lines, **rest} | {"lines": [*_] as lines, **rest} if not rest and all(
+            isinstance(line, str) and line.strip() for line in lines
+        ):
             return Say(tuple(lines))
     raise ValueError("a resposta não é uma lista de pedidos nem uma lista de frases")
 
