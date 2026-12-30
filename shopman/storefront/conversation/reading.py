@@ -75,6 +75,7 @@ AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label
 SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não sei dizer se é", "free": "é"}
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
 OTHER_PLACE = "outro endereço salvo"
+NO_HOUR = no_set_time.NO_SET_TIME["label"]
 WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
          "Falta o endereço da entrega, e a casa o pergunta.")
 #: Na conversa o código vai sozinho na mensagem seguinte. O que nasce depois chega pelo aviso de pagamento do pedido.
@@ -262,7 +263,7 @@ def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
 
 def windows(page: _Page | None = None) -> dict[str, str]:
     """Os horários da casa nestes dias, pelo rótulo. Com a ``page``, só os da sacola: sem hora marcada, só o pedido grande, e só assim."""
-    days, alone = range(WEEK_DAYS), {no_set_time.NO_SET_TIME["label"]: no_set_time.NO_SET_TIME["ref"]}
+    days, alone = range(WEEK_DAYS), {NO_HOUR: no_set_time.NO_SET_TIME["ref"]}
     grid = {window["label"]: window["ref"] for ahead in days for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))}
     large = page and page.cart and (page.cart.data or {}).get("delivery_date") and alone.keys() & {*open_windows(page)}
     return grid | alone if page is None else alone if large else grid
