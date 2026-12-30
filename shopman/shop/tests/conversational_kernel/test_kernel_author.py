@@ -595,6 +595,20 @@ def test_a_click_redone_after_a_fall_is_read_once():
     assert model.tables[0].results == ("registrado",)
 
 
+class Lent(Library):
+    """O que falta é o mesmo que o recibo acabou de dizer."""
+
+    def look(self, who, ref, args):
+        return replace(super().look(who, ref, args), missing="Esse saiu.")
+
+
+@pytest.mark.parametrize("steps, parts", [
+    ((Say(()),), ("Esse saiu.",)), ((Say(("Esse saiu.", "Uma pena.")),), ("Esse saiu.", "Uma pena.")), ((KeyError(),) * 3, (PROFILE.fallback, "Esse saiu."))])
+def test_the_same_phrase_goes_out_once_and_what_the_shop_asks_closes(steps, parts):
+    out, _, _ = run(Lent(lent="Dom"), Desk(text("quero o Dom")), pick(), *steps)
+    assert out.parts == parts
+
+
 class Quiet(Library):
     """Não falta nada a esta loja: o que a consulta mostra, só a IA leu."""
 

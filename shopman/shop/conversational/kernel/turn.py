@@ -366,7 +366,7 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
 
     Quem conta a mudança é o recibo. O retrato da raiz sai quando algo aconteceu fora desta conversa, ou quando
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
-    pergunta já conta não sai ao lado dela.
+    pergunta já conta não sai ao lado dela. A mesma frase sai uma vez.
     """
     # Uma mensagem, uma pergunta. O resumo espera se a IA perguntou, ou se o cliente acabou de vê-lo e a IA respondeu.
     root = desk.root
@@ -382,7 +382,8 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
         *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
     ]
-    return [block for block in (*dict.fromkeys(shop), *map(_plain, (*lines, house)), closing) if block.text], ask
+    once = {block.text: block for block in (*shop, *map(_plain, (*lines, house))) if block.text != closing.text}
+    return [block for block in (*once.values(), closing) if block.text], ask
 
 
 def _plain(text: str) -> Block:
