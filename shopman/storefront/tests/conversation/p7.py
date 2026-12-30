@@ -26,8 +26,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
-from datetime import time as clock_time
+from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
 
@@ -101,29 +100,6 @@ def network(request, timeout=None):
     if line is not None and "field_name" not in body:
         line.heard += [one["text"] for one in body["data"]["content"]["messages"]]
     return BytesIO(json.dumps({"status": "success"}).encode())
-
-
-def service_clock() -> None:
-    """O relógio do atendimento: hoje, a partir das 10h, e anda (como `service_hours_clock` dos testes da casca)."""
-    from django.apps import apps
-    from django.utils import timezone
-
-    wall = timezone.now
-    if getattr(wall, "service_hours", False):
-        return
-    started = wall()
-    opened = timezone.make_aware(datetime.combine(timezone.localdate(started), clock_time(10, 0)))
-
-    def now():
-        return opened + (wall() - started)
-
-    now.service_hours = True
-    timezone.now = now
-    for model in apps.get_models():
-        for field in model._meta.concrete_fields:
-            if field.default is wall:
-                field.default = now
-                field.__dict__["_get_default"] = now
 
 
 def wire(subjects: list[str], voice: str) -> None:
@@ -212,7 +188,7 @@ def start(db: str, round_name: str, out: str | None, subjects: int = 6000):
 
     setup_test_environment()
     settings.RATELIMIT_ENABLE = False
-    service_clock()
+    p5.service_clock()
     from shopman.shop.models import Shop
     from shopman.shop.tests.conversational_kernel.forms import VOICE
 

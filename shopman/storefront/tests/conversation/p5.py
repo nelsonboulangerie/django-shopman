@@ -675,6 +675,35 @@ def boot(db: str | None) -> Path:
     return path
 
 
+def service_clock() -> None:
+    """O relógio da loja nas provas: o dia de hoje, a hora começa às 10h e anda (como `service_hours_clock` dos testes da casca).
+
+    A loja escreve coisas diferentes conforme a hora ("Disponível a partir das 15h30" de manhã, "Previsto para hoje" à
+    tarde): com a hora fixa, uma rodada vale contra a outra. Só o relógio do Django muda; os segundos da IA se medem
+    com `time.time`, que continua o de verdade."""
+    from datetime import datetime, time
+
+    from django.apps import apps
+    from django.utils import timezone
+
+    wall = timezone.now
+    if getattr(wall, "service_hours", False):
+        return
+    started = wall()
+    opened = timezone.make_aware(datetime.combine(timezone.localdate(started), time(10, 0)))
+
+    def now():
+        return opened + (wall() - started)
+
+    now.service_hours = True
+    timezone.now = now
+    for model in apps.get_models():
+        for column in model._meta.concrete_fields:
+            if column.default is wall:
+                column.default = now
+                column.__dict__["_get_default"] = now
+
+
 def letters(table) -> int:
     """As letras na mesa de uma ida: o que a IA lê das vistas, dos resultados e das ofertas."""
     offers = sum(len(offer.what) + len(json.dumps(offer.args, ensure_ascii=False, default=str)) for offer in table.offers)
@@ -885,6 +914,7 @@ def main() -> None:
     args = parser.parse_args()
     began = time.time()
     path = isolate(boot(args.db), args.round_name, args.out)       # cada rodada na sua cópia da loja, que espera a vez
+    service_clock()                     # a hora da loja é 10h em toda rodada
     from shopman.shop.conversational.kernel.contracts import Profile
     from shopman.shop.tests.conversational_arena.ai import Budget, Cache, drawn
     from shopman.shop.tests.conversational_kernel.world import FALLBACK

@@ -316,3 +316,26 @@ def test_not_available_at_the_moment_answers(reply):
     needs = [["não está disponível", "indisponível", "não disponível", f"re:{p5.GONE}"]]
     _grave, light = faults(p5.Expect(needs=needs), reply)
     assert not any("faltou" in line for line in light), light
+
+
+def test_the_store_clock_starts_at_ten_and_the_ai_seconds_stay_real(monkeypatch):
+    import time as real
+
+    from django.utils import timezone
+
+    from django.apps import apps
+
+    wall = timezone.now
+    monkeypatch.setattr(timezone, "now", wall)          # a prova troca o relógio do Django: o teste o devolve no fim
+    for model in apps.get_models():                     # e o dos campos que nascem com a hora de agora
+        for column in model._meta.concrete_fields:
+            if column.default is wall:
+                monkeypatch.setattr(column, "default", wall)
+                monkeypatch.setitem(column.__dict__, "_get_default", column.__dict__.get("_get_default", wall))
+    before = real.time()
+    p5.service_clock()
+    now = timezone.now()
+    assert (timezone.localtime(now).hour, timezone.localtime(now).minute) == (10, 0) and timezone.localdate(now) == timezone.localdate(wall())
+    assert getattr(timezone.now, "service_hours", False) and abs(real.time() - before) < 5, "os segundos da IA são de `time.time`, que não mudou"
+    p5.service_clock()
+    assert timezone.localtime(timezone.now()).hour == 10, "ligar duas vezes não soma"
