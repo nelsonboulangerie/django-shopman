@@ -26,11 +26,13 @@ from shopman.storefront.tests.conversation.test_acting import (
     KITCHEN,
     _brings,
     _hears,
+    atlas,  # noqa: F401
     avoid,
     forget,
     loose,
     put,
     receive,
+    where,
 )
 from shopman.storefront.tests.conversation.test_reading import PLANTED, _in, _table
 from shopman.storefront.tests.e2e import _journey as journey
@@ -95,6 +97,15 @@ def test_the_summary_stands_when_nothing_is_missing_and_says_what_is_sealed(worl
         assert said in ask.block.text.replace("\u00a0", " "), said
     assert "sem sacola plástica" not in ask.block.read and "Total: R$ 50,00" in ask.block.read.replace("\u00a0", " ")
     assert look(world).ask == ask        # ler de novo não muda a pergunta
+
+
+@pytest.mark.usefixtures("atlas")
+@pytest.mark.parametrize("complement", ["apto 12", "bloco B, apto 4", "4"])
+def test_the_complement_is_said_once_in_the_summary(world, complement):
+    ready(world)
+    act(world, where("Rua Goiás, 45", complement=complement), Call("note", {"about": "entrega", "text": "portão azul"}), slot="m2:1")
+    line = next(line for line in look(world).ask.block.text.splitlines() if line.startswith("Endereço: "))
+    assert line == f"Endereço: Rua Goiás, 45 - {complement} - Centro, Londrina - PR, CEP 86010-000, portão azul"
 
 
 def test_what_is_missing_is_said_and_closing_says_why_it_waits(world):

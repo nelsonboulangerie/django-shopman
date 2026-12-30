@@ -282,6 +282,10 @@ class _Desk:
         avoids = reading.avoided(self.talk)
         note = _noted(data.get("order_notes"), self.asks["told"].get(self.page.cart.session_key) or [], avoids)
         mode, day, time, _pay = reading.terms(data)
+        address = data.get("delivery_address") or ""        # quase sempre já traz o complemento, entre as outras partes
+        inside = f", {address}, ".replace(" - ", ", ")
+        extra = [part for part in (where.get("complement"), where.get("delivery_instructions"))
+                 if part and f", {part.replace(' - ', ', ')}, " not in inside]
         items = [(" ".join(filter(None, [f"{json_quantity(line.qty)} × {line.name}", line.options_summary and f"({line.options_summary})"]))
                   + f": {line.line_total_display}", line.notes) for line in cart.items]
         ask = self._ask(f"order:{self.page.cart.session_key}", "consent", [
@@ -290,8 +294,7 @@ class _Desk:
             *((f"{row.label}: menos {row.amount_display}", f"Desconto: {row.amount_display}") for row in cart.order_discount_lines),
             *([f"Taxa de entrega: {cart.delivery_fee_display}"] if delivery and cart.delivery_fee_display else []),
             f"Total: {cart.grand_total_display}", f"{mode.capitalize()}: {day}, {time}",
-            *([("Endereço: " + ", ".join(dict.fromkeys(filter(None, [data["delivery_address"], where.get("complement"),
-                where.get("delivery_instructions")]))), reading.placed(where))] if delivery else []),
+            *([(f"Endereço: {', '.join([address, *extra])}", reading.placed(where))] if delivery else []),
             *([(f"Presente para {(data.get('recipient') or {}).get('name') or 'outra pessoa'}", "É presente")] if data.get("is_gift") else []),
             f"Pagamento: {payment_method_label(data['payment']['method'])}",
             *([(f"Observação para a cozinha: {note}", "Com observação para a cozinha")] if note else []),
