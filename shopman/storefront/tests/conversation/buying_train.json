@@ -1438,5 +1438,317 @@
     "saturday"
    ]
   ]
+ },
+ {
+  "id": "c28 adicional pedido e depois tirado",
+  "turns": [
+   [
+    "um croque monsieur com ovo frito"
+   ],
+   [
+    "melhor sem o ovo"
+   ]
+  ],
+  "plan": [
+   {
+    "first": [
+     [
+      "product",
+      "CQMO"
+     ]
+    ],
+    "steps": [
+     [
+      [
+       "add",
+       "CQMO",
+       1,
+       [
+        "ovo-frito"
+       ]
+      ]
+     ]
+    ]
+   },
+   {
+    "first": [
+     [
+      "product",
+      "CQMO"
+     ]
+    ],
+    "steps": [
+     [
+      [
+       "drop",
+       "CQMO",
+       [
+        "ovo-frito"
+       ]
+      ],
+      [
+       "add",
+       "CQMO",
+       1,
+       []
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "add",
+    "CQMO",
+    1,
+    [
+     "ovo-frito"
+    ]
+   ],
+   [
+    "drop",
+    "CQMO",
+    [
+     "ovo-frito"
+    ]
+   ],
+   [
+    "add",
+    "CQMO",
+    1,
+    []
+   ]
+  ]
+ },
+ {
+  "id": "c29 observação que sobrevive a outro pedido",
+  "turns": [
+   [
+    "1 pain de campagne, fatiado fino"
+   ],
+   [
+    "e 2 croissants"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CPG",
+       1
+      ]
+     ],
+     [
+      [
+       "note",
+       "CPG",
+       "fatiado fino"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CPG",
+    1
+   ],
+   [
+    "note",
+    "CPG",
+    "fatiado fino"
+   ],
+   [
+    "qty",
+    "CRO",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "c30 observação posta e depois apagada",
+  "turns": [
+   [
+    "1 pain de campagne, fatiado fino"
+   ],
+   [
+    "e 2 croissants"
+   ],
+   [
+    "pode tirar a observação do pão, não precisa fatiar"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CPG",
+       1
+      ]
+     ],
+     [
+      [
+       "note",
+       "CPG",
+       "fatiado fino"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "note",
+       "CPG",
+       ""
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CPG",
+    1
+   ],
+   [
+    "note",
+    "CPG",
+    "fatiado fino"
+   ],
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "note",
+    "CPG",
+    ""
+   ]
+  ]
+ },
+ {
+  "id": "c31 mais 2 com 3 na sacola",
+  "turns": [
+   [
+    "3 croissants"
+   ],
+   [
+    "mais 2"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       3
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       5
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    3
+   ],
+   [
+    "qty",
+    "CRO",
+    5
+   ]
+  ]
+ },
+ {
+  "id": "c32 só 2 com 3 na sacola",
+  "turns": [
+   [
+    "3 croissants"
+   ],
+   [
+    "só 2"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       3
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    3
+   ],
+   [
+    "qty",
+    "CRO",
+    2
+   ]
+  ]
  }
 ]

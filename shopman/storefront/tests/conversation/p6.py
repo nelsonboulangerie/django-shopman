@@ -137,15 +137,29 @@ def bag_state(session) -> dict:
     from shopman.shop.projections import cart as carts
 
     if session is None:
-        return {"itens": {}, "receber": "", "dia": "", "horário": "", "endereço": {}, "taxa": None, "total": 0}
+        return {"itens": {}, "observações": {}, "receber": "", "dia": "", "horário": "", "endereço": {}, "taxa": None, "total": 0}
     cart, data = carts.build_cart(session.session_key, session.channel_ref), session.data or {}
     address = {} if cart.delivery_zone_error else data.get("delivery_address_structured") or {}     # fora da área: não há para onde entregar
     delivery = data.get("fulfillment_type") == "delivery"
-    return {"itens": {line.sku: int(line.qty) if float(line.qty).is_integer() else float(line.qty) for line in cart.lines},
+    items, notes = {}, {}
+    for item in session.items or []:
+        if item["sku"].startswith("__"):
+            continue
+        meta = item.get("meta") or {}
+        name = line_name(item["sku"], [option["ref"] for option in meta.get("options") or []])     # o item com a escolha é outra linha
+        items[name] = items.get(name, 0) + (int(float(item["qty"])) if float(item["qty"]).is_integer() else float(item["qty"]))
+        if meta.get("notes"):
+            notes[name] = p5.plain(meta["notes"])
+    return {"itens": items, "observações": notes,
             "receber": data.get("fulfillment_type") or "", "dia": data.get("delivery_date") or "",
             "horário": data.get("delivery_time_slot") or "",
             "endereço": {key: p5.plain(address[key]) for key in ADDRESS_KEYS if address.get(key)} if delivery else {},
             "taxa": cart.delivery_fee_q if delivery else None, "total": cart.grand_total_q}
+
+
+def line_name(sku: str, options=()) -> str:
+    """Como a prova chama uma linha da sacola: o item, e a escolha junto quando há ("CQMO+ovo-frito")."""
+    return "+".join([sku, *sorted(options)])
 
 
 def day_of(site: p5.Site, word) -> str:
@@ -187,6 +201,20 @@ def _twin(site: p5.Site, gestures: list, client, refused: list[str]) -> tuple[di
             if len(refused) == failed:
                 inside[sku] = args[1]
                 inside = {name: qty for name, qty in inside.items() if qty}
+        elif kind in ("add", "drop", "note"):
+            mine = web.exclude(pk__in=before).order_by("-pk").first()
+            lines = {line_name(item["sku"], [o["ref"] for o in (item.get("meta") or {}).get("options") or []]): item["line_id"]
+                     for item in (mine.items if mine else [])}
+            if kind == "add":
+                groups = {option["ref"]: group["ref"] for group in site.detail(args[0]).option_groups for option in group["options"]}
+                send("post", "cart/lines/", {"sku": args[0], "qty": args[1], "options": [{"group": groups[ref], "ref": ref} for ref in args[2]],
+                                            **({"date": chosen} if chosen and not inside else {})}, f"{args[1]} de {line_name(args[0], args[2])}")
+                inside[line_name(args[0], args[2])] = args[1]
+            elif kind == "drop":
+                send("put", f"cart/lines/{lines[line_name(args[0], args[1])]}/", {"qty": 0}, f"tira {line_name(args[0], args[1])}")
+                inside.pop(line_name(args[0], args[1]), None)
+            else:
+                send("put", f"cart/lines/{lines[args[0]]}/notes/", {"notes": args[1]}, f"observação de {args[0]}")
         elif kind == "day" and not inside:
             chosen = day_of(site, args[0])
         elif kind == "day":
@@ -227,7 +255,7 @@ def differences(got: dict, wanted: dict, today: str = "") -> tuple[list[str], li
             extra.append(f"{sku}: a sacola tem {have}, o site daria {want}")
         elif have < want:
             missing.append(f"{sku}: a sacola tem {have}, o site daria {want}")
-    for key in ("receber", "dia", "horário", "endereço") if got["itens"] or wanted["itens"] else ():     # sacola vazia não tem dia nem entrega
+    for key in ("observações", "receber", "dia", "horário", "endereço") if got["itens"] or wanted["itens"] else ():     # sacola vazia não tem dia nem entrega
         if got[key] != wanted[key]:
             (extra if got[key] and not wanted[key] else missing).append(f"{key}: a sacola tem {got[key] or 'nada'}, o site daria {wanted[key] or 'nada'}")
     return extra, missing
@@ -374,6 +402,17 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
 # ── a conversa ───────────────────────────────────────────────────────────────
 
 
+def choice(rule: dict, on: bool, labels: list[str]) -> str:
+    """O valor de um argumento de escolha: "sim"/"não", "com X"/"sem X", ou a opção pelo nome dela."""
+    values = list(rule.get("enum", ()))
+    named = next((value for value in values if any(p5.plain(label) == p5.plain(value) for label in labels)), None)
+    if named is not None:
+        return named                    # escolha única: o valor é o nome da opção
+    yes = next((value for value in values if value == "sim" or p5.plain(value).startswith("com ")), None)
+    no = next((value for value in values if value in ("não", "") or p5.plain(value).startswith("sem ")), values[0] if values else "")
+    return yes if on and yes is not None else no
+
+
 def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
     """Os pedidos que uma IA atenta faria à loja da conversa para estes gestos, num passo só.
 
@@ -395,6 +434,20 @@ def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
             count = next(name for name, rule in found.args.items() if isinstance(rule, dict) and "int" in rule)     # o argumento da quantidade, com o nome que tiver
             which = {name: sku for name in found.args if has(found, name, sku)}
             made.append(p5.fill(found, **which, **{count: args[1]}))
+        elif kind in ("add", "drop"):       # o item com escolhas: a oferta dele (depois da consulta), com cada escolha dita
+            sku, picked = args[0], (args[2] if kind == "add" else args[1])
+            found = offer_with(lambda o, sku=sku: o.ref == f"put:{sku}")
+            count = next(name for name, rule in found.args.items() if isinstance(rule, dict) and "int" in rule)
+            labels = {option["ref"]: option["label"] for group in site.detail(sku).option_groups for option in group["options"]}
+            chosen = {name: choice(rule, any(ref in name or p5.plain(labels[ref]) in p5.plain(" ".join(rule.get("enum", ()))) and len(rule.get("enum", ())) <= 2
+                                             for ref in picked), [labels[ref] for ref in picked])
+                      for name, rule in found.args.items() if name != count}
+            made.append(p5.fill(found, **chosen, **{count: args[1] if kind == "add" else 0}))
+        elif kind == "note":
+            erase = next((o for o in offers if o.kind == "act" and "about" in o.args and "text" not in o.args and "words" not in o.args
+                          and not o.ref.startswith("forget_allergy")), None) if not args[1] else None       # apagar pode ser oferta própria
+            made.append(p5.fill(erase, about=args[0]) if erase else p5.fill(offer_with(lambda o: "about" in o.args and "text" in o.args),
+                                                                               about=args[0], text=args[1]))
         elif kind == "day":
             made.append(p5.fill(offer_with(lambda o: "day" in o.args), day=day_of(site, args[0])))
         elif kind == "receive":
@@ -522,7 +575,8 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                         return tuple(call for call in made if call != ("forget",))
                     return ask
 
-                steps = [asks(step) for step in plan.get("steps", [])] + ([calls_of(site, plan["look"])] if plan.get("look") else [])
+                steps = (([calls_of(site, plan["first"])] if plan.get("first") else []) + [asks(step) for step in plan.get("steps", [])]
+                         + ([calls_of(site, plan["look"])] if plan.get("look") else []))      # `first`: a consulta que vem antes do pedido
                 w.model = w.model if isinstance(w.model, Script) else Script(w)
                 spoken = {**words, "total_now": brl(along[3 * number]) if along else ""}
                 w.model.then(*steps, Say(tuple(line.format_map(Counter(spoken) | spoken) for line in plan.get("say", []))))

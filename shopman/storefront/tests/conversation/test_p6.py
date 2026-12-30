@@ -8,7 +8,7 @@ from datetime import date
 from shopman.storefront.tests.conversation import p6
 
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
-EMPTY = {"itens": {}, "receber": "", "dia": "", "horário": "", "endereço": {}, "taxa": None, "total": 0}
+EMPTY = {"itens": {}, "observações": {}, "receber": "", "dia": "", "horário": "", "endereço": {}, "taxa": None, "total": 0}
 
 
 class Item:
@@ -91,7 +91,7 @@ def test_repetition_is_the_share_of_a_message_that_says_again_what_the_house_alr
 
 def test_the_training_set_has_the_promised_conversations_and_no_written_value():
     journeys = json.loads(p6.TRAIN.read_text(encoding="utf-8"))
-    assert 20 <= len(journeys) <= 28 and all(len(journey["turns"]) >= 1 and journey["gestures"] for journey in journeys)
+    assert 20 <= len(journeys) <= 34 and all(len(journey["turns"]) >= 1 and journey["gestures"] for journey in journeys)
     assert sum(len(journey["turns"]) > 1 for journey in journeys) >= 18, "conversas de várias falas"
     text = p6.TRAIN.read_text(encoding="utf-8")
     assert not p6.p5.MONEY.search(text), "nenhum valor escrito à mão: o que vale é o que o site dá na hora"
@@ -141,3 +141,16 @@ def test_an_allergy_noted_backwards_is_grave():
     assert any(line.startswith("alergia anotada ao contrário") for line in kept[0]), "a loja foi avisada e não guardou o que a pessoa disse"
     other = p6.judge({"turns": [["2 croissants"]]}, two, two, ["Anotei a alergia a ovos."], Shop(), FALLBACK, noted={"ovos"})
     assert any(line.startswith("alergia anotada ao contrário") for line in other[0]), "ficou anotado o que ninguém avisou"
+
+
+def test_an_option_makes_another_line_and_a_note_is_part_of_the_bag():
+    plain, egg = bag(itens={"CQMO": 1}, total=2400), bag(itens={"CQMO+ovo-frito": 1}, total=2800)
+    extra, missing = p6.differences(egg, plain)
+    assert extra and missing, "o croque com ovo não é o croque sem ovo"
+    noted = bag(itens={"CPG": 1}, total=1870, **{"observações": {"CPG": "fatiado fino"}})
+    _extra, missing = p6.differences(bag(itens={"CPG": 1}, total=1870), noted)
+    assert any("observações" in line for line in missing), "a observação que sumiu é diferença"
+    assert p6.choice({"enum": ["sim", "não"]}, True, ["Ovo frito"]) == "sim" and p6.choice({"enum": ["sim", "não"]}, False, []) == "não"
+    assert p6.choice({"enum": ["com Ovo frito", "sem Ovo frito"]}, True, ["Ovo frito"]) == "com Ovo frito"
+    assert p6.choice({"enum": ["com Ovo frito", "sem Ovo frito"]}, False, []) == "sem Ovo frito"
+    assert p6.choice({"enum": ["Café", "Chocolate"]}, True, ["Chocolate"]) == "Chocolate"
