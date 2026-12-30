@@ -99,6 +99,15 @@ def _latest_text(binding) -> str:
                .order_by("-pk").values_list("text", flat=True).first() or "").strip()
 
 
+def _as_kept(conversation, text: str) -> tuple[str, ...]:
+    """A fala nas formas em que a entrada pode tê-la gravado; a primeira não tem número nenhum da pessoa."""
+    from shopman.storefront.conversation import shell
+
+    from . import service
+
+    return tuple(shell.veil(text, asked=asked)[0] for asked in (True, False)) if service.is_kernel(conversation) else (text,)
+
+
 def candidates(limit: int = MAX_PER_ROUND) -> list:
     """Os vínculos a conferir nesta rodada: os conferidos há mais tempo primeiro."""
     from shopman.shop.models import Conversation, ConversationBinding
@@ -242,7 +251,9 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
         counts["checked"] += 1
         try:
             info = _subscriber_info(binding.subject) or {}
-            text = str(info.get("last_input_text") or "").strip()
+            raw = str(info.get("last_input_text") or "").strip()
+            # A Concierge nova guarda a fala sem cartão nem documento: é essa que se compara e se anota.
+            text, *others = _as_kept(conversation, raw)
             _mark(conversation, checked_at=now.isoformat())
             ours = binding.last_inbound_at
             assurance = "provider_api"
@@ -265,7 +276,7 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
                 continue
             key = _key(binding.subject, written_at, text)
             already = ((conversation.flags or {}).get(FLAG_KEY) or {}).get("last_key") == key or ConversationMessage.objects.filter(
-                binding=binding, kind=ConversationMessage.Kind.INBOUND, text=text, created_at__gte=written_at - SKEW,
+                binding=binding, kind=ConversationMessage.Kind.INBOUND, text__in=(text, *others), created_at__gte=written_at - SKEW,
             ).exists()
             if already:
                 counts["skipped"] += 1
@@ -289,7 +300,7 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
                 _mark(conversation, pending_key=key)
                 counts["skipped"] += 1
                 continue
-            event =_event(binding, text, written_at, assurance=assurance)
+            event =_event(binding, raw, written_at, assurance=assurance)
             if event is None:
                 counts["skipped"] += 1
                 continue

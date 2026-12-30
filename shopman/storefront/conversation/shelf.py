@@ -19,6 +19,8 @@ from shopman.shop.models import Conversation, ConversationMessage, OutboundAttem
 from shopman.shop.services.notification import ORDER_NOTICE_NOTE
 from shopman.storefront.concierge import service, transport
 
+#: O que entrou sem ser texto, como a IA o lê: o endereço do arquivo nunca.
+MEDIA = {"audio": "[enviou um áudio]", "image": "[enviou uma imagem]", "video": "[enviou um vídeo]", "file": "[enviou um arquivo]"}
 KIND, SENT = ConversationMessage.Kind, OutboundAttempt.State
 RECEIVED = (SENT.ACCEPTED, SENT.DELIVERED, SENT.READ)
 TAIL = 20        # quantas mensagens do fim da conversa a IA lê
@@ -36,13 +38,16 @@ class ShopShelf:
     def load(self, key: str) -> Talk:
         talk = Conversation.objects.get(pk=key)
         armed, armed_at, shown = self._armed()
-        pending = tuple(Inbound(str(one.pk), one.created_at, "text", one.text) for one in self.lot)
+        pending = tuple(_entered(one, asked(talk)) for one in self.lot)
         own = {armed, *(entry.id for entry in pending)}
-        done = tuple((slot, Receipt("applied", Block(text, read), topic))
-                     for slot, text, read, topic in (talk.flags or {}).get("receipts") or []
-                     if slot in own or slot.partition(":")[0] == pending[0].id)
+        done = {slot: Receipt("applied", Block(text, read), topic)
+                for slot, text, read, topic in (talk.flags or {}).get("receipts") or []
+                if slot in own or slot.partition(":")[0] == pending[0].id}
+        for one in self.lot:        # o que a casa já respondeu à própria entrada (``shell.sealed``), aceito ou não
+            if kept := one.envelope.get("receipt"):
+                done[str(one.pk)] = Receipt(kept[0], Block(*kept[1:3]), kept[3])
         return Talk(self.talk.turn_fence, "auto", pending, armed, armed_at, shown, self._tail(),
-                    ASSURANCE.get(self.binding.identity_assurance, "anonymous"), done)
+                    ASSURANCE.get(self.binding.identity_assurance, "anonymous"), tuple(done.items()))
 
     def _armed(self) -> tuple[str, datetime | None, str]:
         last = self.talk.messages.filter(kind__in=(KIND.REPLY, KIND.NOTE)).order_by("-pk").first()
@@ -88,7 +93,8 @@ class ShopShelf:
                     "content_hash": hashlib.sha256(text.encode()).hexdigest(),
                     # A mensagem inteira, como a IA a lê, mora na última parte: aceita ela, todas foram.
                     "read": "\n".join(filter(None, (self.opening, out.read))) if last else "",
-                    "ask": out.ask.id if last and out.ask else "", **({"record": _record(record)} if last else {}),
+                    "ask": out.ask.id if last and out.ask else "", "ask_kind": out.ask.kind if last and out.ask else "",
+                    **({"record": _record(record)} if last else {}),
                 },
             ))
         return parts
@@ -107,10 +113,27 @@ def _messages(parts: tuple[str, ...]) -> list[str]:
     return messages
 
 
+def asked(talk: Conversation) -> dict:
+    """O envelope da última resposta: a pergunta que ela fez (``ask``) e o que ela espera (``ask_kind``)."""
+    return talk.messages.filter(kind=KIND.REPLY).order_by("-pk").values_list("envelope", flat=True).first() or {}
+
+
+def _entered(row: ConversationMessage, last: dict) -> Inbound:
+    """A localização responde à pergunta do endereço; sem ela, é uma fala, e a IA segue com a pessoa."""
+    where = row.envelope.get("location")
+    if where and last.get("ask_kind") == "sealed:location":
+        return Inbound(str(row.pk), row.created_at, "sealed:location", ask=last["ask"], value=where)
+    return Inbound(str(row.pk), row.created_at, "text", _said(row))
+
+
+def _said(row: ConversationMessage) -> str:
+    return MEDIA.get(row.envelope.get("message_type"), row.text)
+
+
 def _told(row: ConversationMessage) -> str:
     """Uma mensagem passada, como a IA pode ler: o aviso de pedido leva link e código, e o pedido já está na vista."""
     if row.kind == KIND.INBOUND:
-        return f"a pessoa: {row.text}"
+        return f"a pessoa: {_said(row)}"
     if row.kind == KIND.NOTE:
         return f"[a casa avisou a pessoa sobre o pedido {row.envelope['order_ref']}]" if row.envelope.get("kind") == ORDER_NOTICE_NOTE else f"[{row.text}]"
     unsure = "" if row.transport_state in RECEIVED else " [esta mensagem pode não ter chegado inteira]"

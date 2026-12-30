@@ -447,6 +447,11 @@ def receive_inbound(event: InboundEvent) -> IntakeResult:
             # O endereço foi para outra conversa enquanto esta entrada esperava a trava.
             binding = _get_or_create_binding(event)
             conversation = Conversation.objects.select_for_update().get(pk=binding.conversation_id)
+        document = None
+        if is_kernel(conversation):
+            from shopman.storefront.conversation import shell
+
+            text, document = shell.entering(conversation, text, envelope)
         values = {
             "role": ConversationMessage.Role.USER,
             "kind": ConversationMessage.Kind.INBOUND,
@@ -483,6 +488,8 @@ def receive_inbound(event: InboundEvent) -> IntakeResult:
         if not with_team:
             # Replay repara trabalho perdido; efeito e agendamento têm o mesmo commit.
             _enqueue_turn(conversation, binding)
+    if created and document is not None and not with_team:
+        shell.sealed(conversation, binding, message, document)
     if with_team:
         if created and conversation.state == Conversation.State.HANDOFF:
             from . import verification

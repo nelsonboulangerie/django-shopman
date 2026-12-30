@@ -345,7 +345,9 @@ como funciona a casa) sem fato vira pergunta à equipe, e a conversa segue com a
 envio: `read` é a mensagem inteira como a IA a lê, na última parte (`""` nas outras); `ask` é o id da pergunta da loja que
 fecha a mensagem, ou `""`; `record`, na última parte, é o registro do turno `{at, steps, acts, cut, reasons, failures}`:
 o que a IA pediu e disse, `[vaga, estado]` de cada mudança, as frases que a conferência tirou, por que a frase da casa
-entrou e o tipo de cada erro fora da loja. O texto dos blocos da loja não entra no registro.
+entrou e o tipo de cada erro fora da loja. O texto dos blocos da loja não entra no registro. `ask_kind` é o tipo dessa
+pergunta (`consent`, `sealed:tax_id`, `sealed:location`). Na mensagem da pessoa, `receipt` = `[state, text, read, topic]` é o
+que a loja respondeu ao documento ou ao cartão que veio nela: o texto fica guardado já sem o número.
 
 `Conversation.flags["receipts"]` (`storefront/conversation/acting.py`) = `[[slot, text, read, topic], …]`, os 20 últimos:
 o recibo de cada mudança que a conversa fez na sacola, gravado na mesma transação da mudança. A mesma vaga (`slot`)

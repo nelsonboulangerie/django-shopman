@@ -6,19 +6,23 @@ Concierges. Aqui fica só o que liga isso ao núcleo: as portas que não são co
 
 from __future__ import annotations
 
+import hashlib
 import logging
+from dataclasses import replace
 
 from django.utils import timezone
 
-from shopman.shop.conversational.kernel.contracts import Out, Profile, TurnRecord
+from shopman.shop.conversational.kernel.contracts import Answer, Out, Party, Profile, TurnRecord
 from shopman.shop.conversational.kernel.ears import consent_reader, reviewer
 from shopman.shop.conversational.kernel.model import Attendant
 from shopman.shop.conversational.kernel.turn import turn
-from shopman.shop.models import Conversation, Shop
+from shopman.shop.models import Conversation, ConversationMessage, Shop
 from shopman.storefront.concierge import login_door, metrics, service
 from shopman.storefront.conversation import minds, reading
 from shopman.storefront.conversation.acting import ShopStore
-from shopman.storefront.conversation.shelf import ShopShelf
+from shopman.storefront.conversation.card import CARD_TYPED, typed_card
+from shopman.storefront.conversation.document import typed_document
+from shopman.storefront.conversation.shelf import ASSURANCE, ShopShelf, asked
 from shopman.storefront.services import orders
 
 logger = logging.getLogger(__name__)
@@ -27,6 +31,8 @@ STORE = ShopStore        # a loja da conversa, num lugar só
 FAILED = "Não consegui resolver isso agora."
 #: O prazo mais a última resposta da IA cabem nos 120 s em que a conversa é deste turno (``service._claim``).
 PROFILE = Profile(max_steps=8, deadline_s=60, settle_s=1, fallback=FAILED)
+TAX_ID = "tax_id"        # ``Answer.ask`` do documento, que só a loja lê
+CARD_HIDDEN, CARD_READ = "[número de cartão]", "A pessoa mandou o número do cartão. A casa não o guarda, e já disse isso a ela."
 TRIES = 3        # quantas vezes o mesmo lote cai antes de a equipe assumir
 
 
@@ -104,3 +110,36 @@ def _door(talk: Conversation, binding, lot: list) -> str | None:
         return sent
     arrival = service._cart_arrival(talk, binding, text)
     return arrival and arrival.reply_text
+
+
+# ── o que não se guarda nem se mostra à IA ───────────────────────────────────
+
+
+def veil(text: str, *, asked: bool) -> tuple[str, str | None]:
+    """A fala sem o cartão e sem o documento, e os dígitos do documento; ``None`` se não há documento."""
+    if typed_card(text):
+        return CARD_HIDDEN, None
+    digits, said, _sure = typed_document(text, asked=asked) or (None, text, False)
+    return said, digits
+
+
+def entering(talk: Conversation, text: str, envelope: dict) -> tuple[str, str | None]:
+    """A fala como se grava, antes de gravar. O resumo do conteúdo também se refaz: o de um CPF sozinho se descobre."""
+    said, digits = veil(text, asked=asked(talk).get("ask_kind") == f"sealed:{TAX_ID}")
+    if said != text:
+        envelope["payload_hash"] = hashlib.sha256(said.encode()).hexdigest()
+    if said == CARD_HIDDEN:
+        envelope["receipt"] = ["refused", CARD_TYPED, CARD_READ, ""]
+    return said, digits
+
+
+def sealed(talk: Conversation, binding, entry: ConversationMessage, digits: str) -> None:
+    """O documento vai da entrada direto à loja, que é quem o guarda; aqui fica só o que ela respondeu."""
+    who = Party(str(talk.pk), ASSURANCE.get(binding.identity_assurance, "anonymous"), 0)
+    for _ in range(TRIES):        # outra mensagem pode chegar no meio, e a loja só muda o que a conversa de agora pediu
+        fence = Conversation.objects.values_list("turn_fence", flat=True).get(pk=talk.pk)
+        receipt = STORE().act(replace(who, rev=fence), Answer(TAX_ID, digits, (str(entry.pk),)), slot=str(entry.pk))
+        if fence == Conversation.objects.values_list("turn_fence", flat=True).get(pk=talk.pk):
+            break
+    ConversationMessage.objects.filter(pk=entry.pk).update(
+        envelope={**entry.envelope, "receipt": [receipt.state, receipt.block.text, receipt.block.read, receipt.topic]})
