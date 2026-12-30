@@ -258,6 +258,7 @@ def build_product_detail(
     channel_ref: str,
     request: HttpRequest | None = None,
     session: Any | None = None,
+    customer: Any | None = None,
 ) -> ProductDetailProjection | None:
     """Build a ``ProductDetailProjection`` for ``sku``.
 
@@ -272,7 +273,8 @@ def build_product_detail(
     "Indisponível", como o card. Enquanto o portão exigia ``is_sellable``, o
     card do cardápio linkava para uma PDP que devolvia 404 no toque.
 
-    ``session`` é a sacola aberta de quem pergunta sem request do site (a conversa), como em ``build_catalog``.
+    ``session`` e ``customer`` são a sacola aberta e a pessoa de quem pergunta sem request do site (a conversa), como em
+    ``build_catalog``.
 
     Callers convert ``None`` into a 404.
     """
@@ -293,13 +295,13 @@ def build_product_detail(
     # Produto que só existe em coleção exclusiva de grupo: para quem não é do grupo
     # (anônimo incluído) ele não existe, como a página da coleção (404). A regra é a
     # do cardápio; o link direto não abre o que o cardápio esconde.
-    if viewer_collection_access(request).hides_product(sku_collections):
+    if viewer_collection_access(request, customer).hides_product(sku_collections):
         return None
 
     promotions = catalog_context.active_promotions(channel_ref)
     is_bundle = product.is_bundle
     ft_hint, sub_hint = session_pricing_hints(request, session)
-    tier_hint, segment_hint = customer_pricing_hints(request)
+    tier_hint, segment_hint = customer_pricing_hints(request, customer)
     price = catalog_context.contextual_price(
         product.sku,
         qty=1,

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.utils import timezone
 from shopman.utils.formatting import format_clock, format_local
@@ -383,16 +383,20 @@ class CartProjection:
 
 def build_cart(
     *,
-    request: HttpRequest,
     channel_ref: str,
+    request: HttpRequest | None = None,
+    session: Any | None = None,
 ) -> CartProjection:
     """Build a ``CartProjection`` for the current visitor.
+
+    ``session`` é a sacola aberta de quem pergunta sem request do site (a conversa), como em ``build_catalog``: o que é
+    do visitante (avisos pedidos, restrições, rascunho do checkout, convites) fica de fora.
 
     Always returns a projection — an empty cart becomes
     ``CartProjection(items=(), is_empty=True, ...)``. Never raises for
     business conditions; stock shortfalls surface as per-line warnings.
     """
-    session_key = request.session.get("cart_session_key")
+    session_key = session.session_key if request is None else request.session.get("cart_session_key")
     data = cart_data.build_cart(session_key, channel_ref)
 
     image_by_sku = _image_by_sku(line.sku for line in data.lines)
@@ -445,7 +449,7 @@ def build_cart(
     )
 
     from shopman.storefront.identity import checkout_draft_context
-    context = checkout_draft_context(request, session_key)
+    context = checkout_draft_context(request, session_key) if request is not None else ""
     reserved_until = None if data.is_empty else cart_data.reserved_until(session_key)
     lapsed_at = (
         None if data.is_empty or reserved_until
@@ -456,7 +460,9 @@ def build_cart(
         reserved_until_display=(format_clock(reserved_until) or None) if reserved_until else None,
         reservation_lapsed_display=_lapsed_display(lapsed_at),
         open_elsewhere=_open_elsewhere(request, channel_ref),
-        continue_in_conversation=_continue_in_conversation(request, channel_ref, is_empty=data.is_empty),
+        continue_in_conversation=(
+            _continue_in_conversation(request, channel_ref, is_empty=data.is_empty) if request is not None else None
+        ),
         transfer_arrival=None if data.is_empty else _transfer_arrival(session_key, data.transferred_from),
         revision=data.revision,
         draft_context=context,

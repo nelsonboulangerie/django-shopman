@@ -337,6 +337,7 @@ def build_catalog(
     request: HttpRequest | None = None,
     target_date: date | None = None,
     session: Any | None = None,
+    customer: Any | None = None,
 ) -> CatalogProjection:
     """Build a ``CatalogProjection`` for the given channel.
 
@@ -356,7 +357,9 @@ def build_catalog(
     - ``session`` é a sacola aberta de quem pergunta, de qualquer canal: a porta
       para quem não tem request do site (a conversa). Quantidade na sacola, teto de
       cada item e base de preço saem dela. Sem ela, vale a sacola do ``request``. O
-      que é da PESSOA (favoritos, grupo, restrições) segue vindo só do ``request``.
+      que é da PESSOA (favoritos, restrições) segue vindo só do ``request``.
+    - ``customer`` é a pessoa que já provou quem é fora do site: o preço e as coleções do
+      grupo dela. Sem ele, vale a conta do ``request``.
     """
     from shopman.shop.omotenashi.context import OmotenashiContext
 
@@ -364,7 +367,7 @@ def build_catalog(
         favorite_category_ref: str | None = OmotenashiContext.from_request(request).favorite_category
 
     with catalog_stage("personalization"):
-        access = viewer_collection_access(request)
+        access = viewer_collection_access(request, customer)
     categories = tuple(c for c in _build_categories() if not access.is_hidden(c.ref))
 
     active_collection: Any | None = None
@@ -380,7 +383,7 @@ def build_catalog(
     popular = popular_skus(limit=5)
     with catalog_stage("personalization"):
         ft_hint, sub_hint = session_pricing_hints(request, session)
-        tier_hint, segment_hint = customer_pricing_hints(request)
+        tier_hint, segment_hint = customer_pricing_hints(request, customer)
         qty_in_cart_by_sku = _cart_qty_by_sku(request, session)
         favorite_skus = _favorite_skus(request)
         subscribed_skus = notify_subscribed_skus(request)
@@ -525,7 +528,7 @@ def _fetch_products_by_collection(
     return [(ref, products) for ref, products in groups if not access.is_hidden(ref)]
 
 
-def viewer_collection_access(request: HttpRequest | None) -> CollectionAccess:
+def viewer_collection_access(request: HttpRequest | None, customer: Any | None = None) -> CollectionAccess:
     """As coleções exclusivas que o visitante enxerga: UMA leitura das vantagens.
 
     Anônimo (e ``request=None``, o snapshot público) enxerga só as comuns. Sem
@@ -536,8 +539,8 @@ def viewer_collection_access(request: HttpRequest | None) -> CollectionAccess:
     from shopman.shop.projections.exclusive_collections import access_for_customer
     from shopman.storefront.identity import get_authenticated_customer
 
-    if request is None:
-        return access_for_customer(None)
+    if customer is not None or request is None:
+        return access_for_customer(customer)
     cache_attr = "_shopman_collection_access"
     state = vars(request)
     if cache_attr not in state:
