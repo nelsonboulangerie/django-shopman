@@ -7,7 +7,7 @@ from datetime import date
 
 from shopman.storefront.tests.conversation import p6
 
-FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
+FALLBACK = "Não consegui terminar de responder. Me diga o que ficou faltando ou, se preferir, chamo alguém da equipe."
 EMPTY = {"itens": {}, "observações": {}, "receber": "", "dia": "", "horário": "", "endereço": {}, "taxa": None, "total": 0}
 
 

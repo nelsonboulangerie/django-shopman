@@ -101,6 +101,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     if (not replied or more) and (said or any(i.kind == "event" for i in lot)):     # T5: há fala por ler, ou evento
         spoke = False
         tries = 0
+        done: dict = {}                         # o pedido já feito neste turno, e quantas mudanças a loja tinha recebido então
         while tries < profile.max_steps and (clock() - start).total_seconds() < profile.deadline_s:
             tries += 1
             try:
@@ -144,10 +145,12 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                     offer.kind == "look" or (bool(said) and not unsure()))      # depois de um recibo incerto, só consulta
             if not valid:
                 continue
+            same = tuple((item.offer, repr(sorted(item.args.items()))) for item in step)
+            if done.get(same) == len(acts):     # o mesmo pedido, e nada mudou desde então: não se faz de novo
+                refused.append("só você lê: este pedido é repetido, e nada mudou desde então: use o que já está na mesa.")
+                continue
             for item in step:                   # as consultas rodam primeiro
                 if offers[item.offer].kind == "look":
-                    if (item.offer, repr(sorted(item.args.items()))) in wanted:
-                        refused.append(f"só você lê: {item.offer} já está na mesa.")       # pediu de novo o que já tinha
                     wanted[(item.offer, repr(sorted(item.args.items())))] = item
                     looked[(item.offer, repr(sorted(item.args.items())))] = store.look(who, item.offer, item.args)
             asked = tuple(item for item in step if offers[item.offer].kind != "look")
@@ -157,11 +160,13 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                 root = store.look(who, "", {})
                 for name, item in wanted.items():
                     looked[name] = store.look(who, item.offer, item.args)
+            if not asked or acts[-1][1] == "applied":       # a recusa pode mandar tentar de novo: essa repetição é legítima
+                done[same] = len(acts)
         if not spoke:
             lines = partial                     # o turno acabou sem uma fala inteira: saem as frases que passaram na última
 
     root = store.look(who, "", {})                                                      # T6
-    kept = tuple(lines)
+    kept = tuple(lines) if spoke else ()        # a fala que não passou inteira não sai: a frase da casa fica no lugar dela
     asked_now = {slot for slot in (*answered, *(slot for slot, _state in acts)) if not slot.startswith(f"{ids[0]}:")}
     gone = {conv.armed, *asked_now, *pointed} - {"", root.ask.id if root.ask is not None else ""}
     whole = bool(gone) or any(i.kind == "event" for i in lot)       # uma pergunta da loja deixou de estar de pé, ou a loja abriu o turno
@@ -174,17 +179,14 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     told = [r.block for r in receipts if not (ask is not None and r.topic and r.topic == ask.topic)]     # o que a pergunta já conta não sai ao lado dela
     blocks = list(dict.fromkeys((*told, *house)))       # cada recibo sai uma vez
     missing = root.missing if ask is None and (not kept or root.ask is not None) else ""
-    body = [(" ".join(kept), " ".join(kept))] if kept else []
-    body += [(reason, reason) for reason in reasons]
-    body += [(b.text, b.read) for b in blocks]
-    if missing:
-        body.append((missing, missing))
-    if ask is not None:
-        body.append((ask.block.text, ask.block.read))
+    # A ordem da mensagem: a loja conta, a IA fala, a loja pergunta. A frase da casa sai no lugar da fala da IA; se a fala
+    # passou inteira na conferência, ela sai, e a frase da casa vem depois dela.
+    tells = [(reason, reason) for reason in reasons] + [(b.text, b.read) for b in blocks]
+    asks = ([(missing, missing)] if missing else []) + ([(ask.block.text, ask.block.read)] if ask is not None else [])
+    speech = [(" ".join(kept), " ".join(kept))] if kept else []
     why = [name for name, bad in (("sem fala", not spoke), ("sem destino", stray),
-                                  ("incerto", any(r.state == "unknown" for r in receipts)), ("vazia", not body)) if bad]
-    if why:
-        body.insert(0, (profile.fallback, profile.fallback))
+                                  ("incerto", any(r.state == "unknown" for r in receipts)), ("vazia", not (tells or speech or asks))) if bad]
+    body = tells + speech + ([(profile.fallback, profile.fallback)] if why else []) + asks
     out = Out(tuple(text for text, _ in body), "\n".join(read for _, read in body), ask)
     record = TurnRecord(at=start, steps=tuple(steps), acts=tuple(acts), cut=tuple(cut), reasons=tuple(why))
     shelf.save(conv.rev, ids, out, record)                                              # T8

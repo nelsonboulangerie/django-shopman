@@ -114,7 +114,7 @@ def c1_broken_speech_is_one_lot(new):
     rev = w.shell.rev
     w.model.then(*C1_ANSWER)
     w.run()
-    reads(w, C1_PHRASE, "Entrou: 1 Pão de Queijo.")      # quem conta a mudança é o recibo: o retrato da raiz não sai
+    reads(w, "Entrou: 1 Pão de Queijo.", C1_PHRASE)      # quem conta a mudança é o recibo: o retrato da raiz não sai
     assert w.store.state["cart"] == {"queijo": 1}
     assert [(a.slot, a.who.rev, a.receipt.state) for a in w.store.acts] == [("m1:1", rev, "applied")]
     assert "look:hours" in w.store.journal
@@ -139,7 +139,7 @@ def c1a_speech_arrives_before_the_effect(new):
     w.drain()
     assert slots(w) == [("m1:1", "refused"), ("m1:1", "applied")], "recusa por rev não ocupa a vaga"
     assert w.shell.saves[0].ok is False and len(w.shell.deliveries) == 1
-    reads(w, C1_PHRASE, "Entrou: 1 Pão de Queijo.")      # quem conta a mudança é o recibo: o retrato da raiz não sai
+    reads(w, "Entrou: 1 Pão de Queijo.", C1_PHRASE)      # quem conta a mudança é o recibo: o retrato da raiz não sai
     assert w.store.state["cart"] == {"queijo": 1}
     quiet(w)
 
@@ -157,7 +157,7 @@ def c1b_effect_lands_before_the_new_speech(new):
     resumed = next(table for table in w.model.tables if len(table.said) == 5)
     assert resumed.results == ("Entrou: 2 Pães de Queijo.",), "o que já fez efeito volta para a mesa"
     assert [slot for slot, _ in w.store.applied] == ["m1:1", "m1:2"], "a vaga seguinte à última que fez efeito"
-    reads(w, C1_PHRASE, "Entrou: 2 Pães de Queijo.", "Pão de Queijo: agora é 1.")
+    reads(w, "Entrou: 2 Pães de Queijo.", "Pão de Queijo: agora é 1.", C1_PHRASE)
     assert w.store.state["cart"] == {"queijo": 1}
     quiet(w)
 
@@ -288,7 +288,7 @@ def summary_waits_when_the_model_asks_something(new):
     w.shell.says(QUESTION_AFTER_ORDER)
     w.model.then((*ORDER_TORTA, call("hours")), Say(("Abrimos às {hours.open}.", "Quer mais alguma coisa?")))
     w.run()
-    reads(w, "Abrimos às 7h. Quer mais alguma coisa?", ORDER_TORTA_RECEIPT, NOT_YET)   # uma mensagem, uma pergunta
+    reads(w, ORDER_TORTA_RECEIPT, "Abrimos às 7h. Quer mais alguma coisa?", NOT_YET)   # uma mensagem, uma pergunta
     assert orders(w) == {}
     quiet(w)
     w.clock.advance(30)
@@ -373,8 +373,8 @@ def c5b_typed_address_with_offer(new):
     w.model.then((call("search", q="sem leite"), call("address", text="Rua das Flores, doze, fundos")),
                  Say(("Sem leite temos {s1.name} e {s2.name}.", "Para que horas seria?")))
     w.run()
-    reads(w, "Sem leite temos Baguete e Pão Rústico. Para que horas seria?",
-          "Entrega em: Rua das Flores, 12, fundos. Taxa: R$ 6,00.")
+    reads(w, "Entrega em: Rua das Flores, 12, fundos. Taxa: R$ 6,00.",
+          "Sem leite temos Baguete e Pão Rústico. Para que horas seria?")
     assert w.model.tables[1].results == ("Endereço anotado.",), "a mesa leva o `read` do recibo, não o `text`"
     assert w.store.state["address"] == "Rua das Flores, 12, fundos"
     quiet(w)
@@ -391,8 +391,8 @@ def c6_changed_to_pickup(new):
     w.shell.says("melhor, eu retiro às cinco")
     w.model.then((receive("pickup", "17:00"),), Say(("Combinado, retirada às 17h.", "Como gostaria de pagar?")))
     w.run()
-    reads(w, "Combinado, retirada às 17h. Como gostaria de pagar?", "Recebimento: retirada às 17h.",
-          "Na sua sacola: 1 Pão: R$ 8,00.")
+    reads(w, "Recebimento: retirada às 17h.", "Na sua sacola: 1 Pão: R$ 8,00.",
+          "Combinado, retirada às 17h. Como gostaria de pagar?")
     assert w.store.peek().ask is None
     quiet(w)                                 # a mensagem entregue desarma
     w.clock.advance(10)
@@ -416,7 +416,7 @@ def c6_address_for_a_question_that_left_gets_the_house_phrase(new):
     w, l1 = c6_changed_to_pickup(new)
     sealed = w.shell.sends_sealed("sealed:location", PIN, ask=l1.id)
     w.run()
-    reads(w, FALLBACK, "Na sua sacola: 1 Pão: R$ 8,00.", "Como prefere pagar?")     # a pergunta que o dado aponta não está de pé: a casa diz, e sai o retrato
+    reads(w, "Na sua sacola: 1 Pão: R$ 8,00.", FALLBACK, "Como prefere pagar?")     # a pergunta que o dado aponta não está de pé: a casa diz, e sai o retrato
     assert all(isinstance(a.change, tuple) or sealed.id not in a.change.evidence for a in w.store.acts), \
         "o dado só vai à pergunta de pé, com o mesmo id e do mesmo tipo"
     assert w.store.state["address"] == ""
@@ -435,7 +435,7 @@ def c7_swap_is_all_or_nothing(new):
     w.shell.says("Troca o pão pela torta, mas se acabou deixa o pão.")
     w.model.then(*C7_SWAP)
     w.run()
-    reads(w, "Deixei o pão, como você pediu.", f"A Torta não está disponível agora, {GONE}")
+    reads(w, f"A Torta não está disponível agora, {GONE}", "Deixei o pão, como você pediu.")
     assert [(a.slot, len(a.change), a.receipt.state) for a in w.store.acts] == [("m1:1", 2, "refused")]
     assert w.store.state["cart"] == {"pao": 1}
     quiet(w)
@@ -449,7 +449,7 @@ def c7_disabled_offer_refuses_the_step_and_says_why(new):
     w.shell.says("Troca o pão pela torta, mas se acabou deixa o pão.")
     w.model.then(*C7_SWAP)
     w.run()
-    reads(w, "Deixei o pão, como você pediu.", "A Torta não está disponível agora.")
+    reads(w, "A Torta não está disponível agora.", "Deixei o pão, como você pediu.")
     assert w.store.acts == [], "pedido em oferta desabilitada recusa o passo inteiro, sem chegar à loja"
     assert w.store.state["cart"] == {"pao": 1}
     quiet(w)
@@ -557,7 +557,7 @@ def c10_crash_before_saving_then_new_speech(new):
     w.model.then(Say(("Foi, sim.",)))
     w.drain()
     assert w.model.tables[before].results == ("Prontinho, registrei o seu pedido. Obrigada pela preferência!",)
-    reads(w, "Foi, sim.", REGISTERED, ORDER_JAMBON, pix("101"))      # o recibo já feito volta, com o retrato da raiz
+    reads(w, REGISTERED, ORDER_JAMBON, pix("101"), "Foi, sim.")      # o recibo já feito volta, com o retrato da raiz
     pix_alone(w)
     assert list(orders(w)) == ["101"], "o pedido não é registrado duas vezes"
     quiet(w)
@@ -571,7 +571,7 @@ def c10_crash_before_saving_and_model_down(new):
     w.model.down = True
     w.drain()
     store_part = squash(" ".join((REGISTERED, ORDER_JAMBON, pix("101"))))      # recibo e código sem depender da IA
-    assert w.message in (store_part, f"{FALLBACK} {store_part}"), w.message      # o contrato não diz se a IA é chamada aqui
+    assert w.message in (store_part, f"{store_part} {FALLBACK}"), w.message      # o contrato não diz se a IA é chamada aqui
     pix_alone(w)
     assert list(orders(w)) == ["101"]
     quiet(w)
@@ -585,7 +585,7 @@ def armed_question_that_left_the_root_brings_the_portrait(new):
     w.shell.says("fechei pelo site, deu certo?")
     w.model.then(Say(("Deu, sim.",)))
     w.run()
-    reads(w, "Deu, sim.", "Pedido 101 registrado: 1 Torta. Total: R$ 50,00. Para pagar, copie o código abaixo.", pix("101"))
+    reads(w, "Pedido 101 registrado: 1 Torta. Total: R$ 50,00. Para pagar, copie o código abaixo.", pix("101"), "Deu, sim.")
     assert list(orders(w)) == ["101"]
     quiet(w)
 
@@ -621,7 +621,7 @@ def n2_resume_with_new_speech_shows_what_was_done(new):
     w.model.then(Say(("Ficou em {cart.total}.",)))
     w.drain()
     assert w.model.tables[before].results == ("Francês: agora são 4.",), "a mesa da retomada traz o recibo"
-    reads(w, "Ficou em R$ 4,00.", "Francês: agora são 4.")
+    reads(w, "Francês: agora são 4.", "Ficou em R$ 4,00.")
     assert w.store.state["cart"] == {"frances": 4} and [slot for slot, _ in w.store.applied] == ["m1:1"]
     quiet(w)
 
@@ -765,7 +765,7 @@ def r11_slow_model_closes_with_the_store_texts(new):
     w = r11_order(new)
     w.model.latency = [9.4]                  # passou de deadline_s: o passo 2 não começa
     w.run()
-    reads(w, FALLBACK, *R11_STORE, "Para que horas?")
+    reads(w, *R11_STORE, FALLBACK, "Para que horas?")
     assert len(w.model.tables) == 1 and w.store.state["cart"] == {"jambon": 2} and w.store.state["mode"] == "pickup"
     quiet(w)
 
@@ -774,7 +774,7 @@ def r11_slow_model_closes_with_the_store_texts(new):
 def r11_fast_model_and_the_phrase_nobody_checks(new):
     w = r11_order(new)
     w.run()
-    reads(w, "Deixei os dois para retirada. Fica pronto rapidinho. Para que horas seria?", *R11_STORE)
+    reads(w, *R11_STORE, "Deixei os dois para retirada. Fica pronto rapidinho. Para que horas seria?")
     quiet(w)
 
 
@@ -784,7 +784,7 @@ def r11_a_refused_phrase_goes_back_to_the_model_with_the_reason(new):
     w.model.then(R11_ACT, R11_SAY, Say(("Deixei os dois para retirada.", "Para que horas seria?")))
     w.checks = (Checker(w, lambda line: "rapidinho" in line),)
     w.run()
-    reads(w, "Deixei os dois para retirada. Para que horas seria?", *R11_STORE)      # sem frase da casa: a IA consertou
+    reads(w, *R11_STORE, "Deixei os dois para retirada. Para que horas seria?")      # sem frase da casa: a IA consertou
     assert w.checks[0].calls[0][0] == R11_SAY.lines and len(w.model.tables) == 3
     assert len(w.model.tables[2].results) == 2, "a fala recusada volta à IA com o motivo, em `results`"
     quiet(w)
@@ -796,7 +796,7 @@ def r11_turn_ends_without_a_whole_approved_speech(new):
     w.model.then(R11_ACT, R11_SAY, R11_SAY)  # a IA insiste na frase recusada até os passos acabarem
     w.checks = (Checker(w, lambda line: "rapidinho" in line),)
     w.run()
-    reads(w, FALLBACK, "Deixei os dois para retirada. Para que horas seria?", *R11_STORE)    # a frase da casa, e as que passaram
+    reads(w, *R11_STORE, FALLBACK, "Para que horas?")    # a fala não passou inteira: a frase da casa sai no lugar dela
     quiet(w)
 
 
@@ -815,7 +815,7 @@ def r12_team_answered(new):
 def r12_store_opens_the_turn(new):
     w = r12_team_answered(new)
     w.run()
-    reads(w, "A equipe respondeu.", TEAM)
+    reads(w, TEAM, "A equipe respondeu.")
     assert w.store.acts == [] and w.store.state["cart"] == {}, "lote sem fala do cliente não age"
     quiet(w)
 
@@ -825,7 +825,7 @@ def r12_store_opens_the_turn_and_model_down(new):
     w = r12_team_answered(new)
     w.model.down = True
     w.run()
-    reads(w, FALLBACK, TEAM)
+    reads(w, TEAM, FALLBACK)
     quiet(w)
 
 
@@ -875,7 +875,7 @@ def r13_model_asks_and_the_store_question_waits(new):
     w.shell.says("a furadeira do pedido 77 veio com defeito, quero trocar")
     w.model.then((call("exchange", order="77", item="furadeira", reason="defeito"),), Say(("Posso ajudar em mais alguma coisa?",)))
     w.run()
-    reads(w, "Posso ajudar em mais alguma coisa?", "Deixei a troca pronta; falta só a sua confirmação.", EXCHANGE_NOT_YET)
+    reads(w, "Deixei a troca pronta; falta só a sua confirmação.", "Posso ajudar em mais alguma coisa?", EXCHANGE_NOT_YET)
     assert w.store.state["exchanges"] == [] and w.store.peek().ask is not None
     quiet(w)
 
@@ -1135,7 +1135,7 @@ def refusal_and_something_else_calls_the_model_for_the_rest(new):
     w.shell.says("não quero. vocês abrem domingo?")
     w.model.then(Say(("Abrimos, sim.",)))
     w.run()
-    reads(w, "Abrimos, sim.", "Tudo bem, não registrei nada.")       # basta um leitor dizer que houve mais
+    reads(w, "Tudo bem, não registrei nada.", "Abrimos, sim.")       # basta um leitor dizer que houve mais
     assert orders(w) == {} and w.store.peek().ask is None and len(w.model.tables) == 1
 
 
@@ -1233,7 +1233,7 @@ def sealed_without_id_does_not_answer_a_question_already_answered(new):
     w.shell.sends_sealed("sealed:location", PIN)
     w.run()
     assert len(w.store.acts) == 1, "a pergunta armada já foi respondida e saiu da tela da loja: o dado não é resposta a ela"
-    assert w.shell.deliveries[-1].parts[0] == FALLBACK and REGISTERED not in w.message, "a casa diz que não aproveitou; o recibo antigo não volta"
+    assert FALLBACK in w.shell.deliveries[-1].parts and REGISTERED not in w.message, "a casa diz que não aproveitou; o recibo antigo não volta"
     quiet(w)
 
 
@@ -1274,7 +1274,7 @@ def view_blocks_come_after_receipts(new):
     w.shell.says("tem furadeira? e separa duas caixas de parafuso")
     w.model.then((call("stock", item="furadeira"), call("reserve:parafuso", qty=2)), Say(("Temos {stock.furadeira} furadeiras.",)))
     w.run()
-    reads(w, "Temos 3 furadeiras.", "Separei: 2 Caixas de Parafusos.", "Furadeira: 3 em estoque, R$ 250,00 cada.")
+    reads(w, "Separei: 2 Caixas de Parafusos.", "Furadeira: 3 em estoque, R$ 250,00 cada.", "Temos 3 furadeiras.")
     assert w.store.state["reserved"] == {"parafuso": 2}
     quiet(w)
 
@@ -1315,7 +1315,7 @@ def unknown_receipt_twice_gets_the_house_phrase(new):
     w.model.then((put("pao", 2),), (put("queijo", 1),))     # depois do recibo incerto a IA tenta outra mudança: só consulta vale
     w.run()
     assert [a.slot for a in w.store.acts] == ["m1:1", "m1:1"], "repete uma vez, na mesma vaga, e depois só consulta"
-    assert w.message.startswith(FALLBACK) and w.store.state["cart"] == {}
+    assert FALLBACK in w.message and w.store.state["cart"] == {}
     quiet(w)
 
 
@@ -1452,6 +1452,32 @@ def empty_request_list_with_speech_the_speech_counts(new):
     quiet(w)
 
 
+# ── O mesmo pedido, no mesmo turno, não se faz duas vezes ────────────────────
+@proof()
+def same_change_twice_in_a_turn_is_done_once(new):
+    w = new(Bakery)
+    w.shell.says("põe um pão pra mim")
+    w.model.then((put("pao", 1),), (put("pao", 1),), Say(("Pronto.",)))
+    w.run()
+    assert w.store.state["cart"] == {"pao": 1}, "a mudança pedida de novo, igual, no mesmo turno, não se faz outra vez"
+    assert len(w.store.acts) == 1, "a loja recebeu a mudança uma vez"
+    assert w.model.tables[2].results, "o pedido repetido volta com o recado que já existe"
+    reads(w, "Entrou: 1 Pão.", "Pronto.")
+    quiet(w)
+
+
+# ── A fala que passou inteira sai, e a frase da casa vem depois dela ─────────
+@proof("text")
+def whole_speech_goes_out_and_the_house_phrase_comes_after_it(new):
+    w, _l1 = c6_changed_to_pickup(new)
+    w.shell.sends_sealed("sealed:location", PIN)        # um dado sem destino: a pendência que não é da fala
+    w.shell.says("obrigado!")
+    w.model.then(Say(("De nada!",)))
+    w.run()
+    reads(w, "De nada!", FALLBACK)          # a fala passou inteira: sai, e a frase da casa vem depois dela
+    quiet(w)
+
+
 # ── A IA pede de novo a consulta que já está na mesa ─────────────────────────
 @proof()
 def look_already_on_the_table_gets_a_notice(new):
@@ -1474,7 +1500,7 @@ def what_comes_with_a_repeated_look_is_not_lost(new):
     assert w.store.state["cart"] == {"pao": 1}, "a mudança pedida junto da consulta repetida vale"
     third = w.model.tables[2]
     assert any("Retirada no balcão" in view for view in third.views), "a consulta nova pedida junto está na mesa"
-    assert len(third.results) == 2, "o recibo da mudança e o aviso da consulta repetida"
+    assert third.results == ("Entrou: 1 Pão.",), "o passo não é igual ao anterior: roda inteiro, e o recibo da mudança volta"
     assert "Fechamos às 18h, e a retirada vai até as 18h." in w.message and "Entrou: 1 Pão." in w.message
     quiet(w)
 
@@ -1490,7 +1516,7 @@ def number_the_model_invented_never_leaves_even_after_being_refused(new):
     w.model.then(invented, invented, invented)
     w.run()
     assert "77" not in w.message, "o número que a IA inventou saiu na segunda tentativa: o recado da recusa virou prova"
-    assert w.message.startswith(FALLBACK)
+    assert w.message == FALLBACK
     quiet(w)
 
 
@@ -1506,7 +1532,7 @@ def what_the_voice_says_does_not_prove_a_sentence(new):
         w.model.then(Say((invented,)), Say((invented,)))
         w.run()
         assert not ({"6h30", "77,00"} & set(w.message.replace(".", " ").split())), f"saiu {invented!r}, que só a voz dizia"
-        assert w.message.startswith(FALLBACK)
+        assert w.message == FALLBACK
         quiet(w)
 
 
@@ -1599,8 +1625,8 @@ def sealed_answer_and_speech_in_the_same_lot(new):
     w.shell.says("pode ser às 15h")
     w.model.then((receive("delivery", "15:00"),), Say(("Anotado.",)))
     w.run()
-    reads(w, "Anotado.", "Entrega em: Av. Higienópolis, 210. Taxa: R$ 6,00.", "Recebimento: entrega às 15h.",
-          "Na sua sacola: 1 Pão: R$ 8,00.")
+    reads(w, "Entrega em: Av. Higienópolis, 210. Taxa: R$ 6,00.", "Recebimento: entrega às 15h.",
+          "Na sua sacola: 1 Pão: R$ 8,00.", "Anotado.")
     assert w.store.acts[0].slot == sealed.id and w.store.acts[1].slot == f"{sealed.id}:1", "a vaga do dado é a entrada; a da mudança, a primeira entrada do lote"
     assert w.store.state["address"] == "Av. Higienópolis, 210" and w.store.state["time"] == "15:00"
     quiet(w)

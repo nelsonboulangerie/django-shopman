@@ -8,7 +8,7 @@ import pytest
 
 from shopman.storefront.tests.conversation import net, p5
 
-FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
+FALLBACK = "Não consegui terminar de responder. Me diga o que ficou faltando ou, se preferir, chamo alguém da equipe."
 
 
 class Shop:

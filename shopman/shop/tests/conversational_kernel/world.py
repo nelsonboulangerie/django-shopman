@@ -38,7 +38,7 @@ from .forms import (  # noqa: F401 - `Sight` é a vista que as lojas falsas escr
 )
 
 START = datetime(2026, 12, 29, 10, 0, 0)
-FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
+FALLBACK = "Não consegui terminar de responder. Me diga o que ficou faltando ou, se preferir, chamo alguém da equipe."
 TAIL = 20                       # quantas mensagens do fim da conversa a IA lê, como na casca de verdade
 PROFILE = Profile(max_steps=3, deadline_s=8.0, settle_s=5.0, fallback=FALLBACK)
 POSSESSION = frozenset({"took", "returned"})

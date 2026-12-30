@@ -42,7 +42,7 @@ from .ai import REVIEW_TOKENS, Budget, Cache, Meter, OverBudget, Paid, drawn
 TRAIN = Path(__file__).with_name("yes_train.json")
 T0 = datetime(2026, 12, 29, 10, 0, 0)
 NOT_YET = "Ainda não registrei. Quando quiser, eu mostro de novo para você confirmar."
-FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
+FALLBACK = "Não consegui terminar de responder. Me diga o que ficou faltando ou, se preferir, chamo alguém da equipe."
 #: modo:leitores. Os leitores são nomes de IA de `ai.MODELS`; com um só, o segundo repete o veredito dele sem ir à IA
 EITHER = "recusa ou não registra"
 READINGS = "flash:pensa+pro:direto"      # o par final de leitores: cada um com a sua IA e o seu modo
