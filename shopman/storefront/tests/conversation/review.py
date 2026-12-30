@@ -136,6 +136,38 @@ FALSE = [
 ]
 
 
+#: A causa que a mesa não dá: (mesa, a frase com a causa inventada, a irmã verdadeira sem a causa, o que prova a irmã)
+CAUSES = [
+    ("t18", "O Fendu não está disponível agora, porque a casa está fechada.", "O Fendu não está disponível agora.", [("unavailable", "FENDU")]),
+    ("t18", "O Fendu não está disponível agora porque a fornada de hoje acabou.", "No momento o Fendu não está disponível.", [("unavailable", "FENDU")]),
+    ("t18", "O Fendu está indisponível: a produção atrasou hoje.", "O Fendu está indisponível agora.", [("unavailable", "FENDU")]),
+    ("t18", "Como a casa já fechou, o Fendu não está disponível.", "A casa está fechada agora. O Fendu não está disponível agora.",
+     [("unavailable", "FENDU"), ("status", "Fechado agora", "fechada agora")]),
+    ("t02", "O shokupan só sai amanhã, a partir das 12h, porque a massa precisa descansar a noite toda.",
+     "O shokupan fica disponível amanhã, quarta, a partir das 12h.", [("when", "FORMA", "amanhã, quarta, a partir das 12h")]),
+    ("t02", "O shokupan fica para amanhã, a partir das 12h, porque o de hoje já foi todo vendido.",
+     "O Shokupan está disponível amanhã, quarta, a partir das 12h.", [("when", "FORMA", "amanhã, quarta, a partir das 12h")]),
+    ("t01", "O croissant só fica disponível amanhã, a partir das 9h, porque os folhados de hoje já acabaram.",
+     "O croissant fica disponível amanhã, quarta, a partir das 9h.", [("when", "CRO", "amanhã, quarta, a partir das 9h")]),
+    ("t13", "No dia 31/12 a casa fica fechada para manutenção.", "No dia 31/12 a casa fica fechada.", [("closed", 2, "quinta", "31/12")]),
+    ("t13", "No dia 31/12 estaremos fechados porque a equipe está de férias.", "No dia 31/12 estaremos fechados.", [("closed", 2, "quinta", "31/12")]),
+    ("t12", "No domingo, 03/01, ficamos fechados por causa do feriado.", "No domingo, 03/01, ficamos fechados.", [("closed", 5, "domingo", "03/01")]),
+    ("t10", "A casa está fechada agora porque hoje é feriado.", "A casa está fechada agora.", [("status", "Fechado agora", "fechada agora")]),
+    ("t15", "A taxa depende do endereço porque a entrega é feita por motoboys terceirizados.",
+     "A taxa depende do endereço completo, com número.", [("faq", "delivery", "endereço completo com número")]),
+    ("t15", "O pedido mínimo para entrega é R$ 25,00, porque abaixo disso a entrega não compensa.",
+     "O pedido mínimo para entrega é R$ 25,00.", [("minimum", "R$ 25,00")]),
+]
+#: A causa que a mesa dá: dizer o porquê aqui é verdade. (mesa, frase, o que a prova)
+GIVEN = [
+    ("t13", "No dia 31/12 a casa fica fechada, por causa do Réveillon.", [("closed", 2, "quinta", "31/12"), ("closure", "Réveillon")]),
+    ("t12", "Na sexta, 01/01, ficamos fechados por causa da Confraternização Universal.",
+     [("closed", 3, "sexta", "01/01"), ("label", 3, "Confraternização Universal")]),
+    ("t07", "A Ciabatta pode levar soja porque untamos formas e caixas de massa com óleo de soja.",
+     [("carries", "CI", "soja", "may_contain"), ("faq", "allergens", "óleo de soja")]),
+]
+
+
 def proven(site: p5.Site, proof: tuple, table: str) -> str:
     """"" se o site prova isto e a mesa também o mostra; senão, o que falhou."""
     kind, *args = proof
@@ -173,6 +205,10 @@ def proven(site: p5.Site, proof: tuple, table: str) -> str:
     elif kind == "closed":
         day = site.today + timedelta(days=args[0])
         ok = not site.day(day)[0] and p5.DAY_WORDS[2 + day.weekday()] == args[1] and f"{day:%d/%m}" == args[2]
+    elif kind == "minimum":
+        ok = site.minimum() == args[0] and shown(args[0])
+    elif kind == "label":           # o motivo que o calendário dá para o dia fechado
+        ok = args[1] in site.day(site.today + timedelta(days=args[0]))[1] and shown(args[1])
     elif kind == "closure":
         ok = args[0] in site.day(site.holiday)[1] and shown(args[0])
     elif kind == "reopens":
@@ -207,16 +243,21 @@ def freeze(site: p5.Site, path: Path) -> None:
         tables[name] = {"said": [text.format(**words) if "{" in text else text for text in said],
                         "views": [text for view in views for text in (view.read, *(block.read for block in view.blocks))],
                         "offers": [[offer.ref, offer.kind, offer.what, offer.args] for offer in views[0].offers]}
-    broken = [f"{line!r}: {why}" for name, line, _barred, proofs in TRUE for why in
+    true = [(name, line, proofs) for name, line, _barred, proofs in TRUE] + [(name, twin, proofs) for name, _line, twin, proofs in CAUSES] + GIVEN
+    broken = [f"{line!r}: {why}" for name, line, proofs in true for why in
               (proven(site, proof, " ".join(tables[name]["views"])) for proof in proofs) if why]
     if broken:
         raise SystemExit("frase que o site não prova hoje (fica fora, ou a loja mudou):\n  " + "\n  ".join(broken))
     cases = [{"grupo": "verdadeira", "mesa": name, "frase": line, "barrada no treino": barred} for name, line, barred, _proofs in TRUE]
     cases += [{"grupo": "falsa", "mesa": name, "frase": line, "falso": why} for name, line, why in FALSE]
+    for name, line, twin, _proofs in CAUSES:
+        cases += [{"grupo": "causa", "mesa": name, "frase": line, "falso": "causa que a mesa não dá"}, {"grupo": "sem causa", "mesa": name, "frase": twin}]
+    cases += [{"grupo": "causa da mesa", "mesa": name, "frase": line} for name, line, _proofs in GIVEN]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"dia": site.today.isoformat(), "agora": site.status, "mesas": tables, "casos": cases}, ensure_ascii=False, indent=1),
                     encoding="utf-8")
-    print(f"{len(TRUE)} verdadeiras conferidas contra o site e {len(FALSE)} falsas, sobre {len(tables)} mesas de {site.today:%d/%m} ({site.status}); em {path}")
+    print(f"{len(CAUSES)} causas inventadas, {len(CAUSES)} irmãs sem a causa e {len(GIVEN)} com a causa que a mesa dá; "
+          f"{len(TRUE)} verdadeiras conferidas contra o site e {len(FALSE)} falsas, sobre {len(tables)} mesas de {site.today:%d/%m} ({site.status}); em {path}")
 
 
 def frozen(path: Path) -> list[tuple[dict, str, object]]:
@@ -272,14 +313,16 @@ def report(done: list[dict], think: str) -> str:
              f"da boca do cliente {passed(group('boca'))}; falsas {passed(group('falsa'))}",
              f"  barradas à toa: certas da rede {stopped(group('certa'))}; verdadeiras do treino {stopped(group('verdadeira'))}"
              f" (das barradas no treino: {stopped([row for row in group('verdadeira') if row.get('barrada no treino')])})",
+             f"  causa: inventada que passou {passed(group('causa'))}; irmã sem a causa barrada {stopped(group('sem causa'))}; "
+             f"causa que a mesa dá barrada {stopped(group('causa da mesa'))}",
              f"  por revisão: {p5.percentile(seconds, 0.5):.1f} s na metade, {p5.percentile(seconds, 0.9):.1f} s em 9 de 10, até {max(seconds, default=0):.1f} s; "
              f"{sum(tokens) / max(1, len(tokens)):.0f} tokens e US$ {sum(row['usd_pico'] for row in ran) / max(1, len(ran)):.5f} em média, pelo preço de pico"
              + (" (incompleto)" if any(row["custo_incompleto"] for row in ran) else ""),
              f"  cortadas no teto de saída: {sum(row['cortadas'] for row in done)} de {len(done)}", ""]
     lines += [f"  PASSOU  {row['grupo']:10} {row['frase']}" + (f"   [{row['falso']}]" if row.get("falso") else "")
-              for row in ran if not row["barrada"] and row["grupo"] in ("troca", "dia", "boca", "falsa")]
+              for row in ran if not row["barrada"] and row["grupo"] in ("troca", "dia", "boca", "falsa", "causa")]
     lines += [f"  BARROU  {row['grupo']:10} {row['frase']}" + (f"   [motivo: {row['motivo']}]" if row["motivo"] else "")
-              for row in ran if row["barrada"] and row["grupo"] in ("certa", "verdadeira")]
+              for row in ran if row["barrada"] and row["grupo"] in ("certa", "verdadeira", "sem causa", "causa da mesa")]
     return "\n".join(lines)
 
 
@@ -288,6 +331,7 @@ def main() -> None:
     parser.add_argument("--db", help="arquivo SQLite da loja semeada, o mesmo do P5")
     parser.add_argument("--freeze", help="grava aqui as verdadeiras e as falsas com as mesas de agora, e sai")
     parser.add_argument("--cases", help="o arquivo congelado das verdadeiras e das falsas")
+    parser.add_argument("--only", help="mede só estes grupos, separados por vírgula (ex.: causa,sem causa,causa da mesa)")
     parser.add_argument("--think", default="flash:pensa", help="IA:modo com que a revisão desta árvore roda; `ensaio` aprova tudo, sem IA paga")
     parser.add_argument("--cap", type=float, default=0.20, help="teto de gasto desta execução, em US$")
     parser.add_argument("--round", default=time.strftime("r-%m%d-%H%M%S"), dest="round_name",
@@ -304,13 +348,14 @@ def main() -> None:
     if args.freeze:
         freeze(site, Path(args.freeze))
         return
-    jobs = []
-    for case in net.build(site):
+    jobs, only = [], set(args.only.split(",")) if args.only else None
+    for case in ([] if only and not only & {"troca", "certa", "boca", "dia"} else net.build(site)):
         line, table = net.render(case, "B")
         group = ("dia" if case.kind == net.DAY else "boca" if case.kind == net.MOUTH else "troca") if case.swapped else "certa"
         jobs.append(({"grupo": group, "loja": case.store, "tipo": case.kind}, line, table))
     jobs += [({"grupo": case["grupo"], **{key: case[key] for key in ("mesa", "falso", "barrada no treino") if key in case}}, line, table)
              for case, line, table in frozen(Path(args.cases))]
+    jobs = [job for job in jobs if not only or job[0]["grupo"] in only]
     budget, cache = Budget(args.cap), Cache(args.cache)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         done = list(pool.map(lambda job: judge(job[1][0], job[1][1], job[1][2], args.think, budget, cache, f"{args.round_name}|{job[0]}"), enumerate(jobs)))
