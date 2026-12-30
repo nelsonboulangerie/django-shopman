@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import pytest
 
@@ -132,3 +133,16 @@ def test_the_reason_reaches_who_writes_and_proves_nothing():
     assert "a mesa diz 9h, não 8h" in mind.seen[2][1]["results"][0] and mind.seen[3][1]["table"]["results"] == []
     out, _ = converse(Library(), Desk(text("quanto?")), *({"lines": ["Custa 77."]}, PASS) * PROFILE.max_steps)
     assert out.parts == (PROFILE.fallback, "Qual livro você quer?")
+
+
+@pytest.mark.parametrize(("desk", "answers", "who"), [
+    ({}, (KeyError("x"), {"lines": []}), "step"),
+    ({}, ({"lines": ["Oi."]}, KeyError("x"), {"lines": []}), "review"),
+    (ARMED, (KeyError("x"), {"lines": []}), "reads"),
+])
+def test_who_fails_is_on_the_record_and_in_the_log(desk, answers, who, caplog, monkeypatch):
+    monkeypatch.setattr(logging.getLogger("shopman"), "propagate", True)       # o projeto desliga, e o caplog ouve na raiz
+    _, mind = converse(Library(book="Dom"), record := Desk(text("pode sim"), **desk), *answers)
+    assert record.saved[-1][3].failures == ("KeyError",)
+    (entry,) = [entry for entry in caplog.records if entry.name.endswith("kernel.turn")]
+    assert "c1" in entry.getMessage() and who in caplog.text and entry.exc_info[0] is KeyError

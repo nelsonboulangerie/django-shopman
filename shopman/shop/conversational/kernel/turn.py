@@ -5,12 +5,13 @@ pode ser pedido, o que sai na mensagem e qual pergunta a fecha. Aqui não há re
 o cliente: tudo o que ele lê vem da loja, da IA ou do perfil.
 
 O que falha na loja ou na casca sobe: nada foi consumido, e o turno roda de novo nas mesmas vagas. O que
-falha na IA ou nos leitores não derruba o turno: vale a resposta segura, e a falha fica no registro.
+falha na IA ou nos leitores não derruba o turno: vale a resposta segura, e a falha fica no registro e no log.
 Retomar é igual a não ter caído: o que já fez efeito volta com a conversa (``done``) e está na mesa.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -42,6 +43,8 @@ from .contracts import (
     TurnRecord,
     View,
 )
+
+logger = logging.getLogger(__name__)
 
 ROOT = Call("", {})
 NOTHING = Ask("", "", Block("", ""), ())      # nenhuma pergunta: tudo vazio, para ninguém ter de perguntar se há uma
@@ -129,10 +132,12 @@ class _Desk:
         )
 
     def attempt(self, otherwise: Any, call: Callable[..., Any], *args: Any) -> Any:
-        """Chama a IA ou um leitor. Quem falha vale ``otherwise``, e a falha fica no registro."""
+        """Chama a IA ou um leitor. Quem falha vale ``otherwise``: o tipo do erro vai no registro do turno, e a pilha,
+        que diz quem falhou e onde, no log."""
         try:
             return call(*args)
         except Exception as error:
+            logger.warning("conversa %s: a IA ou um leitor falhou", self.who.conversation, exc_info=True)
             self.failures.append(type(error).__name__)
             return otherwise
 
