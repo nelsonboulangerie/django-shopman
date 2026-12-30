@@ -17,7 +17,7 @@ pytestmark = pytest.mark.django_db
 def order():
     customer.create(ref="RECOVERY-CUSTOMER", first_name="", phone="+5543999990019")
     data = {
-        "customer": {"name": "Ana", "phone": "+5543999990019"},
+        "customer": {"ref": "RECOVERY-CUSTOMER", "name": "Ana", "phone": "+5543999990019"},
         "fulfillment_type": "delivery",
         "delivery_address": "Rua Sintética, 19",
         "address_label": {"key": "home", "custom": ""},
