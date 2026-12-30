@@ -43,6 +43,7 @@ from .catalog import (
     _favorite_skus,
     _food_safety_notice,
     _resolve_availability,
+    _session_key,
     build_catalog_items_for_products,
     notify_subscribed_skus,
     pause_and_notifiability,
@@ -256,6 +257,7 @@ def build_product_detail(
     sku: str,
     channel_ref: str,
     request: HttpRequest | None = None,
+    session: Any | None = None,
 ) -> ProductDetailProjection | None:
     """Build a ``ProductDetailProjection`` for ``sku``.
 
@@ -269,6 +271,8 @@ def build_product_detail(
     canal) continua na vitrine e continua tendo PDP: ela renderiza com o selo
     "Indisponível", como o card. Enquanto o portão exigia ``is_sellable``, o
     card do cardápio linkava para uma PDP que devolvia 404 no toque.
+
+    ``session`` é a sacola aberta de quem pergunta sem request do site (a conversa), como em ``build_catalog``.
 
     Callers convert ``None`` into a 404.
     """
@@ -294,7 +298,7 @@ def build_product_detail(
 
     promotions = catalog_context.active_promotions(channel_ref)
     is_bundle = product.is_bundle
-    ft_hint, sub_hint = session_pricing_hints(request)
+    ft_hint, sub_hint = session_pricing_hints(request, session)
     tier_hint, segment_hint = customer_pricing_hints(request)
     price = catalog_context.contextual_price(
         product.sku,
@@ -313,7 +317,7 @@ def build_product_detail(
 
     # A leitura do card do cardápio: o que ESTA sacola pode pedir, com o pacote
     # limitado pelo componente mais escasso.
-    session_key = _session_key(request)
+    session_key = _session_key(request, session)
     raw_avail_session = _availability(
         product.sku, channel_ref, session_key=session_key, is_bundle=is_bundle,
     )
@@ -372,7 +376,7 @@ def build_product_detail(
 
     gallery = _gallery(product)
 
-    qty_in_cart = int(_cart_qty_by_sku(request).get(product.sku, 0))
+    qty_in_cart = int(_cart_qty_by_sku(request, session).get(product.sku, 0))
     is_favorite = product.sku in _favorite_skus(request)
     is_notify_subscribed = is_notifiable and product.sku in notify_subscribed_skus(request)
     # O aviso de preferência alimentar lê o rótulo já resolvido acima, sem segunda leitura que poderia divergir.
@@ -486,18 +490,6 @@ def _sku_visible_in_channel(product: Any, channel_ref: str) -> bool:
         channel_ref,
         fallback_when_listing_missing=True,
     )
-
-
-def _session_key(request) -> str:
-    """Return the cart session key from the request, or empty string."""
-    if request is None:
-        return ""
-    try:
-        return request.session.get("cart_session_key") or ""
-    except Exception:
-        # A página do produto trata o cliente como sem sacola.
-        logger.warning("product_detail_projection_session_key_failed", exc_info=True)
-        return ""
 
 
 def _components(product: Any) -> tuple[ComponentProjection, ...]:
