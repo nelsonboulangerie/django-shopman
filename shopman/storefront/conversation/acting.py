@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping
 
 from django.db import transaction
 from django.utils import timezone
+from shopman.orderman.models import Session
 
 from shopman.shop import product_options
 from shopman.shop.conversational.kernel.contracts import Answer, Block, Call, Party, Receipt
@@ -20,12 +21,12 @@ from shopman.shop.models import Conversation
 from shopman.shop.modifiers import DeliveryFeeModifier
 from shopman.shop.policies import checkout_requirements as requirements
 from shopman.shop.policies.order_payment import conversation_payment_methods, sole_payment_method
-from shopman.shop.policies.preorder_date import DATE_UNREADABLE
 from shopman.shop.projections import catalog_context
 from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as carts
 from shopman.shop.services import cep_lookup, geocoding, session_transfer, sessions
 from shopman.shop.services.account import AccountUnavailable, lock_active_customer
+from shopman.shop.services.delivery_fiscal_identity import join_words
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge import address
 from shopman.storefront.conversation import reading
@@ -35,23 +36,23 @@ logger = logging.getLogger(__name__)
 
 KEPT = 20               # os recibos guardados; a casca consome os do lote, e o do sim (etapa 5) dura mais
 ORDER = "order"         # o assunto que o resumo do pedido já conta
-STAYS = "Deixei a sua sacola como estava."
 MOVED = ("A conversa andou enquanto eu preparava isso. Vou olhar de novo com o que chegou.", "a conversa mudou depois da leitura")
 UNSURE = ("Não consegui confirmar se isso foi feito. Vou conferir antes de seguir.", "Sem confirmação: não se sabe se foi aplicado.")
-LOST = ("Não consegui localizar esse endereço para calcular a entrega. Confira a rua, o número e o bairro, ou envie sua "
-        "localização pelo WhatsApp.", "o mapa não achou o endereço")
+LOST = ("Não encontrei esse endereço no mapa. Pode conferir a rua, o número e o bairro, ou enviar sua localização?", "o mapa não o achou")
 NO_STREET = ("Para a entrega, preciso também da rua. Pode escrever o endereço ou enviar sua localização pelo WhatsApp.", "falta a rua")
 NOT_IN_CART = ("Esse item não está na sua sacola.", "o item não está na sacola")
-WHICH = ("Esse item está na sua sacola com escolhas diferentes. Deixei como estava.", "há mais de uma linha deste item, cada uma com a sua escolha")
+WHICH = ("Esse item está na sua sacola com escolhas diferentes. Qual deles você gostaria de mudar?", "há mais de uma linha deste item")
 ELSEWHERE = ("A sacola do site mudou enquanto eu preparava isso. Vou olhar de novo.", "a sacola do site mudou ou fechou depois da leitura")
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
-CLASH = ("Entendi duas respostas para a mesma coisa. Deixei a sua sacola como estava.",
-         "o pedido traz dois valores para o mesmo campo, ou retirada com endereço de entrega")
+CLASH = ("Entendi duas respostas para a mesma coisa. Qual delas você gostaria?", "dois valores para o mesmo campo, ou retirada com endereço")
 
 
 class Refused(Exception):
     def __init__(self, text: str, read: str = ""):
-        self.text, self.read = text, read or text
+        days = join_words([reading._label(day) for day in calendar.available_dates()]) or "a conferir"        # o site manda escolher na tela
+        self.text = text.replace("Escolha outra data.", f"Os próximos dias em que abrimos são {days}. Qual você prefere?").replace(
+            "Escolha um dos horários da lista.", "Qual horário você prefere?")
+        self.read = read or self.text
 
 
 REFUSALS = (Refused, carts.CartUnavailableError, carts.CartDateRefused, carts.CartDayChangeRefused, product_options.OptionSelectionError,
@@ -118,6 +119,12 @@ def _refusal(why: Refused, noted: list[tuple[str, str, str]]) -> Receipt:
     return Receipt("refused", Block(" ".join([*told, why.text]), " ".join([*told, f"Recusado, a sacola não mudou: {why.read}"])))
 
 
+def _when(line, data: Mapping) -> str:
+    """Quando o item fica disponível, com a frase da loja. O dia que a sacola já tem não se repete."""
+    promise, day = line.promise, data.get("delivery_date")
+    return reading._inside(line.planned_for_notice if not promise else promise.text_without_day if promise.date == day else promise.text)
+
+
 def _made(talk: Conversation, slot: str) -> Receipt | None:
     return next((Receipt("applied", Block(text, read), topic) for made, text, read, topic in (talk.flags or {}).get("receipts") or []
                  if made == slot), None)
@@ -130,24 +137,18 @@ def _why(page, error: Exception) -> Refused:
     if isinstance(error, carts.CartDayChangeRefused):
         return Refused(f"{error.title}. {error.detail}", f"{error.title}; " + ", ".join(
             f"de {item['name']} dá até {reading.units(item['available_qty'])}" for item in error.items))
-    if isinstance(error, carts.CartDateRefused):
-        return Refused(error.message, f"{error.message} {_next_days()}")
     if not isinstance(error, carts.CartUnavailableError):
         return Refused(error.message)
-    product = catalog_context.products_by_sku([error.sku], only_published=False).get(error.sku)
-    name = product.name if product else "Esse item"
+    name = getattr(catalog_context.products_by_sku([error.sku], only_published=False).get(error.sku), "name", "Esse item")
+    stays = "A sua sacola continua como estava." if reading.lines_of(page.cart) else "Ainda não coloquei nada na sua sacola."
     if isinstance(error, carts.CartDateMismatchError):
-        item, cart = (reading._label(day) for day in (error.item_date, error.cart_date))
-        return Refused(f"{name} é para {item}, e a sua sacola é para {cart}. {STAYS}")
+        return Refused(f"{name} é para {reading._label(error.item_date)}, e a sua sacola é para {reading._label(error.cart_date)}. "
+                       "Gostaria de mudar o dia da sacola?")
     if error.available_qty > 0:
-        return Refused(f"{name}: consigo até {reading.units(error.available_qty)}. {STAYS}")
+        return Refused(f"De {name}, consigo até {reading.units(error.available_qty)}. {stays}")
     other = reading._instead(page, error.sku)
-    return Refused(f"{name} {reading.UNAVAILABLE}. {STAYS}", f"{name} {reading.UNAVAILABLE}; " + (
+    return Refused(f"{name} {reading.UNAVAILABLE}. {stays}", f"{name} {reading.UNAVAILABLE}; " + (
         f"no lugar, a casa tem {other['name']}" if other else "a casa não tem outro parecido"))
-
-
-def _next_days() -> str:
-    return "Os próximos dias: " + ", ".join(reading._label(day) for day in calendar.available_dates()) + "."
 
 
 def _joined(calls: list[Mapping]) -> dict:
@@ -167,7 +168,7 @@ class _Asked:
         self.answer, calls = (change, ()) if isinstance(change, Answer) else (None, change)
         self.puts = [call for call in calls if call.offer.partition(":")[0] == "put"]
         self.of = {kind: [call.args for call in calls if call.offer == kind] for kind in ("receive", "address", "note", "allergy", "bring")}
-        self.where, self.there, self.saved, self.shown, self.partly = None, None, None, "", False
+        self.where, self.there, self.saved, self.shown = None, None, None, ""
 
     def locate(self, page) -> None:
         said, sent = _joined(self.of["address"]), self.answer or self.of["address"] or any(args["place"] for args in self.of["receive"])
@@ -199,8 +200,7 @@ class _Asked:
         return float(point["latitude"]), float(point["longitude"])
 
     def _place(self, page, said: Mapping, base: dict) -> dict:
-        """O endereço salvo, o escrito, ou o que já está com a parte que a pessoa disse agora. ``shown`` é o que o recibo
-        repete: só o que ela disse, porque a rua do cadastro não se guarda fora dele."""
+        """O endereço salvo, o escrito, ou o que já está com a parte dita agora. ``shown``: só o que ela disse, nunca a rua do cadastro."""
         parts = {"street_number": said.get("number", ""), "complement": said.get("complement", "")}
         told = [f"número {parts['street_number']}" if parts["street_number"] else "", parts["complement"]]
         text, place = said.get("text", "").strip(), self.receive["place"]
@@ -220,7 +220,6 @@ class _Asked:
             raise Refused(*NO_STREET)
         where = address.compose(current=base, pin=None, text=text, parts=parts, need_point=False)
         self.shown = where["formatted_address"] if text or not base else ", ".join(filter(None, [place, *told]))
-        self.partly = bool(base) and not text
         return where
 
 
@@ -237,7 +236,7 @@ class _Change:
 
     @property
     def data(self) -> dict:
-        return self.page.cart.data or {}
+        return (self.page.cart.data or {}) if self.page.cart else {}
 
     def _set(self, **values) -> None:
         """As chaves do rascunho, pela mesma operação do envio do site."""
@@ -245,32 +244,27 @@ class _Change:
             {"op": "set_data", "path": key, "value": value} for key, value in values.items()])
 
     def made(self) -> Receipt:
-        self._make()
+        was, asked = self._seen(), self.asked
+        del self.told[len(asked.of["allergy"]):]        # o que o item leva se diz da sacola como ela fica
+        if asked.puts or asked.of["note"] or asked.there or any(asked.receive.values()):
+            self._own()
+            if not asked.where and asked.receive["mode"] != "pickup" and (self.data.get("delivery_address_structured") or {}) not in asked.known:
+                raise Refused(*MOVED)        # está em endereço com que não se contava: a conversa andou
+            if asked.receive["mode"]:        # antes dos itens: a entrega que sai não se calcula de novo
+                carts.set_delivery_draft(**self.door, fulfillment_type=asked.receive["mode"], delivery_address_structured=asked.where, settle=False)
+            if asked.where:
+                self._set(delivery_address=asked.where["formatted_address"], saved_address_id=asked.saved)
+            self._items()
+            for note in asked.of["note"]:
+                self._note(**note)
+            self._settle()
+        self._tell(*was, *self._seen())
         read = " ".join(read or text for text, read, _topic in self.told) or "Já estava assim: nada mudou."
         topics = {topic for _text, _read, topic in self.told}
         return Receipt("applied", Block(" ".join(text for text, _read, _topic in self.told), read), topics.pop() if len(topics) == 1 else "")
 
-    def _make(self) -> None:
-        asked, before = self.asked, reading.lines_of(self.page.cart)
-        if not (asked.puts or asked.of["note"] or asked.there or any(asked.receive.values())):
-            return
-        self._own()
-        if not asked.where and asked.receive["mode"] != "pickup" and (self.data.get("delivery_address_structured") or {}) not in asked.known:
-            raise Refused(*MOVED)        # está em endereço com que não se contava: a conversa andou
-        if asked.receive["mode"]:        # antes dos itens: a entrega que sai não se calcula de novo
-            carts.set_delivery_draft(**self.door, fulfillment_type=asked.receive["mode"], delivery_address_structured=asked.where, settle=False)
-        if asked.where:
-            self._set(delivery_address=asked.where["formatted_address"], saved_address_id=asked.saved)
-        self._items()
-        self._terms()
-        for note in asked.of["note"]:
-            self._note(**note)
-        self._settle()
-        self._tell(before)
-
     def _own(self) -> None:
-        """A sacola desta conversa, aberta se preciso. Só quem provou o número a prende à conta e ao telefone: prender
-        abandona a outra sacola do mesmo dono."""
+        """A sacola desta conversa, aberta se preciso. Só quem provou o número a prende à conta: prender abandona a outra dele."""
         talk, customer = self.talk, self.page.customer
         if self.asked.there:
             receipt = session_transfer.accept(self.asked.there, actor="concierge", dest_context=session_transfer.TransferDestination(
@@ -294,7 +288,7 @@ class _Change:
         """Tirar, trocar o dia, pôr: nesta ordem "amanhã, sem o bolo" e "troca A por B" cabem num pedido só."""
         day = self.asked.receive["day"]
         if day and reading._date(day) is None:
-            raise carts.CartDateRefused(DATE_UNREADABLE)
+            raise Refused("Não entendi o dia. Escolha outra data.")
         if not day and (lapsed := requirements.lapsed_day(self.data)):
             self._set(**lapsed)
             self.told.append(("O dia combinado já passou.", "", ""))
@@ -320,14 +314,6 @@ class _Change:
         for options in mine or [[]]:
             self.page.cart, _key = carts.set_item_qty(**self.door, origin_channel="", sku=sku, qty=qty, options=options)
 
-    def _terms(self) -> None:
-        receive, new = self.asked.receive, {}
-        if receive["time"]:
-            new["delivery_time_slot"] = reading.windows()[receive["time"]]
-        chosen = (self.data.get("payment") or {}).get("method") or ""
-        method = receive["pay"] or chosen or sole_payment_method(conversation_payment_methods(self.talk.channel_ref))
-        self._set(**new, **({"payment": {"method": method}} if method != chosen else {}))
-
     def _note(self, about: str, text: str) -> None:
         if about == "pedido":
             self._set(order_notes=text)
@@ -340,7 +326,8 @@ class _Change:
             about = line["name"]
         else:
             raise Refused(*(WHICH if any(line["sku"] == about for line in reading.lines_of(self.page.cart).values()) else NOT_IN_CART))
-        self.told.append((f"Anotado ({about}): {text}." if text else f"Tirei a observação ({about}).", "", ""))
+        about = {"pedido": "no pedido", "entrega": "na entrega"}.get(about, f"em {about}")
+        self.told.append((f"Anotei {about}: {text.rstrip('.')}." if text else f"Tirei a observação que estava {about}.", "", ""))
 
     def avoid(self) -> None:
         said, kept = self.asked.of["allergy"], reading.avoided(self.talk)
@@ -355,49 +342,61 @@ class _Change:
             kept = rest
         if said:
             self.talk.flags = {**(self.talk.flags or {}), "avoids": kept}
-            self._warn(reading.lines_of(self.page.cart).values(), [one["about"] for one in said if one["has"] == "sim"])
+            self._warn(())
 
-    def _warn(self, lines, avoids, quiet: tuple[str, ...] = ()) -> None:
-        for name, about, answer in (one for one in reading.suits(lines, avoids) if one[2] not in quiet):
-            self.told.append((f"{name}: {reading.suited(about, answer)}." + (f" A{reading.CONTACT[1:]}." if answer == "free" else ""), "", ""))
+    def _warn(self, old) -> None:
+        """O que o item leva do que a pessoa evita: todos, do que ela avisou agora; o que não estava em ``old``, do resto. E uma saída."""
+        lines, now = reading.lines_of(self.page.cart).values(), [one["about"] for one in self.asked.of["allergy"] if one["has"] == "sim"]
+        found = reading.suits(lines, now) + reading.suits([line for line in lines if line["line_id"] not in old], [
+            one["about"] for one in reading.avoided(self.talk) if one["about"] not in now])
+        said = [f"{name} {reading.suited(about, answer)}" for name, about, answer in found]
+        for opening, joint in ((" não sei dizer se ", ""), (" a receita ", "de ")):        # a frase abre com o que a casa sabe
+            said = [f"{opening[1:]}{joint}{' '.join(one.split(opening))}" if opening in one else one for one in said]
+        said += [reading.CONTACT] if any(answer == "free" for *_, answer in found) else []
+        said += ["se preferir, eu troco ou tiro da sacola"] if any(answer != "free" for *_, answer in found) else []
+        self.told += [(reading._joined(one), "", "") for one in said]
 
     def _settle(self) -> None:
-        """A régua do envio, uma vez, no fim. Quem decide o que recusa e o que se limpa é a loja."""
-        receive, channel = self.asked.receive, self.talk.channel_ref
+        """O horário e o pagamento, e a régua do envio, uma vez, no fim. Quem decide o que recusa e o que se limpa é a loja."""
+        receive, methods = self.asked.receive, conversation_payment_methods(self.talk.channel_ref)
+        chosen = (self.data.get("payment") or {}).get("method") or ""
+        method = receive["pay"] or chosen or sole_payment_method(methods)
+        self._set(**({"delivery_time_slot": reading.windows()[receive["time"]]} if receive["time"] else {}),
+                  **({"payment": {"method": method}} if method != chosen else {}))
         now = {"fulfillment_type": receive["mode"], "delivery_time_slot": receive["time"], "payment_method": receive["pay"],
                "delivery_date": receive["day"] or any(call.args["qty"] for call in self.asked.puts)}
         refusal, drops, told = requirements.settle(
-            self.data, self.page.cart.items, asked={field for field, said in now.items() if said}, channel_ref=channel,
-            payment_methods=conversation_payment_methods(channel), session_key=self.talk.session_key)
+            self.data, self.page.cart.items, asked={field for field, said in now.items() if said}, payment_methods=methods, **self.door)
         if refusal:
-            served = {"delivery_date": _next_days, "delivery_time_slot": lambda: f"Servem: {', '.join(reading.open_windows(self.page))}."}
-            raise Refused(refusal.message, f"{refusal.message} {served.get(refusal.field, str)()}".strip())
+            served = f" Servem: {', '.join(reading.open_windows(self.page))}." if refusal.field == "delivery_time_slot" else ""
+            raise Refused(refusal.message, served and refusal.message + served)
         self._set(**drops)
-        self.told += [(text, "", "") for text in told]
+        self.told += [(Refused(text).text, "", "") for text in told]
 
-    def _tell(self, before: Mapping[str, dict]) -> None:
-        """O que mudou na sacola, e como ela fica: o total é o da tela do site."""
-        cart = build_cart(channel_ref=self.talk.channel_ref, session=self.page.cart)
-        old, shown, new = {line["line_id"]: line for line in before.values()}, {line.line_id: line for line in cart.items}, []
-        now = {line["line_id"]: line for line in reading.lines_of(self.page.cart).values()}
-        items = [f"Saiu: {line['name']}." for key, line in old.items() if key not in now]
-        for key, line in now.items():
-            was, qty = (old[key]["qty"] if key in old else 0), line["qty"]
-            if was == qty:
-                continue
-            count, when = json_quantity(qty), shown[key].promise.text if shown[key].promise else shown[key].planned_for_notice
-            items.append((f"{line['name']}: agora {'é' if qty == 1 else 'são'} {reading.units(count)}." if was else f"Entrou: {count} {line['name']}.")
-                         + (f" {when.rstrip('.')}." if when else ""))
-            new += [line] if qty > was else []
-        where, fee = self.asked.where, cart.delivery_fee_display and f"Taxa: {cart.delivery_fee_display}."
-        if where:
-            fee = OUTSIDE if cart.delivery_zone_error else fee or ""
-            said = f"{'No endereço da entrega' if self.asked.partly else 'Entrega em'}: {self.asked.shown}."
-            self.told.append((f"{said} {fee}".strip(), f"{reading.placed(where)}. {fee}".strip(), ""))
-        if any(self.asked.receive.values()):
-            items.append(f"Fica assim: {', '.join(filter(None, reading.terms(self.data)))}.")
-        if items:
-            items.append("A sacola ficou vazia." if cart.is_empty else f"Total: {cart.grand_total_display}.")
-        self.told += [(text, "", ORDER) for text in items]
-        if new:
-            self._warn(new, [one["about"] for one in reading.avoided(self.talk)], quiet=("free",))
+    def _seen(self) -> tuple:
+        return build_cart(channel_ref=self.talk.channel_ref, session=self.page.cart or Session()), self.data
+
+    def _tell(self, before, had: Mapping, cart, data: Mapping) -> None:
+        """A diferença entre a sacola de antes e a de agora, uma vez, em frase inteira. O que não mudou não se diz."""
+        where, old, new = self.asked.where, *({line.line_id: line for line in seen.items} for seen in (before, cart))
+        steps = (("tirei", [old[key] for key in old if key not in new]), ("coloquei", [new[key] for key in new if key not in old]),
+                 ("mudei para", [new[key] for key in new if key in old and new[key].qty != old[key].qty]))
+        items = ", ".join(f"{verb} {join_words([f'{json_quantity(line.qty)} {line.name}' for line in lines])}" for verb, lines in steps if lines)
+        mode, day, slot, pay = (term if term != past else "" for term, past in zip(reading.terms(data), reading.terms(had), strict=True))
+        chosen = [(to := ", ".join(filter(None, ["" if where else mode, day]))) and f"para {to}", slot, pay and f"com {pay}"]
+        fee, outside = cart.delivery_fee_display != before.delivery_fee_display and cart.delivery_fee_display, where and cart.delivery_zone_error
+        said = list(filter(None, [
+            items and items + ("" if old else " na sua sacola"), where and not outside and f"anotei o endereço da entrega: {self.asked.shown}",
+            any(chosen) and f"fica {', '.join(filter(None, chosen))}", fee and f"a taxa de entrega é {fee.replace('G', 'g')}"]))
+        if (said or not outside) and (old or new) and cart.grand_total_display != before.grand_total_display:
+            said[-1:] = [", e ".join([*said[-1:], f"o total é {cart.grand_total_display}" if new else "a sua sacola ficou vazia"])]
+        said += [OUTSIDE, "se preferir, mande outro endereço ou escolha a retirada"] if outside else []
+        past, now = ({key: _when(line, seen) for key, line in lines.items()} for lines, seen in ((old, had), (new, data)))
+        fresh = defaultdict(list)        # o que entrou sempre diz quando; o que já estava, só se o dia novo mudou a hora
+        for key, when in now.items():
+            if when and when != past.get(key):
+                fresh["também " * (key not in old and when in past.values()) + when].append(new[key].name)
+        said.append(join_words([f"{when} ({join_words(names)})" if len({*now.values()}) > 1 else when for when, names in fresh.items()]))
+        for one in filter(None, map(reading._joined, said)):
+            self.told.append((one, one.replace(self.asked.shown, reading.placed(where)) if where else "", "" if where else ORDER))
+        self._warn(old)
