@@ -417,8 +417,8 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
     args: dict[str, Json] = {"qty": COUNT}
     for group in item.option_groups:
         named = choices((option["ref"], option["label"]) for option in group["options"])
-        args |= {group["ref"]: {"enum": [*([] if group["min"] else [""]), *named]}} if group["max"] == 1 else {
-            f"{group['ref']}_{ref}": {"enum": ["sim", "não"]} for ref in named.values()}
+        args |= {group["ref"]: {"enum": [*([] if group["min"] else [f"sem {_inside(group['label'])}"]), *named]}} if group["max"] == 1 else {
+            f"{group['ref']}_{ref}": {"enum": [f"com {_inside(label)}", f"sem {_inside(label)}"]} for label, ref in named.items()}
     return [_act(f"put:{sku}", f"Na sacola ficam qty de {name} com exatamente estas escolhas. Zero tira. Trocar a escolha é zero na "
                  "antiga e qty na nova.", **args)]
 

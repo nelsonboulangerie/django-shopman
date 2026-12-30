@@ -22,6 +22,7 @@ from shopman.shop.services import cart as carts
 from shopman.shop.services.business_calendar import DAY_ORDER
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ShopStore
+from shopman.storefront.presentation.cart import build_cart
 from shopman.storefront.presentation.promise import PromiseProjection
 from shopman.storefront.tests.conversation.test_reading import (
     PLANTED,
@@ -486,16 +487,40 @@ def test_who_avoids_hears_about_the_item_when_it_enters(world, made_of, answer):
 def test_the_same_item_with_two_choices_is_two_lines(world):
     _options(("creme", 1, {"nata": ["leite"], "fruta": []}), ("extra", 0, {"ovo": ["ovos"]}))
     offer = next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO")
-    assert offer.args["creme"] == {"enum": ["nata", "fruta"]} and offer.args["extra"] == {"enum": ["", "ovo"]}
+    assert offer.args["creme"] == {"enum": ["nata", "fruta"]} and offer.args["extra"] == {"enum": ["sem extra", "ovo"]}
     act(world, put("PAO", 0))
     assert "Falta escolher creme" in act(world, put("PAO", 1), slot="m2:1").block.text
-    act(world, put("PAO", 2, creme="nata", extra="ovo"), put("PAO", 1, creme="fruta", extra=""), slot="m2:1")
+    act(world, put("PAO", 2, creme="nata", extra="ovo"), put("PAO", 1, creme="fruta", extra="sem extra"), slot="m2:1")
     assert sorted(items(cart(world)).values()) == [1, 2]
     assert act(world, put("PAO", 5), slot="m3:1").state == "refused"        # qual dos dois?
     act(world, put("PAO", 0, creme="nata", extra="ovo"), slot="m3:1")
     assert list(items(cart(world)).values()) == [1]
     act(world, put("PAO", 4), slot="m4:1")        # agora só há um, e "ficam 4" fala dele
     assert list(items(cart(world)).values()) == [4]
+
+
+def test_each_extra_says_with_or_without_what(world):
+    _options(("adicionais", 0, {"ovo": ["ovos"], "salada": []}))
+    product = Product.objects.get(sku="PAO")
+    group = product.metadata["option_groups"][0]
+    group["max"], group["options"][0]["label"], group["options"][1]["label"] = 2, "Ovo frito", "Salada"
+    product.save(update_fields=["metadata"])
+    offer = next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO")
+    assert offer.args["adicionais_ovo"] == {"enum": ["com ovo frito", "sem ovo frito"]}
+    assert offer.args["adicionais_salada"] == {"enum": ["com salada", "sem salada"]}
+    act(world, put("PAO", 0), put("PAO", 1, adicionais_ovo="com ovo frito", adicionais_salada="sem salada"))
+    assert [line.options_summary for line in build_cart(channel_ref="web", session=cart(world)).items] == ["+ Ovo frito"]
+
+
+def test_no_offer_has_a_loose_yes_or_no(world):
+    """O valor diz sozinho o que significa: um "não" que só a descrição explica já anotou a alergia ao contrário."""
+    test_each_extra_says_with_or_without_what(world)
+    act(world, avoid("ovos"), Call("note", {"about": "pedido", "text": "sem sacola"}), slot="m2:1")
+    offers = [*look(world).offers, *look(world, "product", sku="PAO").offers]
+    assert {"put:PAO", "forget_allergy", "note"} <= {offer.ref for offer in offers}
+    loose = [(offer.ref, name) for offer in offers for name, rule in offer.args.items()
+             if {str(value).strip().casefold() for value in rule.get("enum", ())} & {"sim", "não", "nao", "yes", "no", "true", "false"}]
+    assert loose == []
 
 
 def test_a_new_day_drops_the_hour_that_it_does_not_have(world):

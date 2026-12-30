@@ -297,7 +297,7 @@ class _Change:
             groups = product_options.parse(catalog_context.products_by_sku([sku])[sku])
             mine = [[{"group": group.ref, "ref": ref} for group in groups
                      for value, ref in reading.choices((option.ref, option.label) for option in group.options).items()
-                     if call.args.get(group.ref) == value or call.args.get(f"{group.ref}_{ref}") == "sim"]]
+                     if call.args.get(group.ref) == value or call.args.get(f"{group.ref}_{ref}") == f"com {reading._inside(value)}"]]
         elif len(mine) > 1 and qty:
             raise Refused(*WHICH)
         for options in mine or [[]]:
