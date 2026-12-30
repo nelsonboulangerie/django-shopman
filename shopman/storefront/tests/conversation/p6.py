@@ -770,6 +770,7 @@ def main() -> None:
     parser.add_argument("--dry", action="store_true", help="ensaio do juiz: só os gestos no site, sem IA e sem a loja da conversa")
     parser.add_argument("--script", action="store_true",
                         help="IA de roteiro, sem IA paga: faz em cada turno os pedidos certos, pelo caminho inteiro (núcleo, loja, juiz)")
+    parser.add_argument("--copies", type=int, default=1, help="com a IA de roteiro: quantas cópias de cada conversa rodam em paralelo")
     parser.add_argument("--mutate", action="store_true", help="com a IA de roteiro, põe um erro de cada tipo grave e confere que o juiz acusa")
     parser.add_argument("--shop", help="a loja da conversa: pacote.modulo:fabrica, sem argumentos, que devolve quem tem look e act")
     parser.add_argument("--configs", default=CONFIGS, help="IA:modo de quem ESCREVE, separados por vírgula")
@@ -810,7 +811,8 @@ def main() -> None:
         parser.error("diga a loja da conversa com --shop pacote.modulo:fabrica")
     module, _, name = args.shop.partition(":")
     Bag.factory = staticmethod(getattr(import_module(module), name))
-    configs, budget = ["roteiro"] if args.script or args.mutate else args.configs.split(","), Budget(args.cap)
+    scripts = ["roteiro"] if args.mutate or args.copies < 2 else [f"roteiro:{n}" for n in range(1, args.copies + 1)]
+    configs, budget = scripts if args.script or args.mutate else args.configs.split(","), Budget(args.cap)
     args.script = args.script or args.mutate
     if args.mutate:
         import copy
