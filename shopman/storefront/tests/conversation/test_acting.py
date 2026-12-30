@@ -5,15 +5,18 @@ from __future__ import annotations
 import json
 import re
 from datetime import timedelta
+from decimal import Decimal
+from itertools import permutations
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client
 from django.utils import timezone
 from shopman.offerman.models import ListingItem, Product
 from shopman.orderman.models import Session
+from shopman.stockman import stock
 from shopman.stockman.models import Hold, Quant
 
 from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, Party, Profile, Say
@@ -293,6 +296,7 @@ def test_two_requests_of_the_same_kind_are_one(world):
 
 @pytest.mark.parametrize("change", [
     lambda: (receive(day=_in(1).isoformat()), receive(day=_in(2).isoformat())), lambda: (receive(mode="pickup"), where("Rua Goiás, 45")),
+    lambda: (put("PAO", 2),),        # e cinco, no mesmo passo: valia o último
 ])
 def test_two_answers_for_the_same_thing_change_nothing(world, change):
     before = state(world)
@@ -309,6 +313,62 @@ def test_tomorrow_without_the_item_that_does_not_go(world):
     assert refused.state == "refused" and "Café coado" in refused.block.text and not cart(world).data.get("delivery_date")
     assert act(world, day, put("BOLO", 1), put("PAO", 0), put("CAFE", 0), slot="m2:1").state == "applied"
     assert items(cart(world)) == {"Bolo de fubá": 1} and cart(world).data["delivery_date"] == _in(1).isoformat()
+
+
+@pytest.fixture
+def few_today(world):
+    """Hoje há 20 pães e 20 tortas, amanhã há de sobra, e o café só existe hoje."""
+    journey.seed_product("CAFE", "Café coado", 800, stock_qty=5)
+    journey.seed_product("TORTA", TART, 4000, stock_qty=20)
+    Product.objects.filter(sku__in=("PAO", "TORTA", "CAFE")).update(shelf_life_days=0)        # o de hoje não serve amanhã
+    act(world, put("PAO", 0), slot="f0:1")
+    for product in Product.objects.filter(sku__in=("PAO", "TORTA")):
+        ready = Quant.objects.get(sku=product.sku)
+        Quant.objects.filter(pk=ready.pk).update(_quantity=20, _allow_quantity_update=True)
+        stock.plan(Decimal("60"), product, _in(1), position=ready.position)
+    return world
+
+
+def _any_order(world, *change):
+    """O passo em todas as ordens, cada uma da mesma sacola: o resultado é um só."""
+    ends = []
+    for at, calls in enumerate(permutations(change)):
+        mark = transaction.savepoint()
+        receipt = act(world, *calls, slot=f"o{at}:1")
+        ends.append((receipt.state, receipt.block.text if receipt.state == "refused" else "", items(cart(world)), cart(world).data.get("delivery_date")))
+        transaction.savepoint_rollback(mark)
+    assert all(end == ends[0] for end in ends), ends
+    return ends[0]
+
+
+TODAY, TOMORROW = (lambda: receive(day=_in(0).isoformat())), (lambda: receive(day=_in(1).isoformat()))
+BREAD, TART = "Pão de campanha", "Torta de limão"
+
+
+@pytest.mark.parametrize("had, change, left", [
+    ((put("PAO", 40), TOMORROW), (TODAY, put("PAO", 2)), {BREAD: 2}),        # "melhor hoje, dois"
+    ((put("PAO", 2), TODAY), (TOMORROW, put("PAO", 40)), {BREAD: 40}),        # hoje não daria
+    ((put("PAO", 40), TOMORROW), (TODAY, put("PAO", 0), put("TORTA", 3)), {TART: 3}),
+    ((put("PAO", 2), put("CAFE", 1), TODAY), (TOMORROW, put("CAFE", 0), put("PAO", 40)), {BREAD: 40}),        # o café não existe amanhã
+    ((put("PAO", 40), put("TORTA", 2), TOMORROW), (TODAY, put("PAO", 5), put("TORTA", 20)), {BREAD: 5, TART: 20}),
+])
+def test_the_new_day_is_checked_with_what_the_cart_will_have(few_today, had, change, left):
+    """Ataque de 30/12: com 40 na sacola, "melhor hoje, 2 pães" era recusado pelos 40. O que se confere é o resultado."""
+    had, change = ([one() if callable(one) else one for one in calls] for calls in (had, change))
+    assert act(few_today, *had).state == "applied"
+    state_, said, bag, day = _any_order(few_today, *change)
+    wanted = next(call.args["day"] for call in change if call.offer == "receive")
+    assert (state_, bag, day) == ("applied", left, wanted), said
+
+
+@pytest.mark.parametrize("change", [
+    (TODAY, put("PAO", 25)), (TODAY, put("PAO", 2), put("TORTA", 21)), (TODAY, put("PAO", 2), put("PAO", 3)),
+])
+def test_a_step_that_does_not_fit_the_new_day_changes_nothing(few_today, change):
+    act(few_today, put("PAO", 40), TOMORROW())
+    before = cart(few_today).data.get("delivery_date")
+    state_, text, bag, day = _any_order(few_today, *(one() if callable(one) else one for one in change))
+    assert (state_, bag, day) == ("refused", {BREAD: 40}, before) and text
 
 
 def test_the_day_that_has_less_says_how_many(world):
@@ -788,6 +848,12 @@ def test_quantity_day_and_change_fit_in_one_step(world, eggs):
     eggs(3)
     act(world, swap(1, **PLAIN), put("PAO", 2), receive(day=_in(1).isoformat()))
     assert items(cart(world)) == {FRIED: 1, BARE: 1} and cart(world).data["delivery_date"] == _in(1).isoformat()
+
+
+def test_what_gets_smaller_makes_room_for_what_grows_in_any_order(world, eggs):
+    """Há 20 pães, todos na sacola com ovo: "cinco com e dez sem" cabe, qualquer que seja o que se pede primeiro."""
+    eggs(20)
+    assert _any_order(world, put("PAO", 10, **PLAIN), put("PAO", 5, **EGG))[::2] == ("applied", {FRIED: 5, BARE: 10})
 
 
 def test_a_choice_that_left_the_menu_can_leave_the_cart(world, eggs):

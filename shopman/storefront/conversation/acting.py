@@ -330,8 +330,8 @@ class _Change:
         self.page.cart = carts.get_open_session(**self.door)
 
     def _items(self) -> None:
-        """Tirar, trocar o dia, pôr, trocar a escolha: nesta ordem "amanhã, sem o bolo" e "deixa dois, um sem ovo" cabem num
-        pedido só. A linha a trocar é a que a IA leu, antes de tudo."""
+        """O que diminui, o dia, o que aumenta, a troca da escolha, em qualquer ordem que se peça: assim o dia novo se confere com o
+        que a sacola vai ter ("hoje, só dois"), e nunca com o que ela tinha. A linha a trocar é a que a IA leu, antes de tudo."""
         day, lines = self.asked.receive["day"], reading.lines_of(self.page.cart)
         swaps = [(call, lines.get(call.args.get("which") or call.offer.partition(":")[2])) for call in self.asked.swaps]
         if day and reading._date(day) is None:
@@ -339,15 +339,17 @@ class _Change:
         if not day and (lapsed := requirements.lapsed_day(self.data)):
             self._set(**lapsed)
             self.last = f"O dia combinado já passou. {ASKS['delivery_date']}"
-        for call in (call for call in self.asked.puts if not call.args["total_in_cart"]):
-            self._put(call)
+        aims, wants = ({(call.offer, frozenset({**call.args, **same}.items())) for call in self.asked.puts} for same in ({"total_in_cart": 0}, {}))
+        if len(aims) < len(wants):        # dois totais para o mesmo item: valeria o último
+            raise Refused(*CLASH)
+        grows = [call for call in self.asked.puts if not self._put(call, less=True)]
         if day:
             try:
                 self.page.cart = carts.change_cart_day(**self.door, chosen=reading._date(day), settle=False)
             except carts.CartDateRefused as error:
                 raise Refused(error.message, day=reading._date(day)) from error
             self._set(delivery_date=day)        # hoje também: no site quem o diz é o formulário, no envio
-        for call in (call for call in self.asked.puts if call.args["total_in_cart"]):
+        for call in grows:
             self._put(call)
         for call, line in swaps:
             self._swap(call, line and line["line_id"])
@@ -389,18 +391,22 @@ class _Change:
         elif text != kept:
             self.page.cart = carts.set_line_notes(**self.door, line_id=line["line_id"], notes=text)
 
-    def _put(self, call: Call) -> None:
+    def _put(self, call: Call, *, less: bool = False) -> bool:
+        """Se fez: com ``less``, só o que tira da sacola, que não depende do dia."""
         sku, qty = call.args.get("sku") or call.offer.partition(":")[2], call.args["total_in_cart"]
         rows = self._rows(sku)
         mine = [self._picked(sku, call.args)] if call.offer != "put" else [
             product_options.selection_of(product_options.line_options(line)) for _about, line in rows.values()] or [[]]
         if len(mine) > 1 and qty:
             raise Refused(*WHICH)
+        if less and qty >= sum(int(rows[key][1]["qty"]) for key in map(product_options.signature, mine) if key in rows) and qty:
+            return False
         if not qty and product_options.signature(mine[0]) not in rows:        # nada sai: não se diz que saiu
             raise Refused(f"Na sua sacola, esse item está assim: {join_words([line['name'] for _about, line in rows.values()])}. "
                           "Qual você gostaria de tirar?") if rows else Refused(*NOT_IN_CART)
         for options in mine:
             self.page.cart, _key = carts.set_item_qty(**self.door, origin_channel="", sku=sku, qty=qty, options=options)
+        return True
 
     def _note(self, about: str, text: str) -> None:
         if about == "pedido":
