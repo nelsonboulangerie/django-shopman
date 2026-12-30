@@ -132,12 +132,12 @@ def test_ingest_persists_schedule_without_preventing_receipt_confirmation():
 
 @pytest.mark.django_db
 def test_acceptance_schedules_exact_wakeup_and_invalid_schedule_alerts():
-    from shopman.orderman.models import Directive
+    from shopman.orderman.models import Directive, Order
 
     from shopman.backstage.models import OperatorAlert
 
     config = ChannelConfig(payment=ChannelConfig.Payment(method="external", timing="external"))
-    order = _order()
+    order = Order.objects.create(**vars(_order()))  # gravado: a fase do pagamento relê o pedido
     with (
         patch.object(ifood_schedule.timezone, "now", return_value=START - timedelta(minutes=1)),
         patch.object(lifecycle.stock, "fulfill") as fulfill,
@@ -152,8 +152,7 @@ def test_acceptance_schedules_exact_wakeup_and_invalid_schedule_alerts():
     assert tasks.count() == 1
     assert tasks.get().available_at == START
 
-    invalid = _order({})
-    invalid.ref = "IFOOD-BAD-SCHEDULE"
+    invalid = Order.objects.create(**{**vars(_order({})), "ref": "IFOOD-BAD-SCHEDULE"})
     with patch.object(lifecycle.notification, "send"):
         lifecycle._on_accepted(invalid, config)
     assert not Directive.objects.filter(topic="preorder.activate", payload__order_ref=invalid.ref).exists()
