@@ -41,7 +41,7 @@ from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH, get_open_session
 from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter, last_reorder_context
 from shopman.shop.services.delivery_fiscal_identity import join_words
-from shopman.shop.services.fulfillment_window import delivery_windows_for, window_label
+from shopman.shop.services.fulfillment_window import delivery_windows_for, hour_pair, window_label
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge import address, service
 from shopman.storefront.constants import MAX_CART_LINE_QTY, STOREFRONT_CHANNEL_REF
@@ -297,18 +297,25 @@ def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
 
 
 def windows(page: _Page | None = None) -> dict[str, str]:
-    """Os horários da casa nestes dias, pelo rótulo. Com a ``page``, só os da sacola: sem hora marcada, só o pedido grande, e só assim."""
+    """Os horários da casa nestes dias, pela hora em que começam e o dia de que são. Com a ``page``, só os da sacola: sem hora marcada, só o pedido grande, e só assim."""
     days, alone = range(WEEK_DAYS), {NO_HOUR: no_set_time.NO_SET_TIME["ref"]}
-    grid = {window["label"]: window["ref"] for ahead in days for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))}
+    grid = {_starts(window["ref"], window["label"], " de outro dia" if ahead else " de hoje"): window["ref"]
+            for ahead in days for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))}
     large = page and page.cart and (page.cart.data or {}).get("delivery_date") and alone.keys() & {*open_windows(page)}
     return grid | alone if page is None else alone if large else grid
+
+
+def _starts(ref: str, label: str, of: str = "") -> str:
+    """O horário pela hora em que começa: "14h30 às 15h" e "15h às 15h30" trazem as duas as 15h, e "às 15h" ficava com dois."""
+    pair = hour_pair(ref)
+    return f"{format_clock(pair[0])}{of} (até {format_clock(pair[1])})" if pair else f"{label}{of}"
 
 
 def open_windows(page: _Page) -> list[str]:
     """Os horários que servem para esta sacola no dia dela: os que o checkout do site deixa escolher."""
     data, cart = page.cart.data or {}, page.shown
     grid = _delivery_windows if data.get("fulfillment_type") == "delivery" else _pickup_slots
-    return [window.label for window in grid(cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled]
+    return [_starts(window.ref, window.label) for window in grid(cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled]
 
 
 def places(page: _Page) -> dict[str, object]:

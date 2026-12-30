@@ -844,6 +844,28 @@ def test_a_new_day_drops_the_hour_that_it_does_not_have(world):
     assert refused.state == "refused" and "Servem, com estes itens: " in refused.block.read
 
 
+def test_each_hour_starts_only_one_window_and_the_value_says_which_day_it_is_for(world):
+    """Treino, f07 e f13: "14h30 às 15h" e "15h às 15h30" traziam as duas as 15h, e a IA perguntou qual. No f06, a segunda
+    era "a partir das 15h", que é de encomenda."""
+    act(world, receive(mode="pickup", day=_in(0).isoformat()))
+    today = [label for label, ref in reading.windows().items() if "-" in ref and ref[0].isdigit()]
+    assert len(today) > 2 and all(" de hoje (até " in label and " às " not in label for label in today)
+    assert len({label.split(" de hoje")[0] for label in today}) == len(today)
+    assert all(label.endswith(" de outro dia") for label in {*reading.windows()} - {*today, NO_HOUR})
+    assert [label for label in _times(world) if label.startswith("15h ")] == ["15h de hoje (até 15h30)"]
+    act(world, receive(time="15h de hoje (até 15h30)"), put("PAO", 1), slot="m2:1")
+    assert cart(world).data["delivery_time_slot"] == "15:00-15:30"
+    act(world, receive(day=_in(1).isoformat()), slot="m3:1")
+    refused = act(world, receive(time="15h de hoje (até 15h30)"), slot="m4:1")
+    assert refused.state == "refused" and "às" not in refused.block.read.partition("Servem, com estes itens: ")[2]
+
+
+def test_the_hours_that_fit_are_read_by_where_they_start(world):
+    act(world, put("PAO", 1), receive(mode="pickup", day=_in(0).isoformat()))
+    fits = _said(look(world), "Horários que servem para a sacola").split(", ", 1)[1].split(": ", 1)[-1]
+    assert "15h (até 15h30)" in fits and " às " not in fits
+
+
 @pytest.fixture
 def large(monkeypatch):
     """A casa não faria 15 pães num dia sem remanejar a produção: daí para cima o pedido é grande."""
