@@ -172,6 +172,18 @@ def test_a_promotion_is_in_the_line_and_not_again_in_the_summary(world):
     assert discounts == [_money(row["amount_display"]) for row in site["order_discount_lines"]] == []
 
 
+def test_a_coupon_is_named_and_another_reason_is_only_a_discount(world):
+    journey.seed_coupon("BEMVINDO", value=10)
+    journey.apply_coupon(world.client, "BEMVINDO")
+    site, (_facts, discounts, read) = world.api("storefront/cart/")["cart"], _cart_facts(world)
+    assert "cupom BEMVINDO" in read and discounts == [_money(row["amount_display"]) for row in site["order_discount_lines"]]
+    cart = Session.objects.get(state="open")
+    cart.pricing = {**cart.pricing, "manual_discount": {"total_discount_q": 500, "label": "Atraso com a dona Zuleica"}}
+    cart.save(update_fields=["pricing"])
+    view = world.look()
+    assert "Zuleica" not in _table(view) + str(view.facts) and "desconto: {cart.discount." in view.read
+
+
 def test_without_an_address_the_fee_is_not_said(world):
     Session.objects.update(data={"fulfillment_type": "delivery"})
     view = world.look()

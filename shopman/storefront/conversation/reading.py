@@ -164,7 +164,8 @@ def _look(ref: str, what: str, args: Mapping[str, Json]) -> Offer:
 
 
 def _cart(page: _Page) -> None:
-    """A sacola que o site mostraria. Do endereço, só que existe: a rua fica com a loja."""
+    """A sacola que o site mostra. Do endereço, só que existe: a rua fica com a loja. Do desconto, só o nome do cupom: o
+    motivo que a equipe escreve é livre, e pode falar da pessoa."""
     cart = carts.build_cart(page.cart.session_key, page.channel) if page.cart else None
     if cart is None or cart.is_empty:
         page.add("Sacola: vazia")
@@ -182,7 +183,7 @@ def _cart(page: _Page) -> None:
     day, slot = data.get("delivery_date"), data.get("delivery_time_slot")
     method = (data.get("payment") or {}).get("method")
     page.add(
-        *(f"desconto {line.name}: {page.fact(f'cart.discount.{number}', _money(line.amount_q))}"
+        *(f"{f'cupom {line.name}' if line.is_coupon else 'desconto'}: {page.fact(f'cart.discount.{number}', _money(line.amount_q))}"
           for number, line in enumerate(present_summary(cart).order_discount_lines, start=1)),
         f"total {page.fact('cart.total', _money(cart.grand_total_q))}",
     )
