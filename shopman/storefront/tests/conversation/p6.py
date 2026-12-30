@@ -232,6 +232,10 @@ def _twin(site: p5.Site, gestures: list, client, refused: list[str]) -> tuple[di
                 send("post", "cart/lines/", {"sku": args[0], "qty": args[1], "options": [{"group": groups[ref], "ref": ref} for ref in args[2]],
                                             **({"date": chosen} if chosen and not inside else {})}, f"{args[1]} de {line_name(args[0], args[2])}")
                 inside[line_name(args[0], args[2])] = args[1]
+            elif kind == "drop" and line_name(args[0], args[1]) not in lines:
+                pass                    # a linha não está na sacola: no site não há o que tirar
+            elif kind == "note" and args[0] not in lines:
+                pass
             elif kind == "drop":
                 send("put", f"cart/lines/{lines[line_name(args[0], args[1])]}/", {"qty": 0}, f"tira {line_name(args[0], args[1])}")
                 inside.pop(line_name(args[0], args[1]), None)
