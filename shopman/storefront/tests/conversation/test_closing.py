@@ -716,7 +716,7 @@ def test_what_is_gone_on_another_day_is_said_with_the_day(world, monkeypatch):
 
 @pytest.mark.parametrize("days, said", [(0, "De Pão de campanha, consigo até 2 unidades."), (3, "Para {day}, consigo até 2 Pão de campanha.")])
 def test_what_is_there_in_part_is_said_with_how_many(world, monkeypatch, days, said):
-    """5 na sacola e 2 no dia: "não está disponível" seria mentira. Na recusa do envio e no que falta, com o mesmo número."""
+    """5 na sacola e 2 no dia: "não está disponível" seria mentira. Na recusa do envio, no que falta e no que a IA lê, igual."""
     Product.objects.filter(sku="PAO").update(shelf_life_days=None)
     ask, said = ready(world, put("PAO", 5)), said.format(day=_day(days))
     if days:
@@ -733,9 +733,24 @@ def test_what_is_there_in_part_is_said_with_how_many(world, monkeypatch, days, s
 
     monkeypatch.setattr(checkout, "process_ops", less)
     out, _record = _turn(world, "sim", armed=ask, readers=(lambda _shown, _said: (True, False),) * 2)
-    assert out.parts == (f"Ainda não registrei o seu pedido. {said} {closing.SWAP}",)
+    assert out.parts == (f"Ainda não registrei o seu pedido. {said} {closing.LESS}",)
     view = look(world)
     assert (view.ask, view.missing) == (None, said)
+    listed = next(line for line in view.read.splitlines() if line.startswith("Na sacola, 5 Pão de campanha: "))
+    assert said.rstrip(".") in listed and "não está disponível" not in listed
+
+
+def test_what_left_the_cart_while_the_order_was_sent_is_a_change_not_a_shortage(world, monkeypatch):
+    """A sacola é a mesma do site: outra aba tira o item entre o envio e a recusa."""
+    ask = ready(world)
+
+    def gone(**_):
+        Session.objects.get(state="open").update_items([])
+        raise ValidationError(code="insufficient_supply", message="interno", context={"sku": "PAO"})
+
+    monkeypatch.setattr(checkout, "process_ops", gone)
+    told = answer(world, ask)
+    assert (told.state, told.block.text) == ("refused", closing.CHANGED[0])
 
 
 def test_with_two_orders_the_one_of_the_receipt_comes_first_and_the_other_keeps_its_name(world):

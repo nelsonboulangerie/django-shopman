@@ -18,7 +18,7 @@ from functools import cached_property
 from django.db import transaction
 from django.utils import timezone
 from shopman.guestman.services.customer import get_by_phone
-from shopman.orderman.models import Order, Session
+from shopman.orderman.models import Order
 from shopman.utils.documents import is_valid_tax_id
 
 from shopman.shop.adapters import alert
@@ -26,10 +26,7 @@ from shopman.shop.conversational.kernel.contracts import Answer, Ask, Block, Cal
 from shopman.shop.models import Conversation
 from shopman.shop.policies import checkout_requirements as requirements
 from shopman.shop.policies.order_payment import conversation_payment_methods
-from shopman.shop.policies.preorder_date import cart_day_change_refusal
-from shopman.shop.projections import catalog_context
 from shopman.shop.projections.delivery_fiscal import FROM_DOCUMENT, delivery_tax_id_prefill
-from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as carts
 from shopman.shop.services import checkout, customer_contact, customer_orders, order_edit, order_view_link, payment
 from shopman.shop.services import ifood_cancellation as ifood
@@ -55,6 +52,7 @@ WAITS = "Quando quiser fechar o pedido, é só dizer."
 WHICH_DOCUMENT = "Qual CPF ou CNPJ você gostaria na nota?"
 LOOSE_DOCUMENT = "Esse número é o CPF ou CNPJ que você gostaria na nota? Se for, me mande de novo, por favor."
 SWAP = "Gostaria de trocar por outro item ou tirar da sacola?"        # o que a conversa sabe fazer com o item
+LESS = "Gostaria de diminuir a quantidade, trocar por outro item ou tirar da sacola?"        # quando ainda há algum
 TEAM = "Se preferir, chamo alguém da equipe para ajudar."
 
 Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a pergunta, o que o sim faz, o que o não diz
@@ -176,22 +174,15 @@ def _noted(notes: str, had: list[dict], now: list[dict]) -> str:
     return f"{_warned(now)} {(notes or '').removeprefix(_warned(had)).strip()}".strip()
 
 
-def _short(name: str, left, day) -> str:
-    """O que não dá na sacola: até quanto dá, se dá uma parte, ou que não há, no dia dela."""
-    if left and day and day > calendar.today():
-        return cart_day_change_refusal(day_label=reading._label(day), items=[{"name": name, "available_qty": left}])["title"]
-    return f"De {name}, consigo até {reading.units(left)}" if left else f"{name} {reading.unavailable(day)}"
-
-
-def _why(error: Exception, cart: Session, day) -> Refused:
+def _why(error: Exception, page) -> Refused:
     """A recusa do envio com a frase do site. O que não é recusa sobe."""
     if getattr(error, "code", "") == "insufficient_supply":
-        sku = (error.context or {}).get("sku") or ""
-        found = catalog_context.products_by_sku([sku], only_published=False)
-        name = next((product.name for product in found.values()), "Um item")
-        line = carts.line_shortage(session_key=cart.session_key, channel_ref=cart.channel_ref, sku=sku)
-        left = line.available_qty if line and line.available_qty < line.requested_qty else 0
-        return Refused(f"Ainda não registrei o seu pedido. {_short(name, left, day)}. {SWAP}")
+        page.cart = carts.get_open_session(session_key=page.cart.session_key, channel_ref=page.channel)        # como ficou
+        lines = [line for line in page.shown.items if line.sku == error.context["sku"]] if page.cart else []
+        if not lines:
+            return Refused(CHANGED[0])
+        line = min(lines, key=lambda line: line.is_available)
+        return Refused(f"Ainda não registrei o seu pedido. {page.short(line)}. {SWAP if line.is_available or not line.available_qty else LESS}")
     known, fields = checkout.map_order_error(error), checkout.map_checkout_error(error)
     if not (known or fields):
         raise error
@@ -206,7 +197,6 @@ class _Desk:
 
     def __init__(self, page, said: str = ""):
         self.page, self.talk, self.data, self.said = page, page.talk, (page.cart.data or {}) if page.cart else {}, said
-        self.day = reading._date(self.data.get("delivery_date") or "")
         self.asks = {"n": 0, "open": None, "later": "", "told": {}, **((self.talk.flags or {}).get("asks") or {})}
         self.cart = None if page.shown is None or page.shown.is_empty else page.shown
         self.orders = [order for order in page.orders if page.opens(order)]
@@ -283,8 +273,7 @@ class _Desk:
         """Por que o pedido ainda não fecha, na frase da loja; "" se não falta nada."""
         cart = self.cart
         if cart.has_unavailable_items:
-            line = next(line for line in cart.items if not line.is_available)
-            return f"{_short(line.name, line.available_qty, self.day)}."
+            return f"{self.page.short(next(line for line in cart.items if not line.is_available))}."
         if self.harm[1]:
             return self.harm[1]
         wants = requirements.pending(
@@ -358,7 +347,7 @@ class _Desk:
                     "concierge": {"conversation_id": talk.pk}, "save_as_default": False}.items()])
         except Exception as error:
             self.asks["told"] = told        # a sacola recalculada ficou, com o aviso escrito nela
-            raise _why(error, cart, self.day) from error
+            raise _why(error, self.page) from error
         del told[cart.session_key]
         self.asks |= {"told": dict([*told.items(), (made.order_ref, avoids)][-reading.ORDERS:]), "later": "", "open": None}
         talk.session_key, talk.last_order_ref, talk.flags = "", made.order_ref, {**(talk.flags or {}), "avoids": []}

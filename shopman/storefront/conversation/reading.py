@@ -28,7 +28,7 @@ from shopman.shop.discount_spread import merged_for_display
 from shopman.shop.models import Conversation, Shop
 from shopman.shop.policies import dietary, no_set_time
 from shopman.shop.policies.order_payment import conversation_payment_methods
-from shopman.shop.policies.preorder_date import chosen_day
+from shopman.shop.policies.preorder_date import cart_day_change_refusal, chosen_day
 from shopman.shop.projections import cart as carts
 from shopman.shop.projections import catalog_context
 from shopman.shop.projections.opening_hours import format_shifts
@@ -114,6 +114,15 @@ class _Page:
         if self._shown is None or self._shown[0] is not self.cart:
             self._shown = (self.cart, build_cart(channel_ref=self.channel, session=self.cart))
         return self._shown[1]
+
+    def short(self, line) -> str:
+        """Por que a linha não vai inteira no dia da sacola: até quanto dá, ou que não há. A IA e a pessoa leem o mesmo."""
+        day = _date((self.cart.data or {}).get("delivery_date") or "")
+        if line.is_available or not line.available_qty:
+            return f"{line.name} {unavailable(day)}"
+        if not day or day <= calendar.today():
+            return f"De {line.name}, consigo até {units(line.available_qty)}"
+        return cart_day_change_refusal(day_label=_label(day), items=[{"name": line.name, "available_qty": line.available_qty}])["title"]
 
     @cached_property
     def orders(self) -> list[Order]:
@@ -384,7 +393,7 @@ def _cart(page: _Page) -> None:
         waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
         page.add(
             f"Na sacola, {json_quantity(line.qty)} {line.name}", line.options_summary, line.line_total_display,
-            None if line.is_available or waiting else unavailable(_date((page.cart.data or {}).get("delivery_date") or "")),
+            None if line.is_available or waiting else page.short(line),
             _inside(line.promise.text if line.promise else line.planned_for_notice or line.waitlist_notice),
             "com observação" if line.notes else None,
         )
