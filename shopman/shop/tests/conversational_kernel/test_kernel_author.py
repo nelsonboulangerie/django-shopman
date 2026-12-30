@@ -193,10 +193,10 @@ def test_a_question_that_waited_comes_back_beside_speech():
 
 
 def test_what_the_check_cuts_goes_back_to_the_model():
-    no_digits = (lambda lines, table: frozenset(i for i, line in enumerate(lines) if "3" in line),)
+    no_digits = (lambda lines, table: {i: "sem número" for i, line in enumerate(lines) if "3" in line},)
     out, record, model = run(Library(), Desk(text("oi")), Say(("Oi.", "Custa 3.")), Say(("Oi.",)), checks=no_digits)
     assert out.parts == ("Oi.",) and record.reasons == () and record.cut == ("Custa 3.",)
-    assert model.tables[1].results[0].endswith("Custa 3.")
+    assert model.tables[1].results[0].endswith("Motivo: sem número. Frase: Custa 3.")
     out, _, _ = run(Library(), Desk(text("oi")), *(Say(("Oi.", "Custa 3.")),) * 4, checks=no_digits)
     assert out.parts == (PROFILE.fallback, "Oi.")
 
@@ -217,13 +217,13 @@ def test_a_sealed_question_does_not_wait_for_the_model():
 
 def test_a_warning_that_appears_during_the_check_still_silences_the_model():
     store = Library(book="Dom")
-    warns = (lambda lines, table: setattr(store, "warning", True) or frozenset(),)
+    warns = (lambda lines, table: setattr(store, "warning", True) or {},)
     out, _, _ = run(store, Desk(text("tudo bem?")), *(Say(("Fique tranquila.",)),) * 2, checks=warns)
     assert out.parts == ("Este livro tem idade mínima.", "Qual livro você quer?")
 
 
 def test_what_was_said_before_a_later_request_does_not_go_out():
-    cut = (lambda lines, table: frozenset({1}),)
+    cut = (lambda lines, table: {1: "não"},)
     steps = (Say(("Não mudei nada.", "Custa 3.")), pick(), RuntimeError())
     out, _, _ = run(Library(), Desk(text("quero o Dom")), *steps, checks=cut)
     assert out.parts[:2] == (PROFILE.fallback, "Separei Dom.")
@@ -309,7 +309,7 @@ def test_store_warning_silences_the_model():
     ((RuntimeError(),), {}, "silent"),
     (((Call("shelf", {}),),) * 4, {}, "silent"),
     ((), {"clock": iter((NOW, NOW + timedelta(seconds=20))).__next__}, "silent"),
-    ((Say(("Custa 3.",)),) * 4, {"checks": (lambda lines, table: frozenset({0}),)}, "silent"),
+    ((Say(("Custa 3.",)),) * 4, {"checks": (lambda lines, table: {0: "não"},)}, "silent"),
 ])
 def test_never_silent(steps, options, reason):
     out, record, _ = run(Library(), Desk(text("oi")), *steps, **options)
@@ -411,7 +411,7 @@ class Priced(Library):
 
 def test_what_was_checked_against_a_table_that_changed_does_not_go_out():
     store = Priced()
-    rises = (lambda lines, table: setattr(store, "price", "R$ 20") or frozenset(),)
+    rises = (lambda lines, table: setattr(store, "price", "R$ 20") or {},)
     steps = ((Call("shelf", {}),), Say(("São R$ 10.",)), Say(("São R$ 20.",)))
     out, record, model = run(store, Desk(text("quanto?")), *steps, checks=rises)
     assert out.parts == ("São R$ 20.",) and record.reasons == () and "mudou" in model.tables[2].results[0]
@@ -420,7 +420,7 @@ def test_what_was_checked_against_a_table_that_changed_does_not_go_out():
 
 def test_a_table_that_never_rests_ends_in_the_house_line_and_the_price_of_now():
     store = Priced()
-    rises = (lambda lines, table: setattr(store, "price", store.price + "0") or frozenset(),)
+    rises = (lambda lines, table: setattr(store, "price", store.price + "0") or {},)
     out, record, _ = run(store, Desk(text("quanto?")), *(Say(("São R$ 10.",)),) * 4, checks=rises)
     assert out.parts == (PROFILE.fallback, "Custa R$ 100000.") and record.reasons == ("silent",)
 
@@ -589,5 +589,5 @@ def test_silence_that_would_leave_the_person_without_an_answer_goes_back_to_the_
 
 
 def test_a_check_that_points_outside_the_speech_cuts_nothing_else():
-    out, record, _ = run(Library(), Desk(text("oi")), Say(("Oi.",)), checks=(lambda lines, table: frozenset({7}),))
+    out, record, _ = run(Library(), Desk(text("oi")), Say(("Oi.",)), checks=(lambda lines, table: {7: "não"},))
     assert out.parts == ("Oi.",) and record.cut == ()

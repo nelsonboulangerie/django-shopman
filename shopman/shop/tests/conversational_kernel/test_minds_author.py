@@ -14,6 +14,7 @@ from shopman.shop.conversational.kernel.turn import turn
 from .test_kernel_author import ARMED, NOW, PROFILE, Desk, Library, text
 
 TABLE = Table(("quero 2",), (), ("abre às 9h; site loja.com/a; preço: R$ 12,50",), ("separado",), (), "")
+PASS = {"lines": [{"line": 0, "approved": True, "why": ""}]}
 PICK = {"calls": [{"offer": "pick", "args": {"book": "Dom", "days": 3}}]}
 
 
@@ -73,24 +74,24 @@ def test_a_yes_and_a_question_cost_four_calls():
     more = {"meant": "aceita", "besides": "a hora", "verdict": "yes_and_more"}
     store = Library(book="Dom")
     out, mind = converse(store, Desk(text("pode; que horas abre?"), **ARMED), more, more, {"lines": ["Das 9h às 18h."]},
-                         {"approved": [0]})
+                         PASS)
     assert store.loan and mind.roles == ["yes", "yes", "step", "review"] and out.parts[0] == "Das 9h às 18h."
 
 
 def test_a_change_costs_two_calls_and_three_if_the_model_speaks():
     out, mind = converse(Library(), Desk(text("quero o Dom")), PICK, {"lines": []})
     assert mind.roles == ["step", "step"] and out.ask
-    out, mind = converse(Library(), Desk(text("quero o Dom")), PICK, {"lines": ["Boa escolha."]}, {"approved": [0]})
+    out, mind = converse(Library(), Desk(text("quero o Dom")), PICK, {"lines": ["Boa escolha."]}, PASS)
     assert mind.roles == ["step", "step", "review"] and out.parts[0] == "Boa escolha."
 
 
 def test_a_question_costs_two_calls():
-    out, mind = converse(Library(), Desk(text("que horas?")), {"lines": ["Das 9h às 18h."]}, {"approved": [0]})
+    out, mind = converse(Library(), Desk(text("que horas?")), {"lines": ["Das 9h às 18h."]}, PASS)
     assert mind.roles == ["step", "review"] and out.parts == ("Das 9h às 18h.",)
 
 
 def test_the_model_gets_the_table_the_voice_and_only_legal_requests():
-    _, mind = converse(Library(), Desk(text("oi")), {"lines": ["Oi."]}, {"approved": [0]})
+    _, mind = converse(Library(), Desk(text("oi")), {"lines": ["Oi."]}, PASS)
     instruction, table, shape = mind.seen[0]
     assert instruction.endswith("Fale manso.") and table["said"] == ["oi"] and table["offers"][1]["ref"] == "pick"
     pick = shape["anyOf"][0]["properties"]["calls"]["items"]["anyOf"][1]["properties"]
@@ -104,10 +105,14 @@ def test_the_model_gets_the_table_the_voice_and_only_legal_requests():
     ("Veja em outra.com/a.", False), ("Veja https://loja.com/a", False), ("Claro... já vejo.", True),
 ])
 def test_number_and_link_need_a_source_even_if_the_model_approves(line, stays):
-    assert reviewer(Mind({"approved": [0]}))((line,), TABLE) == (frozenset() if stays else {0})
+    why = reviewer(Mind(PASS))((line,), TABLE)
+    assert why == {} if stays else why[0].startswith("a mesa não mostra ")
 
 
-@pytest.mark.parametrize("answer", [{"approved": []}, {"approved": ["0"]}, {"approved": [7]}, {}, None, TimeoutError()])
+@pytest.mark.parametrize("answer", [
+    {"lines": []}, {"lines": [{"line": 0, "approved": "true", "why": ""}]}, {"lines": [{"line": 7, "approved": True, "why": ""}]},
+    {"lines": [{"line": 0, "approved": False, "why": "é de outro dia"}, *PASS["lines"]]}, {}, None, TimeoutError(),
+])
 def test_a_line_nobody_approved_does_not_go_out(answer):
     out, _ = converse(Library(), Desk(text("oi")), {"lines": ["Oi."]}, answer)
     assert out.parts == (PROFILE.fallback, "Qual livro você quer?")
@@ -117,3 +122,13 @@ def test_only_the_two_yes_verdicts_authorize():
     said = {verdict: consent_reader(Mind({"verdict": verdict}))("resumo", ("depois eu vejo",)) for verdict in VERDICTS}
     assert {verdict for verdict, reading in said.items() if reading and reading[0]} == {"yes", "yes_and_more"}
     assert said["no"] == (False, False) and said["other"] is None
+
+
+def test_the_reason_reaches_who_writes_and_proves_nothing():
+    """O recado leva o motivo e a frase; nem o número dela nem o recado contam como fato na volta."""
+    no = {"lines": [{"line": 0, "approved": False, "why": "a mesa diz 9h, não 8h"}]}
+    out, mind = converse(Library(), Desk(text("que horas?")), {"lines": ["Abre às 8h."]}, no, {"lines": ["Abre às 9h."]}, PASS)
+    assert out.parts == ("Abre às 9h.",)
+    assert "a mesa diz 9h, não 8h" in mind.seen[2][1]["results"][0] and mind.seen[3][1]["table"]["results"] == []
+    out, _ = converse(Library(), Desk(text("quanto?")), *({"lines": ["Custa 77."]}, PASS) * PROFILE.max_steps)
+    assert out.parts == (PROFILE.fallback, "Qual livro você quer?")
