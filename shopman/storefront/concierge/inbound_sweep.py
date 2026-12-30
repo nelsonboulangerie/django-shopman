@@ -44,6 +44,7 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 
+from django.db import transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -119,11 +120,17 @@ def candidates(limit: int = MAX_PER_ROUND) -> list:
 
 
 def _mark(conversation, **values) -> None:
+    """Muda só a marca da varredura. Lê e grava com a conversa trancada: nas mesmas marcas moram o recibo da sacola e
+    a alergia avisada, e gravar o que se leu antes apagava os dois."""
     from shopman.shop.models import Conversation
 
-    flags = dict(Conversation.objects.filter(pk=conversation.pk).values_list("flags", flat=True).first() or {})
-    flags[FLAG_KEY] = {**(flags.get(FLAG_KEY) or {}), **values}
-    Conversation.objects.filter(pk=conversation.pk).update(flags=flags)
+    with transaction.atomic():
+        locked = Conversation.objects.select_for_update().filter(pk=conversation.pk).first()
+        if locked is None:
+            return
+        flags = dict(locked.flags or {})
+        flags[FLAG_KEY] = {**(flags.get(FLAG_KEY) or {}), **values}
+        Conversation.objects.filter(pk=conversation.pk).update(flags=flags)
 
 
 def _by_sweep(binding, count: int) -> bool:
