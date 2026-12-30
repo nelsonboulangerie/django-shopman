@@ -156,9 +156,12 @@ def test_no_pdv_o_combo_conta_no_limite_do_item(loja):
     _aceita(lambda: _fechar(loja[0], _encomenda(loja[1], [*_croissants(5), caixas])))
 
 
-def test_a_sobra_do_lote_ja_produzido_nao_aparece_na_loja(casa):  # noqa: F811
+def test_o_lote_ja_produzido_aparece_na_loja_com_o_que_tem_livre(casa):  # noqa: F811
+    """O livre do lote, nunca o limite do dia sem plano: a mais, ninguém vende (DEV-2026-2033)."""
     casa.produz(casa.planeja(42, _amanha()))
-    assert _leitura("CR", _amanha()) == 0
+    assert _leitura("CR", _amanha()) == 42
+    casa.pdv(casa.pedido(10, _amanha()))
+    assert _leitura("CR", _amanha()) == 32
 
 
 def test_hoje_e_a_leitura_sem_dia_escolhido_nao_mudam(loja):

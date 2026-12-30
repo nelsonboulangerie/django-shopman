@@ -3729,15 +3729,12 @@ def _pos_sold_out_on(day) -> tuple[list[str], list[str]]:
     """
     from shopman.offerman.models import ListingItem
 
-    from shopman.shop.services.stock import closed_on
-
     skus = list(
         ListingItem.objects.filter(
             listing__ref=POS_CHANNEL_REF, is_published=True, is_sellable=True,
         ).values_list("product__sku", flat=True).distinct()
     )
-    # O lote da data já produzido não aceita pedido novo: sai da grade como o plano esgotado.
-    sold_out = _sold_out_skus(skus, target_date=day) | closed_on(skus, day)
+    sold_out = _sold_out_skus(skus, target_date=day)
     # Pergunta por todos: no dia sem plano a leitura já responde o limite do item, não zero.
     unplanned = _unplanned_skus(sorted(skus), day)
     return sorted(sold_out - unplanned), sorted(unplanned)
