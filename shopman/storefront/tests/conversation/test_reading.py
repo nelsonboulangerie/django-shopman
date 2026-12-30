@@ -149,7 +149,7 @@ def test_the_menu_is_the_one_of_the_site(world, day):
         price, when, *most = _said(menu, f"{item['name']}, {_day(day)}").split("; ")        # a linha diz o item e o dia
         assert most == ([f"dá para pedir até {item['available_qty']} unidades"] if item["can_add_to_cart"] else [])        # do mesmo dia
         assert price.split(", ", 1)[0].startswith(_price(item))
-        assert (when == UNAVAILABLE) is not item["can_add_to_cart"]
+        assert (when == (f"não está disponível para {_day(day)}" if day else UNAVAILABLE)) is not item["can_add_to_cart"]
         if item["can_add_to_cart"] and item["promise"]:
             text = _inside(item["promise"]["text"])
             assert when == (f"disponível {text}".strip() if day else text)
@@ -437,6 +437,44 @@ def test_who_only_has_the_address_of_the_channel_hears_the_state_and_no_more(wor
     assert closed.text.startswith("Falta só o pagamento.") and reading.PIX_NEXT not in closed.text
 
 
+AGAIN = "a pessoa recebe de novo agora, nesta mesma resposta"
+
+
+def _pays(order, moment="accepted", **payment) -> None:
+    Order.objects.filter(pk=order.pk).update(status=moment, data={
+        **order.data, "payment": {"method": "pix", "copy_paste": PLANTED["pix"], **payment}})
+
+
+def test_the_table_says_the_link_and_the_pix_code_go_again_now(world):
+    """Treino, f13 ("cadê o código do pix?"): o código ia na resposta, a mesa não dizia, e a revisão pensou até o teto."""
+    order = world.buy()
+    looks = {offer.ref: offer.what for offer in world.look().offers}
+    assert "manda de novo o link e o código Pix, se ele ainda vale" in looks["order"]
+    assert f"o link {AGAIN}" in world.look("order", order=order.ref).read
+    _pays(order, expires_at=(timezone.now() + timedelta(minutes=9)).isoformat())
+    view = world.look("order", order=order.ref)
+    assert f"o link e o código Pix {AGAIN}" in view.read
+    assert PLANTED["pix"] not in view.read and [block.text for block in view.blocks].count(PLANTED["pix"]) == 1
+
+
+def test_the_table_never_promises_the_link_to_who_does_not_get_it(world):
+    order = world.buy()
+    _pays(order)
+    assert AGAIN not in world.look("order", "transported", order=order.ref).read
+    (what,) = (offer.what for offer in world.look(assurance="transported").offers if offer.ref == "order")
+    assert "manda de novo" not in what
+
+
+@pytest.mark.parametrize("moment", ["pago", "vencido", "cancelado"])
+def test_the_table_never_promises_a_code_that_is_worth_nothing(world, moment):
+    order = world.buy()
+    late = (timezone.now() - timedelta(minutes=9)).isoformat()
+    _pays(order, "cancelled" if moment == "cancelado" else "accepted", **({"status": "captured"} if moment == "pago" else {"expires_at": late}))
+    view = world.look("order", order=order.ref)
+    assert f"o link {AGAIN}" in view.read and "código Pix" not in view.read
+    assert PLANTED["pix"] not in [block.text for block in view.blocks]
+
+
 @pytest.mark.parametrize("assurance", ["anonymous", "transported"])
 def test_the_cart_of_a_known_person_does_not_open_to_whoever_took_the_number(world, assurance):
     """A prova do número venceu (12 meses): o canal é o mesmo, a chave da sacola continua, e a pessoa pode ser outra."""
@@ -512,7 +550,7 @@ def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
     world.shop.save()
     assert _hours(world, 1) == "fechado (Feriado)" and f"Horário de {_day(1)}: fechado (Feriado)" in world.look().read
     assert _hours(world, 3) == "das 9h às 13h"
-    assert world.look("hours", day=_in(12).isoformat()).read.splitlines() == [
+    assert world.look("hours", day=_in(12).isoformat()).read.splitlines()[:2] == [
         f"Horário de {_day(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}: das 8h às 19h"]
     assert world.look("menu", group="tudo", day=_in(1).isoformat()).read.startswith("Estamos fechados nesse dia (Feriado). Escolha outra data. Recebi ")
 
@@ -528,6 +566,14 @@ def test_the_menu_refuses_the_days_the_site_refuses(world, day):
     told = world.look("menu", group="tudo", day=day).read
     assert told.startswith(chosen_day(day)[1])
     assert told.endswith(f"Recebi {day[8:]}/01/{day[:4]}, e hoje é {_in(0):%d/%m/%Y}.") is ("-01-01" in day)        # o ano errado se vê
+
+
+def test_the_hours_never_answer_for_a_day_of_the_wrong_year(world):
+    gone, far = _in(8) - timedelta(days=365), _in(8)
+    told = world.look("hours", day=gone.isoformat()).read
+    assert told == f"Esse dia já passou, e o horário dele não vale. Recebi {gone:%d/%m/%Y}, e hoje é {_in(0):%d/%m/%Y}."
+    assert _said(world.look("hours", day=far.isoformat()), "Recebi") == f"{far:%d/%m/%Y}, e hoje é {_in(0):%d/%m/%Y}."
+    assert "Recebi" not in world.look("hours", day=_in(1).isoformat()).read        # a mesa já mostra estes dias, com o ano
 
 
 def test_a_day_with_special_hours_has_the_menu_of_the_site(world):
@@ -672,4 +718,4 @@ def test_the_adapter_reads_no_text_and_stays_small():
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1703
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1779

@@ -32,6 +32,7 @@ from shopman.storefront.presentation.cart import build_cart
 from shopman.storefront.presentation.promise import PromiseProjection
 from shopman.storefront.tests.conversation.test_reading import (
     PLANTED,
+    _day,
     _in,
     _money,
     _options,
@@ -669,6 +670,154 @@ def test_each_extra_says_with_or_without_what(world):
     assert [line.options_summary for line in build_cart(channel_ref="web", session=cart(world)).items] == ["+ Ovo frito"]
 
 
+EGG, PLAIN = {"adicionais_ovo": "com ovo frito", "adicionais_salada": "sem salada"}, {
+    "adicionais_ovo": "sem ovo frito", "adicionais_salada": "sem salada"}
+FRIED, BARE = "Pão de campanha (+ Ovo frito)", "Pão de campanha"
+
+
+def swap(how_many=1, which="", **choices):
+    return Call("change:PAO", {**({"which": which} if which else {}), "how_many": how_many, **choices})
+
+
+def _group(**changes) -> None:
+    """O grupo de escolhas do Pão no cadastro, mexido depois."""
+    product = Product.objects.get(sku="PAO")
+    product.metadata["option_groups"][0] |= changes
+    product.save(update_fields=["metadata"])
+
+
+@pytest.fixture
+def eggs(world):
+    """Pães com ovo frito na sacola, e o que muda neles."""
+    _options(("adicionais", 0, {"ovo": ["ovos"], "salada": []}))
+    options = Product.objects.get(sku="PAO").metadata["option_groups"][0]["options"]
+    _group(max=2, options=[{**one, "label": label} for one, label in zip(options, ("Ovo frito", "Salada"), strict=True)])
+    act(world, put("PAO", 0), slot="e0:1")
+
+    def fill(fried, plain=0, note=""):
+        puts = [put("PAO", qty, **which) for qty, which in ((fried, EGG), (plain, PLAIN)) if qty]
+        assert act(world, *puts, slot="e1:1").state == "applied"
+        if note:
+            assert act(world, Call("note", {"about": "PAO", "text": note}), slot="e2:1").state == "applied"
+    return fill
+
+
+def _notes(world) -> dict:
+    return {line["name"]: (line.get("meta") or {}).get("notes", "") for line in cart(world).items if line["sku"] == "PAO"}
+
+
+def test_better_without_the_egg_changes_the_line_and_keeps_the_note(world, eggs):
+    eggs(1, note="bem passado")
+    offer = next(offer for offer in look(world).offers if offer.ref == "change:PAO")
+    assert FRIED in offer.what and [*offer.args] == ["how_many", *EGG] and set(offer.sets) == {*offer.args}
+    told = act(world, swap(**PLAIN))
+    assert told.block.text.startswith(f"Tirei 1 × {FRIED}, coloquei 1 × {BARE}, e o total é ")
+    assert items(cart(world)) == {BARE: 1} and _notes(world) == {BARE: "bem passado"}
+    after = state(world)
+    assert act(world, swap(**PLAIN)) == told and state(world) == after        # a mesma vaga: o mesmo recibo
+    assert act(world, swap(**PLAIN), slot="m2:1").block.read == "Já estava assim: nada mudou." and items(cart(world)) == {BARE: 1}
+
+
+def test_of_two_equal_only_one_changes_and_the_turn_does_not_take_the_other(world, eggs):
+    eggs(2, note="bem passado")
+    act(world, swap(1, **PLAIN))
+    assert items(cart(world)) == {FRIED: 1, BARE: 1} and _notes(world) == {FRIED: "bem passado", BARE: "bem passado"}
+    twins = next(offer for offer in look(world).offers if offer.ref == "change:PAO")
+    assert twins.args["which"] == {"enum": ["PAO: + Ovo frito", "PAO: sem escolhas"]} and set(twins.sets) == {*twins.args}        # a ref não muda
+
+
+def test_the_change_that_meets_an_equal_line_adds_up(world, eggs):
+    eggs(2, plain=3)
+    assert act(world, swap(2, "PAO: + Ovo frito", **PLAIN)).state == "applied" and items(cart(world)) == {BARE: 5}
+
+
+def test_two_lines_of_the_same_item_change_in_the_same_step(world, eggs):
+    eggs(1, plain=2)
+    act(world, swap(1, "PAO: + Ovo frito", **PLAIN), swap(2, "PAO: sem escolhas", **{**EGG, "adicionais_salada": "com salada"}))
+    assert items(cart(world)) == {BARE: 1, "Pão de campanha (+ Ovo frito · + Salada)": 2}
+
+
+@pytest.mark.parametrize("theirs, joined", [("cortado", "cortado; bem passado"), ("bem passado", "bem passado"), ("", "bem passado")])
+def test_two_notes_become_one_and_none_is_lost(world, eggs, theirs, joined):
+    eggs(1, plain=1)
+    act(world, *(Call("note", {"about": about, "text": text}) for about, text in (
+        ("PAO: + Ovo frito", "bem passado"), ("PAO: sem escolhas", theirs)) if text), slot="m0:1")
+    told = act(world, swap(1, "PAO: + Ovo frito", **PLAIN)).block.text
+    assert _notes(world) == {BARE: joined} and items(cart(world)) == {BARE: 2}
+    assert (f"Anotei em {BARE}: {joined}." in told) is (";" in joined)        # a que mudou se diz
+
+
+def test_notes_that_do_not_fit_together_are_refused_and_never_cut(world, eggs):
+    eggs(1, plain=1)
+    act(world, *(Call("note", {"about": about, "text": letter * 200}) for about, letter in (
+        ("PAO: + Ovo frito", "a"), ("PAO: sem escolhas", "b"))), slot="m0:1")
+    before = state(world)[0]
+    refused = act(world, swap(1, "PAO: + Ovo frito", **PLAIN))
+    assert refused.state == "refused" and "observações" in refused.block.text and refused.block.text.endswith("?") and state(world)[0] == before
+
+
+def test_more_than_there_is_does_not_change(world, eggs):
+    eggs(2)
+    refused = act(world, swap(3, **PLAIN))
+    assert refused.block.text == f"Na sua sacola há 2 × {FRIED}. Quantos você gostaria de mudar?" and items(cart(world)) == {FRIED: 2}
+
+
+def test_the_last_ones_of_the_shop_also_change(world, eggs):
+    """A loja solta antes de pôr: quem tem os últimos não disputa com ela mesma."""
+    eggs(20)
+    assert act(world, put("PAO", 1, **PLAIN)).state == "refused"
+    assert act(world, swap(1, **PLAIN), slot="m2:1").state == "applied" and items(cart(world)) == {FRIED: 19, BARE: 1}
+
+
+def test_quantity_day_and_change_fit_in_one_step(world, eggs):
+    eggs(3)
+    act(world, swap(1, **PLAIN), put("PAO", 2), receive(day=_in(1).isoformat()))
+    assert items(cart(world)) == {FRIED: 1, BARE: 1} and cart(world).data["delivery_date"] == _in(1).isoformat()
+
+
+def test_a_choice_that_left_the_menu_can_leave_the_cart(world, eggs):
+    eggs(2)
+    egg, salad = Product.objects.get(sku="PAO").metadata["option_groups"][0]["options"]
+    _group(options=[{**egg, "available": False}, salad])
+    assert act(world, swap(1, **{**EGG, "adicionais_salada": "com salada"})).block.text == "Ovo frito não está disponível agora."
+    assert act(world, swap(1, **PLAIN)).state == "applied" and items(cart(world)) == {FRIED: 1, BARE: 1}
+    _group(max=1, options=[salad])        # apagada do cadastro
+    assert act(world, swap(1, "PAO: + Ovo frito", adicionais="sem adicionais"), slot="m2:1").state == "applied" and items(cart(world)) == {BARE: 2}
+
+
+def test_zero_of_what_is_not_there_is_not_said_to_be_done(world, eggs):
+    eggs(1)
+    before = state(world)[0]
+    other = act(world, put("PAO", 0, **PLAIN))
+    assert other.state == "refused" and other.block.text == f"Na sua sacola, esse item está assim: {FRIED}. Qual você gostaria de tirar?"
+    none = act(world, put("BOLO", 0))
+    assert none.state == "refused" and none.block.text == "Esse item não está na sua sacola." and state(world)[0] == before
+    assert act(world, put("PAO", 0)).state == "applied" and items(cart(world)) == {}
+    assert act(world, put("PAO", 0, **EGG), slot="m2:1").block.text == "Esse item não está na sua sacola."
+
+
+def test_what_has_no_choices_has_no_change_to_make(world, eggs):
+    eggs(1)
+    act(world, put("BOLO", 1), receive(day=_in(1).isoformat()), slot="m2:1")
+    root = look(world).offers
+    assert [offer.ref for offer in root if offer.ref.startswith("change:")] == ["change:PAO"]
+    assert "Trocar" not in next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO").what
+
+
+def test_what_there_is_not_on_another_day_is_said_with_the_day(world):
+    """Dito no dia que ela quer: "não está disponível agora" responde outra pergunta."""
+    journey.seed_product("CAFE", "Café coado", 800, stock_qty=5)
+    Product.objects.filter(sku="CAFE").update(is_sellable=False)
+    said = f"Café coado não está disponível para {_day(3)}."
+    day = receive(day=_in(3).isoformat())
+    assert act(world, put("CAFE", 1), day).block.text == said        # o dia e o item no mesmo passo
+    assert act(world, day, slot="m2:1").state == "applied" and act(world, put("CAFE", 1), slot="m3:1").block.text == said
+    assert f"não está disponível para {_day(3)}" in _said(look(world, "menu", group="tudo", day=_in(3).isoformat()), f"Café coado, {_day(3)}")
+    assert [reading.unavailable(day) for day in (None, _in(0), _in(3))] == [reading.UNAVAILABLE] * 2 + [f"não está disponível para {_day(3)}"]
+    act(world, put("PAO", 0), receive(day=_in(0).isoformat()), slot="m4:1")
+    assert act(world, put("CAFE", 1)).block.text == "Café coado não está disponível agora."
+
+
 def loose(offers) -> list:
     """Os argumentos que aceitam um "sim" ou "não" que só a descrição explica."""
     return [(offer.ref, name) for offer in offers for name, rule in offer.args.items()
@@ -750,6 +899,12 @@ def test_the_hour_is_asked_with_what_the_shop_offers(world, large):
     assert _missing_hour(world) == f"Para essa quantidade não marcamos horário. {PROMISE} Pode ser assim?"
 
 
+@pytest.mark.parametrize("qty, says", [(3, True), (16, False)])
+def test_the_receipt_does_not_say_an_hour_the_shop_does_not_set(world, large, qty, says):
+    told = act(world, put("PAO", qty), receive(mode="pickup", day=_in(1).isoformat())).block.text
+    assert ("Disponível a partir das " in told) is says and ("isponível" in told) is says
+
+
 def test_who_goes_without_an_hour_always_reads_the_promise_once(world, large):
     """Se ela mesma disse "sem horário", ou se a IA perguntou com as palavras dela, quem promete avisar é o recibo."""
     act(world, put("PAO", 16), receive(mode="pickup", day=_in(1).isoformat()))
@@ -759,16 +914,19 @@ def test_who_goes_without_an_hour_always_reads_the_promise_once(world, large):
     act(world, put("PAO", 2), slot="m3:1")
     world.talk.messages.create(role="assistant", kind="note", text=f"Para essa quantidade não marcamos horário. {PROMISE} Pode ser assim?")
     act(world, put("PAO", 16), slot="m4:1")
-    assert act(world, receive(time=NO_HOUR), slot="m5:1").block.text == "Fica sem horário marcado."
+    yes = act(world, receive(time=NO_HOUR), slot="m5:1")        # leu a pergunta e aceitou
+    assert yes.block.text == "Certo. Fica sem horário marcado." and yes.topic        # o resumo, se vier junto, já o conta
+    assert "Certo" not in act(world, receive(pay="pix"), slot="m6:1").block.text
 
 
 def test_the_day_refused_comes_back_to_the_model_with_the_year(world):
-    """A IA escreveu 06/01 com o ano que acaba: só com os dois anos à vista ela conserta, e a pessoa lê a frase da loja."""
+    """A IA escreveu 06/01 com o ano que acaba: só com os dois anos à vista ela conserta, e a pessoa não lê o erro que não é dela."""
     meant = _in(3)
     wrong = meant - timedelta(days=365)
     refused = act(world, put("PAO", 3), receive(day=wrong.isoformat()))
-    assert refused.state == "refused" and refused.block.text == "Não é possível encomendar para uma data passada."
-    assert refused.block.read.endswith(f"data passada. Recebi {wrong:%d/%m/%Y}, e hoje é {_in(0):%d/%m/%Y}.")
+    assert refused.state == "refused" and refused.block.text == ""
+    assert f"data passada. Recebi {wrong:%d/%m/%Y}, e hoje é {_in(0):%d/%m/%Y}." in refused.block.read
+    assert "A pessoa não leu isto" in refused.block.read
     assert act(world, put("PAO", 3), receive(day=meant.isoformat())).state == "applied" and cart(world).data["delivery_date"] == meant.isoformat()
 
 
@@ -1082,5 +1240,6 @@ def test_every_offer_that_changes_says_what_it_is_about(world):
     offers = [*look(world).offers, *look(world, "product", sku="PAO").offers]
     about = {offer.ref: [name for name in offer.args if name not in offer.sets] for offer in offers if offer.kind == "act"}
     assert about == {"put": ["sku"], "put:PAO": ["creme"], "receive": [], "address": [], "note": ["about"], "forget_note": ["noted"],
+                     "change:PAO": [],
                      "allergy": ["about", "whose"], "forget_allergy": ["noted"]}
     assert all(set(offer.sets) <= set(offer.args) for offer in offers)

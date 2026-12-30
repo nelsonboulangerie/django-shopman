@@ -12,6 +12,7 @@ from shopman.shop.models import Conversation, ConversationMessage, OutboundAttem
 from shopman.storefront.concierge import service
 from shopman.storefront.conversation.shelf import ShopShelf, _messages
 from shopman.storefront.tests.conversation._phone import CONNECTION, ask, say
+from shopman.storefront.tests.conversation.test_reading import _options
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
@@ -237,3 +238,32 @@ def test_without_the_mark_the_old_engine_attends(phone, monkeypatch):
     monkeypatch.setattr(service, "_framework_turn", lambda *args: None)
     phone.says("oi")
     assert phone.mind.read == [] and phone.talk.state == "handoff"
+
+
+def _for(day):
+    return ask("receive", mode="", day=day.isoformat(), time="", place="", pay="")
+
+
+def test_the_year_the_mind_got_wrong_is_fixed_in_the_turn_and_nobody_reads_the_mistake(phone):
+    meant = timezone.localdate() + timedelta(days=3)
+    heard = phone.says("é para sábado", _for(meant - timedelta(days=365)), _for(meant), say())
+    assert "Recebi " in phone.mind.read[-2] and f"{meant:%d/%m}" in heard and "passada" not in heard and heard.startswith("Fica para ")
+
+
+@pytest.mark.parametrize("cart", ["com sacola", "sem sacola"])
+def test_who_really_asks_for_a_past_day_is_answered_even_if_the_mind_is_silent(phone, cart):
+    if cart == "sem sacola":
+        Conversation.objects.filter(pk=phone.talk.pk).update(session_key="")
+    heard = phone.says("pra ontem", _for(timezone.localdate() - timedelta(days=1)), say(), say(), say(), say(), say(), say())
+    assert heard.endswith("CEP." if cart == "com sacola" else "chamo alguém da equipe.") and "passada" not in heard
+    assert any("A pessoa não leu isto" in table for table in phone.mind.read)
+
+
+def test_one_without_the_egg_repeated_in_the_turn_leaves_the_other_with_it(phone):
+    """Trocada, a linha muda de nome. A fala continua na mesa, e obedecê-la outra vez tiraria o ovo dos dois."""
+    _options(("adicional", 0, {"ovo": ["ovos"]}))
+    phone.says("2 pães com ovo", ask("put", sku="PAO", total_in_cart=0), ask("product", sku="PAO"), ask("put:PAO", total_in_cart=2, adicional="ovo"), say())
+    phone.says("melhor um sem o ovo", ask("change:PAO", how_many=1, adicional="sem adicional"),
+               ask("change:PAO", which="PAO: + ovo", how_many=1, adicional="sem adicional"), say())
+    session = Session.objects.get(session_key=phone.talk.session_key)
+    assert {line["name"]: int(line["qty"]) for line in session.items if line["sku"] == "PAO"} == {"Pão de campanha": 1, "Pão de campanha (+ ovo)": 1}
