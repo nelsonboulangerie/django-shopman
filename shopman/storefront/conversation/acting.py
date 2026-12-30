@@ -287,16 +287,16 @@ class _Change:
         if not day and (lapsed := requirements.lapsed_day(self.data)):
             self._set(**lapsed)
             self.told.append(("O dia combinado já passou.", "", ""))
-        for call in (call for call in self.asked.puts if not call.args["qty"]):
+        for call in (call for call in self.asked.puts if not call.args["total_in_cart"]):
             self._put(call)
         if day:
             self.page.cart = carts.change_cart_day(**self.door, chosen=reading._date(day), settle=False)
             self._set(delivery_date=day)        # hoje também: no site quem o diz é o formulário, no envio
-        for call in (call for call in self.asked.puts if call.args["qty"]):
+        for call in (call for call in self.asked.puts if call.args["total_in_cart"]):
             self._put(call)
 
     def _put(self, call: Call) -> None:
-        sku, qty = call.args.get("sku") or call.offer.partition(":")[2], call.args["qty"]
+        sku, qty = call.args.get("sku") or call.offer.partition(":")[2], call.args["total_in_cart"]
         mine = [product_options.selection_of(product_options.line_options(line))
                 for line in reading.lines_of(self.page.cart).values() if line["sku"] == sku]
         if call.offer != "put":
@@ -360,7 +360,7 @@ class _Change:
         self._set(**({"delivery_time_slot": reading.windows()[receive["time"]]} if receive["time"] else {}),
                   **({"payment": {"method": method}} if method != chosen else {}))
         now = {"fulfillment_type": receive["mode"], "delivery_time_slot": receive["time"], "payment_method": receive["pay"],
-               "delivery_date": receive["day"] or any(call.args["qty"] for call in self.asked.puts)}
+               "delivery_date": receive["day"] or any(call.args["total_in_cart"] for call in self.asked.puts)}
         refusal, drops, told = requirements.settle(
             self.data, self.page.cart.items, asked={field for field, said in now.items() if said}, payment_methods=methods, **self.door)
         if refusal:

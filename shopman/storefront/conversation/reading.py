@@ -181,8 +181,8 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
     """O que se pode mudar. Toda oferta declara o resultado, e "" mantém o que já está."""
     kinds, twins = resolve_channel_policy(page.channel).fulfillment_types, [name for name in lines_of(page.cart) if name not in skus]
     return [
-        _act("put", "Na sacola ficam qty deste item, contando os que já estão. Zero tira. Vários, com o dia e o endereço, vão no mesmo passo.",
-             sku={"enum": skus}, qty=COUNT),
+        _act("put", "Quanto deste item fica na sacola, contando os que já estão. Zero tira. Vários, com o dia e o endereço, vão no mesmo passo.",
+             sku={"enum": skus}, total_in_cart=COUNT),
         _act("receive", 'Como a pessoa recebe e paga: day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
              mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows()]}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
@@ -425,13 +425,13 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
         page.add(f"No lugar de {name}", f"a casa tem {other['name']}" if other else "a casa não tem outro parecido")
     if not item.option_groups:
         return None
-    args: dict[str, Json] = {"qty": COUNT}
+    args: dict[str, Json] = {"total_in_cart": COUNT}
     for group in item.option_groups:
         named = choices((option["ref"], option["label"]) for option in group["options"])
         args |= {group["ref"]: {"enum": [*([] if group["min"] else [f"sem {_inside(group['label'])}"]), *named]}} if group["max"] == 1 else {
             f"{group['ref']}_{ref}": {"enum": [f"com {_inside(label)}", f"sem {_inside(label)}"]} for label, ref in named.items()}
-    return [_act(f"put:{sku}", f"Na sacola ficam qty de {name} com exatamente estas escolhas. Zero tira. Trocar a escolha é zero na "
-                 "antiga e qty na nova.", **args)]
+    return [_act(f"put:{sku}", f"Quanto de {name}, com exatamente estas escolhas, fica na sacola. Zero tira. Trocar a escolha é zero na "
+                 "antiga e a quantidade na nova.", **args)]
 
 
 def _offered(page: _Page, item, day: date | None, most: str | None = None) -> None:

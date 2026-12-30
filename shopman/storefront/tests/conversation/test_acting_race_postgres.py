@@ -68,7 +68,7 @@ def _slots(world) -> list[str]:
 def test_the_same_slot_twice_at_once_changes_once(world, monkeypatch):
     made, real = [], _Change.made
     monkeypatch.setattr(_Change, "made", lambda self: made.append(1) or real(self))
-    put = Call("put", {"sku": "PAO", "qty": 5})
+    put = Call("put", {"sku": "PAO", "total_in_cart": 5})
     first, second = _together(world, monkeypatch, (put, "m1:1"), (put, "m1:1"))
     assert first == second and first.state == "applied" and len(made) == 1
     assert _items(world) == {"PAO": 5} and _slots(world) == ["m1:1"]
@@ -76,13 +76,13 @@ def test_the_same_slot_twice_at_once_changes_once(world, monkeypatch):
 
 def test_two_messages_at_once_lose_neither_the_change_nor_the_receipt(world, monkeypatch):
     note = Call("note", {"about": "pedido", "text": "sem sacola"})
-    done = _together(world, monkeypatch, (Call("put", {"sku": "PAO", "qty": 5}), "m1:1"), (note, "m2:1"))
+    done = _together(world, monkeypatch, (Call("put", {"sku": "PAO", "total_in_cart": 5}), "m1:1"), (note, "m2:1"))
     assert [receipt.state for receipt in done] == ["applied", "applied"] and _slots(world) == ["m1:1", "m2:1"]
     assert _items(world) == {"PAO": 5} and Session.objects.get(state="open").data["order_notes"] == "sem sacola"
 
 
 def test_two_quantities_at_once_never_add_up(world, monkeypatch):
-    _together(world, monkeypatch, *((Call("put", {"sku": "PAO", "qty": qty}), f"m{qty}:1") for qty in (3, 5)))
+    _together(world, monkeypatch, *((Call("put", {"sku": "PAO", "total_in_cart": qty}), f"m{qty}:1") for qty in (3, 5)))
     assert _items(world)["PAO"] in (3, 5) and _slots(world) == ["m3:1", "m5:1"]
 
 
@@ -90,7 +90,7 @@ def test_two_first_messages_of_someone_unknown_open_one_cart(world, monkeypatch)
     """Sem conta não há cliente a trancar: quem segura é a conversa."""
     Session.objects.all().delete()
     Conversation.objects.filter(pk=world.talk.pk).update(customer_ref="", session_key="")
-    done = _together(world, monkeypatch, *((Call("put", {"sku": "PAO", "qty": qty}), f"m{qty}:1") for qty in (3, 5)), assurance="anonymous")
+    done = _together(world, monkeypatch, *((Call("put", {"sku": "PAO", "total_in_cart": qty}), f"m{qty}:1") for qty in (3, 5)), assurance="anonymous")
     assert [receipt.state for receipt in done] == ["applied", "applied"] and _slots(world) == ["m3:1", "m5:1"]
     assert Session.objects.filter(state="open").count() == 1 and _items(world)["PAO"] in (3, 5)
 
@@ -119,7 +119,7 @@ def test_deleting_the_account_at_the_same_time_never_deadlocks(world, monkeypatc
     def change():
         if winner == "a exclusão":
             deleting.wait(20)
-        return ShopStore().act(Party(str(world.talk.pk), "verified", 0), (Call("put", {"sku": "PAO", "qty": 5}),), slot="m1:1")
+        return ShopStore().act(Party(str(world.talk.pk), "verified", 0), (Call("put", {"sku": "PAO", "total_in_cart": 5}),), slot="m1:1")
 
     def delete():
         if winner == "a mudança":
@@ -150,7 +150,7 @@ def test_the_sweep_of_the_minutes_erases_neither_the_receipt_nor_the_allergy(wor
         marked.set()
 
     receipt, _none = _at_once(
-        lambda: ShopStore().act(Party(str(world.talk.pk), "verified", 0), (Call("put", {"sku": "PAO", "qty": 5}), allergy), slot="m1:1"), sweep)
+        lambda: ShopStore().act(Party(str(world.talk.pk), "verified", 0), (Call("put", {"sku": "PAO", "total_in_cart": 5}), allergy), slot="m1:1"), sweep)
     flags = Conversation.objects.get(pk=world.talk.pk).flags
     assert receipt.state == "applied" and _slots(world) == ["m1:1"] and [one["about"] for one in flags["avoids"]] == ["ovos"]
     assert flags["inbound_sweep"] == {"checked_at": "agora"}

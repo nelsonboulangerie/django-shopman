@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
@@ -15,7 +16,9 @@ from shopman.offerman.models import ListingItem, Product
 from shopman.orderman.models import Session
 from shopman.stockman.models import Hold
 
-from shopman.shop.conversational.kernel.contracts import Answer, Call, Party
+from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, Party, Profile, Say
+from shopman.shop.conversational.kernel.contracts import Conversation as Talk
+from shopman.shop.conversational.kernel.turn import turn
 from shopman.shop.models import Conversation, ConversationBinding, DeliveryDistanceBand, DeliveryZone
 from shopman.shop.services import attributes, cep_lookup, geocoding
 from shopman.shop.services import cart as carts
@@ -89,7 +92,7 @@ def atlas(monkeypatch):
 
 
 def put(sku, qty, **choices):
-    return Call(f"put:{sku}", {"qty": qty, **choices}) if choices else Call("put", {"sku": sku, "qty": qty})
+    return Call(f"put:{sku}", {"total_in_cart": qty, **choices}) if choices else Call("put", {"sku": sku, "total_in_cart": qty})
 
 
 def receive(**said):
@@ -226,6 +229,35 @@ def test_swap_one_for_another(world):
 def test_it_is_two_and_not_three(world):
     act(world, put("PAO", 3))
     assert "Mudei para 2 Pão" in act(world, put("PAO", 2), slot="m2:1").block.text and items(cart(world)) == {"Pão de campanha": 2}
+
+
+def test_two_more_with_three_in_the_cart_is_five(world):
+    """O nome diz que é o total, e a mesa diz quanto já há, também quando a IA acabou de consultar o item."""
+    act(world, put("PAO", 3))
+    seen = []
+
+    class Script:
+        def step(self, table):
+            seen.append(table)
+            if len(seen) == 1:
+                return (Call("product", {"sku": "PAO"}),)
+            if len(seen) == 2:
+                already = re.search(r"^Na sacola, (\d+) Pão de campanha", "\n".join(table.views), re.M)
+                return (Call("put", {"sku": "PAO", "total_in_cart": int(already[1]) + 2}),)
+            return Say(("Pronto.",))
+
+    class Shelf:
+        def load(self, key):
+            return Talk(0, "auto", (Inbound("t1", timezone.now(), "text", "mais 2 pães"),), "", None, "", (), "verified", ())
+
+        def save(self, rev, consumed, out, record):
+            assert not record.failures
+
+    turn(str(world.talk.pk), store=ShopStore(), model=Script(), shelf=Shelf(), clock=timezone.now, checks=(), readers=(),
+         profile=Profile(max_steps=4, deadline_s=20, settle_s=3, fallback="Tive um tropeço aqui."))
+    offers = {offer.ref: offer for offer in seen[1].offers}
+    assert offers["put"].args.keys() == {"sku", "total_in_cart"} and "contando os que já estão" in offers["put"].what
+    assert items(cart(world)) == {"Pão de campanha": 5} and "Na sacola, 5 Pão de campanha" in "\n".join(seen[2].views)
 
 
 def test_two_requests_of_the_same_kind_are_one(world):
