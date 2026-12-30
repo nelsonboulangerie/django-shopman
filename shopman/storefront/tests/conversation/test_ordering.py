@@ -22,7 +22,14 @@ from shopman.shop.tests.test_teto_proposto_dia_sem_plano import _sugestao
 from shopman.storefront.conversation import closing, reading, shell
 from shopman.storefront.conversation.shelf import ShopShelf
 from shopman.storefront.tests.conversation._phone import CPF, SUBJECT, ask, say
-from shopman.storefront.tests.conversation.test_acting import NO_HOUR, PROMISE, atlas, avoid, put, receive  # noqa: F401
+from shopman.storefront.tests.conversation.test_acting import (  # noqa: F401
+    HOURLESS,
+    PROMISE,
+    atlas,
+    avoid,
+    put,
+    receive,
+)
 from shopman.storefront.tests.conversation.test_closing import act, ordered, ready
 from shopman.storefront.tests.conversation.test_reading import _in
 from shopman.storefront.tests.e2e import _journey as journey
@@ -178,25 +185,38 @@ def _bakes_to_order(monkeypatch, sku, usual, limit):
     _sugestao(monkeypatch, {sku: usual})
 
 
-def test_the_large_order_reads_the_promise_accepts_and_is_born_without_an_hour(phone, monkeypatch):
-    """40 unidades: a casa não marca hora, diz isso no lugar de "qual horário?", e o "pode ser" fica sem horário marcado."""
+def test_the_large_order_is_told_it_has_no_hour_and_the_talk_goes_on(phone, monkeypatch):
+    """40 unidades: a casa conta que não marca hora e pergunta o que falta. Insistir na hora não para a conversa nem a marca."""
     _bakes_to_order(monkeypatch, "PAO", usual=20, limit=120)
-    question = f"Para essa quantidade não marcamos horário. {PROMISE} Pode ser assim?"
     heard = phone.says("quero 40 pães para retirar", {"calls": [
-        *ask("put", sku="PAO", total_in_cart=40)["calls"],
-        *ask("receive", mode="pickup", day=_in(3).isoformat(), time="", place="", pay="pix")["calls"]]}, say())
-    assert "Coloquei" in heard or "Agora são 40" in heard, heard
-    assert heard.endswith(question), heard
-    heard = phone.says("queria às 15h", say())        # não há 15h na lista: a IA não tem o que pedir, e quem responde é a casa
-    assert heard.endswith(question), heard
-    assert '"Sem horário marcado"' in phone.mind.read[-1] and "15h às" not in phone.mind.read[-1].partition('"offers"')[2]
+        *ask("put", sku="PAO", total_in_cart=40)["calls"], *ask("receive", mode="pickup", day=_in(3).isoformat(), time="", place="", pay="")["calls"]]}, say())
+    assert HOURLESS in heard and heard.endswith("Como você prefere pagar?"), heard
+    hour = next(label for label in reading.windows() if label.startswith("A partir das 15h"))
+    heard = phone.says("às 15h", ask("receive", mode="", day="", time=hour, place="", pay=""), say())
+    assert heard.startswith(HOURLESS) and heard.endswith("Como você prefere pagar?"), heard
     phone.mind.verdicts["sim"] = "yes"
-    heard = phone.says("pode ser", ask("receive", mode="", day="", time=NO_HOUR, place="", pay=""), say())
-    assert heard.endswith("Posso registrar?") and "sem horário marcado" in heard and PROMISE not in heard, heard
+    heard = phone.says("no pix", ask("receive", mode="", day="", time="", place="", pay="pix"), say())
+    assert heard.endswith("Posso registrar?") and f"sem horário marcado. {PROMISE}\n" in heard and heard.count(PROMISE) == 1, heard
     phone.takes_a_minute()
     phone.says("sim")
     order = Order.objects.get()
     assert (order.data["delivery_time_slot"], [int(item.qty) for item in order.items.exclude(sku__startswith="__")]) == ("no-set-time", [40])
+
+
+def test_the_yes_to_an_hour_the_shop_no_longer_sets_reads_the_promise_first(phone, monkeypatch):
+    """Entre o resumo e o sim, o pedido virou grande: o sim não vale para o que ela não leu."""
+    hour = next(label for label in reading.windows() if label.startswith("A partir das 15h"))
+    act(phone.world, put("PAO", 2), receive(mode="pickup", day=_in(3).isoformat(), time=hour, pay="pix"))
+    phone.mind.verdicts["sim"] = "yes"
+    heard = phone.says("quero fechar", ask("close"), say())
+    assert heard.endswith("Posso registrar?") and PROMISE not in heard, heard
+    phone.takes_a_minute()
+    monkeypatch.setattr("shopman.shop.services.stock.beyond_suggestion", lambda lines, day: True)
+    heard = phone.says("sim")
+    assert not Order.objects.exists() and f"sem horário marcado. {PROMISE}" in heard and heard.endswith("Posso registrar?"), heard
+    phone.takes_a_minute()
+    phone.says("sim")
+    assert Order.objects.get().data["delivery_time_slot"] == "no-set-time"
 
 
 @pytest.mark.usefixtures("atlas")
@@ -218,12 +238,3 @@ def test_outside_the_area_the_place_comes_before_the_day(phone):
     assert heard.endswith(way_out), heard
     heard = phone.says("então retiro", ask("receive", mode="pickup", day="", time="", place="", pay=""), say())
     assert "fora da nossa área" not in heard and "horário" in heard, heard
-
-
-def test_the_promise_is_heard_even_after_the_mind_asked_the_hour_in_its_own_words(phone, monkeypatch):
-    _bakes_to_order(monkeypatch, "PAO", usual=20, limit=120)
-    act(phone.world, receive(mode="pickup", day=_in(3).isoformat()))
-    heard = phone.says("quero 40 pães", ask("put", sku="PAO", total_in_cart=40), say("Qual horário você prefere?"))
-    assert heard.endswith("Qual horário você prefere?") and PROMISE not in heard
-    heard = phone.says("às 15h", say())
-    assert PROMISE in heard and heard.endswith("Pode ser assim?")
