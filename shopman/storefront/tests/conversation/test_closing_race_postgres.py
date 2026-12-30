@@ -7,16 +7,23 @@ from threading import Barrier, Event
 from uuid import uuid4
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 from django.utils import timezone
+from shopman.orderman.exceptions import InvalidTransition
 from shopman.orderman.models import Order, Session
+from shopman.payman.service import PaymentService
 
 from shopman.shop.attribute_defaults import ensure_definitions
+from shopman.shop.conversational.kernel.contracts import Call
 from shopman.shop.models import Conversation
+from shopman.shop.services import checkout, customer_orders, operator_orders, payment, pix_confirmation
+from shopman.shop.services.refusals import OperatorRefusal
+from shopman.storefront.concierge import service
 from shopman.storefront.conversation import acting, closing
 from shopman.storefront.services import account_privacy
+from shopman.storefront.tests.conversation.test_acting import _hears
 from shopman.storefront.tests.conversation.test_acting_race_postgres import _at_once
-from shopman.storefront.tests.conversation.test_closing import answer, ready, stranger
+from shopman.storefront.tests.conversation.test_closing import act, answer, look, ordered, ready, stranger
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -110,3 +117,200 @@ def test_a_yes_while_the_account_is_deleted_never_deadlocks(world, monkeypatch, 
     assert receipt.state == "applied" and Order.objects.count() == 1
     if proven:        # pedido em andamento segura a exclusão, como no site
         assert isinstance(gone, account_privacy.AccountDeletionBlocked) and active and talk.exists()
+
+
+# ── cancelar e o dinheiro ────────────────────────────────────────────────────
+
+
+def _asked_to_cancel(world, *, status="new", paid=False):
+    """Um pedido com o Pix de pé (``g1``), e a pergunta do cancelamento que a pessoa leu."""
+    order = ordered(world)
+    intent = PaymentService.create_intent(order.ref, order.total_q, "pix", gateway="mock", gateway_id="g1")
+    Order.objects.filter(pk=order.pk).update(status=status, data={**order.data, "payment": {**order.data["payment"], "intent_ref": intent.ref}})
+    if paid:
+        _pays()
+    assert act(world, Call("cancel", {"order": order.ref}), slot="m2:1").state == "applied"
+    return order, look(world).ask
+
+
+def _pays():
+    pix_confirmation.confirm_pix(txid="g1", e2e_id="e1", amount="50.00")
+
+
+def _money(order) -> tuple[int, int]:
+    """O que entrou e o que voltou, em todas as cobranças do pedido."""
+    intents = PaymentService.get_by_order(order.ref)
+    return tuple(sum(total(intent.ref) for intent in intents) for total in (PaymentService.captured_total, PaymentService.refunded_total))
+
+
+def _the_yes_holds(monkeypatch, other: Event, found):
+    """O sim para depois de conferir a pergunta e antes de cancelar. ``seen`` guarda o que ``found`` lê nessa hora."""
+    checked, seen, real = Event(), [], customer_orders.cancel
+
+    def cancelling(order, **who):
+        checked.set()
+        other.wait(2)        # com a trava o outro espera do lado de fora, e isto só passa o prazo
+        seen.append(found(Order.objects.get(pk=order.pk)))
+        return real(order, **who)
+
+    monkeypatch.setattr(customer_orders, "cancel", cancelling)
+    return checked, seen
+
+
+def _first(work, done: Event, released: Event):
+    """O outro lado chega antes: fez o que fez, ainda não confirmou no banco, e o sim chega nesse instante."""
+    with transaction.atomic():
+        result = work()
+        done.set()
+        released.wait(2)
+    return result
+
+
+@pytest.mark.parametrize("status", ["new", "accepted"])
+@pytest.mark.parametrize("winner", ["o sim", "o Pix"])
+def test_the_pix_that_lands_while_the_person_cancels_is_what_she_read_and_never_stays(world, monkeypatch, winner, status):
+    """O que a pergunta disse do dinheiro é o que há na hora de cancelar, e Pix pago não fica em pedido cancelado."""
+    order, ask = _asked_to_cancel(world, status=status)
+    assert "Nada foi cobrado até agora." in ask.block.text
+    landed, answered = Event(), Event()
+    if winner == "o sim":
+        checked, seen = _the_yes_holds(monkeypatch, landed, payment.captured_balance_q)
+
+        def pays():
+            checked.wait(20)
+            _pays()
+            landed.set()
+
+        receipt, _none = _at_once(lambda: answer(world, ask), pays)
+        assert receipt.state == "applied" and seen == [0]        # leu "nada foi cobrado", e era verdade ao cancelar
+    else:
+        capture = pix_confirmation._capture_charge
+        monkeypatch.setattr(pix_confirmation, "_capture_charge", lambda *args, **more: _first(lambda: capture(*args, **more), landed, answered))
+
+        def yes():
+            landed.wait(20)
+            receipt = answer(world, ask)
+            answered.set()
+            return receipt
+
+        receipt, _none = _at_once(yes, _pays)
+        order.refresh_from_db()
+        assert receipt.state == "refused" and order.status == status and _money(order) == (5000, 0)
+        again = look(world).ask
+        assert again.id != ask.id and "devolvemos os R$ 50,00 do seu Pix" in again.block.text.replace("\u00a0", " ")
+        assert answer(world, again).state == "applied"
+    _pays()        # o provedor repete o aviso: nem segunda entrada, nem segunda devolução
+    order.refresh_from_db()
+    assert order.status == "cancelled" and _money(order) == (5000, 5000)
+
+
+@pytest.mark.parametrize("status", ["new", "accepted"])
+def test_the_cancel_that_lands_between_the_money_and_the_news_of_it(world, monkeypatch, status):
+    """O dinheiro entrou, o pedido ainda não foi avisado, e a pessoa, que já lê "devolvemos", cancela nesse meio."""
+    order, _ask = _asked_to_cancel(world, status=status)
+    booked, answered, claim = Event(), Event(), pix_confirmation._claim_paid_dispatch
+
+    def claiming(*args):
+        booked.set()
+        answered.wait(20)
+        return claim(*args)
+
+    def yes():
+        booked.wait(20)
+        ask = look(world).ask
+        assert "devolvemos os R$ 50,00 do seu Pix" in ask.block.text.replace("\u00a0", " ")
+        receipt = answer(world, ask)
+        answered.set()
+        return receipt
+
+    monkeypatch.setattr(pix_confirmation, "_claim_paid_dispatch", claiming)
+    receipt, _none = _at_once(yes, _pays)
+    order.refresh_from_db()
+    assert receipt.state == "applied" and order.status == "cancelled" and _money(order) == (5000, 5000)
+
+
+@pytest.mark.parametrize("winner", ["o sim", "a cozinha"])
+def test_the_kitchen_that_starts_while_the_person_cancels_never_cooks_a_cancelled_order(world, monkeypatch, winner):
+    order, ask = _asked_to_cancel(world, status="accepted", paid=True)
+    assert "devolvemos os R$ 50,00 do seu Pix" in ask.block.text.replace("\u00a0", " ")
+    started, answered = Event(), Event()
+
+    def cooks():
+        try:
+            return operator_orders.advance_order(Order.objects.get(pk=order.pk), actor="cozinha")
+        except (OperatorRefusal, InvalidTransition) as error:
+            return error
+
+    if winner == "o sim":
+        checked, seen = _the_yes_holds(monkeypatch, started, lambda now: now.status)
+
+        def kitchen():
+            checked.wait(20)
+            result = cooks()
+            started.set()
+            return result
+
+        receipt, cooked = _at_once(lambda: answer(world, ask), kitchen)
+        order.refresh_from_db()
+        assert receipt.state == "applied" and seen == ["accepted"] and isinstance(cooked, Exception)
+        assert order.status == "cancelled" and _money(order) == (5000, 5000)
+        return
+
+    def yes():
+        started.wait(20)
+        receipt = answer(world, ask)
+        answered.set()
+        return receipt
+
+    receipt, cooked = _at_once(yes, lambda: _first(cooks, started, answered))
+    order.refresh_from_db()
+    assert receipt.state == "refused" and cooked == order.status == "preparing" and _money(order) == (5000, 0)
+    assert "não pode mais ser cancelado" in look(world).ask.block.text
+
+
+# ── a equipe assume ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("winner", ["o sim", "a equipe"])
+def test_the_team_that_takes_over_while_the_person_says_yes(world, monkeypatch, winner):
+    """Pedido que nasce, nasce com a conversa ainda da Concierge, e a equipe o encontra. Depois que ela assume, não nasce."""
+    ask = ready(world)
+    _hears(world, "sim")
+    taken, answered, seen = Event(), Event(), []
+
+    def takes():
+        talk = Conversation.objects.get(pk=world.talk.pk)
+        return service.mark_handoff(talk, talk.transport_bindings.get(), "Equipe assumiu a conversa")
+
+    if winner == "o sim":
+        checked, real = Event(), checkout.process_ops
+
+        def sealing(**order):
+            checked.set()
+            taken.wait(2)
+            seen.append(Conversation.objects.get(pk=world.talk.pk).state)
+            return real(**order)
+
+        monkeypatch.setattr(checkout, "process_ops", sealing)
+
+        def team():
+            checked.wait(20)
+            takes()
+            taken.set()
+
+        receipt, _none = _at_once(lambda: answer(world, ask), team)
+        talk = Conversation.objects.get(pk=world.talk.pk)
+        assert receipt.state == "applied" and seen == ["active"]
+        assert talk.state == "handoff" and talk.last_order_ref == Order.objects.get().ref
+        assert ask.id in [slot for slot, *_told in talk.flags["receipts"]]        # a equipe não apaga o recibo
+        return
+
+    def yes():
+        taken.wait(20)
+        receipt = answer(world, ask)
+        answered.set()
+        return receipt
+
+    receipt, _none = _at_once(yes, lambda: _first(takes, taken, answered))
+    assert receipt.state == "refused" and not Order.objects.exists() and Session.objects.filter(state="open").count() == 1
+    assert Conversation.objects.get(pk=world.talk.pk).state == "handoff"

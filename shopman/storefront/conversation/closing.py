@@ -344,7 +344,8 @@ class _Desk:
             return self._document(change.value)
         of, _sep, rest = change.ask.partition(":")
         if of == "cancel":        # o Pix que cai agora espera, e o que a pergunta diz do dinheiro continua verdade
-            payment.lock_order_payment(Order.objects.select_for_update().get(ref=rest.partition(":")[0]))
+            payment.lock_order_payment(held := Order.objects.select_for_update().get(ref=rest.partition(":")[0]))
+            self.orders = [held if order.pk == held.pk else order for order in self.orders]        # lido antes da trava, já podia ter mudado
         born = next((order for order in self.orders if of == "order" and order.session_key == rest.partition(":")[0]), None)
         yes = change.value in (True, "yes")
         if born:        # outro sim já fechou esta sacola
