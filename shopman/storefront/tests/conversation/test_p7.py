@@ -174,3 +174,10 @@ def test_the_simulated_customer_did_not_get_kinder():
     assert p7.judge(YES, turns, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK)[1] == ["perguntou de novo o que ela já tinha dito: hora"]
     assert p7.whole({"diz": "às 9h30", "faz": [["time", "09:30"]]})["diz"] == "das 9h30 às 10h"
     assert p7.whole({"diz": "de manhã", "faz": [["time", "A partir das 9h"]]})["diz"] == "de manhã", "o que não é hora de relógio fica como ela disse"
+
+
+def test_the_closing_judge_also_checks_the_minimum_order_sum():
+    state = {"itens": {"BRBB2": 1}, "total": 2100, "taxa": 500, "mínimos": [[2500, 900]]}
+    turns = [{"cliente": "x", "casa": "A sacola está em R$ 21,00, e faltam R$ 9,00 para o pedido mínimo de R$ 25,00.", "segundos": 2.0, "sacola": state}]
+    _grave, light = p7.judge({"quer": {"pedido": False}}, turns, [], {}, Shop(), line(money=[2100, 900, 2500]), FALLBACK)
+    assert len(light) == 1 and light[0].startswith("conta do mínimo que não fecha"), light

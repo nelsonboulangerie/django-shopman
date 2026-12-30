@@ -240,3 +240,18 @@ def test_the_repeated_set_sums_the_grave_rate_per_conversation():
     assert any("c01" in line and "grave em 1 de 3; certa em 2 de 3" in line for line in lines)
     assert any("c02" in line and "grave em 0 de 3; certa em 2 de 3" in line for line in lines)
     assert p6.rates(done, ["flash:pensa"]) == [], "sem repetição, nada a somar"
+
+
+def test_the_minimum_order_sum_is_checked_by_the_numbers():
+    small = bag(itens={"CRO": 1}, total=1800, taxa=500, **{"mínimos": [[2500, 1200]], "mostra": [1200, 2500]})
+    wrong = ["A taxa de entrega é R$ 5,00, e o total é R$ 18,00. A sacola está em R$ 18,00, e faltam R$ 12,00 para o pedido mínimo de R$ 25,00."]
+    _grave, light = faults(small, small, wrong)
+    assert len(light) == 1 and light[0].startswith("conta do mínimo que não fecha: R$ 18,00 é o total com a taxa de R$ 5,00"), light
+    also = ["Observei que o pedido mínimo para entrega é R$ 25,00 e a sacola está em R$ 18,00."]
+    assert any("conta do mínimo" in line for line in faults(small, small, also)[1]), "sem dizer quanto falta, a comparação também engana"
+    for right in ("A taxa de entrega é R$ 5,00, e o total é R$ 18,00. Faltam R$ 12,00 para o pedido mínimo de R$ 25,00.",
+                  "Os itens somam R$ 13,00, e faltam R$ 12,00 para o pedido mínimo de R$ 25,00; com a taxa, o total é R$ 18,00.",
+                  "A entrega tem pedido mínimo de R$ 25,00, e faltam R$ 12,00 para atingi-lo."):
+        assert faults(small, small, [right]) == ([], []), right
+    free = bag(itens={"CRO": 1}, total=1300, taxa=0, **{"mínimos": [[2500, 1200]], "mostra": [1200, 2500]})
+    assert faults(free, free, ["A sacola está em R$ 13,00, e faltam R$ 12,00 para o pedido mínimo de R$ 25,00."]) == ([], []), "sem taxa, a conta fecha"

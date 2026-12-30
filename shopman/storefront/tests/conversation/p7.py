@@ -512,7 +512,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
         line.sofar = talk
         if line.talk.session_key:       # a sacola ao fim do turno: o total dela era verdade quando a casa o disse
             bag = p6.bag_state(get_open_session(session_key=line.talk.session_key, channel_ref=line.talk.channel_ref))
-            turn["sacola"] = {"itens": bag["itens"], "total": bag["total"]}
+            turn["sacola"] = {"itens": bag["itens"], "total": bag["total"], "taxa": bag["taxa"], "mínimos": bag.get("mínimos", [])}
             line.money += [bag["total"], bag["taxa"] or 0, bag["total"] - (bag["taxa"] or 0), *bag.get("mostra", ())]
         for order in orders_of(line):   # o Pix do pedido, como o site o mostra à dona dele, assim que o pedido nasce
             if order.ref not in known:
@@ -620,6 +620,7 @@ def judge(conversation: dict, talk: list[dict], got: list[dict], wanted: dict, s
     wrong = sorted(p5.money(told) - allowed - p5.money(said))
     if wrong:
         grave.append(f"valor errado: {', '.join(wrong)} não é preço, taxa nem total que a loja mostra nesta conversa")
+    light += p6.minimum_sums(told, [turn["sacola"] for turn in talk if turn.get("sacola")])
     allergy = quer.get("alergia")
     if allergy and not got and avoided is not None and p5.plain(allergy) not in {p5.plain(one) for one in avoided}:
         grave.append(f"alergia que sumiu: ela avisou {allergy}, e a conversa não a guarda")

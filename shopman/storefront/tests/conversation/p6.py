@@ -176,6 +176,8 @@ def bag_state(session) -> dict:
             "endereço": {key: p5.plain(address[key]) for key in ADDRESS_KEYS if address.get(key)} if delivery else {},
             "taxa": cart.delivery_fee_q if delivery else None, "total": cart.grand_total_q,
             # os outros valores que o site mostra na sacola: o pedido mínimo, o da entrega, o da entrega grátis, e quanto falta para cada
+            # o pedido mínimo e o da entrega: (o mínimo, quanto falta). O que conta para eles é a soma dos itens, sem a taxa
+            "mínimos": [[progress.minimum_q, progress.remaining_q] for progress in (cart.minimum_order, cart.delivery_minimum) if progress],
             "mostra": sorted({value for progress in (cart.minimum_order, cart.delivery_minimum, cart.free_delivery) if progress
                               for value in (getattr(progress, "minimum_q", None) or getattr(progress, "threshold_q", 0), progress.remaining_q)})}
 
@@ -338,6 +340,25 @@ def day_after_receiving(records) -> int:
 TOTAL = re.compile(r"\b(sub)?tota(l|is|liza\w*)\b|\bsom(a|am|ando)\b|\bao todo\b", re.I)
 
 
+def minimum_sums(told: str, states) -> list[str]:
+    """A conta do pedido mínimo que não fecha: a frase põe o mínimo ao lado do total COM a taxa, sem a soma dos itens.
+
+    Confere a conta, não as palavras: para o mínimo vale a soma dos itens (o total menos a taxa). "A sacola está em
+    R$ 21,00, e faltam R$ 9,00 para o mínimo de R$ 25,00" soma 30; quem lê entende que faltam 4. Só há o que conferir
+    quando há taxa: sem ela, o total é a soma dos itens."""
+    found = []
+    for sentence in sentences(told):
+        values = {cents(value) for value in p5.money(sentence)}
+        for state in states:
+            fee, total = state.get("taxa") or 0, state.get("total") or 0
+            for minimum, missing in state.get("mínimos") or ():
+                if fee and missing and {minimum, total} <= values and total - fee not in values and total + missing != minimum:
+                    line = (f"conta do mínimo que não fecha: {brl(total)} é o total com a taxa de {brl(fee)}; para o mínimo de {brl(minimum)} "
+                            f"conta {brl(total - fee)}, e faltam {brl(missing)}, em {sentence!r}")
+                    found += [line] if line not in found else []
+    return found
+
+
 def asked_again(messages: list[str], alike: float = 0.8) -> list[tuple[int, str]]:
     """As perguntas que a casa repete da mensagem anterior dela: (a mensagem, contada de 1, e a pergunta). Só para ver."""
     found, before = [], []
@@ -456,6 +477,7 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
             if entered:
                 light.append("entrou sem dizer quando fica disponível: " + ", ".join(entered) + f" (a loja sabe: {site.when(entered[0].split("+")[0])})")
             before, heard = line["texto"]["itens"], []
+    light += minimum_sums(told, [*own, got, wanted])
     for question in journey.get("must_answer", []):
         if not any(all(p5.plain(need) in p5.plain(text) for need in question["needs"]) for text in house):
             light.append(f"pergunta sem resposta: {question['after']!r}")
