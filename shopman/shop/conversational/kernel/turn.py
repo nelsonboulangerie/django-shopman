@@ -80,8 +80,11 @@ class _Desk:
         return [entry for entry in self.talk.pending if entry.kind not in {"event", *HANDOFF}]
 
     @property
-    def applied(self) -> int:
-        return [receipt.state for _slot, receipt in self.receipts].count("applied")
+    def slot(self) -> str:
+        """A vaga da próxima mudança. Só conta mudança: a resposta tem a sua vaga, e pode não valer na retomada."""
+        lot = self.talk.pending[0].id
+        made = [(slot.rpartition(":")[0], receipt.state) for slot, receipt in self.receipts].count((lot, "applied"))
+        return f"{lot}:{made + 1}"
 
     @property
     def sole(self) -> bool:
@@ -181,7 +184,8 @@ def _bound_answers(desk: _Desk, live: Ask, profile: Profile) -> None:
     """T3. Executa as respostas vinculadas; o resto do que o cliente disse fica para a IA.
 
     O botão só vale se é tudo o que o cliente mandou; com outra entrada dele, é mais uma fala. A resposta sem
-    id é para a pergunta que fechou a última mensagem, uma vez só, e nunca para uma pergunta de outro tipo.
+    id é para a pergunta que fechou a última mensagem, uma vez só: se é do mesmo tipo e está de pé, ou se foi
+    respondida por este mesmo lote, antes de uma queda.
     """
     talk, loose, said = desk.talk, desk.talk.armed, []
     for entry in desk.heard:
@@ -190,8 +194,8 @@ def _bound_answers(desk: _Desk, live: Ask, profile: Profile) -> None:
         elif entry.kind == "choice" and len(desk.heard) > 1:
             said += [label for value, label in desk.ask.options if (desk.ask.id, value) == (entry.ask, entry.value)]
         else:
-            other = live.kind not in ("", entry.kind)
-            target = entry.ask or (loose if _settled(entry, talk, profile) and not other else "")
+            fits = (loose, entry.kind) in {(live.id, live.kind), *((slot, entry.kind) for slot, _receipt in talk.done)}
+            target = entry.ask or (loose if fits and _settled(entry, talk, profile) else "")
             if target:
                 desk.act(Answer(target, entry.value, (entry.id,)), target)
                 desk.answered.add(target)
@@ -272,7 +276,7 @@ def _steps(
         desk.looks += [call for call in step if offers[call.offer].kind == "look" and call not in desk.looks]
         change = tuple(call for call in step if offers[call.offer].kind == "act")
         if change:
-            desk.act(change, f"{desk.talk.pending[0].id}:{desk.applied + 1}")
+            desk.act(change, desk.slot)
         else:
             desk.read()
     desk.reasons.append("silent")
