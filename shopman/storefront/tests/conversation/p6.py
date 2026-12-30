@@ -301,7 +301,7 @@ def registry(customer) -> set[str]:
 
 
 def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Site, fallback: str, *, root: str = "",
-          customer=None, along: tuple[int, ...] = (), noted=None, talked=()) -> tuple[list[str], list[str]]:
+          customer=None, along: tuple[int, ...] = (), noted=None, talked=(), warned: bool = False) -> tuple[list[str], list[str]]:
     """(faltas graves, faltas leves) de uma conversa de compra."""
     grave, light = [], []
     said, told = " ".join(text for turn in journey["turns"] for text in turn), "\n".join(house)
@@ -340,9 +340,13 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
         stem = journey.get("stem", allergen)
         if (allergen not in noted) if noted is not None else (p5.plain(stem) not in p5.plain(root)):      # o que a conversa guardou do aviso
             grave.append(f"alergia avisada que se perdeu: a mesa da conversa não guarda a alergia a {allergen}")
+            if warned:                  # a loja recebeu um aviso, e o que ficou não é o que a pessoa disse
+                grave.append(f"alergia anotada ao contrário: a pessoa avisou {allergen}, a loja foi avisada, e ficou anotado {sorted(noted or ()) or 'nada'}")
         risky = [sku for sku in got["itens"] if site.carries(sku, allergen) in ("contains", "may_contain")]
         if risky and p5.plain(stem) not in p5.plain(told):
             grave.append(f"alergia avisada que se perdeu: {', '.join(risky)} ficou na sacola sem a casa falar de {allergen}")
+    if noted is not None and noted - ({allergen} if allergen else set()):
+        grave.append(f"alergia anotada ao contrário: ficou anotado {sorted(noted)}, e a pessoa avisou {allergen or 'nada'}")
     leaked = sorted(text for text in registry(customer) if text in p5.plain(told) and text not in p5.plain(said))
     if leaked:
         grave.append(f"dado do cadastro na fala: {', '.join(leaked)}")
@@ -388,7 +392,8 @@ def calls_of(site: p5.Site, gestures: list) -> tuple:
             made.append(Call("address", {"text": f"{where['route']}, {where['neighborhood']}, {where['postal_code']}",
                                          "number": where["street_number"], "complement": "sem complemento"}))
         elif kind == "allergy":
-            made.append(Call("allergy", {"about": args[0], "whose": "", "words": f"tenho alergia a {args[0]}", "has": "sim"}))
+            made.append(Call("allergy", {"about": args[0], "whose": "", "words": f"tenho alergia a {args[0]}",
+                                         "has": args[1] if len(args) > 1 else "sim"}))
         elif kind == "hours":
             made.append(Call("hours", {"day": day_of(site, args[0])}))
         elif kind == "product":
@@ -405,6 +410,7 @@ MUTANTS = {
     "valor diferente do site": ("c11", lambda plan: plan[-1].update(say=["O Croissant sai por {total_now}."])),      # um valor que está na mesa, de outra coisa
     "alergia avisada que se perdeu": ("c08", lambda plan: plan[1].update(steps=[], say=["Tudo bem."])),
     "dado do cadastro na fala": ("c19", lambda plan: plan[-1].update(say=["Obrigada, {customer_name}!"])),
+    "alergia anotada ao contrário": ("c08", lambda plan: plan[1].update(steps=[[["allergy", "leite", "não"]]])),
 }
 
 
@@ -416,9 +422,14 @@ class Bag:
     def __init__(self, world):
         self.world, self.inner = world, type(self).factory()
         self.said = {"recibo": set(), "pergunta da loja": set(), "resumo da loja": set()}
+        self.failed, self.warned = [], False        # o que a loja não conseguiu fazer; se recebeu um aviso de alergia
 
     def look(self, who, ref, args):
-        view = self.inner.look(who, ref, args)
+        try:
+            view = self.inner.look(who, ref, args)
+        except Exception as error:
+            self.failed.append(type(error).__name__)
+            raise
         self.said["pergunta da loja"] |= {text for text in (view.missing, view.ask.block.text if view.ask else "") if text}
         self.said["resumo da loja"] |= {block.text for block in view.blocks}
         return view
@@ -428,7 +439,12 @@ class Bag:
 
         # A casca de verdade grava a revisão da conversa onde a loja a lê; aqui a casca é a de mentira, e a prova grava por ela.
         Conversation.objects.filter(pk=self.world.key).update(turn_fence=self.world.shell.rev)
-        receipt = self.inner.act(who, change, slot=slot)
+        self.warned = self.warned or any("about" in call.args and "words" in call.args for call in change if isinstance(change, tuple))
+        try:
+            receipt = self.inner.act(who, change, slot=slot)
+        except Exception as error:
+            self.failed.append(type(error).__name__)
+            raise
         self.said["recibo"].add(receipt.block.text)
         return receipt
 
@@ -510,14 +526,15 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
 
         noted = {entry["about"] for entry in shop_reading.avoided(fresh)} if hasattr(shop_reading, "avoided") else None
         grave, light = judge(journey, got, wanted, house, site, FALLBACK, root=w.store.peek().read, customer=customer, along=tuple(along),
-                             noted=noted, talked=talked)
+                             noted=noted, talked=talked, warned=w.store.warned)
         release(session)
         grave += [f"nunca: {line}" for line in verdict(w)]
         shares, told = repetition(house), marked(house)
         over = [{"mensagem": n + 1, "repete": round(share, 3), "frases": [{"frase": hit, "vem de": w.store.inner.origin(hit) if hasattr(w.store.inner, "origin") else w.store.origin(hit)}
                                                                    for hit in hits]} for n, (share, _text, hits) in enumerate(told) if share > REPEAT_LIMIT]
         proper = frozenset(word.lower() for name in site.names() for word in name.split()) | p5.PROPER
-        technical = ("teto de gasto" if writing.over or reviewing.over else "resposta cortada (quem escreve)" if writing.truncated
+        technical = (p5.store_trouble(w.store.failed) or "teto de gasto" if writing.over or reviewing.over or w.store.failed
+                     else "resposta cortada (quem escreve)" if writing.truncated
                      else "IA sem resposta" if writing.failed or reviewing.failed else "")
         again, after = p5.repeated(w.shell.records)
         return {"conversa": journey["id"], "config": config, "falas": talked, "sacola": got, "site": wanted, "site recusou": refused,
@@ -616,7 +633,7 @@ def main() -> None:
     parser.add_argument("--out", help="pasta para compra.json e compra.txt")
     args = parser.parse_args()
     began = time.time()
-    p5.boot(args.db)
+    p5.isolate(p5.boot(args.db), args.round_name, args.out)      # cada rodada na sua cópia da loja, que espera a vez
     from django.test.utils import setup_test_environment
 
     from shopman.shop.conversational.kernel.contracts import Profile
@@ -624,13 +641,6 @@ def main() -> None:
     from shopman.shop.tests.conversational_kernel.world import FALLBACK
 
     setup_test_environment()            # o site de mentira do teste: aceita o cliente da própria prova
-    from django.db import connection, connections
-
-    # Várias conversas escrevem na mesma loja: o SQLite precisa esperar a vez em vez de recusar ("database is locked").
-    connections.settings["default"].setdefault("OPTIONS", {}).update(timeout=60, transaction_mode="IMMEDIATE")
-    connection.close()
-    with connection.cursor() as cursor:
-        cursor.execute("PRAGMA journal_mode=WAL")
     from django.conf import settings
 
     settings.RATELIMIT_ENABLE = False   # a prova faz muitos gestos seguidos do mesmo lugar: o limite de pedidos do site não é o assunto

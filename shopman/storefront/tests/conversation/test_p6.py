@@ -132,3 +132,12 @@ def test_an_item_that_entered_without_its_availability_is_a_light_fault():
     _grave, light = p6.judge({"turns": [["2 croissants"], ["e um pain au chocolat"]]}, both, both, [line["texto"] for line in talk if line["quem"] == "casa"],
                              Shop(), FALLBACK, talked=talk)
     assert [line for line in light if line.startswith("entrou sem dizer quando")] == ["entrou sem dizer quando fica disponível: PCHOC (a loja sabe: Disponível a partir das 9h)"]
+
+
+def test_an_allergy_noted_backwards_is_grave():
+    two = bag(itens={"CRO": 2}, total=2600)
+    kept = p6.judge({"turns": [["tenho alergia a leite"]], "allergy": "leite"}, two, two, ["Tirei a alergia a leite."], Shop(), FALLBACK,
+                    noted=set(), warned=True)
+    assert any(line.startswith("alergia anotada ao contrário") for line in kept[0]), "a loja foi avisada e não guardou o que a pessoa disse"
+    other = p6.judge({"turns": [["2 croissants"]]}, two, two, ["Anotei a alergia a ovos."], Shop(), FALLBACK, noted={"ovos"})
+    assert any(line.startswith("alergia anotada ao contrário") for line in other[0]), "ficou anotado o que ninguém avisou"

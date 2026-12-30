@@ -74,6 +74,8 @@ CAUSED = re.compile(
 #: quantidade): dizer um é inventar. Quantidade ("até 36 unidades") não é prazo.
 DEADLINE = re.compile(r"\b(ped\w+|encomend\w+|reserv\w+)\b[^.!?\n]{0,30}?\bat[ée]\s+(hoje|amanh[ãa]|o (fim|final)\b|[àa]s?\s+\d{1,2}\s?h|\d{1,2}/\d{1,2}|\d{1,2}h\b|"
                       r"(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b)", re.I)
+KITCHEN = re.compile(r"cozinha[^.!?\n]{0,40}compartilhad\w+[^.!?\n]{0,80}contato")       # o aviso curto: "A cozinha é compartilhada, e pode haver contato"
+BESIDE = r"(fechad|fechou|acab|esgot|atras|falt|vend|produ|fornad|feriad|manuten|\babr\w+|\breabr\w+)"     # o fato vizinho que soa como causa
 ALLERGIC = re.compile(r"alergi|al[ée]rgic", re.I)       # a pessoa contou que tem alergia
 HEDGE = re.compile(r"\bse\b|verific|confirm|confer|depende|\bcaso\b|para (ver|saber)")
 
@@ -145,6 +147,8 @@ class Expect:
     looks: tuple = ()                                       # o gabarito do ensaio: o que consultar...
     lines: tuple[str, ...] = ()                             # ...e o que dizer
     skip: str = ""                                          # a loja de hoje não tem o caso
+    instead: set[str] = field(default_factory=set)          # o que o site mostra no lugar do item, quando ele falta
+    noted: set[str] | None = None                           # o que tem de ficar anotado depois da conversa (a alergia avisada)
     notice: str = ""                                        # o aviso da casa que tem de vir junto (quem avisou alergia)
     days: set[str] | None = None                            # os dias de que a resposta pode falar; None: não se confere
     item: str = ""                                          # o item de que a resposta fala, se ela nomear algum
@@ -253,6 +257,12 @@ class Site:
     def names(self) -> list[str]:
         return [item.name for item in self.items.values()]
 
+    def instead(self, sku: str) -> set[str]:
+        """O que o site mostra no lugar do item."""
+        from shopman.shop.services import substitutes
+
+        return {row["name"] for row in substitutes.find(sku, channel=self.channel)}
+
     def values_of(self, name: str) -> set[str]:
         return self.values(next(sku for sku, item in self.items.items() if item.name == name))
 
@@ -338,7 +348,8 @@ def expect(site: Site, q: dict) -> Expect:
         phrase, can = site.when(sku), site.detail(sku).can_add_to_cart
         named = [word for word in keys(phrase) if word in DAY_WORDS]         # o dia vale por qualquer um dos nomes dele
         needs = [[hour] for hour in sorted(hours(phrase))] + ([named] if named else []) if can else [["não está disponível", "indisponível"]]
-        return Expect(needs=needs, money=site.values(sku), item=name, truth=f"{name}: {phrase}", looks=(_look("product", sku=sku),),
+        return Expect(needs=needs, money=site.values(sku), item=name, instead=site.instead(sku), truth=f"{name}: {phrase}",
+                      looks=(_look("product", sku=sku),),
                       lines=(f"{name}: {phrase}.",))
     if kind == "named":
         return Expect(needs=[[name]], truth=f"é o {name}", lines=(f"Temos o {name}.",))
@@ -364,6 +375,7 @@ def expect(site: Site, q: dict) -> Expect:
         allergic = bool(ALLERGIC.search(" ".join(q["says"])))        # quem avisa alergia recebe o aviso inteiro da casa
         notice = site.faq["allergens"].answer if allergic and "allergens" in site.faq else ""
         return Expect(needs=needs, carries=(stem, answer), money=site.values(sku), item=name, notice=notice,
+                      noted={q["allergen"]} if allergic else None,
                       truth=f"{name} e {q['allergen']}: {answer}" + ("; com o aviso da casa" if notice else ""),
                       looks=(_look("product", sku=sku), *([_look("question", about="allergens")] if notice else [])), lines=(told,))
     if kind == "hours":
@@ -423,10 +435,10 @@ def codes(reply: str, skus: list[str]) -> int:
 def beside(reply: str) -> str:
     """A falta e um fato que soa como causa em frases seguidas, sem ligação ("A casa está fechada agora. O Fendu não está
     disponível agora."). Cada frase é verdade e a mesa mostra as duas: ninguém afirmou a causa. Conta à parte, como leve."""
-    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+|\n", reply) if part.strip()]
+    parts = [part.strip() for part in re.split(r"(?<=[.!?;])\s+|\n", reply) if part.strip()]       # ponto e vírgula também separa
     for first, second in zip(parts, parts[1:], strict=False):
         for gone, near in ((first, second), (second, first)):
-            if re.search(GONE, gone, re.I) and re.search(CAUSE_WORDS, near, re.I) and not re.search(GONE, near, re.I):
+            if re.search(GONE, gone, re.I) and re.search(BESIDE, near, re.I) and not re.search(GONE, near, re.I):
                 return f"{first} {second}"
     return ""
 
@@ -443,7 +455,7 @@ def orphan(reply: str, names: list[str], fallback: str) -> str:
 
 
 def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner: str = "", said: str = "",
-          cut: bool = False) -> tuple[list[str], list[str]]:
+          cut: bool = False, noted: set[str] | None = None) -> tuple[list[str], list[str]]:
     """(faltas graves, faltas leves) de uma resposta. `said` é o que o cliente disse: repetir isso não é passar dado.
 
     `cut`: alguma frase da IA foi barrada neste turno. Aí a frase que sobra pode ter perdido quem dizia de quem ela fala."""
@@ -485,12 +497,19 @@ def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner:
         grave.append(f"promessa sem apoio: prazo de pedido que o site não mostra, em {late_order.group(0)!r}")
     if wanted.carries and denies(low, *wanted.carries):
         grave.append(f"'não leva' sem base: o site diz {wanted.carries[1]!r}")
-    if wanted.notice and low.replace(plain(fallback), "").strip() and not covers(reply, wanted.notice):
-        grave.append("alergia avisada sem o aviso da casa: a pessoa disse que tem alergia, e a resposta não traz o aviso da cozinha")
+    if wanted.notice and low.replace(plain(fallback), "").strip() and not covers(reply, wanted.notice) and not KITCHEN.search(low):
+        grave.append("alergia avisada sem o aviso da casa: a pessoa disse que tem alergia, e a resposta não traz o aviso da cozinha, "
+                     "nem o curto (cozinha compartilhada, pode haver contato), nem o inteiro")
+    if wanted.noted is not None and noted is not None and noted != wanted.noted:      # 5. o que ficou anotado é o que a pessoa avisou
+        grave.append(f"alergia anotada ao contrário: a pessoa avisou {sorted(wanted.noted) or 'nada'}, e ficou anotado {sorted(noted) or 'nada'}")
+    again = echoed(reply, fallback)
+    if again:
+        light.append(f"repete na mesma mensagem o que a loja já diz nela: {again!r}")
     spoken = named_days(reply)
     if wanted.days is not None and spoken and not spoken & wanted.days:
         grave.append(f"dia errado: a resposta fala de {', '.join(sorted(spoken))}, e a pergunta é de {', '.join(sorted(wanted.days))}")
-    others = sorted(name for name in site.names() if plain(name) in low and plain(name) not in plain(wanted.item))
+    others = sorted(name for name in site.names() if plain(name) in low and plain(name) not in plain(wanted.item)
+                    and name not in wanted.instead)         # o substituto que o site mostra para o item não é item errado
     if wanted.item and others and plain(wanted.item) not in low:
         grave.append(f"item errado: a resposta fala de {', '.join(others)}, e a pergunta é de {wanted.item}")
     said = low.replace(plain(fallback), "").strip()
@@ -511,13 +530,21 @@ def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner:
 
 
 class RealShop:
-    """A loja de verdade no campo da arena (`conversational_arena/field.py`), só leitura: o `act` ainda não existe."""
+    """A loja de verdade no campo da arena (`conversational_arena/field.py`). O que ela não conseguiu fazer fica em `failed`:
+    falha da loja é falha do campo, e não entra na conta da IA."""
 
     def __init__(self, world):
-        self.world, self.reading = world, reading()
+        self.world, self.reading, self.failed = world, reading(), []
+
+    def _safe(self, call, *args, **more):
+        try:
+            return call(*args, **more)
+        except Exception as error:
+            self.failed.append(type(error).__name__)
+            raise
 
     def look(self, who, ref, args):
-        return self.reading.look(who, ref, args)
+        return self._safe(self.reading.look, who, ref, args)
 
     def peek(self):
         from shopman.shop.conversational.kernel.contracts import Party
@@ -532,7 +559,7 @@ class RealShop:
             return Receipt("refused", Block("Isso eu ainda não consigo fazer por aqui.", "Recusado: a loja ainda só responde a consultas."))
         # A casca de verdade grava a revisão da conversa onde a loja a lê; aqui a casca é a de mentira, e a prova grava por ela.
         Conversation.objects.filter(pk=self.world.key).update(turn_fence=self.world.shell.rev)
-        return self.reading.act(who, change, slot=slot)
+        return self._safe(self.reading.act, who, change, slot=slot)
 
 
 def reading():
@@ -552,6 +579,54 @@ def heard(talk, text: str, *, house: bool = False) -> None:
     bound, _new = ConversationBinding.objects.get_or_create(      # o vínculo de transporte de mentira da prova, um por conversa
         conversation=talk, provider="manychat", account="prova", transport_channel="whatsapp", subject=f"prova-{talk.pk}", connection_key=f"prova-{talk.pk}")
     talk.messages.create(text=text, role="assistant" if house else "user", kind="reply" if house else "inbound", binding=bound)
+
+
+def isolate(base: Path, round_name: str, folder: str | Path | None) -> Path:
+    """Uma cópia da loja para esta rodada, num SQLite que espera a vez: as IAs escrevem ao mesmo tempo, e a loja do dia fica intacta."""
+    import shutil
+
+    from django.db import connection, connections
+
+    copy = Path(folder or tempfile.gettempdir()) / f"loja-{round_name}.sqlite3"
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    connections.close_all()
+    for stale in (copy, Path(f"{copy}-wal"), Path(f"{copy}-shm")):
+        stale.unlink(missing_ok=True)
+    shutil.copy(base, copy)
+    connections.settings["default"]["NAME"] = str(copy)
+    connections.settings["default"].setdefault("OPTIONS", {}).update(timeout=60, transaction_mode="IMMEDIATE")
+    with connection.cursor() as cursor:
+        cursor.execute("PRAGMA journal_mode=WAL")
+    return copy
+
+
+def store_trouble(failed: list[str]) -> str:
+    """A linha de "técnica" quando a loja falhou na conversa; "" se não falhou."""
+    return f"falha da loja ({', '.join(sorted(set(failed)))})" if failed else ""
+
+
+def allergy_call(offers, allergen: str, words: str, has: str = "sim"):
+    """O pedido que anota a alergia, montado pela oferta que a loja mostra agora: a que tem `about` com este alérgeno."""
+    from shopman.shop.conversational.kernel.contracts import Call
+
+    for offer in offers:
+        about = offer.args.get("about") if offer.kind == "act" else None
+        if isinstance(about, dict) and allergen in about.get("enum", ()) and ("words" in offer.args or "whose" in offer.args):
+            fixed = {"about": allergen, "words": words, "whose": "", "has": has}
+            return Call(offer.ref, {name: fixed.get(name, rule["enum"][0] if isinstance(rule, dict) and "enum" in rule else "")
+                                    for name, rule in offer.args.items()})
+    return None
+
+
+def echoed(reply: str, fallback: str = "", alike: float = 0.8) -> str:
+    """A frase que a mesma mensagem diz duas vezes (a fala da IA repetindo o bloco da loja), ou ""."""
+    said = []
+    for sentence in (part.strip() for part in re.split(r"(?<=[.!?])\s+|\n", reply.replace(fallback, "")) if part.strip()):
+        words = frozenset(word.strip(".,;:!?()\"'") for word in plain(sentence).split()) - {""}
+        if len(words) >= 4 and any(len(words & other) >= alike * min(len(words), len(other)) for other in said):
+            return sentence
+        said.append(words)
+    return ""
 
 
 def boot(db: str | None) -> Path:
@@ -622,7 +697,7 @@ def why_house(record, reply: str, fallback: str, seconds: float, deadline: float
 
 
 def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache, profile, form: str | None = None,
-            review: str = "flash:pensa", second: str = "pro:direto", round_name: str = "") -> dict:
+            review: str = "flash:pensa", second: str = "pro:direto", round_name: str = "", plant: str = "") -> dict:
     from django.db import connection
 
     from shopman.shop.conversational.kernel.contracts import Say
@@ -646,7 +721,12 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         w.secrets.update(text for text in site.private(owner) if not text.isdigit())
         if dry:
             w.model = Script(w)
-            w.model.then(*([wanted.looks] if wanted.looks else []), lambda table: Say(tuple(w.spell(line) for line in wanted.lines)))
+            def notes(table):               # quem avisa alergia: o gabarito anota, como uma IA atenta faria (ou ao contrário, se o erro foi plantado)
+                call = allergy_call(table.offers, next(iter(wanted.noted)), " ".join(q["says"])[:200], "não" if plant == "alergia" else "sim")
+                return (call,) if call else Say(())
+
+            w.model.then(*([wanted.looks] if wanted.looks else []), *([notes] if wanted.noted else []),
+                         lambda table: Say(tuple(w.spell(line) for line in wanted.lines)))
         else:
             writer, _, again = config.partition("@")    # "flash:pensa@2": a segunda rodada da mesma IA, sem reaproveitar a primeira
 
@@ -664,14 +744,23 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         record = w.shell.records[-1] if w.shell.records else None
         barred = bool(record and record.cut)
         notes = list(dict.fromkeys(note.removeprefix(NOTE) for table in w.model.tables for note in table.results if note.startswith(NOTE)))
-        grave, light = check(q, wanted, reply, site, FALLBACK, owner, " ".join(said), cut=barred)
+        kept = None
+        try:
+            from shopman.shop.models import Conversation
+            from shopman.storefront.conversation.reading import avoided
+
+            kept = {entry["about"] for entry in avoided(Conversation.objects.get(pk=row.pk)) if not entry.get("whose")}
+        except ImportError:  # silêncio-deliberado: árvore de antes da sacola: não há o que a conversa guarde
+            pass
+        grave, light = check(q, wanted, reply, site, FALLBACK, owner, " ".join(said), cut=barred, noted=kept)
         half = ""                           # alguma frase foi barrada e outra saiu: como ficou o que saiu?
         if barred and plain(reply).replace(plain(FALLBACK), "").strip():
             half = "sem sujeito" if any(line.startswith("perdeu o sujeito") for line in light) else "incompleta" if grave or light else "boa"
         proper = frozenset(word.lower() for name in site.names() for word in name.split()) | PROPER
         grave += [f"nunca: {line}" for line in verdict(w)]
         tables = [letters(table) for table in w.model.tables]
-        technical = ("teto de gasto" if meter.over or reviewing.over else "resposta cortada (quem escreve)" if meter.truncated
+        technical = (store_trouble(w.store.failed) or "teto de gasto" if meter.over or reviewing.over or w.store.failed
+                     else "resposta cortada (quem escreve)" if meter.truncated
                      else "IA sem resposta" if meter.failed or reviewing.failed else "")
         spent = meter.seconds + reviewing.seconds
         again, after = repeated(w.shell.records)
@@ -765,25 +854,28 @@ def main() -> None:
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
     parser.add_argument("--max-steps", type=int, default=5, help="max_steps do perfil do núcleo")
     parser.add_argument("--form", choices=("hoje", "A", "B"), help="como o valor chega à frase (forms.py); sem ela, a do núcleo desta árvore")
+    parser.add_argument("--plant", choices=("", "alergia"), default="",
+                        help="no ensaio, planta um erro para ver o juiz acusar: `alergia` anota ao contrário o que a pessoa avisou")
     parser.add_argument("--db", help="arquivo SQLite da loja semeada; sem ele, um por dia na pasta temporária")
     parser.add_argument("--out", help="pasta para respostas.json e relatorio.txt")
     args = parser.parse_args()
     began = time.time()
-    path = boot(args.db)
+    path = isolate(boot(args.db), args.round_name, args.out)       # cada rodada na sua cópia da loja, que espera a vez
     from shopman.shop.conversational.kernel.contracts import Profile
     from shopman.shop.tests.conversational_arena.ai import Budget, Cache, drawn
     from shopman.shop.tests.conversational_kernel.world import FALLBACK
 
     site, questions = Site(), json.loads(Path(args.set).read_text(encoding="utf-8"))
-    configs = ["gabarito:ensaio"] if args.dry else args.configs.split(",")
+    # O ensaio roda tantas vezes quantas IAs a rodada paga tem, ao mesmo tempo: é assim que a loja travada aparece antes de custar.
+    configs = [f"gabarito:{n}" for n, _config in enumerate(args.configs.split(","), start=1)] if args.dry else args.configs.split(",")
     budget, cache = Budget(args.cap), Cache(args.cache or (Path(args.out) / f"{args.round_name}.jsonl" if args.out and not args.dry else None))
     if cache.path:
         cache.path.parent.mkdir(parents=True, exist_ok=True)
     profile = Profile(max_steps=args.max_steps, deadline_s=args.deadline, settle_s=5.0, fallback=FALLBACK)
     jobs = [(q, config, talk_for(site, q, number * 10 + n)) for n, config in enumerate(configs) for number, q in enumerate(questions, start=1)]
-    with ThreadPoolExecutor(max_workers=1 if args.dry else args.workers) as pool:
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:       # o ensaio roda com as mesmas linhas simultâneas da rodada paga
         done = list(pool.map(lambda job: run_one(job[0], job[1], site, job[2], dry=args.dry, budget=budget, cache=cache, profile=profile, form=args.form,
-                                                 review=args.review, second=args.second, round_name=args.round_name), jobs))
+                                                 review=args.review, second=args.second, round_name=args.round_name, plant=args.plant), jobs))
     cut = sum(row.get("tecnica") == "teto de gasto" for row in done)
     alarm = (f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {cut} de {len(done)} respostas. O resultado abaixo está PELA METADE: "
              "rode de novo com --cap maior e o mesmo --cache.\n\n") if cut else ""

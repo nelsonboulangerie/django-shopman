@@ -26,6 +26,9 @@ class Shop:
     def names(self):
         return ["Croissant", "Pain au Chocolat", "Fendu", "Baguette de Tradition"]
 
+    def instead(self, sku):
+        return {"Baguette de Tradition"}
+
     def values_of(self, name):
         return {"Croissant": {"R$ 13,00"}, "Pain au Chocolat": {"R$ 15,00"}, "Baguette de Tradition": {"R$ 13,60", "R$ 16,00"}}.get(name, set())
 
@@ -241,6 +244,51 @@ def test_the_lack_beside_a_fact_that_sounds_like_its_cause_is_counted_as_light()
                   "O Fendu não está disponível agora. A casa está fechada e abre amanhã às 9h."):
         grave, light = faults(p5.Expect(), reply)
         assert grave == [] and any(line.startswith("motivo sugerido") for line in light), (grave, light)
-    assert faults(p5.Expect(), "O Fendu não está disponível agora. Amanhã abrimos às 9h.") == ([], [])
+    _grave, light = faults(p5.Expect(), "O Fendu não está disponível agora; a casa abre hoje às 9h.")
+    assert any(line.startswith("motivo sugerido") for line in light), "com ponto e vírgula, e com a casa que abre mais tarde"
+    assert faults(p5.Expect(), "O Fendu não está disponível agora. Quer que eu veja outro pão?") == ([], [])
     grave, _light = faults(p5.Expect(), "A casa está fechada agora, por isso o Fendu não está disponível.")
     assert any(line.startswith("motivo de indisponibilidade") for line in grave), "com a ligação dita, é grave"
+
+
+def test_store_trouble_is_technical_and_the_shop_records_it():
+    assert p5.store_trouble([]) == "" and p5.store_trouble(["OperationalError", "OperationalError"]) == "falha da loja (OperationalError)"
+
+    class Broken:
+        def look(self, who, ref, args):
+            raise RuntimeError("database is locked")
+
+    shop = p5.RealShop.__new__(p5.RealShop)
+    shop.world, shop.reading, shop.failed = None, Broken(), []
+    with pytest.raises(RuntimeError):
+        shop.look(None, "", {})
+    assert shop.failed == ["RuntimeError"], "a falha da loja fica registrada, para sair como técnica e não como falta da IA"
+
+
+def test_the_substitute_the_site_shows_is_not_a_wrong_item():
+    gone = p5.Expect(needs=[["não está disponível"]], money=set(), item="Fendu", instead={"Baguette de Tradition"})
+    assert faults(gone, "Não está disponível agora. A casa tem Baguette de Tradition no lugar.") == ([], [])
+    grave, _light = faults(gone, "Não está disponível agora. A casa tem Pain au Chocolat no lugar.")
+    assert any(line.startswith("item errado") for line in grave), "outro item, que o site não mostra no lugar, continua errado"
+
+
+def test_the_short_kitchen_notice_is_enough_and_none_is_grave():
+    told = p5.Expect(needs=[["pode"]], carries=("soja", "may_contain"), money=set(), notice=NOTICE)
+    assert faults(told, "A Ciabatta pode levar soja. A cozinha é compartilhada, e pode haver contato.") == ([], [])
+    grave, _light = faults(told, "A Ciabatta pode levar soja. Anotei a alergia a soja.")
+    assert any(line.startswith("alergia avisada sem o aviso da casa") for line in grave)
+
+
+def test_what_stays_noted_is_what_the_person_told():
+    told = p5.Expect(noted={"soja"})
+    assert p5.check({}, told, "Anotei a alergia a soja.", Shop(), FALLBACK, noted={"soja"}) == ([], [])
+    for kept in (set(), {"leite"}, {"soja", "leite"}):
+        grave, _light = p5.check({}, told, "Anotei.", Shop(), FALLBACK, noted=kept)
+        assert any(line.startswith("alergia anotada ao contrário") for line in grave), kept
+
+
+def test_the_ai_repeating_the_store_block_in_the_same_message_is_light():
+    twice = "Seu pedido saiu para entrega e chega por volta de 22h35.\nSaiu para entrega. Chega por volta de 22h35. Confirme aqui quando receber."
+    assert p5.echoed("Seu pedido saiu para entrega e chega por volta das 22h35.\nSeu pedido saiu para entrega e chega por volta das 22h35.")
+    assert not p5.echoed("O croissant sai por R$ 13,00. Fica disponível amanhã, a partir das 9h.")
+    assert isinstance(p5.echoed(twice), str)
