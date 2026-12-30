@@ -722,10 +722,11 @@ def queue_post_commit_effects(order) -> None:
     # nenhuma, o efeito só carimbaria o telefone numa sessão já fechada, que
     # ninguém lê por telefone (os leitores filtram ``state="open"``): era uma
     # Directive, dupla idempotência e quatro SAVEPOINTs por checkout para nada.
-    if target is not None and not target["handle_ref"]:
+    # Sem ``customer_ref`` ninguém provou ser dono do número: telefone digitado é
+    # só texto, e não encerra a sacola de quem o provou.
+    if customer_ref and target is not None and not target["handle_ref"]:
         same_owner = models.Q(handle_type="phone", handle_ref=intent.customer_phone)
-        if customer_ref:
-            same_owner |= models.Q(data__customer__ref=customer_ref)
+        same_owner |= models.Q(data__customer__ref=customer_ref)
         superseded = list(
             Session.objects.filter(channel_ref=order.channel_ref, state="open")
             .filter(same_owner)
