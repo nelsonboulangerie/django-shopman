@@ -97,7 +97,8 @@ class ShopReading:
         page = _Page(talk, who.assurance == "verified")
         if page.verified and talk.customer_ref:
             page.customer = customer_by_ref(talk.customer_ref)
-        if talk.session_key:
+        # O canal é o mesmo depois que o número muda de dono, e a chave fica: a sacola de conta conhecida só abre à conta.
+        if talk.session_key and (page.verified or not talk.customer_ref):
             page.cart = get_open_session(session_key=talk.session_key, channel_ref=talk.channel_ref)
         if who.assurance != "anonymous":
             page.orders = _orders_of(talk, page.verified)

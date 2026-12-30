@@ -315,6 +315,19 @@ def test_who_only_has_the_address_of_the_channel_hears_the_state_and_no_more(wor
     assert "usual" not in world.look(assurance="transported").facts
 
 
+@pytest.mark.parametrize("assurance", ["anonymous", "transported"])
+def test_the_cart_of_a_known_person_does_not_open_to_whoever_took_the_number(world, assurance):
+    """A prova do número venceu (12 meses): o canal é o mesmo, a chave da sacola continua, e a pessoa pode ser outra."""
+    assert "cart.1" in world.look().facts
+    root = world.look(assurance=assurance)
+    assert "cart.1" not in root.facts and "Sacola: vazia" in root.read
+
+
+def test_the_cart_of_who_never_said_a_name_is_of_that_conversation(world):
+    Conversation.objects.filter(pk=world.talk.pk).update(customer_ref="", phone="")
+    assert "cart.1" in world.look(assurance="anonymous").facts
+
+
 # ── o calendário ─────────────────────────────────────────────────────────────
 
 
