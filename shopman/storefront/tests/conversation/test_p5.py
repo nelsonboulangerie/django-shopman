@@ -321,9 +321,8 @@ def test_not_available_at_the_moment_answers(reply):
 def test_the_store_clock_starts_at_ten_and_the_ai_seconds_stay_real(monkeypatch):
     import time as real
 
-    from django.utils import timezone
-
     from django.apps import apps
+    from django.utils import timezone
 
     wall = timezone.now
     monkeypatch.setattr(timezone, "now", wall)          # a prova troca o relógio do Django: o teste o devolve no fim
