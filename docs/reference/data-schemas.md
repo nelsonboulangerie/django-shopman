@@ -25,7 +25,7 @@ O Core não impõe schema — a governança é por convenção documentada aqui.
 | `delivery_time_said` | `dict` | concierge (`effect_site._set_fulfillment`) | resumo dos termos da conversa (`commerce_read._fulfillment_conditions`) | A hora que o cliente DISSE na conversa, com o dia e a janela que ela escolheu: `{time: "16:00", date: "2026-11-25", slot: "slot-15"}`. Só a fala: a janela (`delivery_time_slot`) continua sendo o que se grava e o que a casa promete. O resumo ecoa a hora ("às 16h") enquanto `date` e `slot` forem os da sessão; janela trocada depois (site, PDV) deixa a hora para trás, sem limpeza. Não passa ao pedido. |
 | `order_notes` | `string` | CheckoutView, iFood webhook | CommitService, KDS ticket (`customer_note`) | Observações do pedido escritas pelo **cliente** no checkout. Exibida no ticket do KDS (nota do cliente). Vale só para este pedido: não vira padrão da conta, e quem abre o pedido só pelo link do aviso não a vê. Distinta da `kitchen_note` (nota do operador) |
 | `origin_channel` | `string` | CartService, POS, iFood webhook | CommitService, hooks.py | Canal de origem: `"web"`, `"whatsapp"`, `"ifood"`, `"pos"`, `"instagram"` |
-| `concierge` | `dict` | `storefront.concierge.tools` (sessão aberta pelo concierge de WhatsApp) | Admin da conversa, diagnóstico | `{conversation_id}`: a `Conversation` que abriu esta sacola. Só presente em sessões do canal `whatsapp` criadas pelo concierge; acompanha `origin_channel = "whatsapp"`. Ver [Concierge de WhatsApp](#concierge-de-whatsapp) |
+| `concierge` | `dict` | `storefront.concierge.tools` (sessão aberta pelo concierge de WhatsApp) · `storefront.conversation` (sacola que a conversa abre, traz ou fecha) | Admin da conversa, diagnóstico · `conversation/closing.py` (acha o pedido feito nesta conversa) | `{conversation_id}`: a `Conversation` que abriu ou fechou esta sacola. Só presente em sessões do canal `whatsapp` criadas pelo concierge; acompanha `origin_channel = "whatsapp"`. Ver [Concierge de WhatsApp](#concierge-de-whatsapp) |
 | `experience` | `dict` | `storefront.cart.CartService` (toda escrita da sacola: `add_item`, `update_qty`, `remove_item`) e o login com a sacola aberta (`reprice_cart_on_login`), por `shop/services/sessions.assign_experience` | CommitService → `Order.data` | **De qual versão da loja a sacola veio** (OC-22, R4 do release). `{<ref do experimento>: {variant, generation}}`, um item por experimento LIGADO da superfície `storefront` que vale nesta instância, com a variante que `shop/services/experience.resolve` deu ao cliente nesta escrita. Experimento vencido (`remove_after`) ou de outro ambiente não entra. **Ausente = nenhum experimento valendo**, que é diferente de `{"para-quando": {"variant": "a", ...}}` (estava no experimento e viu o padrão): a métrica de pedido separa "sem experimento" de "braço A". Regravada a cada escrita (o experimento desligado some da chave). Sem PII: só ref, variante e geração; a coorte e o motivo nunca são gravados. Nunca escrita num GET |
 | `coupon_code` | `string` | CartService.apply_coupon | CouponModifier, CartService.get_cart_summary | Código do cupom aplicado (uppercase) |
 | `outside_business_hours` | `bool` | BusinessHoursRule (validation) | CheckoutView, CommitService | `True` se pedido feito fora do horário. Não bloqueia checkout — apenas flag informativa |
@@ -158,7 +158,7 @@ pelas ferramentas em `shopman/storefront/concierge/tools.py` (e o desconto, por 
 | Chave | Valor | Para quê |
 |---|---|---|
 | `origin_channel` | `"whatsapp"` | o pedido é roteado como qualquer pedido de WhatsApp (notificação, Gestor) |
-| `concierge` | `{"conversation_id": <Conversation.pk>}` | ligar a sacola/pedido à transcrição no Admin; nada lê isso para decidir regra de pedido |
+| `concierge` | `{"conversation_id": <Conversation.pk>}` | ligar a sacola/pedido à transcrição no Admin e achar o pedido feito nesta conversa (`conversation/closing.py`), que abre a quem está nela sem provar o número |
 | `concierge_discount` | `{coupon_code, discount_q, max_percent, conversation_id, at}` | o desconto que a Concierge concedeu nesta sacola (dono, 03/10/2026; `storefront/concierge/discount.py`). Presente = já concedido: é o "uma vez por pedido". `coupon_code` é o cupom `CONCIERGE-…` de uso único que entrou em `coupon_code` pelo caminho do cupom do site; `discount_q` é o que o modifier de fato aplicou; `max_percent` é o teto vigente na hora (texto decimal); `at` em ISO 8601. Não é copiada para o pedido: a origem do desconto no pedido é o cupom (`Order.snapshot.pricing.coupon`) e o evento `concierge_discount` |
 
 O `quote_token` que prende a confirmação ao orçamento vive em `Conversation.quote`, não
@@ -348,6 +348,13 @@ para ela mesma, ou como ela chama a outra pessoa (`"meu filho"`); `words` é o t
 se o trecho não está em nenhuma mensagem dela desde o último silêncio de 24 horas; `at` é a hora (ISO). Um aviso por par
 `about` e `whose`. Deixa de valer depois de 24 horas de silêncio. Fica mesmo que o resto do pedido seja recusado. Não vai
 para a conta.
+
+`Conversation.flags["asks"]` (`storefront/conversation/closing.py`) = `{n, open, later, told}`: o que a loja perguntou nesta
+conversa. `n` é quantas perguntas já tiveram resposta (entra no id da pergunta, que nunca se repete); `open` é
+`[kind, of, more, at, rev]` ou `null`, a pergunta que a pessoa pediu (`cancel`, `document`, `untell`), de qual pedido, o
+que ela traz, a hora (ISO) e a revisão da sacola: deixa de valer em 30 minutos ou se a sacola muda; `later` é a marca do
+resumo que a pessoa deixou para depois, ou `""`; `told` é `{session_key ou order_ref: avisos}`, com os avisos no formato
+de `avoids`, os que já estão escritos na observação de cada sacola ou pedido (até 10 pedidos). O número do CPF ou CNPJ nunca entra aqui.
 
 `Conversation.flags["verification"]` = `{v: 1, id, status, opened_at, fence, questions, promise,
 nudge_due_at, handoff_due_at, nudged_at, alert_pk, closed_at?, closed_by?, answer?, reply?, delivered_at?}`, UMA por
