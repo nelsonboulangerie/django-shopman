@@ -52,10 +52,10 @@ def look(world, ref="", assurance="verified", **args):
     return ClosingStore().look(Party(str(world.talk.pk), assurance, 0), ref, args)
 
 
-def ready(world, *more, assurance="verified"):
+def ready(world, *more, assurance="verified", slot="m0:1"):
     """A sacola pronta para fechar: retirada hoje, Pix."""
     time = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
-    told = act(world, receive(mode="pickup", day=_in(0).isoformat(), time=time, pay="pix"), *more, slot="m0:1", assurance=assurance)
+    told = act(world, receive(mode="pickup", day=_in(0).isoformat(), time=time, pay="pix"), *more, slot=slot, assurance=assurance)
     assert told.state == "applied", told
     return look(world, assurance=assurance).ask
 
@@ -691,6 +691,14 @@ def test_a_yes_to_what_is_gone_says_so_once(world, monkeypatch):
     monkeypatch.setattr(checkout, "process_ops", gone)
     out, _record = _turn(world, "sim", armed=ask, readers=(lambda _shown, _said: (True, False),) * 2)
     assert out.parts == (f"Ainda não registrei o seu pedido. Pão de campanha não está disponível agora. {closing.SWAP}",)
+
+
+def test_with_two_orders_in_the_receipt_each_one_keeps_its_name(world):
+    made = [ordered(world)]
+    answer(world, ready(world, put("PAO", 1), slot="m5:1"))
+    made.append(Order.objects.exclude(pk=made[0].pk).get())
+    out, _record = _turn(world, "sou alérgica a castanhas", (avoid("castanhas"),), Say(("Anotado.",)))
+    assert all(f"Pedido {order.ref}: " in "\n".join(out.parts) for order in made)
 
 
 def test_a_cancelled_order_is_said_once_with_the_money(world):

@@ -53,7 +53,6 @@ ASKS = {
     "payment_method": "Como você prefere pagar?",
 }
 ORDERS = re.compile(r"\b(?:Escolha|Selecione|Informe|Confira)\b.*")        # a ordem da tela fecha a frase; o motivo vem antes dela
-NO_PICKUP = "Por aqui não fazemos retirada."
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
 CLASH = ("Entendi duas respostas diferentes. Pode me dizer de novo como você gostaria?", "dois valores para o mesmo campo, ou retirada com endereço")
 
@@ -70,7 +69,7 @@ class Refused(Exception):
 def spoken(want: requirements.Requirement) -> str:
     """A pendência da loja dita na conversa. O que só falta é a pergunta do campo, qualquer que seja a frase do site."""
     if want.message == requirements.PICKUP_NOT_OFFERED:
-        return NO_PICKUP
+        return "Por aqui não fazemos retirada."
     return ASKS[want.field] if want.code == requirements.MISSING and want.field in ASKS else Refused(want.message, field=want.field).text
 
 

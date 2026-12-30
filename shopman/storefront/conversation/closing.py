@@ -211,16 +211,14 @@ class _Desk:
 
     def told(self) -> tuple[list[str], list[Block]]:
         """Os pedidos feitos aqui, como estão, com o link e o Pix; e o de qualquer lugar que acabou há pouco."""
-        lines, blocks = [], []
+        lines, blocks, heard = [], [], [order.ref for order in self.orders if order.ref in self.said]
         for order in self.orders:
             ended = order_view_link.closed_at(order)
             if timezone.now() - ended > JUST_ENDED if ended else not reading.born_here(self.talk, order):
                 continue
             text, known, shown = reading._sentence(order, sends=True)
-            if order.ref in self.said:        # o recibo desta mensagem já disse o pedido e o que se fez com ele
-                text = "" if ended else text.removeprefix("Pedido recebido. ")
-            else:
-                text = f"Pedido {order.ref}: {text}"
+            # o recibo desta mensagem já disse de que pedido fala, e o que se fez com ele
+            text = f"Pedido {order.ref}: {text}" if heard != [order.ref] else "" if ended else text.removeprefix("Pedido recebido. ")
             text = " ".join(filter(None, [text, shown.cancellation_money_line]))
             lines += [f"Pedido encerrado {order.ref}: {known}"] if ended else []
             blocks += [Block("\n".join(filter(None, [text, reading.FOLLOW.format(url=order_view_link.url_for(order))])),
@@ -295,9 +293,8 @@ class _Desk:
         note = _noted(data.get("order_notes"), self.asks["told"].get(self.page.cart.session_key) or [], avoids)
         mode, day, time, _pay = reading.terms(data)
         address = data.get("delivery_address") or ""        # quase sempre já traz o complemento, entre as outras partes
-        inside = f", {address}, ".replace(" - ", ", ")
         extra = [part for part in (where.get("complement"), where.get("delivery_instructions"))
-                 if part and f", {part.replace(' - ', ', ')}, " not in inside]
+                 if part and f", {part}, ".replace(" - ", ", ") not in f", {address}, ".replace(" - ", ", ")]
         items = [(" ".join(filter(None, [f"{json_quantity(line.qty)} × {line.name}", line.options_summary and f"({line.options_summary})"]))
                   + f": {line.line_total_display}", line.notes) for line in cart.items]
         ask = self._ask(f"order:{self.page.cart.session_key}", "consent", [
