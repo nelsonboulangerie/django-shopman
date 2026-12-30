@@ -250,6 +250,7 @@ def test_the_rehearsal_writes_in_the_form_in_use():
     ("Sim, abrimos hoje das das 9h às 18h.", {"palavra dobrada": 1}),
     ("os dois ficam disponíveis Disponível amanhã", {"maiúscula no meio": 1}),
     ("Temos o Pain au Chocolat e o Croissant. Quer um? Custa R$ 13,00...", {}),
+    ("Sim, no sábado, 02/01, 2027-01-02, abrimos das 9h às 18h.", {"data crua": 1}),
 ])
 def test_writing_flaws_are_counted(text, found):
     assert dict(flaws(text, frozenset({"pain", "chocolat", "croissant", "pix"}))) == found

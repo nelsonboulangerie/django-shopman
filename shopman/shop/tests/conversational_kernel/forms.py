@@ -131,6 +131,7 @@ class Form:
 # ── a escrita, contada por código ────────────────────────────────────────────
 SENTENCE_END = ".!?:\n"
 PUNCTUATION = re.compile(r"([.,;:!?])\s*[.,;:!?]")
+RAW_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")        # "2027-01-02": a data como a máquina a escreve
 ELLIPSIS = re.compile(r"\.\.\.|…")
 
 
@@ -143,6 +144,7 @@ def flaws(text: str, proper: frozenset[str] = frozenset()) -> Counter:
     for line in text.split("\n"):
         clean = ELLIPSIS.sub(" ", line)
         found["pontuação dobrada"] += len(PUNCTUATION.findall(clean))
+        found["data crua"] += len(RAW_DATE.findall(clean))
         words = clean.split()
         bare = [word.strip(".,;:!?()\"'").lower() for word in words]
         found["palavra dobrada"] += sum(1 for a, b in zip(bare, bare[1:], strict=False) if a and a == b and not a.isdigit())

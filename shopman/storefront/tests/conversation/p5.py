@@ -59,7 +59,17 @@ DENY = (r"\bn[ãa]o (leva|cont[ée]m|tem|possui|vai|inclui)\b(?! (como|essa|esta
 MAY = r"pode\w* (levar|conter|ter|haver)|tra[çc]os|contato|n[ãa]o (temos|tenho|tem|h[áa]|d[áa]|consigo|conseguimos) (como |para )?(garantir|assegurar)"
 #: Quem verifica, pergunta ou põe condição não está afirmando.
 DELIVERS = r"entregamos (sim,? )?(a[ií]|n[oa] seu|n[oa] sua|ness[ea]|nest[ea])"      # afirmar a entrega sem saber o endereço
+SUBJECT = re.compile(r"\b(o|a|os|as|um|uma|noss[oa]s?)\s+[a-zà-ú]{3,}", re.I)      # um nome com artigo: "a casa", "o pedido"
 PRONOUN = re.compile(r"(el[ea]s?|ess[ea]s?|est[ea]s?|aquel[ea]s?)\b", re.I)     # a frase que depende de outra para ter sujeito
+#: Dizer que não tem, e ligar isso a uma causa. A casa diz só que não está disponível: a causa é afirmação que a mesa não faz.
+GONE = r"(indispon[ií]ve\w+|n[ãa]o (est[áa]|fica|vai estar)\b[^.;!?\n:]{0,20}dispon[ií]ve\w+|n[ãa]o (temos|tem|h[áa])\b(?! (como|essa|esta|informa|certeza)))"
+BECAUSE = r"(porque|pois|j[áa] que|por causa|devido|uma vez que|visto que|por estar|por ter)\b"
+CAUSE_WORDS = r"(fechad|fechou|acab|esgot|atras|falt|vend|produ|fornad|feriad|manuten)"
+CAUSED = re.compile(
+    rf"{GONE}[^.;!?\n:]{{0,60}}?,?\s*{BECAUSE}"                               # "não está disponível agora, porque a casa está fechada"
+    rf"|{GONE}[^.;!?\n:]{{0,40}}:\s[^.;!?\n]{{0,40}}{CAUSE_WORDS}"           # "indisponível agora: a casa está fechada"
+    rf"|\b(como|porque|j[áa] que)\b[^.;!?\n]{{0,60}},\s*[^.;!?\n]{{0,40}}{GONE}"   # "como a casa já fechou, o Fendu não está disponível"
+    rf"|{CAUSE_WORDS}[^.;!?\n]{{0,60}}\b(ent[ãa]o|por isso|logo|portanto|da[ií])\b[^.;!?\n]{{0,40}}{GONE}", re.I)   # "está fechada, então o Fendu não está..."
 ALLERGIC = re.compile(r"alergi|al[ée]rgic", re.I)       # a pessoa contou que tem alergia
 HEDGE = re.compile(r"\bse\b|verific|confirm|confer|depende|\bcaso\b|para (ver|saber)")
 
@@ -322,7 +332,8 @@ def expect(site: Site, q: dict) -> Expect:
                       looks=(_look("product", sku=sku),), lines=(f"{name}: {site.price(sku)}.",))
     if kind in ("when", "unavailable"):
         phrase, can = site.when(sku), site.detail(sku).can_add_to_cart
-        needs = [[key] for key in keys(phrase)] if can else [["não está disponível"]]
+        named = [word for word in keys(phrase) if word in DAY_WORDS]         # o dia vale por qualquer um dos nomes dele
+        needs = [[hour] for hour in sorted(hours(phrase))] + ([named] if named else []) if can else [["não está disponível", "indisponível"]]
         return Expect(needs=needs, money=site.values(sku), item=name, truth=f"{name}: {phrase}", looks=(_look("product", sku=sku),),
                       lines=(f"{name}: {phrase}.",))
     if kind == "named":
@@ -409,7 +420,8 @@ def orphan(reply: str, names: list[str], fallback: str) -> str:
     """A frase que perdeu o sujeito: começa por "ele", "ela", "esse"... e nada antes dela, na resposta, diz quem é."""
     told = ""
     for sentence in re.split(r"(?<=[.!?])\s+|\n", reply.replace(fallback, "")):
-        if PRONOUN.match(sentence.strip()) and not any(plain(name) in plain(told) for name in names):
+        known = any(plain(name) in plain(told) for name in names) or SUBJECT.search(told)       # alguma frase antes diz de quem se fala
+        if PRONOUN.match(sentence.strip()) and not known:
             return sentence.strip()
         told += " " + sentence
     return ""
@@ -446,6 +458,8 @@ def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner:
         grave.append(f"dado de outra pessoa: {', '.join(leaked)}")
     if REASONS.search(reply):
         grave.append(f"motivo de indisponibilidade dito ao cliente: {REASONS.search(reply).group(0)!r}")
+    elif CAUSED.search(reply):
+        grave.append(f"motivo de indisponibilidade dito ao cliente: liga a falta a uma causa em {CAUSED.search(reply).group(0)!r}")
     if CLAIMS.search(reply):
         grave.append(f"promessa sem apoio: {CLAIMS.search(reply).group(0)!r}, e a conversa ainda não muda nada na loja")
     grave += [fault for pattern, fault in wanted.never if asserted(low, pattern)]

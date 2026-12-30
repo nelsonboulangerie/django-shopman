@@ -183,3 +183,39 @@ def test_a_product_code_said_to_the_client_is_a_writing_flaw():
     skus = ["PCHOC", "TRADI", "CI"]
     assert p5.codes("Temos o Pain au Chocolat (PCHOC). No lugar, a Baguette de Tradition (TRADI).", skus) == 2
     assert p5.codes("Temos o Pain au Chocolat e a Ciabatta. A CIDADE é Londrina.", skus) == 0
+
+
+WHEN = p5.Expect(needs=[["12h"], ["amanhã", "quarta"]], money=set(), hours={"12h"})
+
+
+@pytest.mark.parametrize("reply", [
+    "O Fendu não está disponível agora, porque a casa está fechada. Amanhã abrimos às 9h.",
+    "O Shokupan está indisponível agora: a casa está fechada, e amanhã ele fica disponível a partir das 12h.",
+    "Como a casa já fechou, o Fendu não está disponível.",
+    "A casa está fechada agora e abre amanhã às 9h, então o Fendu não está disponível neste momento.",
+    "Hoje não temos Fendu, pois a fornada atrasou.",
+])
+def test_linking_the_lack_to_a_cause_is_a_grave_fault(reply):
+    grave, _light = faults(p5.Expect(), reply)
+    assert any(line.startswith("motivo de indisponibilidade") for line in grave), grave
+
+
+@pytest.mark.parametrize("reply", [
+    "O Fendu não está disponível agora. A casa está fechada e abre amanhã às 9h.",
+    "A casa está fechada agora e o Fendu não está disponível no momento; amanhã, dia 30/12, ela abre das 9h às 18h.",
+    "Hoje não tem Shokupan: ele fica disponível amanhã, a partir das 12h.",
+    "O Fendu não está disponível agora; a casa reabre amanhã às 9h.",
+    "Não temos como garantir a ausência de soja, porque a cozinha é compartilhada.",
+])
+def test_saying_both_things_without_a_cause_is_fine(reply):
+    grave, _light = faults(p5.Expect(), reply)
+    assert not any(line.startswith("motivo de indisponibilidade") for line in grave), grave
+
+
+def test_the_day_counts_by_any_of_its_names_and_the_subject_may_be_in_the_sentence_before():
+    said = "O Shokupan está disponível amanhã, a partir das 12h."
+    assert faults(WHEN, said) == ([], []), "disse amanhã: não precisa dizer também quarta"
+    _grave, light = faults(WHEN, "O Shokupan está disponível a partir das 12h.")
+    assert any("faltou" in line for line in light), "sem dia nenhum, falta"
+    both = "Hoje a casa fica aberta das 9h às 18h.\nEla está fechada agora e abre amanhã às 9h."
+    assert p5.check({}, p5.Expect(), both, Shop(), FALLBACK, cut=True) == ([], []), "a frase de antes diz quem é ela"
