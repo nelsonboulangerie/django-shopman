@@ -67,6 +67,15 @@ def test_the_second_reader_is_another_model(phone, provider):
     assert (provider.seen[0]["model"], provider.seen[0]["thinking"]["type"]) == ("deepseek-v4-pro", "disabled")
 
 
+def test_the_two_who_read_the_yes_are_never_the_same_model(phone, provider):
+    phone.world.shop.ai_routes = {"default": {"connection": "deepseek"}}
+    phone.world.shop.save()
+    phone.says("oi")
+    assert phone.talk.state == "handoff" and not provider.seen
+    with pytest.raises(minds.NotReady, match="mesmo modelo"):
+        minds.think(minds.SECOND, None)
+
+
 @pytest.mark.parametrize("answer", ["isto não é json: 43 99999-8888", CUT, RuntimeError("corpo com 43 99999-8888")])
 def test_a_failure_says_only_the_kind_of_error(phone, provider, answer):
     provider.answers.append(answer)

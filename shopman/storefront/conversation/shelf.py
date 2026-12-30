@@ -15,15 +15,14 @@ from django.db import transaction
 
 from shopman.shop.conversational.kernel.contracts import Block, Inbound, Out, Receipt, Say, TurnRecord
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
-from shopman.shop.models import Conversation, ConversationMessage, OutboundAttempt
+from shopman.shop.models import Conversation, ConversationMessage
 from shopman.shop.services.notification import ORDER_NOTICE_NOTE
 from shopman.storefront.concierge import service, transport, triage
 from shopman.storefront.conversation import person
 
 #: O que entrou sem ser texto, como a IA o lê: o endereço do arquivo nunca.
 MEDIA = {"audio": "[enviou um áudio]", "image": "[enviou uma imagem]", "video": "[enviou um vídeo]", "file": "[enviou um arquivo]"}
-KIND, SENT = ConversationMessage.Kind, OutboundAttempt.State
-RECEIVED = (SENT.ACCEPTED, SENT.DELIVERED, SENT.READ)
+KIND = ConversationMessage.Kind
 TAIL = 20        # quantas mensagens do fim da conversa a IA lê
 TO_COPY = 40        # deste tamanho e sem um espaço, a parte é um código: vai sozinha, para a pessoa copiar
 ASSURANCE = {"verified_customer": "verified", "transport_subject": "transported"}
@@ -54,10 +53,9 @@ class ShopShelf:
         last = self.talk.messages.filter(kind__in=(KIND.REPLY, KIND.NOTE)).order_by("-pk").first()
         if last is None or not last.envelope.get("ask"):
             return "", None, ""
-        sent = last.outbound_attempts.filter(state__in=RECEIVED).last()
-        if sent is None or self.talk.messages.filter(
-            kind=KIND.INBOUND, pk__gt=last.envelope["inbound_max_id"], created_at__lte=sent.completed_at
-        ).exists():
+        sent = last.outbound_attempts.filter(state__in=service.RECEIVED).last()
+        after = self.talk.messages.filter(kind=KIND.INBOUND, pk__gt=last.envelope["inbound_max_id"])
+        if sent is None or any(_written_at(one) <= sent.completed_at for one in after):
             return "", None, ""
         return last.envelope["ask"], sent.completed_at, last.envelope["read"]
 
@@ -75,10 +73,7 @@ class ShopShelf:
             talk.messages.filter(pk__in=consumed, consumed_by__isnull=True).update(consumed_by=expected_rev)
             Conversation.objects.filter(pk=talk.pk).update(consecutive_failures=0)
             parts = self._written(out, record) if out else []
-        if parts and parts[0].envelope["purpose"] == person.PROMISE:
-            person.hand_over(talk, self.binding)        # antes de enviar: a promessa sai já cumprida
-        for part in parts:
-            service._dispatch_reply(talk, part)
+        send(talk, self.binding, parts)
         if record.reasons and talk.state == Conversation.State.ACTIVE:
             service._alert(talk, "concierge_effect_unconfirmed", "A Concierge não terminou de responder, e segue na conversa. "
                            f"A pessoa escreveu: {triage.customer_quote(' '.join(map(_said, self.lot)))}")
@@ -107,6 +102,13 @@ class ShopShelf:
         return parts
 
 
+def send(talk: Conversation, binding, parts) -> None:
+    for part in parts:
+        if part.envelope["purpose"] == person.PROMISE:
+            person.hand_over(talk, binding)        # antes de enviar: a promessa sai já cumprida
+        service._dispatch_reply(talk, part)
+
+
 def _messages(parts: tuple[str, ...]) -> list[str]:
     """Uma mensagem só, que chega inteira ou não chega. À parte, só o código que se copia."""
     messages, apart = [], True
@@ -129,8 +131,14 @@ def _entered(row: ConversationMessage, last: dict) -> Inbound:
     """A localização responde à pergunta do endereço; sem ela, é uma fala, e a IA segue com a pessoa."""
     where = row.envelope.get("location")
     if where and last.get("ask_kind") == "sealed:location":
-        return Inbound(str(row.pk), row.created_at, "sealed:location", ask=last["ask"], value=where)
-    return Inbound(str(row.pk), row.created_at, "text", _said(row))
+        return Inbound(str(row.pk), _written_at(row), "sealed:location", ask=last["ask"], value=where)
+    return Inbound(str(row.pk), _written_at(row), "text", _said(row))
+
+
+def _written_at(row: ConversationMessage) -> datetime:
+    """A fala que a varredura trouxe entrou minutos depois de escrita: vale a hora do canal, ou a mais antiga possível."""
+    late = row.envelope.get("correlation_ref") == service.LATE_SOURCE
+    return datetime.fromisoformat(row.envelope["occurred_at"]) if late and row.envelope.get("occurred_at") else row.created_at
 
 
 def _said(row: ConversationMessage) -> str:
@@ -143,7 +151,7 @@ def _told(row: ConversationMessage) -> str:
         return f"a pessoa: {_said(row)}"
     if row.kind == KIND.NOTE:
         return f"[a casa avisou a pessoa sobre o pedido {row.envelope['order_ref']}]" if row.envelope.get("kind") == ORDER_NOTICE_NOTE else f"[{row.text}]"
-    unsure = "" if row.transport_state in RECEIVED else " [esta mensagem pode não ter chegado inteira]"
+    unsure = "" if row.transport_state in service.RECEIVED else " [esta mensagem pode não ter chegado inteira]"
     return f"você: {row.envelope.get('read', row.text)}{unsure}"
 
 

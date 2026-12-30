@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from django.contrib.auth.models import User
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 from shopman.orderman.models import Session
 
 from shopman.shop.models import Conversation
 from shopman.storefront.concierge import conversation_eval, inbound_sweep, service
-from shopman.storefront.conversation import minds, switch
-from shopman.storefront.tests.conversation._phone import say
+from shopman.storefront.conversation import minds, shell, switch
+from shopman.storefront.tests.conversation._phone import CARD, CONNECTION, CPF, say
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
@@ -33,7 +36,7 @@ def test_there_and_back_each_time_a_new_talk(phone, desk):
     phone.says("oi", say("Oi!"))
     assert "1 conversa" in desk("attend_with_old")
     second = phone.talk
-    assert second.pk != first.pk and not service.is_kernel(second) and second.flags == {} and second.session_key == ""
+    assert second.pk != first.pk and not service.is_kernel(second) and service.ENGINE_FLAG not in second.flags and second.session_key == ""
     assert "1 conversa" in desk("attend_with_new")
     third = phone.talk
     assert service.is_kernel(third) and third.pk != second.pk
@@ -79,6 +82,38 @@ def test_the_new_one_is_not_turned_on_while_something_is_missing(phone, desk, mo
     assert "sem conexão de IA" in desk("attend_with_new") and phone.talk == was
 
 
+def test_it_waits_for_what_is_being_answered_or_was_not_sent(phone, desk):
+    phone.says("oi", say("Oi!"))
+    was, later = phone.talk, timezone.now() + timedelta(seconds=60)
+    Conversation.objects.filter(pk=was.pk).update(claim_until=later)
+    assert "um minuto" in desk("attend_with_old")
+    Conversation.objects.filter(pk=was.pk).update(claim_until=None)
+    for state in ("prepared", "executing"):
+        phone.replies[-1].__class__.objects.filter(pk=phone.replies[-1].pk).update(transport_state=state)
+        assert "um minuto" in desk("attend_with_old")
+    assert phone.talk == was
+
+
+@pytest.mark.parametrize("said, secret, read", [(f"meu cpf é {CPF}", CPF, "[CPF informado]"), (f"passa no {CARD}", CARD, shell.CARD_HIDDEN)])
+def test_what_goes_from_the_old_to_the_new_enters_by_the_same_door(phone, desk, store, said, secret, read):
+    desk("attend_with_old")
+    phone.writes(said)
+    desk("attend_with_new")
+    phone.mind.will(say("Certo."))
+    phone.works()
+    kept = phone.talk.messages.filter(kind="inbound").get()
+    assert read in phone.mind.read[0] and secret not in "".join(phone.mind.read) + str([kept.text, kept.content, kept.envelope])
+    assert [one[0] for one in store] == (["39053344705"] if secret == CPF else [])
+
+
+def test_the_same_event_repeated_after_the_switch_is_not_answered_again(phone, desk, settings):
+    settings.SHOPMAN_CONCIERGE["connections"][CONNECTION]["options"]["stable_event_identity_verified"] = True
+    phone.says("oi", say("Oi!"), event_id="e1", provider_timestamp="2020-01-01 10:00:00")
+    assert phone.replies and desk("attend_with_old") and desk("attend_with_new")
+    phone.writes("oi", event_id="e1", provider_timestamp="2020-01-01 10:00:00")
+    assert not phone.talk.messages.exists()
+
+
 def test_a_message_that_was_entering_during_the_switch_goes_to_the_new_talk(phone, monkeypatch):
     found, was = service._get_or_create_binding, phone.talk
 
@@ -100,9 +135,10 @@ def test_the_replay_of_the_old_engine_leaves_this_talk_as_it_was(phone):
     assert info["turns"] == 1 and phone.talk.flags == was and phone.heard == heard
 
 
-def test_the_sweep_does_not_bring_what_was_said_before_the_switch(phone, desk, monkeypatch):
+@pytest.mark.parametrize("hour", [{"whatsapp_phone": "55"}, {"last_interaction": f"{timezone.now().isoformat()}"}])
+def test_the_sweep_does_not_bring_what_was_said_before_the_switch(phone, desk, monkeypatch, hour):
     phone.says("oi", say("Oi!"))
     desk("attend_with_old")
-    monkeypatch.setattr(inbound_sweep, "_subscriber_info", lambda _subject: {"whatsapp_phone": "55", "last_input_text": "oi"})
+    monkeypatch.setattr(inbound_sweep, "_subscriber_info", lambda _subject: {**hour, "last_input_text": "oi"})
     for _ in range(3):
         assert inbound_sweep.sweep()["reingested"] == 0

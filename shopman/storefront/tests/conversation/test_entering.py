@@ -10,35 +10,15 @@ import pytest
 from django.apps import apps
 from sentry_sdk.utils import event_from_exception
 
-from shopman.shop.conversational.kernel.contracts import Answer, Block, Receipt
+from shopman.shop.conversational.kernel.contracts import Block, Receipt
 from shopman.shop.models import Conversation, ConversationMessage
 from shopman.shop.telemetry_redaction import scrub_sentry_event
 from shopman.storefront.concierge import inbound_sweep
 from shopman.storefront.conversation import acting, shell
 from shopman.storefront.conversation.card import CARD_TYPED
-from shopman.storefront.tests.conversation._phone import say
+from shopman.storefront.tests.conversation._phone import CARD, CPF, WRONG, say
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
-
-CPF, WRONG, CARD = "390.533.447-05", "390.533.447-06", "4111 1111 1111 1111"
-
-
-@pytest.fixture
-def store(monkeypatch):
-    """A loja que recebe o documento, como o fechamento a faz: o recibo diz só o final."""
-    got = []
-
-    class Store(shell.STORE):
-        def act(self, who, change, *, slot):
-            if not isinstance(change, Answer) or change.ask != shell.TAX_ID:
-                return super().act(who, change, slot=slot)
-            got.append((change.value, who.rev, slot))
-            if change.value.endswith("6"):
-                return Receipt("refused", Block("Esse CPF não confere.", "o número não confere"))
-            return Receipt("applied", Block("CPF na nota: final 05.", "CPF informado."))
-    monkeypatch.setattr(shell, "STORE", Store)
-    return got
-
 
 def everywhere(phone) -> str:
     """Tudo o que ficou, em qualquer tabela, e tudo o que a IA leu."""
@@ -138,6 +118,17 @@ def test_an_error_at_the_entrance_takes_no_document_to_sentry(phone, store, monk
     event, _hint = event_from_exception(failed)
     assert CPF in json.dumps(event, default=str)        # sem o filtro, ele iria
     assert not [one for one in traces(CPF) if one in json.dumps(scrub_sentry_event(event), default=str) + caplog.text + everywhere(phone)]
+
+
+@pytest.mark.parametrize("sent, read", [("https://arquivo.com/a/voz.ogg?t=1", "[enviou um áudio]"), ("https://arquivo.com/b.JPG", "[enviou uma imagem]"),
+                                        ("https://site.com/receita", "https://site.com/receita")])
+def test_the_file_the_sweep_brings_is_a_file_and_never_its_address(phone, monkeypatch, sent, read):
+    phone.says("oi", say("Oi!"))
+    monkeypatch.setattr(inbound_sweep, "_subscriber_info", lambda _subject: {"whatsapp_phone": "55", "last_input_text": sent})
+    for _ in range(3):
+        inbound_sweep.sweep()
+    phone.says("viu?", say("Vi."))
+    assert f'"said": ["{read}", "viu?"]' in phone.mind.read[-2]
 
 
 def test_media_with_words_is_read_as_what_it_is(phone):

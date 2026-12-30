@@ -150,10 +150,24 @@ def test_the_team_that_takes_the_talk_between_two_parts_stops_the_rest(phone):
 # ── 5. a troca de Concierge ──────────────────────────────────────────────────
 
 
-def test_the_switch_during_the_mind_leaves_the_old_turn_without_a_voice(phone, monkeypatch):
+def test_the_switch_during_the_mind_waits_for_the_turn(phone):
+    was = phone.talk
+
+    def tries():
+        with pytest.raises(switch.CannotSwitch, match="um minuto"):
+            switch.start_over(was, kernel=False)
+    assert "Pronto." in phone.says("quero mais um pão", meanwhile(tries, MORE), say("Pronto."))
+    assert phone.talk == was and switch.start_over(was, kernel=False) != was
+
+
+def test_a_turn_that_outlived_its_time_has_no_voice_after_the_switch(phone, monkeypatch):
     monkeypatch.setattr(service, "_framework_turn", lambda *args: None)
     was = phone.talk
-    phone.mind.will(meanwhile(lambda: switch.start_over(was, kernel=False), MORE), say("Da nova."), say("Da nova."))
+
+    def time_is_up_and_it_switches():
+        Conversation.objects.update(claim_until=timezone.now() - timedelta(seconds=1))
+        switch.start_over(was, kernel=False)
+    phone.mind.will(meanwhile(time_is_up_and_it_switches, MORE), say("Da nova."), say("Da nova."))
     phone.writes("quero mais um pão")
     phone.works()
     phone.works()

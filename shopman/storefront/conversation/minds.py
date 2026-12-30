@@ -27,6 +27,8 @@ def think(purpose: str, meter) -> Think:
         client, model = ai.anthropic_client(purpose, timeout=CALL_S, max_retries=0)
     except ai.AINotConfigured as error:
         raise NotReady(str(error)) from error
+    if purpose == SECOND and model == ai.resolve(REVIEWS).model:
+        raise NotReady("quem lê o sim do cliente por último usa o mesmo modelo de quem o lê antes (Integrações)")
     client = meter.wrap(client, purpose) if meter else client
 
     def answers(instruction: str, material: str, shape: dict):

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from django.utils import timezone
+from shopman.orderman.models import Directive
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.services import business_calendar
@@ -65,6 +66,18 @@ def test_a_fall_after_the_promise_does_not_leave_the_person_without_the_team(pho
     service.recover_pending()
     service.recover_pending()
     assert phone.talk.state == "handoff" and phone.heard == [person.CALLED] and cards("concierge_handoff").count() == 1
+
+
+def test_the_promise_that_did_not_go_out_is_kept_before_the_next_answer(phone, monkeypatch):
+    hand_over = person.hand_over
+    monkeypatch.setattr(person, "hand_over", lambda *args: (_ for _ in ()).throw(SystemExit))
+    with pytest.raises(SystemExit):
+        phone.says("quero falar com alguém", ask("person"), say("Claro."))
+    monkeypatch.setattr(person, "hand_over", hand_over)
+    Directive.objects.all().delete()
+    phone.says("oi?")
+    assert phone.talk.state == "handoff" and [person.CALLED in one for one in phone.heard] == [True]
+    assert not phone.mind.steps and len(cards("concierge_handoff")) == 1
 
 
 def test_what_did_not_end_opens_one_card_and_the_concierge_stays(phone):

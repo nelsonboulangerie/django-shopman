@@ -104,6 +104,8 @@ def is_enabled() -> bool:
 
 #: ``Conversation.flags["engine"]``: quem atende a conversa, marcado no nascimento dela e nunca trocado. Sem a marca, este módulo.
 ENGINE_FLAG, KERNEL = "engine", "kernel"
+#: A mensagem chegou ao canal. Uns confirmam depois a entrega e a leitura, e ela não deixa de ter chegado.
+RECEIVED = (OutboundAttempt.State.ACCEPTED, OutboundAttempt.State.DELIVERED, OutboundAttempt.State.READ)
 
 
 def is_kernel(conversation: Conversation) -> bool:
@@ -447,6 +449,8 @@ def receive_inbound(event: InboundEvent) -> IntakeResult:
             # O endereço foi para outra conversa enquanto esta entrada esperava a trava.
             binding = _get_or_create_binding(event)
             conversation = Conversation.objects.select_for_update().get(pk=binding.conversation_id)
+        if verified_event and ConversationMessage.objects.filter(external_id=ext, binding__subject__startswith=f"{binding.subject}#").exists():
+            return IntakeResult(conversation.pk, None, False, "duplicate")        # entrou antes de a conversa recomeçar
         document = None
         if is_kernel(conversation):
             from shopman.storefront.conversation import shell
@@ -1501,7 +1505,7 @@ def _dispatch_reply(conversation, message):
         if operation_mode() == "observe":
             code = "observation_mode_cancelled"
         elif predecessor and not current.messages.filter(
-            pk=predecessor, transport_state="accepted"
+            pk=predecessor, transport_state__in=RECEIVED
         ).exists():
             code = "preceding_block_pending"
         elif (
@@ -2278,7 +2282,7 @@ def retry_not_applied(conversation_id, message_id):
             return False
         predecessor = message.envelope.get("depends_on")
         if predecessor and not conversation.messages.filter(
-            pk=predecessor, transport_state="accepted"
+            pk=predecessor, transport_state__in=RECEIVED
         ).exists():
             return False
         message.transport_state = "prepared"
@@ -2318,9 +2322,8 @@ def apply_delivery_receipt(
             return False
         if ranks[state] == ranks[attempt.state]:
             return True
-        attempt.state = state
-        attempt.completed_at = timezone.now()
-        attempt.save(update_fields=["state", "completed_at"])
+        attempt.state = state        # a hora continua a do envio: é dela que se conta o que a pessoa já tinha lido
+        attempt.save(update_fields=["state"])
         attempt.message.transport_state = state
         attempt.message.save(update_fields=["transport_state"])
     return True

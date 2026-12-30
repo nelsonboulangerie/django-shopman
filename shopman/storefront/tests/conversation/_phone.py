@@ -18,11 +18,13 @@ from django.utils import timezone
 from shopman.orderman.models import Directive
 
 from shopman.shop.adapters import notification_manychat
+from shopman.shop.conversational.kernel.contracts import Answer, Block, Receipt
 from shopman.shop.conversational.kernel.ears import CONSENT, REVIEW
 from shopman.shop.models import Conversation, ConversationBinding, ConversationMessage
 from shopman.storefront.concierge import service
-from shopman.storefront.conversation import minds
+from shopman.storefront.conversation import minds, shell
 
+CPF, WRONG, CARD = "390.533.447-05", "390.533.447-06", "4111 1111 1111 1111"
 KEY, SUBJECT, CONNECTION = "chave-de-teste", "4685528796186498", "manychat-whatsapp-primary"
 #: A voz que se mediu com IA de verdade, para ``Shop.brand_voice``.
 VOICE = ('Fale curto, com gentileza. Ao perguntar ou oferecer algo, dizemos "gostaria". Para saber como a pessoa recebe o pedido, '
@@ -145,3 +147,20 @@ def phone(world, mind, settings, monkeypatch):
     phone = Phone(world, mind)
     monkeypatch.setattr(notification_manychat, "urlopen", phone.network)
     return phone
+
+
+@pytest.fixture
+def store(monkeypatch):
+    """A loja que recebe o documento, como o fechamento a faz: o recibo diz só o final."""
+    got = []
+
+    class Store(shell.STORE):
+        def act(self, who, change, *, slot):
+            if not isinstance(change, Answer) or change.ask != shell.TAX_ID:
+                return super().act(who, change, slot=slot)
+            got.append((change.value, who.rev, slot))
+            if change.value.endswith("6"):
+                return Receipt("refused", Block("Esse CPF não confere.", "o número não confere"))
+            return Receipt("applied", Block("CPF na nota: final 05.", "CPF informado."))
+    monkeypatch.setattr(shell, "STORE", Store)
+    return got

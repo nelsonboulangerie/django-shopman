@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from django.utils import timezone
 from shopman.orderman.models import Directive, Session
 
-from shopman.shop.models import Conversation, ConversationMessage
+from shopman.shop.models import Conversation, ConversationMessage, OutboundAttempt
 from shopman.storefront.concierge import service
 from shopman.storefront.conversation.shelf import ShopShelf, _messages
-from shopman.storefront.tests.conversation._phone import ask, say
+from shopman.storefront.tests.conversation._phone import CONNECTION, ask, say
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
@@ -84,6 +86,47 @@ def test_a_question_that_may_not_have_arrived_is_not_armed(asked):
     assert armed(asked) == ""
 
 
+@pytest.fixture
+def receipts(settings, monkeypatch):
+    """Um canal que confirma entrega e leitura. O ManyChat de hoje não confirma."""
+    settings.SHOPMAN_CONCIERGE["connections"][CONNECTION]["options"]["delivery_receipts"] = True
+
+
+def is_read(phone):
+    """A pessoa leu tudo o que saiu até agora, e o canal conta."""
+    for sent in OutboundAttempt.objects.filter(state="accepted"):
+        OutboundAttempt.objects.filter(pk=sent.pk).update(provider_receipt_ref=f"r{sent.pk}")
+        assert service.apply_delivery_receipt(sent.binding, f"r{sent.pk}", "read")
+
+
+def test_reading_the_question_later_does_not_disarm_it(asked, receipts):
+    before = OutboundAttempt.objects.get().completed_at
+    asked.writes("sim")
+    is_read(asked)
+    binding = asked.talk.transport_bindings.get()
+    talk = ShopShelf(asked.talk, binding, service.unanswered_inbound(asked.talk, binding)).load(asked.talk.pk)
+    assert (talk.armed, talk.armed_at) == ("order:1", before)
+
+
+def test_reading_the_first_part_does_not_hold_the_code_that_comes_after(phone, receipts, monkeypatch):
+    send = service._dispatch_reply
+    monkeypatch.setattr(service, "_dispatch_reply", lambda *args: (send(*args), is_read(phone))[0])
+    phone.says("oi", say("Copie:", "COPIE" * 12))
+    assert "COPIE" * 12 in phone.heard
+
+
+def test_a_yes_the_sweep_brought_late_does_not_answer_what_was_asked_after_it(asked):
+    """A fala entrou agora, mas a pessoa a escreveu antes de ler a pergunta."""
+    asked.writes("sim")
+    late = asked.talk.messages.filter(kind="inbound").last()
+    long_ago = OutboundAttempt.objects.get().completed_at - timedelta(minutes=2)
+    late.envelope |= {"correlation_ref": service.LATE_SOURCE, "occurred_at": long_ago.isoformat()}
+    late.save()
+    binding = asked.talk.transport_bindings.get()
+    talk = ShopShelf(asked.talk, binding, [late]).load(asked.talk.pk)
+    assert talk.armed == "" and talk.pending[0].at == long_ago
+
+
 def test_what_was_written_before_the_question_arrived_does_not_answer_it(asked):
     asked.writes("e tem bolo?")
     asked.replies[-1].outbound_attempts.update(completed_at=timezone.now())
@@ -152,6 +195,17 @@ def test_what_was_written_down_and_not_sent_goes_out_when_the_house_recovers(pho
     service.recover_pending()
     service.recover_pending()
     assert len(phone.heard) == 1 and phone.heard[0].startswith("Oi!")
+
+
+def test_what_was_written_down_and_not_sent_goes_out_before_the_next_answer(phone, monkeypatch):
+    send = service._dispatch_reply
+    monkeypatch.setattr(service, "_dispatch_reply", lambda *args: (_ for _ in ()).throw(SystemExit))
+    with pytest.raises(SystemExit):
+        phone.says("oi", say("Oi!"))
+    monkeypatch.setattr(service, "_dispatch_reply", send)
+    Directive.objects.all().delete()
+    phone.says("e um bolo", say("Bolo também."))
+    assert [one.partition("\n")[0] for one in phone.heard] == ["Oi!", "Bolo também."]
 
 
 # ── as portas que não são conversa, e quem não é atendido ────────────────────

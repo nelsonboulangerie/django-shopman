@@ -43,6 +43,7 @@ import hashlib
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from django.db import transaction
 from django.utils import timezone
@@ -191,6 +192,16 @@ def _written_at_of_ours(binding) -> datetime | None:
     return _parse(envelope.get("occurred_at")) or binding.last_inbound_at
 
 
+#: O que o ManyChat guarda de um arquivo é só o endereço dele.
+FILES = {"audio": (".ogg", ".oga", ".opus", ".mp3", ".m4a", ".aac", ".amr"), "image": (".jpg", ".jpeg", ".png", ".webp", ".gif"),
+         "video": (".mp4", ".3gp", ".mov"), "file": (".pdf",)}
+
+
+def _type_of(text: str) -> str:
+    path = urlsplit(text).path.lower() if text.startswith("https://") and len(text.split()) == 1 else ""
+    return next((kind for kind, endings in FILES.items() if path.endswith(endings)), "text")
+
+
 def _event(binding, text: str, written_at: datetime, *, assurance: str = "provider_api"):
     """O mesmo evento que o webhook monta, com a hora que o ManyChat diz que o cliente escreveu."""
     from . import transport
@@ -215,11 +226,11 @@ def _event(binding, text: str, written_at: datetime, *, assurance: str = "provid
         provider=connection.provider, account=connection.account, channel=connection.channel,
         subject=binding.subject, connection_key=connection.key,
     )
-    payload = {"subject": binding.subject, "event_id": "", "message_type": "text", "text": text}
+    payload = {"subject": binding.subject, "event_id": "", "message_type": _type_of(text), "text": text}
     return InboundEvent(
         scope=scope,
         text=text,
-        message_type="text",
+        message_type=payload["message_type"],
         received_at=timezone.now(),
         event_identity_assurance="unavailable",
         occurred_at=written_at,

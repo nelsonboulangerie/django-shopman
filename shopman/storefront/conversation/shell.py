@@ -23,7 +23,7 @@ from shopman.storefront.conversation.acting import ShopStore
 from shopman.storefront.conversation.card import CARD_TYPED, typed_card
 from shopman.storefront.conversation.document import typed_document
 from shopman.storefront.conversation.person import WithPerson
-from shopman.storefront.conversation.shelf import ASSURANCE, ShopShelf, asked
+from shopman.storefront.conversation.shelf import ASSURANCE, ShopShelf, asked, send
 from shopman.storefront.services import orders
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,8 @@ def attend(conversation_id: int, binding_id: int) -> service.TurnResult:
         if binding.identity_assurance != "verified_customer":
             # O perfil do corpo só vale com a mensagem identificada pelo provedor; sem isso, quem diz é o assinante (ADR-050).
             service.identify(talk, binding, {} if talk._limited_event_assurance else lot[0].envelope.get("profile"))
+        if not talk.messages.filter(transport_state="executing").exists():        # o turno que as escreveu caiu: saem antes da resposta nova
+            send(talk, binding, talk.messages.filter(transport_state="prepared").order_by("pk"))
         service.assert_turn_authority(talk, for_mutation=False)
         shelf = _answered(talk, binding, lot)
         result.replies = shelf.sent or []
