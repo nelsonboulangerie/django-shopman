@@ -165,7 +165,7 @@ def test_a_turn_that_always_falls_goes_to_the_team_and_the_person_knows(phone, m
 
 
 def test_without_the_voice_of_the_house_the_team_attends(phone):
-    phone.world.shop.brand_voice = " "
+    phone.world.shop.ai_routes = {"conversation": {"voice": " "}}
     phone.world.shop.save()
     phone.says("oi")
     assert phone.talk.state == "handoff" and phone.heard == [service.copy_message("CONCIERGE_HANDOFF_ACK")]

@@ -2276,6 +2276,18 @@ mecânica do `LoyaltyConfig`): defaults sensatos, `deep_merge` com
 
 ---
 
+## Shop.ai_routes
+
+Qual IA cada função usa. **Lido por**: `shopman/shop/ai.py` (`resolve`). **Editado em**: Integrações (`shopman/shop/admin/ai_routes.py`).
+Chave por função (`ai.PURPOSES`) ou `default`; a função sem rota própria usa a `default` inteira.
+
+| Chave | Tipo | O que é |
+|---|---|---|
+| `connection` | string | `ref` da conexão de IA (`AIConnection`) |
+| `model` | string | Modelo; ausente, o da conexão |
+| `thinking` | object | Modo de raciocínio, como o provedor o escreve (`{"type": "disabled"}`); ausente, o padrão dele |
+| `voice` | string | Só em `conversation`: como a Concierge nova fala com o cliente. Vazia ou ausente, ela não atende (`storefront/conversation/shell.py`). Não é a `Shop.brand_voice`, que é de quem escreve catálogo e anúncio |
+
 ## Shop.integrations
 
 Seleção de adapters por tipo. Sobreescreve `settings.py` sem exigir redeploy.

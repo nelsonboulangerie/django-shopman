@@ -13,7 +13,8 @@ ambiente nem no `settings` ([ADR-042](../decisions/adr-042-schema-por-loja-e-tra
 - **Rota** (Admin → Loja → Integrações → Inteligência artificial, `Shop.ai_routes`):
   por propósito, qual conexão e qual modelo. A rota aceita também `thinking`, o modo de raciocínio
   como o provedor o escreve (`{"type": "disabled"}` na DeepSeek); sem ele, vale o padrão do provedor.
-  Vai em todo pedido da função que não traga o próprio. A página ainda não mostra esse campo, e o preserva ao salvar.
+  Vai em todo pedido da função que não traga o próprio. A página o mostra em quem escreve ao cliente e no segundo a ler o sim.
+  A rota `conversation` guarda também a `voice`, como a Concierge nova fala com o cliente.
 
 Sem rota para o propósito vale a rota `default`; sem ela, a única conexão ativa do
 formato. Com uma conexão só, tudo funciona sem rota nenhuma.

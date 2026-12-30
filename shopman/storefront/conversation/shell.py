@@ -97,11 +97,11 @@ def _answered(talk: Conversation, binding, lot: list) -> ShopShelf:
 
 def _minds(binding, meter) -> dict:
     """Quem fala, quem confere a fala e os dois que leem o sim. Falta um, a conversa não atende."""
-    voice = (Shop.load().brand_voice or "").strip()
+    voice = ((Shop.load().ai_routes or {}).get(minds.WRITES) or {}).get("voice", "").strip()
     if service._read_only(binding):
         raise minds.NotReady("a conexão está em só leitura")
     if not voice:
-        raise minds.NotReady("a voz da casa está vazia (Loja, voz da marca)")
+        raise minds.NotReady("a voz de quem escreve ao cliente está vazia (Integrações)")
     writes, reviews, second = (minds.think(role, meter) for role in (minds.WRITES, minds.REVIEWS, minds.SECOND))
     return {"model": Attendant(writes, voice), "checks": (reviewer(reviews),), "readers": (consent_reader(reviews), consent_reader(second))}
 

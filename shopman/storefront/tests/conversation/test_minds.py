@@ -27,7 +27,7 @@ def provider(phone, world, monkeypatch):
                               customer_text_approved=True)
     connection.set_api_key("chave-de-mentira")
     connection.save()
-    world.shop.ai_routes = {"conversation": {"connection": "deepseek", "thinking": {"type": "disabled"}}, "conversation_review": {"connection": "deepseek"},
+    world.shop.ai_routes = {"conversation": {"connection": "deepseek", "thinking": {"type": "disabled"}, "voice": VOICE}, "conversation_review": {"connection": "deepseek"},
                             "conversation_second": {"connection": "deepseek", "model": "deepseek-v4-pro", "thinking": {"type": "disabled"}}}
     world.shop.save()
     seen, answers = [], []
@@ -68,7 +68,7 @@ def test_the_second_reader_is_another_model(phone, provider):
 
 
 def test_the_two_who_read_the_yes_are_never_the_same_model(phone, provider):
-    phone.world.shop.ai_routes = {"default": {"connection": "deepseek"}}
+    phone.world.shop.ai_routes = {"default": {"connection": "deepseek"}, "conversation": {"voice": VOICE}}
     phone.world.shop.save()
     phone.says("oi")
     assert phone.talk.state == "handoff" and not provider.seen
