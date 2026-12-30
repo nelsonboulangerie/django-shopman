@@ -569,7 +569,7 @@ class RealShop:
 def reading():
     """A loja de verdade da conversa: a que vai ao ar (a da casca), ou a que a árvore tiver (a sacola; só a leitura)."""
     try:
-        from shopman.storefront.conversation.shell import STORE as ShopStore         # a da casca: lê, age e fecha
+        from shopman.storefront.conversation.shell import STORE as ShopStore  # a da casca: lê, age e fecha
     except ImportError:  # silêncio-deliberado: árvore de antes da casca; a leitura é a mesma
         try:
             from shopman.storefront.conversation.acting import ShopStore
