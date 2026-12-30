@@ -246,7 +246,7 @@ class _Change:
             for note in asked.of["note"]:
                 self._note(**note)
             self._settle()
-        self._tell(was, self._seen())
+        self._tell(*was, *self._seen())
         read = " ".join(read or text for text, read, _topic in self.told) or "Já estava assim: nada mudou."
         topics = {topic for _text, _read, topic in self.told}
         return Receipt("applied", Block(" ".join(text for text, _read, _topic in self.told), read), topics.pop() if len(topics) == 1 else "")
@@ -364,10 +364,9 @@ class _Change:
     def _seen(self) -> tuple:
         return build_cart(channel_ref=self.talk.channel_ref, session=self.page.cart or Session()), self.data
 
-    def _tell(self, was: tuple, now: tuple) -> None:
+    def _tell(self, before, had: Mapping, cart, data: Mapping) -> None:
         """A diferença entre a sacola de antes e a de agora, uma vez, em frase inteira. O que não mudou não se diz."""
-        (before, had), (cart, data), where = was, now, self.asked.where
-        old, new = ({line.line_id: line for line in seen.items} for seen in (before, cart))
+        where, old, new = self.asked.where, *({line.line_id: line for line in seen.items} for seen in (before, cart))
         steps = (("tirei", [old[key] for key in old if key not in new]), ("coloquei", [new[key] for key in new if key not in old]),
                  ("mudei para", [new[key] for key in new if key in old and new[key].qty != old[key].qty]))
         items = ", ".join(f"{verb} {join_words([f'{json_quantity(line.qty)} {line.name}' for line in lines])}" for verb, lines in steps if lines)
