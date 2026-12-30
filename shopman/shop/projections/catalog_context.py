@@ -1386,7 +1386,7 @@ def listing_validity_q(prefix: str = "listing_items__listing__") -> models.Q:
     )
 
 
-def label_attributes_by_sku(products) -> dict[str, dict]:
+def label_attributes_by_sku(products, *, with_recipe: bool = False) -> dict[str, dict]:
     """Rotulagem de compra remota por SKU: alérgenos (e o quanto a lista responde), dieta e porção.
 
     Existe aqui, e não no service, porque **presentation lê projection, nunca
@@ -1401,8 +1401,13 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
     informada; a lista vazia que ninguém revisou também não diz nada.
 
     ``allergens_may_contain`` é o contato na produção, fora o que a lista já diz que contém.
+
+    ``ingredients`` é o texto do produto; com ``with_recipe``, também o nome dos insumos da ficha (o texto do sanduíche
+    diz "pão", e é a ficha que diz de que farinha). Pede três consultas, por isso só quem pergunta por um alérgeno.
     """
-    from shopman.shop.services import attributes
+    from shopman.shop.services import attributes, dietary_from_recipe
+
+    recipe = dietary_from_recipe.recipe_ingredients([p.sku for p in products]) if with_recipe else {}
 
     allergens = attributes.get_many(products, "alergenos")
 
@@ -1422,6 +1427,7 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
             "allergens_status": allergens_status(p),
             "allergens_may_contain": attributes.may_contain(p, allergens.get(p.sku)),
             "dietary_info": tuple(str(d) for d in (dietary.get(p.sku) or []) if d),
+            "ingredients": ", ".join(filter(None, (p.ingredients_text, *recipe.get(p.sku, ())))),
             "serves": str(serves.get(p.sku) or "") or None,
         }
         for p in products

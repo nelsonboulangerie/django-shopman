@@ -122,3 +122,58 @@ def test_each_choice_of_the_line_answers_for_itself():
 ])
 def test_the_diet_comes_from_the_recipe_before_the_tag(recipe, tags, answer):
     assert ask("vegetariano", label(diet=tags), recipe=recipe).answer == answer
+
+
+FLOUR = "Farinha de trigo T55, água, malte e sal. CONTÉM: glúten."
+
+
+@pytest.mark.parametrize(
+    ("question", "listed", "ingredients", "answer"),
+    [
+        ("trigo", ("glúten",), FLOUR, "contains"),
+        ("cevada", ("glúten",), FLOUR, "contains"),
+        ("amêndoa", ("castanhas",), "Açúcar, AMÊNDOAS torradas.", "contains"),
+        # O ingrediente que não aparece não prova que o item não leva.
+        ("centeio", ("glúten",), FLOUR, "unknown"),
+        ("trigo", ("glúten",), "Pão da casa, presunto e queijo.", "unknown"),
+        ("trigo", ("glúten",), "", "unknown"),
+        # A lista não diz e o texto diz: o cadastro se contradiz, e isso nunca vira "não leva".
+        ("amêndoa", ("glúten",), "Farinha de amêndoas.", "unknown"),
+        ("trigo", ("leite",), "Infusão. PODE CONTER TRIGO.", "unknown"),
+        ("leite", ("glúten",), "Farinha de trigo e leite de coco.", "unknown"),
+        ("leite", ("tremoço",), "Tremoço e leite de coco.", "unknown"),
+        ("ovos", ("glúten",), FLOUR, "free"),
+    ],
+)
+def test_the_ingredients_settle_only_the_generic_name(question, listed, ingredients, answer):
+    item = {**label(*listed), "ingredients": ingredients}
+    reading = ask(question, item)
+    assert reading.answer == answer
+    assert reading.contains == ((question,) if answer == "contains" else ())
+
+
+def test_the_generic_gluten_in_the_traces_stays_a_doubt():
+    assert ask("trigo", {**label(traces=("glúten",)), "ingredients": "Café, trigo."}).answer == "unknown"
+
+
+@pytest.mark.django_db
+def test_the_recipe_says_which_flour_when_the_product_text_says_bread():
+    from decimal import Decimal
+
+    from shopman.buyman.models import Material
+    from shopman.craftsman.models import Recipe, RecipeItem
+    from shopman.offerman.models import Product
+
+    from shopman.shop.projections import catalog_context
+
+    sandwich = Product.objects.create(sku="CQ", name="Croque", base_price_q=100, ingredients_text="Pão e queijo.")
+    Material.objects.create(sku="FARINHA", name="Farinha de trigo", unit="g")
+    dough = Recipe.objects.create(ref="massa", name="Massa", output_sku="MASSA", batch_size=Decimal("1"))
+    RecipeItem.objects.create(recipe=dough, input_sku="FARINHA", quantity=Decimal("1"), unit="g")
+    recipe = Recipe.objects.create(ref="cq", name="Croque", output_sku="CQ", batch_size=Decimal("1"))
+    RecipeItem.objects.create(recipe=recipe, input_sku="MASSA", quantity=Decimal("1"), unit="un")
+
+    without = catalog_context.label_attributes_by_sku([sandwich])["CQ"]["ingredients"]
+    assert without == "Pão e queijo."
+    whole = catalog_context.label_attributes_by_sku([sandwich], with_recipe=True)["CQ"]["ingredients"]
+    assert whole == "Pão e queijo., Farinha de trigo"

@@ -12,6 +12,7 @@ sem regra, e a resposta é que a casa não sabe.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -153,7 +154,7 @@ def _read_part(question: str, label: dict, recipe_diet: str | None) -> DietaryRe
     gap = _LIST_GAP.get(label.get("allergens_status"), (MISSING_LIST,))
     rule = _PREFERENCES.get(question)
     if rule is None:
-        return _read_allergen(question, allergens, traces, gap)
+        return _read_allergen(question, allergens, traces, gap, label.get("ingredients") or "")
 
     tags = {str(tag).strip().lower() for tag in label.get("dietary_info") or ()}
     cleared = bool(rule.get("safe", set()) & tags)
@@ -175,17 +176,27 @@ def _read_part(question: str, label: dict, recipe_diet: str | None) -> DietaryRe
     return DietaryReading(contains, may_contain, refused, gap, doubts)
 
 
-def _read_allergen(question: str, allergens, traces, gap) -> DietaryReading:
-    """A alergia pergunta pelo alérgeno, e nenhuma etiqueta de dieta responde por ele."""
+def _read_allergen(question: str, allergens, traces, gap, ingredients: str) -> DietaryReading:
+    """A alergia pergunta pelo alérgeno, e nenhuma etiqueta de dieta responde por ele.
+
+    A lista que diz só o gênero ("glúten") se resolve nos ingredientes: a "farinha de trigo" escrita ali prova o trigo.
+    O ingrediente que não aparece não prova nada, e a dúvida fica.
+    """
     allergen = next((name for name in _ALLERGENS if _spelled(name) == _spelled(question)), None)
     if allergen is None:
         named = tuple(name for name in allergens if _spelled(name) == _spelled(question))
         return DietaryReading(contains=named, missing=(MISSING_RULE,))
+    named = tuple(name for name in allergens if _allergen_in(allergen, name))
+    doubts = _unique(name for name in (*allergens, *traces) if _allergen_in(allergen, name) is None)
+    if not named and _ALLERGENS[allergen] & set(re.findall("[a-z]+", _spelled(ingredients))):
+        generic = any(allergen in species for _genus, species in _FAMILIES) and set(doubts) & set(allergens)
+        # Fora do gênero, o ingrediente que a lista não acompanha é contradição do cadastro, e contradição é dúvida.
+        named, doubts = ((allergen,), doubts) if generic else ((), (*doubts, allergen))
     return DietaryReading(
-        contains=tuple(name for name in allergens if _allergen_in(allergen, name)),
+        contains=named,
         may_contain=tuple(name for name in traces if _allergen_in(allergen, name)),
         missing=gap,
-        doubts=_unique(name for name in (*allergens, *traces) if _allergen_in(allergen, name) is None),
+        doubts=doubts,
     )
 
 

@@ -9639,7 +9639,11 @@
             "_proven_diet",
             "derived_label",
             "labels_from_ingredients",
-            "recipe_diets"
+            "recipe_diets",
+            "recipe_ingredients",
+            "_line_label",
+            "_names",
+            "_recipe_leaves"
           ]
         }
       ],
