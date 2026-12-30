@@ -11,6 +11,7 @@ from shopman.offerman.models import ListingItem, Product
 from shopman.orderman.exceptions import ValidationError
 from shopman.orderman.models import Order, Session
 from shopman.payman.service import PaymentService
+from shopman.stockman.models import Hold, Quant
 
 from shopman.backstage.models import OperatorAlert
 from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, Party, Profile, Say
@@ -186,7 +187,6 @@ def _dearer_unseen(world):
 
 def _sold_out(world):
     from shopman.stockman import stock
-    from shopman.stockman.models import Hold, Quant
     Hold.objects.all().delete()
     for quant in Quant.objects.filter(sku="PAO"):
         stock.adjust(quant, 0, reason="acabou")
@@ -712,6 +712,30 @@ def test_what_is_gone_on_another_day_is_said_with_the_day(world, monkeypatch):
     _sold_out(world)
     view = look(world)
     assert (view.ask, view.missing) == (None, gone)
+
+
+@pytest.mark.parametrize("days, said", [(0, "De Pão de campanha, consigo até 2 unidades."), (3, "Para {day}, consigo até 2 Pão de campanha.")])
+def test_what_is_there_in_part_is_said_with_how_many(world, monkeypatch, days, said):
+    """5 na sacola e 2 no dia: "não está disponível" seria mentira. Na recusa do envio e no que falta, com o mesmo número."""
+    Product.objects.filter(sku="PAO").update(shelf_life_days=None)
+    ask, said = ready(world, put("PAO", 5)), said.format(day=_day(days))
+    if days:
+        hour = next(label for label, ref in reading.windows().items() if ref == journey.first_pickup_slot())
+        moved = act(world, receive(day=_in(days).isoformat(), time=hour), slot="m2:1")
+        assert moved.state == "applied", moved
+        ask = look(world).ask
+
+    def less(**_):
+        """A reserva venceu e outra pessoa levou uma parte."""
+        Hold.objects.all().delete()
+        Quant.objects.filter(sku="PAO").update(_quantity=2, _allow_quantity_update=True)
+        raise ValidationError(code="insufficient_supply", message="interno", context={"sku": "PAO"})
+
+    monkeypatch.setattr(checkout, "process_ops", less)
+    out, _record = _turn(world, "sim", armed=ask, readers=(lambda _shown, _said: (True, False),) * 2)
+    assert out.parts == (f"Ainda não registrei o seu pedido. {said} {closing.SWAP}",)
+    view = look(world)
+    assert (view.ask, view.missing) == (None, said)
 
 
 def test_with_two_orders_the_one_of_the_receipt_comes_first_and_the_other_keeps_its_name(world):
