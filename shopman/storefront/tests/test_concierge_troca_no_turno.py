@@ -976,7 +976,9 @@ def test_the_engine_yes_places_a_pickup_order_in_the_house(order_on_air, outbox,
                       ["pode fechar", "amanhã", "vou retirar", "às 16h", "pix", "sim"])
     order = Order.objects.get()
     assert order.total_q == 180 and not order.items.filter(sku="__DELIVERY_FEE__").exists()
-    assert outbox.sent[-1].startswith(f"Pedido {order.ref} registrado.")
+    # O código do Pix, que nasce com o pedido, vem sozinho logo depois da confirmação.
+    assert outbox.sent[-2].startswith(f"Pedido {order.ref} registrado.")
+    assert outbox.sent[-1] == order.data["payment"]["copy_paste"]
 
 
 @pytest.mark.django_db(transaction=True)  # o executor é a transação de fora (commerce_execute)

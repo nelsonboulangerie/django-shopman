@@ -1194,6 +1194,25 @@ def send_voiced_parts(conversation, result, voice: frozenset[str]) -> bool:
     return sent is not None
 
 
+def _payment_of_the_new_order(result, site) -> list[str]:
+    """O que pagar do pedido que nasceu neste turno: o copia e cola do Pix, ou o link do cartão, como na consulta.
+
+    A cobrança nasce depois do commit do efeito (``payment.initiate``, no lifecycle), e o ``place_order`` roda dentro
+    dele: só aqui, com o turno fechado, ela existe. A que falhou ao nascer não tem o que mandar (o aviso é o de
+    pagamento que falhou).
+    """
+    from . import tools
+    from .effect_site import _card_links
+
+    placed = {command.command_id for command in result.commands if command.action == "commit_order"}
+    order = next((str(receipt.domain_refs.get("order") or "") for receipt in result.receipts
+                  if receipt.command_id in placed and receipt.status == "success"), "")
+    if not order or getattr(site, "tool_context", None) is None:
+        return []
+    status = tools.order_status(site.tool_context, order)
+    return [*tools.copy_texts(status), *_card_links(status)]
+
+
 def send_house_extras(conversation, result, engine) -> None:
     """As mensagens que a casa monta ao lado do efeito, como no caminho de hoje (``ToolContext.extra_replies``).
 
@@ -1207,6 +1226,7 @@ def send_house_extras(conversation, result, engine) -> None:
     site = getattr(getattr(engine.ports, "commerce_execute", None), "site", None)
     extras = [str(text) for text in getattr(getattr(site, "tool_context", None), "extra_replies", None) or []
               if str(text or "").strip()]
+    extras = extras or _payment_of_the_new_order(result, site)
     decision = getattr(result.decision, "decision_id", "") or ""
     for index, text in enumerate(extras):
         sent = service.send_out_of_turn(conversation, text, receipts=frozenset({house_rules.ORDER}),
