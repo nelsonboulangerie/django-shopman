@@ -14,6 +14,7 @@ from shopman.shop.conversational.kernel.turn import turn
 from .test_kernel_author import ARMED, NOW, PROFILE, Desk, Library, text
 
 TABLE = Table(("quero 2",), (), ("abre às 9h; site loja.com/a; preço: R$ 12,50",), ("separado",), (), "")
+VOICE = "Fale manso, como quem acorda às 7h."
 PASS = {"lines": [{"line": 0, "approved": True, "why": ""}]}
 PICK = {"calls": [{"offer": "pick", "args": {"book": "Dom", "days": 3}}]}
 
@@ -33,13 +34,13 @@ class Mind:
 
     @property
     def roles(self):
-        return ["yes" if seen[0] == CONSENT else "review" if seen[0] == REVIEW else "step" for seen in self.seen]
+        return ["yes" if seen[0] == CONSENT else "review" if seen[0].startswith(REVIEW) else "step" for seen in self.seen]
 
 
 def converse(store, desk, *answers):
     mind = Mind(*answers)
-    turn("c1", store=store, model=Attendant(mind, "Fale manso."), shelf=desk, profile=PROFILE, clock=lambda: NOW,
-         checks=(reviewer(mind),), readers=(consent_reader(mind), consent_reader(mind)))
+    turn("c1", store=store, model=Attendant(mind, VOICE), shelf=desk, profile=PROFILE, clock=lambda: NOW,
+         checks=(reviewer(mind, VOICE),), readers=(consent_reader(mind), consent_reader(mind)))
     assert not mind.answers
     return desk.saved[-1][2], mind
 
@@ -93,7 +94,7 @@ def test_a_question_costs_two_calls():
 def test_the_model_gets_the_table_the_voice_and_only_legal_requests():
     _, mind = converse(Library(), Desk(text("oi")), {"lines": ["Oi."]}, PASS)
     instruction, table, shape = mind.seen[0]
-    assert instruction.endswith("Fale manso.") and table["said"] == ["oi"] and table["offers"][1]["ref"] == "pick"
+    assert instruction.endswith(VOICE) and table["said"] == ["oi"] and table["offers"][1]["ref"] == "pick"
     pick = shape["anyOf"][0]["properties"]["calls"]["items"]["anyOf"][1]["properties"]
     assert pick["offer"]["enum"] == ["pick"]
     assert pick["args"]["properties"] == {"book": {"enum": ["Dom", "Iaiá"]}, "days": {"type": "integer"}}
@@ -102,10 +103,10 @@ def test_the_model_gets_the_table_the_voice_and_only_legal_requests():
 @pytest.mark.parametrize(("line", "stays"), [
     ("Abre às 9h.", True), ("Abre às 8h.", False), ("Custa R$12,50.", True),
     ("Custa 12.", False), ("Custa 12,5} hoje", False), ("Separei 2.", True), ("Veja em loja.com/a.", True),
-    ("Veja em outra.com/a.", False), ("Veja https://loja.com/a", False), ("Claro... já vejo.", True),
+    ("Abre às 7h.", False), ("Veja em outra.com/a.", False), ("Veja https://loja.com/a", False), ("Claro... já vejo.", True),
 ])
 def test_number_and_link_need_a_source_even_if_the_model_approves(line, stays):
-    why = reviewer(Mind(PASS))((line,), TABLE)
+    why = reviewer(Mind(PASS), VOICE)((line,), TABLE)
     assert why == {} if stays else why[0].startswith("a mesa não mostra ")
 
 
@@ -132,3 +133,11 @@ def test_the_reason_reaches_who_writes_and_proves_nothing():
     assert "a mesa diz 9h, não 8h" in mind.seen[2][1]["results"][0] and mind.seen[3][1]["table"]["results"] == []
     out, _ = converse(Library(), Desk(text("quanto?")), *({"lines": ["Custa 77."]}, PASS) * PROFILE.max_steps)
     assert out.parts == (PROFILE.fallback, "Qual livro você quer?")
+
+
+def test_who_reviews_reads_the_voice_of_who_writes_and_its_reason_goes_back():
+    no = {"lines": [{"line": 0, "approved": False, "why": "a VOZ pede manso"}]}
+    out, mind = converse(Library(), Desk(text("oi")), {"lines": ["OI!"]}, no, {"lines": ["Oi."]}, PASS)
+    assert [seen[0].partition("## VOZ\n\n")[2] for seen in mind.seen] == [VOICE] * 4
+    assert "a VOZ pede manso" in mind.seen[2][1]["results"][0] and VOICE not in str(mind.seen[1][1])
+    assert out.parts[0] == "Oi."
