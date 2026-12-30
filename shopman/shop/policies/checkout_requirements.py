@@ -51,6 +51,39 @@ def pending(draft: dict, lines, *, channel_ref: str, payment_methods, session_ke
     ]
 
 
+#: O que sai do rascunho quando a escolha deixa de valer. O dia leva o horário, que era dele.
+_DROPS = {
+    "delivery_date": {"delivery_date": "", "delivery_time_slot": ""},
+    "delivery_time_slot": {"delivery_time_slot": ""},
+    "payment_method": {"payment": {}},
+}
+
+
+def settle(draft: dict, lines, *, asked=(), **where) -> tuple[Requirement | None, dict, list[str]]:
+    """O rascunho depois de uma mudança: ``(a recusa, as chaves a limpar, o que dizer)``.
+
+    O que se pediu agora (``asked``, nomes de campo) e não vale recusa a mudança inteira. O que já
+    estava escolhido e deixou de valer se limpa, e se diz. O que só falta não é uma coisa nem outra.
+    ``where``: os argumentos de ``pending``.
+    """
+    drops, told = {}, []
+    for found in pending(draft, lines, **where):
+        if found.code != MISSING and found.field in asked:
+            return found, {}, []
+        if found.code != MISSING and found.field in _DROPS:
+            drops |= _DROPS[found.field]
+            told.append(found.message)
+    return None, drops, told
+
+
+def lapsed_day(draft: dict) -> dict:
+    """As chaves a limpar quando o dia combinado já passou; ``{}`` se não passou."""
+    from shopman.shop.services import business_calendar
+
+    day = str(draft.get("delivery_date") or "")
+    return dict(_DROPS["delivery_date"]) if day and day < business_calendar.today().isoformat() else {}
+
+
 def _receiving(draft: dict, channel_ref: str) -> list[Requirement]:
     from shopman.shop.services.channel_policy import resolve_channel_policy
 
