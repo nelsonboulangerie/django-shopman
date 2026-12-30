@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -29,6 +29,8 @@ class Offer:                     # espelha shop.projections.types.Action
                                  # o que pode faltar é outra oferta, ou um valor de "enum" que diz isso
     enabled: bool; reason: str   # reason: por que não, na frase da loja; sai ao cliente se a IA a pedir
     asks: bool                   # True: pedir não executa, abre a pergunta de consentimento. Sem padrão
+    sets: tuple[str, ...] = field(default=(), repr=False)       # quais de `args` são o resultado; os outros dizem de quê.
+                                 # O que foi feito não se refaz no mesmo turno com outro resultado. A IA não o lê
 
 @dataclass(frozen=True, slots=True)
 class Ask:                       # a pergunta da loja que está de pé: no máximo uma por cliente

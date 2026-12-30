@@ -216,16 +216,15 @@ def test_when_the_last_change_is_refused_nothing_changed(world, last):
 
 def test_the_refusal_says_what_is_possible(world):
     much, none = act(world, put("PAO", 500)), act(world, put("FORA", 1))
-    assert much.block.text == "De Pão de campanha, consigo até 20 unidades. A sua sacola continua como estava."
-    assert none.block.text == "Torta não está disponível agora. A sua sacola continua como estava." and "outro parecido" in none.block.read
+    assert much.block.text == "De Pão de campanha, consigo até 20 unidades."
+    assert none.block.text == "Torta não está disponível agora." and "outro parecido" in none.block.read
+    assert all("a sacola não mudou" in said.block.read for said in (much, none))        # quem lê isso é a IA
     late = act(world, receive(day=_in(400).isoformat()))
     assert "Data máxima" in late.block.text
     world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [{"date": _in(3).isoformat(), "label": "Feriado"}]}
     world.shop.save()
     closed = act(world, receive(day=_in(3).isoformat())).block
     assert "Os próximos dias em que abrimos são " in closed.text and closed.text.endswith("Qual você prefere?") and "Escolha" not in closed.text
-    Conversation.objects.filter(pk=world.talk.pk).update(session_key="")
-    assert act(world, put("FORA", 1)).block.text == "Torta não está disponível agora. Ainda não coloquei nada na sua sacola."
 
 
 def test_the_item_of_another_day_has_a_way_out(world):
@@ -388,6 +387,18 @@ def test_the_address_is_completed_part_by_part(world, atlas):
 def test_the_postal_code_alone_is_an_address_to_complete(world, atlas):
     act(world, where("86010-000", number="45"))
     assert cart(world).data["delivery_address"].startswith("Rua Goiás, 45") and atlas[0] == "86010-000"
+
+
+@pytest.mark.parametrize("said", ["86010-000", "cep 86010000", "CEP: 86010-000"])
+def test_the_postal_code_is_said_once(world, said):
+    act(world, where("Rua Goiás, 45"))
+    assert act(world, where(said, number="50"), slot="m2:1").block.text == "Anotei o endereço da entrega: CEP 86010-000, número 50."
+
+
+def test_a_postal_code_given_as_complement_is_the_postal_code(world):
+    said = act(world, where("Rua Goiás, 45", complement="cep 86010-000")).block.text
+    data = cart(world).data["delivery_address_structured"]
+    assert said.lower().count("cep") == 1 and data["postal_code"] == "86010-000" and "complement" not in data
 
 
 def test_today_is_a_day_too(world):
@@ -657,7 +668,63 @@ def test_a_new_day_drops_the_hour_that_it_does_not_have(world):
     assert receipt.state == "applied" and not cart(world).data["delivery_time_slot"] and "horário" in receipt.block.text.lower()
     assert "Horários que servem para a sacola" in look(world).read
     refused = act(world, receive(time=now), slot="m3:1")
-    assert refused.state == "refused" and "Servem: " in refused.block.read
+    assert refused.state == "refused" and "Servem, com estes itens: " in refused.block.read
+
+
+@pytest.fixture
+def large(monkeypatch):
+    """A casa não faria 15 pães num dia sem remanejar a produção: daí para cima o pedido é grande."""
+    monkeypatch.setattr("shopman.shop.services.stock.beyond_suggestion", lambda lines, day: bool(
+        day and day > _in(0) and sum(qty for sku, qty in lines if sku == "PAO") >= 15))
+
+
+NO_HOUR = "Sem horário marcado"
+
+
+def _times(world):
+    return next(offer for offer in look(world).offers if offer.ref == "receive").args["time"]["enum"]
+
+
+def test_only_the_large_order_can_go_without_an_hour(world, large):
+    """A lista só traz o que a loja aceita: sem hora marcada, só o pedido grande, e ele não tem outra."""
+    assert NO_HOUR not in _times(world) and len(_times(world)) > 2
+    act(world, put("PAO", 16), receive(mode="pickup"))
+    assert NO_HOUR not in _times(world)        # sem o dia, a casa ainda não sabe se é grande
+    act(world, receive(day=_in(1).isoformat()), slot="m2:1")
+    assert _times(world) == ["", NO_HOUR]
+    assert act(world, receive(time=NO_HOUR), slot="m3:1").block.text == "Fica sem horário marcado."
+    assert _times(world) == ["", NO_HOUR]
+    act(world, put("PAO", 2), slot="m4:1")
+    assert NO_HOUR not in _times(world) and not cart(world).data["delivery_time_slot"]
+
+
+def test_the_large_order_that_arrives_whole_enters_and_then_goes_without_an_hour(world, large):
+    """O item, o dia e uma hora no mesmo passo: a hora não serve, e a casa diz o que serve. Sem a hora, tudo entra."""
+    before, day = state(world), _in(1).isoformat()
+    refused = act(world, put("PAO", 16), receive(mode="pickup", day=day, time=_times(world)[-1]))
+    assert refused.state == "refused" and state(world) == before
+    assert refused.block.text == (
+        "Para essa quantidade não marcamos horário. Avisamos assim que ficar pronto, dentro do expediente. Pode ser assim?")
+    assert f"Servem, com estes itens: {NO_HOUR}." in refused.block.read
+    assert act(world, put("PAO", 16), receive(mode="pickup", day=day), slot="m1:2").state == "applied"
+    assert NO_HOUR in _said(look(world), "Horários que servem para a sacola") and NO_HOUR in _times(world)
+
+
+def test_how_to_receive_is_noted_as_soon_as_it_is_said(world):
+    told = next(offer for offer in look(world).offers if offer.ref == "receive").what
+    assert 'mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem endereço, dia ou hora' in told
+    Conversation.objects.filter(pk=world.talk.pk).update(session_key="")
+    said = act(world, put("PAO", 1), receive(mode="delivery"), slot="m2:1")
+    assert said.state == "applied" and cart(world).data["fulfillment_type"] == "delivery" and look(world).ask
+
+
+def test_on_another_day_nothing_is_available_now(world):
+    """Item sem fornada planejada no dia da sacola: a hora é a do dia dela, e não a de agora."""
+    journey.seed_product("AVULSO", "Ciabatta", 1500, availability_policy="demand_ok")
+    Conversation.objects.filter(pk=world.talk.pk).update(session_key="")
+    said = act(world, put("AVULSO", 2), receive(day=_in(1).isoformat())).block.text
+    assert said.endswith(" Disponível a partir das 9h.")
+    assert "disponível agora" not in _said(look(world), "Na sacola")
 
 
 def test_the_notes_go_where_the_kitchen_and_the_courier_read_them(world):
@@ -867,3 +934,91 @@ def test_the_cart_of_the_site_comes_to_the_conversation(world, settings, atlas):
     assert act(world, brought, slot="m2:1").state == "refused"        # já veio: não há outra a trazer
     settings.SHOPMAN_CONCIERGE = {**settings.SHOPMAN_CONCIERGE, "transfer_enabled": False}
     assert "bring" not in [offer.ref for offer in look(world).offers]
+
+
+# ── no turno, o que se fez não se refaz ──────────────────────────────────────
+
+
+def talks(world, said, *steps):
+    """Um turno do núcleo sobre a loja de verdade, com a IA de roteiro: o que saiu, os estados e o que ela leu por último."""
+    left, read, kept = [*steps, Say(("Certo.",))], [], []
+
+    class Script:
+        def step(self, table):
+            read.append(table)
+            return left.pop(0)
+
+    class Shelf:
+        def load(self, key):
+            return Talk(0, "auto", tuple(Inbound(f"{said[0]}{at}", timezone.now(), "text", one) for at, one in enumerate(said)),
+                        "", None, "", (), "verified", ())
+
+        def save(self, rev, consumed, out, record):
+            assert not record.failures and not record.reasons, record
+            kept.append(("\n".join(out.parts), [state for _slot, state in record.acts]))
+
+    turn(str(world.talk.pk), store=ShopStore(), model=Script(), shelf=Shelf(), clock=timezone.now, checks=(), readers=(),
+         profile=Profile(max_steps=6, deadline_s=60, settle_s=3, fallback="Tive um tropeço aqui."))
+    return *kept[0], read[-1].results
+
+
+@pytest.mark.parametrize("said, had, asked, again", [("mais um", 2, 3, 4), ("mais 2", 3, 5, 7)])
+def test_one_more_is_one_more_once(world, said, had, asked, again):
+    act(world, put("PAO", had), slot="m0:1")
+    heard, states, read = talks(world, [said], (put("PAO", asked),), (put("PAO", again),))
+    assert items(cart(world)) == {"Pão de campanha": asked} and states == ["applied"]
+    assert f"Mudei para {asked} Pão de campanha" in heard and "repetido" in read[-1]
+
+
+def test_the_address_in_pieces_is_noted_once(world):
+    act(world, where("Rua Goiás"), slot="m0:1")
+    heard, states, _ = talks(world, ["número 500, centro", "cep 86010-000"], (where(number="500", neighborhood="Centro"),),
+                             (where(number="500", complement="sem complemento"),), (where("cep 86010-000", number="500"),))
+    kept = cart(world).data["delivery_address_structured"]
+    assert states == ["applied"] and heard.count("Anotei o endereço") == 1
+    assert (kept["route"], kept["street_number"], kept["postal_code"]) == ("Rua Goiás", "500", "86010-000")
+
+
+def test_delivery_that_becomes_pickup_is_said_once(world):
+    act(world, where("Rua Goiás", number="45", complement="sem complemento"), slot="m0:1")
+    pickup = receive(mode="pickup")
+    heard, states, _ = talks(world, ["melhor eu retirar"], (pickup,), (pickup,), (receive(mode="pickup", day=_in(0).isoformat()),))
+    assert states == ["applied"] and heard.lower().count("para retirada") == 1 and cart(world).data["fulfillment_type"] == "pickup"
+
+
+def test_each_allergy_and_each_note_is_one_thing(world):
+    act(world, put("BOLO", 1), receive(day=_in(1).isoformat()), slot="m0:1")
+    bread, cake = (Call("note", {"about": about, "text": text}) for about, text in (("PAO", "bem assado"), ("BOLO", "sem açúcar em cima")))
+    heard, states, _ = talks(world, ["sou alérgica a ovos e soja, e meu filho a ovos"], (avoid("ovos"),), (avoid("soja"),),
+                             (avoid("ovos", "meu filho"),), (bread,), (cake,))
+    assert states == ["applied"] * 5 and all(one in heard for one in ("bem assado", "sem açúcar em cima", "soja", "(meu filho)"))
+    assert len(Conversation.objects.get(pk=world.talk.pk).flags["avoids"]) == 3
+    _, states, read = talks(world, ["bem assado"], (bread,), (Call("note", {"about": "PAO", "text": "bem moreno"}),), (avoid("ovos"),),
+                            (avoid("ovos", words="sou alérgica a ovos"),))
+    assert states == ["applied", "applied"] and "repetido" in read[-1]
+
+
+def test_each_choice_of_the_same_item_is_one_thing(world):
+    _options(("creme", 0, {"nata": ["leite"]}))
+    act(world, put("PAO", 0), slot="m0:1")
+    plain, cream = put("PAO", 1, creme="sem creme"), put("PAO", 1, creme="nata")
+    _, states, _ = talks(world, ["um puro e um com nata"], (Call("product", {"sku": "PAO"}),), (plain,), (cream,), (put("PAO", 2, creme="nata"),))
+    assert states == ["applied", "applied"] and [line["qty"] for line in reading.lines_of(cart(world)).values()] == [1, 1]
+
+
+def test_the_limit_is_said_and_never_that_nothing_entered(world):
+    Conversation.objects.filter(pk=world.talk.pk).update(session_key="")
+    heard, states, _ = talks(world, ["30 pães"], (put("PAO", 30),), (put("PAO", 18),))
+    assert states == ["refused", "applied"] and heard.startswith("De Pão de campanha, consigo até ") and "Coloquei 18 Pão de campanha" in heard
+    assert "não coloquei" not in heard
+
+
+def test_every_offer_that_changes_says_what_it_is_about(world):
+    """Oferta nova passa por aqui: o que não é resultado é o alvo, e o alvo feito não se refaz no turno."""
+    _options(("creme", 0, {"nata": ["leite"]}))
+    act(world, avoid("ovos"), Call("note", {"about": "PAO", "text": "bem assado"}), slot="m0:1")
+    offers = [*look(world).offers, *look(world, "product", sku="PAO").offers]
+    about = {offer.ref: [name for name in offer.args if name not in offer.sets] for offer in offers if offer.kind == "act"}
+    assert about == {"put": ["sku"], "put:PAO": ["creme"], "receive": [], "address": [], "note": ["about"], "forget_note": ["noted"],
+                     "allergy": ["about", "whose"], "forget_allergy": ["noted"]}
+    assert all(set(offer.sets) <= set(offer.args) for offer in offers)

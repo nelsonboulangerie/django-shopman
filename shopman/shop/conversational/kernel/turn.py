@@ -64,7 +64,8 @@ class _Desk:
     answered: set[str] = field(default_factory=set)      # as perguntas da loja já mostradas ou respondidas
     receipts: list[tuple[str, Receipt]] = field(default_factory=list)    # (vaga, recibo) de cada pedido, em ordem
     acts: list[tuple[str, str]] = field(default_factory=list)
-    made: list[tuple[tuple[Call, ...], View]] = field(default_factory=list)      # (pedido, a raiz a que ele já respondeu)
+    made: list[Call] = field(default_factory=list)       # as mudanças que a IA pediu e a loja fez neste turno
+    refused: list[tuple[int, tuple[Call, ...]]] = field(default_factory=list)    # (onde está o recibo, o que se pediu)
     steps: list[Step] = field(default_factory=list)
     cut: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
@@ -105,8 +106,11 @@ class _Desk:
         """Relê a mesa inteira: tudo o que está nela é do mesmo instante."""
         self.views = [self.store.look(self.who, call.offer, call.args) for call in self.looks]
 
-    def act(self, change: tuple[Call, ...] | Answer, slot: str) -> str:
-        """Pede a mudança à loja, repete uma vez se ela não sabe o que houve, e relê a mesa."""
+    def act(self, change: tuple[Call, ...] | Answer, slot: str) -> None:
+        """Pede a mudança à loja, repete uma vez se ela não sabe o que houve, e relê a mesa.
+
+        A última palavra é a que vale: a recusa do que depois se fez, tal e qual, fica só para a IA.
+        """
         receipt = self.store.act(self.who, change, slot=slot)
         if receipt.state == "unknown":
             receipt = self.store.act(self.who, change, slot=slot)
@@ -114,8 +118,14 @@ class _Desk:
             self.reasons.append("unknown")
         self.acts.append((slot, receipt.state))
         self.receipts.append((slot, receipt))
+        if isinstance(change, tuple) and receipt.state == "refused":
+            self.refused.append((len(self.receipts) - 1, change))
+        elif isinstance(change, tuple) and receipt.state == "applied":
+            self.made += change
+            for at, asked in self.refused:
+                if self.receipts[at][1].block.text and all(call in self.made for call in asked):
+                    self.receipts[at] = _note(self.receipts[at][1].block.read)
         self.read()
-        return receipt.state
 
     def offers(self) -> dict[str, Offer]:
         """O que a IA pode pedir agora. Sem fala do cliente, ou depois de um resultado incerto, só consulta."""
@@ -273,33 +283,45 @@ def _steps(
             desk.receipts += refusals
             continue
         offers = desk.offers()
-        refusals = [refusal for call in step for refusal in _refusals(call, offers.get(call.offer))]
-        desk.receipts += refusals
+        refusals = [(call, refusal) for call in step for refusal in _refusals(call, offers.get(call.offer), desk.made)]
+        for call, refusal in refusals:
+            desk.refused.append((len(desk.receipts), (call,)))
+            desk.receipts.append(refusal)
         if refusals:
             continue
-        before = desk.root
-        if (step, before) in desk.made:
-            desk.receipts.append(_note("este pedido é repetido, e nada mudou desde então: use o que já está em `views` e em `results`."))
+        if all(call in desk.looks for call in step):
+            desk.receipts.append(_note("este pedido é repetido: a resposta já está em `views`."))
             continue
         change = tuple(call for call in step if offers[call.offer].kind == "act")
         desk.looks += [call for call in step if call not in (*change, *desk.looks)]
-        state = desk.act(change, desk.slot) if change else desk.read()
-        # A recusa responde à mesa em que se pediu: se a casa mudou no meio, pedir de novo é outro pedido.
-        desk.made.append((step, desk.root if state == "applied" else before))
+        if change:
+            desk.act(change, desk.slot)
+        else:
+            desk.read()
     desk.reasons.append("silent")
     desk.read()
     return ()
 
 
-def _refusals(call: Call, offer: Offer | None) -> list[tuple[str, Receipt]]:
-    """Por que o pedido não cabe, se não cabe. A IA lê o motivo; ao cliente só sai a razão da loja."""
+def _refusals(call: Call, offer: Offer | None, made: list[Call]) -> list[tuple[str, Receipt]]:
+    """Por que o pedido não cabe, se não cabe. A IA lê o motivo; ao cliente só sai a razão da loja.
+
+    O que já se fez neste turno não se refaz, nem com outro resultado: a fala que pediu ainda está na mesa, e a IA a
+    obedeceria outra vez. Outra coisa da mesma oferta (``Offer.sets``) é outro pedido.
+    """
     if offer is None:
         return [_note(f"{call.offer} não está na mesa. Nada mudou.")]
     if not offer.enabled:
         return [("", Receipt("refused", Block(offer.reason, f"{call.offer} recusado, nada mudou: {offer.reason}")))]
     if not _fits(call.args, offer.args):
         return [_note(f"{call.offer} veio com argumentos fora do esquema. Nada mudou.")]
+    if any(_about(call, offer) == _about(one, offer) for one in made):
+        return [_note(f"{call.offer} é pedido repetido: isto já foi feito agora. Nada mudou: peça só o resto, ou responda à pessoa.")]
     return []
+
+
+def _about(call: Call, offer: Offer) -> tuple[str, dict[str, Json]]:
+    return call.offer, {name: value for name, value in call.args.items() if name not in offer.sets}
 
 
 def _note(text: str) -> tuple[str, Receipt]:

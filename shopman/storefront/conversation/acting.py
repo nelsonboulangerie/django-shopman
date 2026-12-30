@@ -52,7 +52,8 @@ class Refused(Exception):
     def __init__(self, text: str, read: str = ""):
         days = join_words([reading._label(day) for day in calendar.available_dates()]) or "a conferir"        # o site manda escolher na tela
         self.text = text.replace("Escolha outra data.", f"Os próximos dias em que abrimos são {days}. Qual você prefere?").replace(
-            "Escolha um dos horários da lista.", "Qual horário você prefere?")
+            "Escolha um dos horários da lista.", "Qual horário você prefere?").replace(
+            'Confira a opção "Sem horário marcado" e envie de novo.', "Avisamos assim que ficar pronto, dentro do expediente. Pode ser assim?")
         self.read = read or self.text
 
 
@@ -153,15 +154,13 @@ def _why(page, error: Exception) -> Refused:
     if not isinstance(error, carts.CartUnavailableError):
         return Refused(error.message)
     name = getattr(catalog_context.products_by_sku([error.sku], only_published=False).get(error.sku), "name", "Esse item")
-    stays = "A sua sacola continua como estava." if reading.lines_of(page.cart) else "Ainda não coloquei nada na sua sacola."
     if isinstance(error, carts.CartDateMismatchError):
         return Refused(f"{name} é para {reading._label(error.item_date)}, e a sua sacola é para {reading._label(error.cart_date)}. "
                        "Gostaria de mudar o dia da sacola?")
     if error.available_qty > 0:
-        most = f"De {name}, consigo até {reading.units(error.available_qty)}."
-        return Refused(f"{most} {stays}", most)
+        return Refused(f"De {name}, consigo até {reading.units(error.available_qty)}.")
     other = reading._instead(page, error.sku)
-    return Refused(f"{name} {reading.UNAVAILABLE}. {stays}", f"{name} {reading.UNAVAILABLE}; " + (
+    return Refused(f"{name} {reading.UNAVAILABLE}.", f"{name} {reading.UNAVAILABLE}; " + (
         f"no lugar, a casa tem {other['name']}" if other else "a casa não tem outro parecido"))
 
 
@@ -226,12 +225,11 @@ class _Asked:
             if not said:
                 self.saved, self.shown = chosen.pk, place
                 return base
-        if cep_lookup.cep_digits(text) and not any(char.isalpha() for char in text.casefold().replace("cep", "")):
-            found, told = cep_lookup.lookup_cep(text), [f"CEP {text}", *told]
-            base = base if found.route in ("", base.get("route")) else {}        # outra rua: o número era da antiga
+        if postal_code := address.only_postal_code(text):
+            found, told = cep_lookup.lookup_cep(postal_code), [f"CEP {postal_code}", *told]
+            base, text = base if found.route in ("", base.get("route")) else {}, ""        # outra rua: o número era da antiga
             parts |= {"street": found.route, "neighborhood": found.neighborhood or parts["neighborhood"], "city": found.city,
                       "state": found.state_code, "postal_code": found.postal_code}
-            text = ""
         elif not text and not base:
             raise Unplaced(*NO_STREET)
         where = address.compose(current=base, pin=None, text=text, parts=parts, need_point=False)
@@ -390,7 +388,7 @@ class _Change:
         refusal, drops, told = requirements.settle(
             self.data, self.page.cart.items, asked={field for field, said in now.items() if said}, payment_methods=methods, **self.door)
         if refusal:
-            served = f" Servem: {', '.join(reading.open_windows(self.page))}." if refusal.field == "delivery_time_slot" else ""
+            served = f" Servem, com estes itens: {', '.join(reading.open_windows(self.page))}." if refusal.field == "delivery_time_slot" else ""
             raise Refused(refusal.message, served and refusal.message + served)
         self._set(**drops)
         self.told += [(Refused(text).text, "", "") for text in told]

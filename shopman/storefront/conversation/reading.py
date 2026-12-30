@@ -197,8 +197,9 @@ def _look(ref: str, what: str, args: Mapping[str, Json]) -> Offer:
     return Offer(ref, "look", what, args, True, "", asks=False)
 
 
-def _act(ref: str, what: str, /, **args: Json) -> Offer:
-    return Offer(ref, "act", what, args, True, "", asks=False)
+def _act(ref: str, what: str, /, *, sets: Iterable[str] = (), **args: Json) -> Offer:
+    """``sets``: quais argumentos são o resultado. Os outros são o alvo; o que se fez nele não se refaz no turno."""
+    return Offer(ref, "act", what, args, True, "", asks=False, sets=tuple(sets))
 
 
 def _acts(page: _Page, skus: list[str]) -> list[Offer]:
@@ -206,20 +207,23 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
     kinds, twins = resolve_channel_policy(page.channel).fulfillment_types, [name for name in lines_of(page.cart) if name not in skus]
     return [
         _act("put", "Quanto deste item fica na sacola, contando os que já estão. Zero tira. Vários, com o dia e o endereço, vão no mesmo passo.",
-             sku={"enum": skus}, total_in_cart=COUNT),
-        _act("receive", 'Como a pessoa recebe e paga: day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
-             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows()]}, place={"enum": ["", *places(page)]},
+             sets=["total_in_cart"], sku={"enum": skus}, total_in_cart=COUNT),
+        _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
+             'endereço, dia ou hora. day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
+             sets=["mode", "day", "time", "place", "pay"],
+             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows(page)]}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
         *([_act("address", 'O endereço que a pessoa escreveu, mesmo só a rua ou só o CEP: a casa o anota, completa pelo mapa e mostra o que '
                 'falta. text "" mantém a rua e troca só o resto; complement aceita "sem complemento".',
+                sets=["text", "number", "neighborhood", "complement"],
                 text={"text": 200}, number={"text": 20}, neighborhood={"text": 60}, complement={"text": 60})]
           if "delivery" in kinds else []),
         _act("note", "Anota a observação do pedido, da entrega ou de um item, com as palavras da pessoa, no lugar da que houver.",
-             about={"enum": ["pedido", "entrega", *skus, *twins]}, text={"text": LINE_NOTES_MAX_LENGTH}),
+             sets=["text"], about={"enum": ["pedido", "entrega", *skus, *twins]}, text={"text": LINE_NOTES_MAX_LENGTH}),
         *([_act("forget_note", "Apaga uma observação já anotada.", noted={"enum": list(noted)})] if (noted := notes(page.cart)) else []),
         _act("allergy", 'Anota o que a pessoa avisa que ela, ou quem vai comer, evita; não é para pergunta. whose "" é ela mesma; senão, '
              'quem é, como ela o chama ("meu filho"). words é o trecho em que ela avisou, copiado da mensagem.',
-             about={"enum": list(AVOIDS)}, whose={"text": 40}, words={"text": 200}),
+             sets=["words"], about={"enum": list(AVOIDS)}, whose={"text": 40}, words={"text": 200}),
         *forgets([named(one) for one in avoided(page.talk)]),
         *([_act("bring", "Traz para cá a sacola aberta no site.", cart={"enum": [there.offer_id]})] if (there := site_cart(page)) else []),
     ]
@@ -254,10 +258,12 @@ def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
     return {label if labels.count(label) == 1 else f"{label} ({ref})": ref for ref, label in options}
 
 
-def windows() -> dict[str, str]:
-    """Os horários que a casa usa nestes dias, pelo rótulo. Qual serve em cada dia, a loja confere."""
-    grid = [window for ahead in range(WEEK_DAYS) for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))]
-    return {window["label"]: window["ref"] for window in (*grid, no_set_time.NO_SET_TIME)}
+def windows(page: _Page | None = None) -> dict[str, str]:
+    """Os horários da casa nestes dias, pelo rótulo. Com a ``page``, só os da sacola: sem hora marcada, só o pedido grande, e só assim."""
+    days, alone = range(WEEK_DAYS), {no_set_time.NO_SET_TIME["label"]: no_set_time.NO_SET_TIME["ref"]}
+    grid = {window["label"]: window["ref"] for ahead in days for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))}
+    large = page and page.cart and (page.cart.data or {}).get("delivery_date") and alone.keys() & {*open_windows(page)}
+    return grid | alone if page is None else alone if large else grid
 
 
 def open_windows(page: _Page) -> list[str]:
@@ -355,8 +361,7 @@ def _cart(page: _Page) -> None:
         )
     for name, about, answer in suits(lines_of(page.cart).values(), (one["about"] for one in avoids)):
         page.add(f"Na sacola, {name}", suited(about, answer))
-    coupon = f"Cupom {cart.coupon_code}"
-    data = page.cart.data or {}
+    data, coupon = page.cart.data or {}, f"Cupom {cart.coupon_code}"
     delivery = data.get("fulfillment_type") == "delivery"
     short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
     page.add(
@@ -459,7 +464,7 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
         args |= {group["ref"]: {"enum": [*([] if group["min"] else [f"sem {_inside(group['label'])}"]), *named]}} if group["max"] == 1 else {
             f"{group['ref']}_{ref}": {"enum": [f"com {_inside(label)}", f"sem {_inside(label)}"]} for label, ref in named.items()}
     return [_act(f"put:{sku}", f"Quanto de {name}, com exatamente estas escolhas, fica na sacola. Zero tira. Trocar a escolha é zero na "
-                 "antiga e a quantidade na nova.", **args)]
+                 "antiga e a quantidade na nova.", sets=["total_in_cart"], **args)]
 
 
 def _offered(page: _Page, item, day: date | None) -> None:
@@ -518,8 +523,7 @@ def _hours(page: _Page, day: str) -> None:
         return
     _day(page, target)
     if not calendar.is_open_on(target):
-        after = datetime.combine(target, time.max, tzinfo=calendar.shop_timezone())
-        for reopens in calendar.available_dates(max_count=1, horizon_days=60, now=after):
+        for reopens in calendar.available_dates(max_count=1, horizon_days=60, now=datetime.combine(target, time.max, calendar.shop_timezone())):
             _day(page, reopens, "Volta a abrir")
 
 
