@@ -230,6 +230,7 @@ def apply_final_items(
     """
     from shopman.shop.services import kds as kds_service
     from shopman.shop.services import stock
+    from shopman.shop.services.order_helpers import get_commitment_date
 
     before = order_composition.effective_items(order)
     previous_total_q = order_composition.effective_total_q(order)
@@ -251,6 +252,11 @@ def apply_final_items(
         "diff": difference,
     }
     if order.status in GOODS_STILL_IN_THE_HOUSE:
+        if require_stock and not date_moves:
+            stock.refuse_closed_lots(
+                items, get_commitment_date(order), channel_ref=order.channel_ref,
+                before=[order_composition.as_payload(item) for item in before],
+            )
         outcome["stock"] = {"skipped": "date_moves"} if date_moves else stock.reconcile_to_items(
             order, items=items, reference=stock_reference, require_all=require_stock,
         )
@@ -1596,6 +1602,8 @@ def stock_refusal(order, exc, items: list[dict]) -> str:
     from shopman.shop.services.order_helpers import get_commitment_date
 
     context = getattr(exc, "context", None) or {}
+    if context.get("lot_closed"):
+        return f"{exc.message} Nada foi alterado."
     if exc.code == PromiseReasonCode.INSUFFICIENT_SUPPLY.value:
         sku = context.get("sku") or context.get("component_sku") or ""
         name = next((item.get("name") for item in items if item.get("sku") == sku), None) or sku

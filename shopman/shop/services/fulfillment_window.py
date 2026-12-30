@@ -57,6 +57,8 @@ from datetime import date, datetime, time
 
 from shopman.utils.formatting import format_clock
 
+from shopman.shop.policies.no_set_time import NO_SET_TIME, is_no_set_time
+
 logger = logging.getLogger(__name__)
 
 
@@ -173,7 +175,7 @@ def window_label(slot_ref: str | None, *, for_customer: bool = False) -> str:
     par = hour_pair(ref)
     if par is not None:
         return f"{format_clock(par[0])} às {format_clock(par[1])}"
-    for slot in canonical_slots():
+    for slot in (*canonical_slots(), NO_SET_TIME):
         if str(slot.get("ref") or "") == ref:
             return str(slot.get("label") or "").strip() or ref
     logger.error("fulfillment_window: slot ref %r is not in the house grid", ref)
@@ -303,11 +305,9 @@ def _grid_for(day: date, *, now: datetime | None = None, shop=None) -> list[dict
 
 def _local_today(*, now: datetime | None = None, shop=None) -> date:
     """Hoje pelo relógio da LOJA — um tablet com fuso errado agendaria para ontem."""
-    from django.utils import timezone
+    from shopman.shop.services import business_calendar
 
-    if now is not None:
-        return timezone.localtime(now).date() if timezone.is_aware(now) else now.date()
-    return timezone.localdate()
+    return business_calendar.today(now=now, shop=shop)
 
 
 def delivery_windows_for(day: date, *, now: datetime | None = None, shop=None) -> list[dict]:
@@ -558,7 +558,7 @@ def validate(
     também passa — sem eixo de hora não há o que conferir.
     """
     ref = str(window_ref or "").strip()
-    if not ref:
+    if not ref or is_no_set_time(ref):
         return None
     context = annotate(day, skus, now=now, shop=shop)
 

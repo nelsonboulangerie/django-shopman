@@ -43,7 +43,9 @@ import hashlib
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
+from django.db import transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -98,6 +100,15 @@ def _latest_text(binding) -> str:
                .order_by("-pk").values_list("text", flat=True).first() or "").strip()
 
 
+def _as_kept(conversation, text: str) -> tuple[str, ...]:
+    """A fala nas formas em que a entrada pode tê-la gravado; a primeira não tem número nenhum da pessoa."""
+    from shopman.storefront.conversation import shell
+
+    from . import service
+
+    return tuple(shell.veil(text, asked=asked)[0] for asked in (True, False)) if service.is_kernel(conversation) else (text,)
+
+
 def candidates(limit: int = MAX_PER_ROUND) -> list:
     """Os vínculos a conferir nesta rodada: os conferidos há mais tempo primeiro."""
     from shopman.shop.models import Conversation, ConversationBinding
@@ -119,11 +130,17 @@ def candidates(limit: int = MAX_PER_ROUND) -> list:
 
 
 def _mark(conversation, **values) -> None:
+    """Muda só a marca da varredura. Lê e grava com a conversa trancada: nas mesmas marcas moram o recibo da sacola e
+    a alergia avisada, e gravar o que se leu antes apagava os dois."""
     from shopman.shop.models import Conversation
 
-    flags = dict(Conversation.objects.filter(pk=conversation.pk).values_list("flags", flat=True).first() or {})
-    flags[FLAG_KEY] = {**(flags.get(FLAG_KEY) or {}), **values}
-    Conversation.objects.filter(pk=conversation.pk).update(flags=flags)
+    with transaction.atomic():
+        locked = Conversation.objects.select_for_update().filter(pk=conversation.pk).first()
+        if locked is None:
+            return
+        flags = dict(locked.flags or {})
+        flags[FLAG_KEY] = {**(flags.get(FLAG_KEY) or {}), **values}
+        Conversation.objects.filter(pk=conversation.pk).update(flags=flags)
 
 
 def _by_sweep(binding, count: int) -> bool:
@@ -175,6 +192,16 @@ def _written_at_of_ours(binding) -> datetime | None:
     return _parse(envelope.get("occurred_at")) or binding.last_inbound_at
 
 
+#: O que o ManyChat guarda de um arquivo é só o endereço dele.
+FILES = {"audio": (".ogg", ".oga", ".opus", ".mp3", ".m4a", ".aac", ".amr"), "image": (".jpg", ".jpeg", ".png", ".webp", ".gif"),
+         "video": (".mp4", ".3gp", ".mov"), "file": (".pdf",)}
+
+
+def _type_of(text: str) -> str:
+    path = urlsplit(text).path.lower() if text.startswith("https://") and len(text.split()) == 1 else ""
+    return next((kind for kind, endings in FILES.items() if path.endswith(endings)), "text")
+
+
 def _event(binding, text: str, written_at: datetime, *, assurance: str = "provider_api"):
     """O mesmo evento que o webhook monta, com a hora que o ManyChat diz que o cliente escreveu."""
     from . import transport
@@ -199,11 +226,11 @@ def _event(binding, text: str, written_at: datetime, *, assurance: str = "provid
         provider=connection.provider, account=connection.account, channel=connection.channel,
         subject=binding.subject, connection_key=connection.key,
     )
-    payload = {"subject": binding.subject, "event_id": "", "message_type": "text", "text": text}
+    payload = {"subject": binding.subject, "event_id": "", "message_type": _type_of(text), "text": text}
     return InboundEvent(
         scope=scope,
         text=text,
-        message_type="text",
+        message_type=payload["message_type"],
         received_at=timezone.now(),
         event_identity_assurance="unavailable",
         occurred_at=written_at,
@@ -235,7 +262,9 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
         counts["checked"] += 1
         try:
             info = _subscriber_info(binding.subject) or {}
-            text = str(info.get("last_input_text") or "").strip()
+            raw = str(info.get("last_input_text") or "").strip()
+            # A Concierge nova guarda a fala sem cartão nem documento: é essa que se compara e se anota.
+            text, *others = _as_kept(conversation, raw)
             _mark(conversation, checked_at=now.isoformat())
             ours = binding.last_inbound_at
             assurance = "provider_api"
@@ -258,7 +287,7 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
                 continue
             key = _key(binding.subject, written_at, text)
             already = ((conversation.flags or {}).get(FLAG_KEY) or {}).get("last_key") == key or ConversationMessage.objects.filter(
-                binding=binding, kind=ConversationMessage.Kind.INBOUND, text=text, created_at__gte=written_at - SKEW,
+                binding=binding, kind=ConversationMessage.Kind.INBOUND, text__in=(text, *others), created_at__gte=written_at - SKEW,
             ).exists()
             if already:
                 counts["skipped"] += 1
@@ -282,7 +311,7 @@ def sweep(*, now: datetime | None = None, limit: int = MAX_PER_ROUND) -> dict[st
                 _mark(conversation, pending_key=key)
                 counts["skipped"] += 1
                 continue
-            event =_event(binding, text, written_at, assurance=assurance)
+            event =_event(binding, raw, written_at, assurance=assurance)
             if event is None:
                 counts["skipped"] += 1
                 continue

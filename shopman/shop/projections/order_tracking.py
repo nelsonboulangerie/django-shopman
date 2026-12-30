@@ -313,7 +313,7 @@ class TrackingData:
     money_outcome: TrackingMoneyOutcomeData | None = None
     cancellation_contact: TrackingCancellationContactData | None = None
     # O que entrou de dinheiro, para o diálogo de cancelar dizer quanto volta.
-    paid_amount_q: int = 0
+    paid_amount_q: int | None = 0  # None: não deu para ler
     paid_method: str = ""  # pix | card
     rating_followup: TrackingRatingFollowupData | None = None
     # Fila de espera (WP-P2E): o acompanhamento é a superfície que SEMPRE
@@ -354,7 +354,7 @@ class TrackingData:
     delivery_address: str = ""
     # Como esta tela foi aberta (DEV-2026-093): ``full`` (quem fez o pedido, a conta
     # dona, staff) ou ``capability`` (só o link do aviso). Na capacidade, o endereço
-    # sai abreviado e as ações que pedem entrada saem da lista; ``login_required_for``
+    # sai abreviado, a observação não sai e as ações que pedem entrada saem da lista; ``login_required_for``
     # diz quais saíram, para a tela convidar a entrar no lugar delas.
     access_mode: str = "full"
     login_required_for: tuple[str, ...] = ()
@@ -420,7 +420,8 @@ def build_tracking(order, *, is_debug: bool = False, access_mode: str = "full") 
     """Build the full tracking data projection for an order.
 
     ``access_mode="capability"`` (aberto só pelo link do aviso, DEV-2026-093): o
-    endereço de entrega sai abreviado (rua e bairro) e cancelar, pedir de novo e
+    endereço de entrega sai abreviado (rua e bairro), a observação do pedido não sai
+    (pode dizer uma alergia, e o link se encaminha) e cancelar, pedir de novo e
     avaliar saem das ações. Decidido aqui, no servidor; a tela só desenha.
     """
     data = _build_tracking(order, is_debug=is_debug)
@@ -445,6 +446,7 @@ def _as_capability_view(order, data: TrackingData) -> TrackingData:
             actions=tuple(a for a in data.promise.actions if a.ref not in CAPABILITY_WITHHELD_ACTIONS),
         ),
         delivery_address=abbreviated_delivery_address(order) if data.delivery_address else "",
+        customer_notes="",
         access_mode=customer_orders.ACCESS_CAPABILITY,
         login_required_for=tuple(withheld),
     )
@@ -548,6 +550,7 @@ def _build_tracking(order, *, is_debug: bool = False) -> TrackingData:
         can_mock_confirm_payment=can_mock_confirm_payment,
     )
 
+    paid_amount_q = _paid_amount_q(order) if can_cancel else 0
     return TrackingData(
         convenience_pending=convenience_pending(order.ref),
         can_mock_confirm_payment=can_mock_confirm_payment,
@@ -555,8 +558,9 @@ def _build_tracking(order, *, is_debug: bool = False) -> TrackingData:
         cancellation_note=cancellation_note,
         money_outcome=money_outcome,
         cancellation_contact=cancellation_contact,
-        paid_amount_q=_paid_amount_q(order) if can_cancel and payment_confirmed else 0,
-        paid_method="pix" if str(((order_data.get("payment") or {}).get("method")) or "").lower() == "pix" else "card",
+        paid_amount_q=paid_amount_q,
+        paid_method=(paid_amount_q and payment_service.held_method(order))
+        or ("pix" if str(((order_data.get("payment") or {}).get("method")) or "").lower() == "pix" else "card"),
         rating_followup=rating_followup,
         order_ref=interaction.order_ref,
         status=order.status,
@@ -797,12 +801,14 @@ def _cancellation_contact(order) -> TrackingCancellationContactData | None:
     return TrackingCancellationContactData(requested=requested)
 
 
-def _paid_amount_q(order) -> int:
-    try:
-        return int(payment_service.captured_balance_q(order) or 0)
-    except Exception:
-        logger.warning("tracking.paid_amount_unreadable order=%s", order.ref, exc_info=True)
-        return 0
+def _paid_amount_q(order) -> int | None:
+    """O que o cancelamento devolve. A régua é a do estorno: TODOS os intents do pedido, e não só o da cobrança da vez.
+
+    O Pix pago no QR anterior também volta, e a tela dizia "Nada foi cobrado até agora" (o Gestor já somava, #2710).
+    ``None``: o Payman não respondeu, e a tela não afirma nada.
+    """
+    referenced_q, held_q = payment_service.captured_balance_q(order), payment_service.held_by_order_q(order)
+    return None if referenced_q is None or held_q is None else max(referenced_q, held_q)
 
 
 def _rating_followup(order) -> TrackingRatingFollowupData | None:
@@ -2266,7 +2272,11 @@ def _eta_at(order) -> str | None:
         not_before: datetime | None = None
         ready_at = None
         if order.status == "preparing":
+            from shopman.shop.policies.no_set_time import is_no_set_time
             from shopman.shop.services import kitchen_eta
+
+            if is_no_set_time((order.data or {}).get("delivery_time_slot")):
+                return None  # "Sem horário marcado": a casa avisa quando fica disponível, não promete hora
 
             minutes = 0
             baseline = getattr(order, "preparing_at", None)

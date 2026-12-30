@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import copy
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
 #: Propósito → o que ele é. A chave é o que vai em ``Shop.ai_routes``.
@@ -30,6 +30,9 @@ PURPOSES = {
     "concierge": "Concierge: atendimento no WhatsApp",
     "concierge_rewrite": "Concierge: reescrever a resposta reprovada na conferência (degrau barato)",
     "concierge_escalation": "Concierge: reescrever quando o degrau barato também foi reprovado (degrau capaz)",
+    "conversation": "Concierge nova: quem escreve ao cliente",
+    "conversation_review": "Concierge nova: quem confere a resposta e lê o sim do cliente",
+    "conversation_second": "Concierge nova: o segundo a ler o sim do cliente (use outro modelo)",
     "triage": "Triagem das mensagens de clientes",
     "intents": "Leitura de intenções das mensagens (e seu placar)",
     "labeling": "Pré-rótulo do gabarito do piloto de intenções",
@@ -50,7 +53,8 @@ JEV_PURPOSES = frozenset({"decision", "incident"})
 
 #: Propósitos que mandam texto de cliente ao provedor.
 CUSTOMER_TEXT_PURPOSES = frozenset(
-    {"concierge", "concierge_rewrite", "concierge_escalation", "triage", "intents", "labeling"}
+    {"concierge", "concierge_rewrite", "concierge_escalation", "conversation", "conversation_review", "conversation_second",
+     "triage", "intents", "labeling"}
 )
 
 
@@ -75,6 +79,8 @@ class Resolved:
     api_key: str
     model: str
     customer_text_approved: bool
+    #: O modo de raciocínio da rota, como o provedor o escreve (``{"type": "disabled"}``). Vazio: o padrão dele.
+    thinking: dict = field(default_factory=dict)
 
     @property
     def extras(self) -> frozenset[str]:
@@ -187,6 +193,7 @@ def resolve(purpose: str) -> Resolved:
         api_key=api_key,
         model=model,
         customer_text_approved=connection.customer_text_approved,
+        thinking=route.get("thinking") or {},
     )
 
 
@@ -220,6 +227,7 @@ def anthropic_client(purpose: str, *, timeout: float | None = None, max_retries:
         purpose=purpose,
         connection_ref=resolved.ref,
         default_model=resolved.model,
+        thinking=resolved.thinking,
     )
     return client, resolved.model
 
@@ -310,18 +318,20 @@ def _with_text(system, text: str):
 
 
 class _FittedMessages:
-    def __init__(self, messages, extras: frozenset[str], *, purpose: str, connection_ref: str, default_model: str):
+    def __init__(self, messages, extras: frozenset[str], *, purpose: str, connection_ref: str, default_model: str,
+                 thinking: dict | None = None):
         self._messages = messages
         self._extras = extras
         self._purpose = purpose
         self._connection_ref = connection_ref
         self._default_model = default_model
+        self._route = {"thinking": thinking} if thinking else {}
 
     def create(self, **request):
         """O pedido ajustado ao provedor, freado e medido (``ai_governor``)."""
         from shopman.shop import ai_governor
 
-        fitted = fit_request(request, self._extras)
+        fitted = fit_request({**self._route, **request}, self._extras)        # quem chama vence a rota
         model = str(fitted.get("model") or self._default_model)
         estimate = ai_governor.estimate_usd(
             model,
@@ -345,7 +355,8 @@ class _FittedMessages:
 class FittedClient:
     """O cliente do SDK com ``messages.create`` ajustado ao provedor; o resto passa direto."""
 
-    def __init__(self, client, extras: frozenset[str], *, purpose: str, connection_ref: str, default_model: str):
+    def __init__(self, client, extras: frozenset[str], *, purpose: str, connection_ref: str, default_model: str,
+                 thinking: dict | None = None):
         self._client = client
         self.messages = _FittedMessages(
             client.messages,
@@ -353,6 +364,7 @@ class FittedClient:
             purpose=purpose,
             connection_ref=connection_ref,
             default_model=default_model,
+            thinking=thinking,
         )
 
     def __getattr__(self, name):

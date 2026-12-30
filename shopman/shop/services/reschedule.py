@@ -302,9 +302,16 @@ def _move_holds(order, day: date_type) -> None:
     from shopman.orderman.exceptions import ValidationError
 
     from shopman.shop.services import stock
+    from shopman.shop.services.order_helpers import is_test_order
 
     if "hold_ids" not in (order.data or {}):
-        return  # pedido sem reserva (teste de marketplace, integração): nada a mover
+        # Sem reserva não há o que mover; o lote já produzido da data nova limita do mesmo jeito.
+        items = [order_composition.as_payload(item) for item in order_composition.effective_items(order)]
+        try:
+            stock.refuse_closed_lots([] if is_test_order(order) else items, day, channel_ref=order.channel_ref)
+        except ValidationError as exc:
+            raise RescheduleRefused(stock_refusal(order, exc, day), code=exc.code, field="date") from None
+        return
     stock.release(order)
     data = dict(order.data or {})
     data.pop("hold_ids", None)
@@ -320,6 +327,8 @@ def stock_refusal(order, exc, day: date_type) -> str:
     from shopman.stockman.protocols.sku import PromiseReasonCode
 
     context = getattr(exc, "context", None) or {}
+    if context.get("lot_closed"):
+        return f"{exc.message} Nada foi alterado."
     if exc.code == PromiseReasonCode.INSUFFICIENT_SUPPLY.value:
         sku = context.get("sku") or context.get("component_sku") or ""
         name = next(

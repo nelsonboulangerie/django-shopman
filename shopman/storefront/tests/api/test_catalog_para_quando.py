@@ -240,9 +240,9 @@ def test_x13_hoje_com_data_e_o_mesmo_cardapio_sem_data():
 @pytest.mark.parametrize(
     ("raw", "message"),
     [
-        ("2026-11-22", "A casa não abre em 22/11/2026. Escolha outra data."),
+        ("2026-11-22", "Estamos fechados nesse dia. Escolha outra data."),
         ("2026-11-16", "Não é possível encomendar para uma data passada."),
-        ("quinta", "Data inválida. Use AAAA-MM-DD."),
+        ("quinta", "Não entendi a data. Escolha de novo."),
     ],
 )
 def test_dia_que_a_casa_nao_combina_e_recusado_com_a_frase(raw, message):
@@ -345,7 +345,7 @@ def test_dia_recusado_no_adicionar_nao_abre_sacola():
         assert resp.status_code == 400
         body = resp.json()
         assert (body["field"], body["error_code"]) == ("date", "date_refused")
-        assert body["detail"] == "A casa não abre em 22/11/2026. Escolha outra data."
+        assert body["detail"] == "Estamos fechados nesse dia. Escolha outra data."
         assert Session.objects.count() == 0
 
 
@@ -392,6 +392,37 @@ def test_tirar_da_sacola_nao_depende_do_dia():
         assert resp.status_code == 200, resp.content[:400]
         [line] = resp.json()["cart"]["items"]
         assert line["qty"] == 1
+
+
+def test_a_fornada_de_um_dia_fechado_so_se_promete_se_vale_no_dia_em_que_a_casa_abre():
+    """O teto é o do dia que a loja diz: sem dia, a Tabatière saía "sexta" com o teto do lote da quinta fechada."""
+    from shopman.offerman.models import Product
+    from shopman.stockman.models import Hold
+
+    from shopman.shop.models import Channel, Shop
+    from shopman.shop.services import availability, waitlist
+
+    with _frozen(OPEN_AT_10):
+        _world()
+        Shop.objects.update(defaults={**Shop.load().defaults, "closed_dates": [{"date": THURSDAY.isoformat(), "label": "Feriado"}]})
+        web, _ = Channel.objects.get_or_create(ref="web", defaults={"name": "Loja"})
+        Channel.objects.filter(pk=web.pk).update(config={**web.config, "waitlist": {"enabled": True, "horizon_days": 2}})
+        cache.clear()
+        Product.objects.filter(sku="BRIOCHE").update(shelf_life_days=3)
+
+        # Pão de um dia: o lote da quinta fechada já não vale na sexta, e a loja não o promete.
+        assert waitlist.next_batch_date("TABAT", channel_ref="web") is None
+        assert _items(Client().get(CATALOG).json())["TABAT"]["can_add_to_cart"] is False
+        assert _put(Client(), "TABAT", qty=1).status_code != 200
+
+        # O que ainda vale na sexta se reserva para a sexta, com o teto da sexta, com o dia dito ou não.
+        client = Client()
+        promise = _items(client.get(CATALOG).json())["BRIOCHE"]["promise"]
+        assert promise["date"] == FRIDAY.isoformat()
+        ceilings = {availability.decide("BRIOCHE", Decimal(1), channel_ref="web", target_date=day)["available_qty"] for day in (None, FRIDAY)}
+        assert ceilings == {Decimal(10)}
+        assert _put(client, "BRIOCHE", qty=2).status_code == 200
+        assert set(Hold.objects.values_list("target_date", flat=True)) == {FRIDAY}
 
 
 # ── o "Trocar": a sacola inteira muda de dia, ou nada muda (X3, X4) ─────
@@ -449,6 +480,26 @@ def test_trocar_para_um_dia_em_que_um_item_nao_da_nomeia_o_item_e_nao_muda_nada(
         assert after.data["delivery_date"] == "2026-11-19"
         assert _live_hold_dates(after.session_key) == {THURSDAY}
         assert _lines(after) == _lines(before) == {"BRIOCHE": 2, "TABAT": 1}
+
+
+def test_trocar_para_um_dia_que_tem_menos_diz_quantos_da():
+    """A mesma frase na tela e na conversa: dizer "não está disponível" com 1 no dia é mentira."""
+    from shopman.stockman.models import Quant
+
+    with _frozen(OPEN_AT_10):
+        _world()
+        client = Client()
+        _bag_on_thursday(client)
+        Quant.objects.create(sku="TABAT", position=None, target_date=FRIDAY, _quantity=Decimal(10))
+        Quant.objects.filter(sku="BRIOCHE", target_date=FRIDAY).update(_quantity=Decimal(1), _allow_quantity_update=True)
+
+        body = _day(client, FRIDAY).json()
+
+        assert [(item["name"], item["available_qty"]) for item in body["items"]] == [("Brioche", 1)]
+        assert body["title"] == "Para sexta, 20/11, consigo até 1 Brioche"
+        assert body["detail"] == (
+            "Você pode diminuir a quantidade, seguir para sexta, 20/11 sem esse item, ou manter o dia que tinha."
+        )
 
 
 def test_seguir_sem_ele_tira_so_aquele_item_e_leva_o_resto_para_o_dia_novo():
@@ -513,7 +564,7 @@ def test_trocar_para_um_dia_que_a_casa_nao_atende_recusa_e_a_sacola_fica_intacta
         assert resp.status_code == 400
         body = resp.json()
         assert (body["field"], body["error_code"]) == ("date", "date_refused")
-        assert body["detail"] == "A casa não abre em 22/11/2026. Escolha outra data."
+        assert body["detail"] == "Estamos fechados nesse dia. Escolha outra data."
         after = _session()
         assert after.data["delivery_date"] == "2026-11-19"
         assert _live_hold_dates(after.session_key) == {THURSDAY}

@@ -19,7 +19,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from django.utils import timezone
+from shopman.shop.services import business_calendar
+
+DATE_UNREADABLE = "Não entendi a data. Escolha de novo."
 
 
 def chosen_day(raw: str | None, *, today: date | None = None) -> tuple[date | None, str | None]:
@@ -39,8 +41,8 @@ def chosen_day(raw: str | None, *, today: date | None = None) -> tuple[date | No
     try:
         day = date.fromisoformat(text)
     except ValueError:  # silêncio-deliberado: a recusa volta ao cliente com a frase
-        return None, "Data inválida. Use AAAA-MM-DD."
-    today = today or timezone.localdate()
+        return None, DATE_UNREADABLE
+    today = today or business_calendar.today()
     if day == today:
         return None, None
     refusal = date_refusal(day, today=today)
@@ -52,35 +54,44 @@ def chosen_day(raw: str | None, *, today: date | None = None) -> tuple[date | No
 def cart_day_refusal(day: date, *, today: date | None = None) -> str | None:
     """Por que a sacola inteira não pode passar para ``day`` (OC-33 B1, o "Trocar"), ou ``None``.
 
-    Dia futuro: a régua da data da casa (passada, além do máximo, fechado). Hoje:
-    só se ainda há horário hoje; depois do último horário a frase é a do checkout.
+    A régua da data da casa (passada, além do máximo, fechado) e, para hoje, se ainda há
+    horário: com a loja já fechada ou ainda aberta, a frase é a do checkout.
     """
     from shopman.shop.services.preorder_dates import date_refusal
 
-    today = today or timezone.localdate()
-    if day != today:
-        return date_refusal(day, today=today)
+    today = today or business_calendar.today()
+    refusal = date_refusal(day, today=today)
+    if refusal or day != today:
+        return refusal
     from shopman.shop.services import fulfillment_window
 
-    if not fulfillment_window.delivery_windows_for(today):
+    if fulfillment_window.delivery_windows_for(today):
+        return None
+    if business_calendar.current_business_state().closure_source == "after_close":
         return "Já encerramos o atendimento de hoje. Escolha outra data."
-    return None
+    return "Não há mais horário para hoje. Escolha outra data."
 
 
-def cart_day_change_refusal(*, day_label: str, names: list[str]) -> dict[str, str]:
+def cart_day_change_refusal(*, day_label: str, items: list[dict]) -> dict[str, str]:
     """A frase de quando a troca de dia deixaria item de fora (OC-33 B1, o "Trocar").
 
-    Nomeia cada item que não dá no dia novo. Nada mudou ainda: a cliente escolhe
-    seguir sem eles ou manter o dia que tinha.
+    ``items``: o ``name`` e o ``available_qty`` de cada item que não dá inteiro no dia novo. Do que
+    dá em parte se diz quanto: "não está disponível" com 28 no dia é mentira. Nada mudou ainda: a
+    cliente escolhe diminuir, seguir sem eles ou manter o dia que tinha.
     """
+    from shopman.shop.services.delivery_fiscal_identity import join_words
+
     # Forma neutra: a casa não sabe o gênero de cada produto ("a baguete", "o pão").
-    if len(names) == 1:
-        title = f"{names[0]} não está disponível para {day_label}"
-        detail = f"Você pode seguir para {day_label} sem esse item, ou manter o dia que tinha."
+    some = join_words([f"{item['available_qty']} {item['name']}" for item in items if item["available_qty"] > 0])
+    without = "sem esse item" if len(items) == 1 else "sem esses itens"
+    if len(items) == 1:
+        title = f"Para {day_label}, consigo até {some}" if some else f"{items[0]['name']} não está disponível para {day_label}"
     else:
-        title = f"Estes itens não estão disponíveis para {day_label}"
-        detail = f"Você pode seguir para {day_label} sem esses itens, ou manter o dia que tinha."
-    return {"title": title, "detail": detail}
+        title = f"Estes itens não estão disponíveis {'na quantidade pedida ' if some else ''}para {day_label}"
+    if not some:
+        return {"title": title, "detail": f"Você pode seguir para {day_label} {without}, ou manter o dia que tinha."}
+    detail = f"Você pode diminuir a quantidade, seguir para {day_label} {without}, ou manter o dia que tinha."
+    return {"title": title, "detail": detail if len(items) == 1 else f"Consigo até {some}. {detail}"}
 
 
 def preorder_date_errors(
@@ -97,7 +108,7 @@ def preorder_date_errors(
     from datetime import date as date_type
 
     errors: dict[str, str] = {}
-    today = timezone.localdate()
+    today = business_calendar.today()
     try:
         chosen_date = date_type.fromisoformat(delivery_date)
     except ValueError:  # silêncio-deliberado: data ilegível não é recusa desta régua; quem lê a data recusa o formato

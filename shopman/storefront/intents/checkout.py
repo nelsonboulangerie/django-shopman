@@ -10,8 +10,13 @@ from __future__ import annotations
 # ── Payment helpers ───────────────────────────────────────────────────────────
 
 
-def parse_change_for(raw: str) -> int:
-    """'50'/'50,00'/'50.00' (Reais) → centavos. Vazio/inválido → 0."""
+CHANGE_FOR_UNREADABLE = "Não entendi o valor do troco. Informe em reais, como 100."
+#: O que um pedido guarda em dinheiro (``BigIntegerField``): acima disso não é valor.
+_MAX_Q = 2**63 - 1
+
+
+def parse_change_for(raw: str) -> int | None:
+    """'50'/'50,00'/'50.00' (Reais) → centavos. Vazio/inválido → 0; número que não é valor → ``None``."""
     text = (raw or "").strip().replace("R$", "").replace(" ", "").replace(",", ".")
     if not text:
         return 0
@@ -19,4 +24,6 @@ def parse_change_for(raw: str) -> int:
         value = float(text)
     except ValueError:  # silêncio-deliberado: troco ilegível vale como sem troco, como a docstring promete
         return 0
+    if not abs(value * 100) < _MAX_Q:  # infinito, NaN ou absurdo
+        return None
     return max(int(round(value * 100)), 0)

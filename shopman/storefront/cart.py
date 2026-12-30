@@ -310,6 +310,25 @@ class CartService:
         return session
 
     @staticmethod
+    def set_item_qty(request: HttpRequest, *, sku: str, qty: int, chosen_date=None) -> Session | None:
+        """Ficam ``qty`` do produto sem escolhas, que a sacola já tem (0 tira). Pôr item novo é ``add_item``."""
+        session_key = CartService._get_session_key(request)
+        if not session_key:
+            raise ValueError("No active cart")
+
+        CartService._link_customer(request, session_key)
+        session, _key = cart_mutations.set_item_qty(
+            session_key=session_key,
+            channel_ref=CHANNEL_REF,
+            origin_channel=request.session.get("origin_channel", "web"),
+            sku=sku,
+            qty=qty,
+            chosen_date=chosen_date,
+        )
+        CartService._mark_experience(request, session_key, session=session)
+        return session
+
+    @staticmethod
     def update_qty(
         request: HttpRequest,
         line_id: str,

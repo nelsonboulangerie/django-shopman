@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from shopman.stockman.services.holds import (
@@ -133,19 +133,24 @@ def scope_kwargs(channel_ref: str | None) -> dict:
 
 
 def _candidate_batch_dates(skus: list[str], *, today: date, horizon: date) -> list[date]:
-    """Datas de fornada com saldo entre amanhã e o horizonte, em ordem.
+    """Os dias em que se leva o que as fornadas com saldo, de amanhã ao horizonte, deixam pronto, em ordem.
+
+    Fornada de dia fechado conta no dia em que a casa abre, que é o que a loja promete: é ali que se
+    lê o teto, e o que até lá já não vale não entra.
 
     São as datas de CADA SKU, unidas: num GET, o cardápio, a sacola e o trilho
     de sugestão perguntam por conjuntos que se sobrepõem, e cada SKU vai ao
     banco uma vez por request (``request_memo.stock_bucket``).
     """
+    from django.utils import timezone
     from shopman.stockman.models import Quant
 
     from shopman.shop import request_memo
+    from shopman.shop.services import business_calendar
 
     def read(missing: list[str]) -> dict[str, set[date]]:
         by_sku: dict[str, set[date]] = {sku: set() for sku in missing}
-        for sku, target_date in (
+        batches = list(
             Quant.objects.filter(
                 sku__in=missing,
                 _quantity__gt=0,
@@ -155,8 +160,13 @@ def _candidate_batch_dates(skus: list[str], *, today: date, horizon: date) -> li
             .order_by()
             .values_list("sku", "target_date")
             .distinct()
-        ):
-            by_sku.setdefault(sku, set()).add(target_date)
+        )
+        opens = {
+            day: business_calendar.available_dates(max_count=1, now=timezone.make_aware(datetime.combine(day, time.min)))
+            for day in {day for _sku, day in batches}
+        }
+        for sku, day in batches:
+            by_sku.setdefault(sku, set()).update(opens[day])
         return by_sku
 
     unique_skus = list(dict.fromkeys(skus))

@@ -940,15 +940,17 @@ def _delivery_slots_today() -> list[dict]:
 
 def _delivery_slots_canonical() -> list[dict]:
     """Os slots canônicos da casa, no formato que a tela consome: ``{ref, label, starts_at}``."""
+    from shopman.shop.policies.no_set_time import NO_SET_TIME
     from shopman.shop.services.fulfillment_window import canonical_slots
 
+    slots = canonical_slots()
     return [
         {
             "ref": str(slot.get("ref") or ""),
             "label": str(slot.get("label") or "").strip() or str(slot.get("ref") or ""),
             "starts_at": str(slot.get("starts_at") or ""),
         }
-        for slot in canonical_slots()
+        for slot in (*slots, *([NO_SET_TIME] if slots else []))
     ]
 
 
@@ -3000,6 +3002,9 @@ def _grid_stock(
 
     ``target_date`` pergunta por OUTRO dia (a encomenda para amanhã): a mesma
     régua por data da reserva que o salvamento usa (``stock_on_dates``).
+
+    O kit não tem saldo próprio: está esgotado quando um componente não chega
+    para montar um (``bundle_availability_for_skus``, a conta do cardápio).
     """
     if not skus:
         return set(), {}, {}
@@ -3007,9 +3012,15 @@ def _grid_stock(
         from shopman.shop.projections.catalog_context import (
             availability_for_skus,
             basic_availability,
+            bundle_availability_for_skus,
+            bundle_components_for_skus,
         )
 
         avail_map = availability_for_skus(skus, channel_ref=POS_CHANNEL_REF, target_date=target_date)
+        kits = {sku: parts for sku, parts in bundle_components_for_skus(skus).items() if parts}
+        avail_map |= bundle_availability_for_skus(
+            list(kits), channel_ref=POS_CHANNEL_REF, expanded=kits, today_availability=avail_map, target_date=target_date,
+        )
         sold_out: set[str] = set()
         units_left: dict[str, int] = {}
         shelf: dict[str, Decimal] = {}
@@ -3025,6 +3036,8 @@ def _grid_stock(
             if resolved.status == "unavailable":
                 sold_out.add(sku)
                 continue
+            if sku in kits:
+                continue  # quantos kits dá para montar não é um saldo: quem tem "Restam" é o componente
             breakdown = raw.get("breakdown") or {}
             if target_date is None and (breakdown.get("in_production") or 0) + (breakdown.get("planned") or 0) > 0:
                 shelf[sku] = Decimal(str(raw.get("available") or 0))
@@ -3733,12 +3746,13 @@ def _pos_sold_out_on(day) -> tuple[list[str], list[str]]:
         ).values_list("product__sku", flat=True).distinct()
     )
     sold_out = _sold_out_skus(skus, target_date=day)
-    unplanned = _unplanned_skus(sorted(sold_out), day)
+    # Pergunta por todos: no dia sem plano a leitura já responde o limite do item, não zero.
+    unplanned = _unplanned_skus(sorted(skus), day)
     return sorted(sold_out - unplanned), sorted(unplanned)
 
 
 def _unplanned_skus(skus: list[str], day) -> set[str]:
-    """Dos ``skus`` sem saldo em ``day``, os que viram pedido à Produção.
+    """Dos ``skus``, os que em ``day`` viram pedido à Produção.
 
     A régua é do orquestrador (``stock.unplanned_on``): produzido aqui em lote e
     ainda sem lote planejado PARA a data. Silencioso quando a leitura falha: o item
@@ -3769,6 +3783,7 @@ def build_pos_schedule(*, delivery_date: str = "", skus: list[str] | None = None
     """
     from datetime import date as _date
 
+    from shopman.shop.policies.no_set_time import NO_SET_TIME
     from shopman.shop.services import business_calendar, fulfillment_window
 
     today = _delivery_today()
@@ -3794,7 +3809,11 @@ def build_pos_schedule(*, delivery_date: str = "", skus: list[str] | None = None
         # domingo em que a casa não abre é uma promessa que o calendário já sabia
         # que era falsa.
         "available_dates": [d.isoformat() for d in dates],
-        "windows": list(context["windows"]),
+        # Outro dia: a equipe também pode combinar "Sem horário marcado" (pedido grande, 29/12/2026).
+        "windows": [
+            *context["windows"],
+            *([{**NO_SET_TIME, "enabled": True, "reason": ""}] if day != today and context["windows"] else []),
+        ],
         "earliest_window_ref": context["earliest_ref"],
         # O gargalo por extenso, para a tela dizer o PORQUÊ uma vez só no topo em
         # vez de repetir a mesma frase em dez janelas apagadas.

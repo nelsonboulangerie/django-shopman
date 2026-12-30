@@ -141,6 +141,9 @@ def test_export_is_complete_incremental_and_has_no_legacy_caps():
         customer_name=customer.name,
         phone=customer.phone,
         channel_ref="whatsapp",
+        flags={"receipts": [["m1:1", "Entrega em: Rua das Flores, 10.", "", ""]], "avoids": [
+            {"about": "ovos", "whose": "", "words": "tenho alergia a ovo", "at": "2026-12-30T10:00:00-03:00"},
+            {"about": "leite", "whose": "meu filho", "words": "meu filho não toma leite", "at": "2026-12-30T10:01:00-03:00"}]},
     )
     binding = ConversationBinding.objects.create(
         conversation=conversation,
@@ -212,6 +215,9 @@ def test_export_is_complete_incremental_and_has_no_legacy_caps():
             "order_ref": first_order.ref,
         }
     ]
+    assert payload["conversations"][0]["avoids"] == [
+        {"about": "ovos", "words": "tenho alergia a ovo", "at": "2026-12-30T10:00:00-03:00"}]        # a do filho não sai
+    assert "flags" not in payload["conversations"][0]
     assert payload["conversation_messages"][0]["conversation_id"] == conversation.pk
     assert payload["conversation_messages"][0]["text"] == message.text
     assert payload["conversation_messages"][0]["content"] == [

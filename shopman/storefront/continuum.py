@@ -70,6 +70,15 @@ def sha256_digest(value: Any) -> str:
     return "sha256-" + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
+def _public_groups(groups):
+    """As escolhas sem o aviso de restrição, que é de quem está vendo e não entra no quadro público."""
+    personal = {"dietary_warnings", "dietary_missing"}
+    return groups and [
+        {**group, "options": [{key: value for key, value in option.items() if key not in personal} for option in group["options"]]}
+        for group in groups
+    ]
+
+
 def catalog_structure_state_from_projection(data: dict[str, Any]) -> dict[str, Any]:
     """Extrai a estrutura pública de uma projeção canônica já calculada."""
     item_fields = (
@@ -92,7 +101,7 @@ def catalog_structure_state_from_projection(data: dict[str, Any]) -> dict[str, A
         "option_groups",
     )
     items = {
-        item["sku"]: {field: item.get(field) for field in item_fields}
+        item["sku"]: {**{field: item.get(field) for field in item_fields}, "option_groups": _public_groups(item.get("option_groups"))}
         for item in data.get("items", [])
     }
     sections = []

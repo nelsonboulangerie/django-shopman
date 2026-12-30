@@ -95,7 +95,8 @@ class World:
         status, body = journey.checkout(self.client, **{
             "name": f"{PLANTED['nome']} {PLANTED['sobrenome']}", "phone": self.customer.phone,
             "fulfillment_type": "delivery", "payment_method": "pix", "delivery_address": "Rua Plantada, 987",
-            "delivery_address_structured": ADDRESS, "delivery_date": _in(0).isoformat(), **changes})
+            "delivery_address_structured": ADDRESS, "delivery_date": _in(0).isoformat(),
+            "delivery_time_slot": journey.today_pickup_slot(), **changes})
         assert status == 201, body
         return Order.objects.get(ref=body["order_ref"])
 
@@ -145,9 +146,10 @@ def test_the_menu_is_the_one_of_the_site(world, day):
     menu = world.look("menu", group="tudo", day=_in(day).isoformat())
     assert set(site) == {"PAO", "BOLO", "FORA"} and len(menu.read.splitlines()) == 3
     for _sku, item in site.items():
-        price, when = _said(menu, f"{item['name']}, {_day(day)}").split("; ")        # a linha diz o item e o dia
+        price, when, *most = _said(menu, f"{item['name']}, {_day(day)}").split("; ")        # a linha diz o item e o dia
+        assert most == ([f"dá para pedir até {item['available_qty']} unidades"] if item["can_add_to_cart"] else [])        # do mesmo dia
         assert price.split(", ", 1)[0].startswith(_price(item))
-        assert (when == UNAVAILABLE) is not item["can_add_to_cart"]
+        assert (when == (f"não está disponível para {_day(day)}" if day else UNAVAILABLE)) is not item["can_add_to_cart"]
         if item["can_add_to_cart"] and item["promise"]:
             text = _inside(item["promise"]["text"])
             assert when == (f"disponível {text}".strip() if day else text)
@@ -193,7 +195,7 @@ def _look_args(world, ref: str, arg: str) -> list[str]:
 
 def test_a_promotion_says_the_two_prices(world):
     view = world.look("menu", group="paes", day=_in(1).isoformat())
-    assert _said(view, f"Bolo de fubá, {_day(1)}") == "R$ 9,60, em promoção (era R$ 12,00); disponível"
+    assert _said(view, f"Bolo de fubá, {_day(1)}") == "R$ 9,60, em promoção (era R$ 12,00); disponível; dá para pedir até 5 unidades"
 
 
 def test_the_product_is_the_one_of_the_site(world):
@@ -215,7 +217,8 @@ def test_the_cart_is_the_one_of_the_site(world):
     line, total = site["items"][0], _money(site["grand_total_display"])
     assert _said(view, "Na sacola, 2 Pão de campanha").startswith(_money(line["line_total_display"]))
     assert _said(view, "Sacola inteira") == f"total {total}"
-    assert _said(view, "Entrega da sacola") == f"endereço informado; taxa {_money(site['delivery_fee_display'])}"
+    assert _said(view, "Entrega da sacola") == (
+        f"do endereço, só falta a cidade, o estado e o complemento, se tiver; taxa {_money(site['delivery_fee_display'])}")
 
 
 def test_a_promotion_is_in_the_line_and_not_again_in_the_summary(world):
@@ -240,9 +243,9 @@ def test_a_coupon_is_named_and_another_reason_is_only_a_discount(world):
 
 
 def test_without_an_address_the_fee_is_not_said(world):
-    Session.objects.update(data={"fulfillment_type": "delivery"})
+    Session.objects.update(data={"fulfillment_type": "delivery", "concierge": {"conversation_id": world.talk.pk}})
     view = world.look()
-    assert _said(view, "Entrega da sacola") == "endereço a informar"
+    assert _said(view, "Entrega da sacola") == "" and view.ask.block.read.startswith("Falta o endereço")        # dito uma vez
 
 
 def test_the_questions_are_the_ones_of_the_site(world):
@@ -287,7 +290,7 @@ def test_what_is_missing_brings_one_other_item_that_can_be_ordered(world, monkey
     asked = []
     monkeypatch.setattr(reading.substitutes, "find", lambda sku, **where: asked.append(where) or rows)
     assert "No lugar de Torta: a casa tem Pão de campanha" in world.look("product", sku="FORA").read
-    Session.objects.filter(state="open").update(data={"delivery_date": _in(1).isoformat()})
+    Session.objects.filter(state="open").update(data={"delivery_date": _in(1).isoformat(), "concierge": {"conversation_id": world.talk.pk}})
     monkeypatch.setattr("shopman.shop.services.availability.session_hold_dates", lambda key: [])        # sem reserva de hoje
     world.look("product", sku="FORA")
     assert [where["target_date"] for where in asked] == [None, _in(1)]        # o lote do dia da sacola, e não a sobra de hoje
@@ -376,7 +379,7 @@ def test_nothing_the_shop_keeps_of_a_person_reaches_the_ai(world, settings, mome
     Session.objects.filter(pk=cart.pk).update(data={
         "fulfillment_type": "delivery", "delivery_address": "Rua Plantada, 987", "delivery_address_structured": ADDRESS,
         "customer": {"name": PLANTED["nome"], "phone": PLANTED["telefone"], "tax_id": PLANTED["documento"]},
-        "order_notes": PLANTED["observação"], **GIFT,
+        "order_notes": PLANTED["observação"], "concierge": {"conversation_id": world.talk.pk}, **GIFT,
     })
     assert PLANTED["observação do item"] in str(build_cart(cart.session_key, "web"))
     Conversation.objects.filter(pk=world.talk.pk).update(session_key=cart.session_key)
@@ -385,7 +388,7 @@ def test_nothing_the_shop_keeps_of_a_person_reaches_the_ai(world, settings, mome
     views = [root, world.look("order", order=order.ref), world.look("order", "transported", order=order.ref),
              world.look("product", sku="PAO"), world.look("menu", group="tudo", day=_in(0).isoformat()),
              world.look("question", about="delivery")]
-    assert "endereço informado" in root.read
+    assert "do endereço, só falta" in root.read
     for view in views:
         assert [field for field, value in PLANTED.items() if value in _table(view)] == []
 
@@ -429,6 +432,47 @@ def test_who_only_has_the_address_of_the_channel_hears_the_state_and_no_more(wor
     view = world.look("order", "transported", order=order.ref)
     assert "/pedido/" not in view.blocks[0].text and view.blocks[0].text.startswith("Pedido recebido")
     assert view.read == "" and "último pedido" not in world.look(assurance="transported").read
+    Order.objects.filter(pk=order.pk).update(status="accepted", data={**order.data, "payment": {"method": "pix", "copy_paste": PLANTED["pix"]}})
+    (closed,) = world.look("order", "transported", order=order.ref).blocks        # sem o código, a casa não promete mandá-lo
+    assert closed.text.startswith("Falta só o pagamento.") and reading.PIX_NEXT not in closed.text
+
+
+AGAIN = "a pessoa recebe de novo agora, nesta mesma resposta"
+
+
+def _pays(order, moment="accepted", **payment) -> None:
+    Order.objects.filter(pk=order.pk).update(status=moment, data={
+        **order.data, "payment": {"method": "pix", "copy_paste": PLANTED["pix"], **payment}})
+
+
+def test_the_table_says_the_link_and_the_pix_code_go_again_now(world):
+    """Treino, f13 ("cadê o código do pix?"): o código ia na resposta, a mesa não dizia, e a revisão pensou até o teto."""
+    order = world.buy()
+    looks = {offer.ref: offer.what for offer in world.look().offers}
+    assert "manda de novo o link e o código Pix, se ele ainda vale" in looks["order"]
+    assert f"o link {AGAIN}" in world.look("order", order=order.ref).read
+    _pays(order, expires_at=(timezone.now() + timedelta(minutes=9)).isoformat())
+    view = world.look("order", order=order.ref)
+    assert f"o link e o código Pix {AGAIN}" in view.read
+    assert PLANTED["pix"] not in view.read and [block.text for block in view.blocks].count(PLANTED["pix"]) == 1
+
+
+def test_the_table_never_promises_the_link_to_who_does_not_get_it(world):
+    order = world.buy()
+    _pays(order)
+    assert AGAIN not in world.look("order", "transported", order=order.ref).read
+    (what,) = (offer.what for offer in world.look(assurance="transported").offers if offer.ref == "order")
+    assert "manda de novo" not in what
+
+
+@pytest.mark.parametrize("moment", ["pago", "vencido", "cancelado"])
+def test_the_table_never_promises_a_code_that_is_worth_nothing(world, moment):
+    order = world.buy()
+    late = (timezone.now() - timedelta(minutes=9)).isoformat()
+    _pays(order, "cancelled" if moment == "cancelado" else "accepted", **({"status": "captured"} if moment == "pago" else {"expires_at": late}))
+    view = world.look("order", order=order.ref)
+    assert f"o link {AGAIN}" in view.read and "código Pix" not in view.read
+    assert PLANTED["pix"] not in [block.text for block in view.blocks]
 
 
 @pytest.mark.parametrize("assurance", ["anonymous", "transported"])
@@ -441,7 +485,13 @@ def test_the_cart_of_a_known_person_does_not_open_to_whoever_took_the_number(wor
 
 def test_the_cart_of_who_never_said_a_name_is_of_that_conversation(world):
     Conversation.objects.filter(pk=world.talk.pk).update(customer_ref="", phone="")
+    cart = Session.objects.get(state="open")
+    cart.data = {**cart.data, "customer": {}, "concierge": {"conversation_id": world.talk.pk}}
+    cart.save(update_fields=["data"])
     assert "Na sacola, 2 Pão" in world.look(assurance="anonymous").read
+    cart.data["concierge"] = {"conversation_id": world.talk.pk + 1}
+    cart.save(update_fields=["data"])
+    assert "Sacola: vazia" in world.look(assurance="anonymous").read        # nascida em outra conversa, não abre
 
 
 # ── o calendário ─────────────────────────────────────────────────────────────
@@ -500,9 +550,9 @@ def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
     world.shop.save()
     assert _hours(world, 1) == "fechado (Feriado)" and f"Horário de {_day(1)}: fechado (Feriado)" in world.look().read
     assert _hours(world, 3) == "das 9h às 13h"
-    assert world.look("hours", day=_in(12).isoformat()).read.splitlines() == [
+    assert world.look("hours", day=_in(12).isoformat()).read.splitlines()[:2] == [
         f"Horário de {_day(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}: das 8h às 19h"]
-    assert world.look("menu", group="tudo", day=_in(1).isoformat()).read == "Fechado: Feriado. Escolha outra data."
+    assert world.look("menu", group="tudo", day=_in(1).isoformat()).read.startswith("Estamos fechados nesse dia (Feriado). Escolha outra data. Recebi ")
 
 
 def test_a_shop_without_hours_says_it_does_not_know(world):
@@ -513,15 +563,26 @@ def test_a_shop_without_hours_says_it_does_not_know(world):
 
 @pytest.mark.parametrize("day", ["amanhã", "2026-02-30", "2020-01-01", "2999-01-01"])
 def test_the_menu_refuses_the_days_the_site_refuses(world, day):
-    assert world.look("menu", group="tudo", day=day).read == chosen_day(day)[1]
+    told = world.look("menu", group="tudo", day=day).read
+    assert told.startswith(chosen_day(day)[1])
+    assert told.endswith(f"Recebi {day[8:]}/01/{day[:4]}, e hoje é {_in(0):%d/%m/%Y}.") is ("-01-01" in day)        # o ano errado se vê
 
 
-def test_a_day_the_site_does_not_take_has_no_menu(world):
-    """O dia aceito é o da política do site, também no horário especial que ela hoje recusa."""
+def test_the_hours_never_answer_for_a_day_of_the_wrong_year(world):
+    gone, far = _in(8) - timedelta(days=365), _in(8)
+    told = world.look("hours", day=gone.isoformat()).read
+    assert told == f"Esse dia já passou, e o horário dele não vale. Recebi {gone:%d/%m/%Y}, e hoje é {_in(0):%d/%m/%Y}."
+    assert _said(world.look("hours", day=far.isoformat()), "Recebi") == f"{far:%d/%m/%Y}, e hoje é {_in(0):%d/%m/%Y}."
+    assert "Recebi" not in world.look("hours", day=_in(1).isoformat()).read        # a mesa já mostra estes dias, com o ano
+
+
+def test_a_day_with_special_hours_has_the_menu_of_the_site(world):
+    """A véspera tem horário próprio, e não é dia fechado."""
     world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [
         {"date": _in(3).isoformat(), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"}]}
     world.shop.save()
-    assert world.look("menu", group="tudo", day=_in(3).isoformat()).read == chosen_day(_in(3).isoformat())[1]
+    assert chosen_day(_in(3).isoformat())[1] is None
+    assert f"Pão de campanha, {_day(3)}" in world.look("menu", group="tudo", day=_in(3).isoformat()).read
 
 
 # ── alergia ──────────────────────────────────────────────────────────────────
@@ -654,6 +715,7 @@ def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
 
 
 def test_the_adapter_reads_no_text_and_stays_small():
-    source = Path(reading.__file__).read_text(encoding="utf-8")
-    imported = {alias.name for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import) for alias in node.names}
-    assert "re" not in imported and len(source.splitlines()) <= 430
+    sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
+    imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
+                for alias in node.names}
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1792

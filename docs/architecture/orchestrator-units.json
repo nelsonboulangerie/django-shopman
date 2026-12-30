@@ -2,6 +2,172 @@
   "schema_version": 1,
   "units": [
     {
+      "id": "checkout.requirements",
+      "question": "O que falta, ou ficou inválido, para este pedido fechar?",
+      "owner": "checkout.requirements",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.checkout_requirements:pending",
+      "authoritative_symbols": [
+        "shopman.shop.policies.checkout_requirements:pending"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/checkout_requirements.py",
+          "symbols": [
+            "MISSING",
+            "INVALID",
+            "CLOSED",
+            "FULFILLMENT_REQUIRED",
+            "DATE_REQUIRED",
+            "ADDRESS_REQUIRED",
+            "DELIVERY_NOT_OFFERED",
+            "PICKUP_NOT_OFFERED",
+            "PAYMENT_REQUIRED",
+            "Requirement",
+            "pending",
+            "_receiving",
+            "_when",
+            "_day",
+            "_address_and_document",
+            "_gift",
+            "_DROPS",
+            "settle",
+            "lapsed_day"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_checkout_requirements.py::test_cada_pendencia_sai_no_campo_que_a_conserta"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
+      "id": "checkout.gift",
+      "question": "Este presente pode ser entregue, ou falta quem o recebe?",
+      "owner": "checkout.gift",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.gift:build_gift_data",
+      "authoritative_symbols": [
+        "shopman.shop.policies.gift:build_gift_data"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/gift.py",
+          "symbols": [
+            "build_gift_data"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/storefront/tests/test_gift.py::BuildGiftDataTests::test_delivery_missing_name_errors"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
+      "id": "customer.phone-input",
+      "question": "Que telefone a pessoa digitou, com o DDD da loja quando ela não o escreve?",
+      "owner": "customer.phone-input",
+      "responsibility": "leitura",
+      "public_entrypoint": "shopman.shop.services.phone_input:normalize_phone_input",
+      "authoritative_symbols": [
+        "shopman.shop.services.phone_input:normalize_phone_input"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/services/phone_input.py",
+          "symbols": [
+            "logger",
+            "_DEFAULT_DDD_FALLBACK",
+            "get_default_ddd",
+            "normalize_phone_input"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "service"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/storefront/tests/test_phone_input_no_invention.py::test_customer_phone_input_requires_missing_digit_to_be_corrected"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": true
+    },
+    {
+      "id": "fulfillment.slot-choice",
+      "question": "O horário que o cliente escolheu pode ser prometido, ou por que não?",
+      "owner": "fulfillment.slot-choice",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.slot_choice:slot_refusal",
+      "authoritative_symbols": [
+        "shopman.shop.policies.slot_choice:slot_refusal"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/slot_choice.py",
+          "symbols": [
+            "PICKUP_SLOT_REQUIRED",
+            "DELIVERY_SLOT_REQUIRED",
+            "PICKUP_SLOT_PASSED",
+            "PICKUP_TODAY_OVER",
+            "PICKUP_SLOT_UNKNOWN",
+            "LARGE_ORDER_NO_SET_TIME",
+            "day_from",
+            "acceptance_deadline",
+            "starts_before",
+            "acceptance_slot_error",
+            "set_time_error",
+            "slot_refusal",
+            "_pickup_words",
+            "validate_pickup_slot_selection"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_checkout_requirements.py::test_horario_antes_de_o_item_ficar_pronto_e_recusado_nos_dois_recebimentos"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
       "id": "payment.link-expiry-policy",
       "question": "Em qual instante o link de pagamento deve vencer respeitando janela, corte de atendimento e limites do gateway?",
       "owner": "payment.link-expiry-policy",
@@ -6549,6 +6715,39 @@
       "out_of_extraction": false
     },
     {
+      "id": "calendar.closures",
+      "question": "Quais exceções do calendário fecham a casa, sem o expediente especial?",
+      "owner": "calendar.closures",
+      "responsibility": "leitura",
+      "public_entrypoint": "shopman.shop.services.business_calendar:closures",
+      "authoritative_symbols": [
+        "shopman.shop.services.business_calendar:closures"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/services/business_calendar.py",
+          "symbols": [
+            "closures"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "service"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_business_calendar.py::test_closures_leave_out_the_day_with_special_hours_and_the_unreadable_entry"
+      ],
+      "test_gap_reason": null,
+      "policy": false,
+      "out_of_extraction": true
+    },
+    {
       "id": "shop.local-timezone",
       "question": "Qual fuso local deve ser usado para apresentar os horários da loja?",
       "owner": "shop.local-timezone",
@@ -6562,6 +6761,8 @@
         {
           "path": "shopman/shop/services/business_calendar.py",
           "symbols": [
+            "local_now",
+            "today",
             "shop_timezone",
             "_localtime_for_shop"
           ]
@@ -7658,7 +7859,10 @@
             "_whole",
             "line_shortage",
             "get_line",
-            "LINE_NOTES_MAX_LENGTH"
+            "LINE_NOTES_MAX_LENGTH",
+            "set_item_qty",
+            "_line_of",
+            "_settled"
           ]
         }
       ],
@@ -7733,6 +7937,7 @@
             "CartUnavailableError",
             "CartDateMismatchError",
             "CartDateRefused",
+            "_open_day_of",
             "_refuse_a_second_date",
             "lock_cart_session",
             "get_open_session",
@@ -8467,7 +8672,6 @@
             "CheckoutDefaultsService",
             "CATEGORY",
             "KEYS",
-            "INFERABLE_KEYS",
             "MIN_ORDERS_FOR_INFERENCE",
             "MIN_CONFIDENCE"
           ]
@@ -9644,8 +9848,14 @@
             "_union_allergens",
             "aggregate_dietary_from_recipe",
             "allergen_gaps",
+            "_proven_diet",
             "derived_label",
-            "recipe_diets"
+            "labels_from_ingredients",
+            "recipe_diets",
+            "recipe_ingredients",
+            "_line_label",
+            "_names",
+            "_recipe_leaves"
           ]
         }
       ],
@@ -15010,6 +15220,7 @@
             "cancelled_money",
             "CancelledMoney",
             "_HOSTED_CARD_METHODS",
+            "held_method",
             "held_by_order_q",
             "_held_intents"
           ]
@@ -15712,7 +15923,10 @@
             "build_session_ops",
             "validate_manager_approval",
             "_payload_over_plan",
+            "_payload_product_lines",
             "_payload_over_proposed",
+            "_payload_beyond_closed_lots",
+            "_refuse_closed_lot",
             "_refuse_over_proposed_ceiling",
             "over_plan_scope",
             "_scope_qty",
@@ -16334,9 +16548,7 @@
         {
           "path": "shopman/shop/services/preorder_dates.py",
           "symbols": [
-            "preorder_config",
             "max_preorder_days",
-            "closed_date",
             "date_refusal"
           ]
         }
@@ -17561,9 +17773,24 @@
             "over_plan_approved_skus",
             "plan_locked_skus",
             "_positive_decimal",
+            "approved_limits",
             "proposed_ceiling_on",
+            "_sells_planned",
+            "_suggested_lots",
+            "with_open_day",
+            "with_closed_lots",
+            "beyond_suggestion",
+            "over_on_demand_limit",
             "over_proposed_ceiling",
             "over_plan_lines",
+            "closed_on",
+            "takes_closed_lot",
+            "open_bundles",
+            "beyond_closed_lots",
+            "_sum_by_sku",
+            "closed_lot_message",
+            "_closed_lot_error",
+            "refuse_closed_lots",
             "hold",
             "fulfill",
             "release",
@@ -17600,7 +17827,6 @@
         "adapter:catalog",
         "adapter:production",
         "adapter:stock",
-        "shopman.craftsman.protocols.demand",
         "shopman.stockman.adapters.sku_validation",
         "shopman.stockman.protocols.sku"
       ],
@@ -17713,6 +17939,7 @@
         {
           "path": "shopman/shop/policies/preorder_date.py",
           "symbols": [
+            "DATE_UNREADABLE",
             "_demand",
             "_lead_time_refusal",
             "cart_day_change_refusal",
@@ -20401,6 +20628,66 @@
       "out_of_extraction": false
     },
     {
+      "id": "catalog.dietary-restriction",
+      "question": "O item leva o que esta pessoa evita, pode levar, não leva, ou a casa não sabe?",
+      "owner": "catalog.dietary-restriction",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.dietary:read",
+      "authoritative_symbols": [
+        "shopman.shop.policies.dietary:read"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/dietary.py",
+          "symbols": [
+            "CONTAINS",
+            "MAY_CONTAIN",
+            "UNKNOWN",
+            "FREE",
+            "SEVERITY",
+            "MISSING_DIET",
+            "MISSING_PARTIAL_LIST",
+            "MISSING_LIST",
+            "MISSING_RULE",
+            "_LIST_GAP",
+            "_NUTS",
+            "_PREFERENCES",
+            "_CEREALS",
+            "_TREE_NUTS",
+            "_CEREAL_WORDS",
+            "_NUT_WORDS",
+            "_ALLERGENS",
+            "_FAMILIES",
+            "DietaryReading",
+            "answerable",
+            "asks_diet",
+            "read",
+            "_read_part",
+            "_read_allergen",
+            "_allergen_in",
+            "_avoided",
+            "_spelled",
+            "_unique"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_dietary_policy.py::test_every_pair_of_allergens"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
+      "out_of_extraction": false
+    },
+    {
       "id": "catalog.group-exclusive-collections",
       "question": "Quais coleções exclusivas de grupo este cliente enxerga no cardápio?",
       "owner": "catalog.group-exclusive-collections",
@@ -20593,6 +20880,41 @@
       ],
       "test_gap_reason": null,
       "policy": false,
+      "out_of_extraction": false
+    },
+    {
+      "id": "shop.no-set-time",
+      "question": "Como o pedido grande, que não promete hora, se escreve e se lê na grade de horários?",
+      "owner": "fulfillment.no-set-time",
+      "responsibility": "decisão",
+      "public_entrypoint": "shopman.shop.policies.no_set_time:is_no_set_time",
+      "authoritative_symbols": [
+        "shopman.shop.policies.no_set_time:is_no_set_time"
+      ],
+      "entrypoint_kind": "symbol",
+      "sources": [
+        {
+          "path": "shopman/shop/policies/no_set_time.py",
+          "symbols": [
+            "NO_SET_TIME",
+            "is_no_set_time",
+            "no_set_time_until"
+          ]
+        }
+      ],
+      "touchpoints": [
+        "outro"
+      ],
+      "domains": [],
+      "ports": [],
+      "events": [],
+      "directives": [],
+      "config_surface": [],
+      "tests": [
+        "shopman/shop/tests/test_sem_horario_marcado.py::test_a_linha_tem_rotulo_nao_tem_hora_e_e_aceita"
+      ],
+      "test_gap_reason": null,
+      "policy": true,
       "out_of_extraction": false
     },
     {

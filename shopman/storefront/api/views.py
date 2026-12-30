@@ -5,7 +5,6 @@ from collections.abc import Mapping
 from datetime import timedelta
 from decimal import Decimal
 
-from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
@@ -325,8 +324,6 @@ class CheckoutView(APIView):
         return Response(receipt.response_body, status=receipt.response_code)
 
     def _post(self, request, *, key, validated_data):
-        from shopman.shop.projections import checkout_context
-
         recovered = checkout_service.recover_committed_checkout(
             session_key=str(request.session.get("cart_session_key") or ""),
             channel_ref=CHANNEL_REF,
@@ -334,12 +331,6 @@ class CheckoutView(APIView):
         )
         if recovered is not None:
             return Response(self._success_data(recovered), status=status.HTTP_201_CREATED)
-
-        if validated_data["payment_method"] not in checkout_context.payment_methods(CHANNEL_REF):
-            return Response(
-                {"detail": "Escolha uma forma de pagamento disponível neste canal.", "field": "payment_method"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
 
         if self._rate_limited(request, increment=False):
             return self._rate_limited_response()
@@ -396,151 +387,17 @@ class CheckoutView(APIView):
             delivery_complement = ""
             delivery_instructions = ""
 
-        if not delivery_date and (fulfillment_type == "delivery" or delivery_time_slot):
-            return Response(
-                {"detail": "Escolha a data.", "field": "delivery_date"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # Guard autoritativo: nunca confirmar pedido para um dia fechado
-        # (fim de semana fora do expediente, feriado, férias coletivas). A UI
-        # já evita oferecer, mas o commit não bloqueia data futura — então o
-        # servidor é a última linha. Prometer dia fechado seria gravíssimo.
-        if delivery_date:
-            from datetime import date as _date
-
-            from shopman.shop.services import business_calendar
-
-            try:
-                _parsed_date = _date.fromisoformat(delivery_date)
-            except ValueError:
-                _parsed_date = None
-            if _parsed_date is not None:
-                # Bordas de data: encomenda no passado nunca é pedido válido, e a
-                # janela de encomenda tem teto (max_preorder_days). is_open_on é
-                # cego a ambos, então esta é a guarda autoritativa (o caminho
-                # HTMX que validava isso está morto).
-                _today_local = timezone.localdate()
-                if _parsed_date < _today_local:
-                    message = "Não é possível encomendar para uma data passada."
-                    return Response(
-                        {"detail": message, "field": "delivery_date", "errors": {"delivery_date": message}},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-                from datetime import timedelta as _timedelta
-
-                from shopman.shop.projections import checkout_context
-
-                _max_preorder_days, _ = checkout_context.preorder_config()
-                _max_date = _today_local + _timedelta(days=_max_preorder_days)
-                if _parsed_date > _max_date:
-                    _window = "1 dia" if _max_preorder_days == 1 else f"{_max_preorder_days} dias"
-                    message = (
-                        f"Aceitamos encomendas com até {_window} de antecedência. "
-                        f"Data máxima: {_max_date.strftime('%d/%m/%Y')}."
-                    )
-                    return Response(
-                        {"detail": message, "field": "delivery_date", "errors": {"delivery_date": message}},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-                if not business_calendar.is_open_on(_parsed_date):
-                    message = "Estamos fechados nesse dia. Escolha outra data."
-                    return Response(
-                        {
-                            "detail": message,
-                            "field": "delivery_date",
-                            "errors": {"delivery_date": message},
-                            **_closed_shop_hint(),
-                        },
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-                # Eixo de HORA: dia operante mas já encerrado hoje (entrega e
-                # retirada). is_open_on é cego à hora — esta é a última linha.
-                _state = business_calendar.current_business_state()
-                _today = _state.resolved_at.date() if _state.resolved_at else None
-                if _parsed_date == _today and _state.closure_source == "after_close":
-                    message = "Já encerramos o atendimento de hoje. Escolha outra data."
-                    return Response(
-                        {
-                            "detail": message,
-                            "field": "delivery_date",
-                            "errors": {"delivery_date": message},
-                            **_closed_shop_hint(),
-                        },
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
-        if fulfillment_type == "delivery" and delivery_time_slot and delivery_date:
-            # A janela de entrega que o cliente escolheu tem de estar na grade do
-            # dia: a MESMA que a tela oferece e que a concierge confere (meia hora
-            # hoje, turno na encomenda). Recusa a janela que já passou (aba antiga
-            # do checkout) e a que a casa não oferece (o turno de retirada que o
-            # site gravava sozinho, um par de horas inventado).
-            from datetime import date as _date
-
-            from shopman.shop.services.fulfillment_window import delivery_window_error
-
-            try:
-                _delivery_day = _date.fromisoformat(delivery_date)
-            except ValueError:
-                _delivery_day = None
-            slot_error = (
-                delivery_window_error(_delivery_day, delivery_time_slot) if _delivery_day is not None else None
-            )
-            if not slot_error and _delivery_day is not None:
-                # O prazo de aceite do canal, a mesma conta da grade que a tela riscou (#3266).
-                from shopman.storefront.services.pickup_slots import acceptance_slot_error
-
-                slot_error = acceptance_slot_error(_delivery_day, delivery_time_slot, CHANNEL_REF)
-            if slot_error:
-                return Response(
-                    {
-                        "detail": slot_error,
-                        "field": "delivery_time_slot",
-                        "errors": {"delivery_time_slot": slot_error},
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-        if fulfillment_type == "pickup":
-            from shopman.storefront.services.pickup_slots import validate_pickup_slot_selection
-
-            slot_error = validate_pickup_slot_selection(
-                delivery_time_slot,
-                delivery_date=delivery_date,
-                cart_skus=[str(line.sku) for line in cart.lines if line.sku],
-                channel_ref=CHANNEL_REF,
-            )
-            if slot_error:
-                return Response(
-                    {
-                        "detail": slot_error,
-                        "field": "delivery_time_slot",
-                        "errors": {"delivery_time_slot": slot_error},
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-        # CPF/CNPJ na nota: validado AQUI, no campo, antes de qualquer outra
-        # coisa do pedido. Opcional nos dois recebimentos: na entrega, sem ele a
-        # nota sai presencial (ADR-035); na retirada é o "CPF na nota?" do
-        # balcão (decisão do dono, 25/09/2026). Se veio, tem de estar certo.
-        from shopman.utils.documents import is_valid_tax_id
-
+        # CPF/CNPJ na nota: opcional nos dois recebimentos. Na entrega, sem ele a nota sai
+        # presencial (ADR-035); na retirada é o "CPF na nota?" do balcão (dono, 25/09/2026).
         fiscal_tax_id = "".join(ch for ch in validated_data.get("fiscal_tax_id", "") if ch.isdigit())
-        if fiscal_tax_id and not is_valid_tax_id(fiscal_tax_id):
-            from shopman.shop.services import delivery_fiscal_identity
 
-            message = delivery_fiscal_identity.TAX_ID_INVALID_MESSAGE
-            return Response(
-                {"detail": message, "field": "fiscal_tax_id", "errors": {"fiscal_tax_id": message}},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
+        saved_error = None
         if fulfillment_type == "delivery" and saved_address_id:
             saved_payload, saved_error = _saved_address_payload(request, saved_address_id)
             if saved_error:
-                return Response(saved_error, status=status.HTTP_400_BAD_REQUEST)
+                # O texto que veio junto não vale no lugar do endereço escolhido: a régua cobra
+                # o endereço na vez dele, e a frase é a de ``saved_error``.
+                delivery_address, delivery_address_structured = "", {}
             if saved_payload:
                 # ⚠️ O endereço SALVO manda, não o texto que veio do cliente. A precedência
                 # era a inversa (`delivery_address or salvo`), e isso é errado por dois
@@ -560,40 +417,7 @@ class CheckoutView(APIView):
         if fulfillment_type == "delivery":
             structured = _clean_structured_address(delivery_address_structured)
             delivery_address = delivery_address or str(structured.get("formatted_address") or "")
-            if not delivery_address.strip():
-                return Response(
-                    {
-                        "detail": "Informe o endereço de entrega.",
-                        "field": "delivery_address",
-                        "errors": {"delivery_address": "Informe o endereço de entrega."},
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
             delivery_address_structured = structured
-
-        # ⚠️ A única rota de perda MATERIAL que uma sessão de link abria: gastar os pontos
-        # da pessoa num pedido entregue num endereço digitado na hora. Pontos valem onde ela
-        # já vai — endereço salvo ou balcão. Custo para quem é dona de verdade: nenhum, e o
-        # aparelho dela é conhecido de qualquer forma. Ver `storefront/identity.py`.
-        if use_loyalty and knows_only_the_number(request):
-            if fulfillment_type == "delivery" and not saved_address_id:
-                message = (
-                    "Para usar seus pontos numa entrega em endereço novo, confirme que é "
-                    "você. Em endereço já salvo ou retirando no balcão, pode usar agora."
-                )
-                return Response(
-                    {
-                        "detail": message,
-                        "field": "use_loyalty",
-                        # `error_code`, não `code`: é o nome que o dialeto de erro da casa
-                        # usa para o código que ROTEIA a UI (docs/reference/errors.md), e o
-                        # que a tela de checkout já lê. Dois nomes para a mesma pergunta e a
-                        # tela reage a um só.
-                        "error_code": "identity_confirmation_required",
-                        "errors": {"use_loyalty": message},
-                    },
-                    status=status.HTTP_403_FORBIDDEN,
-                )
 
         phone = normalize_phone(phone_raw) or phone_raw
 
@@ -639,42 +463,92 @@ class CheckoutView(APIView):
         # Sempre gravada: uma tentativa anterior com CPF não pode deixar o
         # documento na sessão de um pedido que voltou sem ele.
         checkout_data["fiscal"] = {"tax_id": fiscal_tax_id} if fiscal_tax_id else {}
-        if payment_method in {"pix", "card"}:
+        # Dinheiro também é método de pagamento: sem isso o operador não sabe como cobrar.
+        if payment_method:
             checkout_data["payment"] = {"method": payment_method}
-        elif payment_method == "cash":
-            # Dinheiro também é método de pagamento: sem isso o operador não
-            # sabe como cobrar — e o troco pedido pelo cliente se perdia.
-            from shopman.storefront.intents.checkout import parse_change_for
+        if payment_method == "cash" and fulfillment_type == "delivery":
+            # Marca canônica do pagamento na porta (a mesma do PDV). Sem ela o Gestor não oferece
+            # o acerto (``settle_delivery_cash`` recusa), o troco do entregador não sai da gaveta e
+            # o gate de pagamento não distingue "receber na porta" de "não pagou".
+            checkout_data["payment"]["collection"] = "on_delivery"
 
-            payment_data = {"method": "cash"}
+        # O que falta ou não serve (recebimento, dia, hora, endereço, documento, pagamento): a
+        # régua é da loja, a mesma da conversa. A tela conserta uma pendência por vez.
+        from shopman.shop.policies import checkout_requirements
+        from shopman.shop.projections import checkout_context
+
+        gift = {
+            "is_gift": validated_data.get("is_gift", False),
+            "recipient_name": clean_name(validated_data.get("recipient_name", ""), max_length=120),
+            "recipient_phone": validated_data.get("recipient_phone", ""),
+        }
+        recipient = {"name": gift["recipient_name"], "phone": gift["recipient_phone"]}
+        pending = checkout_requirements.pending(
+            {**checkout_data, "is_gift": gift["is_gift"], "recipient": recipient},
+            cart.lines, channel_ref=CHANNEL_REF, session_key=session_key,
+            payment_methods=checkout_context.payment_methods(CHANNEL_REF),
+        )
+        if pending:
+            first = pending[0]
+            if saved_error and first.field == "delivery_address":
+                return Response(saved_error, status=status.HTTP_400_BAD_REQUEST)
+            hint = _closed_shop_hint() if first.code == checkout_requirements.CLOSED else {}
+            # O destinatário do presente são dois campos lado a lado: a tela marca os dois.
+            shown = pending if first.field in gift else pending[:1]
+            return Response(
+                {
+                    "detail": first.message, "field": first.field,
+                    "errors": {requirement.field: requirement.message for requirement in shown}, **hint,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # ⚠️ A única rota de perda MATERIAL que uma sessão de link abria: gastar os pontos
+        # da pessoa num pedido entregue num endereço digitado na hora. Pontos valem onde ela
+        # já vai — endereço salvo ou balcão. Custo para quem é dona de verdade: nenhum, e o
+        # aparelho dela é conhecido de qualquer forma. Ver `storefront/identity.py`.
+        if use_loyalty and knows_only_the_number(request):
+            if fulfillment_type == "delivery" and not saved_address_id:
+                message = (
+                    "Para usar seus pontos numa entrega em endereço novo, confirme que é "
+                    "você. Em endereço já salvo ou retirando no balcão, pode usar agora."
+                )
+                return Response(
+                    {
+                        "detail": message,
+                        "field": "use_loyalty",
+                        # `error_code`, não `code`: é o nome que o dialeto de erro da casa
+                        # usa para o código que ROTEIA a UI (docs/reference/errors.md), e o
+                        # que a tela de checkout já lê. Dois nomes para a mesma pergunta e a
+                        # tela reage a um só.
+                        "error_code": "identity_confirmation_required",
+                        "errors": {"use_loyalty": message},
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        if payment_method == "cash" and fulfillment_type == "delivery":
+            from shopman.storefront.intents.checkout import CHANGE_FOR_UNREADABLE, parse_change_for
+
             change_for_q = parse_change_for(validated_data.get("change_for", ""))
-            if fulfillment_type == "delivery":
-                # Marca canônica do pagamento na porta (a mesma do PDV). Sem
-                # ela o Gestor não oferece o acerto (``settle_delivery_cash``
-                # recusa), o troco do entregador não sai da gaveta e o gate de
-                # pagamento não distingue "receber na porta" de "não pagou".
-                payment_data["collection"] = "on_delivery"
-                if change_for_q:
-                    payment_data["change_for_q"] = change_for_q
-            checkout_data["payment"] = payment_data
+            if change_for_q is None:
+                return Response(
+                    {
+                        "detail": CHANGE_FOR_UNREADABLE, "field": "change_for",
+                        "errors": {"change_for": CHANGE_FOR_UNREADABLE},
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if change_for_q:
+                checkout_data["payment"]["change_for_q"] = change_for_q
 
-        # Presente (entrega para terceiro) — integridade antes do commit.
-        from shopman.storefront.intents.gift import build_gift_data
+        from shopman.shop.policies.gift import build_gift_data
 
-        gift_data, gift_errors = build_gift_data(
-            is_gift=validated_data.get("is_gift", False),
-            fulfillment_type=fulfillment_type,
-            recipient_name=clean_name(validated_data.get("recipient_name", ""), max_length=120),
-            recipient_phone=validated_data.get("recipient_phone", ""),
+        gift_data, _errors = build_gift_data(
+            **gift, fulfillment_type=fulfillment_type,
             gift_message=validated_data.get("gift_message", ""),
             hide_values=validated_data.get("gift_hide_values", False),
         )
-        if gift_errors:
-            field, message = next(iter(gift_errors.items()))
-            return Response(
-                {"detail": message, "field": field, "errors": gift_errors},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
         if gift_data:
             checkout_data.update(gift_data)
         checkout_data.update(_leftovers_of_refused_attempt(session_key, checkout_data))

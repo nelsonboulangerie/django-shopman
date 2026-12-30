@@ -24,9 +24,10 @@ from shopman.shop.models import DeliveryZone, Shop
 from shopman.shop.services import fiscal
 from shopman.storefront.tests._checkout_auth import authenticate_checkout
 from shopman.storefront.tests._checkout_baseline import with_baseline
+from shopman.storefront.tests._pickup_today import today_pickup_slot
 from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
 CPF = "52998224725"
 ADDRESS = {
@@ -71,6 +72,7 @@ def _payload(**over):
         "delivery_address": ADDRESS["formatted_address"],
         "delivery_address_structured": ADDRESS,
         "delivery_date": timezone.localdate().isoformat(),
+        "delivery_time_slot": today_pickup_slot(),
         "payment_method": "cash",
     }
     payload.update(over)

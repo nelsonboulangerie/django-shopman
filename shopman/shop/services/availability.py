@@ -328,12 +328,13 @@ def session_holds_after(session_key: str, day: date) -> list[tuple[str, str, dat
     return [(f"hold:{pk}", sku, batch_date) for pk, sku, batch_date in rows]
 
 
-def session_holds_on_batch(session_key: str, day: date) -> set[str]:
+def session_holds_on_batch(session_key: str, day: date, *, baked: bool = False) -> set[str]:
     """Reservas vivas da sessão presas à fornada DE ``day`` (ids ``hold:N``).
 
     Par de :func:`session_holds_after`: a vaga que a fila já guardou para a
-    sacola no lote planejado desse dia. É o que o pedido para ``day`` adota no
-    fechamento, em vez de disputar o lote com a própria reserva.
+    sacola no lote planejado desse dia, ou no pão dele, se já saiu. É o que o pedido para ``day`` adota no
+    fechamento, em vez de disputar o lote com a própria reserva. ``baked``: só as presas
+    ao pão que saiu; a vaga do lote que saiu menor não segura pão nenhum.
     """
     if not session_key or day is None:
         return set()
@@ -346,8 +347,8 @@ def session_holds_on_batch(session_key: str, day: date) -> set[str]:
             metadata__reference=session_key,
             status__in=[HoldStatus.PENDING, HoldStatus.CONFIRMED],
             quant__isnull=False,
-            quant__target_date=day,
         )
+        .filter(Q(quant__target_date=None, target_date=day) | (Q() if baked else Q(quant__target_date=day)))
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gte=timezone.now()))
         .values_list("pk", flat=True)
     )
@@ -532,15 +533,23 @@ def decide(
         return gate
 
     adapter = get_adapter("stock")
+    from .stock import with_closed_lots, with_open_day
+
     scope = adapter.get_channel_scope(channel_ref)
     info = adapter.get_availability(sku, target_date=target_date, **availability_kwargs(scope, target_date))
+    info = with_closed_lots({sku: info}, target_date, channel_ref=channel_ref)[sku]
     if session_key:
         info = session_room(session_key, channel_ref=channel_ref).reading(
             {sku: info}, sku=sku, on=target_date, line=line_sku,
         )
     from shopman.stockman.services.availability import decision_from_availability
 
-    return _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
+    info = with_open_day({sku: info}, target_date, channel_ref=channel_ref)[sku]
+    decision = _promise_payload(decision_from_availability(sku, qty_d, info, target_date=target_date))
+    if info and info.get("without_plan"):
+        # Aprovado até o limite do item, sem lote que a sacola possa prender.
+        decision["without_plan"] = True
+    return decision
 
 
 def decide_many(
@@ -559,6 +568,11 @@ def decide_many(
     a detecção de bundle e a leitura do Stockman são feitas uma vez para todos os
     SKUs, e cada linha é decidida pelos MESMOS passos de ``decide``
     (``_listing_gate_decision`` e ``decision_from_availability`` do Stockman).
+
+    Uma diferença, de propósito: aqui o dia sem plano responde o que há (zero), porque
+    quem pergunta em lote é o PDV e o aviso da Produção, que dizem "ainda sem lote
+    planejado". ``decide`` responde até quanto a casa aceita (``stock.with_open_day``). O lote já
+    produzido da data é o mesmo número nos dois (``stock.with_closed_lots``).
 
     Ficam no caminho de ``decide``, um por um: linha sem ``target_date`` (a data
     ali depende do SKU e da quantidade, via fila de espera) e SKU que é bundle
@@ -599,6 +613,9 @@ def decide_many(
             infos = bulk_read(to_read, target_date=target_date, **kwargs)
         else:
             infos = {sku: adapter.get_availability(sku, target_date=target_date, **kwargs) for sku in to_read}
+        from .stock import with_closed_lots
+
+        infos = with_closed_lots(infos, target_date, channel_ref=channel_ref)
 
     decisions: list[dict] = []
     for sku, qty in items:
@@ -776,6 +793,7 @@ def check(
         "is_bundle": decision["source"] == "availability.bundle_decision",
         "failed_sku": decision.get("failed_sku"),
         "target_date": target_date,
+        "without_plan": decision.get("without_plan", False),
         "_component_tracking": decision.get("_component_tracking", {}),
     }
 
@@ -859,7 +877,8 @@ def _check_bundle(
             ):
                 min_factual_constructable = factual_constructable
         is_tracked = result.get("is_tracked") is not False
-        component_tracking[comp_sku] = is_tracked
+        # Componente de dia sem plano não tem lote a reservar na sacola, como o sem ledger.
+        component_tracking[comp_sku] = is_tracked and not result.get("without_plan")
         any_component_tracked = any_component_tracked or is_tracked
 
         component_ceiling = result.get("orderable_ceiling")
@@ -1037,7 +1056,11 @@ def reserve(
         )
 
     adapter = get_adapter("stock")
-    result = adapter.create_hold(
+    from .stock import over_on_demand_limit
+
+    result = {"success": False, "error_code": ReserveRefusal.INSUFFICIENT_SUPPLY} if over_on_demand_limit(
+        sku, qty_d, target_date,
+    ) else adapter.create_hold(
         sku=sku,
         qty=qty_d,
         ttl_minutes=ttl_minutes,
@@ -1142,7 +1165,8 @@ def _reserve_checked_status(
     # A simple SKU outside Stockman scope needs no hold. Bundles are handled
     # above even when every component is untracked so the result can record
     # precisely which components were skipped.
-    if status.get("is_tracked") is False:
+    # Dia sem plano também não tem lote a reservar (aqui já aprovado): quem reserva é o pedido.
+    if status.get("is_tracked") is False or status.get("without_plan"):
         return {
             "ok": True,
             "hold_ids": [],
@@ -1505,7 +1529,11 @@ def _reconcile_simple(
                 "substitutes": listing_error["substitutes"],
             }
 
-        result = adapter.create_hold(
+        from .stock import over_on_demand_limit
+
+        result = {"success": False, "error_code": ReserveRefusal.INSUFFICIENT_SUPPLY} if over_on_demand_limit(
+            sku, new_qty, target_date,
+        ) else adapter.create_hold(
             sku=sku,
             qty=delta,
             ttl_minutes=ttl_minutes,
@@ -1526,9 +1554,16 @@ def _reconcile_simple(
             }
 
         status = check(sku, delta, channel_ref=channel_ref, target_date=target_date)
+        if status.get("without_plan"):
+            # O limite do dia é do total da linha; quem soma o já reservado é o chamador.
+            status = check(
+                sku, new_qty, channel_ref=channel_ref, target_date=target_date, session_key=session_key,
+            )
+            if status["available_qty"] is not None:
+                status["available_qty"] = max(status["available_qty"] - current_total, Decimal("0"))
 
-        if status.get("is_tracked") is False:
-            # SKU outside Stockman scope — no hold needed, treat as ok.
+        if status.get("is_tracked") is False or (status["ok"] and status.get("without_plan")):
+            # Sem ledger, ou dia sem plano: não há lote a reservar na sacola.
             return {
                 "ok": True,
                 "hold_ids": [],
@@ -1725,7 +1760,7 @@ def _reconcile_bundle_components(
             channel_ref=channel_ref,
             target_date=target_date,
         )
-        if component_status.get("is_tracked") is False:
+        if component_status.get("is_tracked") is False or component_status.get("without_plan"):
             untracked_skus.append(comp_sku)
         result = _reconcile_simple(
             comp_sku, comp_qty,

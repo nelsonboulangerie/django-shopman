@@ -40,10 +40,11 @@ from shopman.stockman.models import Quant
 from shopman.shop.models import Shop
 from shopman.storefront.identity import IDENTITY_NUMBER, IDENTITY_SESSION_KEY
 from shopman.storefront.tests._checkout_baseline import displayed_total_q
+from shopman.storefront.tests._pickup_today import today_pickup_slot
 
 from . import conftest as webconf
 
-pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
+pytestmark = [pytest.mark.django_db, pytest.mark.channels("web"), pytest.mark.usefixtures("service_hours_clock")]
 
 
 @pytest.fixture
@@ -147,6 +148,7 @@ def _delivery_payload(person, **over):
         "fulfillment_type": "delivery",
         "payment_method": "cash",
         "delivery_date": timezone.localdate().isoformat(),
+        "delivery_time_slot": today_pickup_slot(),
     }
     payload.update(over)
     return payload

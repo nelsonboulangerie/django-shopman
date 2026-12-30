@@ -82,9 +82,21 @@ def ensure(order) -> None:
         order.save(update_fields=["data", "updated_at"])
 
     if customer:
-        _save_delivery_address(customer, order)
+        if not _only_typed_the_phone(order):
+            _save_delivery_address(customer, order)
         _create_timeline_event(customer, order)
         _update_insights(customer["ref"])
+
+
+def _only_typed_the_phone(order) -> bool:
+    """O telefone é tudo o que liga este pedido à conta, e ninguém provou ser o dono do número.
+
+    O pedido fica ligado a ela, mas não muda o nome nem o endereço de quem ele não provou ser. Lê o que foi
+    SELADO: ``order.data["customer_ref"]`` é preenchido aqui mesmo, e na segunda passada pareceria prova.
+    """
+    sealed = (order.snapshot or {}).get("data") or {}
+    known = sealed.get("customer_ref") or (sealed.get("customer") or {}).get("ref")
+    return not (known or _STRATEGIES.get(getattr(order, "handle_type", "") or "") or _STRATEGIES.get(order.channel_ref or ""))
 
 
 def refresh_insights(order) -> None:
@@ -289,8 +301,7 @@ def _handle_phone(order):
 
     customer = adapter.get_customer_by_phone(phone)
     if customer:
-        _maybe_update_name(adapter, customer, name)
-        return customer
+        return customer        # só o telefone, sem prova: o nome da conta não muda
 
     first_name, last_name = split_full_name(name)
     ref = f"CLI-{uuid.uuid4().hex[:8].upper()}"

@@ -492,3 +492,22 @@ def test_a_conversation_offer_never_lands_in_a_browser(ctx, customer, bridge):
     }
     web.refresh_from_db()
     assert web.state == "open"
+
+
+def test_the_code_never_lands_in_the_cart_of_another_conversation(ctx, customer, bridge):
+    """O caminho de hoje: a sacola sem dono de outra conversa, achada só pelo telefone, recebia os itens e virava desta conta."""
+    from shopman.shop.services import session_transfer
+
+    _session, theirs = cart_service.add_item(
+        session_key=None, channel_ref=CHANNEL, origin_channel=CHANNEL, sku=SKU, qty=5, unit_price_q=90, name="Pão Francês")
+    Session.objects.filter(session_key=theirs).update(handle_type="phone", handle_ref=customer.phone)
+    web = _web_cart(qty=1, owner=customer)
+    offer = session_transfer.offer(WEB, web.session_key, CHANNEL, customer_ref=customer.ref, actor="test")
+
+    result = tools.receive_site_cart(ctx, offer.as_metadata())
+
+    assert result.get("ok") is True, result
+    ctx.conversation.refresh_from_db()
+    assert ctx.conversation.session_key != theirs
+    mine = Session.objects.get(session_key=ctx.conversation.session_key)
+    assert [int(item["qty"]) for item in mine.items] == [1]

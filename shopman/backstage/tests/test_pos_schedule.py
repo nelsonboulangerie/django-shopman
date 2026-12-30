@@ -85,11 +85,11 @@ class POSScheduleTests(TestCase):
         self.assertEqual(resposta.json()["date"], timezone.localdate().isoformat())
 
     def test_a_ENCOMENDA_sai_nos_slots_canonicos(self) -> None:
-        """Data futura = turno, não hora marcada. HOJE é que usa a meia hora."""
+        """Data futura = turno, ou "Sem horário marcado" (pedido grande). HOJE é a meia hora."""
         payload = self.client.get(URL, {"date": self.amanha}).json()
 
         self.assertEqual(
-            [w["ref"] for w in payload["windows"]], ["slot-09", "slot-12", "slot-15"]
+            [w["ref"] for w in payload["windows"]], ["slot-09", "slot-12", "slot-15", "no-set-time"]
         )
         self.assertEqual(payload["grid"], "canonical")
         self.assertTrue(all(w["enabled"] for w in payload["windows"]))

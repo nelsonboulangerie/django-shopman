@@ -438,7 +438,7 @@ class OrderTrackingProjection:
     customer_notes: str = ""
     delivery_address: str = ""
     # ``full`` ou ``capability`` (aberto só pelo link do aviso). Na capacidade, o
-    # endereço já vem abreviado e o convite para entrar ocupa o lugar das ações que
+    # endereço já vem abreviado, a observação vem vazia e o convite para entrar ocupa o lugar das ações que
     # pedem a entrada (DEV-2026-093).
     access_mode: str = "full"
     login_invite: TrackingLoginInviteProjection | None = None
@@ -872,6 +872,8 @@ def _cancel_dialog_money_line(data: TrackingData, copy: CopyCatalog) -> str:
     (``policies/customer_cancellation``): o que entrou volta inteiro pelo mesmo
     meio, a reserva do cartão é desfeita, ou nada foi cobrado.
     """
+    if data.paid_amount_q is None:
+        return ""
     if data.paid_amount_q > 0:
         amount = f"R$ {format_money(data.paid_amount_q)}"
         if data.paid_method == "pix":

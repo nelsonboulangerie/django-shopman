@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import DatabaseError, transaction
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from shopman.shop.policies.promise_expiry_margin import expiry_margin_for_target
@@ -93,13 +94,13 @@ def create_hold(
     safety_margin = int(scope.get("safety_margin") or 0) if apply_safety_margin else 0
     target = target_date or timezone.localdate()
 
-    try:
-        hold_id = stock.hold(
+    def held(positions):
+        return stock.hold(
             qty,
             product,
             target_date=target,
             expires_at=expires_at,
-            allowed_positions=allowed_positions,
+            allowed_positions=positions,
             excluded_positions=excluded_positions,
             safety_margin=safety_margin,
             # Gates de LOTE do canal (C2): a reserva respeita o mesmo escopo
@@ -112,10 +113,19 @@ def create_hold(
             **hold_kwargs,
         )
 
+    try:
         from shopman.stockman.models import Hold
 
-        pk = int(hold_id.split(":")[1])
-        hold = Hold.objects.get(pk=pk)
+        hold_id = held(allowed_positions)
+        hold = Hold.objects.get(pk=int(hold_id.split(":")[1]))
+        if target > timezone.localdate() and hold.quant and hold.quant.batch and _lots_after(sku, target).filter(
+            ref=hold.quant.batch,
+        ).exists():
+            # O Stockman prende em qualquer saldo que valha na data, e este é das encomendas de outro dia
+            # (``_quants_in_reach``). Sem saldo nenhum ele responde a demanda, se ela é aceita, ou a falta.
+            stock.release(hold_id, reason="Lote de um dia posterior")
+            hold_id = held([])
+            hold = Hold.objects.get(pk=int(hold_id.split(":")[1]))
 
         # Duas reservas SEM PRAZO, e elas não são a mesma coisa (AVAILABILITY-PLAN §8):
         #
@@ -259,8 +269,12 @@ def create_holds_up_to(
     return reserved
 
 
-def _free_by_eligible_quant(sku: str, *, target_date: date | None, channel_ref: str | None) -> dict[int, Decimal]:
-    """Livre de cada quant elegível no escopo do canal (a mesma régua da reserva)."""
+def _quants_in_reach(sku: str, *, target_date: date | None, channel_ref: str | None):
+    """Os quants elegíveis no escopo do canal (a mesma régua da reserva).
+
+    Encomenda não leva o lote de um dia posterior ao dela, mesmo já pronto e dentro da validade: o pão é do dia
+    do LOTE (``Batch.production_date``), e aquele é das encomendas do dia dele.
+    """
     from shopman.stockman.services.scope import quants_eligible_for
 
     scope = get_channel_scope(channel_ref) if channel_ref else {}
@@ -274,7 +288,96 @@ def _free_by_eligible_quant(sku: str, *, target_date: date | None, channel_ref: 
         include_nonconforming=scope.get("sells_nonconforming", True),
         allowed_quality_grade_refs=scope.get("allowed_quality_grade_refs"),
     )
-    return {quant.pk: quant.available for quant in eligible}
+    return eligible.exclude(batch__in=_lots_after(sku, target)) if target > timezone.localdate() else eligible
+
+
+def _lots_after(sku: str, day: date):
+    """Os lotes de um dia posterior a ``day``."""
+    from shopman.stockman.models import Batch
+
+    return Batch.objects.filter(sku=sku, production_date__gt=day).values("ref")
+
+
+def _free_by_eligible_quant(sku: str, *, target_date: date | None, channel_ref: str | None) -> dict[int, Decimal]:
+    """Livre de cada quant elegível no escopo do canal."""
+    return {quant.pk: quant.available for quant in _quants_in_reach(sku, target_date=target_date, channel_ref=channel_ref)}
+
+
+def free_of_closed_lot(sku: str, *, day: date, channel_ref: str | None, lock: bool = False) -> tuple[Decimal, Decimal]:
+    """``(livre, à mão)`` do lote já produzido de ``day``: o que ele ainda vende, e quanto disso o Stockman reserva sozinho.
+
+    O lote de ``day`` conta mesmo quando o item vale só no dia em que sai e saiu na véspera: esse o Stockman não
+    reserva para ``day``, e quem reserva é ``hold_closed_lot``. A demanda viva, e a reserva de ``day`` presa num saldo
+    que não conta aqui, já levaram a parte delas. O livre pode ser negativo, quando se prometeu mais do que saiu.
+
+    ``lock`` trava os saldos antes de medir (dentro da transação de quem chama): a medida vale até ela terminar.
+    """
+    from shopman.stockman.models import Hold, Quant
+
+    counted, at_hand = _closed_lot(sku, day=day, channel_ref=channel_ref)
+    if lock and counted:
+        list(Quant.objects.select_for_update().filter(pk__in=counted).order_by("pk").values_list("pk", flat=True))
+        counted, at_hand = _closed_lot(sku, day=day, channel_ref=channel_ref)
+    elsewhere = Hold.objects.filter(sku=sku, target_date=day).active().filter(
+        Q(quant=None) | Q(quant__batch__in=_lots_after(sku, day)) | Q(quant__target_date=day, quant___quantity__lte=0),
+    )
+    free = sum(counted.values(), Decimal("0")) - (elsewhere.aggregate(all=Sum("quantity"))["all"] or Decimal("0"))
+    return free, sum(at_hand.values(), Decimal("0"))
+
+
+def _closed_lot(sku: str, *, day: date, channel_ref: str | None) -> tuple[dict[int, Decimal], dict[int, Decimal]]:
+    """``({quant: livre}, {quant: livre})``: os saldos que vendem para ``day``, e quais deles o Stockman reserva sozinho."""
+    from shopman.stockman.models import Batch, Quant
+
+    at_hand = _free_by_eligible_quant(sku, target_date=day, channel_ref=channel_ref)
+    counted = dict(at_hand)
+    lot = Batch.objects.filter(sku=sku, production_date=day).exclude(expiry_date__lt=day).values("ref")
+    entered = Quant.objects.filter(sku=sku, batch__in=lot, target_date=None, _quantity__gt=0).values_list("created_at", flat=True)
+    # No dia em que saiu do forno o lote é elegível: é ali que o canal, a posição e a qualidade dele se conferem.
+    for made in {timezone.localdate(created_at) for created_at in entered}:
+        fresh = _quants_in_reach(sku, target_date=made, channel_ref=channel_ref).filter(batch__in=lot)
+        counted.update({quant.pk: quant.available for quant in fresh})
+    return counted, at_hand
+
+
+def hold_closed_lot(
+    sku: str, qty: Decimal, ttl_minutes: int = 30, *, target_date: date, channel_ref: str | None = None, **hold_kwargs,
+) -> list[tuple[str, Decimal]]:
+    """Reserva ``qty`` do livre do lote já produzido de ``target_date``, ou nada. ``[(hold_id, qty), ...]``.
+
+    O que o Stockman não reserva sozinho (ver ``free_of_closed_lot``) entra como demanda e é presa ao pão do lote aqui,
+    como a Produção faz quando reparte um lote: sem isso a entrega não daria baixa.
+    """
+    from shopman.stockman.models import Hold
+
+    qty = Decimal(str(qty))
+    common = {"target_date": target_date, "channel_ref": channel_ref, **hold_kwargs}
+    with transaction.atomic():
+        free, _at_hand = free_of_closed_lot(sku, day=target_date, channel_ref=channel_ref, lock=True)
+        if qty > free:
+            return []
+        parts = create_holds_up_to(sku, qty, ttl_minutes, **common)
+        rest = qty - sum((part_qty for _hold_id, part_qty in parts), Decimal("0"))
+        counted, _at_hand = _closed_lot(sku, day=target_date, channel_ref=channel_ref)
+        for quant_id, left in sorted(counted.items()):
+            piece = min(left, rest)
+            if piece <= 0:
+                continue
+            demand = create_hold(sku, piece, ttl_minutes, allow_demand=True, **common)
+            if not demand["success"]:
+                break
+            hold = Hold.objects.get(pk=int(demand["hold_id"].split(":")[1]))
+            if hold.quant_id is None:
+                hold.quant_id = quant_id
+                hold.expires_at = timezone.now() + timedelta(minutes=ttl_minutes)
+                hold.metadata = {key: value for key, value in hold.metadata.items() if key != "on_demand"}
+                hold.save(update_fields=["quant", "expires_at", "metadata"])
+            parts.append((demand["hold_id"], piece))
+            rest -= piece
+        if rest > 0:
+            release_holds([hold_id for hold_id, _part_qty in parts])
+            return []
+    return parts
 
 
 # Teto de reservas parciais por item: cada uma exige um quant com livre, e uma

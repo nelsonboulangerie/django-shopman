@@ -414,7 +414,7 @@ def _faq_drafts_home() -> tuple[str, str]:
 _CONVERSATION_CARDS = frozenset({
     "concierge_handoff", "concierge_other_desk", "concierge_unavailable", "concierge_handoff_sync",
     "concierge_output_blocked", "concierge_output_pending", "concierge_empty_output",
-    "concierge_identity_conflict",
+    "concierge_identity_conflict", "concierge_effect_unconfirmed",
 })
 
 

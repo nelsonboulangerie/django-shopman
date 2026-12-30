@@ -119,7 +119,7 @@ class Conversation:
     pending: tuple[Inbound, ...] # o lote: o que chegou e ainda não foi respondido, em ordem
     armed: str                   # id da pergunta que fechou a última mensagem entregue; "" se nenhuma
     armed_at: datetime | None    # quando a última parte foi aceita pelo canal
-    shown: str                   # essa mensagem inteira, como entregue e como a IA pode ler
+    shown: str                   # a última mensagem entregue, inteira, como a IA pode ler; "" se ela não chegou
     tail: tuple[str, ...]        # o fim da conversa, só como a IA pode ler
     assurance: str               # Party.assurance: quem sabe da identidade é a casca
     done: tuple[tuple[str, Receipt], ...]   # (vaga, recibo) já aplicados por conta deste lote, em ordem. Só não é vazio

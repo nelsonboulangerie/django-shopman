@@ -29,16 +29,9 @@ aceite, com o cartão ainda não cobrado.
 
 from __future__ import annotations
 
-import logging
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 
-logger = logging.getLogger(__name__)
-
-
-PICKUP_SLOT_REQUIRED = "Selecione um horário de retirada."
-PICKUP_SLOT_PASSED = "Este horário já passou. Selecione um horário futuro."
-PICKUP_TODAY_OVER = "Não há mais horário de retirada hoje. Escolha outra data."
-PICKUP_SLOT_UNKNOWN = "Esse horário não está na lista de retirada desse dia. Escolha um dos horários da lista."
+from shopman.shop.policies.slot_choice import acceptance_deadline, day_from, starts_before
 
 
 def get_slots() -> list[dict]:
@@ -52,56 +45,6 @@ def get_slots() -> list[dict]:
     return canonical_slots()
 
 
-def _day_from(delivery_date: str, *, now: datetime | None = None) -> date | None:
-    """A data pedida; em branco é hoje. ``None`` quando a data não se lê."""
-    from shopman.shop.services.fulfillment_window import _local_today
-
-    if not delivery_date:
-        return _local_today(now=now)
-    try:
-        return date.fromisoformat(delivery_date)
-    except ValueError:  # silêncio-deliberado: data ilegível é None, e quem chama recusa a data (docstring)
-        return None
-
-
-def _acceptance_deadline(day: date, channel_ref: str | None, *, now: datetime | None) -> tuple[datetime | None, str]:
-    """Até quando a loja confirma um pedido enviado agora para ``day``, e a frase do motivo.
-
-    ``(None, "")`` sem canal ou sem prazo a prometer (outro modo de aceite, casa
-    sem próxima abertura): aí a grade é a de sempre.
-    """
-    if not channel_ref:
-        return None, ""
-    from django.utils import timezone
-    from shopman.utils.formatting import format_clock
-
-    from shopman.shop.projections.checkout import acceptance_window
-
-    window = acceptance_window(channel_ref, order_date=day, now=now)
-    if window is None:
-        return None, ""
-    deadline = timezone.localtime(window.deadline)
-    one = deadline.hour == 1
-    if deadline.date() == day:
-        # "até as 10h", sem crase, como a casa escreve ("Confirme até as 9h").
-        reason = f"A loja confirma o pedido até {'a' if one else 'as'} {format_clock(deadline)}."
-    else:
-        reason = f"A loja só confirma o pedido em {deadline:%d/%m}, {'à' if one else 'às'} {format_clock(deadline)}."
-    return deadline, reason
-
-
-def _starts_before(window: dict, day: date, deadline: datetime) -> bool:
-    """A janela começa antes do prazo? Janela sem hora (ref livre) não se mede."""
-    from django.utils import timezone
-
-    from shopman.shop.services import fulfillment_window
-
-    start = fulfillment_window.slot_start(window)
-    if start is None:
-        return False
-    return timezone.make_aware(datetime.combine(day, start)) < deadline
-
-
 def _cut_before_acceptance(context: dict, day: date, channel_ref: str | None, *, now: datetime | None) -> dict:
     """Risca as janelas que começam antes do prazo de aceite, com o motivo.
 
@@ -109,43 +52,30 @@ def _cut_before_acceptance(context: dict, day: date, channel_ref: str | None, *,
     está pronto é a primeira coisa que a cliente precisa ler. ``earliest_ref``
     passa a ser a primeira janela que sobrou.
     """
-    deadline, reason = _acceptance_deadline(day, channel_ref, now=now)
+    deadline, reason = acceptance_deadline(day, channel_ref, now=now)
     if deadline is None:
         return context
     windows = []
     for window in context.get("windows") or []:
-        if window.get("enabled") and _starts_before(window, day, deadline):
+        if window.get("enabled") and starts_before(window, day, deadline):
             window = {**window, "enabled": False, "reason": reason}
         windows.append(window)
     earliest = next((str(w.get("ref") or "") for w in windows if w.get("enabled")), "")
     return {**context, "windows": windows, "earliest_ref": earliest}
 
 
-def acceptance_slot_error(
-    day: date,
-    window_ref: str,
-    channel_ref: str | None,
-    *,
-    now: datetime | None = None,
-) -> str | None:
-    """A frase do prazo quando a janela escolhida começa antes de a loja confirmar.
+def _only_without_set_time(context: dict, day: date, *, delivery: bool) -> dict:
+    """A grade do pedido grande: uma linha só, já escolhida, com o que o cliente pode esperar."""
+    from shopman.shop.policies import no_set_time
 
-    A mesma conta da grade (``_cut_before_acceptance``), no envio do pedido: o
-    horário riscado na tela não passa por uma aba antiga. O "agora" é o do envio,
-    então a grade lida com a casa fechada e enviada depois que ela abriu (prazo
-    curto) volta a aceitar o horário.
-    """
-    from shopman.shop.services import fulfillment_window
-
-    ref = str(window_ref or "").strip()
-    if not ref:
-        return None
-    deadline, reason = _acceptance_deadline(day, channel_ref, now=now)
-    if deadline is None:
-        return None
-    grid = fulfillment_window.delivery_windows_for(day, now=now)
-    window = next((w for w in grid if w.get("ref") == ref), {"ref": ref})
-    return reason if _starts_before(window, day, deadline) else None
+    if not context.get("windows"):
+        return context  # dia sem expediente segue sem horário nenhum
+    when = "sair para entrega" if delivery else "estiver disponível para retirada"
+    until = no_set_time.no_set_time_until(day)
+    promise = f"Para essa quantidade, avisamos assim que {when}{f', {until}' if until else ''}. "
+    promise += "Precisa de uma hora certa? Fale com a gente pelo WhatsApp."
+    window = {**no_set_time.NO_SET_TIME, "enabled": True, "reason": promise}
+    return {**context, "windows": [window], "earliest_ref": window["ref"]}
 
 
 def annotate_slots_for_checkout(
@@ -155,6 +85,7 @@ def annotate_slots_for_checkout(
     channel_ref: str | None = None,
     now: datetime | None = None,
     on_lot: list[str] | None = None,
+    cart_lines: list[tuple] | None = None,
 ) -> dict:
     """Os horários de retirada da data pedida, anotados para este carrinho.
 
@@ -174,13 +105,18 @@ def annotate_slots_for_checkout(
     começa antes da promessa do item que espera o lote aberto também
     (``fulfillment_window.annotate``, #5417). ``on_lot``: as linhas da sacola
     reservadas contra o lote; sem ele, a vitrine diz quais esperam.
+
+    Com ``cart_lines`` (``[(sku, quantidade)]``), o pedido grande recebe só "Sem horário
+    marcado" (``stock.beyond_suggestion``).
     """
-    from shopman.shop.services import fulfillment_window
+    from shopman.shop.services import fulfillment_window, stock
     from shopman.shop.services.product_readiness import clock_hhmm
 
-    day = _day_from(delivery_date, now=now) or fulfillment_window._local_today(now=now)
+    day = day_from(delivery_date, now=now) or fulfillment_window._local_today(now=now)
     context = fulfillment_window.annotate(day, list(cart_skus or []), now=now, channel_ref=channel_ref, on_lot=on_lot)
     context = _cut_before_acceptance(context, day, channel_ref, now=now)
+    if stock.beyond_suggestion(cart_lines, day):
+        context = _only_without_set_time(context, day, delivery=False)
     earliest = context.get("earliest_ref") or None
     slots = []
     for window in context.get("windows") or []:
@@ -193,7 +129,7 @@ def annotate_slots_for_checkout(
                 "starts_at": clock_hhmm(start) if start else "",
                 "enabled": bool(window.get("enabled")),
                 "reason": str(window.get("reason") or ""),
-                "is_earliest": ref == earliest,
+                "is_earliest": ref == earliest and start is not None,
             }
         )
     return {
@@ -203,55 +139,6 @@ def annotate_slots_for_checkout(
     }
 
 
-def validate_pickup_slot_selection(
-    delivery_time_slot: str,
-    *,
-    delivery_date: str = "",
-    cart_skus: list[str] | None = None,
-    channel_ref: str | None = None,
-    now: datetime | None = None,
-) -> str | None:
-    """Erro ao cliente quando o horário de retirada não pode ser aceito.
-
-    O cliente escolhe sozinho, sem a dona do lado, e por isso o horário tem de
-    estar na grade que a loja oferece para o dia (como na entrega). Depois, o
-    prazo de aceite do canal (``acceptance_slot_error``) e a prontidão dos itens
-    (``fulfillment_window.validate``).
-    """
-    from shopman.shop.services import business_calendar, fulfillment_window
-
-    ref = str(delivery_time_slot or "").strip()
-    if not ref:
-        return PICKUP_SLOT_REQUIRED
-    day = _day_from(delivery_date, now=now)
-    if day is None:
-        return PICKUP_SLOT_UNKNOWN
-
-    grid = fulfillment_window.delivery_windows_for(day, now=now)
-    if ref not in {window["ref"] for window in grid}:
-        if day != fulfillment_window._local_today(now=now):
-            return PICKUP_SLOT_UNKNOWN
-        if not grid:
-            return PICKUP_TODAY_OVER
-        # As meias horas do dia INTEIRO, lidas da véspera (o relógio não corta
-        # nada): se o ref está nelas e não na grade de agora, foi o relógio que
-        # o tirou.
-        from django.utils import timezone
-
-        eve = datetime.combine(day - timedelta(days=1), time(12, 0))
-        if timezone.is_naive(eve):
-            eve = timezone.make_aware(eve)
-        whole_day = {w.get("ref") for w in business_calendar.delivery_slots_for(day, now=eve)}
-        if ref in whole_day:
-            return PICKUP_SLOT_PASSED
-        return PICKUP_SLOT_UNKNOWN
-
-    acceptance_error = acceptance_slot_error(day, ref, channel_ref, now=now)
-    if acceptance_error:
-        return acceptance_error
-    return fulfillment_window.validate(day, ref, list(cart_skus or []), now=now)
-
-
 def annotate_delivery_windows_for_checkout(
     cart_skus: list[str],
     *,
@@ -259,16 +146,18 @@ def annotate_delivery_windows_for_checkout(
     channel_ref: str | None = None,
     now: datetime | None = None,
     on_lot: list[str] | None = None,
+    cart_lines: list[tuple] | None = None,
 ) -> dict:
     """As janelas de ENTREGA da data pedida (hoje, sem data), anotadas para o carrinho.
 
     A grade é ``fulfillment_window.delivery_windows_for`` (meia hora hoje, turno
     na encomenda), a mesma da retirada, da concierge e a que o commit confere com
     ``delivery_window_error``. Devolve o contexto de ``fulfillment_window.annotate``,
-    com o corte do prazo de aceite do canal, como na retirada.
+    com o corte do prazo de aceite do canal e o pedido grande sem horário, como na retirada.
     """
-    from shopman.shop.services import fulfillment_window
+    from shopman.shop.services import fulfillment_window, stock
 
-    day = _day_from(delivery_date, now=now) or fulfillment_window._local_today(now=now)
+    day = day_from(delivery_date, now=now) or fulfillment_window._local_today(now=now)
     context = fulfillment_window.annotate(day, list(cart_skus or []), now=now, channel_ref=channel_ref, on_lot=on_lot)
-    return _cut_before_acceptance(context, day, channel_ref, now=now)
+    context = _cut_before_acceptance(context, day, channel_ref, now=now)
+    return _only_without_set_time(context, day, delivery=True) if stock.beyond_suggestion(cart_lines, day) else context

@@ -1290,19 +1290,12 @@ class DeliveryFeeModifier:
             self._sync_fee_line(session, None)
             return
 
-        addr = data.get("delivery_address_structured") or {}
-        postal_code = (addr.get("postal_code") or "").strip()
-        neighborhood = (addr.get("neighborhood") or "").strip()
-        lat, lng = addr.get("latitude"), addr.get("longitude")
-
-        if not postal_code and not neighborhood and lat in (None, "") and lng in (None, ""):
+        base = self.base_fee(data.get("delivery_address_structured") or {})
+        if base is None:
             # Endereço ainda não preenchido (pré-checkout) — não calcular taxa.
             self._sync_fee_line(session, None)
             return
-
-        base_fee_q, distance_km, blocked = self._resolve(
-            postal_code, neighborhood, lat, lng, address_text=_address_text(addr), locality=addr
-        )
+        base_fee_q, distance_km, blocked = base
 
         new_data = dict(data)
         if distance_km is not None:
@@ -1374,6 +1367,18 @@ class DeliveryFeeModifier:
         if ours:
             line["line_id"] = ours[0].get("line_id")
         session.update_items(others + [line])
+
+    @classmethod
+    def base_fee(cls, addr: dict) -> tuple[int, float | None, bool] | None:
+        """``(taxa_base_q, distância_km, bloqueado)`` deste endereço, ou ``None`` se ele ainda não diz onde fica.
+
+        Quem vai trancar a sacola pergunta antes: a resposta do mapa fica na memória do ``geocoding``.
+        """
+        postal_code, neighborhood = (addr.get("postal_code") or "").strip(), (addr.get("neighborhood") or "").strip()
+        lat, lng = addr.get("latitude"), addr.get("longitude")
+        if not postal_code and not neighborhood and lat in (None, "") and lng in (None, ""):
+            return None
+        return cls._resolve(postal_code, neighborhood, lat, lng, address_text=_address_text(addr), locality=addr)
 
     @staticmethod
     def _resolve(

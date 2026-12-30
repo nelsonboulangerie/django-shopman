@@ -8,16 +8,16 @@ morava no caminho HTMX morto, com falsa cobertura.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from unittest.mock import patch
-from zoneinfo import ZoneInfo
+from datetime import timedelta
 
 import pytest
+from django.core.cache import cache
 from django.utils import timezone
 
-from shopman.shop.services.business_calendar import BusinessCalendarState
+from shopman.shop.models import Shop
 from shopman.storefront.tests._checkout_auth import authenticate_checkout
 from shopman.storefront.tests._checkout_baseline import with_baseline
+from shopman.storefront.tests._pickup_today import EVERY_DAY
 from shopman.storefront.tests.api.test_storefront_surface import _seed_surface
 
 pytestmark = pytest.mark.django_db
@@ -76,34 +76,18 @@ def test_delivery_date_beyond_preorder_window_is_rejected(client):
     assert "máxima" in body["detail"]
 
 
+@pytest.mark.usefixtures("service_hours_clock")
 def test_today_after_close_is_rejected(client):
     """Dia operante mas já encerrado (eixo de HORA): pedido para HOJE à noite não
-    vira pedido impossível. is_open_on é cego à hora — o gate confia no
-    ``after_close`` do current_business_state.
+    vira pedido impossível. São 10h (``service_hours_clock``; a grade, 8h) e a casa fechou às 7h30.
     """
     authenticate_checkout(client)
     _seed_surface()
     _add_item(client)
 
-    today = timezone.localdate()
-    tz = ZoneInfo("America/Sao_Paulo")
-    after_close_state = BusinessCalendarState(
-        is_open=False,
-        opens_at="07:00",
-        closes_at="18:00",
-        message="Já encerramos hoje.",
-        closure_source="after_close",
-        resolved_at=datetime(today.year, today.month, today.day, 22, 0, tzinfo=tz),
-    )
-
-    with (
-        patch("shopman.shop.services.business_calendar.is_open_on", return_value=True),
-        patch(
-            "shopman.shop.services.business_calendar.current_business_state",
-            return_value=after_close_state,
-        ),
-    ):
-        resp = _checkout(client, today.isoformat())
+    Shop.objects.update(opening_hours={day: {"open": "05:00", "close": "07:30"} for day in EVERY_DAY})
+    cache.clear()
+    resp = _checkout(client, timezone.localdate().isoformat())
 
     assert resp.status_code == 400, resp.content
     body = resp.json()
@@ -118,8 +102,6 @@ def test_window_is_the_configured_one_and_the_refusal_names_it(client):
     Com a casa configurada em 7, o último dia da janela passa da guarda de
     teto e o dia seguinte é recusado com o mesmo número que a home promete.
     """
-    from shopman.shop.models import Shop
-
     authenticate_checkout(client)
     _seed_surface()
     shop = Shop.load()
@@ -145,8 +127,6 @@ def test_week_all_closed_refuses_every_date_without_promising_a_reopening(client
     pedido nascia para um dia em que ninguém abre. A recusa diz o que fazer e não
     promete reabertura que o calendário não tem.
     """
-    from shopman.shop.models import Shop
-
     authenticate_checkout(client)
     _seed_surface()
     shop = Shop.load()

@@ -87,6 +87,64 @@ def option_groups(product) -> list[dict]:
     return product_options.public_groups(product)
 
 
+def option_labels(products) -> dict[tuple[str, str, str], tuple[dict, str]]:
+    """``{(sku, grupo, opção): (rótulo, dieta)}`` do que cada escolha do cadastro acrescenta ao produto, pelo insumo que ela gasta."""
+    from shopman.shop.services import dietary_from_recipe
+
+    return dietary_from_recipe.labels_from_ingredients(_option_ingredients(products))
+
+
+def _option_ingredients(products) -> dict[tuple[str, str, str], list[str]]:
+    from shopman.shop import product_options
+
+    return {
+        (product.sku, group.ref, option.ref): [entry["sku"] for entry in option.consumes]
+        for product in products for group in product_options.parse(product) for option in group.options
+    }
+
+
+def _line_option_labels(lines, products) -> dict[tuple[Any, int], tuple[dict, str]]:
+    """``{(chave da linha, posição da escolha): (rótulo, dieta)}``: o insumo que a linha gravou ao ser posta na sacola.
+
+    É dele que a escolha é feita, mesmo que o cadastro mude ou o produto saia. A escolha gravada sem insumo
+    pergunta ao cadastro de agora.
+    """
+    from shopman.shop.services import dietary_from_recipe
+
+    current = _option_ingredients(products)
+    return dietary_from_recipe.labels_from_ingredients({
+        (key, at): [str(entry.get("sku")) for entry in option.get("consumes") or ()]
+        or current.get((sku, str(option.get("group") or ""), str(option["ref"])), [])
+        for key, sku, options in lines for at, option in enumerate(options)
+    })
+
+
+def line_labels(lines, *, with_diet: bool = True, whole: bool = False) -> dict[Any, list[tuple[dict, str | None]]]:
+    """``{chave: [(rótulo, dieta), ...]}`` de cada linha ``(chave, sku, opções)``: o que ``policies.dietary`` lê do item.
+
+    O produto e cada escolha da linha. ``whole`` conta também o que vem no combo e o nome dos insumos da ficha: pede mais
+    consultas, por isso só quem responde a uma alergia. O produto arquivado segue na sacola, e o rótulo dele também;
+    fica de fora só a linha cujo produto não existe.
+    """
+    from shopman.offerman.models import Product
+
+    lines = list(lines)
+    skus = {sku for _key, sku, _options in lines}
+    inside = bundle_components_for_skus(list(skus)) if whole else {}
+    every = {*skus, *bundle_component_skus(inside)}
+    products = list(Product.objects.filter(sku__in=every))
+    labels = label_attributes_by_sku(products, with_recipe=whole)
+    diets = recipe_diets(every) if with_diet else {}
+    chosen = _line_option_labels(lines, products)
+    return {
+        key: [
+            *((labels[part], diets.get(part)) for part in (sku, *(entry["sku"] for entry in inside.get(sku, ())))),
+            *(chosen[key, at] for at in range(len(options))),
+        ]
+        for key, sku, options in lines if sku in labels
+    }
+
+
 def commercial_identity(product) -> CommercialIdentity:
     from shopman.offerman import get_social_attributes
 
@@ -659,7 +717,10 @@ def availability_for_sku(
 
         def promessa(um_sku: str) -> dict | None:
             if explicit_target is not None:
-                return leitura(um_sku, explicit_target)
+                from shopman.shop.services.stock import with_open_day
+
+                found = leitura(um_sku, explicit_target)
+                return with_open_day({um_sku: found}, explicit_target, channel_ref=channel_ref)[um_sku]
 
             # O cardápio faz duas perguntas distintas: o que pode ser reservado
             # hoje e qual é a capacidade da PRIMEIRA fornada elegível. Somar o
@@ -752,12 +813,14 @@ def availability_for_skus(
     if target_date is not None:
         try:
             from shopman.shop.services.availability import stock_on_dates
+            from shopman.shop.services.stock import with_open_day
 
-            return stock_on_dates(
+            readings = stock_on_dates(
                 skus,
                 [target_date],
                 **_channel_scope_kwargs(channel_ref),
             )[target_date]
+            return with_open_day(readings, target_date, channel_ref=channel_ref)
         except Exception as exc:
             logger.warning("batch_availability_failed channel=%s: %s", channel_ref, exc, exc_info=True)
             return {}
@@ -1133,14 +1196,20 @@ def orderable_for_skus(
         raw = availability_for_skus(
             list(dict.fromkeys([*skus, *parts, *(room.skus if room else ())])), channel_ref=channel_ref, target_date=target_date,
         )
-        found = {sku: room.reading(raw, sku=sku, on=day) if room else raw.get(sku) for sku in skus}
+        # Dia sem plano: a conta já ignora sacolas (a desta também), não há o que devolver.
+        opened = {sku for sku, info in raw.items() if (info or {}).get("without_plan")}
+        found = {
+            sku: room.reading(raw, sku=sku, on=day) if room and sku not in opened else raw.get(sku) for sku in skus
+        }
     else:
+        opened = set()
         found, raw = availability_and_today_for_skus(skus, channel_ref=channel_ref, also_today=parts, room=room)
     for sku, parts_of in components.items():
         if (found.get(sku) or {}).get("is_paused"):
             continue  # o próprio pacote está pausado: nenhum componente o reabre
         known = {
-            part: room.reading(raw, sku=part, on=day, line=sku, keep=target_date is None) if room else raw.get(part)
+            part: room.reading(raw, sku=part, on=day, line=sku, keep=target_date is None)
+            if room and part not in opened else raw.get(part)
             for part in bundle_component_skus({sku: parts_of})
         }
         found.update(bundle_availability_for_skus(
@@ -1366,7 +1435,7 @@ def listing_validity_q(prefix: str = "listing_items__listing__") -> models.Q:
     )
 
 
-def label_attributes_by_sku(products) -> dict[str, dict]:
+def label_attributes_by_sku(products, *, with_recipe: bool = False) -> dict[str, dict]:
     """Rotulagem de compra remota por SKU: alérgenos (e o quanto a lista responde), dieta e porção.
 
     Existe aqui, e não no service, porque **presentation lê projection, nunca
@@ -1381,8 +1450,13 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
     informada; a lista vazia que ninguém revisou também não diz nada.
 
     ``allergens_may_contain`` é o contato na produção, fora o que a lista já diz que contém.
+
+    ``ingredients`` é o texto do produto; com ``with_recipe``, também o nome dos insumos da ficha (o texto do sanduíche
+    diz "pão", e é a ficha que diz de que farinha). Pede três consultas, por isso só quem pergunta por um alérgeno.
     """
-    from shopman.shop.services import attributes
+    from shopman.shop.services import attributes, dietary_from_recipe
+
+    recipe = dietary_from_recipe.recipe_ingredients([p.sku for p in products]) if with_recipe else {}
 
     allergens = attributes.get_many(products, "alergenos")
 
@@ -1402,6 +1476,7 @@ def label_attributes_by_sku(products) -> dict[str, dict]:
             "allergens_status": allergens_status(p),
             "allergens_may_contain": attributes.may_contain(p, allergens.get(p.sku)),
             "dietary_info": tuple(str(d) for d in (dietary.get(p.sku) or []) if d),
+            "ingredients": ", ".join(filter(None, (p.ingredients_text, *recipe.get(p.sku, ())))),
             "serves": str(serves.get(p.sku) or "") or None,
         }
         for p in products

@@ -102,6 +102,17 @@ def is_enabled() -> bool:
     return not disabled_reason()
 
 
+#: ``Conversation.flags["engine"]``: quem atende a conversa, marcado no nascimento dela e nunca trocado. Sem a marca, este módulo.
+ENGINE_FLAG, KERNEL = "engine", "kernel"
+#: A mensagem chegou ao canal. Uns confirmam depois a entrega e a leitura, e ela não deixa de ter chegado.
+RECEIVED = (OutboundAttempt.State.ACCEPTED, OutboundAttempt.State.DELIVERED, OutboundAttempt.State.READ)
+
+
+def is_kernel(conversation: Conversation) -> bool:
+    """A conversa nasceu na Concierge nova (``storefront/conversation/shell.py``)."""
+    return (conversation.flags or {}).get(ENGINE_FLAG) == KERNEL
+
+
 def transfer_bridge_channel() -> str:
     """O canal da Nice quando a ponte de sacola com ela está ligada; vazio quando não.
 
@@ -433,8 +444,18 @@ def receive_inbound(event: InboundEvent) -> IntakeResult:
         if not is_allowed(binding):
             logger.info("concierge.not_allowed")
             return IntakeResult(binding.conversation_id, None, False, "not_allowed")
-        conversation = binding.conversation
-        conversation = Conversation.objects.select_for_update().get(pk=conversation.pk)
+        conversation = Conversation.objects.select_for_update().get(pk=binding.conversation_id)
+        if not ConversationBinding.objects.filter(pk=binding.pk, subject=event.scope.subject).exists():
+            # O endereço foi para outra conversa enquanto esta entrada esperava a trava.
+            binding = _get_or_create_binding(event)
+            conversation = Conversation.objects.select_for_update().get(pk=binding.conversation_id)
+        if verified_event and ConversationMessage.objects.filter(external_id=ext, binding__subject__startswith=f"{binding.subject}#").exists():
+            return IntakeResult(conversation.pk, None, False, "duplicate")        # entrou antes de a conversa recomeçar
+        document = None
+        if is_kernel(conversation):
+            from shopman.storefront.conversation import shell
+
+            text, document = shell.entering(conversation, text, envelope)
         values = {
             "role": ConversationMessage.Role.USER,
             "kind": ConversationMessage.Kind.INBOUND,
@@ -471,6 +492,8 @@ def receive_inbound(event: InboundEvent) -> IntakeResult:
         if not with_team:
             # Replay repara trabalho perdido; efeito e agendamento têm o mesmo commit.
             _enqueue_turn(conversation, binding)
+    if created and document is not None and not with_team:
+        shell.sealed(conversation, binding, message, document)
     if with_team:
         if created and conversation.state == Conversation.State.HANDOFF:
             from . import verification
@@ -661,7 +684,6 @@ def detach_reassigned_number(customer_ref: str, phone: str) -> int:
     """
     if not customer_ref or not phone:
         return 0
-    now = timezone.now()
     detached = 0
     conversation_ids = list(
         Conversation.objects.filter(customer_ref=customer_ref, phone=phone).values_list("pk", flat=True)
@@ -672,12 +694,7 @@ def detach_reassigned_number(customer_ref: str, phone: str) -> int:
             conversation=conversation,
         ).exclude(status=ConversationBinding.Status.DISABLED)
         for binding in bindings:
-            binding.identity_assurance = ConversationBinding.IdentityAssurance.UNVERIFIED
-            binding.status = ConversationBinding.Status.DISABLED
-            binding.deactivated_at = now
-            # O endereço é único por provedor: só solto ele nasce o vínculo do novo titular.
-            binding.subject = f"{binding.subject}#desligado-{binding.pk}"[:512]
-            binding.save(update_fields=["identity_assurance", "status", "deactivated_at", "subject", "updated_at"])
+            _let_go(binding)
             detached += 1
         Conversation.objects.filter(pk=conversation.pk).update(
             turn_fence=F("turn_fence") + 1,
@@ -686,6 +703,15 @@ def detach_reassigned_number(customer_ref: str, phone: str) -> int:
     if detached:
         logger.warning("concierge.binding_detached_number_left customer=%s bindings=%s", customer_ref, detached)
     return detached
+
+
+def _let_go(binding: ConversationBinding) -> None:
+    """O vínculo sai de serviço e solta o endereço, que é único por provedor: só solto ele nasce o da conversa seguinte."""
+    binding.identity_assurance = ConversationBinding.IdentityAssurance.UNVERIFIED
+    binding.status = ConversationBinding.Status.DISABLED
+    binding.deactivated_at = timezone.now()
+    binding.subject = f"{binding.subject}#desligado-{binding.pk}"[:512]
+    binding.save(update_fields=["identity_assurance", "status", "deactivated_at", "subject", "updated_at"])
 
 
 def _number_proof_lapsed(conversation: Conversation, binding: ConversationBinding) -> bool:
@@ -1106,6 +1132,10 @@ def run_turn(conversation_id: int, binding_id: int) -> TurnResult:
     site e a sacola da loja que chega pelo código ``NB-``. O resto é o turno do motor (``turn_framework.run``).
     Quando o motor não diz nada ao cliente, a conversa vai à equipe, com o aviso da casa e o cartão.
     """
+    if is_kernel(Conversation.objects.get(pk=conversation_id)):
+        from shopman.storefront.conversation import shell
+
+        return shell.attend(conversation_id, binding_id)
     conversation, binding, inbound = _claim(conversation_id, binding_id)
     result = TurnResult(
         conversation_id=conversation.pk,
@@ -1475,7 +1505,7 @@ def _dispatch_reply(conversation, message):
         if operation_mode() == "observe":
             code = "observation_mode_cancelled"
         elif predecessor and not current.messages.filter(
-            pk=predecessor, transport_state="accepted"
+            pk=predecessor, transport_state__in=RECEIVED
         ).exists():
             code = "preceding_block_pending"
         elif (
@@ -1485,7 +1515,8 @@ def _dispatch_reply(conversation, message):
             or message.envelope.get("connection_key") != binding.connection_key
         ):
             code = "contained"
-        elif current.turn_fence != message.envelope.get("turn_fence"):
+        elif current.turn_fence != message.envelope.get("turn_fence") and not is_kernel(current):
+            # Na Concierge nova o lote já foi consumido e o pedido pode já estar feito: a pessoa tem de saber.
             code = "stale_turn"
         else:
             authorization = transport.response_authorization(
@@ -2179,6 +2210,8 @@ def recover_pending(*, limit=100):
                     transport_state="prepared", envelope__version=3
                 )
             )
+            # A Concierge nova prometeu a equipe e caiu antes de a chamar, ou antes de o dizer.
+            owed = next((one for one in prepared if is_kernel(conversation) and one.envelope.get("purpose") == "handoff_ack"), None)
             for message in prepared:
                 envelope = message.envelope
                 max_id = envelope.get("inbound_max_id")
@@ -2190,7 +2223,7 @@ def recover_pending(*, limit=100):
                 quote_token = envelope.get("quote_token")
                 if quote_token and quote_token != (conversation.quote or {}).get("token"):
                     unchanged = False
-                if unchanged and conversation.state == Conversation.State.ACTIVE:
+                if owed or (unchanged or is_kernel(conversation)) and conversation.state == Conversation.State.ACTIVE:
                     message.envelope = {
                         **envelope,
                         "previous_fence": envelope.get("turn_fence"),
@@ -2201,6 +2234,10 @@ def recover_pending(*, limit=100):
                     message.transport_state = "not_applied"
                     message.envelope = {**envelope, "code": "stale_prepared_output"}
                     message.save(update_fields=["transport_state", "envelope"])
+        if owed:
+            from shopman.storefront.conversation import person
+
+            person.hand_over(conversation, owed.binding)
         for message in prepared:
             message.refresh_from_db()
             if message.transport_state == "prepared":
@@ -2245,7 +2282,7 @@ def retry_not_applied(conversation_id, message_id):
             return False
         predecessor = message.envelope.get("depends_on")
         if predecessor and not conversation.messages.filter(
-            pk=predecessor, transport_state="accepted"
+            pk=predecessor, transport_state__in=RECEIVED
         ).exists():
             return False
         message.transport_state = "prepared"
@@ -2285,9 +2322,8 @@ def apply_delivery_receipt(
             return False
         if ranks[state] == ranks[attempt.state]:
             return True
-        attempt.state = state
-        attempt.completed_at = timezone.now()
-        attempt.save(update_fields=["state", "completed_at"])
+        attempt.state = state        # a hora continua a do envio: é dela que se conta o que a pessoa já tinha lido
+        attempt.save(update_fields=["state"])
         attempt.message.transport_state = state
         attempt.message.save(update_fields=["transport_state"])
     return True

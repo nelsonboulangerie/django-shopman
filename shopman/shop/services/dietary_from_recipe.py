@@ -8,7 +8,7 @@ Design
 ------
 - Product is the surface. The storefront reads
   os atributos ``alergenos`` / ``dieta`` do registro, pelo service
-  (see :mod:`shopman.storefront.presentation.dietary`); it never imports
+  (see :mod:`shopman.shop.policies.dietary`); it never imports
   Craftsman.
 - When a Recipe is active and its ``output_sku`` matches a Product SKU,
   this service unions the dietary profile of every leaf insumo
@@ -66,7 +66,7 @@ LACTOSE_TOKENS = frozenset({"lactose", "leite", "laticínios", "laticinios", "ma
 
 # Allergen tokens that defeat a free-from claim. Matched case-insensitively
 # against the unioned allergen list. Kept aligned with the storefront
-# preference triggers in ``storefront.presentation.dietary``.
+# preference triggers in ``shop.policies.dietary``.
 
 
 def aggregate_dietary_from_recipe(product: Product) -> bool:
@@ -210,37 +210,96 @@ def recipe_diets(skus) -> dict[str, str]:
     Leitura em lote (o cardápio): três consultas, sem gravar.
     """
     from shopman.buyman.models import Material
-    from shopman.craftsman.models import Recipe
 
-    recipes = {
-        recipe.output_sku: [item for item in recipe.items.all() if not item.is_optional]
-        for recipe in Recipe.objects.filter(is_active=True).prefetch_related("items")
-    }
     materials = {
         sku: metadata["diet"]
         for sku, metadata in Material.objects.filter(metadata__has_key="diet").values_list("sku", "metadata")
         if isinstance(metadata, dict)
     }
 
+    def diet(item):
+        if item is None:
+            return None
+        return materials.get(item.input_sku, item.meta.get("diet") if isinstance(item.meta, dict) else None)
+
+    return {sku: _proven_diet(map(diet, leaves)) for sku, leaves in _recipe_leaves(skus).items()}
+
+
+def recipe_ingredients(skus) -> dict[str, tuple[str, ...]]:
+    """O nome dos insumos da ficha vigente, por produto: o rótulo da linha e o do cadastro de Compras. Só lê."""
+    from shopman.buyman.models import Material
+
+    leaves_by_sku = {sku: [item for item in leaves if item] for sku, leaves in _recipe_leaves(skus).items()}
+    inputs = {item.input_sku for leaves in leaves_by_sku.values() for item in leaves}
+    names = dict(Material.objects.filter(sku__in=inputs).values_list("sku", "name")) if inputs else {}
+    return {
+        sku: _names(name for item in leaves for name in (_line_label(item), names.get(item.input_sku)))
+        for sku, leaves in leaves_by_sku.items()
+    }
+
+
+def _line_label(item) -> str:
+    return str(item.meta.get("label") or "") if isinstance(item.meta, dict) else ""
+
+
+def _names(names) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(name for name in names if name))
+
+
+def _recipe_leaves(skus) -> dict[str, list]:
+    """As linhas de insumo da ficha vigente de cada produto, abertas até o fim. Opcional fica fora.
+
+    ``None`` no lugar da linha é a ficha que volta a si mesma: não prova nada.
+    """
+    from shopman.craftsman.models import Recipe
+
+    recipes = {
+        recipe.output_sku: [item for item in recipe.items.all() if not item.is_optional]
+        for recipe in Recipe.objects.filter(is_active=True).prefetch_related("items")
+    }
+
     def leaves(sku: str, path: tuple[str, ...]):
         for item in recipes[sku]:
             if item.input_sku not in recipes:
-                yield materials.get(item.input_sku, item.meta.get("diet") if isinstance(item.meta, dict) else None)
+                yield item
             elif item.input_sku in path:
-                yield None  # ficha que volta a si mesma não prova nada
+                yield None
             else:
                 yield from leaves(item.input_sku, (*path, item.input_sku))
 
-    proven = {}
-    for sku in set(skus) & recipes.keys():
-        diets = {str(diet or "").strip().lower() for diet in leaves(sku, (sku,))}
-        if DIET_ANIMAL in diets:
-            proven[sku] = DIET_ANIMAL
-        elif diets and diets <= {DIET_VEGAN, DIET_VEGETARIAN}:
-            proven[sku] = DIET_VEGETARIAN if DIET_VEGETARIAN in diets else DIET_VEGAN
-        else:
-            proven[sku] = ""
-    return proven
+    return {sku: list(leaves(sku, (sku,))) for sku in set(skus) & recipes.keys()}
+
+
+def _proven_diet(ingredient_diets) -> str:
+    diets = {str(diet or "").strip().lower() for diet in ingredient_diets}
+    if DIET_ANIMAL in diets:
+        return DIET_ANIMAL
+    if diets and diets <= {DIET_VEGAN, DIET_VEGETARIAN}:
+        return DIET_VEGETARIAN if DIET_VEGETARIAN in diets else DIET_VEGAN
+    return ""
+
+
+def labels_from_ingredients(ingredients_by_key: dict) -> dict:
+    """``{chave: (rótulo, dieta)}`` do que é feito só dos insumos dados (a opção de uma escolha: o que ela gasta).
+
+    O rótulo tem o formato de ``catalog_context.label_attributes``. Só é ``informed`` com ao menos um insumo e com os
+    alérgenos de todos no cadastro de Compras; o que um deles declara vale mesmo que falte o de outro.
+    """
+    from shopman.buyman.models import Material
+
+    skus = {sku for ingredients in ingredients_by_key.values() for sku in ingredients}
+    known = dict(Material.objects.filter(sku__in=skus).values_list("sku", "metadata")) if skus else {}
+    labels = {}
+    for key, ingredients in ingredients_by_key.items():
+        profiles = [known[sku] if isinstance(known.get(sku), dict) else {} for sku in ingredients]
+        declared = [profile["allergens"] for profile in profiles if isinstance(profile.get("allergens"), list)]
+        labels[key] = {
+            "allergens": tuple(dict.fromkeys(str(name) for names in declared for name in names if name)),
+            "allergens_status": "informed" if declared and len(declared) == len(profiles) else "unknown",
+            "allergens_may_contain": (),
+            "dietary_info": (),
+        }, _proven_diet(profile.get("diet") for profile in profiles)
+    return labels
 
 
 def dietary_profiles_for_items(items) -> tuple[list[IngredientDietary], list[str]]:

@@ -15,7 +15,7 @@ from django import forms
 from django.urls import reverse
 from django.utils.html import format_html
 from shopman.utils import unfold_component
-from unfold.widgets import UnfoldAdminSelectWidget
+from unfold.widgets import UnfoldAdminSelectWidget, UnfoldAdminTextareaWidget
 
 from shopman.shop import ai
 from shopman.shop.services.ai_pricing import LLM_PRICES
@@ -30,6 +30,10 @@ ROUTE_LABELS = {DEFAULT_ROUTE: "Padrão: as funções sem rota própria", **ai.P
 #: conexão do outro. O nome é o do domínio do provedor; o endereço mesmo só a porta conhece.
 MODEL_VENDORS = {"claude-": "anthropic", "deepseek-": "deepseek"}
 
+#: O que só a conversa com o cliente escolhe além do modelo. Quem confere a resposta pensa sempre, e por isso não está aqui.
+VOICE = "ai_route_conversation_voice"
+THINKING = {key: f"ai_route_{key}_thinking" for key in ("conversation", "conversation_second")}
+THINKING_CHOICES = [("", "O padrão do modelo"), ("disabled", "Responde direto, sem pensar antes")]
 
 
 def connection_field(key: str) -> str:
@@ -63,7 +67,19 @@ def form_fields() -> dict[str, forms.Field]:
             choices=(),
             widget=UnfoldAdminSelectWidget,
         )
+        if key in THINKING:
+            fields[THINKING[key]] = forms.ChoiceField(
+                label="Raciocínio", required=False, choices=THINKING_CHOICES, widget=UnfoldAdminSelectWidget)
+        if key == "conversation":
+            fields[VOICE] = forms.CharField(
+                label="Voz de quem escreve ao cliente", required=False, widget=UnfoldAdminTextareaWidget(attrs={"rows": 6}),
+                help_text="Como a Concierge nova fala. Vale só para a conversa: a voz do catálogo e dos anúncios fica em Marca e aparência. "
+                          "Vazia, ela não atende, e a conversa vai para a equipe.")
     return fields
+
+
+def field_names() -> tuple[str, ...]:
+    return tuple(form_fields())
 
 
 def _routes_of(instance) -> dict:
@@ -183,8 +199,13 @@ def set_initial(form) -> None:
         form.fields[connection_field(key)].initial = connection
         form.fields[model_field(key)].choices = model_choices(key, model)
         form.fields[model_field(key)].initial = model
+        if key in THINKING:
+            kind = str((route.get("thinking") or {}).get("type") or "")
+            form.fields[THINKING[key]].choices = THINKING_CHOICES + ([] if kind in dict(THINKING_CHOICES) else [(kind, kind)])
+            form.fields[THINKING[key]].initial = kind
         # A situação da função, embaixo da lista dela (o Unfold mostra o texto de ajuda com ``safe``).
         form.fields[connection_field(key)].help_text = status_html(key)
+    form.fields[VOICE].initial = (routes.get("conversation") or {}).get("voice", "")
 
 
 def _model_vendor(model: str) -> str:
@@ -219,6 +240,8 @@ def clean(form, cleaned_data: dict) -> None:
 
     if connection_field(DEFAULT_ROUTE) not in form.fields:
         return
+    if cleaned_data.get(VOICE) and not cleaned_data.get(connection_field("conversation")):
+        form.add_error(VOICE, "Escolha a conexão de quem escreve ao cliente: a voz é gravada junto com ela.")
     for key in ROUTE_KEYS:
         ref = cleaned_data.get(connection_field(key)) or ""
         model = cleaned_data.get(model_field(key)) or ""
@@ -263,7 +286,12 @@ def build(form) -> dict:
             route["model"] = model
         else:
             route.pop("model", None)
-        routes[key] = route
+        kind = form.cleaned_data.get(THINKING.get(key), "")
+        if key in THINKING and kind != (route.get("thinking") or {}).get("type", ""):
+            route["thinking"] = {"type": kind}
+        if key == "conversation":
+            route["voice"] = form.cleaned_data.get(VOICE)
+        routes[key] = {name: value for name, value in route.items() if value not in ("", {"type": ""})}
     return routes
 
 

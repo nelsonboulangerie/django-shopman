@@ -497,6 +497,24 @@ def shop_timezone(*, shop=None):
     return _localtime_for_shop(timezone.now(), shop).tzinfo if shop else timezone.get_current_timezone()
 
 
+def local_now(*, now: datetime | None = None, shop=None) -> datetime:
+    """O instante (agora, sem ``now``) no relógio da LOJA."""
+    return _localtime_for_shop(now or timezone.now(), _load_shop(shop))
+
+
+def today(*, now: datetime | None = None, shop=None) -> date:
+    """O "hoje" da loja, no fuso dela."""
+    return local_now(now=now, shop=shop).date()
+
+
+def closures(*, shop=None) -> list[dict]:
+    """As exceções que FECHAM a casa, como estão cadastradas. Expediente especial não é fechamento."""
+    return [
+        entry for entry in _closed_dates(_load_shop(shop))
+        if isinstance(entry, dict) and entry.get("closed") is not False
+    ]
+
+
 def closed_date_for(day: date, closed_dates: list | tuple | None) -> tuple[bool, str, str]:
     """Return whether ``day`` is covered by a closure exception."""
     for entry in closed_dates or []:

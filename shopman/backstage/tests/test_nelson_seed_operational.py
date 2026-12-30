@@ -922,7 +922,10 @@ def test_nelson_seed_finishes_when_the_day_turns_mid_run(monkeypatch):
     assert str(barred.value).startswith(
         "Seed storefront incompleto. Produtos publicados/vendáveis sem compra web: "
     )
-    assert "MELON" in str(barred.value)
+    # No dia sem plano a casa vende até o limite do item (dono, 29/12/2026, DEV-2026-2039): o Melon
+    # Pan, que era o exemplo daqui, passou a ter compra. Fica barrado o que segue sem ter o que vender.
+    barrados = str(barred.value).partition("web: ")[2]
+    assert "HOL4" in barrados and "MELON" not in barrados, barrados
 
 
 @pytest.mark.django_db

@@ -389,16 +389,21 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
     Quem conta a mudança é o recibo. O retrato da raiz sai quando algo aconteceu fora desta conversa, ou quando
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
     pergunta já conta não sai ao lado dela. A mesma frase sai uma vez.
-    """
-    # Uma mensagem, uma pergunta. O resumo espera se a IA perguntou, ou se o cliente acabou de vê-lo e a IA respondeu.
-    root = desk.root
-    ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}
-    if desk.ask.kind == "consent" and ("?" in "".join(lines) or (lines and desk.ask.id == desk.talk.armed)):
-        ask, closing, told = None, _plain(root.missing), set()
-    elif not (ask or lines):
-        closing = _plain(root.missing)
 
-    portrait = desk.answered - {"", desk.ask.id} or "event" in _kinds(desk.talk)
+    Uma mensagem, uma pergunta. A loja fecha com a dela ou, se não há, com o que falta. A pergunta espera se a IA
+    perguntou, ou se a IA respondeu e nada mudou; o resumo que espera deixa o aviso do que falta no lugar.
+    """
+    root, talk, missing = desk.root, desk.talk, _plain(desk.root.missing)
+    asked = "?" in "".join(lines)
+    moved = "applied" in {receipt.state for _slot, receipt in desk.receipts}
+
+    ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}
+    if desk.ask.kind == "consent" and (asked or (lines and desk.ask.id == talk.armed)):
+        ask, closing, told = None, missing, set()
+    elif not ask and not asked and (missing.text not in talk.shown if moved else not lines):
+        closing = missing        # se algo mudou, menos o que a última mensagem já perguntou; se nada mudou, só se a IA calou
+
+    portrait = desk.answered - {"", desk.ask.id} or "event" in _kinds(talk)
     shop = [
         *(receipt.block for _slot, receipt in desk.receipts if receipt.topic not in told),
         *(block for view in desk.views[1:] for block in view.blocks),

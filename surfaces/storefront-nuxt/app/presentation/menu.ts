@@ -1,5 +1,5 @@
 import { normalizeSearchText, formatCount } from '~/utils/display'
-import type { CatalogItemProjection, CatalogProjection, CatalogSection, DietaryNotices } from '~/types/shopman'
+import type { CatalogItemProjection, CatalogProjection, CatalogSection, DietaryAnswer, DietaryNotices } from '~/types/shopman'
 import { quotePriceDisplay } from '~/presentation/priceQuote'
 import { promiseBadgeLabel } from '~/presentation/promise'
 
@@ -798,20 +798,16 @@ export function availableOnlyHint (on: boolean, hiddenCount: number): string {
 }
 
 // ── Só compatível com minhas preferências ──────────────────────────────────
-// Falta de informação não é compatibilidade (#5851): só passa o item sem aviso E com a
-// lista de alérgenos conferida. O que não tem lista sai da tela, contado, e volta por um
-// gesto do cliente, marcado no próprio card.
-// Quem marcou Vegetariano ou Vegano depende também da dieta dos ingredientes: sem ela, falta informação (#5861).
-// Sem as restrições lidas (falha), nenhum item passa por compatível nem por conflito: falta informação (#5957).
-// "Pode conter" (contato na produção, não ingrediente) também não é compatível: sai com o
-// próprio motivo e o próprio gesto.
-export type DietaryFit = 'compatible' | 'conflict' | 'mayContain' | 'uninformed'
-
-export function dietaryFit (item: Pick<CatalogItemProjection, 'dietary_warnings' | 'dietary_may_contain' | 'dietary_unknown' | 'dietary_unread' | 'allergens_status'>): DietaryFit {
-  if (item.dietary_unread) return 'uninformed'
-  if (item.dietary_may_contain?.length) return 'mayContain'
-  if (item.dietary_warnings?.length) return 'conflict'
-  return item.allergens_status === 'informed' && !item.dietary_unknown ? 'compatible' : 'uninformed'
+// Quem responde se o item serve é o servidor (`dietary_answer`, `shop/policies/dietary.py`): só `free` é compatível.
+// O que ninguém informou sai da tela, contado, e volta por um gesto do cliente, marcado no próprio card (#5851).
+// "Pode conter" (contato na produção, não ingrediente) sai com o próprio motivo e o próprio gesto.
+// Resposta antiga guardada, sem o campo, ou que se contradiz: valem os avisos que ela trouxe, e sem eles não se sabe.
+// A tela nunca conclui `free` por conta própria.
+export function dietaryAnswer (item: Pick<CatalogItemProjection, 'dietary_answer' | 'dietary_warnings' | 'dietary_may_contain' | 'dietary_unread'>): DietaryAnswer {
+  const warned = !!item.dietary_warnings?.length
+  if (item.dietary_answer && !(warned && item.dietary_answer === 'free')) return item.dietary_answer
+  if (item.dietary_may_contain?.length) return 'may_contain'
+  return warned && !item.dietary_unread ? 'contains' : 'unknown'
 }
 
 // Os selos do item para quem marcou restrição, em todo card, na página e na sacola: o que ele contém ou pode conter, e o
@@ -825,8 +821,8 @@ export function compatibleItems (
   showUninformed = false,
   showMayContain = false
 ): CatalogItemProjection[] {
-  const shown: Record<DietaryFit, boolean> = { compatible: true, conflict: false, mayContain: showMayContain, uninformed: showUninformed }
-  return items.filter(item => shown[dietaryFit(item)])
+  const shown: Record<DietaryAnswer, boolean> = { free: true, contains: false, may_contain: showMayContain, unknown: showUninformed }
+  return items.filter(item => shown[dietaryAnswer(item)])
 }
 
 // Os avisos do cartão de escolha: o que vale para todas as opções. A falta de informação de uma opção só, ou
@@ -839,9 +835,9 @@ export function choiceGroupWarnings (options: ReadonlyArray<DietaryNotices>): st
 }
 
 // Quantos SKUs DIFERENTES saem por conflito, por contato e por falta de informação.
-export function dietaryCounts (items: ReadonlyArray<CatalogItemProjection>): Record<DietaryFit, number> {
-  const counts = { compatible: 0, conflict: 0, mayContain: 0, uninformed: 0 }
-  for (const item of uniqueItemsBySku(items)) counts[dietaryFit(item)] += 1
+export function dietaryCounts (items: ReadonlyArray<CatalogItemProjection>): Record<DietaryAnswer, number> {
+  const counts = { free: 0, contains: 0, may_contain: 0, unknown: 0 }
+  for (const item of uniqueItemsBySku(items)) counts[dietaryAnswer(item)] += 1
   return counts
 }
 
@@ -853,12 +849,12 @@ export function mayContainNames (items: ReadonlyArray<CatalogItemProjection>): s
 
 // Do que falta informação nos itens que saem por isso: a dieta só entra quando o cliente depende dela.
 export function uninformedWhat (items: ReadonlyArray<CatalogItemProjection>): string {
-  return items.some(item => item.dietary_unknown && dietaryFit(item) === 'uninformed') ? 'alérgenos ou dieta' : 'alérgenos'
+  return items.some(item => item.dietary_unknown && dietaryAnswer(item) === 'unknown') ? 'alérgenos ou dieta' : 'alérgenos'
 }
 
 export function dietaryFilterHint (
   on: boolean,
-  counts: Omit<Record<DietaryFit, number>, 'compatible'>,
+  counts: Omit<Record<DietaryAnswer, number>, 'free'>,
   showUninformed: boolean,
   showMayContain = false,
   mayContainWhat = '',
@@ -871,7 +867,7 @@ export function dietaryFilterHint (
       : 'Não conseguimos ler suas restrições agora. Confira os ingredientes de cada item antes de pedir ou atualize a página.'
   }
   if (!on) return `Esconder itens que conflitam com suas restrições ou estão sem ${missing} conferidos. Ver quais em Conta › Preferências.`
-  const { conflict, mayContain, uninformed } = counts
+  const { contains: conflict, may_contain: mayContain, unknown: uninformed } = counts
   if (!conflict && !mayContain && !uninformed) return 'Nenhum item desta lista conflita com suas restrições.'
   const lines: string[] = []
   if (conflict) {

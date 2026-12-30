@@ -127,8 +127,9 @@ def _apply_chosen_date(session: Session, chosen: date, *, sku: str, qty: int) ->
     held = availability.session_hold_dates(session.session_key)
     data = dict(session.data or {})
     if chosen <= today:
-        if held and min(held) > today:
-            raise CartDateMismatchError(sku=sku, requested_qty=qty, cart_date=min(held), item_date=today)
+        promised = min(held) if held else _open_day_of(session)
+        if promised is not None and promised > today:
+            raise CartDateMismatchError(sku=sku, requested_qty=qty, cart_date=promised, item_date=today)
         if parse_commitment_date(data.get("delivery_date")) is not None:
             data.pop("delivery_date", None)
             session.data = data
@@ -137,12 +138,23 @@ def _apply_chosen_date(session: Session, chosen: date, *, sku: str, qty: int) ->
     refusal = date_refusal(chosen, today=today)
     if refusal:
         raise CartDateRefused(refusal)
-    if held and min(held) != chosen:
-        raise CartDateMismatchError(sku=sku, requested_qty=qty, cart_date=min(held), item_date=chosen)
+    promised = min(held) if held else _open_day_of(session)
+    if promised is not None and promised != chosen:
+        raise CartDateMismatchError(sku=sku, requested_qty=qty, cart_date=promised, item_date=chosen)
     if data.get("delivery_date") != chosen.isoformat():
         data["delivery_date"] = chosen.isoformat()
         session.data = data
         session.save(update_fields=["data"])
+
+
+def _open_day_of(session: Session) -> date | None:
+    """O dia que a sacola já promete por uma linha de dia sem plano, que não tem reserva a mostrar."""
+    from shopman.shop.services.stock import unplanned_on
+
+    day = parse_commitment_date((session.data or {}).get("delivery_date"))
+    if day is None or not unplanned_on([item.get("sku") for item in session.items or []], day):
+        return None
+    return day
 
 
 class CartDayChangeRefused(Exception):
@@ -210,6 +222,7 @@ def change_cart_day(
     channel_ref: str,
     chosen: date,
     without_skus: tuple[str, ...] | list[str] = (),
+    settle: bool = True,
 ) -> Session | None:
     """Passa a sacola INTEIRA para ``chosen``: um comando, efeito único (OC-33 B1, X4).
 
@@ -228,7 +241,8 @@ def change_cart_day(
       que só guarda o lote da reserva antiga vai, sem ele.
 
     Hoje é a régua de sempre para dizer "dá?" (o pronto e a fornada de hoje), e a
-    escolha de dia sai da sessão. ``None`` = não há sacola aberta.
+    escolha de dia sai da sessão. O horário que o dia novo não tem sai do rascunho
+    (:func:`_settled`; ``settle=False``: quem chama assenta no fim). ``None`` = não há sacola aberta.
     """
     from shopman.shop.policies.preorder_date import cart_day_change_refusal, cart_day_refusal
     from shopman.shop.projections.ready_promise import day_label_for
@@ -299,7 +313,7 @@ def change_cart_day(
                     })
             if missing:
                 label = day_label_for(chosen, today=today)
-                copy = cart_day_change_refusal(day_label=label, names=[m["name"] for m in missing])
+                copy = cart_day_change_refusal(day_label=label, items=missing)
                 raise _DayChangeRollback(CartDayChangeRefused(
                     day=chosen, day_label=label, items=missing, title=copy["title"], detail=copy["detail"],
                 ))
@@ -318,7 +332,31 @@ def change_cart_day(
 
     availability.bump_session_hold_expiry(session_key, channel_ref=channel_ref)
     ops = [{"op": "remove_line", "line_id": item["line_id"]} for item in lines if leaves(item)]
-    return session_service.modify_session(session_key=session_key, channel_ref=channel_ref, ops=ops)
+    session = session_service.modify_session(session_key=session_key, channel_ref=channel_ref, ops=ops)
+    return _settled(session) if settle else session
+
+
+def _settled(session: Session) -> Session:
+    """Limpa do rascunho a escolha que a mudança deixou sem valer (o horário que o dia ou a retirada não tem).
+
+    A régua é a do envio (``checkout_requirements.settle``). Rascunho sem dia é o de hoje.
+    """
+    from shopman.shop.config import ChannelConfig
+    from shopman.shop.policies import checkout_requirements
+    from shopman.shop.services import business_calendar
+
+    data = session.data or {}
+    if not (data.get("delivery_date") or data.get("delivery_time_slot") or data.get("payment")):
+        return session
+    _refusal, drops, _told = checkout_requirements.settle(
+        {**data, "delivery_date": data.get("delivery_date") or business_calendar.today().isoformat()}, session.items,
+        channel_ref=session.channel_ref, session_key=session.session_key,
+        payment_methods=ChannelConfig.for_channel(session.channel_ref).payment.available_methods,
+    )
+    ops = [{"op": "set_data", "path": key, "value": value} for key, value in drops.items() if data.get(key)]
+    if not ops:
+        return session
+    return session_service.modify_session(session_key=session.session_key, channel_ref=session.channel_ref, ops=ops)
 
 
 def _refuse_a_second_date(*, session_key: str, sku: str, requested_qty: int, new_hold_id: str | None) -> None:
@@ -454,21 +492,14 @@ def add_item(
     session = _lock_cart_session(session_key=resolved_key, channel_ref=channel_ref)
     if chosen_date is not None:
         _apply_chosen_date(session, chosen_date, sku=sku, qty=qty)
-    existing = next(
-        (
-            item
-            for item in session.items
-            if item.get("sku") == sku
-            and product_options.signature(product_options.line_options(item)) == wanted
-        ),
-        None,
-    )
+    existing = _line_of(session, sku, wanted)
     hold_ids, lot_hold_id = _reserve_or_raise(
         sku=sku,
         qty=qty,
         session_key=resolved_key,
         channel_ref=channel_ref,
         cart_date=_cart_date(session),
+        in_cart=sum((Decimal(str(item.get("qty") or 0)) for item in session.items if item.get("sku") == sku), Decimal("0")),
     )
     _refuse_a_second_date(
         session_key=resolved_key, sku=sku, requested_qty=qty, new_hold_id=hold_ids[0] if hold_ids else None,
@@ -513,6 +544,59 @@ def add_item(
         ),
         resolved_key,
     )
+
+
+@transaction.atomic
+def set_item_qty(
+    *,
+    session_key: str | None,
+    channel_ref: str,
+    origin_channel: str,
+    sku: str,
+    qty: int,
+    options: list[dict] | None = None,
+    chosen_date: date | None = None,
+) -> tuple[Session | None, str | None]:
+    """Ficam ``qty`` deste item na sacola, com estas escolhas: põe, muda ou tira (0).
+
+    ``qty`` é o resultado, nunca o acréscimo: pedido outra vez, dá no mesmo. A linha é a do SKU com a mesma escolha,
+    contando a parte que o rateio do desconto partiu dela (#3240). ``chosen_date`` (OC-33 B1) só vale para o que
+    aumenta: tirar da sacola nunca depende do dia. Tirar o que não está nela não muda nada.
+    """
+    from shopman.shop import product_options
+    from shopman.shop.projections import cart_context
+
+    session = _lock_cart_session(session_key=session_key, channel_ref=channel_ref) if session_key else None
+    line = _line_of(session, sku, product_options.signature(options)) if session else None
+    if line is None:
+        found = cart_context.product_context(sku, channel_ref=channel_ref, qty=qty) if qty else None
+        if qty and found is None:
+            raise CartUnavailableError(
+                sku=sku, requested_qty=qty, available_qty=0, is_paused=False, substitutes=[],
+                error_code=ReserveRefusal.PRODUCT_NOT_FOUND,
+            )
+        return (session, session_key) if found is None else add_item(
+            session_key=session_key, channel_ref=channel_ref, origin_channel=origin_channel, sku=sku, qty=qty,
+            unit_price_q=found.unit_price_q, name=found.product.name, options=options, product=found.product,
+            chosen_date=chosen_date,
+        )
+    line_id = line["line_id"]
+    door = {"session_key": session_key, "channel_ref": channel_ref, "line_id": line_id, "sku": sku, "whole_product": True}
+    if not qty:
+        return remove_item(**door), session_key
+    parts = {line_id, *_split_parts(session, line_id)}
+    held = sum(Decimal(str(item.get("qty") or 0)) for item in session.items if item.get("line_id") in parts)
+    return update_qty(**door, qty=qty, chosen_date=chosen_date if qty > held else None), session_key
+
+
+def _line_of(session: Session, sku: str, signature: str) -> dict | None:
+    """A linha do SKU com esta escolha (``product_options.signature``); Croque com ovo e sem ovo são duas."""
+    from shopman.shop import product_options
+
+    return next((
+        item for item in session.items
+        if item.get("sku") == sku and product_options.signature(product_options.line_options(item)) == signature
+    ), None)
 
 
 def _catalog_product(sku: str):
@@ -1124,6 +1208,7 @@ def set_delivery_draft(
     channel_ref: str,
     fulfillment_type: str,
     delivery_address_structured: dict | None = None,
+    settle: bool = True,
 ) -> Session | None:
     """Persist the chosen fulfillment + delivery address to the session and
     re-run modifiers so the cart reflects the delivery fee (and zone coverage)
@@ -1134,7 +1219,12 @@ def set_delivery_draft(
     ``delivery_zone_error`` forces ``DeliveryFeeModifier`` to recompute against
     the (possibly new) address; on pickup the delivery keys are dropped so the
     fee disappears from the total.
+
+    The day that already passed and the time the new choice does not have leave the
+    draft too (:func:`_settled`; ``settle=False``: the caller settles at the end).
     """
+    from shopman.shop.policies.checkout_requirements import lapsed_day
+
     session = Session.objects.select_for_update().filter(session_key=session_key, channel_ref=channel_ref, state="open").first()
     if session is None:
         return None
@@ -1143,22 +1233,21 @@ def set_delivery_draft(
 
     data = dict(session.data or {})
     data["fulfillment_type"] = fulfillment_type
+    if settle:
+        data.update(lapsed_day(data))
     data.pop("delivery_fee_q", None)
     data.pop("delivery_zone_error", None)
     if fulfillment_type == "delivery":
         if delivery_address_structured:
             data["delivery_address_structured"] = delivery_address_structured
     else:
-        data.pop("delivery_address_structured", None)
-        data.pop("delivery_address", None)
+        for key in ("delivery_address_structured", "delivery_address", "saved_address_id"):
+            data.pop(key, None)
     session.data = data
     session.save(update_fields=["data"])
 
-    return session_service.modify_session(
-        session_key=session_key,
-        channel_ref=channel_ref,
-        ops=[],
-    )
+    session = session_service.modify_session(session_key=session_key, channel_ref=channel_ref, ops=[])
+    return _settled(session) if settle else session
 
 
 @transaction.atomic
@@ -1232,7 +1321,10 @@ def _date_that_serves(*, sku: str, qty: int, channel_ref: str) -> date | None:
     return candidate if reading["ok"] else None
 
 
-def _reserve_or_raise(*, sku: str, qty: int, session_key: str, channel_ref: str, cart_date: date | None = None):
+def _reserve_or_raise(
+    *, sku: str, qty: int, session_key: str, channel_ref: str, cart_date: date | None = None,
+    in_cart: Decimal = Decimal("0"),
+):
     """Reserva e devolve ``(reservas criadas, reserva que ancora o LOTE da linha)``.
 
     A primeira reserva criada é a fronteira que ``session_hold_dates_around``
@@ -1249,7 +1341,24 @@ def _reserve_or_raise(*, sku: str, qty: int, session_key: str, channel_ref: str,
     data da sacola e com o item inteiro em outra data, a recusa é "outro
     pedido" sem reserva nenhuma; com um tanto na data, a recusa oferece esse
     tanto ("Levar N").
+
+    ``in_cart``: o que a sacola já tem do item. No dia sem plano não há reserva que o
+    segure, e o limite do dia é do total, não de cada toque.
     """
+    if in_cart > 0 and cart_date is not None:
+        total = availability.check(
+            sku, in_cart + qty, channel_ref=channel_ref, target_date=cart_date, session_key=session_key,
+        )
+        if total.get("without_plan") and not total["ok"]:
+            raise CartUnavailableError(
+                sku=sku,
+                requested_qty=qty,
+                available_qty=_whole(max(total["available_qty"] - in_cart, Decimal("0"))),
+                is_paused=False,
+                substitutes=[],
+                error_code=ReserveRefusal.INSUFFICIENT_SUPPLY,
+                is_planned=True,
+            )
     result = availability.reserve(
         sku,
         Decimal(str(qty)),

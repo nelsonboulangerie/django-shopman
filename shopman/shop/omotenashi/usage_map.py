@@ -144,16 +144,19 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/cancellation.py", "WhatsApp", "Concierge: cancelamento a pedido do cliente"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
+        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
     ),
     "CONCIERGE_CANCEL_DONE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/cancellation.py", "WhatsApp", "Concierge: cancelamento a pedido do cliente"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
+        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
     ),
     "CONCIERGE_CANCEL_KEPT": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/cancellation.py", "WhatsApp", "Concierge: cancelamento a pedido do cliente"),
         ("shopman/storefront/concierge/turn_framework.py", "WhatsApp", "Concierge: o turno pelo motor do framework"),
+        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
     ),
     "CONCIERGE_CART_ASK_QTY": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -638,6 +641,7 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     "CONCIERGE_MEDIA_UNSUPPORTED": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/service.py", "WhatsApp", "Concierge: respostas da casa"),
+        ("shopman/storefront/conversation/shell.py", "WhatsApp", "Concierge: o turno da conversa nova"),
     ),
     "CONCIERGE_MEMORY_ARRIVED_THANKS": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -734,6 +738,7 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
     "CONCIERGE_TURN_LIMIT": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
         ("shopman/storefront/concierge/service.py", "WhatsApp", "Concierge: respostas da casa"),
+        ("shopman/storefront/conversation/shell.py", "WhatsApp", "Concierge: o turno da conversa nova"),
     ),
     "CONCIERGE_UNAVAILABLE": (
         ("shopman/storefront/admin/concierge.py", "Admin", "Conversas do concierge"),
@@ -1792,6 +1797,7 @@ USAGE: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("shopman/shop/projections/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_RATING_CONTACT_DONE": (
+        ("shopman/storefront/conversation/closing.py", "WhatsApp", "Concierge: fechar e cancelar o pedido"),
         ("shopman/storefront/presentation/order_tracking.py", "Loja", "Acompanhamento do pedido"),
     ),
     "TRACKING_RATING_CONTACT_MESSAGE": (

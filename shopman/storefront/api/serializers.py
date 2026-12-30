@@ -4,10 +4,11 @@ from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
 from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH
+from shopman.storefront.constants import MAX_CART_LINE_QTY
 
 
 class SetSkuQtySerializer(serializers.Serializer):
-    qty = serializers.IntegerField(min_value=0, max_value=99)
+    qty = serializers.IntegerField(min_value=0, max_value=MAX_CART_LINE_QTY)
     # O dia do "Para quando?" do cardápio (OC-33 B1), ``AAAA-MM-DD``. Opcional:
     # sem ele a sacola segue a régua de sempre. Quem o confere é o serviço da sacola.
     date = serializers.CharField(required=False, allow_blank=True, max_length=10)
@@ -31,7 +32,7 @@ class CartLineOptionSerializer(serializers.Serializer):
 
 class AddCartLineSerializer(serializers.Serializer):
     sku = serializers.CharField(max_length=64)
-    qty = serializers.IntegerField(min_value=1, max_value=99)
+    qty = serializers.IntegerField(min_value=1, max_value=MAX_CART_LINE_QTY)
     options = CartLineOptionSerializer(many=True, required=False, default=list)
     # O dia do "Para quando?" do cardápio (OC-33 B1), como em ``SetSkuQtySerializer``.
     date = serializers.CharField(required=False, allow_blank=True, max_length=10)
@@ -102,7 +103,7 @@ class CheckoutSerializer(serializers.Serializer):
     # agenda do cliente de qualquer jeito, porque ninguém redigita CEP a cada pedido.
     save_as_default = serializers.BooleanField(required=False, default=True)
     # Presente (entrega para terceiro) — GIFT-UX-PLAN. Validação de integridade
-    # em intents.gift.build_gift_data (is_gift=True exige recipient name+phone).
+    # em shop.policies.gift.build_gift_data (is_gift=True exige recipient name+phone).
     is_gift = serializers.BooleanField(required=False, default=False)
     recipient_name = serializers.CharField(required=False, default="", allow_blank=True, max_length=120)
     recipient_phone = serializers.CharField(required=False, default="", allow_blank=True, max_length=32)

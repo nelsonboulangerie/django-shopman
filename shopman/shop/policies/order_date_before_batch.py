@@ -20,9 +20,8 @@ from __future__ import annotations
 import logging
 from decimal import Decimal
 
-from django.utils import timezone
-
 from shopman.shop.adapters import get_adapter
+from shopman.shop.services import business_calendar
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +103,7 @@ def earliest_day_with_room(sku: str, qty, batch_day, *, channel_ref: str, first_
     try:
         from shopman.shop.services import waitlist
 
-        first_day = first_day or timezone.localdate()
+        first_day = first_day or business_calendar.today()
         candidates = sorted(
             {first_day, *waitlist.batch_dates_until([sku], batch_day)}
         )
@@ -137,7 +136,7 @@ def batch_day_phrase(batch_date, *, today=None) -> str:
 
     Só se fala de fornada que sai DEPOIS do dia do pedido: não há frase de "hoje".
     """
-    today = today or timezone.localdate()
+    today = today or business_calendar.today()
     stamp = batch_date.strftime("%d/%m")
     if (batch_date - today).days == 1:
         return f"amanhã, {stamp}"

@@ -1864,10 +1864,13 @@
             "_HOLD_KIND_METADATA",
             "_HOLD_LIFECYCLE_METADATA",
             "_MAX_PARTIAL_HOLDS",
+            "_closed_lot",
             "_copied",
             "_free_by_eligible_quant",
             "_fulfilled_hold",
             "_get_product",
+            "_lots_after",
+            "_quants_in_reach",
             "_return_remainder_to_cart",
             "balance_corrected_since",
             "counted_since",
@@ -1875,11 +1878,13 @@
             "create_holds_up_to",
             "extend_hold",
             "find_holds_by_reference",
+            "free_of_closed_lot",
             "fulfill_hold",
             "get_availability",
             "get_availability_for_skus",
             "get_channel_scope",
             "hold_backing",
+            "hold_closed_lot",
             "hold_lot_facts",
             "hold_state",
             "hold_target_date",
@@ -2011,6 +2016,9 @@
             "ROUTE_KEYS",
             "ROUTE_LABELS",
             "Readiness",
+            "THINKING",
+            "THINKING_CHOICES",
+            "VOICE",
             "_connection_label",
             "_connection_vendor",
             "_empty_connection_label",
@@ -2027,6 +2035,7 @@
             "concrete_reason",
             "connection_choices",
             "connection_field",
+            "field_names",
             "form_fields",
             "model_choices",
             "model_field",
@@ -4991,6 +5000,62 @@
       ],
       "responsibilities": [
         "composição"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/policies/checkout_requirements.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "checkout.requirements"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/services/phone_input.py",
+      "touchpoints": [
+        "service"
+      ],
+      "out_of_extraction": true,
+      "unit_ids": [
+        "customer.phone-input"
+      ],
+      "responsibilities": [
+        "leitura"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/policies/gift.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "checkout.gift"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
+      "path": "shopman/shop/policies/slot_choice.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "fulfillment.slot-choice"
+      ],
+      "responsibilities": [
+        "decisão"
       ],
       "support_claims": []
     },
@@ -8209,6 +8274,20 @@
       "support_claims": []
     },
     {
+      "path": "shopman/shop/policies/dietary.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "catalog.dietary-restriction"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/policies/exclusive_collections.py",
       "touchpoints": [
         "outro"
@@ -8377,6 +8456,20 @@
       "support_claims": []
     },
     {
+      "path": "shopman/shop/policies/no_set_time.py",
+      "touchpoints": [
+        "outro"
+      ],
+      "out_of_extraction": false,
+      "unit_ids": [
+        "shop.no-set-time"
+      ],
+      "responsibilities": [
+        "decisão"
+      ],
+      "support_claims": []
+    },
+    {
       "path": "shopman/shop/policies/pickup_window_in_use.py",
       "touchpoints": [
         "outro"
@@ -8500,6 +8593,7 @@
             "PROCESSORS",
             "Processor",
             "_NAO_SAI_DA_CASA",
+            "_OWNER_ONLY",
             "_PROFILE_STAYS",
             "_REDACTION",
             "_ROLE_PREFIX",
@@ -8733,7 +8827,9 @@
             "_TAG_NAMES_ATTR",
             "_channel_scope_kwargs",
             "_componentes_do_bundle",
+            "_line_option_labels",
             "_merge_waitlist_availability",
+            "_option_ingredients",
             "_published_listing_rows",
             "_read_today_and_next_batches",
             "_same_scope_kwargs",
@@ -8769,6 +8865,7 @@
             "label_attributes",
             "label_attributes_by_sku",
             "last_finished_by_sku",
+            "line_labels",
             "listing_exists",
             "listing_price_for_product",
             "listing_price_map",
@@ -8778,6 +8875,7 @@
             "nutrient_label",
             "nutrition_facts",
             "option_groups",
+            "option_labels",
             "orderable_ceiling",
             "orderable_for_skus",
             "planned_supply_for_skus",
@@ -10110,6 +10208,7 @@
       "unit_ids": [
         "calendar.closed-weekdays",
         "calendar.closure-exception",
+        "calendar.closures",
         "calendar.day-shifts",
         "calendar.next-opening-copy",
         "calendar.operating-day",
@@ -10571,6 +10670,8 @@
             "_phone_owner_any_state",
             "_post_commit_intent",
             "_prepare_checkout_atomic",
+            "_proven_account",
+            "_sealed_customer_ref",
             "logger"
           ]
         }
@@ -10995,6 +11096,7 @@
             "_ifood_customer_id",
             "_maybe_update_name",
             "_normalize_phone_safe",
+            "_only_typed_the_phone",
             "_save_delivery_address",
             "_update_insights",
             "logger"
@@ -11898,6 +12000,8 @@
             "REVERSE_DAILY_LIMIT_DEFAULT",
             "REVERSE_DAILY_LIMIT_MESSAGE",
             "ReverseGeocodeResult",
+            "STORE_BIAS_KM",
+            "_MEMORY_ONLY",
             "_component",
             "_component_short",
             "_parse_result",
@@ -11905,8 +12009,10 @@
             "_record_success",
             "_reverse_daily_limit",
             "_spend_reverse_daily_budget",
+            "_store_bounds",
             "forward_geocode",
             "forward_geocode_structured",
+            "from_memory",
             "logger",
             "reverse_geocode"
           ]
@@ -16181,6 +16287,7 @@
             "_hold_across_quants_or_nothing",
             "_hold_anchored_by",
             "_hold_gap_entry",
+            "_hold_what_is_free",
             "_is_fermata_hold",
             "_is_untracked",
             "_items_to_hold",
@@ -16575,6 +16682,7 @@
             "_AUTH_CALLABLE_RE",
             "_AUTH_FRAME_MODULE_RE",
             "_BEARER_RE",
+            "_CONVERSATION_FRAME_MODULE_RE",
             "_DOCUMENT_RE",
             "_EDGE_REFERENCE_RE",
             "_EDGE_REFERENCE_SLOT",
@@ -16591,6 +16699,8 @@
             "_SHORT_SECRET_TEXT_RE",
             "_URL_KEYS",
             "_URL_RE",
+            "_drop_conversation_vars",
+            "_frames",
             "_is_sensitive_key",
             "_redact_auth_frame_codes",
             "_redact_json_pair",

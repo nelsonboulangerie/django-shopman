@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from django.utils import timezone
@@ -27,6 +28,7 @@ from shopman.shop.projections import catalog_context
 from shopman.shop.projections.ready_promise import PromiseFacts, read_promise_facts
 from shopman.shop.projections.types import Action, Availability
 from shopman.storefront.presentation.catalog import build_ordering, notify_subscribed_skus, restriction_notices
+from shopman.storefront.presentation.dietary import DietaryNotices
 from shopman.storefront.presentation.promise import (
     ORDERING_NONE,
     OrderingProjection,
@@ -40,7 +42,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_NO_NOTICES: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+_NO_NOTICES = DietaryNotices()
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -421,15 +423,17 @@ def build_cart(
         resolve_copy("CART_WAITLIST_NOTICE", moment="*", audience="*").message or ""
     ).strip()
     notices = restriction_notices(
-        request, [*(line.sku for line in data.lines), *([data.upsell.sku] if data.upsell else [])]
+        request,
+        [*(((line.line_id, line.sku), line.sku, line.options) for line in data.lines), *([(None, data.upsell.sku, ())] if data.upsell else [])],
     )
     items = tuple(
         _present_line(
             line, image_by_sku, planned_notice_template, made_to_order_label,
-            notices=notices.get(line.sku, _NO_NOTICES),
+            notices=notices.get((line.line_id, line.sku), _NO_NOTICES),
             subscribed_skus=subscribed_skus,
             promise_facts=promise_facts,
             waitlist_notice=waitlist_notice,
+            cart_date=data.cart_date,
         )
         for line in data.lines
     )
@@ -438,7 +442,7 @@ def build_cart(
     min_order = present_minimum_order(data.minimum_order)
     delivery_minimum = present_minimum_order(data.delivery_minimum)
     free_delivery = present_free_delivery(data.free_delivery)
-    upsell = present_upsell(data.upsell, notices=notices.get(data.upsell.sku, _NO_NOTICES) if data.upsell else _NO_NOTICES)
+    upsell = present_upsell(data.upsell, notices=notices.get(None, _NO_NOTICES))
     ordering = (
         build_ordering(channel_ref=channel_ref, request=request).ordering if data.is_empty else None
     )
@@ -548,7 +552,8 @@ def _present_line(
     subscribed_skus: frozenset[str] | set[str] = frozenset(),
     promise_facts: PromiseFacts | None = None,
     waitlist_notice: str = "",
-    notices: tuple[tuple[str, ...], tuple[str, ...]] = _NO_NOTICES,
+    notices: DietaryNotices = _NO_NOTICES,
+    cart_date: date | None = None,
 ) -> CartItemProjection:
     # ``is_available`` already reflects the own-hold correction. When false,
     # the stock really fell behind what this session reserved — surface the
@@ -581,7 +586,7 @@ def _present_line(
         line_total_display = _money(line.line_total_q)
         line_total_struck_display = _money(line.list_total_q)
 
-    promise = _line_promise(line, promise_facts)
+    promise = _line_promise(line, promise_facts, cart_date)
     return CartItemProjection(
         line_id=line.line_id,
         sku=line.sku,
@@ -620,8 +625,8 @@ def _present_line(
         has_options=line.has_options,
         promise=promise,
         waitlist_notice=waitlist_notice if line.is_awaiting_confirmation and promise is None else "",
-        dietary_warnings=notices[0],
-        dietary_missing=notices[1],
+        dietary_warnings=notices.warnings,
+        dietary_missing=notices.missing,
     )
 
 
@@ -690,20 +695,18 @@ def _summary(data: cart_data.CartProjection) -> _CartSummary:
 
 
 def _line_promise(
-    line: cart_data.CartLineProjection, facts: PromiseFacts | None,
+    line: cart_data.CartLineProjection, facts: PromiseFacts | None, cart_date: date | None = None,
 ) -> PromiseProjection | None:
     """A promessa da linha, pela mesma função do card e do produto.
 
-    A linha já tem dia: a da fornada que ela reservou (``planned_for_date``), ou
-    hoje, quando a reserva é do pronto de hoje (ou o item não tem estoque
-    controlado). A grade do checkout decide o resto: casa fechada ou corte do
+    A linha já tem dia: a da fornada que ela reservou (``planned_for_date``), o da
+    sacola de outro dia (``cart_date``: item sem fornada planejada nele não fica
+    "disponível agora"), ou hoje. A grade do checkout decide o resto: casa fechada ou corte do
     dia levam a promessa para o próximo dia com horário.
     """
     if facts is None:
         return None
-    from datetime import date
-
-    planned_for = facts.today
+    planned_for = cart_date or facts.today
     if line.planned_for_date:
         try:
             planned_for = date.fromisoformat(line.planned_for_date)
@@ -873,7 +876,7 @@ def present_free_delivery(
 
 def present_upsell(
     data: cart_data.UpsellSuggestionProjection | None,
-    notices: tuple[tuple[str, ...], tuple[str, ...]] = _NO_NOTICES,
+    notices: DietaryNotices = _NO_NOTICES,
 ) -> UpsellSuggestionProjection | None:
     """Format the upsell suggestion data into the cart presentation DTO."""
     if data is None:
@@ -884,8 +887,8 @@ def present_upsell(
         unit_price_q=data.unit_price_q,
         price_display=_money(data.unit_price_q) if data.unit_price_q else "",
         image_url=data.image_url,
-        dietary_warnings=notices[0],
-        dietary_missing=notices[1],
+        dietary_warnings=notices.warnings,
+        dietary_missing=notices.missing,
     )
 
 

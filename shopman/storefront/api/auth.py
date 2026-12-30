@@ -20,6 +20,7 @@ from shopman.shop.services import access as access_service
 from shopman.shop.services import account as account_service
 from shopman.shop.services import auth as auth_service
 from shopman.shop.services import storefront_links
+from shopman.shop.services.phone_input import normalize_phone_input
 from shopman.shop.services.session_transfer import CART_ONLY_METADATA_KEY
 from shopman.storefront.constants import HAS_AUTH, STOREFRONT_CHANNEL_REF
 from shopman.storefront.identity import (
@@ -30,7 +31,6 @@ from shopman.storefront.identity import (
     identity_strength,
     knows_only_the_number,
 )
-from shopman.storefront.intents._phone import normalize_phone_input
 from shopman.storefront.intents.auth import clean_display_name, needs_confirmation
 
 logger = logging.getLogger(__name__)

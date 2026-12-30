@@ -524,6 +524,7 @@ def test_15b_address_survives_checkout_logout_and_same_customer_login(client):
         delivery_address=address["formatted_address"],
         delivery_address_structured=address,
         delivery_date=J.tomorrow_iso(),
+        delivery_time_slot=J.first_pickup_slot(),
     )
     assert status == 201, body
     assert customer.addresses.filter(formatted_address=address["formatted_address"]).exists()

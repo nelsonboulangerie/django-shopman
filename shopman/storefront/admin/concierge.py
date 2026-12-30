@@ -436,6 +436,7 @@ class ConversationAdmin(ModelAdmin):
     list_display = (
         "who_display",
         "state_badge",
+        "engine_display",
         "triage_display",
         "usage_badge",
         "bindings_display",
@@ -457,7 +458,7 @@ class ConversationAdmin(ModelAdmin):
     ordering = ("-last_inbound_at", "-id")
     date_hierarchy = "last_inbound_at"
     list_per_page = 50
-    actions = ["return_to_concierge_selected"]
+    actions = ["return_to_concierge_selected", "attend_with_new", "attend_with_old"]
     inlines = [ConversationBindingInline]
 
     readonly_fields = (
@@ -584,6 +585,12 @@ class ConversationAdmin(ModelAdmin):
     )
     def state_badge(self, obj):
         return _STATE_LABEL.get(obj.state, obj.state)
+
+    @display(description="quem atende")
+    def engine_display(self, obj):
+        from shopman.storefront.concierge.service import is_kernel
+
+        return "Concierge nova" if is_kernel(obj) else "Concierge antiga"
 
     @display(
         description="uso",
@@ -715,3 +722,28 @@ class ConversationAdmin(ModelAdmin):
                 )
                 % {"n": skipped},
             )
+
+    def has_switch_permission(self, request):
+        return request.user.has_perm("shop.change_conversation")
+
+    @admin.action(description=_("Atender com a Concierge nova"), permissions=["switch"])
+    def attend_with_new(self, request, queryset):
+        self._switch(request, queryset, kernel=True)
+
+    @admin.action(description=_("Voltar à Concierge antiga"), permissions=["switch"])
+    def attend_with_old(self, request, queryset):
+        self._switch(request, queryset, kernel=False)
+
+    def _switch(self, request, queryset, *, kernel):
+        """Cada troca começa outra conversa com o mesmo contato; a que não troca diz por quê e fica como estava."""
+        from shopman.storefront.conversation import switch
+
+        done = 0
+        for conversation in queryset:
+            try:
+                switch.start_over(conversation, kernel=kernel)
+                done += 1
+            except switch.CannotSwitch as error:
+                messages.warning(request, _("Conversa %(pk)d: %(why)s.") % {"pk": conversation.pk, "why": error})
+        if done:
+            messages.success(request, _("%(n)d conversa(s) recomeçada(s) com a Concierge escolhida.") % {"n": done})

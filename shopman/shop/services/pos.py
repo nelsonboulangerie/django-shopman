@@ -494,6 +494,7 @@ def close_sale(
             # que a linha `sale` vai nascer. Sem turno aberto não há onde registrar, e
             # a recusa tem de vir ANTES do commit do pedido, não depois.
             shift = _require_open_shift(payload)
+            _refuse_closed_lot(payload, channel_ref=channel.ref)
             if session is None:
                 if _payload_has_tab_identity(payload):
                     raise OperatorRefusal("Abra a comanda antes de validar.")
@@ -1193,9 +1194,16 @@ def review_sale(
     # Sem lote, a encomenda vai até o teto proposto (#3687): o fechamento recusa
     # acima dele, e a review já diz o número.
     over_proposed = {line["sku"]: line for line in _payload_over_proposed(payload)}
+    over_lot = {line["sku"]: line for line in _payload_beyond_closed_lots(payload, channel_ref=channel.ref)}
     for (item, sku, qty), decision in zip(checked, decisions, strict=True):
         name = str(item.get("name") or sku)
-        if decision.get("approved"):
+        # O lote da data já saiu e a venda pede mais do que ele tem livre, solto ou dentro da caixa.
+        passed = over_lot and [over_lot[part] for part, *_ in stock_service.open_bundles([(sku, name, qty)]) if part in over_lot]
+        if passed:
+            message = stock_service.closed_lot_message(passed, target_date)
+            warnings.append({"code": "item_low_stock", "field": "items", "sku": sku, "message": message})
+            continue
+        if decision.get("approved") and sku not in over_proposed:
             # Prometido, mas parte sai de lote: o operador combina a espera.
             ready = decision.get("ready_qty")
             if decision.get("orderable_ceiling") is not None and ready is not None and qty > ready:
@@ -1205,8 +1213,8 @@ def review_sale(
         # sinal no item, não uma caixa a mais no Pagamento; dono, 03/11/2026).
         if sku in over_proposed:
             shortfall = (
-                f"ainda sem lote planejado para {target_date.strftime('%d/%m')}, e a Produção propõe "
-                f"até {_qty_display(over_proposed[sku]['ceiling_qty'])}. Acima disso, só planejando o lote."
+                f"a casa aceita até {_qty_display(over_proposed[sku]['ceiling_qty'])} para "
+                f"{target_date.strftime('%d/%m')}. Acima disso, só com a Produção planejando a data."
             )
         elif sku in unplanned:
             shortfall = f"ainda sem lote planejado para {target_date.strftime('%d/%m')}. Vira pedido à Produção."
@@ -3799,15 +3807,18 @@ def _payload_over_plan(payload: dict, *, channel_ref: str | None) -> list[dict]:
     day = _payload_commitment_date(payload)
     if day <= timezone.localdate():
         return []
-    lines = []
-    for item in payload.get("items") or []:
-        if not isinstance(item, dict) or _is_delivery_fee_item(item):
-            continue
-        sku = str(item.get("sku") or "")
-        qty = _line_qty(item)
-        if sku and qty and qty > 0:
-            lines.append((sku, item.get("name") or sku, qty))
-    return stock_service.over_plan_lines(lines, day, channel_ref=channel_ref)
+    return stock_service.over_plan_lines(_payload_product_lines(payload), day, channel_ref=channel_ref)
+
+
+def _payload_product_lines(payload: dict) -> list[tuple[str, str, Decimal]]:
+    """``[(sku, nome, quantidade)]`` com o combo aberto: plano, teto proposto e lote fechado contam o item da caixa."""
+    from shopman.shop.services import stock as stock_service
+
+    return stock_service.open_bundles(
+        (str(item.get("sku") or ""), item.get("name"), max(_line_qty(item), Decimal("0")))
+        for item in payload.get("items") or []
+        if isinstance(item, dict) and not _is_delivery_fee_item(item)
+    )
 
 
 def _payload_over_proposed(payload: dict) -> list[dict]:
@@ -3825,14 +3836,9 @@ def _payload_over_proposed(payload: dict) -> list[dict]:
         return []
     requested: dict[str, Decimal] = {}
     names: dict[str, str] = {}
-    for item in payload.get("items") or []:
-        if not isinstance(item, dict) or _is_delivery_fee_item(item):
-            continue
-        sku = str(item.get("sku") or "")
-        qty = _line_qty(item)
-        if sku and qty and qty > 0:
-            requested[sku] = requested.get(sku, Decimal("0")) + qty
-            names.setdefault(sku, str(item.get("name") or sku))
+    for sku, name, qty in _payload_product_lines(payload):
+        requested[sku] = requested.get(sku, Decimal("0")) + qty
+        names.setdefault(sku, name)
     if not requested:
         return []
     ceilings = stock_service.proposed_ceiling_on(list(requested), day)
@@ -3844,20 +3850,43 @@ def _payload_over_proposed(payload: dict) -> list[dict]:
     ]
 
 
+def _payload_beyond_closed_lots(payload: dict, *, channel_ref: str | None, lock: bool = False) -> list[dict]:
+    """O que a venda pede além do livre do lote já produzido da data (``stock.beyond_closed_lots``)."""
+    from shopman.shop.services import stock as stock_service
+
+    return stock_service.beyond_closed_lots(
+        _payload_product_lines(payload), _payload_commitment_date(payload), channel_ref=channel_ref, lock=lock,
+    )
+
+
+def _refuse_closed_lot(payload: dict, *, channel_ref: str) -> None:
+    """Acima do livre do lote já produzido, nem com o PIN.
+
+    Só dentro da transação que grava a venda: o livre fica travado até a reserva dela
+    (``lifecycle.secure_stock``), e a venda ao lado mede o que sobrou.
+    """
+    from shopman.shop.services import stock as stock_service
+
+    beyond = _payload_beyond_closed_lots(payload, channel_ref=channel_ref, lock=True)
+    message = stock_service.closed_lot_message(beyond, _payload_commitment_date(payload))
+    if message:
+        raise PosIntentError(code="preorder_lot_closed", message=message, field="items")
+
+
 def _refuse_over_proposed_ceiling(payload: dict) -> None:
     over = _payload_over_proposed(payload)
     if not over:
         return
     numbers = "; ".join(
-        f"{line['name']}: {_qty_display(line['requested_qty'])} pedidas, a Produção propõe até "
+        f"{line['name']}: {_qty_display(line['requested_qty'])} pedidas, a casa aceita até "
         f"{_qty_display(line['ceiling_qty'])} para {line['date'].strftime('%d/%m')}"
         for line in over
     )
     raise PosIntentError(
         code="preorder_over_proposed",
-        message=f"A data ainda não tem lote planejado ({numbers}).",
+        message=f"Passa do limite do dia ({numbers}).",
         field="items",
-        recovery="Diminua a quantidade ou peça à Produção para planejar o lote da data.",
+        recovery="Diminua a quantidade ou peça à Produção para planejar a data.",
     )
 
 

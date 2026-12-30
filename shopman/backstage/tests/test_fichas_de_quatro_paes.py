@@ -170,13 +170,14 @@ def test_a_encomenda_no_pdv_ganha_o_teto_dos_outros_paes(alpha, sku):
 
 @pytest.mark.parametrize("channel_ref", ["web", "whatsapp"])
 def test_a_encomenda_na_loja_segue_igual_ate_o_teto(alpha, channel_ref, monkeypatch):
-    """A vitrine responde o mesmo antes e depois; o envio, que não tinha limite, para no teto."""
+    """Hoje a vitrine responde o mesmo antes e depois. No dia sem plano, com a ficha, ela passa a
+    dizer o teto que o envio aceita (dono, 29/12/2026: "sem planejamento, quantidades grandes são
+    possiveis", DEV-2026-2039); sem ficha não havia lote a pedir, e ela dizia que não tem."""
     monkeypatch.setattr(preorder, "SKU", "FENDU")
     Channel.objects.create(ref=channel_ref, name=channel_ref, is_active=True, config={})
 
-    def shelf() -> list[dict]:
-        days = (timezone.localdate(), _dia())
-        return [availability.check("FENDU", Decimal("5"), channel_ref=channel_ref, target_date=day) for day in days]
+    def shelf(day, qty="5") -> dict:
+        return availability.check("FENDU", Decimal(qty), channel_ref=channel_ref, target_date=day)
 
     def order(key: str, qty: int) -> str:
         preorder._open_session(channel_ref, key, _dia(), qty=qty)
@@ -187,11 +188,13 @@ def test_a_encomenda_na_loja_segue_igual_ate_o_teto(alpha, channel_ref, monkeypa
         Hold.objects.all().delete()
         return "aceita"
 
-    shown = shelf()
+    today = shelf(timezone.localdate())
+    assert not shelf(_dia())["ok"]
     assert order("ANTES", 37) == "aceita"
     migration().forwards(apps, None)
 
-    assert shelf() == shown
+    assert shelf(timezone.localdate()) == today
+    assert (shelf(_dia(), "36")["ok"], shelf(_dia(), "37")["ok"]) == (True, False)
     assert (order("ACIMA", 37), order("NO-TETO", 36)) == ("insufficient_supply", "aceita")
 
 

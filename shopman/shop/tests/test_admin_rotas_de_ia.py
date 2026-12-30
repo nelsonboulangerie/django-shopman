@@ -120,6 +120,36 @@ def test_saving_the_lists_writes_the_routes_and_keeps_unknown_keys(admin_client,
     assert ai.resolve("copy").ref == "deepseek"
 
 
+def test_who_writes_to_the_customer_has_a_voice_and_a_way_of_thinking(admin_client, shop):
+    """A voz é da loja, e o dono a lê e a muda aqui; só ela e o segundo leitor escolhem se pensam antes."""
+    _connection("deepseek", base_url="https://api.deepseek.com/anthropic", model="deepseek-flash")
+    shop.ai_routes = {"conversation": {"connection": "deepseek", "voice": "Fale curto.", "thinking": {"type": "disabled"}},
+                      "conversation_second": {"connection": "deepseek", "thinking": {"type": "enabled", "budget_tokens": 1024}}}
+    shop.save()
+    page = admin_client.get(_url(shop)).context["adminform"].form
+    assert page["ai_route_conversation_voice"].value() == "Fale curto." and page["ai_route_conversation_thinking"].value() == "disabled"
+    assert not {"ai_route_conversation_review_thinking", "ai_route_copy_thinking", "ai_route_conversation_second_voice"} & set(page.fields)
+    assert "ai_route_conversation_voice" in page.as_p()
+
+    routes = {ai_routes.connection_field("conversation"): "deepseek", ai_routes.connection_field("conversation_second"): "deepseek"}
+    saved = admin_client.post(_url(shop), _data(**routes, ai_route_conversation_voice=" Fale curto,\ncom gentileza. ",
+                                                ai_route_conversation_thinking="", ai_route_conversation_second_thinking="enabled"))
+    assert saved.status_code == 302, saved.context_data["adminform"].form.errors
+    shop.refresh_from_db()
+    assert shop.ai_routes == {"conversation": {"connection": "deepseek", "voice": "Fale curto,\ncom gentileza."},
+                              "conversation_second": {"connection": "deepseek", "thinking": {"type": "enabled", "budget_tokens": 1024}}}
+
+    admin_client.post(_url(shop), _data(**routes, ai_route_conversation_second_thinking="disabled"))
+    shop.refresh_from_db()
+    assert shop.ai_routes == {"conversation": {"connection": "deepseek"},
+                              "conversation_second": {"connection": "deepseek", "thinking": {"type": "disabled"}}}
+
+
+def test_the_voice_without_a_connection_is_not_lost_in_silence(shop):
+    form = _form(shop, _data(ai_route_conversation_voice="Fale curto."))
+    assert not form.is_valid() and "Escolha a conexão" in form.errors["ai_route_conversation_voice"][0]
+
+
 def test_a_model_from_another_vendor_or_without_a_connection_is_refused(shop):
     _connection("deepseek", base_url="https://api.deepseek.com/anthropic", model="deepseek-flash")
     form = _form(shop, _data(**{

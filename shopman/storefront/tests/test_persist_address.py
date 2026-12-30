@@ -41,7 +41,7 @@ def _make_intent(
     """A intenção pós-commit como o serviço a monta a partir do dado selado."""
     return checkout_service._post_commit_intent(
         {
-            "customer": {"name": "João Silva", "phone": customer_phone},
+            "customer": {"name": "João Silva", "phone": customer_phone, "ref": f"CUST-PA-{customer_phone[-4:]}"},
             "fulfillment_type": fulfillment_type,
             "delivery_address": delivery_address,
             "delivery_address_structured": delivery_address_structured,

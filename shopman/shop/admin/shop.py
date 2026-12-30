@@ -3319,14 +3319,11 @@ _INTEGRATIONS_FIELDSETS = (
     (
         "Inteligência artificial: qual IA cada função usa",
         {
-            "fields": tuple(
-                name for key in ai_routes.ROUTE_KEYS
-                for name in (ai_routes.connection_field(key), ai_routes.model_field(key))
-            ),
+            "fields": ai_routes.field_names(),
             "description": (
                 "Para cada função, a conexão de IA e o modelo. A lista mostra só as conexões "
                 "ativas; provedor, endereço e chave ficam em Conexões de IA. “O modelo da "
-                "conexão” usa o modelo cadastrado nela. Embaixo de cada função, se ela está "
+                "conexão” usa o modelo cadastrado nela. Quem escreve ao cliente tem também a voz. Embaixo de cada função, se ela está "
                 "pronta e, se não estiver, o motivo e o botão que resolve."
             ),
         },

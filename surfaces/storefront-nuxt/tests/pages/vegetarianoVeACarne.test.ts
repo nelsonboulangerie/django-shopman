@@ -10,13 +10,13 @@ import MenuPage from '~/pages/menu.vue'
 type Extra = Record<string, unknown>
 const base = catalogContract.items.find(item => item.can_add_to_cart)!
 const item = (sku: string, extra: Extra = {}) => ({
-  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status: 'informed', dietary_warnings: [], dietary_may_contain: [], dietary_unknown: false, ...extra
+  ...base, sku, slug: sku, name: sku, choice_group: null, allergens_status: 'informed', dietary_answer: 'free', dietary_warnings: [], dietary_may_contain: [], dietary_unknown: false, ...extra
 })
 const all = [
   item('BAGUETE-VEGETAL'),
-  item('CROQUE-COM-PRESUNTO', { dietary_warnings: ['Não é vegetariano'] }),
-  item('CORNET-SEM-DIETA', { dietary_unknown: true, dietary_missing: ['Dieta não informada'] }),
-  item('CHA-SEM-NADA', { dietary_unknown: true, allergens_status: 'unknown', dietary_missing: ['Dieta não informada', 'Alérgenos não informados'] })
+  item('CROQUE-COM-PRESUNTO', { dietary_answer: 'contains', dietary_warnings: ['Não é vegetariano'] }),
+  item('CORNET-SEM-DIETA', { dietary_answer: 'unknown', dietary_unknown: true, dietary_missing: ['Dieta não informada'] }),
+  item('CHA-SEM-NADA', { dietary_answer: 'unknown', dietary_unknown: true, allergens_status: 'unknown', dietary_missing: ['Dieta não informada', 'Alérgenos não informados'] })
 ]
 let items = all
 registerEndpoint('/api/v1/storefront/catalog/', () => ({

@@ -289,6 +289,7 @@ def scrub_sentry_event(event: Any) -> Any:
         event.pop("request", None)
 
     _redact_auth_frame_codes(event)
+    _drop_conversation_vars(event)
 
     # Even with send_default_pii=False, integrations and explicit scope data can
     # repopulate these fields.  Keep the local boundary independent of SDK policy.
@@ -310,27 +311,44 @@ _AUTH_FRAME_MODULE_RE = re.compile(r"(^|\.)(doorman|auth|passkey|operator_passke
 _AUTH_CALLABLE_RE = re.compile(r"AuthService|doorman|verify_for_|passkey|operator_pin|\botp\b", re.IGNORECASE)
 
 
-def _redact_auth_frame_codes(event: dict) -> None:
+#: Onde passa a conversa com o cliente. Ali a fala dele está em toda variável, com qualquer nome.
+_CONVERSATION_FRAME_MODULE_RE = re.compile(r"(^|\.)(conversation|conversational|concierge)(\.|$)")
+
+
+def _frames(event: dict) -> list[dict]:
+    """Os frames do evento que trazem variáveis."""
+    found: list[dict] = []
     for container in ("exception", "threads"):
         values = (event.get(container) or {}).get("values") if isinstance(event.get(container), dict) else None
         for value in values or ():
             frames = ((value or {}).get("stacktrace") or {}).get("frames") or ()
-            for frame in frames:
-                if not isinstance(frame, dict) or not isinstance(frame.get("vars"), dict):
-                    continue
-                module = str(frame.get("module") or "")
-                if _AUTH_FRAME_MODULE_RE.search(module):
-                    for name in list(frame["vars"]):
-                        if "code" in str(name).lower():
-                            frame["vars"][name] = REDACTED
-                # Decorador em volta de uma função de autenticação (o
-                # `transaction.atomic` do `verify_for_login`, um `functools.wraps`):
-                # o frame é do Django, mas os argumentos posicionais são os da função
-                # de auth, OTP incluído (medido em 29/11).
-                elif any(_AUTH_CALLABLE_RE.search(str(value)) for value in frame["vars"].values()):
-                    for name in ("args", "kwargs", "kwds"):
-                        if name in frame["vars"]:
-                            frame["vars"][name] = REDACTED
+            found += [frame for frame in frames if isinstance(frame, dict) and isinstance(frame.get("vars"), dict)]
+    return found
+
+
+def _drop_conversation_vars(event: dict) -> None:
+    """O erro que passou por uma conversa vai sem variável nenhuma, nem as do SDK que levava a fala à IA. Fica o caminho."""
+    frames = _frames(event)
+    if any(_CONVERSATION_FRAME_MODULE_RE.search(str(frame.get("module") or "")) for frame in frames):
+        for frame in frames:
+            frame.pop("vars")
+
+
+def _redact_auth_frame_codes(event: dict) -> None:
+    for frame in _frames(event):
+        module = str(frame.get("module") or "")
+        if _AUTH_FRAME_MODULE_RE.search(module):
+            for name in list(frame["vars"]):
+                if "code" in str(name).lower():
+                    frame["vars"][name] = REDACTED
+        # Decorador em volta de uma função de autenticação (o
+        # `transaction.atomic` do `verify_for_login`, um `functools.wraps`):
+        # o frame é do Django, mas os argumentos posicionais são os da função
+        # de auth, OTP incluído (medido em 29/11).
+        elif any(_AUTH_CALLABLE_RE.search(str(value)) for value in frame["vars"].values()):
+            for name in ("args", "kwargs", "kwds"):
+                if name in frame["vars"]:
+                    frame["vars"][name] = REDACTED
 
 
 def _safe_headers(headers: Mapping[Any, Any]) -> dict[str, str]:

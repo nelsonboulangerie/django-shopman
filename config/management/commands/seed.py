@@ -827,7 +827,7 @@ STOREFRONT_LOW_STOCK_QTY = 2 + REMOTE_SAFETY_MARGIN
 #: A % de "acabando" do SKU do cenário (#3376): a régua é do SKU, e 100% faz o
 #: que resta no dia ser sempre "Últimas", na loja e no balcão.
 STOREFRONT_LOW_STOCK_PERCENT = 100
-#: Planejado de amanhã que caracteriza "lista de espera / previsto".
+#: Planejado do próximo dia aberto que caracteriza "lista de espera / previsto".
 STOREFRONT_PLANNED_QTY = 10
 
 
@@ -859,7 +859,7 @@ def apply_storefront_state(
     """Deixa ``sku`` no estado de vitrine ``state``. Idempotente.
 
     Estados: ``sold_out`` (esgotado honesto → oferece "me avise"), ``low_stock``
-    (últimas unidades), ``planned`` (sem pronto hoje, fornada amanhã → lista de
+    (últimas unidades), ``planned`` (sem pronto hoje, fornada no próximo dia aberto → lista de
     espera/encomenda), ``paused`` (o operador pausou o produto em TODO canal) e
     ``paused_channel`` (o operador pausou só esta vitrine; o card continua
     visível no PDV).
@@ -913,9 +913,14 @@ def apply_storefront_state(
         )
         return
     if state == "planned":
+        # Fornada só em dia que a casa abre, como o resto do plano do seed: a de dia fechado
+        # não se promete (``waitlist._candidate_batch_dates``).
+        from shopman.shop.services.business_calendar import available_dates
+
+        tomorrow = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
         stock.receive(
             Decimal(STOREFRONT_PLANNED_QTY), sku=sku, position=vitrine,
-            target_date=timezone.localdate() + timedelta(days=1),
+            target_date=available_dates(max_count=1, now=tomorrow)[0],
             reason=f"{reason_prefix} {sku}: planejado",
         )
         return

@@ -731,8 +731,10 @@ export function couponAppliedToast (cart: CouponCardInput | null | undefined): {
 // O motivo da janela riscada é um só nas duas grades: o item que segura o
 // pedido ("Brioche sai às 15:00."). Sai UMA vez acima dos horários, como na
 // entrega (beta SMS-10). Horário que já passou não chega aqui: a grade de hoje
-// só traz o que ainda dá.
+// só traz o que ainda dá. O pedido grande tem uma linha só, "Sem horário
+// marcado", e a frase dela diz quando a casa avisa.
 export function checkoutWindowsReason (slots: Array<Pick<PickupSlotProjection, 'enabled' | 'reason'>>): string {
+  if (slots.length === 1 && slots[0]?.enabled) return slots[0].reason
   const reason = slots.find(slot => !slot.enabled && slot.reason)?.reason || ''
   if (!reason) return ''
   return slots.some(slot => slot.enabled) ? `${reason} Antes disso, os horários ficam riscados.` : reason

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from shopman.utils.monetary import format_money
 
+from shopman.shop.policies import dietary
 from shopman.shop.projections import catalog_context
 from shopman.shop.projections.pricing_quote import PriceQuoteProjection
 from shopman.shop.projections.ready_promise import read_promise_facts
@@ -29,6 +30,7 @@ from shopman.shop.projections.types import (
     Availability,
     CategoryProjection,
 )
+from shopman.storefront.constants import MAX_CART_LINE_QTY
 from shopman.storefront.identity import customer_pricing_hints
 from shopman.storefront.presentation.catalog import ready_now, unit_weight_label, viewer_collection_access
 from shopman.storefront.presentation.fomo import FomoBadge, showcase_badges
@@ -46,10 +48,11 @@ from .catalog import (
     _session_key,
     build_catalog_items_for_products,
     notify_subscribed_skus,
+    option_groups_with_notices,
     pause_and_notifiability,
 )
 from .dietary import allergens_notice as _allergens_notice
-from .dietary import asks_diet, may_contain_notice, product_notices
+from .dietary import dietary_notices, may_contain_notice
 
 if TYPE_CHECKING:
     from django.http import HttpRequest  # noqa: F401
@@ -383,9 +386,8 @@ def build_product_detail(
     is_notify_subscribed = is_notifiable and product.sku in notify_subscribed_skus(request)
     # O aviso de preferência alimentar lê o rótulo já resolvido acima, sem segunda leitura que poderia divergir.
     food_prefs = _active_food_prefs(request)
-    dietary_warns, dietary_missing = product_notices(
-        food_prefs, label, catalog_context.recipe_diets([product.sku]).get(product.sku) if asks_diet(food_prefs) else None,
-    )
+    recipe_diet = catalog_context.recipe_diets([product.sku]).get(product.sku) if dietary.asks_diet(food_prefs) else None
+    restriction = dietary_notices(food_prefs, [(label, recipe_diet)])
 
     is_made_to_order = _is_made_to_order(product)
     promise_facts = read_promise_facts([product.sku], channel_ref=channel_ref, session_key=session_key)
@@ -416,9 +418,9 @@ def build_product_detail(
         is_notifiable=is_notifiable,
         is_notify_subscribed=is_notify_subscribed,
         is_favorite=is_favorite,
-        dietary_warnings=dietary_warns,
-        dietary_missing=dietary_missing,
-        max_qty=99,  # storefront cap; matches v1 <input max="99">
+        dietary_warnings=restriction.warnings,
+        dietary_missing=restriction.missing,
+        max_qty=MAX_CART_LINE_QTY,
         qty_in_cart=qty_in_cart,
         is_bundle=is_bundle,
         components=components,
@@ -442,7 +444,7 @@ def build_product_detail(
         breadcrumb_category=breadcrumb_category,
         category_color=str(primary_meta.get("color") or "") or None,
         category_icon=str(primary_meta.get("icon") or "") or None,
-        option_groups=tuple(catalog_context.option_groups(product)),
+        option_groups=option_groups_with_notices([product], food_prefs)[product.sku],
         promise=promise,
         pickup_store=_pickup_store(),
         fomo_badges=showcase_badges(

@@ -22,8 +22,6 @@ from shopman.storefront.intents.cart import interpret_set_qty
 from shopman.storefront.intents.types import SetQtyIntent
 from shopman.storefront.presentation.cart import present_minimum_order
 
-MAX_CART_LINE_QTY = 99
-
 
 class CartMutationNotFound(Exception):
     """Raised when a SKU cannot be resolved for a cart mutation."""
@@ -97,19 +95,6 @@ def change_cart_day(request: HttpRequest, *, chosen_date, without_skus: list[str
         raise CartMutationDayChangeRefused(exc) from exc
 
 
-def _cart_qty_of(cart: dict, sku: str) -> int:
-    """Quanto do SKU a sacola tem, somando a parte que o rateio partiu da linha (#3240)."""
-    total = 0
-    for item in cart.get("items") or []:
-        if item.get("sku") != sku:
-            continue
-        try:
-            total += int(float(item.get("qty") or 0))
-        except (TypeError, ValueError):  # silêncio-deliberado: linha com quantidade ilegível não soma
-            continue
-    return total
-
-
 @transaction.atomic
 def set_qty_by_sku(
     request: HttpRequest,
@@ -140,27 +125,12 @@ def set_qty_by_sku(
     intent = result.intent
     mutated_session = None
     try:
-        if intent.action == "remove":
-            if intent.line_id is not None:
-                # O stepper por SKU mostra a soma da linha com a parte que o
-                # rateio partiu dela (#3240): a quantidade é do produto inteiro.
-                mutated_session = CartService.remove_item(
-                    request,
-                    line_id=intent.line_id,
-                    sku=intent.sku,
-                    whole_product=True,
-                )
-        elif intent.action == "update":
-            adds = intent.qty > _cart_qty_of(cart, intent.sku)
-            mutated_session = CartService.update_qty(
-                request,
-                line_id=intent.line_id,
-                qty=intent.qty,
-                sku=intent.sku,
-                whole_product=True,
-                chosen_date=chosen_date if adds else None,
+        if intent.line_id is not None:
+            # "Ficam N": quem tira ou muda a linha, e quando o dia vale, é a sacola do shop.
+            mutated_session = CartService.set_item_qty(
+                request, sku=intent.sku, qty=intent.qty, chosen_date=chosen_date,
             )
-        else:
+        elif intent.action == "add":
             # O nome do produto tem que viajar JUNTO com a linha. Sem ele o
             # `SessionItem.name` nasce vazio, o `OrderItem.name` herda o vazio
             # e a cozinha/o Gestor caem para o SKU: o balcão lê "CRO", "TRADI",

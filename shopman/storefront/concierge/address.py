@@ -26,6 +26,7 @@ O que falta é perguntado com a MESMA régua da porta do pedido
 from __future__ import annotations
 
 import logging
+import re
 import unicodedata
 
 logger = logging.getLogger(__name__)
@@ -139,7 +140,42 @@ def _from_pin(latitude: float, longitude: float) -> dict:
     return base
 
 
-def _from_text(text: str) -> dict:
+def _from_text(text: str, said: dict) -> dict:
+    """O endereço do texto, ou ``{}``. A cidade que a pessoa não disse é a da loja; a que ela disse vale.
+
+    O mapa só puxa para a loja: se respondeu uma cidade que ninguém disse, pergunta-se de novo com
+    a cidade escrita. Quem deu o CEP já disse onde é. Sem rua, o mapa achou a cidade ou o bairro,
+    e não o endereço.
+    """
+    found = _on_the_map(text)
+    city, where = _city_meant(said)
+    if found and city and _fold(found.get("city")) != _fold(city) and not _says_where(text, said, found):
+        found = _on_the_map(f"{text}, {where}")
+        if _fold(found.get("city")) != _fold(city):
+            return {}
+    return found if found.get("route") or said.get("route") else {}
+
+
+def _city_meant(said: dict) -> tuple[str, str]:
+    """A cidade dita à parte, ou a do cadastro da loja, e como ela se escreve no endereço."""
+    from shopman.shop.models import Shop
+
+    if said.get("city"):
+        return said["city"], "/".join(filter(None, (said["city"], said.get("state_code"))))
+    shop = Shop.load()
+    return (shop.city, shop.location) if shop else ("", "")
+
+
+def _says_where(text: str, said: dict, found: dict) -> bool:
+    """A pessoa disse a cidade que o mapa achou? O nome da rua não conta: há Rua Belo Horizonte aqui."""
+    if said.get("postal_code") or re.search(r"\b\d{5}-?\d{3}\b", text):
+        return True
+    city = _fold(found.get("city"))
+    besides_the_street = _fold(text).replace(_fold(found.get("route")) or "\n", "")
+    return bool(city) and not said.get("city") and re.search(rf"\b{re.escape(city)}\b", besides_the_street) is not None
+
+
+def _on_the_map(text: str) -> dict:
     from shopman.shop.services.geocoding import forward_geocode_structured
 
     result = forward_geocode_structured(text)
@@ -155,23 +191,42 @@ def _from_text(text: str) -> dict:
     return base
 
 
-def compose(*, current: dict | None, pin: tuple[float, float] | None, text: str, parts: dict) -> dict:
+def only_postal_code(text: str) -> str:
+    """O CEP, escrito como a casa o escreve, quando o texto é só ele ("cep 86010000"); senão ``""``."""
+    from shopman.shop.services.cep_lookup import cep_digits
+
+    return _postal_code(text) if cep_digits(text) and re.fullmatch(r"\W*(cep)?[\W\d]+", _fold(text)) else ""
+
+
+def compose(
+    *, current: dict | None, pin: tuple[float, float] | None, text: str, parts: dict, need_point: bool = True,
+) -> dict:
     """O endereço estruturado da entrega depois desta chamada.
 
     ``pin`` recomeça pela localização; ``text`` recomeça pelo texto; nenhum dos
     dois continua o que já está na sacola (``current``). ``parts`` vão por
-    cima. Levanta ``AddressNotLocated`` quando não há coordenada.
+    cima. Levanta ``AddressNotLocated`` quando não há coordenada; sem ``need_point``,
+    só quando o texto não se achou (a taxa sem coordenada é a padrão, como no site).
     """
+    if postal_code := only_postal_code(_clean(parts.get("complement"))):        # o CEP dito como complemento é o CEP
+        parts = {**parts, "postal_code": parts.get("postal_code") or postal_code, "complement": ""}
     said = normalize_parts(parts)
     text = _clean(text)
     if pin is not None:
         base = _from_pin(*pin)
     elif text:
-        base = _from_text(text)
+        base = _from_text(text, said)
         if not base:
             raise AddressNotLocated(text)
     else:
         base = {key: value for key, value in (current or {}).items() if key in _STRUCTURED_KEYS}
+
+    # A parte que o mapa já deu fica como ele a escreve ("centro" é o "Centro"), e o bairro dito como
+    # complemento é o bairro: não se escreve duas vezes.
+    said = {key: value for key, value in said.items() if key not in base or _fold(value) != _fold(base[key])}
+    hood = _fold(said.get("neighborhood") or base.get("neighborhood"))
+    if hood and _fold(said.get("complement")) == hood:
+        del said["complement"]
 
     structured = {**base, **said}
     changed = [key for key in _LOCATING_KEYS if key in said and said[key] != base.get(key)]
@@ -190,7 +245,7 @@ def compose(*, current: dict | None, pin: tuple[float, float] | None, text: str,
             # Outra rua sem coordenada: a taxa antiga seria de outro lugar.
             structured.pop("latitude", None)
             structured.pop("longitude", None)
-    if "latitude" not in structured:
+    if need_point and "latitude" not in structured:
         raise AddressNotLocated(formatted(structured))
     structured["formatted_address"] = formatted(structured)
     structured["is_verified"] = False
@@ -303,7 +358,7 @@ def pick_saved(saved_list: list, label: str):
     return matches[0] if len(matches) == 1 else None
 
 
-def from_saved(saved) -> dict:
+def from_saved(saved, *, need_point: bool = True) -> dict:
     """O endereço estruturado da entrega a partir do cadastro.
 
     Complemento vazio no cadastro é resposta (não tem), não pergunta pendente.
@@ -324,9 +379,10 @@ def from_saved(saved) -> dict:
         from shopman.shop.services.geocoding import forward_geocode
 
         coords = forward_geocode(formatted({**structured, "complement": ""}) or _clean(saved.formatted_address))
-        if not coords:
+        if coords:
+            structured["latitude"], structured["longitude"] = coords
+        elif need_point:
             raise AddressNotLocated(short_line(saved))
-        structured["latitude"], structured["longitude"] = coords
     structured["coordinates_source"] = SAVED
     # O texto do cadastro, como o checkout do site: é por ele que o pedido
     # reconhece o endereço já cadastrado (e não cria uma cópia).
