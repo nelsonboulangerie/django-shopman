@@ -155,3 +155,103 @@ def test_as_varias_pendencias_saem_juntas():
     assert [field for field, _code in found] == [
         "delivery_date", "delivery_time_slot", "delivery_address", "payment_method",
     ]
+
+
+def _shop(**fields) -> None:
+    shop = Shop.objects.get()
+    for name, value in fields.items():
+        setattr(shop, name, value)
+    shop.save()
+
+
+def _message(draft: dict) -> str:
+    return checkout_requirements.pending(draft, LINES, channel_ref="web", payment_methods=("pix", "card"))[0].message
+
+
+def test_vespera_com_horario_especial_nao_e_dia_fechado():
+    """31/12, das 9h às 13h: o cardápio oferecia o dia e o fechamento respondia "Fechado: Véspera"."""
+    eve = {"date": _day(2), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"}
+    _shop(defaults={"pickup_slots": SLOTS, "closed_dates": [eve]})
+    assert _pending(_draft(delivery_date=_day(2))) == []
+    assert _pending(_draft(delivery_date=_day(2), delivery_time_slot="slot-15")) == [("delivery_time_slot", INVALID)]
+
+
+def test_o_que_o_canal_nao_aceita_sai_antes_do_que_da_para_corrigir():
+    late = _draft(delivery_time_slot="03:00-03:30", delivery_address="", payment={"method": "cash"})
+    assert [field for field, _code in _pending(late)] == ["payment_method", "delivery_time_slot", "delivery_address"]
+    Channel.objects.filter(ref="web").update(config={"surface_policy": {"fulfillment_types": ["pickup"]}})
+    assert [field for field, _code in _pending(late)][:2] == ["fulfillment_type", "payment_method"]
+
+
+def test_hoje_e_o_dia_da_loja(monkeypatch):
+    """00h15 em Brasília são 23h15 em Manaus: a loja de lá ainda está no dia anterior."""
+    today = timezone.localdate()
+    just_after = timezone.make_aware(datetime.combine(today + timedelta(days=1), time(0, 15)))
+    monkeypatch.setattr("django.utils.timezone.now", lambda: just_after)
+    _shop(timezone="America/Manaus", opening_hours={d: {"open": "07:00", "close": "24:00"} for d in EVERY_DAY})
+    today_over = [("delivery_date", CLOSED)]  # aberta até a meia-noite, mas sem meia hora sobrando
+    assert _pending(_draft(delivery_date=today.isoformat())) == today_over
+    assert _message(_draft(delivery_date=today.isoformat())) == "Não há mais horário para hoje. Escolha outra data."
+    assert _pending(_draft(delivery_date=(today + timedelta(days=1)).isoformat())) == []
+
+
+def test_o_prazo_de_aceite_se_compara_na_hora_da_loja(monkeypatch):
+    """O turno das 12h de Manaus são 13h em Brasília: prazo às 12h30 de Brasília ainda o alcança."""
+    _shop(timezone="America/Manaus")
+    deadline = timezone.make_aware(datetime.combine(timezone.localdate() + timedelta(days=1), time(12, 30)))
+    monkeypatch.setattr(slot_choice, "acceptance_deadline", lambda *a, **k: (deadline, "A loja confirma até as 11h30."))
+    assert _pending(_draft()) == []
+
+
+@pytest.mark.parametrize(
+    ("days", "defaults", "phrase"),
+    [
+        (31, {}, "Aceitamos encomendas com até 30 dias de antecedência. Data máxima: {max}."),
+        (2, {"max_preorder_days": 1}, "Aceitamos encomendas com até 1 dia de antecedência. Data máxima: {max}."),
+        (2, {"closed_dates": [{"days": 2, "label": "Feriado"}]}, "Estamos fechados nesse dia (Feriado). Escolha outra data."),
+        (2, {"closed_dates": [{"days": 2}]}, "Estamos fechados nesse dia. Escolha outra data."),
+    ],
+)
+def test_a_recusa_do_dia_diz_a_frase_do_site(days, defaults, phrase):
+    closed = [{**entry, "date": _day(entry["days"])} for entry in defaults.get("closed_dates", [])]
+    _shop(defaults={"pickup_slots": SLOTS, **defaults, "closed_dates": closed})
+    last = timezone.localdate() + timedelta(days=defaults.get("max_preorder_days", 30))
+    assert _message(_draft(delivery_date=_day(days))) == phrase.format(max=last.strftime("%d/%m/%Y"))
+
+
+def test_dia_da_semana_sem_expediente_nao_tem_motivo_a_dizer():
+    closed = EVERY_DAY[(timezone.localdate() + timedelta(days=2)).weekday()]
+    _shop(opening_hours={d: {"open": "07:00", "close": "19:00"} for d in EVERY_DAY if d != closed})
+    assert _message(_draft(delivery_date=_day(2))) == "Estamos fechados nesse dia. Escolha outra data."
+
+
+def test_hoje_fechada_e_hoje_sem_horario_sao_frases_diferentes():
+    over = _draft(delivery_date=_day(0))
+    _shop(opening_hours={d: {"open": "07:00", "close": "10:20"} for d in EVERY_DAY})
+    assert _message(over) == "Não há mais horário para hoje. Escolha outra data."
+    _shop(opening_hours={d: {"open": "07:00", "close": "09:00"} for d in EVERY_DAY})
+    assert _message(over) == "Já encerramos o atendimento de hoje. Escolha outra data."
+
+
+def test_data_ilegivel_e_canal_sem_entrega_dizem_o_que_fazer():
+    assert _message(_draft(delivery_date="amanha")) == "Não entendi a data. Escolha de novo."
+    Channel.objects.filter(ref="web").update(config={"surface_policy": {"fulfillment_types": ["pickup"]}})
+    assert _message(_draft()) == "Por aqui não fazemos entrega. Você pode retirar na loja."
+
+
+@pytest.mark.parametrize(
+    ("recipient", "expected"),
+    [
+        (None, [("recipient_name", MISSING), ("recipient_phone", MISSING)]),
+        ({"name": "Maria", "phone": ""}, [("recipient_phone", MISSING)]),
+        ({"name": " ", "phone": "+5543999990000"}, [("recipient_name", MISSING)]),
+        ({"name": "Maria", "phone": "123"}, [("recipient_phone", INVALID)]),
+        ({"name": "Maria", "phone": "+5543999990000"}, []),
+    ],
+)
+def test_presente_na_entrega_precisa_de_quem_recebe(recipient, expected):
+    """Retirada trocada por entrega: o presente ficava sem destinatário e ninguém avisava."""
+    gift = {"is_gift": True, "recipient": recipient}
+    assert _pending(_draft(fulfillment_type="pickup", **gift)) == []
+    assert _pending(_draft(**gift)) == expected
+    assert _pending(_draft(**{**gift, "is_gift": False})) == []

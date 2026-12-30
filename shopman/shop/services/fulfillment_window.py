@@ -305,11 +305,9 @@ def _grid_for(day: date, *, now: datetime | None = None, shop=None) -> list[dict
 
 def _local_today(*, now: datetime | None = None, shop=None) -> date:
     """Hoje pelo relógio da LOJA — um tablet com fuso errado agendaria para ontem."""
-    from django.utils import timezone
+    from shopman.shop.services import business_calendar
 
-    if now is not None:
-        return timezone.localtime(now).date() if timezone.is_aware(now) else now.date()
-    return timezone.localdate()
+    return business_calendar.today(now=now, shop=shop)
 
 
 def delivery_windows_for(day: date, *, now: datetime | None = None, shop=None) -> list[dict]:

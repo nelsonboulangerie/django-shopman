@@ -100,7 +100,7 @@ def test_window_is_the_configured_one_and_the_refusal_names_it(client):
 
     Regressão do beta (06/11/2026): a home dizia 7 dias e o checkout aceitou 22.
     Com a casa configurada em 7, o último dia da janela passa da guarda de
-    teto e o dia seguinte é recusado com a data máxima dessa janela.
+    teto e o dia seguinte é recusado com o mesmo número que a home promete.
     """
     authenticate_checkout(client)
     _seed_surface()
@@ -115,6 +115,7 @@ def test_window_is_the_configured_one_and_the_refusal_names_it(client):
     assert resp.status_code == 400, resp.content
     body = resp.json()
     assert body["field"] == "delivery_date"
+    assert "até 7 dias de antecedência" in body["detail"]
     assert (timezone.localdate() + timedelta(days=7)).strftime("%d/%m/%Y") in body["detail"]
     assert "—" not in body["detail"]
 
@@ -140,6 +141,6 @@ def test_week_all_closed_refuses_every_date_without_promising_a_reopening(client
     assert resp.status_code == 400, resp.content
     body = resp.json()
     assert body["field"] == "delivery_date"
-    assert body["detail"].startswith("A casa não abre em ")
+    assert body["detail"] == "Estamos fechados nesse dia. Escolha outra data."
     assert "next_open_at" not in body
     assert "earliest_available_date" not in body

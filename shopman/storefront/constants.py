@@ -1,27 +1,9 @@
 from __future__ import annotations
 
-import logging
-
 from django.conf import settings
 from shopman.stockman.services.availability import availability_for_sku  # noqa: F401
 
-logger = logging.getLogger(__name__)
-
-_DEFAULT_DDD_FALLBACK = "43"
-
-
-def get_default_ddd() -> str:
-    """Get default DDD from Shop, with fallback."""
-    try:
-        from shopman.shop.models import Shop
-
-        shop = Shop.load()
-        return shop.default_ddd if shop else _DEFAULT_DDD_FALLBACK
-    except Exception:
-        # Telefone sem DDD ganha o DDD padrão do código, não o da loja.
-        logger.warning("storefront.default_ddd_failed", exc_info=True)
-        return _DEFAULT_DDD_FALLBACK
-
+from shopman.shop.services.phone_input import get_default_ddd  # noqa: F401
 
 # Check if auth is available for inline auth
 try:

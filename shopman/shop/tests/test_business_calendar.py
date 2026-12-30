@@ -9,6 +9,7 @@ from shopman.shop.models import Shop
 from shopman.shop.services.business_calendar import (
     available_dates,
     closure_notice,
+    closures,
     current_business_state,
     format_closure,
     format_next_opening,
@@ -243,3 +244,11 @@ def test_the_upcoming_registered_closure_is_said_with_its_label_and_never_invent
     assert format_closure({"from": "2026-12-08", "to": "2026-12-08", "label": "Feriado"},
                           today=date(2026, 12, 2)) == "ter. 08/12 (Feriado)"
     assert upcoming_closure(now=datetime(2026, 11, 20, 10, 0, tzinfo=tz)) is None  # além da semana
+
+
+def test_closures_leave_out_the_day_with_special_hours_and_the_unreadable_entry():
+    holiday = {"date": "2026-12-25", "label": "Natal"}
+    eve = {"date": "2026-12-31", "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"}
+    shop = Shop(name="Casa", defaults={"closed_dates": [holiday, eve, None]})
+
+    assert closures(shop=shop) == [holiday]

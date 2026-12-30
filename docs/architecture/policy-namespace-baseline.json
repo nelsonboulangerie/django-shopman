@@ -1189,10 +1189,8 @@
       "shopman/shop/services/payment_status.py:can_cancel"
     ],
     "shop.services-preorder-dates": [
-      "shopman/shop/services/preorder_dates.py:closed_date",
       "shopman/shop/services/preorder_dates.py:date_refusal",
-      "shopman/shop/services/preorder_dates.py:max_preorder_days",
-      "shopman/shop/services/preorder_dates.py:preorder_config"
+      "shopman/shop/services/preorder_dates.py:max_preorder_days"
     ],
     "shop.services-product-readiness": [
       "shopman/shop/services/product_readiness.py:DEFAULT_HISTORY_DAYS",

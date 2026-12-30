@@ -174,7 +174,7 @@ def _values_are_hidden(order) -> bool:
     """Os valores saem deste pedido, ou ficam?
 
     A marca é do CLIENTE e vem do checkout: ``Order.data["gift_hide_values"]``,
-    gravada por ``storefront.intents.gift`` quando ele pede que o presente não
+    gravada por ``shop.policies.gift`` quando ele pede que o presente não
     mostre preço, e propagada ao pedido pela lista explícita do
     ``CommitService``. Ninguém no balcão liga ou desliga isso.
 

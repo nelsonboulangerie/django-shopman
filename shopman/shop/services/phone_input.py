@@ -1,13 +1,26 @@
-"""Shared phone normalization for intent extraction."""
+"""O telefone que a pessoa digitou, com o DDD da loja quando ela não o escreve."""
 from __future__ import annotations
 
 import logging
 
 from shopman.utils.phone import normalize_user_phone
 
-from ..constants import get_default_ddd
-
 logger = logging.getLogger(__name__)
+
+_DEFAULT_DDD_FALLBACK = "43"
+
+
+def get_default_ddd() -> str:
+    """Get default DDD from Shop, with fallback."""
+    try:
+        from shopman.shop.models import Shop
+
+        shop = Shop.load()
+        return shop.default_ddd if shop else _DEFAULT_DDD_FALLBACK
+    except Exception:
+        # Telefone sem DDD ganha o DDD padrão do código, não o da loja.
+        logger.warning("phone_input.default_ddd_failed", exc_info=True)
+        return _DEFAULT_DDD_FALLBACK
 
 
 def normalize_phone_input(

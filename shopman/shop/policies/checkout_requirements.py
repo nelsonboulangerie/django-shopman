@@ -11,8 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from django.utils import timezone
-
 MISSING = "missing"
 INVALID = "invalid"
 #: A casa não atende nesse dia: a tela pode sugerir a próxima data.
@@ -21,6 +19,8 @@ CLOSED = "closed"
 FULFILLMENT_REQUIRED = "Escolha entrega ou retirada."
 DATE_REQUIRED = "Escolha a data."
 ADDRESS_REQUIRED = "Informe o endereço de entrega."
+DELIVERY_NOT_OFFERED = "Por aqui não fazemos entrega. Você pode retirar na loja."
+PICKUP_NOT_OFFERED = "Este canal não oferece retirada."
 PAYMENT_REQUIRED = "Escolha uma forma de pagamento disponível neste canal."
 
 
@@ -34,18 +34,21 @@ class Requirement:
 def pending(draft: dict, lines, *, channel_ref: str, payment_methods, session_key: str = "") -> list[Requirement]:
     """As pendências do rascunho; vazio quando nada falta.
 
+    Primeiro o que não tem conserto aqui (recebimento e pagamento que não se oferecem): ninguém
+    corrige o horário para só então descobrir que o pagamento não dá. Depois, o que falta.
     ``lines``: as linhas da sacola, em dict ou objeto. ``payment_methods``: o que esta superfície
     oferece, que pode ser menos que o canal (a conversa não recebe em dinheiro).
     """
-    found = [
+    method = str((draft.get("payment") or {}).get("method") or "")
+    payment = [Requirement("payment_method", INVALID if method else MISSING, PAYMENT_REQUIRED)]
+    return [
         *_receiving(draft, channel_ref),
+        *(payment if method and method not in payment_methods else []),
         *_when(draft, list(lines or []), channel_ref, session_key),
         *_address_and_document(draft, channel_ref),
+        *(payment if not method else []),
+        *_gift(draft),
     ]
-    method = str((draft.get("payment") or {}).get("method") or "")
-    if method not in payment_methods:
-        found.append(Requirement("payment_method", INVALID if method else MISSING, PAYMENT_REQUIRED))
-    return found
 
 
 def _receiving(draft: dict, channel_ref: str) -> list[Requirement]:
@@ -56,8 +59,8 @@ def _receiving(draft: dict, channel_ref: str) -> list[Requirement]:
         return [Requirement("fulfillment_type", MISSING, FULFILLMENT_REQUIRED)]
     if chosen in resolve_channel_policy(channel_ref).fulfillment_types:
         return []
-    label = "entrega" if chosen == "delivery" else "retirada"
-    return [Requirement("fulfillment_type", INVALID, f"Este canal não oferece {label}.")]
+    refusal = DELIVERY_NOT_OFFERED if chosen == "delivery" else PICKUP_NOT_OFFERED
+    return [Requirement("fulfillment_type", INVALID, refusal)]
 
 
 def _when(draft: dict, lines: list, channel_ref: str, session_key: str) -> list[Requirement]:
@@ -75,13 +78,7 @@ def _when(draft: dict, lines: list, channel_ref: str, session_key: str) -> list[
     if problem:
         return found
     wanted = [(str(line_value(line, "sku")), line_value(line, "qty")) for line in lines if line_value(line, "sku")]
-    if delivery:
-        error = slot_choice.delivery_slot_error(slot, day=day, cart_lines=wanted, channel_ref=channel_ref)
-    else:
-        error = slot_choice.validate_pickup_slot_selection(
-            slot, delivery_date=raw_day, cart_skus=[sku for sku, _qty in wanted],
-            channel_ref=channel_ref, cart_lines=wanted,
-        )
+    error = slot_choice.slot_refusal(slot, day=day, cart_lines=wanted, delivery=delivery, channel_ref=channel_ref)
     return [Requirement("delivery_time_slot", INVALID, error)] if error else []
 
 
@@ -95,7 +92,7 @@ def _day(raw: str, lines: list, channel_ref: str, session_key: str) -> tuple[dat
         day = date.fromisoformat(raw)
     except ValueError:  # silêncio-deliberado: a recusa volta ao cliente com a frase
         return None, Requirement("delivery_date", INVALID, DATE_UNREADABLE)
-    today = timezone.localdate()
+    today = business_calendar.today()
     refusal = preorder_date_errors(
         raw, cart_lines=lines, channel_ref=channel_ref, session_key=session_key,
     ).get("delivery_date")
@@ -128,3 +125,18 @@ def _address_and_document(draft: dict, channel_ref: str) -> list[Requirement]:
     if gaps:
         found.append(Requirement(fiscal.ADDRESS_FIELD, INVALID, fiscal.address_gap_message(gaps)))
     return found
+
+
+def _gift(draft: dict) -> list[Requirement]:
+    """O presente entregue precisa de quem recebe: a retirada trocada por entrega não o tem."""
+    from shopman.shop.policies.gift import build_gift_data
+
+    recipient = draft.get("recipient") or {}
+    given = {"recipient_name": recipient.get("name"), "recipient_phone": recipient.get("phone")}
+    _data, errors = build_gift_data(
+        is_gift=bool(draft.get("is_gift")), fulfillment_type=str(draft.get("fulfillment_type") or ""), **given,
+    )
+    return [
+        Requirement(field, INVALID if str(given[field] or "").strip() else MISSING, message)
+        for field, message in errors.items()
+    ]

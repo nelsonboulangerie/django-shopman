@@ -325,7 +325,7 @@ def test_alem_do_maximo_recusa(vitrine):
     order = _encomenda("RS-MAX", 3)
     with pytest.raises(RescheduleRefused) as exc:
         reschedule(order, date=_day(31).isoformat(), slot="", actor="pos:marina")
-    assert exc.value.message.startswith("Data máxima permitida:")
+    assert exc.value.message.startswith("Aceitamos encomendas com até 30 dias de antecedência. Data máxima: ")
 
 
 def test_dia_fechado_recusa(vitrine):
@@ -336,7 +336,7 @@ def test_dia_fechado_recusa(vitrine):
     order = _encomenda("RS-FECH", 3)
     with pytest.raises(RescheduleRefused) as exc:
         reschedule(order, date=_day(5).isoformat(), slot="", actor="pos:marina")
-    assert exc.value.message == "Fechado: Feriado. Escolha outra data."
+    assert exc.value.message == "Estamos fechados nesse dia (Feriado). Escolha outra data."
 
 
 def test_data_invalida_recusa(vitrine):

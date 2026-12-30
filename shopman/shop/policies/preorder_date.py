@@ -19,9 +19,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from django.utils import timezone
+from shopman.shop.services import business_calendar
 
-DATE_UNREADABLE = "Data inválida. Use AAAA-MM-DD."
+DATE_UNREADABLE = "Não entendi a data. Escolha de novo."
 
 
 def chosen_day(raw: str | None, *, today: date | None = None) -> tuple[date | None, str | None]:
@@ -42,7 +42,7 @@ def chosen_day(raw: str | None, *, today: date | None = None) -> tuple[date | No
         day = date.fromisoformat(text)
     except ValueError:  # silêncio-deliberado: a recusa volta ao cliente com a frase
         return None, DATE_UNREADABLE
-    today = today or timezone.localdate()
+    today = today or business_calendar.today()
     if day == today:
         return None, None
     refusal = date_refusal(day, today=today)
@@ -54,19 +54,22 @@ def chosen_day(raw: str | None, *, today: date | None = None) -> tuple[date | No
 def cart_day_refusal(day: date, *, today: date | None = None) -> str | None:
     """Por que a sacola inteira não pode passar para ``day`` (OC-33 B1, o "Trocar"), ou ``None``.
 
-    Dia futuro: a régua da data da casa (passada, além do máximo, fechado). Hoje:
-    só se ainda há horário hoje; depois do último horário a frase é a do checkout.
+    A régua da data da casa (passada, além do máximo, fechado) e, para hoje, se ainda há
+    horário: com a loja já fechada ou ainda aberta, a frase é a do checkout.
     """
     from shopman.shop.services.preorder_dates import date_refusal
 
-    today = today or timezone.localdate()
-    if day != today:
-        return date_refusal(day, today=today)
+    today = today or business_calendar.today()
+    refusal = date_refusal(day, today=today)
+    if refusal or day != today:
+        return refusal
     from shopman.shop.services import fulfillment_window
 
-    if not fulfillment_window.delivery_windows_for(today):
+    if fulfillment_window.delivery_windows_for(today):
+        return None
+    if business_calendar.current_business_state().closure_source == "after_close":
         return "Já encerramos o atendimento de hoje. Escolha outra data."
-    return None
+    return "Não há mais horário para hoje. Escolha outra data."
 
 
 def cart_day_change_refusal(*, day_label: str, names: list[str]) -> dict[str, str]:
@@ -99,7 +102,7 @@ def preorder_date_errors(
     from datetime import date as date_type
 
     errors: dict[str, str] = {}
-    today = timezone.localdate()
+    today = business_calendar.today()
     try:
         chosen_date = date_type.fromisoformat(delivery_date)
     except ValueError:  # silêncio-deliberado: data ilegível não é recusa desta régua; quem lê a data recusa o formato
