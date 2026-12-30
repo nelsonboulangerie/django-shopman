@@ -390,16 +390,20 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
     pergunta já conta não sai ao lado dela. A mesma frase sai uma vez.
 
-    Uma mensagem, uma pergunta. A loja fecha com a dela ou, se não há, com o que falta. A pergunta espera se a IA
-    perguntou, ou se a IA respondeu e nada mudou; o resumo que espera deixa o aviso do que falta no lugar.
+    Uma mensagem, uma pergunta. A loja fecha com a dela ou, se não há, com o que falta. A de sim ou não espera se a IA
+    perguntou, e deixa no lugar o aviso do que falta. Se a IA respondeu e a pergunta é a que a pessoa acabou de ler, volta
+    só a última linha dela, que arma a mesma: o ``id`` prova que nada mudou.
     """
     root, talk, missing = desk.root, desk.talk, _plain(desk.root.missing)
     asked = "?" in "".join(lines)
     moved = "applied" in {receipt.state for _slot, receipt in desk.receipts}
 
     ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}
-    if desk.ask.kind == "consent" and (asked or (lines and desk.ask.id == talk.armed)):
-        ask, closing, told = None, missing, set()
+    if desk.ask.kind == "consent":
+        if asked:
+            ask, closing, told = None, missing, set()
+        elif lines and desk.ask.id == talk.armed:
+            closing, told = Block(*(said.rpartition("\n")[2] for said in (closing.text, closing.read))), set()
     elif not ask and not asked and (missing.text not in talk.shown if moved else not lines):
         closing = missing        # se algo mudou, menos o que a última mensagem já perguntou; se nada mudou, só se a IA calou
 

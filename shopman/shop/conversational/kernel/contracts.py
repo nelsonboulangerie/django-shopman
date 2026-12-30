@@ -38,7 +38,8 @@ class Ask:                       # a pergunta da loja que está de pé: no máxi
                                  # Muda se qualquer coisa mudar. Vale uma vez: toda pergunta respondida
                                  # (aceita, recusada ou com o dado entregue) volta com outro id, mesmo que seja igual
     kind: str                    # "consent" | "sealed:<tipo>"
-    block: Block                 # a pergunta como o cliente a lê
+    block: Block                 # a pergunta como o cliente a lê. A última linha é a pergunta curta, que se entende
+                                 # sozinha: com ela a de sim ou não volta, se a IA respondeu outra coisa e nada mudou
     options: tuple[tuple[str, str], ...]    # (valor, rótulo) para canal com botão; () se não há
     topic: str = ""              # o assunto que ela conta por inteiro; recibo do mesmo assunto não sai ao lado dela
 
@@ -51,7 +52,7 @@ class View:
     offers: tuple[Offer, ...]
     ask: Ask | None              # só a raiz a traz
     missing: str                 # onde a conversa está, na frase da loja: o que falta, ou que nada foi registrado.
-                                 # Sai se a IA não falou ou se o resumo espera; nunca ao lado de Ask
+                                 # Sai se a IA não falou ou se perguntou no lugar do resumo; nunca ao lado de Ask
 
 @dataclass(frozen=True, slots=True)
 class Call:

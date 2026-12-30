@@ -30,7 +30,7 @@ from shopman.storefront.tests.conversation.test_acting import (  # noqa: F401
     put,
     receive,
 )
-from shopman.storefront.tests.conversation.test_closing import act, ordered, ready
+from shopman.storefront.tests.conversation.test_closing import _more, act, ordered, ready
 from shopman.storefront.tests.conversation.test_reading import _in
 from shopman.storefront.tests.e2e import _journey as journey
 
@@ -88,9 +88,36 @@ def test_the_yes_repeated_makes_no_other_order(asked):
 
 
 def test_the_yes_in_a_hurry_or_that_is_not_only_yes_makes_no_order(asked):
-    assert "ainda não foi registrado" in asked.says("sim, mas com três", say("Um momento."))
-    asked.says("quero fechar", ask("close"), say())
-    assert "ainda não foi registrado" in asked.says("sim", say("Um momento."))        # em cima da pergunta: ela não leu
+    assert asked.says("sim, mas com três", say("Um momento.")).endswith("Posso registrar?")
+    assert asked.says("sim", say("Um momento.")).endswith("Posso registrar?")        # em cima da pergunta: ela não leu
+    assert not Order.objects.exists()
+
+
+def test_the_question_comes_back_short_after_each_answer_and_its_yes_makes_the_order(asked):
+    for said, answer in (("sim, mas até que horas abrem?", "Até o fim da tarde."), ("e amanhã?", "Também."), ("obrigada", "Imagina 💛")):
+        assert asked.says(said, say(answer)).replace("\u00a0", " ") == f"{answer}\n\nTotal: R$ 50,00. Posso registrar?"
+    asked.takes_a_minute()
+    asked.says("sim")
+    assert Order.objects.get().total_q == 5000
+
+
+@pytest.mark.parametrize("said", ["sim", "e domingo?"])
+def test_a_cart_that_changed_outside_after_the_short_question_brings_the_whole_summary(asked, said):
+    """O sim dado à curta vale para o que a pessoa leu no resumo, e não para o que o site fez depois."""
+    assert "Seu pedido:" not in asked.says("abrem amanhã?", say("Abrimos."))
+    asked.takes_a_minute()
+    _more(asked.world)
+    heard = asked.says(said, say("Domingo, não."))
+    assert "3 × Pão de campanha" in heard and heard.endswith("Posso registrar?") and not Order.objects.exists(), heard
+    asked.takes_a_minute()
+    asked.says("sim")
+    assert Order.objects.get().total_q == 7500
+
+
+def test_the_question_waits_when_the_model_asks(asked):
+    assert asked.says("será?", say("Gostaria de mudar algo?")).endswith("O seu pedido ainda não foi registrado.")
+    asked.takes_a_minute()
+    asked.says("sim", say("O que gostaria de mudar?"))
     assert not Order.objects.exists()
 
 

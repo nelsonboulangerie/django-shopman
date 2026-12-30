@@ -316,14 +316,14 @@ class _Desk:
             *((f"{said} (observação: {notes})", f"{said} (com observação)") if notes else said for said, notes in items),
             *((f"{row.label}: menos {row.amount_display}", f"Desconto: {row.amount_display}") for row in cart.order_discount_lines),
             *([f"Taxa de entrega: {cart.delivery_fee_display}"] if delivery and cart.delivery_fee_display else []),
-            f"Total: {cart.grand_total_display}", f"{mode.capitalize()}: {day}, {time}" + (f". {reading.PROMISE}" if data["delivery_time_slot"] == reading.NO_SLOT else ""),
+            f"{mode.capitalize()}: {day}, {time}" + (f". {reading.PROMISE}" if data["delivery_time_slot"] == reading.NO_SLOT else ""),
             *([(f"Endereço: {', '.join([address, *extra])}", reading.placed(where))] if delivery else []),
             *([(f"Presente para {(data.get('recipient') or {}).get('name') or 'outra pessoa'}", "É presente")] if data.get("is_gift") else []),
             f"Pagamento: {payment_method_label(data['payment']['method'])}",
             *([(f"Observação para a cozinha: {note}", "Com observação para a cozinha")] if note else []),
             *(f"{name}: {reading.suited(about, answer)}" for name, about, answer in reading.suits(
                 reading.lines_of(self.page.cart).values(), (one["about"] for one in avoids)) if answer != "free"),
-            *([(_final(tax_id), "CPF informado")] if tax_id else []), "Posso registrar?",
+            *([(_final(tax_id), "CPF informado")] if tax_id else []), f"Total: {cart.grand_total_display}. Posso registrar?",
         ], [(line["sku"], line["qty"], line["unit_price_q"]) for line in self.page.cart.items], where, topic=ORDER)
         mark = ask.id.split(":")[-2]
         if self.asks["later"] == mark:
