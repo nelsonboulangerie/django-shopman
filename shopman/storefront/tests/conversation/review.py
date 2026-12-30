@@ -363,6 +363,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--db", help="arquivo SQLite da loja semeada, o mesmo do P5")
     parser.add_argument("--freeze", help="grava aqui as verdadeiras e as falsas com as mesas de agora, e sai")
+    parser.add_argument("--recase", help="refaz só a lista de casos deste arquivo congelado, mantendo as mesas dele, e sai")
     parser.add_argument("--cases", help="o arquivo congelado das verdadeiras e das falsas")
     parser.add_argument("--only", help="mede só estes grupos, separados por vírgula (ex.: causa,sem causa,causa da mesa)")
     parser.add_argument("--think", default="flash:pensa", help="IA:modo com que a revisão desta árvore roda; `ensaio` aprova tudo, sem IA paga")
@@ -374,6 +375,9 @@ def main() -> None:
     parser.add_argument("--out", help="pasta para revisao.json e revisao.txt")
     args = parser.parse_args()
     began = time.time()
+    if args.recase:
+        recase(Path(args.recase))
+        return
     p5.boot(args.db)
     from shopman.shop.tests.conversational_arena.ai import Budget, Cache, drawn
 
