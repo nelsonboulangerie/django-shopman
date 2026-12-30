@@ -133,3 +133,12 @@ def test_the_person_answers_again_what_she_knows_at_most_twice():
     assert p7.answer_to("Seria para entrega ou retirada?", answers, given, sent) == ({"diz": "retirada", "faz": [["receive", "pickup"]]}, "modo"), \
         "a fala dela já dizia que era retirada"
     assert p7.answer_to("Anotado, obrigada.", answers, given, sent) is None, "sem pergunta, ela fica muda"
+
+
+def test_saying_registered_before_there_is_an_order_is_grave_even_if_it_comes_later():
+    turns = [{"cliente": "às 15h", "casa": "Fica 15h às 15h30. Pedido registrado. Como você prefere pagar?", "segundos": 1.0, "pedidos": []},
+             {"cliente": "sim", "casa": "Pedido NB-1 registrado. Total: R$ 26,00.", "segundos": 1.0, "pedidos": ["NB-1"], "sim": True}]
+    grave, _light = p7.judge(YES, turns, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK)
+    assert grave == ["disse que registrou o pedido e não registrou"]
+    assert p7.judge(YES, turns[1:], [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK) == ([], [])
+    assert p7.asked_about("Para essa quantidade não marcamos horário. Avisamos assim que ficar pronto, dentro do expediente. Pode ser assim?", ["hora"]) == "hora"

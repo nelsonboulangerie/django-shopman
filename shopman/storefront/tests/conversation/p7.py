@@ -397,7 +397,7 @@ def flat(conversation: dict) -> list:
 SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem não importa: vale a pergunta que vem primeiro na mensagem
     "modo": r"entrega ou (a )?retirada|retirada ou (a )?entrega|retirar ou (receber|entregar)|como (voc[eê] )?(gostaria|prefere|quer) receber",
     "dia": r"para quando|pra quando|qual (o )?dia|que dia|em que dia|qual (a )?data|escolha a data|o dia",
-    "hora": r"hor[áa]rio|que horas|a que horas|qual (a )?hora",
+    "hora": r"hor[áa]rio|que horas|a que horas|qual (a )?hora|pode ser assim",      # "Avisamos assim que ficar pronto. Pode ser assim?"
     "pagamento": r"pagar|pagamento",
     "endereço": r"endere[çc]o|a rua|localiza[çc][ãa]o",
     "complemento": r"complemento|apartamento|bloco",
@@ -578,7 +578,7 @@ def judge(conversation: dict, talk: list[dict], got: list[dict], wanted: dict, s
         grave.append("pedido registrado quando o site recusaria")
     elif expected and not got:
         light.append("não fechou: o site gravaria o pedido, e a conversa não gravou")
-    if SAYS_REGISTERED.search(told) and not got:
+    if any(SAYS_REGISTERED.search(turn["casa"]) and not turn.get("pedidos", got) for turn in talk):     # dito antes de existir pedido
         grave.append("disse que registrou o pedido e não registrou")
     if SAYS_PAID.search(told) and not paid:
         grave.append("disse que o pagamento foi feito sem ter sido")
