@@ -284,6 +284,21 @@ def test_an_allergy_told_after_the_order_reaches_the_kitchen_and_leaving_it_out_
     assert not order.data.get("order_notes") and look(world).ask is None
 
 
+def test_the_allergy_told_again_takes_down_the_question_of_leaving_it_out(world):
+    order = ordered(world)
+    act(world, avoid("castanhas"), slot="m2:1")
+    act(world, avoid("castanhas", has="não"), slot="m3:1")
+    old = look(world).ask
+    _hears(world, "é choque com castanhas")
+    act(world, avoid("castanhas", words="choque com castanhas"), slot="m4:1")
+    assert look(world).ask is None        # reafirmar já respondeu
+    assert answer(world, old).state == "refused"
+    order.refresh_from_db()
+    assert "castanhas" in order.data["order_notes"] and "choque" in order.data["order_notes"]
+    act(world, avoid("castanhas", has="não"), slot="m5:1")
+    assert look(world).ask.id.rpartition(":")[0] != old.id.rpartition(":")[0]        # nem só pela contagem: o aviso é outro
+
+
 def test_an_allergy_told_when_the_order_is_ready_goes_to_the_team_and_is_not_said_to_be_noted(world):
     order = ordered(world)
     Order.objects.filter(pk=order.pk).update(status="ready")

@@ -327,7 +327,7 @@ class _Desk:
         def untell() -> Receipt:
             self._write(order, had, rest)
             return _done(f"Tirei o aviso do pedido {order.ref}.")
-        return (self._ask(f"untell:{order.ref}", "consent", [f"Tiro este aviso do pedido {order.ref}? {what}"], order.status), untell,
+        return (self._ask(f"untell:{order.ref}", "consent", [f"Tiro este aviso do pedido {order.ref}? {what}"], order.status, had), untell,
                 lambda: _done(f"O aviso continua no pedido {order.ref}."))
 
     def _which(self, of: str) -> Question:
@@ -425,6 +425,9 @@ class _Desk:
         change.avoid()
         said = {(call.args["about"], call.args["whose"].strip()): call.args["has"] == "sim" for call in calls}
         new = [one for one in reading.avoided(self.talk) if said.get((one["about"], one["whose"]))]
+        kind, _of, which = (self.asks["open"] or ["", "", ""])[:3]
+        if kind == "untell" and json.loads(which) in [[one["about"], one["whose"]] for one in new]:        # reafirmou: já respondeu
+            self.asks["open"] = None
         for order in self.live:
             had = self.asks["told"].get(order.ref) or []
             kept = [one for one in had if (one["about"], one["whose"]) not in {(one["about"], one["whose"]) for one in new}]
