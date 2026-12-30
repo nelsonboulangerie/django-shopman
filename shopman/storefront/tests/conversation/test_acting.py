@@ -602,6 +602,21 @@ def test_the_item_that_the_new_day_does_not_have_is_named(world):
     assert refused.block.text.startswith("Bolo de fubá não está disponível para ") and "deixar a sacola como está" in refused.block.text
 
 
+@pytest.mark.parametrize("kind", ["delivery_minimum_q", "minimum_order_q"])
+def test_the_table_says_what_counts_for_the_minimum(world, kind):
+    """Treino, c14: "total R$ 21,00; faltam R$ 9,00" virou "a sacola está em 21, faltam 9 para 25". A taxa não conta."""
+    world.shop.defaults = {**(world.shop.defaults or {}), "rules": {**((world.shop.defaults or {}).get("rules") or {}), kind: 9000}}
+    world.shop.save()
+    act(world, where("Rua Goiás, 45"))
+    page = build_cart(channel_ref=world.talk.channel_ref, session=cart(world))
+    short = page.minimum_order_progress or page.delivery_minimum_progress
+    counted, fee = 9000 - short.remaining_q, page.grand_total_q - (9000 - short.remaining_q)
+    assert fee > 0
+    assert _said(look(world), "Pedido mínimo da sacola") == (
+        f"contam só os itens, sem taxa nem cupom: {reading._money(counted)} de R$ 90,00; faltam {reading._money(short.remaining_q)}")
+    assert "faltam" not in _said(look(world), "Sacola inteira")
+
+
 def test_outside_the_area_the_cart_is_the_one_of_the_site(world):
     """Não se diz que anotou o que não serve. A sacola guarda o que a do site guarda, com a mesma marca de fora da área."""
     act(world, where("Rua Goiás, 45"))
@@ -844,6 +859,28 @@ def test_a_new_day_drops_the_hour_that_it_does_not_have(world):
     assert refused.state == "refused" and "Servem, com estes itens: " in refused.block.read
 
 
+def test_each_hour_starts_only_one_window_and_the_value_says_which_day_it_is_for(world):
+    """Treino, f07 e f13: "14h30 às 15h" e "15h às 15h30" traziam as duas as 15h, e a IA perguntou qual. No f06, a segunda
+    era "a partir das 15h", que é de encomenda."""
+    act(world, receive(mode="pickup", day=_in(0).isoformat()))
+    today = [label for label, ref in reading.windows().items() if "-" in ref and ref[0].isdigit()]
+    assert len(today) > 2 and all(" de hoje (até " in label and " às " not in label for label in today)
+    assert len({label.split(" de hoje")[0] for label in today}) == len(today)
+    assert all(label.endswith(" de outro dia") for label in {*reading.windows()} - {*today, NO_HOUR})
+    assert [label for label in _times(world) if label.startswith("15h ")] == ["15h de hoje (até 15h30)"]
+    act(world, receive(time="15h de hoje (até 15h30)"), put("PAO", 1), slot="m2:1")
+    assert cart(world).data["delivery_time_slot"] == "15:00-15:30"
+    act(world, receive(day=_in(1).isoformat()), slot="m3:1")
+    refused = act(world, receive(time="15h de hoje (até 15h30)"), slot="m4:1")
+    assert refused.state == "refused" and "às" not in refused.block.read.partition("Servem, com estes itens: ")[2]
+
+
+def test_the_hours_that_fit_are_read_by_where_they_start(world):
+    act(world, put("PAO", 1), receive(mode="pickup", day=_in(0).isoformat()))
+    fits = _said(look(world), "Horários que servem para a sacola").split(", ", 1)[1].split(": ", 1)[-1]
+    assert "15h (até 15h30)" in fits and " às " not in fits
+
+
 @pytest.fixture
 def large(monkeypatch):
     """A casa não faria 15 pães num dia sem remanejar a produção: daí para cima o pedido é grande."""
@@ -869,6 +906,20 @@ def test_only_the_large_order_can_go_without_an_hour(world, large):
     assert _times(world) == ["", NO_HOUR]
     act(world, put("PAO", 2), slot="m4:1")
     assert NO_HOUR not in _times(world) and not cart(world).data["delivery_time_slot"]
+
+
+def test_the_table_says_why_the_large_order_has_no_hour_before_and_after_the_yes(world, large):
+    """Treino, f04: a promessa só vinha como o motivo de ``close``, que não é fonte de fatos. A IA a dizia, e a revisão não
+    achava em que se apoiar: bateu no teto nas cinco vezes."""
+    why = f"para essa quantidade não marcamos horário; {PROMISE[0].lower()}{PROMISE[1:-1]}"
+    act(world, put("PAO", 2), receive(mode="pickup", day=_in(1).isoformat()))
+    assert "não marcamos horário" not in look(world).read
+    assert "disponível" in _said(look(world), "Na sacola, 2 Pão de campanha")
+    act(world, put("PAO", 16), slot="m2:1")
+    assert _said(look(world), "Hora desta sacola") == f"{why}; falta a pessoa aceitar"
+    assert "disponível" not in _said(look(world), "Na sacola, 16 Pão de campanha")        # o recibo já não dizia a hora do item
+    act(world, receive(time=NO_HOUR), slot="m3:1")
+    assert _said(look(world), "Hora desta sacola") == why
 
 
 def test_the_large_order_that_arrives_whole_enters_and_then_goes_without_an_hour(world, large):

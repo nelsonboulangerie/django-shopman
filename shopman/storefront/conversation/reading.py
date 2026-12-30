@@ -26,7 +26,7 @@ from shopman.shop.conversational import reference
 from shopman.shop.conversational.kernel.contracts import Ask, Block, Json, Offer, Party, View
 from shopman.shop.discount_spread import merged_for_display
 from shopman.shop.models import Conversation, Shop
-from shopman.shop.policies import dietary, no_set_time
+from shopman.shop.policies import dietary, no_set_time, slot_choice
 from shopman.shop.policies.order_payment import conversation_payment_methods
 from shopman.shop.policies.preorder_date import cart_day_change_refusal, chosen_day
 from shopman.shop.projections import cart as carts
@@ -41,7 +41,7 @@ from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH, get_open_session
 from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter, last_reorder_context
 from shopman.shop.services.delivery_fiscal_identity import join_words
-from shopman.shop.services.fulfillment_window import delivery_windows_for, window_label
+from shopman.shop.services.fulfillment_window import delivery_windows_for, hour_pair, window_label
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge import address, service
 from shopman.storefront.constants import MAX_CART_LINE_QTY, STOREFRONT_CHANNEL_REF
@@ -76,6 +76,8 @@ SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
 OTHER_PLACE = "outro endereço salvo"
 NO_HOUR = no_set_time.NO_SET_TIME["label"]
+NO_HOUR_WHY = slot_choice.LARGE_ORDER_NO_SET_TIME.partition(".")[0]
+PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."        # o que se promete no lugar da hora
 WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
          "Falta o endereço da entrega, e a casa o pergunta.")
 #: Na conversa o código vai sozinho na mensagem seguinte. O que nasce depois chega pelo aviso de pagamento do pedido.
@@ -297,18 +299,25 @@ def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
 
 
 def windows(page: _Page | None = None) -> dict[str, str]:
-    """Os horários da casa nestes dias, pelo rótulo. Com a ``page``, só os da sacola: sem hora marcada, só o pedido grande, e só assim."""
+    """Os horários da casa nestes dias, pela hora em que começam e o dia de que são. Com a ``page``, só os da sacola: sem hora marcada, só o pedido grande, e só assim."""
     days, alone = range(WEEK_DAYS), {NO_HOUR: no_set_time.NO_SET_TIME["ref"]}
-    grid = {window["label"]: window["ref"] for ahead in days for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))}
+    grid = {_starts(window["ref"], window["label"], " de outro dia" if ahead else " de hoje"): window["ref"]
+            for ahead in days for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))}
     large = page and page.cart and (page.cart.data or {}).get("delivery_date") and alone.keys() & {*open_windows(page)}
     return grid | alone if page is None else alone if large else grid
+
+
+def _starts(ref: str, label: str, of: str = "") -> str:
+    """O horário pela hora em que começa: "14h30 às 15h" e "15h às 15h30" trazem as duas as 15h, e "às 15h" ficava com dois."""
+    pair = hour_pair(ref)
+    return f"{format_clock(pair[0])}{of} (até {format_clock(pair[1])})" if pair else f"{label}{of}"
 
 
 def open_windows(page: _Page) -> list[str]:
     """Os horários que servem para esta sacola no dia dela: os que o checkout do site deixa escolher."""
     data, cart = page.cart.data or {}, page.shown
     grid = _delivery_windows if data.get("fulfillment_type") == "delivery" else _pickup_slots
-    return [window.label for window in grid(cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled]
+    return [_starts(window.ref, window.label) for window in grid(cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled]
 
 
 def places(page: _Page) -> dict[str, object]:
@@ -389,27 +398,32 @@ def _cart(page: _Page) -> None:
     if cart is None or cart.is_empty:
         page.add("Sacola", "vazia")
         return
+    data, coupon = page.cart.data or {}, f"Cupom {cart.coupon_code}"
+    fits, slot = open_windows(page) if data.get("delivery_date") else [], data.get("delivery_time_slot")
     for line in cart.items:
         waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
+        hour = line.promise and ("" if NO_HOUR in fits else line.promise.text)        # sem hora a marcar, a do item não se promete
         page.add(
             f"Na sacola, {json_quantity(line.qty)} {line.name}", line.options_summary, line.line_total_display,
             None if line.is_available or waiting else page.short(line),
-            _inside(line.promise.text if line.promise else line.planned_for_notice or line.waitlist_notice),
+            _inside(hour if line.promise else line.planned_for_notice or line.waitlist_notice),
             "com observação" if line.notes else None,
         )
     for name, about, answer in suits(lines_of(page.cart).values(), (one["about"] for one in avoids)):
         page.add(f"Na sacola, {name}", suited(about, answer))
-    data, coupon = page.cart.data or {}, f"Cupom {cart.coupon_code}"
     delivery = data.get("fulfillment_type") == "delivery"
     short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
-    page.add(
-        "Sacola inteira", *(f"{coupon if row.label == coupon else 'desconto'} {row.amount_display}" for row in cart.order_discount_lines),
-        f"total {cart.grand_total_display}", short and f"faltam {short.remaining_display} para o pedido mínimo",
-    )
+    page.add("Sacola inteira", *(f"{coupon if row.label == coupon else 'desconto'} {row.amount_display}" for row in cart.order_discount_lines),
+             f"total {cart.grand_total_display}")
+    if short:        # o total ao lado do que falta parecia a conta: ele tem a taxa, e o mínimo não a conta
+        page.add("Pedido mínimo da sacola", f"contam só os itens, sem taxa nem cupom: {_money(short.minimum_q - short.remaining_q)} de "
+                 f"{_money(short.minimum_q)}", f"faltam {_money(short.remaining_q)}")
     page.add("Recebimento da sacola", *(told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)),
              "com observação no pedido" if data.get("order_notes") else None)
-    if data.get("delivery_date") and not data.get("delivery_time_slot"):
-        page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(open_windows(page)))
+    if fits and not slot:
+        page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(fits))
+    if NO_HOUR in fits:        # o motivo e a promessa são fatos, e fato se lê aqui: só no ``reason`` de fechar, a revisão não os acha
+        page.add("Hora desta sacola", _inside(NO_HOUR_WHY), _inside(PROMISE.rstrip(".")), None if slot else "falta a pessoa aceitar")
     if delivery:
         where = data.get("delivery_address_structured") or {}
         page.add("Entrega da sacola", placed(where) if where or data.get("delivery_address") else None,        # sem ele, quem diz é a pergunta

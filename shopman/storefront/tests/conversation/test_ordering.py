@@ -16,12 +16,13 @@ from shopman.orderman.models import Order
 
 from shopman.shop.adapters import notification_manychat
 from shopman.shop.conversational.kernel.contracts import Call, Party
+from shopman.shop.models import DeliveryDistanceBand, DeliveryZone
 from shopman.shop.services import attributes, order_view_link, waitlist
 from shopman.shop.tests.test_teto_proposto_dia_sem_plano import _sugestao
 from shopman.storefront.conversation import closing, reading, shell
 from shopman.storefront.conversation.shelf import ShopShelf
 from shopman.storefront.tests.conversation._phone import CPF, SUBJECT, ask, say
-from shopman.storefront.tests.conversation.test_acting import NO_HOUR, PROMISE, avoid, put, receive
+from shopman.storefront.tests.conversation.test_acting import NO_HOUR, PROMISE, atlas, avoid, put, receive  # noqa: F401
 from shopman.storefront.tests.conversation.test_closing import act, ordered, ready
 from shopman.storefront.tests.conversation.test_reading import _in
 from shopman.storefront.tests.e2e import _journey as journey
@@ -196,6 +197,27 @@ def test_the_large_order_reads_the_promise_accepts_and_is_born_without_an_hour(p
     phone.says("sim")
     order = Order.objects.get()
     assert (order.data["delivery_time_slot"], [int(item.qty) for item in order.items.exclude(sku__startswith="__")]) == ("no-set-time", [40])
+
+
+@pytest.mark.usefixtures("atlas")
+def test_outside_the_area_the_place_comes_before_the_day(phone):
+    """Treino, c24: "fora da área... Para quando você gostaria?". Sem onde entregar, o dia não é o que falta."""
+    world = phone.world
+    DeliveryZone.objects.all().delete()
+    world.shop.latitude, world.shop.longitude = -23.30, -51.15
+    world.shop.save()
+    DeliveryDistanceBand.objects.create(shop=world.shop, max_distance_km=1, fee_q=900)
+    way_out = "Esse endereço está fora da nossa área de entrega. Se preferir, mande outro endereço ou escolha a retirada."
+    heard = phone.says("rua goiás 45, um pão", {"calls": [
+        *ask("put", sku="PAO", total_in_cart=1)["calls"], *ask("receive", mode="delivery", day="", time="", place="", pay="")["calls"],
+        *ask("address", text="Rua Goiás, 45", number="", neighborhood="", complement="")["calls"]]}, say())
+    assert heard.count(way_out) == 1 and "Para quando" not in heard, heard
+    heard = phone.says("no sábado", ask("receive", mode="", day=_in(3).isoformat(), time="", place="", pay=""), say())
+    assert "horário" not in heard and "Fica para" in heard, heard        # dita na mensagem anterior, a saída não se repete
+    heard = phone.says("no pix", ask("receive", mode="", day="", time="", place="", pay="pix"), say())
+    assert heard.endswith(way_out), heard
+    heard = phone.says("então retiro", ask("receive", mode="pickup", day="", time="", place="", pay=""), say())
+    assert "fora da nossa área" not in heard and "horário" in heard, heard
 
 
 def test_the_promise_is_heard_even_after_the_mind_asked_the_hour_in_its_own_words(phone, monkeypatch):
