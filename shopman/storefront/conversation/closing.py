@@ -57,18 +57,20 @@ Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a p
 
 
 class ClosingStore(acting.ShopStore):
-    """``Store`` inteiro: ler, mudar a sacola e fechar."""
+    """``Store`` inteiro: ler, mudar a sacola e fechar. Vale por um turno: ``said`` é o último recibo, que a vista não repete."""
+
+    said = ""
 
     def _view(self, page, ref: str, args) -> View:
         view = super()._view(page, ref, args)
         if ref:
             return view
-        desk = _Desk(page)
+        desk = _Desk(page, self.said)
         ask = next((found for found in (desk.opened(), view.ask, desk.summary()) if found), None)
         ask = ask[0] if isinstance(ask, tuple) else ask
         lines, blocks = desk.told()
-        return replace(view, read="\n".join([view.read, *lines]), blocks=(*view.blocks, *blocks), ask=ask, missing=desk.missing(ask),
-                       offers=desk.offers(view.offers, ask))
+        return replace(view, read="\n".join([view.read, *lines]), blocks=(*view.blocks, *blocks), ask=ask,
+                       missing="" if (missing := desk.missing(ask)) in self.said else missing, offers=desk.offers(view.offers, ask))
 
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt:
         """Uma fala, uma transação e um recibo: ou tudo, ou só o aviso de alergia, que é um fato sobre a pessoa."""
@@ -92,6 +94,11 @@ class ClosingStore(acting.ShopStore):
                 done.append(_at_desk(lambda desk: desk.asked(told))(page))
             return _joined(done)
         return self._closed(who, slot, before, do)
+
+    def _settled(self, *args, **more) -> Receipt:
+        receipt = super()._settled(*args, **more)
+        self.said = receipt.block.text
+        return receipt
 
     def _closed(self, who: Party, slot: str, before, do: Callable[..., Receipt]) -> Receipt:
         phone = before.talk.phone        # o envio tranca a conta deste telefone, provado ou não: aqui ela vem antes da conversa
@@ -183,8 +190,8 @@ class _Desk:
     """A conversa na hora de perguntar. ``asks`` (``flags["asks"]``): ``n``, quantas perguntas já tiveram resposta; ``open``, a
     que a pessoa pediu; ``later``, o resumo que ela deixou para depois; ``told``, o aviso escrito em cada sacola e pedido."""
 
-    def __init__(self, page):
-        self.page, self.talk, self.data = page, page.talk, (page.cart.data or {}) if page.cart else {}
+    def __init__(self, page, said: str = ""):
+        self.page, self.talk, self.data, self.said = page, page.talk, (page.cart.data or {}) if page.cart else {}, said
         self.asks = {"n": 0, "open": None, "later": "", "told": {}, **((self.talk.flags or {}).get("asks") or {})}
         self.cart = None if page.shown is None or page.shown.is_empty else page.shown
         self.orders = [order for order in page.orders if page.opens(order)]
@@ -209,9 +216,13 @@ class _Desk:
             if timezone.now() - ended > JUST_ENDED if ended else not reading.born_here(self.talk, order):
                 continue
             text, known, shown = reading._sentence(order, sends=True)
+            if order.ref in self.said:        # o recibo desta mensagem já disse o pedido e o que se fez com ele
+                text = "" if ended else text.removeprefix("Pedido recebido. ")
+            else:
+                text = f"Pedido {order.ref}: {text}"
             text = " ".join(filter(None, [text, shown.cancellation_money_line]))
             lines += [f"Pedido encerrado {order.ref}: {known}"] if ended else []
-            blocks += [Block(f"Pedido {order.ref}: {text}\n{reading.FOLLOW.format(url=order_view_link.url_for(order))}",
+            blocks += [Block("\n".join(filter(None, [text, reading.FOLLOW.format(url=order_view_link.url_for(order))])),
                              f"[como está o pedido {order.ref}, com o link]"), *reading.pix_code(shown, order.ref)]
         return lines, blocks
 

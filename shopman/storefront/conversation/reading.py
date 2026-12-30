@@ -588,8 +588,11 @@ def _sentence(order: Order, *, sends: bool = False):
     if data.promise.courier_driver:
         veiled = present_tracking(replace(data, promise=replace(data.promise, courier_driver=SOMEONE)))
     pix = {"payment_pix_ready": PIX_NEXT if sends and data.promise.pix_copy_paste else "", "payment_preparing": PIX_LATER}
-    return *(_joined(page.promise.title, pix.get(data.promise.state, page.promise.message), page.promise.footnote)
-             for page in (shown, veiled)), shown
+
+    def told(promise) -> str:
+        message = pix.get(data.promise.state, promise.message)
+        return _joined("" if promise.title.lower() in message.lower() else promise.title, message, promise.footnote)
+    return told(shown.promise), told(veiled.promise), shown
 
 
 def _order(page: _Page, order: str) -> None:

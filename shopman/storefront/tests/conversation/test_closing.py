@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import pytest
 from django.utils import timezone
 from shopman.offerman.models import ListingItem, Product
+from shopman.orderman.exceptions import ValidationError
 from shopman.orderman.models import Order, Session
 from shopman.payman.service import PaymentService
 
@@ -219,8 +220,6 @@ def test_what_changes_between_the_summary_and_the_yes_does_not_close(world, chan
 
 
 def test_a_refused_summary_and_a_refused_seal_never_keep_the_same_question(world, monkeypatch):
-    from shopman.orderman.exceptions import ValidationError
-
     ask, real = ready(world), checkout.process_ops
 
     def refuse(**_kwargs):
@@ -676,6 +675,28 @@ def test_a_yes_in_the_turn_answers_with_the_receipt_and_the_link_and_nothing_twi
     message = "\n".join(out.parts)
     assert record.reasons == () and message.count(f"Pedido {order.ref} registrado") == 1 and message.count(order_view_link.url_for(order)) == 1
     assert out.ask is None and "http" not in out.read
+    assert message.count(order.ref) == 1 + order_view_link.url_for(order).count(order.ref) and "Pedido recebido" not in message
+
+
+def test_a_yes_to_what_is_gone_says_so_once(world, monkeypatch):
+    """O item acaba na hora do sim, e a IA cala: a recusa já disse o que falta e o que se pode fazer."""
+    def gone(**_):
+        _sold_out(world)
+        raise ValidationError(code="insufficient_supply", message="interno", context={"sku": "PAO"})
+
+    ask = ready(world)
+    monkeypatch.setattr(checkout, "process_ops", gone)
+    out, _record = _turn(world, "sim", armed=ask, readers=(lambda _shown, _said: (True, False),) * 2)
+    assert out.parts == (f"Ainda não registrei o seu pedido. Pão de campanha não está disponível agora. {closing.SWAP}",)
+
+
+def test_a_cancelled_order_is_said_once_with_the_money(world):
+    order = ordered(world)
+    act(world, Call("cancel", {"order": order.ref}), slot="m2:1")
+    out, _record = _turn(world, "sim", armed=look(world).ask, readers=(lambda _shown, _said: (True, False),) * 2)
+    message = "\n".join(out.parts)
+    assert message.lower().count("cancel") == 1 and message.startswith(f"Pronto, cancelei o pedido {order.ref}") and "Acompanhe" in message
+    assert "Cancelado. Pedido cancelado" not in "".join(block.text for block in look(world).blocks)
 
 
 def test_a_question_in_the_middle_leaves_the_summary_waiting_and_says_nothing_was_registered(world):
