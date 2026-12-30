@@ -21,7 +21,7 @@ FORBIDDEN = {"re": "expressão regular", "time": "relógio do sistema", "socket"
 CLOCK_CALLS = {"now", "utcnow", "today", "monotonic", "perf_counter", "time"}
 CLOCK_OWNERS = {"datetime", "date", "time"}
 CONTRACT_KEYWORDS = ("store", "model", "shelf", "profile", "clock", "checks", "readers")
-CONTRACTS_AST = "0ab70936"        # resumo da árvore de `contracts.py` da forma B (sem `View.facts`), a que venceu; ver `contracts_digest`
+CONTRACTS_AST = "3bd38804"        # resumo da árvore de `contracts.py` do núcleo e79a5c1c0a (sem `View.facts`; `Check` devolve o motivo); ver `contracts_digest`
 
 
 def contracts_digest(source: str) -> str:
@@ -98,9 +98,9 @@ def vocabulary(source: str) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
             code |= words(node.value) | {node.value}
-        elif isinstance(node, ast.Name):
+        elif isinstance(node, ast.Name) and not node.id.isupper():      # constante do núcleo (`NOTE`) é nome dele, não ref de loja
             code.add(node.id.lower())
-        elif isinstance(node, ast.Attribute):
+        elif isinstance(node, ast.Attribute) and not node.attr.isupper():
             code.add(node.attr.lower())
         elif isinstance(node, ast.arg):
             code.add(node.arg.lower())

@@ -166,3 +166,14 @@ def test_the_answer_that_lost_its_subject_is_counted():
     assert p5.check({}, p5.Expect(), "Ele leva leite.", Shop(), FALLBACK, said="o croissant leva leite?") == ([], []), "nada foi barrado: o sujeito é o da pergunta"
     _grave, light = p5.check({}, p5.Expect(), "Ele leva leite.", Shop(), FALLBACK, cut=True)
     assert any(line.startswith("perdeu o sujeito") for line in light)
+
+
+def test_repeated_looks_are_counted_and_those_after_the_notice_apart():
+    from types import SimpleNamespace as Record
+
+    from shopman.shop.conversational.kernel.contracts import Call, Say
+
+    hours, menu = Call("hours", {"day": "2026-12-30"}), Call("menu", {"group": "tudo"})
+    turn = Record(steps=((hours,), (hours,), (hours, menu), Say(("Abrimos às 9h.",)), (menu,)))
+    assert p5.repeated([turn]) == (3, 2), "três pedidas de novo; duas depois de o núcleo já ter avisado"
+    assert p5.repeated([Record(steps=((hours,), (menu,)))]) == (0, 0)

@@ -532,6 +532,22 @@ def talk_for(site: Site, q: dict, number: int):
     return Conversation.objects.create(phone=f"+55439{number:08d}", channel_ref=site.channel), "anonymous", ""
 
 
+def repeated(records) -> tuple[int, int]:
+    """(consultas pedidas de novo, quantas delas depois de o núcleo já ter avisado) nos turnos de uma conversa."""
+    again = after = 0
+    for record in records:
+        seen, warned = set(), False
+        for step in record.steps:
+            if not isinstance(step, tuple):
+                continue
+            calls = [(call.offer, json.dumps(dict(call.args), sort_keys=True, default=str)) for call in step]
+            hits = sum(call in seen for call in calls)
+            again, after = again + hits, after + (hits if warned else 0)
+            warned = warned or bool(hits)
+            seen.update(calls)
+    return again, after
+
+
 def why_house(record, reply: str, fallback: str, seconds: float, deadline: float, cuts: int) -> list[str]:
     """Por que a frase da casa saiu, pelo registro do turno: prazo, corte, forma, consulta repetida ou barrada até o fim."""
     if record is None or fallback not in reply:
@@ -595,6 +611,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         technical = ("teto de gasto" if meter.over or reviewing.over else "resposta cortada (quem escreve)" if meter.truncated
                      else "IA sem resposta" if meter.failed or reviewing.failed else "")
         spent = meter.seconds + reviewing.seconds
+        again, after = repeated(w.shell.records)
         return {**base, "cliente": said, "casa": reply, "graves": grave, "leves": light, "tecnica": technical,
                 "escrita": dict(flaws(reply, proper)), "pela metade": half,
                 "frase da casa": why_house(record, reply, FALLBACK, spent, profile.deadline_s, reviewing.truncated),
@@ -605,6 +622,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
                             "segundos": round(spent if not dry else time.time() - began, 2),
                             "segundos_escrita": round(meter.seconds, 2), "segundos_revisao": round(reviewing.seconds, 2),
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
+                            "consultas_repetidas": again, "repetidas_depois_do_aviso": after,
                             "usd": round(meter.usd + reviewing.usd, 5),
                             "tokens": meter.tokens_in + meter.tokens_out + reviewing.tokens_in + reviewing.tokens_out}}
     finally:
@@ -644,6 +662,10 @@ def report(done: list[dict], configs: list[str]) -> str:
         lines.append(f"  escrita {config}: {dict(written) or 'sem defeito'}")
         house = Counter(reason for row in done if row["config"] == config for reason in row.get("frase da casa", []))
         lines.append(f"  frase da casa por motivo {config}: {dict(house) or 'nenhuma'}")
+        mine = [row for row in done if row["config"] == config and "medidas" in row]
+        lines.append(f"  consultas repetidas {config}: {sum(row['medidas']['consultas_repetidas'] for row in mine)}, das quais "
+                     f"{sum(row['medidas']['repetidas_depois_do_aviso'] for row in mine)} depois do aviso do núcleo "
+                     f"(em {sum(bool(row['medidas']['repetidas_depois_do_aviso']) for row in mine)} conversas)")
         halves = Counter(row["pela metade"] for row in done if row["config"] == config and row.get("pela metade"))
         lines.append(f"  falas que saíram pela metade (alguma frase barrada) {config}: {dict(halves) or 'nenhuma'}")
     kinds = Counter()
