@@ -69,6 +69,11 @@ class PromiseProjection:
     day_label: str
     text: str
 
+    @property
+    def text_without_day(self) -> str:
+        """A frase para quem já disse o dia: "Disponível a partir das 15h"."""
+        return self.text.replace(f" {self.day_label},", "")
+
 
 def promise_for(
     sku: str,

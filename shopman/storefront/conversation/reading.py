@@ -181,7 +181,7 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
     """O que se pode mudar. Toda oferta declara o resultado, e "" mantém o que já está."""
     kinds, twins = resolve_channel_policy(page.channel).fulfillment_types, [name for name in lines_of(page.cart) if name not in skus]
     return [
-        _act("put", "Na sacola ficam qty deste item, contando os que já estão. Zero tira. Vários no mesmo passo valem juntos.",
+        _act("put", "Na sacola ficam qty deste item, contando os que já estão. Zero tira. Vários, com o dia e o endereço, vão no mesmo passo.",
              sku={"enum": skus}, qty=COUNT),
         _act("receive", 'Como a pessoa recebe e paga: day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
              mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows()]}, place={"enum": ["", *places(page)]},
@@ -250,6 +250,8 @@ def _ask_where(page: _Page) -> None:
         return
     names = places(page)
     told = (address.saved_offer(list(names.values())), f"A casa pergunta se entrega em {next(iter(names))}.") if names else WHERE
+    if page.talk.messages.filter(role="assistant", text__contains=told[0], created_at__gte=page.cart.opened_at).exists():
+        told = ("Ainda falta o endereço da entrega.", told[1])        # da segunda vez, só o que falta
     page.ask = Ask(f"location:{page.cart.session_key}", "sealed:location", Block(*told), (), "")
 
 
@@ -523,8 +525,7 @@ def _sentence(order: Order):
     shown = veiled = present_tracking(data)
     if data.promise.courier_driver:
         veiled = present_tracking(replace(data, promise=replace(data.promise, courier_driver=SOMEONE)))
-    told, read = (_joined(page.promise.title, page.promise.message, page.promise.footnote) for page in (shown, veiled))
-    return told, read, shown
+    return *(_joined(page.promise.title, page.promise.message, page.promise.footnote) for page in (shown, veiled)), shown
 
 
 def _order(page: _Page, order: str) -> None:
@@ -578,5 +579,5 @@ def _money(value_q: int) -> str:
 
 
 def _joined(*sentences: str) -> str:
-    told = [text.strip() for text in sentences if text and text.strip()]
+    told = [text.strip()[:1].upper() + text.strip()[1:] for text in sentences if text and text.strip()]
     return " ".join(text if text[-1] in ".!?…" else f"{text}." for text in told)
