@@ -222,6 +222,7 @@ def change_cart_day(
     channel_ref: str,
     chosen: date,
     without_skus: tuple[str, ...] | list[str] = (),
+    settle: bool = True,
 ) -> Session | None:
     """Passa a sacola INTEIRA para ``chosen``: um comando, efeito único (OC-33 B1, X4).
 
@@ -240,7 +241,8 @@ def change_cart_day(
       que só guarda o lote da reserva antiga vai, sem ele.
 
     Hoje é a régua de sempre para dizer "dá?" (o pronto e a fornada de hoje), e a
-    escolha de dia sai da sessão. ``None`` = não há sacola aberta.
+    escolha de dia sai da sessão. O horário que o dia novo não tem sai do rascunho
+    (:func:`_settled`; ``settle=False``: quem chama assenta no fim). ``None`` = não há sacola aberta.
     """
     from shopman.shop.policies.preorder_date import cart_day_change_refusal, cart_day_refusal
     from shopman.shop.projections.ready_promise import day_label_for
@@ -330,7 +332,31 @@ def change_cart_day(
 
     availability.bump_session_hold_expiry(session_key, channel_ref=channel_ref)
     ops = [{"op": "remove_line", "line_id": item["line_id"]} for item in lines if leaves(item)]
-    return session_service.modify_session(session_key=session_key, channel_ref=channel_ref, ops=ops)
+    session = session_service.modify_session(session_key=session_key, channel_ref=channel_ref, ops=ops)
+    return _settled(session) if settle else session
+
+
+def _settled(session: Session) -> Session:
+    """Limpa do rascunho a escolha que a mudança deixou sem valer (o horário que o dia ou a retirada não tem).
+
+    A régua é a do envio (``checkout_requirements.settle``). Rascunho sem dia é o de hoje.
+    """
+    from shopman.shop.config import ChannelConfig
+    from shopman.shop.policies import checkout_requirements
+    from shopman.shop.services import business_calendar
+
+    data = session.data or {}
+    if not (data.get("delivery_date") or data.get("delivery_time_slot") or data.get("payment")):
+        return session
+    _refusal, drops, _told = checkout_requirements.settle(
+        {**data, "delivery_date": data.get("delivery_date") or business_calendar.today().isoformat()}, session.items,
+        channel_ref=session.channel_ref, session_key=session.session_key,
+        payment_methods=ChannelConfig.for_channel(session.channel_ref).payment.available_methods,
+    )
+    ops = [{"op": "set_data", "path": key, "value": value} for key, value in drops.items() if data.get(key)]
+    if not ops:
+        return session
+    return session_service.modify_session(session_key=session.session_key, channel_ref=session.channel_ref, ops=ops)
 
 
 def _refuse_a_second_date(*, session_key: str, sku: str, requested_qty: int, new_hold_id: str | None) -> None:
@@ -1182,6 +1208,7 @@ def set_delivery_draft(
     channel_ref: str,
     fulfillment_type: str,
     delivery_address_structured: dict | None = None,
+    settle: bool = True,
 ) -> Session | None:
     """Persist the chosen fulfillment + delivery address to the session and
     re-run modifiers so the cart reflects the delivery fee (and zone coverage)
@@ -1192,7 +1219,12 @@ def set_delivery_draft(
     ``delivery_zone_error`` forces ``DeliveryFeeModifier`` to recompute against
     the (possibly new) address; on pickup the delivery keys are dropped so the
     fee disappears from the total.
+
+    The day that already passed and the time the new choice does not have leave the
+    draft too (:func:`_settled`; ``settle=False``: the caller settles at the end).
     """
+    from shopman.shop.policies.checkout_requirements import lapsed_day
+
     session = Session.objects.select_for_update().filter(session_key=session_key, channel_ref=channel_ref, state="open").first()
     if session is None:
         return None
@@ -1201,6 +1233,8 @@ def set_delivery_draft(
 
     data = dict(session.data or {})
     data["fulfillment_type"] = fulfillment_type
+    if settle:
+        data.update(lapsed_day(data))
     data.pop("delivery_fee_q", None)
     data.pop("delivery_zone_error", None)
     if fulfillment_type == "delivery":
@@ -1212,11 +1246,8 @@ def set_delivery_draft(
     session.data = data
     session.save(update_fields=["data"])
 
-    return session_service.modify_session(
-        session_key=session_key,
-        channel_ref=channel_ref,
-        ops=[],
-    )
+    session = session_service.modify_session(session_key=session_key, channel_ref=channel_ref, ops=[])
+    return _settled(session) if settle else session
 
 
 @transaction.atomic

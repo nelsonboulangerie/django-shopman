@@ -258,6 +258,35 @@ def test_the_persons_own_site_cart_elsewhere_also_receives_the_items(store, ana)
     assert Session.objects.filter(channel_ref=WEB, state="open").count() == 1
 
 
+@pytest.mark.parametrize("owned", [True, False])
+def test_a_cart_found_only_by_the_phone_never_receives(store, ana, bia, owned):
+    """O número muda de dono, e a sacola de quem o tinha não é de quem o tem."""
+    source = _chat_cart(ana, (BREAD, 1))
+    _, theirs = cart.add_item(session_key=None, channel_ref=WEB, origin_channel="web", sku=CAKE, qty=1, unit_price_q=500)
+    ops = [{"op": "set_data", "path": "order_notes", "value": "da outra pessoa"}]
+    sessions.modify_session(session_key=theirs, channel_ref=WEB, ops=[
+        *ops, *([{"op": "set_data", "path": "customer", "value": {"ref": bia.ref}}] if owned else [])])
+    Session.objects.filter(session_key=theirs).update(handle_type="phone", handle_ref=ana.phone)
+
+    receipt = transfer.accept(_offer(source, ana), dest_context=_as(ana), actor="storefront")
+
+    left = Session.objects.get(session_key=theirs)
+    assert receipt.dest_session_key != theirs and left.state == "open" and [line["sku"] for line in left.items] == [CAKE]
+    assert (left.data.get("customer") or {}).get("ref") == (bia.ref if owned else None)
+    assert "order_notes" not in Session.objects.get(session_key=receipt.dest_session_key).data
+
+
+def test_someone_elses_cart_in_hand_never_receives(store, ana, bia):
+    """A chave na mão não basta: a sacola da conta de outra pessoa não vira a de quem chegou."""
+    source = _chat_cart(ana, (BREAD, 1))
+    _, theirs = cart.add_item(session_key=None, channel_ref=WEB, origin_channel="web", sku=CAKE, qty=1, unit_price_q=500)
+    sessions.assign_customer(session_key=theirs, channel_ref=WEB, customer_uuid=bia.uuid)
+
+    receipt = transfer.accept(_offer(source, ana), dest_context=_as(ana, session_key=theirs), actor="storefront")
+
+    assert receipt.dest_session_key != theirs and len(Session.objects.get(session_key=theirs).items) == 1
+
+
 def test_item_not_sold_on_the_site_becomes_an_explicit_difference(store, ana):
     source = _chat_cart(ana, (BREAD, 2), (CAKE, 1))
     ListingItem.objects.filter(listing__ref=WEB, product__sku=CAKE).update(is_sellable=False)

@@ -34,7 +34,7 @@ from shopman.shop.projections.opening_hours import format_shifts
 from shopman.shop.projections.order_tracking import build_tracking
 from shopman.shop.projections.ready_promise import day_label_for
 from shopman.shop.services import business_calendar as calendar
-from shopman.shop.services import order_view_link, substitutes
+from shopman.shop.services import order_view_link, session_transfer, substitutes
 from shopman.shop.services.auth import customer_by_ref
 from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH, get_open_session
 from shopman.shop.services.channel_policy import resolve_channel_policy
@@ -195,7 +195,7 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
              'quem é, como ela o chama ("meu filho"). words é o trecho em que ela avisou, copiado da mensagem.',
              about={"enum": list(AVOIDS)}, whose={"text": 40}, words={"text": 200},
              has={"enum": ["sim", "não"]}),
-        *([_act("bring", "Traz para esta conversa a sacola que a pessoa tem aberta no site.")] if site_cart(page) else []),
+        *([_act("bring", "Traz para cá a sacola aberta no site.", cart={"enum": [there.offer_id]})] if (there := site_cart(page)) else []),
     ]
 
 
@@ -236,11 +236,11 @@ def places(page: _Page) -> dict[str, object]:
     return found
 
 
-def site_cart(page: _Page):
-    """A sacola que esta pessoa tem aberta no site, se a loja deixa trazê-la (``transfer_enabled``)."""
-    enabled = service.config().get("transfer_enabled") is True
-    found = carts.open_elsewhere(page.customer.ref, page.channel) if enabled and page.customer else ()
-    return next((entry for entry in found if entry.channel_ref == STOREFRONT_CHANNEL_REF), None)
+def site_cart(page: _Page) -> session_transfer.TransferOffer | None:
+    """A sacola que a conta desta pessoa tem aberta no site, como está agora, se a loja deixa trazê-la (``transfer_enabled``)."""
+    found = carts.open_elsewhere(page.customer.ref, page.channel) if page.customer and service.config().get("transfer_enabled") is True else ()
+    return next((session_transfer.offer(entry.channel_ref, entry.session_key, page.channel, customer_ref=page.customer.ref, actor="concierge")
+                 for entry in found if entry.channel_ref == STOREFRONT_CHANNEL_REF), None)
 
 
 def _ask_where(page: _Page) -> None:
