@@ -6,7 +6,7 @@
   "dono": "Engenharia",
   "criado": "2026-12-30",
   "revisar_em": "2027-01-06",
-  "gatilho": "-",
-  "estado": "ABERTO",
-  "prova": "-"
+  "gatilho": "as definições dos cinco critérios afinadas com o dono (#6495)",
+  "estado": "EM_EXECUCAO",
+  "prova": "Quatro ideias testadas em 30/12/2026 e nenhuma construída, porque nenhuma pegou mais defeito real sem custo maior: docs/research/2026-12-30-engenharia-constitucional-provas.md (PR #6497). A #6495 continua aberta."
 }
