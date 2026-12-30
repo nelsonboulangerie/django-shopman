@@ -247,8 +247,10 @@ Demais chaves canônicas (cliente e data são obrigatórios em `order`, como aci
   e valor que não é texto vira vazio) vai no check como `note`, com PIN ou crachá,
   viaja dentro do carimbo e o fechamento o grava em `preorder_over_plan.note`
   (#3688); o corpo do fechamento não tem campo de motivo.
-- Lote da data futura já produzido, nada em aberto (`stock.closed_on`): quantidade nova é
-  recusada com `preorder_lot_closed`, sem carimbo que a libere (dono, 29/12/2026).
+- Lote da data futura já produzido, nada em aberto (`stock.closed_on`): vende o que o lote
+  tem livre, e o que passa disso é recusado com `preorder_lot_closed`, dizendo quanto resta,
+  sem carimbo que o libere (dono, 29/12/2026: "nem por remanejamento. As quantidades já
+  estão consolidadas"). A régua é uma só, `stock.beyond_closed_lots`.
 - `payment_collection = on_delivery` em RETIRADA de outro dia é recusado com
   `pay_at_pickup_other_day` (D-041: encomenda de outro dia cobra antes; a tela não
   oferece "Na retirada").

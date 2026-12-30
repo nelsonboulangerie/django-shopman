@@ -254,7 +254,8 @@ def apply_final_items(
     if order.status in GOODS_STILL_IN_THE_HOUSE:
         if require_stock and not date_moves:
             stock.refuse_closed_lots(
-                items, get_commitment_date(order), before=[order_composition.as_payload(item) for item in before],
+                items, get_commitment_date(order), channel_ref=order.channel_ref,
+                before=[order_composition.as_payload(item) for item in before],
             )
         outcome["stock"] = {"skipped": "date_moves"} if date_moves else stock.reconcile_to_items(
             order, items=items, reference=stock_reference, require_all=require_stock,

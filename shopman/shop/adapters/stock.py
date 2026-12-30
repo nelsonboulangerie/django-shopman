@@ -277,6 +277,21 @@ def _free_by_eligible_quant(sku: str, *, target_date: date | None, channel_ref: 
     return {quant.pk: quant.available for quant in eligible}
 
 
+def free_to_hold(sku: str, *, target_date: date | None, channel_ref: str | None, lock: bool = False) -> Decimal:
+    """O livre que uma reserva para ``target_date`` alcança no canal, somados os saldos.
+
+    ``lock`` trava os saldos antes de medir (dentro da transação de quem chama): a medida
+    vale até ela terminar, na mesma ordem em que a reserva os trava.
+    """
+    free = _free_by_eligible_quant(sku, target_date=target_date, channel_ref=channel_ref)
+    if lock and free:
+        from shopman.stockman.models import Quant
+
+        list(Quant.objects.select_for_update().filter(pk__in=free).order_by("pk").values_list("pk", flat=True))
+        free = _free_by_eligible_quant(sku, target_date=target_date, channel_ref=channel_ref)
+    return sum(free.values(), Decimal("0"))
+
+
 # Teto de reservas parciais por item: cada uma exige um quant com livre, e uma
 # vitrine real tem poucos. 20 é folga larga e ainda mantém o pior caso barato.
 _MAX_PARTIAL_HOLDS = 20

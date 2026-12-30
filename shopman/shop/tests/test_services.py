@@ -208,6 +208,7 @@ class TestAvailabilityListingMembership:
 
         assert result.get("error_code") != "below_min_qty"
 
+    @pytest.mark.channels("ifood")
     @patch("shopman.shop.services.availability.get_adapter")
     def test_check_forwards_target_date_to_stock_adapter(self, mock_get_adapter):
         from shopman.shop.services import availability

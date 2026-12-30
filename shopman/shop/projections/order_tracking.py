@@ -354,7 +354,7 @@ class TrackingData:
     delivery_address: str = ""
     # Como esta tela foi aberta (DEV-2026-093): ``full`` (quem fez o pedido, a conta
     # dona, staff) ou ``capability`` (só o link do aviso). Na capacidade, o endereço
-    # sai abreviado e as ações que pedem entrada saem da lista; ``login_required_for``
+    # sai abreviado, a observação não sai e as ações que pedem entrada saem da lista; ``login_required_for``
     # diz quais saíram, para a tela convidar a entrar no lugar delas.
     access_mode: str = "full"
     login_required_for: tuple[str, ...] = ()
@@ -420,7 +420,8 @@ def build_tracking(order, *, is_debug: bool = False, access_mode: str = "full") 
     """Build the full tracking data projection for an order.
 
     ``access_mode="capability"`` (aberto só pelo link do aviso, DEV-2026-093): o
-    endereço de entrega sai abreviado (rua e bairro) e cancelar, pedir de novo e
+    endereço de entrega sai abreviado (rua e bairro), a observação do pedido não sai
+    (pode dizer uma alergia, e o link se encaminha) e cancelar, pedir de novo e
     avaliar saem das ações. Decidido aqui, no servidor; a tela só desenha.
     """
     data = _build_tracking(order, is_debug=is_debug)
@@ -445,6 +446,7 @@ def _as_capability_view(order, data: TrackingData) -> TrackingData:
             actions=tuple(a for a in data.promise.actions if a.ref not in CAPABILITY_WITHHELD_ACTIONS),
         ),
         delivery_address=abbreviated_delivery_address(order) if data.delivery_address else "",
+        customer_notes="",
         access_mode=customer_orders.ACCESS_CAPABILITY,
         login_required_for=tuple(withheld),
     )

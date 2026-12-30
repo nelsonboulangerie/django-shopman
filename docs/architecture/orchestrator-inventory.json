@@ -1875,6 +1875,7 @@
             "create_holds_up_to",
             "extend_hold",
             "find_holds_by_reference",
+            "free_to_hold",
             "fulfill_hold",
             "get_availability",
             "get_availability_for_skus",

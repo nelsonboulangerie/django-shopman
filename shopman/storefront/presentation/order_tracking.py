@@ -438,7 +438,7 @@ class OrderTrackingProjection:
     customer_notes: str = ""
     delivery_address: str = ""
     # ``full`` ou ``capability`` (aberto só pelo link do aviso). Na capacidade, o
-    # endereço já vem abreviado e o convite para entrar ocupa o lugar das ações que
+    # endereço já vem abreviado, a observação vem vazia e o convite para entrar ocupa o lugar das ações que
     # pedem a entrada (DEV-2026-093).
     access_mode: str = "full"
     login_invite: TrackingLoginInviteProjection | None = None
