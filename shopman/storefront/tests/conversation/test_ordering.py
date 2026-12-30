@@ -5,10 +5,13 @@ from __future__ import annotations
 import pytest
 from shopman.orderman.models import Order
 
+from shopman.shop.conversational.kernel.contracts import Party
 from shopman.shop.services import order_view_link
+from shopman.storefront.conversation import shell
 from shopman.storefront.conversation.shelf import ShopShelf
 from shopman.storefront.tests.conversation._phone import CPF, ask, say
-from shopman.storefront.tests.conversation.test_closing import ready
+from shopman.storefront.tests.conversation.test_acting import put
+from shopman.storefront.tests.conversation.test_closing import ordered, ready
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
@@ -67,3 +70,11 @@ def test_the_document_goes_into_the_order_and_never_to_the_mind(asked):
     asked.says("sim")
     assert Order.objects.get().data["fiscal"] == {"tax_id": "39053344705"}
     assert not [one for one in (CPF, "39053344705") if one in "".join(asked.mind.read)]
+
+
+def test_in_the_same_turn_the_person_is_asked_and_called_once(phone):
+    """O alvo de fechar, do documento e da equipe é a própria oferta; o de cancelar, o pedido."""
+    order, _ask = ordered(phone.world), ready(phone.world, put("PAO", 1))
+    view = shell.STORE().look(Party(str(phone.talk.pk), "verified", 0), "", {})
+    about = {offer.ref: [name for name in offer.args if name not in offer.sets] for offer in view.offers if offer.ref in ("cancel", "document", "person")}
+    assert about == {"cancel": ["order"], "document": [], "person": []} and order.ref in view.read
