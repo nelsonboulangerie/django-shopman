@@ -1426,6 +1426,20 @@ def every_answer_out_of_shape_gets_the_house_phrase_within_steps_and_deadline(ne
     quiet(slow)
 
 
+@proof()
+def request_and_speech_in_the_same_answer_the_request_counts_and_the_speech_is_dropped(new):
+    """A IA pediu e falou na mesma resposta: vale o pedido. A fala, escrita antes do resultado, não sai; ela fala no passo seguinte."""
+    w = new(Bakery)
+    w.shell.says("um pão, por favor")
+    w.model = Mind(w, {"calls": [{"offer": "put:pao", "args": {"qty": 1}}], "lines": ["Coloquei 5 pães na sua sacola!"]},
+                   {"lines": ["Mais alguma coisa?"]})
+    w.run()
+    assert w.store.state["cart"] == {"pao": 1}, "o pedido que veio junto da fala vale"
+    assert "5 pães" not in w.message and "Mais alguma coisa?" in w.message and "Entrou: 1 Pão." in w.message
+    assert len(w.model.tables) == 2, "a fala descartada não custa uma ida a mais nem volta como recusa"
+    quiet(w)
+
+
 # ── A IA pede de novo a consulta que já está na mesa ─────────────────────────
 @proof()
 def look_already_on_the_table_gets_a_notice(new):
