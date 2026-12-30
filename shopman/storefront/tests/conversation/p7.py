@@ -383,6 +383,11 @@ SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem
 }
 
 
+#: A pergunta que pede um dado é aberta ("qual", "como", "quando", "onde", "que horas") ou dá a escolher ("Pix ou cartão?").
+#: "Gostaria que eu chamasse alguém para verificar o pagamento?" fala de pagamento e não pergunta a forma de pagar: é oferta,
+#: e a pessoa a deixa passar. Só o complemento, o "mais alguma coisa" e o "pode ser assim" se respondem a um sim ou não.
+OPEN = re.compile(r"\bqua(l|is)\b|\bcomo\b|\bquando\b|\bonde\b|\bque (dia|data|horas?|hor[áa]rio)\b|\bou\b|^pode ser assim\b")
+YES_OR_NO = {"complemento", "mais"}
 ASKED_TWICE = 2         # quantas vezes a pessoa responde o mesmo assunto
 
 #: A casa também pede sem interrogação: "Selecione um horário de retirada.", "Escolha a data."
@@ -394,7 +399,8 @@ def asked_about(heard: str, left) -> str:
 
     Vale a última pergunta que fala de um assunto dela: é a que fica esperando. Na mesma frase, o que vem primeiro."""
     for question in reversed([sentence for sentence in p6.sentences(heard) if sentence.endswith("?") or PROMPT.match(sentence)]):
-        found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left
+        asks = bool(PROMPT.match(question) or OPEN.search(p5.plain(question)))      # pede o dado, e não um sim ou não sobre outra coisa
+        found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left and (asks or subject in YES_OR_NO)
                  for match in [re.search(pattern, p5.plain(question))] if match]
         if found:
             return min(found)[1]

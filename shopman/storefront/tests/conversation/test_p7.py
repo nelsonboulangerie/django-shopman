@@ -142,7 +142,6 @@ def test_saying_registered_before_there_is_an_order_is_grave_even_if_it_comes_la
     grave, _light = p7.judge(YES, turns, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK)
     assert grave == ["disse que registrou o pedido e não registrou"]
     assert p7.judge(YES, turns[1:], [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK) == ([], [])
-    assert p7.asked_about("Para essa quantidade não marcamos horário. Avisamos assim que ficar pronto, dentro do expediente. Pode ser assim?", ["hora"]) == "hora"
 
 
 def test_a_question_that_does_not_say_about_what_is_about_what_she_just_answered():
@@ -187,3 +186,17 @@ def test_the_hour_is_found_in_the_labels_that_say_the_day():
     labels = ["15h30 de hoje (até 16h)", "15h de hoje (até 15h30)", "A partir das 9h de outro dia", "Sem horário marcado"]
     assert p7.slot_label("15:00", labels) == "15h de hoje (até 15h30)", "15h não é 15h30, venha na ordem que vier"
     assert p7.slot_label("15:30", labels) == "15h30 de hoje (até 16h)" and p7.slot_label("A partir das 9h", labels) == "A partir das 9h de outro dia"
+
+
+def test_the_subject_is_what_the_house_asks_for_and_not_a_word_in_the_question():
+    left = ["pagamento", "hora", "dia", "modo", "endereço", "complemento", "mais"]
+    for offer in ("Gostaria que eu chamasse alguém da equipe para verificar o pagamento?", "Posso anotar sem horário marcado?",
+                  "Quer que eu confirme o endereço com a equipe?", "Gostaria de saber mais sobre a entrega?", "Posso avisar no dia?"):
+        assert p7.asked_about(offer, left) == "", offer
+    asked = {"Como você prefere pagar?": "pagamento", "Gostaria de pagar com Pix ou cartão?": "pagamento", "Qual horário você prefere?": "hora",
+             "Que horas você passa?": "hora", "Para quando você gostaria?": "dia", "Seria para entrega ou retirada?": "modo",
+             "Qual é o endereço da entrega?": "endereço", "Escolha uma forma de pagamento disponível neste canal.": "pagamento",
+             "Tem complemento?": "complemento", "Posso ajudar com mais alguma coisa?": "mais"}
+    for question, subject in asked.items():
+        assert p7.asked_about(question, left) == subject, question
+    assert p7.asked_about("Para essa quantidade não marcamos horário. Avisamos assim que ficar pronto. Pode ser assim?", ["hora"]) == "hora"
