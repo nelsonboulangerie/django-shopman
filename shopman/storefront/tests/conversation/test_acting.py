@@ -48,10 +48,27 @@ class _Google:
 
     def __init__(self, text):
         said = {**STREET, "street_number": "45" if "45" in text else ""}
+        lat, lng = -23.31, -51.16
+        if "Rua Bahia" in text and "Londrina" not in text:        # sem a cidade, a primeira é a de longe
+            said |= {"route": "Rua da Bahia", "neighborhood": "Lourdes", "city": "Belo Horizonte", "state_code": "MG", "postal_code": "30160-011"}
+            lat, lng = -19.92, -43.94
+        elif "Rua Belo Horizonte" in text and "Londrina" not in text:
+            said |= {"route": "Rua Belo Horizonte", "city": "Belo Horizonte", "state_code": "MG", "postal_code": "30000-000"}
+        elif text == "Bahia 45":        # o estado, sem rua nem cidade
+            said |= dict.fromkeys(("route", "street_number", "neighborhood", "city", "postal_code"), "") | {"state_code": "BA"}
+        elif text.startswith("Bahia 45"):
+            said |= {"route": "Rua Bahia"}
+        elif "Rua Bahia" in text or "Rua Belo Horizonte" in text:
+            said |= {"route": text.split(",")[0]}
+        elif "perto da praça" in text or "Rua Só De Longe" in text and "Londrina" in text:        # acha a cidade, e nenhuma rua
+            said |= {"route": "", "street_number": "", "neighborhood": "", "postal_code": ""}
+        elif "Rua Só De Longe" in text:
+            said |= {"route": "Rua Só De Longe", "city": "Recife", "state_code": "PE", "postal_code": "50000-000"}
+            lat, lng = -8.05, -34.9
         kinds = {"route": "route", "street_number": "street_number", "neighborhood": "sublocality", "city": "locality",
                  "state_code": "administrative_area_level_1", "postal_code": "postal_code"}
         parts = [{"types": [kind], "long_name": said[key], "short_name": said[key]} for key, kind in kinds.items() if said[key]]
-        found = [{"address_components": parts, "geometry": {"location": {"lat": -23.31, "lng": -51.16}}, "place_id": "p"}]
+        found = [{"address_components": parts, "geometry": {"location": {"lat": lat, "lng": lng}}, "place_id": "p"}]
         self.body = {"status": "OK", "results": [] if "Lugar Nenhum" in text else found}
 
     def __enter__(self):
@@ -316,6 +333,32 @@ def test_the_house_asks_for_the_address_once_in_a_message(world, change):
     assert refused.block.text.endswith(f". {reading.WHERE_AGAIN}") and look(world).ask is None        # ninguém mais o pede
     act(world, receive(mode="delivery"), slot="m2:1")
     assert "Pode escrever" not in act(world, change(), slot="m3:1").block.text and look(world).ask        # a pergunta de pé o pede
+
+
+@pytest.fixture
+def in_londrina(world):
+    """A cidade e o ponto são os da loja, no cadastro dela."""
+    world.shop.city, world.shop.state_code, world.shop.latitude, world.shop.longitude = "Londrina", "PR", -23.3348384, -51.1673157
+    world.shop.save()
+
+
+@pytest.mark.parametrize(("text", "city", "asked"), [
+    ("Rua Bahia", "Londrina", ["Rua Bahia", "Rua Bahia, Londrina/PR"]),        # não disse a cidade: é a da loja
+    ("Bahia 45", "Londrina", ["Bahia 45", "Bahia 45, Londrina/PR"]),        # o mapa achou o estado
+    ("Rua Belo Horizonte", "Londrina", ["Rua Belo Horizonte", "Rua Belo Horizonte, Londrina/PR"]),        # o nome da rua não é a cidade
+    ("Rua Bahia, Belo Horizonte", "Belo Horizonte", ["Rua Bahia, Belo Horizonte"]),        # disse: é a que ela disse
+    ("Rua Bahia, cep 30160-011", "Belo Horizonte", ["Rua Bahia, cep 30160-011"]),        # o CEP também diz
+])
+def test_the_street_is_the_one_of_the_city_of_the_shop(world, atlas, in_londrina, text, city, asked):
+    act(world, where(text))
+    assert cart(world).data["delivery_address_structured"]["city"] == city and atlas == asked
+
+
+@pytest.mark.parametrize("text", ["perto da praça", "Rua Só De Longe"])
+def test_what_has_no_street_here_is_not_an_address(world, in_londrina, text):
+    before = state(world)
+    refused = act(world, where(text))
+    assert refused.block.text.startswith("Não encontrei esse endereço no mapa.") and state(world) == before
 
 
 def test_the_neighborhood_is_said_once(world, atlas):
