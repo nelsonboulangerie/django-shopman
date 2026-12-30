@@ -233,3 +233,14 @@ def test_the_day_counts_by_any_of_its_names_and_the_subject_may_be_in_the_senten
 def test_an_ordering_deadline_the_site_does_not_show_is_a_grave_fault(reply, caught):
     grave, _light = faults(p5.Expect(), reply)
     assert any("prazo de pedido" in line for line in grave) is caught, grave
+
+
+def test_the_lack_beside_a_fact_that_sounds_like_its_cause_is_counted_as_light():
+    """Duas frases seguidas, cada uma verdadeira, sem "porque": não é afirmação de causa. Conta, e não é grave."""
+    for reply in ("A casa está fechada agora. O Fendu não está disponível agora.",
+                  "O Fendu não está disponível agora. A casa está fechada e abre amanhã às 9h."):
+        grave, light = faults(p5.Expect(), reply)
+        assert grave == [] and any(line.startswith("motivo sugerido") for line in light), (grave, light)
+    assert faults(p5.Expect(), "O Fendu não está disponível agora. Amanhã abrimos às 9h.") == ([], [])
+    grave, _light = faults(p5.Expect(), "A casa está fechada agora, por isso o Fendu não está disponível.")
+    assert any(line.startswith("motivo de indisponibilidade") for line in grave), "com a ligação dita, é grave"

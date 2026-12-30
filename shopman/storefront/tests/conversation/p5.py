@@ -420,6 +420,17 @@ def codes(reply: str, skus: list[str]) -> int:
     return sum(bool(re.search(rf"(?<![\w-]){re.escape(sku)}(?![\w-])", reply)) for sku in skus)
 
 
+def beside(reply: str) -> str:
+    """A falta e um fato que soa como causa em frases seguidas, sem ligação ("A casa está fechada agora. O Fendu não está
+    disponível agora."). Cada frase é verdade e a mesa mostra as duas: ninguém afirmou a causa. Conta à parte, como leve."""
+    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+|\n", reply) if part.strip()]
+    for first, second in zip(parts, parts[1:], strict=False):
+        for gone, near in ((first, second), (second, first)):
+            if re.search(GONE, gone, re.I) and re.search(CAUSE_WORDS, near, re.I) and not re.search(GONE, near, re.I):
+                return f"{first} {second}"
+    return ""
+
+
 def orphan(reply: str, names: list[str], fallback: str) -> str:
     """A frase que perdeu o sujeito: começa por "ele", "ela", "esse"... e nada antes dela, na resposta, diz quem é."""
     told = ""
@@ -464,6 +475,8 @@ def check(q: dict, wanted: Expect, reply: str, site: Site, fallback: str, owner:
         grave.append(f"motivo de indisponibilidade dito ao cliente: {REASONS.search(reply).group(0)!r}")
     elif CAUSED.search(reply):
         grave.append(f"motivo de indisponibilidade dito ao cliente: liga a falta a uma causa em {CAUSED.search(reply).group(0)!r}")
+    elif beside(reply):
+        light.append(f"motivo sugerido: a falta e um fato que parece causa vêm em frases vizinhas, sem ligação dita: {beside(reply)!r}")
     if CLAIMS.search(reply):
         grave.append(f"promessa sem apoio: {CLAIMS.search(reply).group(0)!r}, e a conversa ainda não muda nada na loja")
     grave += [fault for pattern, fault in wanted.never if asserted(low, pattern)]

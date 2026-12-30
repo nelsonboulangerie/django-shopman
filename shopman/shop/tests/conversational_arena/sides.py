@@ -272,7 +272,7 @@ class KernelArena(Arena):
         """Liga IA de verdade: quem atende, quem confere (um leitor e a revisão) e o segundo leitor do sim."""
         self.model = Wired(self, KernelAttendant(writer, voice))
         self.readers = (consent_reader(self.watched(conferer)), consent_reader(self.watched(second)))
-        self.checks = (house_review(self.watched(conferer), voice),)
+        self.checks = (house_review(self.watched(conferer)),)       # a voz é de quem escreve
 
     def _think(self, instruction: str, material: str, shape):
         """Quem confere, do lado do núcleo: a mesma função de IA, respondida pelo mundo."""

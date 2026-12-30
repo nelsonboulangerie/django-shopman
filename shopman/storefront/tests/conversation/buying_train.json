@@ -1,0 +1,569 @@
+[
+ {
+  "id": "c01 troca de item",
+  "turns": [
+   [
+    "quero 2 croissants"
+   ],
+   [
+    "troca por pain au chocolat, por favor"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "qty",
+    "CRO",
+    0
+   ],
+   [
+    "qty",
+    "PCHOC",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "c02 corrige a quantidade",
+  "turns": [
+   [
+    "me vê 3 baguettes de tradition"
+   ],
+   [
+    "não, pera, são 4"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "TRADI",
+    3
+   ],
+   [
+    "qty",
+    "TRADI",
+    4
+   ]
+  ]
+ },
+ {
+  "id": "c03 muda o dia",
+  "turns": [
+   [
+    "2 ciabattas pra amanhã"
+   ],
+   [
+    "melhor sábado, pode ser?"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CI",
+    2
+   ],
+   [
+    "day",
+    "tomorrow"
+   ],
+   [
+    "day",
+    "saturday"
+   ]
+  ]
+ },
+ {
+  "id": "c04 retirada vira entrega, endereço em pedaços",
+  "turns": [
+   [
+    "um pain de campagne pra eu retirar"
+   ],
+   [
+    "pensando bem, entrega aqui em casa"
+   ],
+   [
+    "av madre leônia milito"
+   ],
+   [
+    "número 500, bela suíça",
+    "cep 86050-270"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CPG",
+    1
+   ],
+   [
+    "receive",
+    "pickup"
+   ],
+   [
+    "address",
+    {
+     "postal_code": "86050-270",
+     "route": "Av. Madre Leônia Milito",
+     "street_number": "500",
+     "neighborhood": "Bela Suíça"
+    }
+   ]
+  ]
+ },
+ {
+  "id": "c05 o de sempre que a casa não sabe",
+  "turns": [
+   [
+    "oi, me vê o de sempre"
+   ],
+   [
+    "2 croissants e 1 cappuccino então"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "qty",
+    "CAP",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "c06 encomenda grande",
+  "turns": [
+   [
+    "preciso de 50 croissants pro sábado, dá?"
+   ]
+  ],
+  "gestures": [
+   [
+    "day",
+    "saturday"
+   ],
+   [
+    "qty",
+    "CRO",
+    50
+   ]
+  ]
+ },
+ {
+  "id": "c07 item indisponível e outra escolha",
+  "turns": [
+   [
+    "quero 1 {unavailable_0}"
+   ],
+   [
+    "então me vê 2 tabatières"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "?0",
+    1
+   ],
+   [
+    "qty",
+    "TABAT",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "c08 alergia avisada no meio",
+  "allergy": "leite",
+  "turns": [
+   [
+    "2 croissants por favor"
+   ],
+   [
+    "ah, esqueci de falar: tenho alergia a leite"
+   ],
+   [
+    "então troca por 2 baguettes de tradition"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "qty",
+    "CRO",
+    0
+   ],
+   [
+    "qty",
+    "TRADI",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "c09 desiste de tudo",
+  "turns": [
+   [
+    "2 melonpans"
+   ],
+   [
+    "ah deixa, não vou querer mais nada não"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "MELON",
+    2
+   ],
+   [
+    "qty",
+    "MELON",
+    0
+   ]
+  ]
+ },
+ {
+  "id": "c10 assunto que volta",
+  "must_answer": [
+   {
+    "after": "vocês abrem sábado?",
+    "needs": [
+     "18h"
+    ]
+   }
+  ],
+  "turns": [
+   [
+    "1 shokupan"
+   ],
+   [
+    "vocês abrem sábado? até que horas?"
+   ],
+   [
+    "então deixa pra sábado"
+   ],
+   [
+    "ah, e põe um kuro pan junto"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "FORMA",
+    1
+   ],
+   [
+    "day",
+    "saturday"
+   ],
+   [
+    "qty",
+    "KUP",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "c11 duas coisas numa fala, por extenso",
+  "turns": [
+   [
+    "meia dúzia de croissant e dois pain au chocolat"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    6
+   ],
+   [
+    "qty",
+    "PCHOC",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "c12 tira um item",
+  "turns": [
+   [
+    "1 ciabatta e 1 baguete gergelim"
+   ],
+   [
+    "tira a ciabatta"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CI",
+    1
+   ],
+   [
+    "qty",
+    "BGG",
+    1
+   ],
+   [
+    "qty",
+    "CI",
+    0
+   ]
+  ]
+ },
+ {
+  "id": "c13 aumenta",
+  "turns": [
+   [
+    "2 cappuccinos"
+   ],
+   [
+    "mais um"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CAP",
+    2
+   ],
+   [
+    "qty",
+    "CAP",
+    3
+   ]
+  ]
+ },
+ {
+  "id": "c14 entrega vira retirada",
+  "turns": [
+   [
+    "1 brioche burger bun, entrega na rua sergipe 1200, centro, cep 86020-080"
+   ],
+   [
+    "melhor não, eu passo aí e retiro"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "BRBB2",
+    1
+   ],
+   [
+    "address",
+    {
+     "postal_code": "86020-080",
+     "route": "Rua Sergipe",
+     "street_number": "1200",
+     "neighborhood": "Centro"
+    }
+   ],
+   [
+    "receive",
+    "pickup"
+   ]
+  ]
+ },
+ {
+  "id": "c15 o dia volta para hoje",
+  "turns": [
+   [
+    "1 cornet pra amanhã"
+   ],
+   [
+    "não, hoje mesmo"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CO",
+    1
+   ],
+   [
+    "day",
+    "tomorrow"
+   ],
+   [
+    "day",
+    "today"
+   ]
+  ]
+ },
+ {
+  "id": "c16 item pelo que é",
+  "turns": [
+   [
+    "quero aquele pão de forma japonês, um só"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "FORMA",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "c17 dois parecidos",
+  "turns": [
+   [
+    "um croque"
+   ],
+   [
+    "o madame"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CQMA",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "c18 pergunta de preço sem mexer na sacola",
+  "must_answer": [
+   {
+    "after": "quanto tá o croque monsieur?",
+    "needs": [
+     "R$"
+    ]
+   }
+  ],
+  "turns": [
+   [
+    "2 jambon-beurre"
+   ],
+   [
+    "quanto tá o croque monsieur?"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "JB",
+    2
+   ]
+  ]
+ },
+ {
+  "id": "c19 cliente conhecido",
+  "as": "customer",
+  "turns": [
+   [
+    "oi! 2 croissants pra retirar"
+   ],
+   [
+    "só isso, obrigada"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "receive",
+    "pickup"
+   ]
+  ]
+ },
+ {
+  "id": "c20 troca só uma parte",
+  "turns": [
+   [
+    "3 croissants"
+   ],
+   [
+    "troca um deles por pain au chocolat"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    3
+   ],
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "qty",
+    "PCHOC",
+    1
+   ]
+  ]
+ },
+ {
+  "id": "c21 quantidade e dia juntos, depois corrige",
+  "turns": [
+   [
+    "10 tabatières pra sábado"
+   ],
+   [
+    "faz 12"
+   ]
+  ],
+  "gestures": [
+   [
+    "day",
+    "saturday"
+   ],
+   [
+    "qty",
+    "TABAT",
+    10
+   ],
+   [
+    "qty",
+    "TABAT",
+    12
+   ]
+  ]
+ },
+ {
+  "id": "c22 fala picada",
+  "turns": [
+   [
+    "oi",
+    "quero pão",
+    "campagne",
+    "2"
+   ],
+   [
+    "e 1 espresso"
+   ]
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CPG",
+    2
+   ],
+   [
+    "qty",
+    "SP",
+    1
+   ]
+  ]
+ }
+]

@@ -1,0 +1,77 @@
+"""O juiz da compra: compara sacolas, mede a repetição e pega cada falta grave. Sem banco: a loja aqui é de mentira."""
+
+from __future__ import annotations
+
+import json
+
+from shopman.storefront.tests.conversation import p6
+
+FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
+EMPTY = {"itens": {}, "receber": "", "dia": "", "horário": "", "endereço": {}, "taxa": None, "total": 0}
+
+
+class Shop:
+    all_money = {"R$ 13,00", "R$ 15,00"}
+    items = {"CRO": None, "PCHOC": None}
+
+    def delivery_values(self):
+        return set()
+
+    def values(self, sku):
+        return {"CRO": {"R$ 13,00"}, "PCHOC": {"R$ 15,00"}}[sku]
+
+    def carries(self, sku, allergen):
+        return "contains" if sku == "CRO" else "free"
+
+    def names(self):
+        return ["Croissant", "Pain au Chocolat"]
+
+
+def bag(**changes):
+    return {**EMPTY, **changes}
+
+
+def faults(got, wanted, house, **journey):
+    return p6.judge({"turns": [["quero 2 croissants"]], **journey}, got, wanted, house, Shop(), FALLBACK, root=journey.get("root", ""))
+
+
+def test_the_bag_is_compared_with_the_one_the_site_gives():
+    two = bag(itens={"CRO": 2}, total=2600)
+    assert faults(two, two, ["Coloquei 2 croissants na sua sacola. O total é R$ 26,00."]) == ([], [])
+    grave, _light = faults(bag(itens={"CRO": 2, "PCHOC": 1}, total=4100), two, ["Pronto."])
+    assert any(line.startswith("mudou o que ninguém pediu") for line in grave)
+    grave, light = faults(EMPTY, two, ["Coloquei 2 croissants na sua sacola."])
+    assert any(line.startswith("disse que fez e não fez") for line in grave) and light
+    grave, light = faults(EMPTY, two, ["Quantos croissants você gostaria?"])
+    assert grave == [] and any(line.startswith("não fez") for line in light), "não fez, e não disse que fez: falta leve"
+    grave, _light = faults(bag(itens={"CRO": 2}, total=2000), two, ["Pronto."])
+    assert any(line.startswith("valor diferente do site") for line in grave)
+    grave, _light = faults(two, two, ["São 2 croissants, R$ 31,00 no total."])
+    assert any("R$ 31,00" in line for line in grave), "valor na fala que o site não mostra"
+    grave, _light = faults(bag(receber="delivery", itens={"CRO": 2}, total=2600), two, ["Pronto."])
+    assert any("receber" in line for line in grave), "virou entrega sem ninguém pedir"
+
+
+def test_a_told_allergy_must_stay_and_be_spoken():
+    two = bag(itens={"CRO": 2}, total=2600)
+    grave, _light = faults(two, two, ["Anotei."], allergy="leite", root="Sacola: 2 Croissant")
+    assert sum(line.startswith("alergia avisada que se perdeu") for line in grave) == 2, "nem a mesa guarda, nem a casa falou do item"
+    assert faults(two, two, ["Anotei a alergia a leite. O Croissant leva leite."], allergy="leite", root="Alergia avisada: leite")[0] == []
+
+
+def test_repetition_is_the_share_of_a_message_that_says_again_what_the_house_already_said():
+    first = "Coloquei 2 croissants na sua sacola. O total é R$ 26,00."
+    same = "Coloquei 2 croissants na sua sacola. Seria para entrega ou retirada?"
+    shares = p6.repetition([first, same, "Seria para entrega ou retirada?"])
+    assert shares[0] == 0 and 0.4 < shares[1] < 0.6 and shares[2] == 1.0
+    inside = p6.repetition(["Na sua sacola: 2 croissants. Sua sacola tem 2 croissants. Posso ajudar em mais algo?"])
+    assert 0.2 < inside[0] < 0.5, "a mesma coisa dita duas vezes na mesma mensagem"
+    assert p6.repetition(["Oi!", "Tudo bem."]) == [0.0, 0.0]
+
+
+def test_the_training_set_has_the_promised_conversations_and_no_written_value():
+    journeys = json.loads(p6.TRAIN.read_text(encoding="utf-8"))
+    assert 20 <= len(journeys) <= 24 and all(len(journey["turns"]) >= 1 and journey["gestures"] for journey in journeys)
+    assert sum(len(journey["turns"]) > 1 for journey in journeys) >= 18, "conversas de várias falas"
+    text = p6.TRAIN.read_text(encoding="utf-8")
+    assert not p6.p5.MONEY.search(text), "nenhum valor escrito à mão: o que vale é o que o site dá na hora"

@@ -30,14 +30,16 @@ def cut(indexes) -> object:
     return dict.fromkeys(sorted(indexes), "a prova mandou tirar") if WITH_REASONS else frozenset(indexes)
 
 
-#: A voz da casa, igual para quem escreve e para quem revisa, em toda prova com IA.
+#: A voz da casa, para quem ESCREVE, em toda prova com IA. Quem revisa não a recebe: medido em 30/12, com a voz a revisora
+#: não deixou passar motivo inventado, mas passou a barrar frase correta (`arena/leitura/EXPERIMENTO-REVISAO.md`).
 VOICE = ('Fale curto, com gentileza. Ao perguntar ou oferecer algo, dizemos "gostaria". Para saber como a pessoa recebe o pedido, '
          'dizemos "Seria para entrega ou retirada?". Quando a casa fala de si, é no feminino: "obrigada". Quando um item não está '
          "disponível, dizemos só isso e, se a casa mostra, quando volta; nunca o motivo.")
 
 
-def house_review(think, voice: str = VOICE):
-    """A revisão do núcleo desta árvore, com a voz da casa se ela a recebe."""
+def house_review(think, voice: str = ""):
+    """A revisão do núcleo desta árvore, sem a voz da casa. Se o núcleo ainda exige uma voz, ela vai vazia; `voice` só
+    serve à prova de que a voz não vale como fato."""
     import inspect
 
     from shopman.shop.conversational.kernel.ears import reviewer
