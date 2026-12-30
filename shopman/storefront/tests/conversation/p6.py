@@ -354,7 +354,9 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
             heard.append(line["texto"])
         elif line["quem"] == "sacola":
             entered = [sku for sku in line["texto"]["itens"] if sku not in before]
-            if entered and not SAYS_WHEN.search(" ".join(heard)):
+            told_now = " ".join(heard)          # diz quando: com a frase da loja para o item ("Preparado na hora"), ou com outra que diga
+            entered = [sku for sku in entered if p5.plain(site.when(sku)) not in p5.plain(told_now) and not SAYS_WHEN.search(told_now)]
+            if entered:
                 light.append("entrou sem dizer quando fica disponível: " + ", ".join(entered) + f" (a loja sabe: {site.when(entered[0])})")
             before, heard = line["texto"]["itens"], []
     for question in journey.get("must_answer", []):
