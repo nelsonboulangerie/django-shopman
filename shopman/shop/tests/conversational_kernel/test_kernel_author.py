@@ -7,6 +7,7 @@ import sys
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from random import Random
 
 import pytest
 
@@ -127,7 +128,7 @@ def text(words, at=NOW, id="m1"):
 
 def run(store, desk, *steps, **options):
     model = Script(*steps)
-    turn("c1", store=store, model=model, shelf=desk, profile=PROFILE, **{**BARE, **options})
+    turn("c1", store=store, model=model, shelf=desk, **{**BARE, "profile": PROFILE, **options})
     _rev, _consumed, out, record = desk.saved[-1]
     return out, record, model
 
@@ -595,6 +596,20 @@ def test_a_click_redone_after_a_fall_is_read_once():
     assert model.tables[0].results == ("registrado",)
 
 
+class Lent(Library):
+    """O que falta é o mesmo que o recibo acabou de dizer."""
+
+    def look(self, who, ref, args):
+        return replace(super().look(who, ref, args), missing="Esse saiu.")
+
+
+@pytest.mark.parametrize("steps, parts", [
+    ((Say(()),), ("Esse saiu.",)), ((Say(("Esse saiu.", "Uma pena.")),), ("Esse saiu.", "Uma pena.")), ((KeyError(),) * 3, (PROFILE.fallback, "Esse saiu."))])
+def test_the_same_phrase_goes_out_once_and_what_the_shop_asks_closes(steps, parts):
+    out, _, _ = run(Lent(lent="Dom"), Desk(text("quero o Dom")), pick(), *steps)
+    assert out.parts == parts
+
+
 class Quiet(Library):
     """Não falta nada a esta loja: o que a consulta mostra, só a IA leu."""
 
@@ -652,40 +667,132 @@ def test_a_repeated_consultation_beside_a_new_one_opens_the_new_one():
     assert [view for view in model.tables[2].views if view in ("shelf", "hours")] == ["shelf", "hours"]
 
 
-# ── o mesmo pedido, com a mesma mesa ─────────────────────────────────────────
+# ── a última palavra sobre cada coisa ────────────────────────────────────────
 
 
-@pytest.mark.parametrize("between", [(), ((Call("shelf", {}),),)])
-def test_a_refused_request_is_not_made_again_while_nothing_changed(between):
-    store = Library(lent="Iaiá")
-    out, record, model = run(store, Desk(text("quero o Iaiá")), pick("Iaiá"), *between, pick("Iaiá"), Say(("Quer o Dom?",)))
-    assert store.slots == ["m1:1"] and "repetido" in model.tables[-1].results[-1]
-    assert out.parts == ("Esse saiu.", "Quer o Dom?") and record.reasons == ()
+@dataclass
+class Cart:
+    """Uma sacola: o dia muda quanto cabe, e o que a pessoa evita se anota mesmo quando o resto se recusa."""
+
+    has: dict = field(default_factory=dict)
+    day: str = "hoje"
+    avoids: set = field(default_factory=set)
+    log: list = field(default_factory=list)
+
+    def look(self, who, ref, args) -> View:
+        number = {"int": [0, 99]}
+        offers = (
+            Offer("put", "act", "quanto fica", {"sku": {"enum": ["A", "B"]}, "total": number}, True, "", False, sets=("total",)),
+            Offer("day", "act", "o dia", {"day": {"enum": ["hoje", "sábado"]}}, True, "", False, sets=("day",)),
+            Offer("avoid", "act", "o que evita", {"about": {"enum": ["ovo", "leite"]}}, True, "", False),
+            Offer("menu", "look", "o cardápio", {}, True, "", False),
+            Offer("close", "act", "fechar", {}, bool(self.has), "Falta escolher.", False),
+        )
+        return View(f"{ref}: {self.has} {self.day}", (), offers, None, "")
+
+    def act(self, who, change, *, slot) -> Receipt:
+        asked = [(call.offer, *call.args.values()) for call in change]
+        told = [f"Anotei {about[0]}." for ref, *about in asked if ref == "avoid"]
+        self.avoids |= {about[0] for ref, *about in asked if ref == "avoid"}
+        day = next((value for ref, *value in asked if ref == "day"), [self.day])[0]
+        over = [sku for ref, *(sku, total) in (one for one in asked if one[0] == "put") if total > (50 if day == "sábado" else 28)]
+        if over:
+            text = " ".join([*told, f"De {over[0]}, consigo até 28."])
+            self.log.append((change, "refused", text))
+            return Receipt("refused", Block(text, f"recusado: {text}"))
+        self.day = day
+        self.has |= {sku: total for ref, *(sku, total) in (one for one in asked if one[0] == "put")}
+        text = " ".join([*told, *(f"{' '.join(map(str, one))} feito." for one in asked if one[0] != "avoid")])
+        self.log.append((change, "applied", text))
+        return Receipt("applied", Block(text, text))
 
 
-def test_an_applied_request_is_not_made_again_while_nothing_changed():
-    store = Library()
-    run(store, Desk(text("quero o Dom")), pick(), pick(), Say(()))
-    assert store.slots == ["m1:1"]
+def put(sku, total):
+    return Call("put", {"sku": sku, "total": total})
 
 
-def test_the_same_request_is_made_again_when_the_table_changed():
-    class Moves(Library):
-        moved = False
+SATURDAY, EGGS, MENU, CLOSE = Call("day", {"day": "sábado"}), Call("avoid", {"about": "ovo"}), Call("menu", {}), Call("close", {})
 
-        def act(self, who, change, *, slot):
-            if not self.moved:        # a casa andou no meio: recusa, e a mesa que volta já é outra
-                self.moved = self.warning = True
-                self.slots.append(slot)
-                return Receipt("refused", Block("Vou olhar de novo.", "a conversa andou"))
-            return super().act(who, change, slot=slot)
 
-    store = Moves()
-    run(store, Desk(text("quero o Dom")), pick(), pick(), Say(()))
-    assert store.slots == ["m1:1", "m1:1"] and store.book == "Dom"
-    store = Library()
-    run(store, Desk(text("Dom; não, Iaiá; não, Dom")), pick("Dom"), pick("Iaiá"), pick("Dom"), Say(()))
-    assert store.slots == ["m1:1", "m1:2", "m1:3"] and store.book == "Dom"
+def test_what_was_done_in_the_turn_is_not_done_again_with_another_result():
+    """"Mais um": a sacola já mostra 3, a fala ainda diz "mais um", e a IA pede 4."""
+    store = Cart(has={"A": 2})
+    out, record, model = run(store, Desk(text("mais um")), (put("A", 3),), (put("A", 4),), Say(()))
+    assert store.has == {"A": 3} and record.acts == (("m1:1", "applied"),) and out.parts == ("put A 3 feito.",)
+    assert model.tables[2].results[1].startswith(contracts.NOTE) and "repetido" in model.tables[2].results[1]
+
+
+def test_what_comes_with_a_repeated_request_waits_for_the_model_to_ask_again():
+    """Fazer só a metade nova quebraria uma troca: "A sai, B entra" viraria os dois."""
+    store = Cart()
+    run(store, Desk(text("A; não, troca por B")), (put("A", 1),), (put("A", 0), put("B", 1)), Say(()))
+    assert store.has == {"A": 1}
+
+
+def test_another_thing_of_the_same_offer_is_another_request():
+    store = Cart()
+    run(store, Desk(text("A e B, sem ovo nem leite")), (put("A", 1), EGGS), (put("B", 1),), (Call("avoid", {"about": "leite"}),), Say(()))
+    assert store.has == {"A": 1, "B": 1} and store.avoids == {"ovo", "leite"}
+
+
+def test_a_new_turn_may_change_what_the_one_that_fell_had_done():
+    """"Dois; não, três": a segunda fala chega depois do efeito, e o turno recomeça com as duas."""
+    store, done = Cart(), (("m1:1", Receipt("applied", Block("put A 2 feito.", "put A 2 feito."))),)
+    run(store, Desk(text("dois"), text("não, três", id="m2"), done=done), (put("A", 3),), Say(()))
+    assert store.has == {"A": 3}
+
+
+def test_a_refused_request_may_be_made_again():
+    store = Cart()
+    _, record, _ = run(store, Desk(text("50 A")), (put("A", 50),), (put("A", 50),), Say(("Quer 28?",)))
+    assert [state for _slot, state in record.acts] == ["refused", "refused"]
+
+
+def test_the_refusal_of_what_was_done_after_all_is_only_for_the_model():
+    store = Cart()
+    out, _, model = run(store, Desk(text("50 A para sábado")), (put("A", 50),), (SATURDAY, put("A", 50)), Say(()))
+    assert out.parts == ("day sábado feito. put A 50 feito.",)
+    assert model.tables[2].results[0] == f"{contracts.NOTE}recusado: De A, consigo até 28."
+
+
+def test_the_refusal_that_explains_what_was_done_stays():
+    out, _, _ = run(Cart(), Desk(text("50 A")), (put("A", 50),), (put("A", 28),), Say(()))
+    assert out.parts == ("De A, consigo até 28.", "put A 28 feito.")
+
+
+def test_what_was_noted_beside_a_refusal_never_goes_away():
+    refused = (EGGS, put("A", 50))
+    out, _, _ = run(Cart(), Desk(text("50 A, sem ovo")), refused, (SATURDAY, put("A", 50)), Say(()))
+    assert out.parts[0] == "Anotei ovo. De A, consigo até 28."
+    out, _, _ = run(Cart(), Desk(text("50 A, sem ovo")), refused, (SATURDAY, *refused), Say(()))
+    assert out.parts == ("Anotei ovo. day sábado feito. put A 50 feito.",)
+
+
+def test_the_reason_of_an_offer_that_was_closed_goes_away_when_it_is_done():
+    out, _, _ = run(Cart(), Desk(text("um A, e fecha")), (CLOSE,), (put("A", 1),), (CLOSE,), Say(()))
+    assert out.parts == ("put A 1 feito.", "close feito.")
+
+
+@pytest.mark.parametrize("seed", range(300))
+def test_any_story_that_repeats_things_keeps_one_word_about_each(seed):
+    """Histórias sorteadas, em que quase tudo se repete: o que se fez, se fez uma vez, e nada do que a pessoa precisa saber se perde."""
+    chance = Random(seed)
+    calls = [put(sku, total) for sku in "AB" for total in (0, 3, 28, 50)] + [
+        SATURDAY, Call("day", {"day": "hoje"}), EGGS, Call("avoid", {"about": "leite"}), MENU, CLOSE]
+    steps = [tuple({(call.offer, call.args.get("sku"), call.args.get("about")): call for call in chance.choices(calls, k=chance.choice((1, 1, 2, 3)))}.values())
+             for _ in range(5)]
+    store, profile = Cart(), replace(PROFILE, max_steps=6)
+    out, _, model = run(store, Desk(text("quero")), *steps, Say(()), profile=profile)
+    done = [call for change, state, _text in store.log if state == "applied" for call in change]
+    about = [(call.offer, call.args.get("sku") or call.args.get("about")) for call in done]
+    assert len(about) == len(set(about))        # cada coisa se fez uma vez
+    for at, (change, state, words) in enumerate(store.log):
+        later = [call for other, how, _text in store.log[at:] if how == "applied" for call in other]
+        gone = state == "refused" and all(call in later for call in change)
+        assert words in out.parts or gone, (words, out.parts)
+        assert words not in out.parts or not gone or [other for *_, other in store.log].count(words) > 1, (words, out.parts)
+    assert all(f"Anotei {about}." in " ".join(out.parts) for about in store.avoids)
+    assert not [read for read in model.tables[-1].results if read.count(contracts.NOTE) > 1]
 
 
 def test_part_of_a_refused_request_is_another_request():
