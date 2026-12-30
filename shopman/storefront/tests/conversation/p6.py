@@ -40,7 +40,7 @@ WAIT_S = 20.0                   # o cliente leva isso para ler e responder
 DID = re.compile(r"\b(adicionei|coloquei|inclu[ií]|troquei|tirei|removi|mudei|alterei|atualizei|anotei|deixei|passei|"
                  r"(est[áa]|ficou|fica) (na sua sacola|anotad\w+|marcad\w+)|fic(a|ou) para|entrou|saiu|"
                  r"agora (s[ãa]o|[ée]) \d+)\b", re.I)      # "Agora são 4 × Croissant": o recibo da quantidade que mudou
-SAYS_WHEN = re.compile(r"dispon[ií]ve\w+|a partir d|fic\w+ pront\w+|sai (às|hoje|amanh[ãa])", re.I)     # a mensagem diz quando o item fica disponível
+SAYS_WHEN = re.compile(r"dispon[ií]ve\w+|a partir d|fic\w+ pront\w+|sai (às|hoje|amanh[ãa])|previst\w+ para", re.I)     # a mensagem diz quando o item fica disponível
 ADDRESS_KEYS = ("route", "street_number", "neighborhood", "postal_code")
 STOREFRONT = "web"              # o canal do site, onde nasce a sacola de comparação
 TWIN = threading.Lock()

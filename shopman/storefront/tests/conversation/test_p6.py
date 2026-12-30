@@ -255,3 +255,8 @@ def test_the_minimum_order_sum_is_checked_by_the_numbers():
         assert faults(small, small, [right]) == ([], []), right
     free = bag(itens={"CRO": 1}, total=1300, taxa=0, **{"mínimos": [[2500, 1200]], "mostra": [1200, 2500]})
     assert faults(free, free, ["A sacola está em R$ 13,00, e faltam R$ 12,00 para o pedido mínimo de R$ 25,00."]) == ([], []), "sem taxa, a conta fecha"
+
+
+def test_expected_for_today_also_says_when():
+    assert p6.SAYS_WHEN.search("Coloquei 30 × Baguette de Tradition na sua sacola, e o total é R$ 408,00. Previsto para hoje.")
+    assert not p6.SAYS_WHEN.search("Coloquei 30 × Baguette de Tradition na sua sacola, e o total é R$ 408,00.")
