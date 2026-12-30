@@ -134,8 +134,9 @@ def test_the_reason_reaches_who_writes_and_proves_nothing():
     assert out.parts == (PROFILE.fallback, "Qual livro você quer?")
 
 
-def test_the_reviewer_writes_the_claim_and_the_proof_before_the_verdict():
+def test_the_reviewer_writes_the_question_the_claim_and_the_proof_before_the_verdict():
     mind = Mind(PASS)
     reviewer(mind)(("Oi.",), TABLE)
-    fields = list(mind.seen[0][2]["properties"]["lines"]["items"]["properties"])
-    assert fields == ["line", "claims", "proof", "approved", "why"]
+    shape = mind.seen[0][2]["properties"]
+    fields = list(shape["lines"]["items"]["properties"])
+    assert list(shape) == ["asked", "lines"] and fields == ["line", "claims", "proof", "approved", "why"]
