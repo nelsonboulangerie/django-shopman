@@ -37,6 +37,7 @@ from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_iden
 from shopman.shop.services.fulfillment_window import window_label
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.constants import STOREFRONT_CHANNEL_REF
+from shopman.storefront.presentation.cart import present_items, present_summary
 from shopman.storefront.presentation.catalog import build_catalog
 from shopman.storefront.presentation.order_tracking import present_tracking
 from shopman.storefront.presentation.product_detail import build_product_detail
@@ -169,19 +170,20 @@ def _cart(page: _Page) -> None:
         page.add("Sacola: vazia")
         return
     page.add("Sacola:")
-    for number, line in enumerate(cart.lines, start=1):
+    for number, line in enumerate(present_items(cart, channel_ref=page.channel), start=1):
+        waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
         page.add(
             f"{line.sku} | {page.fact(f'cart.{number}', f'{json_quantity(line.qty)} {line.name}')}",
-            line.options_summary, page.fact(f"cart.{number}.total", _money(line.list_total_q)),
-            None if line.is_available else UNAVAILABLE,
-            f"espera a fornada de {_label(line.planned_for_date)}" if line.planned_for_date else None,
+            line.options_summary, page.fact(f"cart.{number}.total", line.line_total_display),
+            None if line.is_available or waiting else UNAVAILABLE,
+            line.promise.text if line.promise else line.planned_for_notice or line.waitlist_notice,
         )
     data = page.cart.data or {}
     day, slot = data.get("delivery_date"), data.get("delivery_time_slot")
     method = (data.get("payment") or {}).get("method")
     page.add(
         *(f"desconto {line.name}: {page.fact(f'cart.discount.{number}', _money(line.amount_q))}"
-          for number, line in enumerate(cart.discount_lines, start=1)),
+          for number, line in enumerate(present_summary(cart).order_discount_lines, start=1)),
         f"total {page.fact('cart.total', _money(cart.grand_total_q))}",
     )
     page.add(

@@ -164,6 +164,14 @@ def _cart_facts(world) -> tuple[dict, list[str], str]:
     return view.facts, [value for ref, value in view.facts.items() if ref.startswith("cart.discount.")], view.read
 
 
+def test_a_promotion_is_in_the_line_and_not_again_in_the_summary(world):
+    journey.seed_promotion(name="Semana do pão", skus=["PAO"], value=10)
+    journey.set_cart_qty(world.client, "PAO", 3)
+    site, (facts, discounts, _read) = world.api("storefront/cart/")["cart"], _cart_facts(world)
+    assert facts["cart.1.total"] == _money(site["items"][0]["line_total_display"]) == "R$ 67,50"
+    assert discounts == [_money(row["amount_display"]) for row in site["order_discount_lines"]] == []
+
+
 def test_without_an_address_the_fee_is_not_said(world):
     Session.objects.update(data={"fulfillment_type": "delivery"})
     view = world.look()

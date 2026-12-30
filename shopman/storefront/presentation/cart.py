@@ -395,42 +395,12 @@ def build_cart(
     session_key = request.session.get("cart_session_key")
     data = cart_data.build_cart(session_key, channel_ref)
 
-    image_by_sku = _image_by_sku(line.sku for line in data.lines)
-    planned_notice_template = (
-        resolve_copy("CART_WAITLIST_PLANNED_DATE", moment="*", audience="*").message or ""
-    ).strip()
-    # Selo do item preparado na hora. Configurável no Admin como todo o resto da voz
-    # da casa — o padrão diz o que É, não o que falta.
-    made_to_order_label = (
-        resolve_copy("PRODUCT_MADE_TO_ORDER", moment="*", audience="*").title or ""
-    ).strip()
-    # Quem já pediu o aviso vê "Anotado" também na sacola — mesmo dono da
-    # pergunta que o card e a PDP usam.
-    subscribed_skus = notify_subscribed_skus(request)
-    # A linha reservada contra o lote que ainda não fechou espera por ele: a
-    # promessa dela é a mesma da ficha, "a partir das" e nunca "agora" (#5074).
-    promise_facts = read_promise_facts(
-        [line.sku for line in data.lines], channel_ref=channel_ref, day_known=True,
-        on_lot=[line.sku for line in data.lines if line.is_awaiting_confirmation],
-    )
-    waitlist_notice = (
-        resolve_copy("CART_WAITLIST_NOTICE", moment="*", audience="*").message or ""
-    ).strip()
     notices = restriction_notices(
         request, [*(line.sku for line in data.lines), *([data.upsell.sku] if data.upsell else [])]
     )
-    items = tuple(
-        _present_line(
-            line, image_by_sku, planned_notice_template, made_to_order_label,
-            notices=notices.get(line.sku, _NO_NOTICES),
-            subscribed_skus=subscribed_skus,
-            promise_facts=promise_facts,
-            waitlist_notice=waitlist_notice,
-        )
-        for line in data.lines
-    )
+    items = present_items(data, channel_ref=channel_ref, request=request, notices=notices)
 
-    summary = _summary(data)
+    summary = present_summary(data)
     min_order = present_minimum_order(data.minimum_order)
     delivery_minimum = present_minimum_order(data.delivery_minimum)
     free_delivery = present_free_delivery(data.free_delivery)
@@ -517,6 +487,47 @@ def build_cart(
         group_savings_message=data.group_savings_message,
         ordering=ordering,
         day=_cart_day(data),
+    )
+
+
+def present_items(
+    data: cart_data.CartProjection,
+    *,
+    channel_ref: str,
+    request: HttpRequest | None = None,
+    notices: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] | None = None,
+) -> tuple[CartItemProjection, ...]:
+    """As linhas da sacola como a tela as mostra. Sem ``request`` (a conversa), só fica de fora o que é do visitante."""
+    image_by_sku = _image_by_sku(line.sku for line in data.lines)
+    planned_notice_template = (
+        resolve_copy("CART_WAITLIST_PLANNED_DATE", moment="*", audience="*").message or ""
+    ).strip()
+    # Selo do item preparado na hora. Configurável no Admin como todo o resto da voz
+    # da casa — o padrão diz o que É, não o que falta.
+    made_to_order_label = (
+        resolve_copy("PRODUCT_MADE_TO_ORDER", moment="*", audience="*").title or ""
+    ).strip()
+    # Quem já pediu o aviso vê "Anotado" também na sacola — mesmo dono da
+    # pergunta que o card e a PDP usam.
+    subscribed_skus = notify_subscribed_skus(request)
+    # A linha reservada contra o lote que ainda não fechou espera por ele: a
+    # promessa dela é a mesma da ficha, "a partir das" e nunca "agora" (#5074).
+    promise_facts = read_promise_facts(
+        [line.sku for line in data.lines], channel_ref=channel_ref, day_known=True,
+        on_lot=[line.sku for line in data.lines if line.is_awaiting_confirmation],
+    )
+    waitlist_notice = (
+        resolve_copy("CART_WAITLIST_NOTICE", moment="*", audience="*").message or ""
+    ).strip()
+    return tuple(
+        _present_line(
+            line, image_by_sku, planned_notice_template, made_to_order_label,
+            notices=(notices or {}).get(line.sku, _NO_NOTICES),
+            subscribed_skus=subscribed_skus,
+            promise_facts=promise_facts,
+            waitlist_notice=waitlist_notice,
+        )
+        for line in data.lines
     )
 
 
@@ -639,7 +650,7 @@ class _CartSummary:
     order_discount_lines: tuple[cart_data.CartDiscountLineProjection, ...]
 
 
-def _summary(data: cart_data.CartProjection) -> _CartSummary:
+def present_summary(data: cart_data.CartProjection) -> _CartSummary:
     """O resumo que fecha com as linhas (decisão do dono 1, 16/11/2026).
 
     O Subtotal é a soma das linhas como a tela as mostra: com promoção do
