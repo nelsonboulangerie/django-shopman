@@ -212,7 +212,9 @@ def _receiving(page: _Page) -> None:
              "de pagar: " + ", ".join(payment_method_label(method) for method in conversation_payment_methods(channel)))
     if "delivery" not in kinds:
         return
-    minimum, free = carts.build_delivery_minimum_progress(0, channel), carts.build_free_delivery_progress(0, channel)
+    groups = page.customer.price_tiers.values_list("ref", flat=True) if page.customer else ()
+    minimum = carts.build_delivery_minimum_progress(0, channel)
+    free = carts.build_free_delivery_progress(0, channel, price_tier_refs=groups)
     page.add(
         "Entrega: a área e a taxa dependem do endereço completo, com número, na sacola",
         f"pedido mínimo {page.fact('delivery.minimum', _money(minimum.minimum_q))}" if minimum else None,
@@ -286,7 +288,7 @@ def _product(page: _Page, sku: str) -> None:
         facts = page.fact(f"nutrition.{sku}", f"{item.nutrition.serving_size_display}: {', '.join(energy + rows)}")
         page.add(f"Informação nutricional: {facts}")
     if not item.can_add_to_cart:
-        other = _instead(sku, page.channel)
+        other = _instead(page, sku)
         page.add(f"No lugar, a casa tem {other['name']} ({other['sku']})" if other else "A casa não tem outro parecido agora")
 
 
@@ -349,9 +351,10 @@ def _dietary(product, label: dict, names: tuple[str, ...]) -> tuple[dict, dict]:
     return read(label), {key: read(part) for key, (part, _diet) in catalog_context.option_labels([product]).items()}
 
 
-def _instead(sku: str, channel: str) -> dict | None:
-    """Um substituto só, da mesma função, que dá para pedir agora."""
-    rows = [row for row in substitutes.find(sku, channel=channel) if row["can_order"]]
+def _instead(page: _Page, sku: str) -> dict | None:
+    """Um substituto só, da mesma função, que dá para pedir no dia da sacola."""
+    day = carts.build_cart(page.cart.session_key, page.channel).cart_date if page.cart else None
+    rows = [row for row in substitutes.find(sku, channel=page.channel, target_date=day) if row["can_order"]]
     entries = {entry.ref: entry for entry in reference.catalog_entries([sku, *(row["sku"] for row in rows)])}
     return next((row for row in rows if not reference.alike_only_in_size(entries[sku], entries[row["sku"]])), None)
 

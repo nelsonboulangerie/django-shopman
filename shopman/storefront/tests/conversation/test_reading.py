@@ -215,6 +215,17 @@ def test_the_map_goes_as_a_link_of_the_house(world):
     assert world.shop.maps_url in link.text and "http" not in link.read
 
 
+def test_what_is_missing_brings_one_other_item_that_can_be_ordered(world, monkeypatch):
+    rows = [{"sku": "BOLO", "name": "Bolo de fubá", "can_order": False}, {"sku": "PAO", "name": "Pão de campanha", "can_order": True}]
+    asked = []
+    monkeypatch.setattr(reading.substitutes, "find", lambda sku, **where: asked.append(where) or rows)
+    assert "No lugar, a casa tem Pão de campanha (PAO)" in world.look("product", sku="FORA").read
+    Session.objects.filter(state="open").update(data={"delivery_date": _in(1).isoformat()})
+    monkeypatch.setattr("shopman.shop.services.availability.session_hold_dates", lambda key: [])        # sem reserva de hoje
+    world.look("product", sku="FORA")
+    assert [where["target_date"] for where in asked] == [None, _in(1)]        # o lote do dia da sacola, e não a sobra de hoje
+
+
 # ── o que é de quem está identificado ─────────────────────────────────────────
 
 
@@ -245,6 +256,11 @@ def test_who_is_in_a_group_gets_the_price_and_the_menu_of_the_group(member):
 def test_who_did_not_prove_the_identity_gets_the_open_menu(member, assurance):
     menu = member.look("menu", assurance, group="tudo", day=_in(0).isoformat())
     assert menu.facts["price.PAO"] == "R$ 25,00" and "price.SECRETO" not in menu.facts
+
+
+def test_the_free_delivery_is_the_one_of_the_group(member):
+    assert member.look().facts["delivery.free"] == "R$ 70,00"
+    assert member.look(assurance="anonymous").facts["delivery.free"] == "R$ 150,00"
 
 
 # ── a pessoa ─────────────────────────────────────────────────────────────────
