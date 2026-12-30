@@ -670,3 +670,17 @@ def test_a_question_in_the_middle_leaves_the_summary_waiting_and_says_nothing_wa
     ask = ready(world)
     out, _record = _turn(world, "até que horas dá para retirar?", Say(("Até as 19h.",)), armed=ask)
     assert out.parts == ("Até as 19h.", look(world).missing) and out.ask is None and "registr" in out.parts[-1]
+
+
+def test_a_no_in_the_turn_says_once_that_nothing_was_registered(world):
+    out, _record = _turn(world, "não", armed=ready(world), readers=(lambda _shown, _said: (False, False),) * 2)
+    assert out.parts == ("Tudo bem, não registrei nada. A sua sacola continua como está.", "Quando quiser fechar o pedido, é só dizer.")
+
+
+def test_the_refusal_of_a_yes_stands_alone_when_the_model_speaks_after_it(world):
+    """A loja conta, a IA fala, a loja pergunta: a recusa não pode apontar para "a pergunta a seguir"."""
+    ask = ready(world)
+    _dearer_unseen(world)
+    out, _record = _turn(world, "sim, e abre amanhã?", Say(("Abrimos às 8h.",)), armed=ask, readers=(lambda _shown, _said: (True, True),) * 2)
+    assert out.parts == ("Algo mudou desde a minha pergunta, então ainda não fiz nada.", "Abrimos às 8h.", out.ask.block.text)
+    assert "R$ 52,00" in out.ask.block.text.replace("\u00a0", " ")

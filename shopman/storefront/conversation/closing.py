@@ -46,9 +46,9 @@ STANDS = timedelta(minutes=30)        # a pergunta que a pessoa pediu e não res
 JUST_ENDED = timedelta(hours=1)        # o pedido que acabou de acabar ainda se conta
 YES_NO = (("yes", "Sim"), ("no", "Agora não"))
 NO_PHONE = "Para registrar o seu pedido, preciso que você entre na sua conta pelo nosso site. A sua sacola continua aqui, como está."
-CHANGED = ("Algo mudou desde a minha pergunta, então ainda não fiz nada. Veja como ficou, por favor.", "o que a pessoa leu não é mais o que há")
+CHANGED = ("Algo mudou desde a minha pergunta, então ainda não fiz nada.", "o que a pessoa leu não é mais o que há")
 NOT_YET = "O seu pedido ainda não foi registrado."
-WAITS = f"{NOT_YET} Quando quiser fechar, é só dizer."
+WAITS = "Quando quiser fechar o pedido, é só dizer."
 WHICH_DOCUMENT = "Qual CPF ou CNPJ você gostaria na nota?"
 LOOSE_DOCUMENT = "Esse número é o CPF ou CNPJ que você gostaria na nota? Se for, me mande de novo, por favor."
 SWAP = "Posso trocar por outro item ou tirar da sacola. Qual você prefere?"        # o que a conversa sabe fazer com o item
@@ -170,7 +170,7 @@ def _why(error: Exception) -> str:
     if getattr(error, "code", "") == "insufficient_supply":
         found = catalog_context.products_by_sku([(error.context or {}).get("sku")], only_published=False)
         name = next((product.name for product in found.values()), "Um item")
-        return f"{name} {reading.UNAVAILABLE}, e por isso ainda não registrei o seu pedido. {SWAP}"
+        return f"Ainda não registrei o seu pedido. {name} {reading.UNAVAILABLE}. {SWAP}"
     known, fields = checkout.map_order_error(error), checkout.map_checkout_error(error)
     if not (known or fields):
         raise error
