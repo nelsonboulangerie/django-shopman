@@ -16,10 +16,10 @@ from collections import Counter
 from .stories import NEVER, lost_yes, story, verdict
 
 
-def count(side: str, stories: int, hostile: bool) -> dict:
+def count(side: str, stories: int, hostile: bool, first: int = 0) -> dict:
     marks, kinds, examples, extras, lost = Counter(), Counter(), {}, Counter(), Counter()
     began = time.time()
-    for seed in range(stories):
+    for seed in range(first, first + stories):
         w = story(side, seed, hostile=hostile)
         lines = verdict(w)
         for mark in {line.split("]")[0].lstrip("[") for line in lines}:
@@ -48,10 +48,11 @@ def count(side: str, stories: int, hostile: bool) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--stories", type=int, default=12000)
+    parser.add_argument("--first", type=int, default=0, help="a primeira semente: para rodar em partes")
     parser.add_argument("--json", help="arquivo para o resultado inteiro")
     parser.add_argument("--sides", default="nucleo", help="lados a contar; o rival ficou na versão da comparação e não roda com a loja nova")
     args = parser.parse_args()
-    results = [count(side, args.stories, hostile) for side in args.sides.split(",") for hostile in (False, True)]
+    results = [count(side, args.stories, hostile, args.first) for side in args.sides.split(",") for hostile in (False, True)]
     print(f"{'lado':8}{'confere':9}" + "".join(f"{mark:>10}" for mark in NEVER) + "   outras marcas")
     for r in results:
         print(f"{r['lado']:8}{r['confere']:9}" + "".join(f"{r['nunca'][mark]:>10}" for mark in NEVER) + f"   {r['outras marcas']}")
