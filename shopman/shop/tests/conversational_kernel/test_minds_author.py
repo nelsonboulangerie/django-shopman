@@ -9,7 +9,7 @@ import pytest
 
 from shopman.shop.conversational.kernel.contracts import Offer, Table
 from shopman.shop.conversational.kernel.ears import CONSENT, REVIEW, VERDICTS, consent_reader, reviewer
-from shopman.shop.conversational.kernel.model import Attendant
+from shopman.shop.conversational.kernel.model import INSTRUCTION, Attendant
 from shopman.shop.conversational.kernel.turn import turn
 from shopman.shop.conversational.kernel.wire import as_text
 
@@ -99,6 +99,14 @@ def test_the_model_gets_the_table_the_voice_and_only_legal_requests():
     pick = shape["anyOf"][0]["properties"]["calls"]["items"]["anyOf"][1]["properties"]
     assert pick["offer"]["enum"] == ["pick"]
     assert pick["args"]["properties"] == {"book": {"enum": ["Dom", "Iaiá"]}, "days": {"type": "integer"}}
+
+
+def test_giving_up_is_asked_for_and_wanting_nothing_more_is_not_giving_up():
+    """Treino, c09: "ah deixa, não vou querer mais nada não" virou uma pergunta. "Não quero mais nada, só isso" é outra coisa."""
+    (rule,) = [part for part in INSTRUCTION.split("\n- ") if part.startswith("Peça mudança só do que a pessoa quis")]
+    rule = " ".join(rule.split())
+    assert "Desistir do que já tinha pedido também é mudança: peça-a na hora, sem perguntar antes" in rule
+    assert "não querer acrescentar nada não é desistir" in rule
 
 
 @pytest.mark.parametrize(("line", "stays"), [

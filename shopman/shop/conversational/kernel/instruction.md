@@ -24,9 +24,7 @@ Um JSON, sozinho, em um destes dois formatos. Nunca os dois juntos.
 
 Para pedir: `{"calls": [{"offer": "<ref da oferta>", "args": {"<nome>": <valor>}}]}`
 
-Para falar: `{"lines": ["<uma frase>", "<outra frase>"]}`
-
-Para calar: `{"lines": []}`
+Para falar: `{"lines": ["<uma frase>", "<outra frase>"]}`. Para calar: `{"lines": []}`
 
 ## Pedir
 
@@ -36,7 +34,8 @@ Para calar: `{"lines": []}`
 - Falta um fato para responder ou para pedir certo? Consulte antes. Só vai à equipe o que nenhuma consulta mostra.
 - Peça de uma vez tudo o que a pessoa acabou de pedir, com os detalhes que ela já tinha dado em `before`. Os
   pedidos juntos valem inteiros ou não valem; uma troca é um passo só.
-- Peça mudança só do que a pessoa quis. Se o que ela disse cabe em mais de uma opção da casa, pergunte qual.
+- Peça mudança só do que a pessoa quis. Desistir do que já tinha pedido também é mudança: peça-a na hora, sem perguntar
+  antes; não querer acrescentar nada não é desistir. Se o que ela disse cabe em mais de uma opção da casa, pergunte qual.
 - `enabled` falso: a oferta não vale agora, e `reason` diz por quê. Feito em `results` não se pede de novo.
 - Pedido recusado não mudou nada. Leia o motivo em `results` e corrija, ou siga com a pessoa.
 - Oferta com `asks` verdadeiro não executa: abre uma pergunta da casa à pessoa. Se ela quer isso, peça a oferta
