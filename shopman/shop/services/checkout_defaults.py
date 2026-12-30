@@ -19,17 +19,9 @@ logger = logging.getLogger(__name__)
 
 CATEGORY = "checkout"
 
+# O que a conta lembra, dito pelo cliente ou inferido do histórico. A observação do pedido fica
+# FORA: ela pode dizer uma alergia, e restrição de saúde só se guarda se a própria pessoa pedir.
 KEYS = (
-    "fulfillment_type",
-    "delivery_address_id",
-    "delivery_timing",
-    "delivery_time_slot",
-    "payment_method",
-    "order_notes",
-)
-
-# Keys that can be inferred from order history (order_notes is explicit-only)
-INFERABLE_KEYS = (
     "fulfillment_type",
     "delivery_address_id",
     "delivery_timing",
@@ -115,7 +107,7 @@ class CheckoutDefaultsService:
             return {}
 
         # Collect signals from orders
-        signals: dict[str, list] = {k: [] for k in INFERABLE_KEYS}
+        signals: dict[str, list] = {k: [] for k in KEYS}
         for order in orders:
             data = order.data or {}
             if ft := data.get("fulfillment_type"):
@@ -143,7 +135,7 @@ class CheckoutDefaultsService:
         # Infer most frequent value for each key
         inferred = {}
         total = len(orders)
-        for key in INFERABLE_KEYS:
+        for key in KEYS:
             if key in existing_explicit:
                 continue
             values = signals[key]

@@ -571,8 +571,6 @@ def save_defaults(intent, *, order_ref: str, enabled: bool) -> None:
             defaults_data["delivery_address_id"] = str(saved.pk)
         if intent.delivery_time_slot:
             defaults_data["delivery_time_slot"] = intent.delivery_time_slot
-    if intent.notes:
-        defaults_data["order_notes"] = intent.notes
 
     CheckoutDefaultsService.save_defaults(
         customer_ref=customer_obj.ref,
@@ -600,7 +598,6 @@ def _post_commit_intent(data: dict, channel_ref: str) -> SimpleNamespace:
         delivery_address_structured=data.get("delivery_address_structured"),
         payment_method=payment.get("method") or "",
         delivery_time_slot=data.get("delivery_time_slot"),
-        notes=data.get("order_notes"),
         channel_ref=channel_ref,
     )
 
