@@ -39,6 +39,7 @@ from .forms import (  # noqa: F401 - `Sight` é a vista que as lojas falsas escr
 
 START = datetime(2026, 12, 29, 10, 0, 0)
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
+TAIL = 20                       # quantas mensagens do fim da conversa a IA lê, como na casca de verdade
 PROFILE = Profile(max_steps=3, deadline_s=8.0, settle_s=5.0, fallback=FALLBACK)
 POSSESSION = frozenset({"took", "returned"})
 CLIENT = ("text", "choice", "sealed:")
@@ -208,7 +209,7 @@ class Shell:
     def load(self, key: str) -> Conversation:
         assert key == self.key
         return Conversation(rev=self.rev, owner=self.owner, pending=tuple(self.pending), armed=self.armed,
-                            armed_at=self.armed_at, shown=self.shown, tail=tuple(self.tail[-8:]),
+                            armed_at=self.armed_at, shown=self.shown, tail=tuple(self.tail[-TAIL:]),
                             assurance=self.assurance, done=self.world.store.done_for(self.pending))
 
     def save(self, expected_rev: int, consumed: tuple[str, ...], out: Out | None, record) -> bool:
@@ -227,12 +228,13 @@ class Shell:
         self.rev += 1
         for inbound in gone:
             if inbound.kind == "text":
-                self.tail.append(inbound.text)
+                self.tail.append(f"a pessoa: {inbound.text}")       # como a casca de verdade: o fim da conversa diz quem falou
             elif inbound.kind not in POSSESSION:
-                self.tail.append(f"[{inbound.kind.split(':')[0]}]")
+                self.tail.append(f"a pessoa: [{inbound.kind.split(':')[0]}]")
         if out is not None:
             self._outbox = (out, [], self.rev)
-            self.tail.append(out.read)
+            if out.read != "":
+                self.tail.append(f"você: {out.read}")
             self.recover()
         return True
 
