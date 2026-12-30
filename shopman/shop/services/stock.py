@@ -256,8 +256,10 @@ def plan_backing_on(skus, day, *, channel_ref: str | None = None) -> dict[str, d
 def closed_on(skus, day) -> set[str]:
     """Os SKUs cujo lote de ``day`` (data FUTURA) já foi produzido, sem nenhum em aberto.
 
-    Fechado não aceita quantidade nova, nem com o gerente (dono, 29/12/2026). Não se conta
-    o que resta: a sobra vende na vitrine, no dia. Hoje devolve vazio.
+    O que o lote tem livre segue à venda para o dia dele, e a mais ninguém vende, nem o
+    gerente (dono, 29/12/2026: "nem por remanejamento. As quantidades já estão
+    consolidadas"). O livre é o do Stockman; a recusa é de ``beyond_closed_lots``. Hoje
+    devolve vazio.
     """
     wanted = sorted({sku for sku in skus or () if sku})
     production = get_adapter("production")
@@ -278,25 +280,65 @@ def open_bundles(lines) -> list[tuple[str, str, Decimal]]:
     ]
 
 
-def closed_lot_message(lines, day) -> str:
-    """A frase da recusa para ``[(sku, nome, quantidade)]``, ou vazio quando nenhum lote está fechado."""
+def beyond_closed_lots(lines, day, *, channel_ref: str | None = None, before=(), lock: bool = False) -> list[dict]:
+    """O que ``[(sku, nome, quantidade)]`` pede além do que o lote já produzido de ``day`` tem livre.
+
+    ``before`` é o que o pedido já tinha, na mesma forma: isso ele não perde, e só o que
+    cresce se compara com o livre. ``lock`` segura o saldo até o fim da transação de quem
+    chama, para o livre medido aqui não sair por outro pedido antes da reserva.
+    """
+    had = _sum_by_sku(open_bundles(before))
     opened = open_bundles(lines)
-    closed = closed_on([sku for sku, _name, _qty in opened], day)
-    names = dict.fromkeys(name for sku, name, _qty in opened if sku in closed)
-    said = [f"O lote de {name} de {day:%d/%m} já foi produzido." for name in names]
-    return " ".join([*said, "Combine outra data."]) if said else ""
+    names = {sku: name for sku, name, _qty in reversed(opened)}
+    more = {sku: qty - had.get(sku, Decimal("0")) for sku, qty in _sum_by_sku(opened).items()}
+    closed = closed_on([sku for sku, qty in more.items() if qty > 0], day)
+    if not closed:
+        return []
+    adapter = get_adapter("stock")
+    free = {sku: adapter.free_to_hold(sku, target_date=day, channel_ref=channel_ref, lock=lock) for sku in closed}
+    return [
+        {"sku": sku, "name": names[sku], "free_qty": free[sku], "has_some": sku in had}
+        for sku, qty in more.items() if sku in closed and qty > free[sku]
+    ]
 
 
-def refuse_closed_lots(items: list[dict], day, *, before: list[dict] | None = None) -> None:
-    """Recusa a quantidade NOVA em lote fechado; ``before`` é o que o pedido já tinha, e isso não se perde."""
+def _sum_by_sku(lines) -> dict[str, Decimal]:
+    total: dict[str, Decimal] = {}
+    for sku, _name, qty in lines:
+        total[sku] = total.get(sku, Decimal("0")) + qty
+    return total
+
+
+def closed_lot_message(beyond: list[dict], day) -> str:
+    """A frase da recusa de ``beyond_closed_lots``, com quanto resta quando resta algo; vazio se nada passa."""
+    if not beyond:
+        return ""
+    said = []
+    for line in beyond:
+        left = ""
+        if line["free_qty"] > 0:
+            verb = "resta" if line["free_qty"] <= 1 else "restam"
+            besides = " além do que este pedido já tem" if line.get("has_some") else ""
+            left = f" e {verb} {_qty_text(line['free_qty'])}{besides}"
+        said.append(f"O lote de {line['name']} de {day:%d/%m} já foi produzido{left}.")
+    way_out = "Diminua a quantidade ou combine" if any(line["free_qty"] > 0 for line in beyond) else "Combine"
+    return " ".join([*said, f"{way_out} outra data."])
+
+
+def _closed_lot_error(beyond: list[dict], day):
     from shopman.orderman.exceptions import ValidationError
 
-    had = _component_quantities(before or [])
-    more = {sku for sku, qty in _component_quantities(items).items() if qty > had.get(sku, Decimal("0"))}
-    lines = open_bundles((item["sku"], item.get("name"), item["qty"]) for item in items)
-    message = closed_lot_message([line for line in lines if line[0] in more], day)
-    if message:
-        raise ValidationError(ReserveRefusal.INSUFFICIENT_SUPPLY.value, message, {"lot_closed": True})
+    return ValidationError(ReserveRefusal.INSUFFICIENT_SUPPLY.value, closed_lot_message(beyond, day), {"lot_closed": True})
+
+
+def refuse_closed_lots(items: list[dict], day, *, before: list[dict] | None = None, channel_ref: str | None = None) -> None:
+    """Recusa o que passa do livre do lote já produzido. Para dentro da transação que vai reservar."""
+    def lines(payload):
+        return [(item["sku"], item.get("name"), item["qty"]) for item in payload or ()]
+
+    beyond = beyond_closed_lots(lines(items), day, channel_ref=channel_ref, before=lines(before), lock=True)
+    if beyond:
+        raise _closed_lot_error(beyond, day)
 
 
 def unplanned_on(skus, day) -> set[str]:
@@ -526,9 +568,11 @@ def with_open_day(readings: dict, day, *, channel_ref: str | None = None) -> dic
 
     if day is None or day <= timezone.localdate() or not readings:
         return readings
-    # Lote da data já produzido (``closed_on``): a sobra dele não é oferta para encomenda.
-    none = {"total_promisable": Decimal("0"), "available": Decimal("0"), "availability_policy": "planned_ok", "is_planned": False}
-    readings = {**readings, **{sku: {**readings[sku], **none} for sku in closed_on(readings, day) if readings[sku]}}
+    # Lote da data já produzido (``closed_on``): o número é o livre dele, teto também do item sem limite.
+    readings = {
+        **readings,
+        **{sku: {**readings[sku], "availability_policy": "planned_ok"} for sku in closed_on(readings, day) if readings[sku]},
+    }
     if channel_ref and not ChannelConfig.for_channel(channel_ref).stock.preorder:
         return readings
     known = {
@@ -725,8 +769,6 @@ def hold(order, *, require_all: bool = False) -> None:
         return
 
     target_date = get_commitment_date(order)
-    if require_all:
-        refuse_closed_lots(items, target_date)
     adopt_session_holds = target_date in (None, timezone.localdate())
     # Encomenda: pedido para data FUTURA não adota os holds da sacola que miram
     # a produção de HOJE: reserva na data-alvo, e quando não há plano para ela
@@ -813,6 +855,11 @@ def hold(order, *, require_all: bool = False) -> None:
     components_by_item, sellability = _sellability_reads_for_hold(
         items, adapter, channel_ref, need_sellability=require_all,
     )
+
+    # Lote da data já produzido: o pedido leva o que está livre nele, e o resto não vira demanda.
+    closed = closed_on(
+        [comp["sku"] for components in components_by_item for comp in components or ()], target_date,
+    ) if require_all else set()
 
     for item, components in zip(items, components_by_item, strict=True):
         if components is None:
@@ -935,6 +982,17 @@ def hold(order, *, require_all: bool = False) -> None:
                 "apply_safety_margin": False,
                 "priority": _ORDER_HOLD_PRIORITY,
             }
+            if comp_sku in closed and comp_sku not in late_skus:
+                parts = _hold_across_quants_or_nothing(adapter, comp_sku, unmet_qty, order_hold_kwargs)
+                if not parts:
+                    ours = sum((Decimal(str(held["qty"])) for held in hold_ids if held["sku"] == comp_sku), Decimal("0"))
+                    free = adapter.free_to_hold(comp_sku, target_date=target_date, channel_ref=channel_ref)
+                    name = str(comp.get("name") or item.get("name") or comp_sku)
+                    raise _closed_lot_error([{"sku": comp_sku, "name": name, "free_qty": ours + free}], target_date)
+                hold_ids.extend(
+                    {"sku": comp_sku, "hold_id": part_id, "qty": float(part_qty)} for part_id, part_qty in parts
+                )
+                continue
             if comp_allow_demand:
                 # Encomenda: primeiro o que a data TEM. A reserva que não cabe
                 # num saldo só prende, em pedaços, o que a fornada da data

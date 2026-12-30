@@ -124,3 +124,22 @@ def test_address_failure_defers_dependent_defaults_and_recovers_only_missing_eff
     assert str(CheckoutDefaultsService.get_defaults("RECOVERY-CUSTOMER", "web")["delivery_address_id"]) == str(
         saved[0].pk
     )
+
+
+def test_the_note_of_one_order_is_not_remembered_by_the_account(order):
+    """Quem escreve "tenho alergia a nozes" avisa ESTE pedido; não pediu para a conta guardar isso."""
+    data = {**order.data, "order_notes": "Tenho alergia a nozes"}
+    noted = Order.objects.create(ref="NOTED-ORDER", channel_ref="web", data=data, snapshot={"data": data})
+
+    assert checkout.recover_post_commit_side_effects(noted.ref) == []
+
+    remembered = CheckoutDefaultsService.get_defaults("RECOVERY-CUSTOMER", "web")
+    assert remembered["payment_method"] == "cash"
+    assert "order_notes" not in remembered
+
+
+def test_the_defaults_service_refuses_a_note_from_any_caller(order):
+    CheckoutDefaultsService.save_defaults(
+        "RECOVERY-CUSTOMER", "web", {"payment_method": "pix", "order_notes": "Tenho alergia a nozes"}
+    )
+    assert CheckoutDefaultsService.get_defaults("RECOVERY-CUSTOMER", "web") == {"payment_method": "pix"}

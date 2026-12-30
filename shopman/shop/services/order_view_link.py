@@ -15,7 +15,7 @@ O espírito da D5 continua: **o aviso nunca leva credencial de login ou de conta
 capacidade não entra na conta, não cria usuário, não lista pedidos, não abre a sacola
 nem o canal de tempo real. Ela deixa VER este pedido e fazer o que o próprio aviso pede
 (pagar, falar com a loja, confirmar o recebimento). Cancelar, pedir de novo e avaliar
-pedem a entrada, e a tela mostra o endereço abreviado (ver
+pedem a entrada, e a tela mostra o endereço abreviado, sem a observação do pedido (ver
 ``customer_orders.order_access_mode``).
 
 Validade: enquanto o pedido estiver aberto e mais sete dias depois de concluído,
