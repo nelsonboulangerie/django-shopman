@@ -188,15 +188,19 @@ def test_the_hour_is_found_in_the_labels_that_say_the_day():
     assert p7.slot_label("15:30", labels) == "15h30 de hoje (até 16h)" and p7.slot_label("A partir das 9h", labels) == "A partir das 9h de outro dia"
 
 
-def test_the_subject_is_what_the_house_asks_for_and_not_a_word_in_the_question():
+def test_the_subject_is_what_the_house_offers_and_not_a_word_in_the_question():
     left = ["pagamento", "hora", "dia", "modo", "endereço", "complemento", "mais"]
-    for offer in ("Gostaria que eu chamasse alguém da equipe para verificar o pagamento?", "Posso anotar sem horário marcado?",
-                  "Quer que eu confirme o endereço com a equipe?", "Gostaria de saber mais sobre a entrega?", "Posso avisar no dia?"):
-        assert p7.asked_about(offer, left) == "", offer
-    asked = {"Como você prefere pagar?": "pagamento", "Gostaria de pagar com Pix ou cartão?": "pagamento", "Qual horário você prefere?": "hora",
-             "Que horas você passa?": "hora", "Para quando você gostaria?": "dia", "Seria para entrega ou retirada?": "modo",
-             "Qual é o endereço da entrega?": "endereço", "Escolha uma forma de pagamento disponível neste canal.": "pagamento",
-             "Tem complemento?": "complemento", "Posso ajudar com mais alguma coisa?": "mais"}
+    for other in ("Gostaria que eu chamasse alguém da equipe para verificar o pagamento?", "Quer que eu confirme o endereço com a equipe?",
+                  "Posso chamar um atendente para ver o horário?", "Gostaria de saber mais sobre a entrega?", "Posso avisar no dia?"):
+        assert p7.asked_about(other, left) == "", other
+    asked = {"Como você prefere pagar?": "pagamento", "Gostaria de pagar com Pix ou cartão?": "pagamento", "Gostaria de pagar no Pix?": "pagamento",
+             "Gostaria de definir a forma de pagamento?": "pagamento", "Qual horário você prefere?": "hora", "Que horas você passa?": "hora",
+             "Gostaria de escolher um horário para a retirada hoje?": "hora", "Gostaria de deixar a retirada sem horário marcado?": "hora",
+             "Gostaria de confirmar se pode ser assim?": "hora", "Endereço anotado 💛 Gostaria de escolher um horário para a entrega hoje?": "hora",
+             "Para quando você gostaria?": "dia", "Podemos seguir assim, com a retirada no dia 06/01?": "dia", "Podemos ver outro dia para as 40 ciabattas?": "dia",
+             "Seria para entrega ou retirada?": "modo", "Qual é o endereço da entrega?": "endereço",
+             "Escolha uma forma de pagamento disponível neste canal.": "pagamento", "Tem complemento?": "complemento",
+             "Posso ajudar com mais alguma coisa?": "mais",
+             "Para essa quantidade não marcamos horário. Avisamos assim que ficar pronto. Pode ser assim?": "hora"}
     for question, subject in asked.items():
         assert p7.asked_about(question, left) == subject, question
-    assert p7.asked_about("Para essa quantidade não marcamos horário. Avisamos assim que ficar pronto. Pode ser assim?", ["hora"]) == "hora"
