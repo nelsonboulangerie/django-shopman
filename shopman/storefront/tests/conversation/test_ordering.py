@@ -165,6 +165,9 @@ def test_the_allergy_is_said_once_and_again_when_it_holds_the_order(phone):
     assert heard.count("Pão de campanha leva leite") == 1 and "Se preferir, eu troco" in heard and "você comentou" not in heard
     heard = phone.says("pode fechar", ask("close"), say())
     assert heard.count("Pão de campanha leva leite") == 1 and heard.endswith(closing.TEAM)
+    assert "leva leite" not in phone.says("mais 1", ask("put", sku="PAO", total_in_cart=3), say())        # a última mensagem já o disse
+    heard = phone.says("menos 1", ask("put", sku="PAO", total_in_cart=2), say())
+    assert heard.endswith(closing.TEAM)        # segue segurando o pedido: volta
 
 
 def _bakes_to_order(monkeypatch, sku, usual, limit):

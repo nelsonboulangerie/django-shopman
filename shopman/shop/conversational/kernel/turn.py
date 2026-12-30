@@ -118,14 +118,13 @@ class _Desk:
             self.reasons.append("unknown")
         self.acts.append((slot, receipt.state))
         self.receipts.append((slot, receipt))
-        if isinstance(change, tuple):
-            if receipt.state == "refused":
-                self.refused.append((len(self.receipts) - 1, change))
-            elif receipt.state == "applied":
-                self.made += change
-                for at, asked in self.refused:
-                    if self.receipts[at][1].block.text and all(call in self.made for call in asked):
-                        self.receipts[at] = _note(self.receipts[at][1].block.read)
+        if isinstance(change, tuple) and receipt.state == "refused":
+            self.refused.append((len(self.receipts) - 1, change))
+        elif isinstance(change, tuple) and receipt.state == "applied":
+            self.made += change
+            for at, asked in self.refused:
+                if self.receipts[at][1].block.text and all(call in self.made for call in asked):
+                    self.receipts[at] = _note(self.receipts[at][1].block.read)
         self.read()
 
     def offers(self) -> dict[str, Offer]:
@@ -391,18 +390,18 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
     pergunta já conta não sai ao lado dela. A mesma frase sai uma vez.
 
-    Uma mensagem, uma pergunta: a da loja ou, se não há uma de pé, a do que falta. Ela espera se a IA perguntou, ou se
-    a IA respondeu e nada mudou desde a última mensagem. O que falta também não se repete em duas mensagens seguidas,
-    a menos que não haja mais nada a dizer.
+    Uma mensagem, uma pergunta. A loja fecha com a dela ou, se não há, com o que falta. A pergunta espera se a IA
+    perguntou, ou se a IA respondeu e nada mudou; o resumo que espera deixa o aviso do que falta no lugar.
     """
     root, talk, missing = desk.root, desk.talk, _plain(desk.root.missing)
-    news = desk.ask.id != talk.armed or "applied" in {receipt.state for _slot, receipt in desk.receipts}
-    waits = "?" in "".join(lines) or (lines and not news)
-    lacks = NOTHING.block if missing.text in talk.shown else missing
-    question, instead = (desk.ask.block, lacks) if root.ask else (lacks, NOTHING.block)      # o que fecha, e o que sai se espera
-    closing = instead if waits and desk.ask.kind in ("", "consent") else question      # o dado em sigilo não espera
-    ask = root.ask if closing is desk.ask.block else None
-    told = {ask.topic} - {""} if ask else set()
+    asked = "?" in "".join(lines)
+    moved = "applied" in {receipt.state for _slot, receipt in desk.receipts}
+
+    ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}
+    if desk.ask.kind == "consent" and (asked or (lines and desk.ask.id == talk.armed)):
+        ask, closing, told = None, missing, set()
+    elif not ask and not asked and (missing.text not in talk.shown if moved else not lines):
+        closing = missing        # se algo mudou, menos o que a última mensagem já perguntou; se nada mudou, só se a IA calou
 
     portrait = desk.answered - {"", desk.ask.id} or "event" in _kinds(talk)
     shop = [
@@ -410,12 +409,8 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
         *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
     ]
-    phrases = {phrase.strip(" .") for block in shop for phrase in block.text.replace("\n", ". ").split(". ")}
-    fresh = (line for line in lines if line.strip(" .") not in phrases)      # igual e inteira: um pedaço igual não conta
-    once = {block.text: block for block in (*shop, *map(_plain, (*fresh, house)))}
-    once.pop(closing.text, None)
-    message = [block for block in (*once.values(), closing) if block.text]
-    return message or [block for block in (missing,) if block.text], ask
+    once = {block.text: block for block in (*shop, *map(_plain, (*lines, house))) if block.text != closing.text}
+    return [block for block in (*once.values(), closing) if block.text], ask
 
 
 def _plain(text: str) -> Block:

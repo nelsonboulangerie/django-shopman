@@ -52,7 +52,6 @@ WAITS = "Quando quiser fechar o pedido, é só dizer."
 WHICH_DOCUMENT = "Qual CPF ou CNPJ você gostaria na nota?"
 LOOSE_DOCUMENT = "Esse número é o CPF ou CNPJ que você gostaria na nota? Se for, me mande de novo, por favor."
 SWAP = "Gostaria de trocar por outro item ou tirar da sacola?"        # o que a conversa sabe fazer com o item
-YOU_SAID = ", e você comentou da "        # antes disto vem o que o item leva, com as palavras do recibo
 TEAM = "Se preferir, chamo alguém da equipe para ajudar."
 
 Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a pergunta, o que o sim faz, o que o não diz
@@ -226,10 +225,13 @@ class _Desk:
         return lines, blocks
 
     def missing(self, ask: Ask | None) -> str:
-        """O que falta. O que o recibo acabou de dizer não volta."""
+        """O que falta. O que o recibo acabou de contar não volta."""
         text = "O pedido segue como está." if ask and not ask.id.startswith("order:") else (
             "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS)
-        return "" if text.partition(YOU_SAID)[0].lower() in self.said.lower() else text
+        if not (text and self.said):
+            return text
+        fact, phrase = self.harm if self.cart else ("", "")
+        return "" if (fact if text == phrase else text).lower() in self.said.lower() else text
 
     def offers(self, offers: tuple[Offer, ...], ask: Ask | None) -> tuple[Offer, ...]:
         asked = bool(self.asks["open"] and self.asks["open"][0] == "document")
@@ -255,14 +257,21 @@ class _Desk:
         return {reading.named(one): one for one in self.asks["told"].get(order.ref) or []}
 
     @cached_property
+    def harm(self) -> tuple[str, str]:
+        """O item da sacola que leva o que a pessoa avisou: o fato, como o recibo o conta, e a frase que segura o pedido."""
+        lines, avoids = reading.lines_of(self.page.cart).values(), (one["about"] for one in reading.avoided(self.talk))
+        found = ((f"{name} {reading.suited(about, answer)}", "restrição" if reading.AVOIDS[about] else "alergia")
+                 for name, about, answer in reading.suits(lines, avoids) if answer == "contains")
+        return next(((fact, f"{fact}, e você comentou da {kind}. {SWAP} {TEAM}") for fact, kind in found), ("", ""))
+
+    @cached_property
     def lacking(self) -> str:
         """Por que o pedido ainda não fecha, na frase da loja; "" se não falta nada."""
-        cart, lines = self.cart, reading.lines_of(self.page.cart).values()
+        cart = self.cart
         if cart.has_unavailable_items:
             return f"{next(line.name for line in cart.items if not line.is_available)} {reading.UNAVAILABLE}."
-        for name, about, answer in reading.suits(lines, (one["about"] for one in reading.avoided(self.talk))):
-            if answer == "contains":
-                return f"{name} {reading.suited(about, answer)}{YOU_SAID}{'restrição' if reading.AVOIDS[about] else 'alergia'}. {SWAP} {TEAM}"
+        if self.harm[1]:
+            return self.harm[1]
         wants = requirements.pending(
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))

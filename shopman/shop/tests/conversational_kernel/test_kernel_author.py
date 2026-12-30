@@ -639,22 +639,6 @@ def test_the_shop_asks_what_is_due_when_something_changed_and_nobody_asked(talk,
     assert out.parts == parts and out.ask is None and record.reasons == ()
 
 
-@pytest.mark.parametrize("line, stays", [
-    ("Avisamos você.", False), ("Se o prazo acabar, o pedido cai.", False), ("Total: R$ 25,00.", False),
-    ("O prazo é 02/01.", True), ("O pedido cai.", True), ("25,00.", True), ("Rua Av. Paraná.", True), ("Avisamos você?", True)])
-def test_a_phrase_the_shop_already_says_whole_goes_out_once(line, stays):
-    """f12: a IA copiou uma frase do meio do que a casa dizia. Só cai a frase dela, igual e inteira; a da casa, nunca."""
-    said = "Total: R$ 25,00. Fica na Av. Paraná, até 02/01.\nSe o prazo acabar, o pedido cai. Avisamos você."
-
-    class Tells(Lacks):
-        def look(self, who, ref, args):
-            view = super().look(who, ref, args)
-            return replace(view, blocks=(Block(said, "o que a casa diz"),)) if ref else view
-
-    out, _, _ = run(Tells(), Desk(text("já paguei")), (Call("shelf", {}),), Say(("Ainda não chegou aqui.", line)))
-    assert out.parts == (said, "Ainda não chegou aqui.", *([line] if stays else []))
-
-
 class Quiet(Library):
     """Não falta nada a esta loja: o que a consulta mostra, só a IA leu."""
 
