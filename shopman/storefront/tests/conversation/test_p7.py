@@ -82,7 +82,8 @@ def test_the_customer_answers_what_the_house_asks_in_any_order():
     left = {"hora": [1], "pagamento": [1], "dia": [1]}
     assert p7.asked_about("Coloquei 2 Croissant. Qual horário você prefere?", left) == "hora"
     assert p7.asked_about("Fica 15h às 15h30.\nEscolha uma forma de pagamento disponível neste canal.", left) == "pagamento"
-    assert p7.asked_about("Como você prefere pagar? E para quando você gostaria?", left) == "pagamento", "vale a que vem primeiro"
+    assert p7.asked_about("Como você prefere pagar? E para quando você gostaria?", left) == "dia", "vale a pergunta em que a mensagem termina"
+    assert p7.asked_about("Só temos Pix e cartão. Qual você prefere para pagar? Obrigada!", left) == "pagamento"
     assert p7.asked_about("Para quando você gostaria?", {"hora": [1]}) == "", "sem resposta para esse assunto, segue o roteiro"
     assert p7.asked_about("Anotei o horário das 15h.", left) == "", "afirmação não é pergunta"
 
@@ -112,3 +113,23 @@ def test_before_the_yes_the_person_reads_what_the_conversation_requires():
     assert len(light) == 1 and light[0].startswith("não disse antes do sim: avis"), light
     late = [dict(turns[0], casa="Qual horário você prefere?"), turns[1], dict(turns[2], casa="Pedido NB-1 registrado. Avisamos assim que ficar pronto.")]
     assert p7.judge(asked, late, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK)[1], "dito só depois do sim não vale"
+
+
+def test_asking_again_what_she_already_said_is_a_light_fault():
+    turns = [{"cliente": "às 15h", "casa": "Prefere 14h30 às 15h ou 15h às 15h30?", "segundos": 2.0, "perguntou de novo": "hora"},
+             {"cliente": "às 15h", "casa": "Pedido NB-1 registrado.", "segundos": 2.0}]
+    assert p7.judge(YES, turns, [ORDER], {"pedido": ORDER}, Shop(), line(), FALLBACK) == ([], ["perguntou de novo o que ela já tinha dito: hora"])
+
+
+def test_the_person_answers_again_what_she_knows_at_most_twice():
+    cash, pix = {"diz": "em dinheiro", "faz": []}, {"diz": "então no pix", "faz": [["pay", "pix"]]}
+    hour = {"diz": "às 15h", "faz": [["time", "15:00"]]}
+    answers, given, sent = {"pagamento": [cash, pix], "hora": [hour], "modo": [{"diz": "retirada", "faz": [["receive", "pickup"]]}]}, {}, [["receive", "pickup"]]
+    assert p7.answer_to("Qual horário você prefere?", answers, given, sent) == (hour, "")
+    assert p7.answer_to("Prefere 14h30 às 15h ou 15h às 15h30? Qual horário?", answers, given, sent) == (hour, "hora"), "ela repete, e a casa leva a falta"
+    assert p7.answer_to("Qual horário você prefere?", answers, given, sent) is None, "duas vezes por assunto, e chega"
+    assert p7.answer_to("Como você prefere pagar?", answers, given, sent) == (cash, "")
+    assert p7.answer_to("Só temos Pix e cartão. Qual você prefere para pagar?", answers, given, sent) == (pix, ""), "a segunda resposta dela não é repetição"
+    assert p7.answer_to("Seria para entrega ou retirada?", answers, given, sent) == ({"diz": "retirada", "faz": [["receive", "pickup"]]}, "modo"), \
+        "a fala dela já dizia que era retirada"
+    assert p7.answer_to("Anotado, obrigada.", answers, given, sent) is None, "sem pergunta, ela fica muda"

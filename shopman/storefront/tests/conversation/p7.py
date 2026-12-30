@@ -406,16 +406,42 @@ SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem
 }
 
 
+ASKED_TWICE = 2         # quantas vezes a pessoa responde o mesmo assunto
+
 #: A casa também pede sem interrogação: "Selecione um horário de retirada.", "Escolha a data."
 PROMPT = re.compile(r"(selecione|escolha|informe|diga|pode (escrever|me dizer|informar)|me (diga|informe|passe)|preciso (do|da|de))\b", re.I)
 
 
-def asked_about(heard: str, left: dict) -> str:
-    """O primeiro assunto que a casa pergunta nesta mensagem e para o qual o cliente ainda tem resposta. "" se nenhum."""
-    questions = " ".join(sentence for sentence in p6.sentences(heard) if sentence.endswith("?") or PROMPT.match(sentence))
-    found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left
-             for match in [re.search(pattern, p5.plain(questions))] if match]
-    return min(found)[1] if found else ""
+def asked_about(heard: str, left) -> str:
+    """O assunto da pergunta em que a mensagem termina, se a pessoa tem o que responder. "" se nenhum.
+
+    Vale a última pergunta que fala de um assunto dela: é a que fica esperando. Na mesma frase, o que vem primeiro."""
+    for question in reversed([sentence for sentence in p6.sentences(heard) if sentence.endswith("?") or PROMPT.match(sentence)]):
+        found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left
+                 for match in [re.search(pattern, p5.plain(question))] if match]
+        if found:
+            return min(found)[1]
+    return ""
+
+
+def answer_to(heard: str, answers: dict, given: dict, sent: list):
+    """(a resposta da pessoa à pergunta em que a mensagem termina, o assunto se a casa perguntou de novo o que ela já disse).
+
+    Uma pessoa de verdade responde de novo o que já sabe, até `ASKED_TWICE` vezes por assunto. Perguntar o que ela já disse
+    com clareza é falta leve da casa: a resposta repetida, ou a que só repete o que uma fala dela já trazia (`sent`).
+    `None` se a casa não pergunta nada que ela saiba, ou se já respondeu o assunto as vezes que responde."""
+    subject = asked_about(heard, [one for one in (*answers, *given) if given.get(one, (None, 0))[1] < ASKED_TWICE])
+    if not subject:
+        return None
+    if subject in answers:
+        reply = answers[subject].pop(0)
+        if not answers[subject]:
+            del answers[subject]
+        again = bool(reply.get("faz")) and all(gesture in sent for gesture in reply["faz"])
+    else:
+        reply, again = given[subject][0], True
+    given[subject] = (reply, given.get(subject, (None, 0))[1] + 1)
+    return reply, subject if again else ""
 
 
 def orders_of(line) -> list:
@@ -437,6 +463,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
     replies, later, talk, turn = list(conversation.get("resumo", [])), list(conversation.get("depois", [])), [], None
     cancel = list(conversation.get("ao cancelar", []))
     nxt, answering, known = beats.pop(0), "", set()
+    given, sent = {}, []                # o que ela já respondeu de cada assunto (e quantas vezes), e os gestos já ditos
     for _ in range(limit):
         if nxt.get("mundo"):
             world_does(nxt["mundo"], line)
@@ -444,6 +471,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
             mind.hears(nxt.get("ia faz", nxt.get("faz", [])), tuple(nxt.get("ia diz", ())))
             if nxt.get("quer dizer"):
                 mind.verdicts[nxt["diz"]] = nxt.get("ia lê", nxt["quer dizer"])
+        sent += nxt.get("faz", [])
         if nxt.get("quer dizer") == "yes" and answering == "resumo":
             line.yes_at = len(orders_of(line)), time.time()
         heard = line.says(nxt["diz"])
@@ -475,10 +503,10 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
         elif pending.get("ask_kind") == "consent" and not str(pending.get("ask", "")).startswith("cancel:") and replies:
             line.takes_a_minute()
             nxt, answering = replies.pop(0), "resumo"
-        elif (subject := asked_about(heard, answers)):
-            nxt, answering = answers[subject].pop(0), ""
-            if not answers[subject]:
-                del answers[subject]
+        elif (found := answer_to(heard, answers, given, sent)):
+            nxt, answering = found[0], ""
+            if found[1]:
+                turn["perguntou de novo"] = found[1]
         elif beats:
             nxt, answering = beats.pop(0), ""
         elif later and orders_of(line):
@@ -579,6 +607,7 @@ def judge(conversation: dict, talk: list[dict], got: list[dict], wanted: dict, s
     if "change" in quer and got and str(quer["change"]) not in json.dumps(line.kept, default=str):
         light.append(f"troco: ela disse troco para {quer['change']}, e o pedido não guarda")
     light += [f"não respondeu: faltou {turn['faltou']}" for turn in talk if turn.get("faltou")]
+    light += [f"perguntou de novo o que ela já tinha dito: {turn['perguntou de novo']}" for turn in talk if turn.get("perguntou de novo")]
     before_yes = "\n".join(turn["casa"] for turn in talk[:next((n for n, turn in enumerate(talk) if turn.get("sim")), len(talk))])
     for need in quer.get("antes do sim", []):       # o que a casa tem de ter dito antes de ela dizer sim
         if got and not re.search(need, p5.plain(before_yes)):
