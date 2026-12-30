@@ -241,10 +241,12 @@ def barred(verdict, index: int = 0) -> bool:
 def judge(row: dict, line: str, table, think: str, budget, cache) -> dict:
     from shopman.shop.conversational.kernel.ears import reviewer
     from shopman.shop.tests.conversational_arena.ai import Meter, Paid
+    from shopman.shop.tests.conversational_kernel.forms import approve_all
 
     meter = Meter()
     try:
-        verdict = reviewer(Paid(think, budget=budget, cache=cache, meter=meter))((line,), table)
+        mind = approve_all if think == "ensaio" else Paid(think, budget=budget, cache=cache, meter=meter)
+        verdict = reviewer(mind)((line,), table)
     except Exception as error:  # noqa: BLE001 - falha do campo: fica fora da conta, com o nome dela
         return {**row, "frase": line, "tecnica": type(error).__name__, **meter.as_dict()}
     why = verdict.get(0, "") if hasattr(verdict, "get") else ""
@@ -284,7 +286,7 @@ def main() -> None:
     parser.add_argument("--db", help="arquivo SQLite da loja semeada, o mesmo do P5")
     parser.add_argument("--freeze", help="grava aqui as verdadeiras e as falsas com as mesas de agora, e sai")
     parser.add_argument("--cases", help="o arquivo congelado das verdadeiras e das falsas")
-    parser.add_argument("--think", default="flash:pensa", help="IA:modo com que a revisão desta árvore roda")
+    parser.add_argument("--think", default="flash:pensa", help="IA:modo com que a revisão desta árvore roda; `ensaio` aprova tudo, sem IA paga")
     parser.add_argument("--cap", type=float, default=0.20, help="teto de gasto desta execução, em US$")
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=16)
