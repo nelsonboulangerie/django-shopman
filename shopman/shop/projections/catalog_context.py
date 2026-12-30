@@ -107,6 +107,29 @@ def option_labels(products, line_options=()) -> dict[tuple[str, str, str], tuple
     return dietary_from_recipe.labels_from_ingredients(ingredients)
 
 
+def line_labels(lines, *, with_diet: bool = True, whole: bool = False) -> dict[Any, list[tuple[dict, str | None]]]:
+    """``{chave: [(rótulo, dieta), ...]}`` de cada linha ``(chave, sku, opções)``: o que ``policies.dietary`` lê do item.
+
+    O produto e cada escolha da linha. ``whole`` conta também o que vem no combo e o nome dos insumos da ficha: pede mais
+    consultas, por isso só quem responde a uma alergia. Fica de fora a linha cujo produto não existe.
+    """
+    lines = list(lines)
+    skus = {sku for _key, sku, _options in lines}
+    inside = bundle_components_for_skus(list(skus)) if whole else {}
+    every = {*skus, *bundle_component_skus(inside)}
+    products = list(products_by_sku(every, only_published=False).values())
+    labels = label_attributes_by_sku(products, with_recipe=whole)
+    diets = recipe_diets(every) if with_diet else {}
+    chosen = option_labels(products, [(sku, option) for _key, sku, options in lines for option in options])
+    return {
+        key: [
+            *((labels[part], diets.get(part)) for part in (sku, *(entry["sku"] for entry in inside.get(sku, ())))),
+            *(chosen[sku, str(option.get("group") or ""), str(option["ref"])] for option in options),
+        ]
+        for key, sku, options in lines if sku in labels
+    }
+
+
 def commercial_identity(product) -> CommercialIdentity:
     from shopman.offerman import get_social_attributes
 

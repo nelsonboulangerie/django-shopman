@@ -1348,17 +1348,8 @@ def restriction_notices(request: HttpRequest | None, lines) -> dict[Any, Dietary
     prefs, lines = _active_food_prefs(request), list(lines)
     if not lines or not (prefs is None or dietary.answerable(prefs)):
         return {}
-    skus = {sku for _key, sku, _options in lines}
-    products = list(catalog_context.products_by_sku(skus, only_published=False).values())
-    labels = catalog_context.label_attributes_by_sku(products)
-    diets = catalog_context.recipe_diets(skus) if dietary.asks_diet(prefs) else {}
-    chosen = catalog_context.option_labels(products, [(sku, option) for _key, sku, options in lines for option in options])
-    return {
-        key: dietary_notices(prefs, [
-            (labels[sku], diets.get(sku)), *(chosen[sku, str(option.get("group") or ""), str(option["ref"])] for option in options),
-        ])
-        for key, sku, options in lines if sku in labels
-    }
+    parts = catalog_context.line_labels(lines, with_diet=dietary.asks_diet(prefs))
+    return {key: dietary_notices(prefs, of) for key, of in parts.items()}
 
 
 def option_groups_with_notices(products, active_prefs) -> dict[str, tuple[dict, ...]]:
