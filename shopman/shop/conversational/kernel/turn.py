@@ -5,12 +5,13 @@ pode ser pedido, o que sai na mensagem e qual pergunta a fecha. Aqui não há re
 o cliente: tudo o que ele lê vem da loja, da IA ou do perfil.
 
 O que falha na loja ou na casca sobe: nada foi consumido, e o turno roda de novo nas mesmas vagas. O que
-falha na IA ou nos leitores não derruba o turno: vale a resposta segura, e a falha fica no registro.
+falha na IA ou nos leitores não derruba o turno: vale a resposta segura, e a falha fica no registro e no log.
 Retomar é igual a não ter caído: o que já fez efeito volta com a conversa (``done``) e está na mesa.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -18,6 +19,7 @@ from itertools import takewhile
 from typing import Any
 
 from .contracts import (
+    NOTE,
     Answer,
     Ask,
     Block,
@@ -41,6 +43,8 @@ from .contracts import (
     TurnRecord,
     View,
 )
+
+logger = logging.getLogger(__name__)
 
 ROOT = Call("", {})
 NOTHING = Ask("", "", Block("", ""), ())      # nenhuma pergunta: tudo vazio, para ninguém ter de perguntar se há uma
@@ -128,10 +132,12 @@ class _Desk:
         )
 
     def attempt(self, otherwise: Any, call: Callable[..., Any], *args: Any) -> Any:
-        """Chama a IA ou um leitor. Quem falha vale ``otherwise``, e a falha fica no registro."""
+        """Chama a IA ou um leitor. Quem falha vale ``otherwise``: o tipo do erro vai no registro do turno, e a pilha,
+        que diz quem falhou e onde, no log."""
         try:
             return call(*args)
         except Exception as error:
+            logger.warning("conversa %s: a IA ou um leitor falhou", self.who.conversation, exc_info=True)
             self.failures.append(type(error).__name__)
             return otherwise
 
@@ -244,7 +250,8 @@ def _steps(
     clock: Callable[[], datetime],
     began: datetime,
 ) -> tuple[str, ...]:
-    """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo.
+    """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo; a resposta que não
+    chegou, também. Quem encerra é o número de passos ou o prazo.
 
     Devolve as frases conferidas. Se o turno acaba antes de uma fala inteira, as que passaram na última. A mesa que
     fica é a que as conferiu, ou, sem elas, a de agora: é dela que a mensagem sai inteira.
@@ -255,7 +262,8 @@ def _steps(
             break
         step = desk.attempt(None, model.step, desk.table())
         if step is None:
-            break
+            desk.receipts.append(_note("a sua resposta não chegou em um dos dois formatos: responda de novo."))
+            continue
         desk.steps.append(step)
         if isinstance(step, Say):
             desk.read()
@@ -270,8 +278,11 @@ def _steps(
         desk.receipts += refusals
         if refusals:
             continue
-        desk.looks += [call for call in step if offers[call.offer].kind == "look" and call not in desk.looks]
-        change = tuple(call for call in step if offers[call.offer].kind == "act")
+        new = [call for call in step if call not in desk.looks]
+        again = _note("esta consulta é repetida: a resposta já está em `views`. Use o que está ali.")
+        desk.receipts += [again] * (len(step) - len(new))
+        desk.looks += [call for call in new if offers[call.offer].kind == "look"]
+        change = tuple(call for call in new if offers[call.offer].kind == "act")
         if change:
             desk.act(change, desk.slot)
         else:
@@ -295,7 +306,7 @@ def _refusals(call: Call, offer: Offer | None) -> list[tuple[str, Receipt]]:
 
 def _note(text: str) -> tuple[str, Receipt]:
     """Recado do núcleo à IA: sem vaga, porque nada chegou à loja, e sem texto para o cliente."""
-    return "", Receipt("refused", Block("", f"só você lê: {text}"))
+    return "", Receipt("refused", Block("", NOTE + text))
 
 
 def _checked(
@@ -304,20 +315,24 @@ def _checked(
     """T7. As frases que podem sair, e os recados sobre as que não podem.
 
     Aprovada é a frase que passou contra a mesa que vai com ela. Se a casa mudou durante a conferência, nada passou.
-    Calar também se confere: não passa se a mensagem sairia vazia.
+    Calar é uma fala vazia: também não passa, se a mensagem sairia vazia. O que não passa volta sempre com o motivo.
     """
+    table = desk.table()
     if not lines or desk.sole:
-        mute = _note("nada foi enviado: a pessoa ficaria sem resposta. O que está em `views` ela não vê: diga a ela.")
-        return (), [] if _message(desk, ())[0] else [mute]
-    table, every = desk.table(), frozenset(range(len(lines)))
-    out = frozenset().union(*(desk.attempt(every, check, lines, table) for check in checks))
-    desk.read()
-    if desk.table() != table:
-        return (), [_note("nada foi enviado: a casa mudou enquanto você falava. Leia a mesa e escreva a fala de novo.")]
-    cut = [lines[index] for index in sorted(every & out)]
-    desk.cut += cut
-    notes = [_note(f"nada foi enviado. Escreva a fala inteira de novo, sem isto, que não foi aprovado: {line}") for line in cut]
-    return tuple(lines[index] for index in sorted(every - out)), notes
+        unseen = {0: "a pessoa ficaria sem resposta; o que está em `views` ela não vê, diga a ela"}
+        lines, why = (), {} if _message(desk, ())[0] else unseen
+    else:
+        unread = dict.fromkeys(range(len(lines)), "não deu para conferir")
+        whys = [desk.attempt(unread, check, lines, table) for check in checks]
+        desk.read()
+        why = {index: motive for each in whys for index, motive in each.items()}
+        if desk.table() != table:
+            why = dict.fromkeys(unread, "a casa mudou enquanto você falava, leia a mesa de novo")
+    spoken = dict(enumerate(lines))
+    cut = {spoken.get(index, ""): why[index] for index in sorted(why.keys() & {*range(max(1, len(lines)))})}
+    desk.cut += filter(None, cut)
+    notes = [_note(f"nada foi enviado, escreva a fala inteira de novo. Motivo: {cut[line]}. Frase: {line}") for line in cut]
+    return tuple(spoken[index] for index in sorted(spoken.keys() - why.keys())), notes
 
 
 def _fits(args: Mapping[str, Json], schema: Mapping[str, Json]) -> bool:
