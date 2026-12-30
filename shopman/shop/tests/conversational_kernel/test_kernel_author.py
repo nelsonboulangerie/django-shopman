@@ -569,3 +569,25 @@ def test_a_click_redone_after_a_fall_is_read_once():
     desk.talk = replace(desk.talk, done=tuple(store.applied.items()))
     _, _, model = run(store, desk, Say(()))
     assert model.tables[0].results == ("registrado",)
+
+
+class Quiet(Library):
+    """Não falta nada a esta loja: o que a consulta mostra, só a IA leu."""
+
+    def look(self, who, ref, args):
+        return replace(super().look(who, ref, args), missing="")
+
+
+def test_silence_that_would_leave_the_person_without_an_answer_goes_back_to_the_model():
+    steps = ((Call("shelf", {}),), Say(()), Say(("Restam 2 exemplares.",)))
+    out, record, model = run(Quiet(), Desk(text("tem?")), *steps)
+    assert out.parts == ("Restam 2 exemplares.",) and record.reasons == () and "sem resposta" in model.tables[2].results[0]
+    out, record, _ = run(Quiet(), Desk(text("tem?")), *(Say(()),) * 4)
+    assert out.parts == (PROFILE.fallback,) and record.reasons[0] == "silent"
+    out, record, model = run(Quiet(), Desk(text("quero o Dom")), pick(), Say(()))      # a casa falou: calar vale
+    assert record.reasons == () and len(model.tables) == 2 and out.ask
+
+
+def test_a_check_that_points_outside_the_speech_cuts_nothing_else():
+    out, record, _ = run(Library(), Desk(text("oi")), Say(("Oi.",)), checks=(lambda lines, table: frozenset({7}),))
+    assert out.parts == ("Oi.",) and record.cut == ()

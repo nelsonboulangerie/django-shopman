@@ -304,22 +304,20 @@ def _checked(
     """T7. As frases que podem sair, e os recados sobre as que não podem.
 
     Aprovada é a frase que passou contra a mesa que vai com ela. Se a casa mudou durante a conferência, nada passou.
+    Calar também se confere: não passa se a mensagem sairia vazia.
     """
     if not lines or desk.sole:
-        return (), []
+        mute = _note("nada foi enviado: a pessoa ficaria sem resposta. O que está em `views` ela não vê: diga a ela.")
+        return (), [] if _message(desk, ())[0] else [mute]
     table, every = desk.table(), frozenset(range(len(lines)))
     out = frozenset().union(*(desk.attempt(every, check, lines, table) for check in checks))
     desk.read()
     if desk.table() != table:
         return (), [_note("nada foi enviado: a casa mudou enquanto você falava. Leia a mesa e escreva a fala de novo.")]
-    kept, notes = [], []
-    for index, line in enumerate(lines):
-        if index in out:
-            desk.cut.append(line)
-            notes.append(_note(f"nada foi enviado. Escreva a fala inteira de novo, sem isto, que não foi aprovado: {line}"))
-        else:
-            kept.append(line)
-    return tuple(kept), notes
+    cut = [lines[index] for index in sorted(every & out)]
+    desk.cut += cut
+    notes = [_note(f"nada foi enviado. Escreva a fala inteira de novo, sem isto, que não foi aprovado: {line}") for line in cut]
+    return tuple(lines[index] for index in sorted(every - out)), notes
 
 
 def _fits(args: Mapping[str, Json], schema: Mapping[str, Json]) -> bool:
@@ -341,7 +339,17 @@ def _fits_one(value: Json, rule: Json) -> bool:
 
 
 def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
-    """T6. A IA primeiro, a loja depois, a pergunta da loja por último; e nunca calar.
+    """T6. A mensagem que sai, com a frase da casa na frente se algo não se resolveu. Nunca calar."""
+    message, ask = _message(desk, lines)
+    if not message:
+        desk.reasons.append("empty")
+    if desk.reasons:
+        message.insert(0, _plain(profile.fallback))
+    return Out(tuple(block.text for block in message), "\n".join(block.read for block in message), ask)
+
+
+def _message(desk: _Desk, lines: tuple[str, ...]) -> tuple[list[Block], Ask | None]:
+    """A IA primeiro, a loja depois, a pergunta da loja por último; e a pergunta que a mensagem arma.
 
     Quem conta a mudança é o recibo. O retrato da raiz sai quando algo aconteceu fora desta conversa, ou quando
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
@@ -361,12 +369,7 @@ def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
         *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
     ]
-    message = [block for block in (*map(_plain, lines), *dict.fromkeys(shop), closing) if block.text]
-    if not message:
-        desk.reasons.append("empty")
-    if desk.reasons:
-        message.insert(0, _plain(profile.fallback))
-    return Out(tuple(block.text for block in message), "\n".join(block.read for block in message), ask)
+    return [block for block in (*map(_plain, lines), *dict.fromkeys(shop), closing) if block.text], ask
 
 
 def _plain(text: str) -> Block:

@@ -58,8 +58,9 @@ class Call:
 @dataclass(frozen=True, slots=True)
 class Answer:
     ask: str                     # Ask.id
-    value: Json                  # o valor do botão, o conteúdo lacrado, ou, por escrito, True: aceita, False: recusa.
-                                 # Recusada, a loja a tira de pé, nada faz do que ela perguntava, e o recibo diz isso
+    value: Json                  # o valor do botão, o conteúdo lacrado, ou, por escrito, True: aceita, False: recusa
+                                 # ou deixa para depois. Aí a loja só tira a pergunta de pé: não faz o que ela
+                                 # perguntava nem desfaz o que a pessoa já montou, e o recibo diz isso
     evidence: tuple[str, ...]    # ids das entradas, nunca o texto
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +83,8 @@ class Store(Protocol):
 # ── IA: 1 operação ───────────────────────────────────────────────────────────
 @dataclass(frozen=True, slots=True)
 class Say:
-    lines: tuple[str, ...]       # uma frase por item; número e link só copiados da mesa. (): calar de propósito
+    lines: tuple[str, ...]       # uma frase por item; número e link só copiados da mesa. (): calar de
+                                 # propósito, e só vale se a casa tem o que dizer
 
 Step = tuple[Call, ...] | Say    # pedidos OU fala
 
@@ -141,7 +143,9 @@ class Shelf(Protocol):
         # mensagem entregue desarma. É a casca que grava `took` e `returned`, muda `owner` e desarma
 
 # ── Núcleo: 1 função ─────────────────────────────────────────────────────────
-Check = Callable[[tuple[str, ...], Table], frozenset[int]]     # frases a tirar
+Check = Callable[[tuple[str, ...], Table], frozenset[int]]     # frases a tirar. A IA que revisa é sempre uma que pensa
+                                 # antes de responder, escreva quem escrever. De 60 frases com o valor certo de outra
+                                 # coisa, a que pensa deixou passar 0; as que respondem direto, 14 e 17 (29/12/2026)
 Reader = Callable[[str, tuple[str, ...]], tuple[bool, bool] | None]    # (última mensagem entregue, falas do lote) ->
                                  # (aceitou ou recusou, disse mais alguma coisa) | None: não respondeu à pergunta
 
