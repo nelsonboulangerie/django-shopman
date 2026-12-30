@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from django.utils import timezone
@@ -432,6 +433,7 @@ def build_cart(
             subscribed_skus=subscribed_skus,
             promise_facts=promise_facts,
             waitlist_notice=waitlist_notice,
+            cart_date=data.cart_date,
         )
         for line in data.lines
     )
@@ -551,6 +553,7 @@ def _present_line(
     promise_facts: PromiseFacts | None = None,
     waitlist_notice: str = "",
     notices: DietaryNotices = _NO_NOTICES,
+    cart_date: date | None = None,
 ) -> CartItemProjection:
     # ``is_available`` already reflects the own-hold correction. When false,
     # the stock really fell behind what this session reserved — surface the
@@ -583,7 +586,7 @@ def _present_line(
         line_total_display = _money(line.line_total_q)
         line_total_struck_display = _money(line.list_total_q)
 
-    promise = _line_promise(line, promise_facts)
+    promise = _line_promise(line, promise_facts, cart_date)
     return CartItemProjection(
         line_id=line.line_id,
         sku=line.sku,
@@ -692,20 +695,18 @@ def _summary(data: cart_data.CartProjection) -> _CartSummary:
 
 
 def _line_promise(
-    line: cart_data.CartLineProjection, facts: PromiseFacts | None,
+    line: cart_data.CartLineProjection, facts: PromiseFacts | None, cart_date: date | None = None,
 ) -> PromiseProjection | None:
     """A promessa da linha, pela mesma função do card e do produto.
 
-    A linha já tem dia: a da fornada que ela reservou (``planned_for_date``), ou
-    hoje, quando a reserva é do pronto de hoje (ou o item não tem estoque
-    controlado). A grade do checkout decide o resto: casa fechada ou corte do
+    A linha já tem dia: a da fornada que ela reservou (``planned_for_date``), o da
+    sacola de outro dia (``cart_date``: item sem fornada planejada nele não fica
+    "disponível agora"), ou hoje. A grade do checkout decide o resto: casa fechada ou corte do
     dia levam a promessa para o próximo dia com horário.
     """
     if facts is None:
         return None
-    from datetime import date
-
-    planned_for = facts.today
+    planned_for = cart_date or facts.today
     if line.planned_for_date:
         try:
             planned_for = date.fromisoformat(line.planned_for_date)

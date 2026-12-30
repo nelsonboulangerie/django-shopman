@@ -191,6 +191,13 @@ def _on_the_map(text: str) -> dict:
     return base
 
 
+def only_postal_code(text: str) -> str:
+    """O CEP, escrito como a casa o escreve, quando o texto é só ele ("cep 86010000"); senão ``""``."""
+    from shopman.shop.services.cep_lookup import cep_digits
+
+    return _postal_code(text) if cep_digits(text) and re.fullmatch(r"\W*(cep)?[\W\d]+", _fold(text)) else ""
+
+
 def compose(
     *, current: dict | None, pin: tuple[float, float] | None, text: str, parts: dict, need_point: bool = True,
 ) -> dict:
@@ -201,6 +208,8 @@ def compose(
     cima. Levanta ``AddressNotLocated`` quando não há coordenada; sem ``need_point``,
     só quando o texto não se achou (a taxa sem coordenada é a padrão, como no site).
     """
+    if postal_code := only_postal_code(_clean(parts.get("complement"))):        # o CEP dito como complemento é o CEP
+        parts = {**parts, "postal_code": parts.get("postal_code") or postal_code, "complement": ""}
     said = normalize_parts(parts)
     text = _clean(text)
     if pin is not None:

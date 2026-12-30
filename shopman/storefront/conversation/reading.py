@@ -185,8 +185,9 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
     return [
         _act("put", "Quanto deste item fica na sacola, contando os que já estão. Zero tira. Vários, com o dia e o endereço, vão no mesmo passo.",
              sku={"enum": skus}, total_in_cart=COUNT),
-        _act("receive", 'Como a pessoa recebe e paga: day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
-             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows()]}, place={"enum": ["", *places(page)]},
+        _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
+             'endereço, dia ou hora. day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
+             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows(page)]}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
         *([_act("address", 'O endereço que a pessoa escreveu, mesmo só a rua ou só o CEP: a casa o anota, completa pelo mapa e mostra o que '
                 'falta. text "" mantém a rua e troca só o resto; complement aceita "sem complemento".',
@@ -229,10 +230,12 @@ def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
     return {label if labels.count(label) == 1 else f"{label} ({ref})": ref for ref, label in options}
 
 
-def windows() -> dict[str, str]:
-    """Os horários que a casa usa nestes dias, pelo rótulo. Qual serve em cada dia, a loja confere."""
-    grid = [window for ahead in range(WEEK_DAYS) for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))]
-    return {window["label"]: window["ref"] for window in (*grid, no_set_time.NO_SET_TIME)}
+def windows(page: _Page | None = None) -> dict[str, str]:
+    """Os horários da casa nestes dias, pelo rótulo. Com a ``page``, só os da sacola: sem hora marcada, só o pedido grande, e só assim."""
+    days, alone = range(WEEK_DAYS), {no_set_time.NO_SET_TIME["label"]: no_set_time.NO_SET_TIME["ref"]}
+    grid = {window["label"]: window["ref"] for ahead in days for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))}
+    large = page and page.cart and (page.cart.data or {}).get("delivery_date") and alone.keys() & {*open_windows(page)}
+    return grid | alone if page is None else alone if large else grid
 
 
 def open_windows(page: _Page) -> list[str]:
@@ -330,8 +333,7 @@ def _cart(page: _Page) -> None:
         )
     for name, about, answer in suits(lines_of(page.cart).values(), (one["about"] for one in avoids)):
         page.add(f"Na sacola, {name}", suited(about, answer))
-    coupon = f"Cupom {cart.coupon_code}"
-    data = page.cart.data or {}
+    data, coupon = page.cart.data or {}, f"Cupom {cart.coupon_code}"
     delivery = data.get("fulfillment_type") == "delivery"
     short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
     page.add(
@@ -493,8 +495,7 @@ def _hours(page: _Page, day: str) -> None:
         return
     _day(page, target)
     if not calendar.is_open_on(target):
-        after = datetime.combine(target, time.max, tzinfo=calendar.shop_timezone())
-        for reopens in calendar.available_dates(max_count=1, horizon_days=60, now=after):
+        for reopens in calendar.available_dates(max_count=1, horizon_days=60, now=datetime.combine(target, time.max, calendar.shop_timezone())):
             _day(page, reopens, "Volta a abrir")
 
 
@@ -550,8 +551,7 @@ def _order(page: _Page, order: str) -> None:
     if not page.verified:       # o site só abre o pedido a quem provou o número: aqui sai o estado, e o resto não
         page.blocks.append(Block(told, f"{SAYS}: {read}"))
         return
-    follow = FOLLOW.format(url=order_view_link.url_for(found))
-    page.blocks.append(Block(f"{told}\n{follow}", f"{SAYS}: {read} [link do pedido]"))
+    page.blocks.append(Block(f"{told}\n{FOLLOW.format(url=order_view_link.url_for(found))}", f"{SAYS}: {read} [link do pedido]"))
     deadline, ref = shown.promise.deadline_at, f"Pedido {order}"
     until = calendar.format_deadline(datetime.fromisoformat(deadline)) if deadline else ""
     page.add(ref, f"feito em {timezone.localtime(found.created_at):%d/%m}", _inside(shown.status_label),
