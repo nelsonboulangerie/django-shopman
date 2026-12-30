@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2081",
+  "tipo": "achado",
+  "origem": "chat",
+  "compromisso": "Achado da reconstrução da Concierge, 30/12/2026: no fechamento da Loja, um telefone só digitado, sem código, troca o nome da conta daquele número, grava nela endereço, etiqueta e preferência, e encerra a sacola aberta do dono do número. A conta só pode mudar para quem provou o número.",
+  "dono": "Engenharia",
+  "criado": "2026-12-30",
+  "revisar_em": "2027-01-06",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2081: telefone digitado sem código não muda a conta nem a sacola do dono do número; aceite shopman/storefront/tests/security/test_sacola_de_quem_nao_provou.py vermelho-verde na CI"
+}

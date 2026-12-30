@@ -328,6 +328,31 @@ def test_endereco_abreviado_e_telefone_fora_so_no_acesso_pela_capacidade(pedido,
     assert completo["login_invite"] is None
 
 
+def test_a_observacao_so_aparece_a_quem_fez_o_pedido(channel, dona):
+    """A observação pode dizer uma alergia; o link do aviso se encaminha."""
+    observacao = "Tenho alergia a nozes"
+    pedido = _pedido(channel, dona, ref="WEB-261229-N05", order_notes=observacao)
+
+    pelo_link = Client()
+    _abre_pelo_link(pelo_link, pedido)
+    capacidade = pelo_link.get(f"/api/v1/tracking/{pedido.ref}/")
+    assert capacidade.json()["access_mode"] == "capability"
+    assert observacao not in capacidade.content.decode()
+
+    do_checkout = Client()
+    sessao = do_checkout.session
+    sessao[ORDER_ACCESS_SESSION_KEY] = [pedido.ref]
+    sessao.save()
+    # Abrir também o link, no mesmo navegador, não esconde o que a pessoa escreveu.
+    _abre_pelo_link(do_checkout, pedido)
+    logada = Client()
+    login_as_customer(logada, dona)
+    for navegador in (do_checkout, logada):
+        dados = navegador.get(f"/api/v1/tracking/{pedido.ref}/").json()
+        assert dados["access_mode"] == "full"
+        assert dados["customer_notes"] == observacao
+
+
 # ── Com a entrada normal, nada muda ──────────────────────────────────────────
 
 

@@ -39,6 +39,13 @@ def _relist(product, price_q: int, *, listing_ref: str = "web") -> None:
     ).update(price_q=price_q, is_published=True, is_sellable=True)
 
 
+def _proven_owner(phone: str) -> str:
+    """O ``ref`` de quem entrou com este número: só ele encerra a própria sacola anterior."""
+    from shopman.guestman.models import Customer
+
+    return Customer.objects.create(ref="PRICE-OWNER", first_name="Ana", phone=phone).ref
+
+
 # ── Category 3: price at commit is the current catalog price ────────────────
 
 
@@ -71,7 +78,7 @@ def test_reprice_persists_listing_total_and_revision_before_second_confirmation(
     _relist(product, price_q=150)
     key = session_service.new_idempotency_key()
     data = {
-        "customer": {"name": "Ana", "phone": "+5543999990001"},
+        "customer": {"ref": _proven_owner("+5543999990001"), "name": "Ana", "phone": "+5543999990001"},
         "fulfillment_type": "pickup",
         "payment": {"method": "cash"},
     }
@@ -149,7 +156,7 @@ def test_stale_revision_does_not_abandon_existing_phone_cart_or_hold(cart_sessio
         checkout_service.process(
             session_key=current.session_key,
             channel_ref="web",
-            data={"customer": {"phone": phone}, "payment": {"method": "cash"}},
+            data={"customer": {"ref": _proven_owner(phone), "phone": phone}, "payment": {"method": "cash"}},
             idempotency_key=session_service.new_idempotency_key(),
             expected_total_q=sum(item["line_total_q"] for item in current.items),
             expected_revision=current.rev - 1,
@@ -197,7 +204,7 @@ def test_seal_failure_does_not_abandon_existing_phone_cart_or_hold(cart_session,
                 session_key=current.session_key,
                 channel_ref="web",
                 data={
-                    "customer": {"name": "Ana", "phone": phone},
+                    "customer": {"ref": _proven_owner(phone), "name": "Ana", "phone": phone},
                     "fulfillment_type": "delivery",
                     "delivery_address": "Rua Selada, 10",
                     "address_label": {"key": "home", "custom": ""},
@@ -251,7 +258,7 @@ def test_delayed_takeover_only_abandons_sessions_sealed_with_the_order(cart_sess
                 session_key=current.session_key,
                 channel_ref="web",
                 data={
-                    "customer": {"name": "Ana", "phone": phone},
+                    "customer": {"ref": _proven_owner(phone), "name": "Ana", "phone": phone},
                     "fulfillment_type": "delivery",
                     "delivery_address": "Rua Selada, 10",
                     "address_label": {"key": "home", "custom": ""},

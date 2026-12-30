@@ -10357,6 +10357,8 @@
             "_phone_owner_any_state",
             "_post_commit_intent",
             "_prepare_checkout_atomic",
+            "_proven_account",
+            "_sealed_customer_ref",
             "logger"
           ]
         }
@@ -10781,6 +10783,7 @@
             "_ifood_customer_id",
             "_maybe_update_name",
             "_normalize_phone_safe",
+            "_only_typed_the_phone",
             "_save_delivery_address",
             "_update_insights",
             "logger"

@@ -107,7 +107,8 @@ isso!!!". A Coordenação decidiu por ele: o aviso leva a **capacidade do pedido
 `/pedido/{ref}~{selo}` (`shop/services/order_view_link.py`), um HMAC do `SECRET_KEY` sobre o
 ref e a revisão do link (`Order.data.view_link_rev`). Ela abre AQUELE pedido e nada mais: não
 loga, não abre conta, sacola, histórico nem tempo real; paga, fala com a loja e confirma o
-recebimento; cancelar, avaliar e pedir de novo pedem a entrada; o endereço sai abreviado.
+recebimento; cancelar, avaliar e pedir de novo pedem a entrada; o endereço sai abreviado e a
+observação do pedido não aparece.
 Vale com o pedido aberto e mais 7 dias depois de concluído ou cancelado, e revogar é trocar a
 revisão. `tracking_url` e `payment_url` levam o link com o selo; `reorder_url` é
 `/conta/pedidos`, sem nada.
