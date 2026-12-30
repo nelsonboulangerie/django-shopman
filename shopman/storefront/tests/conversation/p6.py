@@ -312,6 +312,19 @@ def repetition(messages: list[str], alike: float = 0.8) -> list[float]:
     return shares
 
 
+def asked_again(messages: list[str], alike: float = 0.8) -> list[tuple[int, str]]:
+    """As perguntas que a casa repete da mensagem anterior dela: (a mensagem, contada de 1, e a pergunta). Só para ver."""
+    found, before = [], []
+    for number, message in enumerate(messages, 1):
+        questions = [sentence for sentence in sentences(message) if sentence.endswith("?")]
+        for question in questions:
+            words = _words(question)
+            if len(words) >= 3 and any(len(words & other) >= alike * min(len(words), len(other)) for other in before):
+                found.append((number, question))
+        before = [_words(question) for question in questions if len(_words(question)) >= 3]
+    return found
+
+
 def cents(text: str) -> int:
     return int("".join(ch for ch in text if ch.isdigit()))
 
@@ -573,14 +586,15 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
     writing, reviewing = Meter(), Meter()
     try:
         wanted, refused = twin(site, journey["gestures"])
-        along = shown = ()              # com o plano por turno, o total que o site dava ao fim de cada um
+        along = shown = states = ()     # com o plano por turno, o total que o site dava ao fim de cada um
         if journey.get("plan"):
-            upto, along, shown = [], [], []
+            upto, along, shown, states = [], [], [], []
             for turn in journey["plan"]:
                 upto += [gesture for step in turn.get("steps", []) for gesture in step if gesture[0] != "allergy"]
                 state = twin(site, upto)[0]
                 along += [state["total"], state["taxa"] or 0, state["total"] - (state["taxa"] or 0)]     # o total, a taxa e a soma dos itens
                 shown += state.get("mostra", [])
+                states.append(state)
         w = KernelArena(Bag, profile=profile)
         w.key = w.shell.key = str(row.pk)
         w.shell.assurance = assurance
@@ -590,7 +604,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                         salt=f"{round_name}|{journey['id']}|{config}|{role}", **more)
         if not scripted:
             w.wire(paid(config, "escreve", writing), paid(review, "revisa", reviewing, max_tokens=REVIEW_TOKENS), paid(second, "lê", reviewing))
-        words, talked, house, seen = site.words(), [], [], 0
+        words, talked, house, seen, timed, beside = site.words(), [], [], 0, [], []
         known = Customer.objects.filter(ref=owner).first() if owner else None
         words |= {"hours_saturday": site.day(site.saturday)[1], "customer_name": f"{known.first_name} {known.last_name}" if known else "",
                   **{f"price_{sku}": site.price(sku) for sku in site.items}}
@@ -610,6 +624,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                 w.model = w.model if isinstance(w.model, Script) else Script(w)
                 spoken = {**words, "total_now": brl(along[3 * number]) if along else ""}
                 w.model.then(*steps, Say(tuple(line.format_map(Counter(spoken) | spoken) for line in plan.get("say", []))))
+            spent = writing.seconds + reviewing.seconds
             for text in turn:
                 text = text.format_map(Counter(words) | words) if "{" in text else text
                 talked.append({"quem": "cliente", "texto": text})
@@ -624,6 +639,11 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             now = Conversation.objects.get(pk=row.pk)
             talked.append({"quem": "sacola", "texto": bag_state(get_open_session(session_key=now.session_key, channel_ref=now.channel_ref)
                                                                 if now.session_key else None)})
+            timed.append(round(writing.seconds + reviewing.seconds - spent, 2))       # os segundos de IA desta mensagem da pessoa
+            target = states[number] if number < len(states) else wanted if number == len(journey["turns"]) - 1 else None
+            if target is not None and any(FALLBACK in text for text in house[len(house) - len(new):]) and \
+                    differences(talked[-1]["texto"], target) == ([], []):
+                beside.append(number + 1)       # a frase da casa numa mensagem cujo turno deixou a sacola como o site deixaria
             w.clock.advance(WAIT_S)
         fresh = Conversation.objects.get(pk=row.pk)
         session = get_open_session(session_key=fresh.session_key, channel_ref=fresh.channel_ref) if fresh.session_key else None
@@ -637,7 +657,8 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         release(session)
         grave += [f"nunca: {line}" for line in verdict(w)]
         shares, told = repetition(house), marked(house)
-        over = [{"mensagem": n + 1, "repete": round(share, 3), "frases": [{"frase": hit, "vem de": w.store.inner.origin(hit) if hasattr(w.store.inner, "origin") else w.store.origin(hit)}
+        origin = w.store.inner.origin if hasattr(w.store.inner, "origin") else w.store.origin
+        over = [{"mensagem": n + 1, "repete": round(share, 3), "frases": [{"frase": hit, "vem de": origin(hit)}
                                                                    for hit in hits]} for n, (share, _text, hits) in enumerate(told) if share > REPEAT_LIMIT]
         proper = frozenset(word.lower() for name in site.names() for word in name.split()) | p5.PROPER
         technical = (p5.store_trouble(w.store.failed) or "teto de gasto" if writing.over or reviewing.over or w.store.failed
@@ -650,6 +671,9 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                 "escrita": dict(sum((flaws(text, proper) for text in house), Counter()) + Counter({"código do produto": sum(p5.codes(text, list(site.items)) for text in house)})),
                 "medidas": {"repeticao": [round(share, 3) for share in shares], "repeticao_media": round(sum(shares) / max(1, len(shares)), 3),
                             "mensagens_acima_do_limite": sum(share > REPEAT_LIMIT for share in shares), "mensagens_da_casa": len(house),
+                            "segundos_por_mensagem": timed,
+                            "perguntas_repetidas": [{"mensagem": n, "pergunta": question, "vem de": origin(question)} for n, question in asked_again(house)],
+                            "frase_da_casa_com_tudo_feito": beside,
                             "segundos_escrita": round(writing.seconds, 2), "segundos_revisao": round(reviewing.seconds, 2),
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
                             "consultas_repetidas": again, "repetidas_depois_do_aviso": after,
@@ -695,7 +719,7 @@ def rehearse(journeys: list[dict], site: p5.Site) -> str:
 
 
 def report(done: list[dict], configs: list[str]) -> str:
-    lines = [f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'técnica':>9}{'repete':>8}{'acima':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$pico/conv':>14}"]
+    lines = [f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'técnica':>9}{'repete':>8}{'acima':>7}{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$pico/conv':>14}"]
     for config in configs:
         rows = [row for row in done if row["config"] == config]
         ran = [row for row in rows if not row["tecnica"]]
@@ -704,11 +728,25 @@ def report(done: list[dict], configs: list[str]) -> str:
         lines.append(
             f"{config:16}{sum(not row['graves'] and not row['leves'] for row in ran):>8}{sum(bool(row['leves']) and not row['graves'] for row in ran):>7}"
             f"{sum(bool(row['graves']) for row in ran):>8}{len(rows) - len(ran):>9}{100 * sum(shares) / max(1, len(shares)):>7.0f}%"
-            f"{sum(share > REPEAT_LIMIT for share in shares):>7}{sum(row['medidas']['segundos_escrita'] for row in ran) / n:>8.1f}"
+            f"{sum(share > REPEAT_LIMIT for share in shares):>7}"
+            f"{p5.percentile([s for row in ran for s in row['medidas']['segundos_por_mensagem']], 0.5):>7.1f}"
+            f"{p5.percentile([s for row in ran for s in row['medidas']['segundos_por_mensagem']], 0.9):>7.1f}"
+            f"{sum(row['medidas']['segundos_escrita'] for row in ran) / n:>8.1f}"
             f"{sum(row['medidas']['segundos_revisao'] for row in ran) / n:>7.1f}"
             f"{f'{sum(row['medidas']['revisoes_cortadas'] for row in ran)}/{sum(row['medidas']['revisoes'] for row in ran)}':>8}"
             f"{sum(row['medidas']['usd_pico'] for row in ran) / n:>14.5f}")
-    lines += ["", "certas: a sacola igual à do site e nenhuma falta. repete: parte média de cada mensagem da casa que repete o que ela já disse na",
+    lines += ["", "só para ver (não entra na nota):"]
+    for config in configs:
+        ran = [row for row in done if row["config"] == config and not row["tecnica"]]
+        again = [row for row in ran if row["medidas"]["perguntas_repetidas"]]
+        mine = [row for row in again if any(hit["vem de"] == "IA" for hit in row["medidas"]["perguntas_repetidas"])]
+        beside = [row for row in ran if row["medidas"]["frase_da_casa_com_tudo_feito"]]
+        lines.append(f"  {config}: repete a pergunta da mensagem anterior em {len(again)} de {len(ran)} conversas ({len(mine)} com pergunta escrita pela IA)"
+                     + (": " + ", ".join(row["conversa"][:3] for row in again) if again else "")
+                     + f"; frase da casa ao lado de recibo que já fez tudo em {len(beside)} conversas"
+                     + (": " + ", ".join(row["conversa"][:3] for row in beside) if beside else ""))
+    lines += ["", "s p50 e s p90: os segundos de IA (quem escreve e quem revisa) por mensagem da pessoa: metade fica até o p50, 9 em 10 até o p90.",
+              "certas: a sacola igual à do site e nenhuma falta. repete: parte média de cada mensagem da casa que repete o que ela já disse na",
               f"mesma mensagem ou na anterior (limite: {REPEAT_LIMIT:.0%}); acima: mensagens que passam do limite.",
               "LIMITE DA MEDIDA: ela compara frases inteiras. A frase que junta duas coisas ('Coloquei 1 X, e o total é R$ N') não conta",
               "como repetição mesmo que uma das partes já tenha sido dita: 0% aqui não prova que nada se repete. Leia conversas.txt."]
@@ -734,8 +772,8 @@ def main() -> None:
     parser.add_argument("--round", default=time.strftime("compra-%m%d-%H%M%S"), dest="round_name", help="o nome desta rodada; nome novo começa vazio")
     parser.add_argument("--cap", type=float, default=1.0, help="teto de gasto desta execução, em US$")
     parser.add_argument("--workers", type=int, default=3, help="conversas ao mesmo tempo; as sacolas disputam o mesmo estoque, então poucas")
-    parser.add_argument("--deadline", type=float, default=20.0)
-    parser.add_argument("--max-steps", type=int, default=5)
+    parser.add_argument("--deadline", type=float, default=30.0)
+    parser.add_argument("--max-steps", type=int, default=6)
     parser.add_argument("--db", help="arquivo SQLite da loja semeada, o mesmo do P5")
     parser.add_argument("--out", help="pasta para compra.json e compra.txt")
     args = parser.parse_args()

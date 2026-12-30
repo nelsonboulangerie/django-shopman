@@ -872,8 +872,8 @@ def main() -> None:
                         help="o nome desta rodada. Rodada nova, nome novo: começa vazia. O mesmo nome retoma a que foi interrompida")
     parser.add_argument("--cache", help="arquivo das respostas pagas desta rodada, só para retomá-la; sem ele, <out>/<rodada>.jsonl")
     parser.add_argument("--workers", type=int, default=12)
-    parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
-    parser.add_argument("--max-steps", type=int, default=5, help="max_steps do perfil do núcleo")
+    parser.add_argument("--deadline", type=float, default=30.0, help="deadline_s do perfil do núcleo")
+    parser.add_argument("--max-steps", type=int, default=6, help="max_steps do perfil do núcleo")
     parser.add_argument("--form", choices=("hoje", "A", "B"), help="como o valor chega à frase (forms.py); sem ela, a do núcleo desta árvore")
     parser.add_argument("--plant", choices=("", "alergia"), default="",
                         help="no ensaio, planta um erro para ver o juiz acusar: `alergia` anota ao contrário o que a pessoa avisou")

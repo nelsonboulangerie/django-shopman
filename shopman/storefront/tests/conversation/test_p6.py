@@ -176,3 +176,9 @@ def test_the_stand_in_map_answers_like_the_real_one():
     assert atlas.find("av madre leonia milito 1200")["street_number"] == "1200", "o número é o que a pessoa escreveu"
     assert atlas.find("cep 86050270")["route"].startswith("Av."), "pelo CEP, acha a rua"
     assert atlas.find("Rua das Acácias Inventadas, 10") is None and atlas.find("Rua Lugar Nenhum, 5") is None, "endereço inventado não acha"
+
+
+def test_the_question_repeated_from_the_message_before_is_seen():
+    house = ["Coloquei 2 Croissant. Seria para entrega ou retirada?", "Anotei. Seria para entrega ou para retirada?", "Para qual dia?",
+             "Seria para entrega ou retirada?"]
+    assert p6.asked_again(house) == [(2, "Seria para entrega ou para retirada?")], "só conta a pergunta da mensagem logo antes"
