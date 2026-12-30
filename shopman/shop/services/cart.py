@@ -1162,8 +1162,8 @@ def set_delivery_draft(
         if delivery_address_structured:
             data["delivery_address_structured"] = delivery_address_structured
     else:
-        data.pop("delivery_address_structured", None)
-        data.pop("delivery_address", None)
+        for key in ("delivery_address_structured", "delivery_address", "saved_address_id"):
+            data.pop(key, None)
     session.data = data
     session.save(update_fields=["data"])
 

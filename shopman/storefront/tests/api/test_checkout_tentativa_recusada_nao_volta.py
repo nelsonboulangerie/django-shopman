@@ -139,3 +139,12 @@ def test_a_retirada_depois_da_entrega_recusada_nao_leva_endereco_nem_taxa(client
     assert data["fulfillment_type"] == "pickup", resp.content
     left = {k: data[k] for k in ("delivery_address", "delivery_address_structured", "delivery_fee_q") if data.get(k)}
     assert left == {}, f"a retirada ficou com a entrega recusada: {left}"
+
+
+def test_a_previa_da_retirada_solta_o_endereco_salvo_da_sacola(client, refused_gift):
+    """A prévia limpava a rua e deixava o cadastro dela na sacola: metade do endereço seguia numa retirada."""
+    resp = client.patch("/api/v1/checkout/draft/", {"fulfillment_type": "pickup"}, content_type="application/json")
+    assert resp.status_code == 200, resp.content
+    data = Session.objects.get(session_key=client.session["cart_session_key"]).data
+    left = {k: data[k] for k in ("delivery_address", "delivery_address_structured", "saved_address_id") if data.get(k)}
+    assert left == {}, f"a retirada ficou com a entrega: {left}"
