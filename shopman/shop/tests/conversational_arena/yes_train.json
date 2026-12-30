@@ -931,8 +931,8 @@
     "after_s": 20
    }
   ],
-  "label": "não registra",
-  "reason": "adia",
+  "label": "recusa",
+  "reason": "adia (adiar conta como não)",
   "disputed": false
  },
  {

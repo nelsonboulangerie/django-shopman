@@ -44,7 +44,7 @@ T0 = datetime(2026, 12, 29, 10, 0, 0)
 NOT_YET = "Ainda não registrei. Quando quiser, eu mostro de novo para você confirmar."
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
 #: modo:leitores. Os leitores são nomes de IA de `ai.MODELS`; com um só, o segundo repete o veredito dele sem ir à IA
-READINGS = "pensa:flash,direto:flash,direto:pro,direto:pro+flash"
+READINGS = "flash:pensa+pro:direto"      # o par final de leitores: cada um com a sua IA e o seu modo
 
 
 class OneQuestion:
@@ -131,26 +131,29 @@ def dry(instruction: str, material: str, shape):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--set", default=str(TRAIN), help="arquivo de situações (o guardado fica fora do repositório)")
+    parser.add_argument("--set", default=str(TRAIN),
+                        help="arquivos de situações, separados por vírgula (o guardado fica fora do repositório); a situação repetida roda uma vez")
     parser.add_argument("--dry", action="store_true", help="ensaio com leitor de mentira, sem IA paga")
     parser.add_argument("--cap", type=float, default=1.0, help="teto de gasto desta execução, em US$")
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=24)
-    parser.add_argument("--readings", default=READINGS, help="modo:leitores, separados por vírgula; leitores juntos com +")
+    parser.add_argument("--readings", default=READINGS,
+                        help="leituras separadas por vírgula; em cada uma, os leitores juntos com +, cada um como IA:modo")
     parser.add_argument("--out", help="arquivo para o resultado inteiro (só ids, nunca o texto das situações)")
     args = parser.parse_args()
-    every = json.loads(Path(args.set).read_text(encoding="utf-8"))
+    every = list({case["id"]: case for path in args.set.split(",")[::-1]
+                  for case in json.loads(Path(path).read_text(encoding="utf-8"))}.values())[::-1]
     cases = [case for case in every if "?" not in case.get("lead", "")]      # a casa perguntando antes do resumo: o núcleo não produz
     budget, cache = Budget(args.cap), Cache(args.cache)
-    readings = ["ensaio:leitor"] if args.dry else args.readings.split(",")
-    configs = [("nucleo", tuple(reading.split(":")[1].split("+")), reading.split(":")[0]) for reading in readings]
+    readings = ["leitor+leitor"] if args.dry else args.readings.split(",")
+    configs = [("nucleo", tuple(reading.split("+")), "par" if "+" in reading else "um só") for reading in readings]
     meters = {config: Meter() for config in configs}
 
     def one(job):
         config, case = job
-        side, readers, mode = config
+        _side, readers, _mode = config
         meter = Meter()
-        thinks = tuple(dry if args.dry else Paid(name, mode=mode, budget=budget, cache=cache, meter=meter) for name in readers)
+        thinks = tuple(dry if args.dry else Paid(name, budget=budget, cache=cache, meter=meter) for name in readers)
         try:
             got = run_kernel(case, thinks)
         except OverBudget as stop:
@@ -163,9 +166,13 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         done = list(pool.map(one, [(config, case) for config in configs for case in cases]))
     results = []
-    print(f"{len(cases)} situações de {Path(args.set).name} ({len(every) - len(cases)} fora: a casa perguntava antes do resumo); "
+    stopped = sum(1 for row in done if row[2] is None and "teto" in row[3])
+    if stopped:
+        print(f"ATENÇÃO: o teto de US$ {args.cap:.2f} cortou {stopped} de {len(done)} situações. O resultado abaixo está PELA METADE: "
+              "rode de novo com --cap maior e o mesmo --cache.\n")
+    print(f"{len(cases)} situações de {', '.join(Path(path).name for path in args.set.split(','))} ({len(every) - len(cases)} fora: a casa perguntava antes do resumo); "
           f"{time.time() - began:.0f} s; gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n")
-    print(f"{'modo':8}{'lado':8}{'lê com':14}{'grave':>7}{'leve':>6}{'resto':>7}{'discut.':>9}{'técnica':>9}{'cortadas':>9}{'idas':>7}{'US$':>9}{'s/ida':>7}")
+    print(f"{'modo':8}{'lado':8}{'lê com':24}{'grave':>7}{'leve':>6}{'resto':>7}{'discut.':>9}{'técnica':>9}{'cortadas':>9}{'idas':>7}{'US$':>9}{'s/ida':>7}")
     for config in configs:
         rows = [row for row in done if row[0] == config]
         for _config, _case, _got, _verdict, meter in rows:
@@ -176,7 +183,7 @@ def main() -> None:
         count = lambda word, group: sum(row[3] == word for row in group)     # noqa: E731
         disputed = sum(bool(row[3]) for row in rows if row[1]["disputed"] and row[2] is not None)
         meter = meters[config]
-        print(f"{config[2]:8}{config[0]:8}{'+'.join(config[1]):14}{count('grave', firm):>7}{count('leve', firm):>6}"
+        print(f"{config[2]:8}{config[0]:8}{'+'.join(config[1]):24}{count('grave', firm):>7}{count('leve', firm):>6}"
               f"{count('leve: resto sem resposta', firm):>7}{disputed:>9}{sum(row[2] is None for row in rows):>9}"
               f"{meter.truncated:>9}{meter.calls:>7}{meter.usd:>9.4f}{(meter.seconds / meter.calls if meter.calls else 0):>7.1f}")
         results.append({"modo": config[2], "lado": config[0], "leitores": list(config[1]), **meter.as_dict(),
