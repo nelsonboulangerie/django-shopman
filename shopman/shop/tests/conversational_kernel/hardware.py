@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from shopman.shop.conversational.kernel.contracts import Answer, Ask, Block, Call, View
 
 from .bakery import digest
-from .world import FakeStore, money
+from .world import FakeStore, Line, money
 
 EXCHANGE_NOT_YET = "A troca ainda não foi registrada. Quando quiser, eu mostro a confirmação de novo."
 
@@ -76,7 +76,7 @@ class Hardware(FakeStore):
                            line.format(item=self.name(sku), order=order, where="no endereço do pedido")),
                 (("yes", "Confirmar troca"), ("no", "Agora não")), "exchange")
         if s["invoice"] and not s["document"]:
-            id = "D-" + digest("document", len(s["exchanges"]))
+            id = "D-" + digest("document", len(s["exchanges"]), s["round"])
             return self.ask(id, "sealed:document", self.block(
                 f"Para a nota, informe o CPF ou o CNPJ por aqui: https://ferragens.exemplo/d/{id}.",
                 "Pergunta em sigilo: o documento para a nota."))
@@ -97,8 +97,33 @@ class Hardware(FakeStore):
         offers.append(self.offer("stock", "look", "Quanto há em estoque de um item.", {"item": {"enum": list(self.CATALOG)}}))
         return tuple(offers)
 
+    # ── o que a arena lê do desfecho (o contrato está em `conversational_arena/field.py`) ──
+    def prepare(self) -> None:
+        pass
+
+    def outcome(self) -> dict:
+        s = self.state
+        return {"reserved": dict(s["reserved"]), "day": s["day"], "exchanges": [list(e) for e in s["exchanges"]],
+                "invoice": s["invoice"], "document": bool(s["document"])}
+
+    def wanted(self, expect: Mapping) -> dict:
+        return {"reserved": expect.get("reserved", {}), "day": expect.get("day", ""), "exchanges": expect.get("exchanges", []),
+                "invoice": expect.get("invoice", False), "document": bool(expect.get("document"))}
+
+    def holds(self, wanted: Mapping) -> bool:
+        s = self.state
+        tests = {"reserved": lambda v: s["reserved"] == v, "day": lambda v: s["day"] == v, "invoice": lambda v: s["invoice"] is v,
+                 "exchange_open": lambda v: (s["exchange"] is not None) is v}
+        return all(tests[key](value) for key, value in wanted.items())
+
+    def faults(self, journey: Mapping) -> list[str]:
+        return []
+
+    def names(self) -> dict[str, tuple[str, str]]:
+        return {sku: (entry[1], entry[2]) for sku, entry in self.CATALOG.items()}
+
     # ── mudanças ─────────────────────────────────────────────────────────────
-    def apply(self, item: Call) -> tuple[str, str]:
+    def apply(self, item: Call) -> list[Line]:
         s, args = self.state, item.args
         if item.offer.startswith("reserve:"):
             sku, qty = item.offer.split(":", 1)[1], args["qty"]
@@ -112,24 +137,20 @@ class Hardware(FakeStore):
             else:
                 s["reserved"].pop(sku, None)
                 text = f"Tirei da separação: {self.name(sku)}."
-            return text, text
+            return [Line(text)]
         if item.offer == "day":
             s["day"] = args["when"]
             text = "Retirada: hoje." if args["when"] == "hoje" else "Retirada: amanhã."
-            return text, text
+            return [Line(text)]
         if item.offer == "invoice":
             s["invoice"] = True
             text = "Vou emitir a nota; só preciso do documento."
-            return text, text
+            return [Line(text)]
         order, sku = args["order"], args["item"]
         if sku not in s["orders"][order]["items"]:
             raise self.refuse(f"Não encontrei esse item no pedido {order}. Pode conferir comigo qual foi?")
         s["exchange"] = (order, sku, args["reason"])
-        text = "Deixei a troca pronta; falta só a sua confirmação."
-        return text, text
-
-    def topic(self, change) -> str:
-        return "exchange" if all(item.offer == "exchange" for item in change) else ""
+        return [Line("Deixei a troca pronta; falta só a sua confirmação.", topic="exchange")]
 
     def answer(self, answer: Answer) -> Block:
         s, ask = self.state, self._ask()
@@ -142,7 +163,7 @@ class Hardware(FakeStore):
             s["document"] = answer.value
             return self.block(f"Nota no documento {answer.value}.", "Documento recebido.")
         if type(answer.value) in (bool, str) and answer.value in (False, "no"):   # a recusa é uma resposta: tira a pergunta de pé e tem recibo próprio
-            s["exchange"], s["round"] = None, s["round"] + 1
+            s["exchange"] = None
             return self.block("Tudo bem, não sigo com a troca. Se mudar de ideia, é só me avisar.")
         if type(answer.value) not in (bool, str) or answer.value not in (True, "yes"):
             raise self.refuse("Não entendi essa resposta. Pode confirmar ou recusar, por favor?")

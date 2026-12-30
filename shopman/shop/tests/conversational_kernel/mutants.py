@@ -87,7 +87,7 @@ MUTANTS = (
            "(inbound.at - conv.armed_at).total_seconds() >= profile.settle_s", "(start - conv.armed_at).total_seconds() >= profile.settle_s",
            ("n1_early_yes_long_queue",)),
     Mutant("location_without_question", "entrega a localização a uma pergunta que não estava armada a tempo",
-           "            elif conv.armed and settled(inbound) and (live is None or live.kind == inbound.kind):\n"
+           "            elif settled(inbound) and (stands(inbound.kind) or conv.armed in answered):\n"
            "                answer(conv.armed, inbound.value, (inbound.id,))\n",
            "            elif root.ask is not None and root.ask.kind == inbound.kind:\n"
            "                answer(root.ask.id, inbound.value, (inbound.id,))\n",
@@ -213,6 +213,12 @@ MUTANTS = (
     Mutant("model_speaks_over_sole", "deixa a frase da IA sair junto do aviso de alergia",
            "    if any(b.sole for b in (*house, *(r.block for r in receipts))):\n        kept = ()\n", "",
            ("c4_allergy_suspends_the_conclusion",)),
+    Mutant("answer_takes_a_change_slot", "conta a resposta na vaga da mudança: a primeira mudança depois de uma resposta vira a :2",
+           '    changes = sum(slot.startswith(f"{ids[0]}:") for slot in answered)', "    changes = len(answered)",
+           ("change_slot_is_the_same_when_the_answer_was_made_before_a_crash",)),
+    Mutant("sealed_to_a_question_that_left", "manda o dado sem id à pergunta armada mesmo quando ela já foi respondida e saiu da tela",
+           "(stands(inbound.kind) or conv.armed in answered)", "(live is None or stands(inbound.kind) or conv.armed in answered)",
+           ("sealed_without_id_does_not_answer_a_question_already_answered",)),
     Mutant("swallows_the_crash", "trata a queda do processo como erro da IA",
            "            except Exception:\n", "            except BaseException:\n",
            ("crash_at_every_point_of_a_journey_ends_in_the_same_state",)),

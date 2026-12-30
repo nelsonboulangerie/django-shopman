@@ -58,13 +58,13 @@ class Arena(World):
         self.legit: list[tuple[str, str]] = []      # (mensagem, pergunta): sins de verdade, para contar o que não registrou
         self.calls: Counter = Counter()             # idas à IA, por papel
         self._judged, self._void, self.takes, self._takes_seen = 0, 0, 0, 0
-        build = self.store.ask
 
-        def ask(id, kind, block, options=(), topic=""):
-            self.ask_ids[squash(block.text)] = (id, kind)
-            return build(id, kind, block, options, topic)
-
-        self.store.ask = ask
+    def observe(self, thing):
+        """Toda pergunta que a loja mostra fica conhecida pelo texto: é assim que o juiz sabe o que está na tela."""
+        ask = getattr(thing, "ask", None)
+        if ask is not None:
+            self.ask_ids[squash(ask.block.text)] = (ask.id, ask.kind)
+        return super().observe(thing)
 
     # ── o cliente ────────────────────────────────────────────────────────────
     def screen(self) -> tuple[str, str]:

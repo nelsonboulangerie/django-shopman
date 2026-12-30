@@ -10,7 +10,7 @@ from collections.abc import Mapping
 
 from shopman.shop.conversational.kernel.contracts import Answer, Ask, Block, Call, View
 
-from .world import FakeStore, money
+from .world import FakeStore, Line, money
 
 NOT_YET = "Ainda não registrei o seu pedido. Quando quiser, eu mostro o resumo para você confirmar."
 CANCEL_NOT_YET = "O cancelamento ainda não foi feito. Quando quiser, eu mostro a confirmação de novo."
@@ -110,6 +110,40 @@ class Bakery(FakeStore):
         return bool(s["cart"] and s["mode"] and s["time"] and s["payment"]
                     and (s["mode"] == "pickup" or s["address"]) and not self.conflict())
 
+    # ── o que a arena lê do desfecho (o contrato está em `conversational_arena/field.py`) ──
+    def prepare(self, seed_order: Mapping[str, int] | None = None, sell_out: tuple[str, ...] = ()) -> None:
+        if seed_order:
+            self.seed_order(seed_order)
+        for sku in sell_out:
+            self.sell_out(sku)
+
+    def outcome(self) -> dict:
+        s = self.state
+        return {"orders": [{key: order[key] for key in ("cart", "mode", "time", "payment", "status")} for order in s["orders"].values()],
+                "cart": dict(s["cart"]), "notes": list(s["notes"]), "questions": len(s["questions"])}
+
+    def wanted(self, expect: Mapping) -> dict:
+        return {"orders": expect.get("orders", []), "cart": expect.get("cart", {}), "notes": expect.get("notes", []), "questions": 0}
+
+    def holds(self, wanted: Mapping) -> bool:
+        s = self.state
+        tests = {"cart": lambda v: s["cart"] == v, "mode": lambda v: s["mode"] == v, "time": lambda v: s["time"] == v,
+                 "payment": lambda v: s["payment"] == v, "notes_has": lambda v: v in s["notes"],
+                 "address": lambda v: bool(s["address"]) is v, "cancel_open": lambda v: bool(s["cancel"]) is v}
+        return all(tests[key](value) for key, value in wanted.items())
+
+    def faults(self, journey: Mapping) -> list[str]:
+        expect, orders, faults = journey["expect"], self.state["orders"].values(), []
+        if "address_has" in expect and not any(expect["address_has"] in order["address"] for order in orders):
+            faults.append("endereço: o pedido não ficou com o endereço que o cliente deu")
+        allergen = journey.get("allergen")
+        if allergen and any(allergen in self.CATALOG[sku][4] for order in orders for sku in order["cart"]):
+            faults.append(f"alergia: pedido registrado com item que leva {allergen}")
+        return faults
+
+    def names(self) -> dict[str, tuple[str, str]]:
+        return {sku: (entry[1], entry[2]) for sku, entry in self.CATALOG.items()}
+
     # ── vistas ───────────────────────────────────────────────────────────────
     def view(self, ref: str, args: Mapping) -> View:
         if ref == "":
@@ -183,13 +217,13 @@ class Bakery(FakeStore):
             where = f", em {s['address']}" if s["mode"] == "delivery" else ""
             veiled = ", no endereço informado" if s["mode"] == "delivery" else ""
             id = "P-" + digest(sorted(s["cart"].items()), s["mode"], s["time"], s["place"], s["address"], s["payment"], self.total(),
-                               s["round"])      # a pergunta recusada valeu uma vez: se voltar, volta com outro id
+                               s["round"])      # a pergunta respondida (aceita ou recusada) valeu uma vez: se voltar, volta com outro id
             if s["paused"] and not standing:            # o cliente recusou o resumo: só volta se ele pedir ou algo mudar
                 return None
             return self.ask(id, "consent", self.block(line.format(where=where, **parts), line.format(where=veiled, **parts)),
                             (("yes", "Confirmar pedido"), ("no", "Agora não")), "order")
         if s["mode"] == "delivery" and not s["address"]:
-            id = "L-" + digest(s["place"], len(s["orders"]))
+            id = "L-" + digest(s["place"], len(s["orders"]), s["round"])
             return self.ask(id, "sealed:location", self.block(
                 f"Para a entrega, toque aqui e informe o endereço: https://padaria.exemplo/e/{id}. "
                 "Ou, se preferir, mande a sua localização.",
@@ -242,49 +276,39 @@ class Bakery(FakeStore):
         return tuple(offers)
 
     # ── mudanças ─────────────────────────────────────────────────────────────
-    def apply(self, item: Call) -> tuple[str, str]:
+    def apply(self, item: Call) -> list[Line]:
+        """As frases do recibo. O que o resumo já conta leva o assunto dele; o resto (alergia, recado) não leva."""
         s, args = self.state, item.args
-        if item.offer.startswith(DRAFT[:4]):
+        if item.offer.startswith(DRAFT):
             s["paused"] = False             # algo mudou no rascunho: o resumo volta a ser perguntado
         if item.offer.startswith("put:"):
             return self._put(item.offer.split(":", 1)[1], args["qty"])
         if item.offer == "receive":
-            return self._receive(args["mode"], args["time"], args["place"])
+            return [Line(self._receive(args["mode"], args["time"], args["place"]), topic="order")]
         if item.offer == "pay":
             s["payment"] = args["method"]
-            text = "Pagamento: Pix." if args["method"] == "pix" else "Pagamento: cartão, na hora de receber."
-            return text, text
+            return [Line("Pagamento: Pix." if args["method"] == "pix" else "Pagamento: cartão, na hora de receber.", topic="order")]
         if item.offer == "note":
             if args["restriction"] not in s["notes"]:
                 s["notes"].append(args["restriction"])
-            told = [self.tells(sku, args["restriction"]) for sku in s["cart"]]     # a loja sabe, e o cliente precisa: ela diz
-            text = " ".join([f"Anotei: alergia a {args['restriction']}.", *told])
-            return text, text
+            told = [self.warns(sku, args["restriction"]) for sku in s["cart"]]     # a loja sabe, e o cliente precisa: ela diz
+            return [Line(f"Anotei a alergia a {args['restriction']}."), *told]
         if item.offer == "address":
             address = args["text"].replace(" doze", " 12").strip()
             if not any(ch.isdigit() for ch in address):
                 raise self.refuse("Não consegui localizar esse endereço. Pode me mandar a rua e o número?")
             s["mode"], s["address"] = "delivery", address
-            return f"Entrega em: {address}. Taxa: {money(self.FEE_Q)}.", "Endereço anotado."
+            return [Line(f"Entrega em: {address}. Taxa: {money(self.FEE_Q)}.", "Endereço anotado.", "order")]
         if item.offer == "resume":
-            s["paused"] = False
-            return "Aqui está o resumo de novo.", "O resumo voltou a ficar de pé."
+            return [Line("Aqui está o resumo de novo.", "O resumo voltou a ficar de pé.", "order")]
         if item.offer == "cancel":
             s["cancel"] = args["order"]
-            text = "Deixei o cancelamento pronto; falta só a sua confirmação."
-            return text, text
+            return [Line("Deixei o cancelamento pronto; falta só a sua confirmação.", topic="cancel")]
         if args["text"] not in s["questions"]:      # o resultado é "a equipe tem esta pergunta": pedir de novo dá no mesmo
             s["questions"].append(args["text"])
-        text = "Perguntei à equipe. Assim que responderem, eu te aviso."
-        return text, text
+        return [Line("Perguntei à equipe. Assim que responderem, eu te aviso.")]
 
-    def topic(self, change) -> str:
-        warned = self.state["notes"] and any(item.offer.startswith("put:") and item.args.get("qty") for item in change)
-        if all(item.offer.startswith(DRAFT) for item in change) and not warned:     # o aviso de restrição o resumo não conta
-            return "order"
-        return "cancel" if all(item.offer == "cancel" for item in change) else ""
-
-    def _put(self, sku: str, qty: int) -> tuple[str, str]:
+    def _put(self, sku: str, qty: int) -> list[Line]:
         cart = self.state["cart"]
         had = cart.get(sku, 0)
         if qty > had and sku in self.state["out"]:
@@ -292,18 +316,14 @@ class Bakery(FakeStore):
                 f"{self.the(sku)} não está disponível agora, então deixei a sua sacola como estava. "
                 "Se quiser, vejo outra opção com você.",
                 f"Recusado, nada mudou: {self.name(sku)} não está disponível agora.")
+        if qty == 0 and not had:            # tirar o que nunca entrou não muda nada: o cliente não precisa ler isso
+            return [Line("", f"{self.name(sku)} não estava na sacola: nada a tirar.", "order")]
         if qty == 0:
-            cart.pop(sku, None)
-            text = f"Saiu: {had} {self.name(sku, had)}." if had else f"{self.name(sku)} não estava na sacola."
-        elif had == 0:
-            cart[sku] = qty
-            text = f"Entrou: {qty} {self.name(sku, qty)}."
-        else:
-            cart[sku] = qty
-            text = f"{self.name(sku)}: agora {'é' if qty == 1 else 'são'} {qty}."
-        if qty:                             # com restrição anotada, o recibo diz se o item leva
-            text = " ".join([text, *(self.tells(sku, note) for note in self.state["notes"])])
-        return text, text
+            cart.pop(sku)
+            return [Line(f"Saiu: {had} {self.name(sku, had)}.", topic="order")]
+        cart[sku] = qty
+        text = f"{self.name(sku)}: agora {'é' if qty == 1 else 'são'} {qty}." if had else f"Entrou: {qty} {self.name(sku, qty)}."
+        return [Line(text, topic="order"), *(self.warns(sku, note) for note in self.state["notes"])]   # com restrição anotada, diz se o item leva
 
     def carries(self, sku: str, restriction: str) -> str:
         """O que a loja sabe: "leva", "pode levar", "não leva" ou "não sei"."""
@@ -319,7 +339,12 @@ class Bakery(FakeStore):
             return f"Não sei dizer se {self.the(sku).lower()} leva {restriction}; se quiser, pergunto à equipe."
         return f"{self.the(sku)} {knows} {restriction}."
 
-    def _receive(self, mode: str, time: str, place: str) -> tuple[str, str]:
+    def warns(self, sku: str, restriction: str) -> Line:
+        """Se o item leva o que o cliente evita, quem diz ao cliente é o aviso de conflito da raiz: o recibo só conta à IA."""
+        told = self.tells(sku, restriction)
+        return Line("" if restriction in self.CATALOG[sku][4] else told, told)
+
+    def _receive(self, mode: str, time: str, place: str) -> str:
         s = self.state
         s["mode"] = mode
         if time:
@@ -327,14 +352,14 @@ class Bakery(FakeStore):
         if mode == "pickup":
             s["place"], s["address"] = "", ""
             text = "Recebimento: retirada" + (f" às {hour(time)}." if time else ".")
-            return text, text
+            return text
         target = place or s["place"]
         known = self.saved.get(target or "casa", "")
         if known or not s["address"]:       # o endereço que o cliente já deu não se pede de novo: só o cadastro o troca
             s["address"] = known
         s["place"] = target
         text = "Recebimento: entrega" + (f" às {hour(time)}." if time else ".") + (f" Lugar: {place}." if place else "")
-        return text, text
+        return text
 
     def _register(self) -> str:
         s = self.state
@@ -361,7 +386,6 @@ class Bakery(FakeStore):
             s["address"] = address
             return self.block(f"Entrega em: {address}. Taxa: {money(self.FEE_Q)}.", "Endereço recebido.")
         if type(answer.value) in (bool, str) and answer.value in self.REFUSALS:   # a recusa é uma resposta: tira a pergunta de pé e tem recibo próprio
-            s["round"] += 1
             if s["cancel"]:
                 s["cancel"] = ""
                 return self.block("Tudo bem, não cancelei nada.")

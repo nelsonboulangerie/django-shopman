@@ -165,15 +165,52 @@ def test_with_a_restriction_noted_the_store_says_for_each_item_whether_it_has_it
     w = bakery()
     w.store.fill({"baguete": 1})
     noted = w.store.act(who(w), (call("note", restriction="ovo"),), slot="m1:1")
-    assert noted.block.text == "Anotei: alergia a ovo. A Baguete não leva ovo." and noted.topic == ""
+    assert noted.block.text == "Anotei a alergia a ovo. A Baguete não leva ovo." and noted.topic == ""
     added = w.store.act(who(w), (put("rustico", 1), put("croque", 1)), slot="m1:2")
     assert added.block.text == ("Entrou: 1 Pão Rústico. Não sei dizer se o pão rústico leva ovo; se quiser, pergunto à equipe. "
-                                "Entrou: 1 Croque. O Croque leva ovo.")
+                                "Entrou: 1 Croque.")
+    assert added.block.read.endswith("Entrou: 1 Croque. O Croque leva ovo."), "o conflito, quem diz ao cliente é o aviso da raiz; a IA lê no recibo"
     assert added.topic == "", "o aviso de restrição o resumo não conta: o recibo sai sempre"
     w.store.act(who(w), (call("note", restriction="leite"),), slot="m1:3")
     assert w.store.act(who(w), (put("integral", 1),), slot="m1:4").block.text == \
         "Entrou: 1 Integral. O Integral não leva ovo. O Integral pode levar leite."
     assert w.store.view("product", {"sku": "rustico"}).read == "Pão Rústico, R$ 14,00. ovo: não sei; leite: não leva."
+
+
+def test_beside_the_summary_the_receipt_says_only_what_the_summary_does_not_tell():
+    """O exemplo para a loja de verdade: o resumo conta o pedido; o recibo diz ao cliente só a sobra, e à IA tudo."""
+    w = bakery()
+    w.store.fill({}, "pickup", "15:00", "pix")
+    w.store.act(who(w), (call("note", restriction="leite"),), slot="m1:1")
+    whole = w.store.act(who(w), (put("baguete", 1),), slot="m1:2")           # com este item o pedido fica completo
+    assert w.store.peek().ask.topic == "order"
+    assert (whole.block.text, whole.topic) == ("A Baguete não leva leite.", "")
+    assert whole.block.read == "Entrou: 1 Baguete. A Baguete não leva leite.", "a IA lê o recibo inteiro"
+    early = bakery()
+    early.store.act(who(early), (call("note", restriction="leite"),), slot="m1:1")
+    open_draft = early.store.act(who(early), (put("baguete", 1),), slot="m1:2")
+    assert open_draft.block.text == "Entrou: 1 Baguete. A Baguete não leva leite.", "sem o resumo de pé, ninguém mais conta: o recibo sai inteiro"
+
+
+def test_removing_what_never_entered_is_not_told_to_the_client():
+    w = bakery()
+    swap = w.store.act(who(w), (put("torta", 0), put("baguete", 1)), slot="m1:1")
+    assert swap.block.text == "Entrou: 1 Baguete." and "Torta não estava na sacola" in swap.block.read
+    alone = w.store.act(who(w), (put("torta", 0),), slot="m1:2")
+    assert alone.block.text == "Torta não estava na sacola: nada a tirar.", "sozinha, a frase é a resposta ao pedido do cliente"
+
+
+def test_an_answered_question_comes_back_with_another_id():
+    """A vaga da resposta é o id da pergunta: se a mesma pergunta voltasse com o mesmo id, a segunda resposta não faria efeito."""
+    w = bakery()
+    w.store.fill({"torta": 1}, "pickup", "15:00", "card")
+    first = w.store.peek().ask
+    assert w.store.act(who(w), Answer(first.id, True, ("m1",)), slot=first.id).state == "applied"
+    w.store.fill({"torta": 1}, "pickup", "15:00", "card")                # o mesmo pedido, outra vez
+    again = w.store.peek().ask
+    assert again.block.text == first.block.text and again.id != first.id
+    assert w.store.act(who(w), Answer(again.id, True, ("m2",)), slot=again.id).state == "applied"
+    assert len(w.store.state["orders"]) == 2
 
 
 def test_refusing_the_question_is_an_answer_with_its_own_receipt():

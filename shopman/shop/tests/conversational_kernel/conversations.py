@@ -330,7 +330,7 @@ def c4_allergy_suspends_the_conclusion(new):
         w.shell.says(text)
     w.model.then((put("croque", 1), call("note", restriction="ovo")), Say(("Deixei um só.",)))
     w.run()
-    reads(w, "Entrou: 1 Croque. Anotei: alergia a ovo. O Croque leva ovo.", CONFLICT)        # a loja diz, por item, se leva
+    reads(w, "Entrou: 1 Croque. Anotei a alergia a ovo.", CONFLICT)        # que o Croque leva ovo, quem diz é o aviso de conflito
     assert [(a.slot, len(a.change)) for a in w.store.acts] == [("m1:1", 2)], "as mudanças do passo vão juntas"
     assert w.store.state["cart"] == {"croque": 1} and w.store.state["notes"] == ["ovo"]
     assert w.store.peek().ask is None
@@ -1139,14 +1139,63 @@ def refusal_and_something_else_calls_the_model_for_the_rest(new):
     assert orders(w) == {} and w.store.peek().ask is None and len(w.model.tables) == 1
 
 
+# ── A vaga da mudança conta só mudanças ──────────────────────────────────────
+TEAM_ASKED = "Perguntei à equipe. Assim que responderem, eu te aviso."
+
+
+def refusal_then_a_change(new, crash: bool) -> World:
+    w, p1 = summary_on_screen(new, "pickup")
+    w.readers = (Reader(w, lambda shown, said: (False, True)), Reader(w, lambda shown, said: (False, False)))
+    w.clock.advance(30)
+    w.shell.says("não quero. pergunta se tem vaga pra carro")
+    if crash:
+        w.on("acted", 1, w.crash)            # a resposta fez efeito; o turno caiu antes de a IA pedir a mudança
+        w.run_crashing()
+    w.model.then((call("ask_team", text="tem vaga para carro?"),), Say(()))
+    w.drain()
+    assert slots(w) == [(p1.id, "applied"), ("m1:1", "applied")], "a resposta tem a vaga dela: a primeira mudança do lote é a :1"
+    assert w.store.state["questions"] == ["tem vaga para carro?"] and orders(w) == {}
+    assert w.message.count("Tudo bem, não registrei nada.") == 1 and w.message.count(TEAM_ASKED) == 1
+    quiet(w)
+    return w
+
+
+@proof()
+def change_after_an_answer_in_the_same_turn_takes_the_first_change_slot(new):
+    refusal_then_a_change(new, crash=False)
+
+
+@proof()
+def change_slot_is_the_same_when_the_answer_was_made_before_a_crash(new):
+    straight, resumed = refusal_then_a_change(new, crash=False), refusal_then_a_change(new, crash=True)
+    assert resumed.message == straight.message, "retomar é igual a não ter caído"
+
+
+# ── Resposta sem id não vai a pergunta que já não está de pé ─────────────────
+@proof("text")
+def sealed_without_id_does_not_answer_a_question_already_answered(new):
+    w, p1 = summary_on_screen(new, "pickup")
+    w.clock.advance(30)
+    w.shell.says("sim")
+    w.shell.failing = 3                      # o pedido foi registrado, mas a mensagem não chegou: a pergunta segue armada na casca
+    w.run()
+    assert list(orders(w)) == ["101"] and w.shell.armed == p1.id and w.shell.flagged == ["envio incompleto"]
+    w.clock.advance(30)
+    w.shell.sends_sealed("sealed:location", PIN)
+    w.run()
+    assert len(w.store.acts) == 1, "a pergunta armada já foi respondida e saiu da tela da loja: o dado não é resposta a ela"
+    assert w.shell.deliveries[-1].parts[0] == FALLBACK and REGISTERED not in w.message, "a casa diz que não aproveitou; o recibo antigo não volta"
+    quiet(w)
+
+
 @proof()
 def receipt_with_another_topic_still_comes_out_beside_the_summary(new):
     w = new(Bakery)
     w.shell.says("uma torta pra retirar às 15h no pix, e pergunta se tem vaga pra carro")
     w.model.then((*ORDER_TORTA, call("ask_team", text="tem vaga para carro?")), Say(()))
     w.run()
-    reads(w, "Entrou: 1 Torta. Recebimento: retirada às 15h. Pagamento: Pix. Perguntei à equipe. Assim que responderem, eu te aviso.",
-          P_PICKUP)                          # o recado à equipe não está no resumo: o recibo inteiro sai
+    reads(w, TEAM_ASKED, P_PICKUP)           # o resumo conta o pedido; o recibo diz ao cliente só o recado, que o resumo não conta
+    assert w.store.acts[0].receipt.block.read.startswith("Entrou: 1 Torta. Recebimento: retirada às 15h. Pagamento: Pix."), "a IA lê tudo"
     assert w.store.state["questions"] == ["tem vaga para carro?"]
 
 

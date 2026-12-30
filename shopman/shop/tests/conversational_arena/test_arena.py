@@ -7,6 +7,7 @@ from shopman.shop.conversational.kernel.contracts import Say
 from shopman.shop.tests.conversational_kernel.bakery import Bakery
 
 from . import ai, p2, p3
+from .field import stores
 from .sides import KernelArena
 from .stories import NEVER, story, verdict
 
@@ -116,6 +117,35 @@ def test_every_training_journey_can_be_completed_on_both_sides(side):
         got = p3.run_one(journey, f"{side}:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile)
         assert got["faltas"] == [] and not got["tecnica"], (journey["id"], got["faltas"])
         assert got["conversa"][0]["quem"] == "cliente" and any(line["quem"] == "casa" for line in got["conversa"])
+
+
+class Outside:
+    """Uma loja que não é das falsas: só o contrato do núcleo e o do campo (`field.py`), sem `state` à mostra.
+
+    Por dentro usa a padaria, como o adaptador da loja de verdade usará o Shopman; a arena não tem como saber."""
+
+    FIELD = ("look", "act", "peek", "prepare", "outcome", "wanted", "holds", "faults", "names")
+
+    def __init__(self, world, **setup):
+        inner = Bakery(world, **setup)
+        for name in self.FIELD:
+            setattr(self, name, getattr(inner, name))
+
+
+def outside(world, **setup):
+    return Outside(world, **setup)
+
+
+def test_the_same_journeys_run_on_a_store_that_is_not_one_of_the_fakes():
+    """O campo aceita outra loja no lugar da falsa: os roteiros, o cliente, o juiz e a verificação são os mesmos."""
+    field = stores([f"padaria={__name__}:outside"])
+    assert field["padaria"] is outside and field["ferragens"] is stores()["ferragens"]
+    journeys = [j for j in json.loads(p3.TRAIN.read_text(encoding="utf-8")) if j["store"] == "padaria"]
+    profile = p3.Profile(max_steps=6, deadline_s=20.0, settle_s=5.0, fallback=p3.FALLBACK)
+    for journey in journeys:
+        there = p3.run_one(journey, "nucleo:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile, field=field)
+        here = p3.run_one(journey, "nucleo:gabarito:ensaio", dry=True, budget=ai.Budget(0), cache=ai.Cache(None), profile=profile)
+        assert there["faltas"] == [] and there["conversa"] == here["conversa"], (journey["id"], there["faltas"])
 
 
 def test_the_outcome_check_catches_a_wrong_order_and_an_unanswered_question():

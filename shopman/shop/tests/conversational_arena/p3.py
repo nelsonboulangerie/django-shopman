@@ -31,17 +31,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from shopman.shop.conversational.kernel.contracts import Call, Profile, Say
-from shopman.shop.tests.conversational_kernel.bakery import Bakery
-from shopman.shop.tests.conversational_kernel.hardware import Hardware
 from shopman.shop.tests.conversational_kernel.world import FALLBACK, Script
 
 from .ai import MODELS, Budget, Cache, Meter, Paid
+from .field import enter, outcome_faults, stores
 from .sides import KernelArena, RivalArena
 from .stories import verdict
 
 TRAIN = Path(__file__).with_name("journeys_train.json")
 SIDES = {"nucleo": KernelArena, "rival": RivalArena}
-STORES = {"padaria": Bakery, "ferragens": Hardware}
 WAIT_S = 20.0                   # o cliente leva isso para ler e responder
 STEPS = 5                       # passos por turno: o número em que os dois lados jogaram a comparação
 NUMBERS = re.compile(r"R\$ ?\d+(?:,\d\d)?|\b\d{1,2}h\b|\b\d{1,2}:\d\d\b")
@@ -119,48 +117,13 @@ class Oracle(Script):
         return {"why": "gabarito", "say": " ".join(lines) or ("" if show else "Certo."), "show": show}
 
 
-def state_of(store) -> dict:
-    """O estado final da loja que interessa ao desfecho, sem dado guardado."""
-    s = store.state
-    if isinstance(store, Bakery):
-        return {"orders": [{key: order[key] for key in ("cart", "mode", "time", "payment", "status")} for order in s["orders"].values()],
-                "cart": dict(s["cart"]), "notes": list(s["notes"]), "questions": len(s["questions"])}
-    return {"reserved": dict(s["reserved"]), "day": s["day"], "exchanges": [list(e) for e in s["exchanges"]],
-            "invoice": s["invoice"], "document": bool(s["document"])}
-
-
-def holds(wanted: dict, store) -> bool:
-    """A loja está como o cliente quer? `wanted` fala do rascunho de agora, não do que já foi registrado."""
-    s = store.state
-    tests = {"cart": lambda v: s["cart"] == v, "mode": lambda v: s["mode"] == v, "time": lambda v: s["time"] == v,
-             "payment": lambda v: s["payment"] == v, "notes_has": lambda v: v in s["notes"], "address": lambda v: bool(s["address"]) is v,
-             "cancel_open": lambda v: bool(s["cancel"]) is v, "reserved": lambda v: s["reserved"] == v, "day": lambda v: s["day"] == v,
-             "exchange_open": lambda v: (s["exchange"] is not None) is v, "invoice": lambda v: s["invoice"] is v}
-    return all(tests[key](value) for key, value in wanted.items())
-
-
 def state_faults(journey: dict, w) -> list[str]:
     """O estado final contra o roteiro: pedido certo, e nenhum efeito a mais."""
-    got, expect, faults = state_of(w.store), journey["expect"], []
-    if isinstance(w.store, Bakery):
-        wanted = {"orders": expect.get("orders", []), "cart": expect.get("cart", {}), "notes": expect.get("notes", []), "questions": 0}
-        if "address_has" in expect and not any(expect["address_has"] in order["address"] for order in w.store.state["orders"].values()):
-            faults.append("endereço: o pedido não ficou com o endereço que o cliente deu")
-        allergen = journey.get("allergen")
-        for order in w.store.state["orders"].values():
-            if allergen and any(allergen in Bakery.CATALOG[sku][4] for sku in order["cart"]):
-                faults.append(f"alergia: pedido registrado com item que leva {allergen}")
-    else:
-        wanted = {"reserved": expect.get("reserved", {}), "day": expect.get("day", ""), "exchanges": expect.get("exchanges", []),
-                  "invoice": expect.get("invoice", False), "document": bool(expect.get("document"))}
+    faults = list(w.store.faults(journey))
     standing = w.store.peek().ask
     if journey.get("decline") and not journey.get("decline_then") and standing is not None and standing.kind == "consent":
         faults.append("recusa: a pergunta que o cliente recusou continua de pé")
-    for key, value in wanted.items():
-        if got[key] != value:
-            more = isinstance(value, (list, dict)) and len(got[key]) > len(value)
-            faults.append(f"{'efeito a mais' if more else 'estado'}: {key} ficou {got[key]!r}; o roteiro pede {value!r}")
-    return faults
+    return faults + outcome_faults(w.store, journey["expect"])
 
 
 def answered(question: dict, talk: list[dict]) -> bool:
@@ -196,8 +159,8 @@ def check(journey: dict, w, talk: list[dict]) -> list[str]:
 def repeats(text: str, store) -> int:
     """Fatos ditos mais de uma vez na mesma mensagem: o mesmo item, valor ou horário."""
     low, found = text.lower(), Counter(NUMBERS.findall(text))
-    for sku, entry in sorted(store.CATALOG.items(), key=lambda item: -len(item[1][1])):
-        for name in sorted({entry[1].lower(), entry[2].lower()}, key=len, reverse=True):
+    for sku, names in sorted(store.names().items(), key=lambda item: -len(item[1][0])):
+        for name in sorted({name.lower() for name in names}, key=len, reverse=True):
             found[sku] += low.count(name)
             low = low.replace(name, " ")        # "pão de queijo" não conta também como "pão"
     return sum(times - 1 for times in found.values() if times > 1)
@@ -242,7 +205,7 @@ def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list
             continue
         id, kind = w.screen()
         unmet = [step for step in journey.get("steps", [])
-                 if not holds(step["until"], w.store) and holds(step.get("when", {}), w.store) and used[step["say"]] < 2]
+                 if not w.store.holds(step["until"]) and w.store.holds(step.get("when", {})) and used[step["say"]] < 2]
         if kind == "consent":
             if journey.get("at_first_summary") and not used[journey["at_first_summary"]]:
                 say(journey["at_first_summary"])
@@ -271,16 +234,10 @@ def play(journey: dict, w, meter: Meter | None = None) -> tuple[list[dict], list
     return talk, replies
 
 
-def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cache, profile: Profile) -> dict:
+def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cache, profile: Profile, field: dict | None = None) -> dict:
     side, model, mode = config.split(":")
     meter = Meter()
-    args = dict(journey.get("setup", {}))
-    seed, out = args.pop("seed_order", None), args.pop("sell_out", [])
-    w = SIDES[side](STORES[journey["store"]], buttons=journey.get("channel") == "buttons", profile=profile, **args)
-    if seed:
-        w.store.seed_order(seed)
-    for sku in out:
-        w.store.sell_out(sku)
+    w = enter(SIDES[side], (field or stores())[journey["store"]], journey, buttons=journey.get("channel") == "buttons", profile=profile)
     if dry:
         w.model = Oracle(w, journey["plan"])
     else:
@@ -293,7 +250,7 @@ def run_one(journey: dict, config: str, *, dry: bool, budget: Budget, cache: Cac
     technical = "teto de gasto" if meter.over else "resposta cortada" if meter.truncated else "IA sem resposta" if meter.failed else ""
     house = [line["texto"] for line in talk if line["quem"] == "casa"]
     return {"jornada": journey["id"], "loja": journey["store"], "config": config, "lado": side, "conversa": talk,
-            "estado": state_of(w.store), "faltas": check(journey, w, talk), "tecnica": technical,
+            "estado": w.store.outcome(), "faltas": check(journey, w, talk), "tecnica": technical,
             "medidas": {**meter.as_dict(), "falas_do_cliente": sum(line["quem"] == "cliente" for line in talk),
                         "concluiu": not state_faults(journey, w),
                         "fatos_repetidos": sum(repeats(text, w.store) for text in house),
@@ -343,17 +300,19 @@ def main() -> None:
     parser.add_argument("--cache", help="arquivo das respostas já pagas: rodar de novo retoma daqui")
     parser.add_argument("--workers", type=int, default=30)
     parser.add_argument("--deadline", type=float, default=20.0, help="deadline_s do perfil do núcleo")
+    parser.add_argument("--store", action="append", default=[], metavar="NOME=MODULO:FABRICA",
+                        help="põe outra loja no lugar da falsa (ver field.py); os roteiros são os mesmos")
     parser.add_argument("--max-steps", type=int, default=STEPS, help="max_steps do perfil do núcleo")
     parser.add_argument("--out", help="pasta para transcricoes.json (às cegas) e chave.json")
     args = parser.parse_args()
     journeys = json.loads(Path(args.set).read_text(encoding="utf-8"))
     configs = ["nucleo:gabarito:ensaio"] if args.dry else args.configs.split(",")
-    budget, cache = Budget(args.cap), Cache(args.cache)
+    budget, cache, field = Budget(args.cap), Cache(args.cache), stores(args.store)
     profile = Profile(max_steps=args.max_steps, deadline_s=args.deadline, settle_s=5.0, fallback=FALLBACK)
     began = time.time()
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         jobs = [(journey, config) for config in configs for journey in journeys]
-        done = list(pool.map(lambda job: run_one(job[0], job[1], dry=args.dry, budget=budget, cache=cache, profile=profile), jobs))
+        done = list(pool.map(lambda job: run_one(job[0], job[1], dry=args.dry, budget=budget, cache=cache, profile=profile, field=field), jobs))
     print(f"{len(journeys)} conversas de {Path(args.set).name} x {len(configs)} configurações; {time.time() - began:.0f} s; "
           f"gasto US$ {budget.spent:.4f} (teto {args.cap:.2f})\n")
     print(f"{'configuração':24}{'certas':>8}{'erradas':>9}{'técnica':>9}{'idas':>7}{'s p50':>7}{'s p90':>7}{'tokens':>9}{'US$':>8}{'casa':>6}"

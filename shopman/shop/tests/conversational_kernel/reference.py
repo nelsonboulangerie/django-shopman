@@ -34,6 +34,10 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     def settled(inbound) -> bool:
         return conv.armed_at is not None and (inbound.at - conv.armed_at).total_seconds() >= profile.settle_s
 
+    def stands(kind) -> bool:
+        """A pergunta armada está de pé e é deste tipo: só então a resposta sem id é para ela."""
+        return live is not None and (live.id, live.kind) == (conv.armed, kind)
+
     def act(change, slot):
         receipt = store.act(who, change, slot=slot)
         if receipt.state == "unknown":
@@ -58,7 +62,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
         elif inbound.kind.startswith("sealed:"):
             if inbound.ask:
                 answer(inbound.ask, inbound.value, (inbound.id,))
-            elif conv.armed and settled(inbound) and (live is None or live.kind == inbound.kind):
+            elif settled(inbound) and (stands(inbound.kind) or conv.armed in answered):
                 answer(conv.armed, inbound.value, (inbound.id,))
             else:
                 stray = True

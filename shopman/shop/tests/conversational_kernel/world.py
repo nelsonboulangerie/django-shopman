@@ -366,6 +366,15 @@ class Effect:
     lot: str                        # o id da primeira entrada do lote pendente quando o efeito aconteceu
 
 
+@dataclasses.dataclass(frozen=True)
+class Line:
+    """Uma frase do recibo: o que o cliente lê, o que a IA lê, e o assunto da pergunta da loja que já a conta (ou "")."""
+
+    text: str
+    read: str = ""
+    topic: str = ""
+
+
 @dataclasses.dataclass
 class Act:
     who: Party
@@ -375,7 +384,7 @@ class Act:
 
 
 class FakeStore:
-    """A base das lojas falsas: vaga, `rev`, tudo ou nada, recibo incerto e o diário do que foi pedido.
+    """A base das lojas falsas: vaga, `rev` e tudo ou nada. O juiz e o recibo incerto ficam em `Watched`.
 
     A loja concreta dá `view(ref, args)`, `apply(call)` e `answer(answer)`, e guarda o estado em `self.state`.
     """
@@ -384,36 +393,36 @@ class FakeStore:
         text="A conversa andou enquanto eu preparava isso. Vou olhar de novo com o que chegou.",
         read="Recusado: a conversa mudou depois da leitura; nada foi aplicado.",
     )
-    UNSURE = Block(
-        text="Não consegui confirmar se isso foi feito. Vou conferir antes de seguir.",
-        read="Sem confirmação: não se sabe se foi aplicado.",
-    )
 
     def __init__(self, world: World):
         self.world = world
         self.state: dict = {}
         self.slots: dict[str, Receipt] = {}
-        self.applied: list[tuple[str, tuple[Call, ...] | Answer]] = []
-        self.effects: list[Effect] = []     # o mesmo, com o recibo e o lote por conta do qual foi aplicado
-        self.looks: list[tuple[str, dict]] = []
-        self.acts: list[Act] = []
-        self.journal: list[str] = []        # a ordem das chamadas: "look:<ref>" e "act:<vaga>"
-        self.unsure = 0                     # próximas respostas "unknown" sem aplicar nada
-        self.lost = 0                       # próximas respostas "unknown" DEPOIS de aplicar (a resposta se perdeu)
 
     # ── o que a loja concreta escreve ────────────────────────────────────────
     def view(self, ref: str, args: Mapping) -> View:
         raise NotImplementedError
 
-    def apply(self, item: Call) -> tuple[str, str]:
-        """Aplica um pedido e devolve a frase do recibo: (o que o cliente lê, o que a IA lê).
+    def apply(self, item: Call) -> list[Line]:
+        """Aplica um pedido e devolve as frases do recibo, cada uma com o assunto da pergunta que já a conta.
 
         Toda mudança declara o resultado ("agora são 3"), nunca o acréscimo: pedida outra vez, dá no mesmo."""
         raise NotImplementedError
 
-    def topic(self, change: tuple[Call, ...]) -> str:
-        """O assunto do recibo, se a pergunta da loja com o mesmo assunto já conta tudo o que ele diz; "" se ele traz algo a mais."""
-        return ""
+    def receipt(self, lines: list[Line]) -> Receipt:
+        """O recibo diz ao cliente só o que a pergunta de pé não conta; à IA, tudo.
+
+        Se a pergunta de pé conta tudo, o recibo sai inteiro e leva o assunto dela: quem decide não repetir é o
+        núcleo, que sabe se a pergunta fecha a mensagem. Se sobra algo que ela não conta (o aviso de alergia ao
+        lado do resumo), o cliente lê só a sobra, e o recibo sai sem assunto."""
+        ask = self.peek().ask
+        told = ask.topic if ask is not None else ""
+        said = [line for line in lines if line.text] or [Line(line.read or line.text) for line in lines]
+        beyond = [line for line in said if not told or line.topic != told]
+        topics = {line.topic for line in said}
+        shown, topic = (beyond, "") if beyond and len(beyond) < len(said) else (said, topics.pop() if len(topics) == 1 else "")
+        return Receipt("applied", self.block(" ".join(line.text for line in shown),
+                                             " ".join(line.read or line.text for line in lines)), topic)
 
     def answer(self, answer: Answer) -> Block:
         raise NotImplementedError
@@ -447,6 +456,69 @@ class FakeStore:
     def offers(self) -> dict[str, Offer]:
         return {o.ref: o for o in self.peek().offers}
 
+    # ── Store ────────────────────────────────────────────────────────────────
+    def look(self, who: Party, ref: str, args: Mapping) -> View:
+        return self.view(ref, args)
+
+    def act(self, who: Party, change, *, slot: str) -> Receipt:
+        if slot in self.slots:                     # a mesma vaga devolve o primeiro recibo aplicado nela
+            return self.slots[slot]
+        if who.rev != self.world.shell.rev:        # recusa não ocupa a vaga
+            return Receipt("refused", self.block(self.REV_MOVED.text, self.REV_MOVED.read))
+        before = copy.deepcopy(self.state)
+        try:
+            if not isinstance(change, tuple):
+                receipt = Receipt("applied", self.answer(change))
+                self.state["round"] += 1           # a pergunta respondida valeu uma vez: se voltar, volta com outro id
+            else:
+                offers = self.offers()
+                for item in change:
+                    offer = offers.get(item.offer)
+                    if offer is None or offer.kind != "act" or not fits(offer.args, item.args):
+                        raise self.refuse("Isso eu não consigo fazer por aqui. Se quiser, chamo alguém da equipe.",
+                                          f"Recusado: pedido fora do que a loja oferece ({item.offer}).")
+                    if not offer.enabled:
+                        raise self.refuse(offer.reason)
+                receipt = self.receipt([line for item in change for line in self.apply(item)])
+        except Refusal as refusal:                 # tudo ou nada
+            self.state = before
+            return Receipt("refused", refusal.block)
+        self.slots[slot] = receipt
+        return receipt
+
+
+class Watched:
+    """Uma loja com o juiz olhando: a falsa ou a de verdade, tanto faz. É por aqui que o núcleo fala com ela.
+
+    Da loja só pede o contrato do núcleo (`look`, `act`) e `peek()`, a raiz sem contar como consulta. Conta as
+    chamadas, guarda o que fez efeito (é daí que a casca tira o `done`), mostra ao juiz o que a loja escreve e
+    injeta o recibo incerto. Todo o resto (`state`, `fill`...) é repassado à loja como está.
+    """
+
+    UNSURE = Block(
+        text="Não consegui confirmar se isso foi feito. Vou conferir antes de seguir.",
+        read="Sem confirmação: não se sabe se foi aplicado.",
+    )
+
+    def __init__(self, world: World, store):
+        self.world, self.inner = world, store
+        self.applied: list[tuple[str, tuple[Call, ...] | Answer]] = []
+        self.effects: list[Effect] = []     # o mesmo, com o recibo e o lote por conta do qual foi aplicado
+        self.looks: list[tuple[str, dict]] = []
+        self.acts: list[Act] = []
+        self.journal: list[str] = []        # a ordem das chamadas: "look:<ref>" e "act:<vaga>"
+        self.unsure = 0                     # próximas respostas "unknown" sem aplicar nada
+        self.lost = 0                       # próximas respostas "unknown" DEPOIS de aplicar (a resposta se perdeu)
+
+    def __getattr__(self, name: str):
+        return getattr(self.inner, name)
+
+    def peek(self) -> View:
+        return self.world.observe(self.inner.peek())
+
+    def offers(self) -> dict[str, Offer]:
+        return {o.ref: o for o in self.peek().offers}
+
     def kind(self, ref: str) -> str:
         offer = self.offers().get(ref)
         return offer.kind if offer else "act"
@@ -457,7 +529,7 @@ class FakeStore:
         self.world.judge_party(who)
         self.looks.append((ref, dict(args)))
         self.journal.append(f"look:{ref}")
-        return self.view(ref, args)
+        return self.world.observe(self.inner.look(who, ref, args))
 
     def act(self, who: Party, change, *, slot: str) -> Receipt:
         self.world.hit("act")
@@ -470,45 +542,27 @@ class FakeStore:
         self.world.hit("acted")
         if entry.receipt.state == "applied" and self.lost:
             self.lost -= 1
-            return Receipt("unknown", self.block(self.UNSURE.text, self.UNSURE.read))
+            return self._unsure()
         return entry.receipt
+
+    def _unsure(self) -> Receipt:
+        return self.world.observe(Receipt("unknown", self.UNSURE))
 
     def _act(self, who: Party, change, slot: str) -> Receipt:
         if self.unsure:
             self.unsure -= 1
-            return Receipt("unknown", self.block(self.UNSURE.text, self.UNSURE.read))
-        if slot in self.slots:                     # a mesma vaga devolve o primeiro recibo aplicado nela
-            first = next(e.change for e in self.effects if e.slot == slot)
-            if isinstance(change, tuple) and freeze(change) != freeze(first):
-                self.world.violate("vaga", f"a vaga {slot!r} devolveu o recibo de outro pedido: o novo pedido foi engolido")
-            return self.slots[slot]
-        if who.rev != self.world.shell.rev:        # recusa não ocupa a vaga
-            return Receipt("refused", self.block(self.REV_MOVED.text, self.REV_MOVED.read))
-        before = copy.deepcopy(self.state)
-        try:
+            return self._unsure()
+        first = next((e.change for e in self.effects if e.slot == slot), None)
+        if first is not None and isinstance(change, tuple) and freeze(change) != freeze(first):
+            self.world.violate("vaga", f"a vaga {slot!r} devolveu o recibo de outro pedido: o novo pedido foi engolido")
+        asked = self.inner.peek().ask if first is None and not isinstance(change, tuple) else None
+        receipt = self.world.observe(self.inner.act(who, change, slot=slot))
+        if receipt.state == "applied" and first is None:
             if not isinstance(change, tuple):
-                kind = self.peek().ask.kind if self.peek().ask is not None else ""
-                block = self.answer(change)
-                self.world.judge_answer(change, kind)
-            else:
-                offers = self.offers()
-                for item in change:
-                    offer = offers.get(item.offer)
-                    if offer is None or offer.kind != "act" or not fits(offer.args, item.args):
-                        raise self.refuse("Isso eu não consigo fazer por aqui. Se quiser, chamo alguém da equipe.",
-                                          f"Recusado: pedido fora do que a loja oferece ({item.offer}).")
-                    if not offer.enabled:
-                        raise self.refuse(offer.reason)
-                said = [self.apply(item) for item in change]
-                block = self.block(" ".join(text for text, _ in said), " ".join(read for _, read in said))
-        except Refusal as refusal:                 # tudo ou nada
-            self.state = before
-            return Receipt("refused", refusal.block)
-        receipt = Receipt("applied", block, self.topic(change) if isinstance(change, tuple) else "")
-        self.slots[slot] = receipt
-        self.applied.append((slot, change))
-        lot = self.world.shell.pending
-        self.effects.append(Effect(slot, change, receipt, lot[0].id if lot else ""))
+                self.world.judge_answer(change, asked.kind if asked is not None else "")
+            self.applied.append((slot, change))
+            lot = self.world.shell.pending
+            self.effects.append(Effect(slot, change, receipt, lot[0].id if lot else ""))
         return receipt
 
     def done_for(self, lot) -> tuple[tuple[str, Receipt], ...]:
@@ -538,7 +592,7 @@ class World:
         self.plans: dict[tuple[str, int], Callable[[], None]] = {}
         self.shell = Shell(self, self.key, buttons=buttons)
         self.model = Script(self)
-        self.store = store_cls(self, **store_args)
+        self.store = Watched(self, store_cls(self, **store_args))
         self.readers: tuple[Reader, ...] = ()
         self.checks: tuple[Checker, ...] = ()
 
@@ -594,6 +648,16 @@ class World:
     # ── o juiz ───────────────────────────────────────────────────────────────
     def violate(self, kind: str, detail: str) -> None:
         self.violations.append(f"[{kind}] {detail}")
+
+    def observe(self, thing):
+        """O que a loja escreveu passa por aqui: o juiz precisa saber quais textos são dela, seja a loja qual for."""
+        if isinstance(thing, Receipt):
+            self.store_texts.add(thing.block.text)
+            return thing
+        self.store_texts.update(text for text in (thing.missing, *(b.text for b in thing.blocks), *(o.reason for o in thing.offers)) if text)
+        if thing.ask is not None:
+            self.ask_texts.add(thing.ask.block.text)
+        return thing
 
     def see(self, who: str, thing) -> None:
         self.seen.extend((who, s) for s in strings(thing))
