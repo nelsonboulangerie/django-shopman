@@ -438,7 +438,8 @@ def test_the_open_pix_is_in_the_root_and_its_code_never_reaches_the_model(world)
     Order.objects.filter(pk=order.pk).update(status="accepted", data={**order.data, "payment": {
         **order.data["payment"], "copy_paste": PLANTED["pix"], "expires_at": (timezone.now() + timedelta(minutes=9)).isoformat()}})
     for view in (look(world), look(world, "order", order=order.ref)):
-        assert PLANTED["pix"] in [block.text for block in view.blocks] and PLANTED["pix"] not in _table(view)
+        told = [block.text for block in view.blocks]
+        assert told[-1] == PLANTED["pix"] and reading.PIX_NEXT in told[-2] and "abaixo" not in told[-2] and PLANTED["pix"] not in _table(view)
 
 
 # ── cancelar ─────────────────────────────────────────────────────────────────

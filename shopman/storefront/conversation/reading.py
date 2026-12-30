@@ -77,6 +77,8 @@ REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de ale
 OTHER_PLACE = "outro endereço salvo"
 WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
          "Falta o endereço da entrega, e a casa o pergunta.")
+#: Na conversa o código vai sozinho na mensagem seguinte. O que nasce depois chega pelo aviso de pagamento do pedido.
+PIX_NEXT, PIX_LATER = "Mando o código Pix na próxima mensagem.", "Avisamos por aqui assim que ele estiver pronto."
 WHERE_AGAIN = "Pode escrever a rua, o número e o bairro da entrega, ou enviar sua localização?"
 EVERYTHING = "tudo"
 
@@ -578,20 +580,23 @@ def pix_code(shown, ref: str) -> list[Block]:
     return [Block(code, f"[o código Pix do pedido {ref}, sozinho nesta parte]")] if code else []
 
 
-def _sentence(order: Order):
-    """A frase da página do pedido, como o cliente a lê e como a IA a lê: para ela, o entregador não tem nome."""
+def _sentence(order: Order, *, sends: bool = False):
+    """A frase da página do pedido, como o cliente a lê e como a IA a lê: para ela, o entregador não tem nome. O Pix se diz
+    pela conversa, e só o promete quem o manda junto (``sends``)."""
     data = build_tracking(order, is_debug=settings.DEBUG)
     shown = veiled = present_tracking(data)
     if data.promise.courier_driver:
         veiled = present_tracking(replace(data, promise=replace(data.promise, courier_driver=SOMEONE)))
-    return *(_joined(page.promise.title, page.promise.message, page.promise.footnote) for page in (shown, veiled)), shown
+    pix = {"payment_pix_ready": PIX_NEXT if sends and data.promise.pix_copy_paste else "", "payment_preparing": PIX_LATER}
+    return *(_joined(page.promise.title, pix.get(data.promise.state, page.promise.message), page.promise.footnote)
+             for page in (shown, veiled)), shown
 
 
 def _order(page: _Page, order: str) -> None:
     if (found := next((mine for mine in page.orders if mine.ref == order), None)) is None:
         page.lines.append("Não encontrei esse pedido entre os desta pessoa")
         return
-    told, read, shown = _sentence(found)
+    told, read, shown = _sentence(found, sends=page.opens(found))
     if not page.opens(found):       # aqui sai o estado, e o resto não
         page.blocks.append(Block(told, f"{SAYS}: {read}"))
         return

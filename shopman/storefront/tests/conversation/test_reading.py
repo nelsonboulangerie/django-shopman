@@ -432,6 +432,9 @@ def test_who_only_has_the_address_of_the_channel_hears_the_state_and_no_more(wor
     view = world.look("order", "transported", order=order.ref)
     assert "/pedido/" not in view.blocks[0].text and view.blocks[0].text.startswith("Pedido recebido")
     assert view.read == "" and "último pedido" not in world.look(assurance="transported").read
+    Order.objects.filter(pk=order.pk).update(status="accepted", data={**order.data, "payment": {"method": "pix", "copy_paste": PLANTED["pix"]}})
+    (closed,) = world.look("order", "transported", order=order.ref).blocks        # sem o código, a casa não promete mandá-lo
+    assert closed.text.startswith("Falta só o pagamento.") and reading.PIX_NEXT not in closed.text
 
 
 @pytest.mark.parametrize("assurance", ["anonymous", "transported"])

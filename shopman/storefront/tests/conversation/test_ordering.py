@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
+from django.core.management import call_command
+from django.utils import timezone
 from shopman.orderman.models import Order
 
+from shopman.shop.adapters import notification_manychat
 from shopman.shop.conversational.kernel.contracts import Call, Party
-from shopman.shop.services import order_view_link
-from shopman.storefront.conversation import shell
+from shopman.shop.services import order_view_link, waitlist
+from shopman.storefront.conversation import reading, shell
 from shopman.storefront.conversation.shelf import ShopShelf
-from shopman.storefront.tests.conversation._phone import CPF, ask, say
+from shopman.storefront.tests.conversation._phone import CPF, SUBJECT, ask, say
 from shopman.storefront.tests.conversation.test_acting import avoid, put
 from shopman.storefront.tests.conversation.test_closing import act, ordered, ready
+from shopman.storefront.tests.e2e import _journey as journey
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
@@ -33,6 +39,30 @@ def test_the_yes_makes_the_order_and_the_person_hears_it_from_the_house(asked):
     assert heard.startswith(f"Pedido {order.ref} registrado.") and order_view_link.url_for(order).partition("~")[0] in heard
     assert (order.total_q, order.data["payment"]["method"], order.snapshot["data"]["concierge"]) == (5000, "pix", {"conversation_id": asked.talk.pk})
     assert "nunca se lê" not in heard and asked.talk.last_order_ref == order.ref        # o sim já está ouvido: a IA nem foi chamada
+
+
+@pytest.mark.parametrize("born", ["no aceite", "na vez da fila"])
+def test_the_pix_that_is_born_later_reaches_the_person_by_itself(asked, settings, monkeypatch, django_capture_on_commit_callbacks, born):
+    """O pedido nasce sem o código. Quando a cobrança nasce, a casa escreve à pessoa com ele, sem ela perguntar."""
+    settings.SHOPMAN_MANYCHAT_ALLOW_IN_DEBUG = True
+    monkeypatch.setattr(notification_manychat, "_resolve_subscriber", lambda *_: SUBJECT)
+    asked.says("sim")
+    order, before = Order.objects.get(), len(asked.heard)
+    assert not order.data["payment"].get("copy_paste") and reading.PIX_NEXT not in asked.heard[-1]
+    if born == "no aceite":
+        Order.objects.filter(pk=order.pk).update(status="accepted")        # entre o aceite e a cobrança
+        assert reading.PIX_LATER in reading._sentence(Order.objects.get(), sends=True)[0]
+        Order.objects.filter(pk=order.pk).update(status="new")
+        journey.confirm_order(Order.objects.get(), django_capture_on_commit_callbacks)
+    else:
+        monkeypatch.setattr(waitlist, "state_for", lambda order, **_: (order.data.get("waitlist") or {}).get("state") or waitlist.CONFIRMING)
+        monkeypatch.setattr(waitlist, "_materialized_holds_for_order", lambda *_args, **_more: [True])
+        waitlist._write_state(order, state=waitlist.CONFIRMING, sku="PAO", deadline=(timezone.now() + timedelta(minutes=9)).isoformat())
+        with django_capture_on_commit_callbacks(execute=True):
+            assert waitlist.confirm(order)
+    code = Order.objects.get().data["payment"]["copy_paste"]
+    call_command("process_directives", "--topic", "notification.send", "--limit", "9")
+    assert code and [code in one for one in asked.heard[before:]].count(True) == 1, asked.heard[before:]
 
 
 def test_the_yes_repeated_makes_no_other_order(asked):

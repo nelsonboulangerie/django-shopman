@@ -208,7 +208,7 @@ class _Desk:
             ended = order_view_link.closed_at(order)
             if timezone.now() - ended > JUST_ENDED if ended else not reading.born_here(self.talk, order):
                 continue
-            text, known, shown = reading._sentence(order)
+            text, known, shown = reading._sentence(order, sends=True)
             text = " ".join(filter(None, [text, shown.cancellation_money_line]))
             lines += [f"Pedido encerrado {order.ref}: {known}"] if ended else []
             blocks += [Block(f"Pedido {order.ref}: {text}\n{reading.FOLLOW.format(url=order_view_link.url_for(order))}",
