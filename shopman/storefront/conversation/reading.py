@@ -23,6 +23,7 @@ from shopman.shop.conversational import reference
 from shopman.shop.conversational.kernel.contracts import Block, Json, Offer, Party, View
 from shopman.shop.models import Conversation, Shop
 from shopman.shop.policies.order_payment import conversation_payment_methods
+from shopman.shop.policies.preorder_date import chosen_day
 from shopman.shop.projections import cart as carts
 from shopman.shop.projections import catalog_context
 from shopman.shop.projections.opening_hours import format_shifts
@@ -245,19 +246,16 @@ def _yours(page: _Page) -> None:
 
 
 def _menu(page: _Page, group: str, day: str) -> None:
-    target, today = _date(day), _today()
-    if target is None or target < today:
-        page.add("Não entendi o dia: peça de novo, de hoje em diante, como AAAA-MM-DD")
+    target, refusal = chosen_day(day)
+    if refusal:
+        page.add(refusal)
         return
     catalog = build_catalog(channel_ref=page.channel, collection_ref=None if group == EVERYTHING else group,
-                            session=page.cart, customer=page.customer, target_date=target if target > today else None)
-    if target > today and (catalog.days is None or str(target) > catalog.days.max_date or not calendar.is_open_on(target)):
-        page.add(f"A casa não aceita pedido para {_day(page, target)}")
-        return
-    suffix = f".{target}" if target > today else ""
-    page.add(f"Cardápio para {_label(str(target))}:")
+                            session=page.cart, customer=page.customer, target_date=target)
+    suffix = f".{target}" if target else ""
+    page.add(f"Cardápio para {_label(str(target or _today()))}:")
     for item in catalog.items:
-        page.add(f"{item.sku} | {item.name} | {_price(page, item, suffix)} | {_when(page, item, target, suffix)}")
+        page.add(f"{item.sku} | {item.name} | {_price(page, item, suffix)} | {_when(page, item, target or _today(), suffix)}")
 
 
 def _product(page: _Page, sku: str) -> None:

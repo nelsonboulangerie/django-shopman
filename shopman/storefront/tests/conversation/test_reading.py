@@ -21,6 +21,7 @@ from shopman.shop.conversational.kernel.contracts import Call, Inbound, Party, P
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
 from shopman.shop.conversational.kernel.turn import turn
 from shopman.shop.models import Conversation
+from shopman.shop.policies.preorder_date import chosen_day
 from shopman.shop.services import attributes
 from shopman.shop.services.business_calendar import DAY_ORDER
 from shopman.storefront.conversation import reading
@@ -378,10 +379,39 @@ def test_a_day_with_a_break_says_the_two_shifts(world):
     assert _hours(world, _in(2)) == "das 9h às 12h e 13h às 18h"
 
 
+def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
+    world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [
+        {"date": _in(1).isoformat(), "label": "Feriado", "closed": True},
+        {"from": _in(9).isoformat(), "to": _in(20).isoformat(), "label": "Férias coletivas"},
+        {"date": _in(3).isoformat(), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"},
+    ]}
+    world.shop.save()
+    assert _hours(world, _in(1)) == world.look().facts[f"hours.{_in(1)}"] == "fechado (Feriado)"
+    assert _hours(world, _in(3)) == "das 9h às 13h"
+    vacation = world.look("hours", day=_in(12).isoformat()).facts
+    assert vacation[f"hours.{_in(12)}"] == "fechado (Férias coletivas)"
+    assert vacation[f"hours.{_in(21)}"] == "das 8h às 19h"        # e quando volta
+    closed = world.look("menu", group="tudo", day=_in(1).isoformat())
+    assert closed.read == "Fechado: Feriado. Escolha outra data." and not [ref for ref in closed.facts if ref.startswith("price")]
+
+
 def test_a_shop_without_hours_says_it_does_not_know(world):
     world.shop.opening_hours = {}
     world.shop.save()
     assert _hours(world, _in(1)) == "a casa não informou o horário"
+
+
+@pytest.mark.parametrize("day", ["amanhã", "2026-02-30", "2020-01-01", "2999-01-01"])
+def test_the_menu_refuses_the_days_the_site_refuses(world, day):
+    assert world.look("menu", group="tudo", day=day).read == chosen_day(day)[1]
+
+
+def test_a_day_the_site_does_not_take_has_no_menu(world):
+    """O dia aceito é o da política do site, também no horário especial que ela hoje recusa."""
+    world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [
+        {"date": _in(3).isoformat(), "label": "Véspera", "closed": False, "open": "09:00", "close": "13:00"}]}
+    world.shop.save()
+    assert world.look("menu", group="tudo", day=_in(3).isoformat()).read == chosen_day(_in(3).isoformat())[1]
 
 
 # ── alergia ──────────────────────────────────────────────────────────────────
