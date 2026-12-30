@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from django.db import transaction
 from django.utils import timezone
@@ -62,43 +62,55 @@ class ShopStore(reading.ShopReading):
     """``Store`` sobre a loja de verdade."""
 
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt:
-        talk = Conversation.objects.get(pk=who.conversation)
-        page, asked, refused, noted = reading.open_page(talk, who), _Asked(change), None, []
+        before, asked, refused = reading.open_page(Conversation.objects.get(pk=who.conversation), who), _Asked(change), None
         try:
-            asked.locate(page)
+            asked.locate(before)
         except REFUSALS as error:
             refused = error
+
+        def do(page) -> Receipt:
+            done = _Change(page, asked)
+            done.avoid()        # o aviso é um fato sobre a pessoa: fica, mesmo que o resto se recuse
+            noted = list(done.told)
+            try:
+                if refused:
+                    raise refused
+                with transaction.atomic():        # recusado, a sacola volta ao que era
+                    return done.made()
+            except REFUSALS as error:
+                return _refusal(_why(before, error), noted)
+        return self._settled(who, slot, do, before=before, owner=before.customer)
+
+    def _settled(self, who: Party, slot: str, do: Callable[..., Receipt], *, before, owner) -> Receipt:
+        """A transação de toda mudança, uma vez só: as travas, o recibo da vaga, a conversa que não andou, o que se pede
+        (``do``) e o recibo. ``owner`` é a conta a trancar. Recusa grava só ``flags``, sem ocupar a vaga."""
         try:
             with transaction.atomic(), geocoding.from_memory():
-                if page.customer:
-                    lock_active_customer(customer_uuid=page.customer.uuid)
-                talk = Conversation.objects.select_for_update().get(pk=talk.pk)
+                if owner:
+                    lock_active_customer(customer_uuid=owner.uuid)
+                talk = Conversation.objects.select_for_update().get(pk=before.talk.pk)
                 if made := _made(talk, slot):
                     return made
-                now = reading.open_page(talk, who)
-                if (talk.turn_fence, talk.state, now.customer) != (who.rev, Conversation.State.ACTIVE, page.customer):
+                page = reading.open_page(talk, who)
+                if (talk.turn_fence, talk.state, page.customer) != (who.rev, Conversation.State.ACTIVE, before.customer):
                     raise Refused(*MOVED)
-                done = _Change(now, asked)
-                done.avoid()        # o aviso é um fato sobre a pessoa: fica, mesmo que o resto se recuse
-                noted = list(done.told)
-                try:
-                    with transaction.atomic():        # recusado, a sacola volta ao que era
-                        receipt = None if refused else done.made()
-                except REFUSALS as error:
-                    refused = error
-                if not refused:
-                    talk.flags = {**(talk.flags or {}), "receipts": [
-                        *((talk.flags or {}).get("receipts") or []), [slot, receipt.block.text, receipt.block.read, receipt.topic]][-KEPT:]}
-                    talk.save(update_fields=["flags", "session_key", "updated_at"])
-                    return receipt
-                if noted:
-                    talk.save(update_fields=["flags", "updated_at"])
+                receipt = do(page)
+                _keep(talk, slot, receipt)
+                return receipt
         except (Refused, AccountUnavailable, Conversation.DoesNotExist):        # chegou mensagem, ou a conta foi apagada, no meio
             return _refusal(Refused(*MOVED), [])
         except Exception:
             logger.exception("conversation.act_failed slot=%s", slot)
             return Receipt("unknown", Block(*UNSURE))
-        return _refusal(_why(page, refused), noted)
+
+
+def _keep(talk: Conversation, slot: str, receipt: Receipt) -> None:
+    fields = ["flags", "updated_at"]
+    if receipt.state == "applied":
+        fields += ["session_key", "last_order_ref"]
+        talk.flags = {**(talk.flags or {}), "receipts": [
+            *((talk.flags or {}).get("receipts") or []), [slot, receipt.block.text, receipt.block.read, receipt.topic]][-KEPT:]}
+    talk.save(update_fields=fields)
 
 
 def _refusal(why: Refused, noted: list[tuple[str, str, str]]) -> Receipt:

@@ -13,7 +13,7 @@ from shopman.orderman.models import Order, Session
 
 from shopman.shop.attribute_defaults import ensure_definitions
 from shopman.shop.models import Conversation
-from shopman.storefront.conversation import closing
+from shopman.storefront.conversation import acting, closing
 from shopman.storefront.services import account_privacy
 from shopman.storefront.tests.conversation.test_acting_race_postgres import _at_once
 from shopman.storefront.tests.conversation.test_closing import answer, ready, stranger
@@ -33,13 +33,13 @@ def _reference():
 
 def _both_read_first(monkeypatch):
     """Cada sim já leu a conversa e a pergunta de pé, e só então disputam as travas."""
-    both, lock = Barrier(2), closing.lock_active_customer
+    both, lock = Barrier(2), acting.lock_active_customer
 
     def after_both_read(**who):
         both.wait(20)
         return lock(**who)
 
-    monkeypatch.setattr(closing, "lock_active_customer", after_both_read)
+    monkeypatch.setattr(acting, "lock_active_customer", after_both_read)
 
 
 def test_the_same_yes_twice_at_once_makes_one_order_and_one_receipt(world, monkeypatch):

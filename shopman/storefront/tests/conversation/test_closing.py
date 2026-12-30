@@ -18,11 +18,11 @@ from shopman.shop.conversational.kernel.turn import turn
 from shopman.shop.models import Conversation, ConversationMessage
 from shopman.shop.services import attributes, checkout, order_view_link
 from shopman.shop.services import cart as carts
-from shopman.storefront.conversation import closing, reading
+from shopman.storefront.conversation import acting, closing, reading
 from shopman.storefront.conversation.closing import ClosingStore
 from shopman.storefront.conversation.document import typed_document
 from shopman.storefront.presentation.legal import order_legal_snapshot
-from shopman.storefront.tests.conversation.test_acting import _hears, avoid, put, receive
+from shopman.storefront.tests.conversation.test_acting import _brings, _hears, avoid, put, receive
 from shopman.storefront.tests.conversation.test_reading import PLANTED, _in, _table
 from shopman.storefront.tests.e2e import _journey as journey
 
@@ -135,11 +135,11 @@ def test_the_same_yes_twice_and_another_yes_get_the_order_that_was_born(world):
 
 
 def test_a_fall_in_the_middle_leaves_no_order_and_the_turn_runs_again(world, monkeypatch):
-    ask, real = ready(world), closing._keep
-    monkeypatch.setattr(closing, "_keep", lambda *args: (_ for _ in ()).throw(RuntimeError("caiu")))
+    ask, real = ready(world), acting._keep
+    monkeypatch.setattr(acting, "_keep", lambda *args: (_ for _ in ()).throw(RuntimeError("caiu")))
     assert answer(world, ask).state == "unknown"
     assert Order.objects.count() == 0 and Session.objects.filter(state="open").count() == 1
-    monkeypatch.setattr(closing, "_keep", real)
+    monkeypatch.setattr(acting, "_keep", real)
     assert answer(world, ask).state == "applied" and Order.objects.count() == 1
 
 
@@ -315,6 +315,33 @@ def test_who_did_not_prove_the_number_sees_and_cancels_only_what_was_born_here(w
     mine.refresh_from_db()
     other.refresh_from_db()
     assert mine.status == "cancelled" != other.status
+
+
+def test_an_order_of_the_account_neither_opens_nor_cancels_to_who_did_not_prove_the_number(world):
+    """O endereço do canal só conta o estado do pedido da conta, mesmo recém-encerrado: sem link, sem cancelar."""
+    order = world.buy(fulfillment_type="pickup", delivery_address="", delivery_address_structured={})
+    for status in ("new", "cancelled"):
+        Order.objects.filter(pk=order.pk).update(status=status, cancelled_at=timezone.now() if status == "cancelled" else None)
+        view, one = look(world, assurance="transported"), look(world, "order", assurance="transported", order=order.ref)
+        assert offers(view)["order"].args["order"]["enum"] == [order.ref] and "cancel" not in offers(view)
+        assert "/pedido/" not in "".join(block.text for block in (*view.blocks, *one.blocks))
+        assert act(world, Call("cancel", {"order": order.ref}), slot=f"{status}:1", assurance="transported").state == "refused"
+
+
+def test_the_order_of_a_cart_brought_from_the_site_is_born_here(world, settings):
+    """A sacola do site, trazida para a conversa e fechada nela: o pedido é desta conversa, mesmo a quem deixou de provar o número."""
+    settings.SHOPMAN_CONCIERGE = {**getattr(settings, "SHOPMAN_CONCIERGE", {}), "transfer_enabled": True}
+    journey.seed_channel("whatsapp", "WhatsApp", config=journey.WEB_CHANNEL_CONFIG)
+    listing = journey.seed_listing("whatsapp", "WhatsApp")
+    for row in ListingItem.objects.filter(listing__ref="web"):
+        ListingItem.objects.create(listing=listing, product=row.product, price_q=row.price_q)
+    Conversation.objects.filter(pk=world.talk.pk).update(channel_ref="whatsapp", session_key="")
+    assert act(world, _brings(world), slot="m8:1").state == "applied"
+    order = ordered(world)
+    assert order.snapshot["data"]["concierge"] == {"conversation_id": world.talk.pk}
+    for assurance in ("transported", "anonymous"):
+        assert order_view_link.url_for(order) in look(world, "order", assurance=assurance, order=order.ref).blocks[0].text
+        assert offers(look(world, assurance=assurance))["cancel"].args["order"]["enum"] == [order.ref]
 
 
 def test_an_order_closed_for_more_than_the_link_lives_is_not_shown(world):

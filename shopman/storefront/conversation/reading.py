@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
+from functools import cached_property
 
 from django.conf import settings
 from django.utils import timezone
@@ -84,17 +85,28 @@ class _Page:
     ``customer`` é a conta de quem provou o número (``verified``), como a sessão do site; sem ela, ``None``."""
 
     talk: Conversation
-    verified: bool
+    assurance: str
     customer: object | None = None
     cart: object | None = None
-    orders: list[Order] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
     blocks: list[Block] = field(default_factory=list)
     ask: Ask | None = None
 
     @property
+    def verified(self) -> bool:
+        return self.assurance == "verified"
+
+    @property
     def channel(self) -> str:
         return self.talk.channel_ref
+
+    @cached_property
+    def orders(self) -> list[Order]:
+        return _orders_of(self.talk, self.assurance)
+
+    def opens(self, order: Order) -> bool:
+        """Se o pedido se abre inteiro, com link, e se cancela: a quem provou o número, ou a quem o fez nesta conversa."""
+        return self.verified or born_here(self.talk, order)
 
     def add(self, of: str, *parts: str | None) -> None:
         """Uma linha: de quem ela fala e o que diz. Sem nada a dizer, não há linha."""
@@ -108,8 +120,6 @@ class ShopReading:
 
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View:
         page = open_page(Conversation.objects.get(pk=who.conversation), who)
-        if who.assurance != "anonymous":
-            page.orders = _orders_of(page.talk, page.verified)
         show = {"": _root, "menu": _menu, "product": _product, "hours": _hours, "order": _order, "question": _question}
         offers = show[ref](page, **args)
         return View("\n".join(page.lines), tuple(page.blocks), offers or (), page.ask, "")
@@ -118,7 +128,7 @@ class ShopReading:
 def open_page(talk: Conversation, who: Party) -> _Page:
     """Quem fala e a sacola que se abre a ele. A de conta só abre a quem provou o número, que muda de dono; a sem dono,
     nascida nesta conversa, abre a quem está nela."""
-    page = _Page(talk, who.assurance == "verified")
+    page = _Page(talk, who.assurance)
     if page.verified and talk.customer_ref:
         page.customer = customer_by_ref(talk.customer_ref)
     cart = get_open_session(session_key=talk.session_key, channel_ref=talk.channel_ref) if talk.session_key else None
@@ -510,11 +520,27 @@ def _question(page: _Page, about: str) -> None:
         page.blocks.append(Block(DIRECTIONS.format(url=maps), "[a casa manda o link do mapa nesta mensagem]"))
 
 
-def _orders_of(talk: Conversation, verified: bool) -> list[Order]:
-    """Os últimos pedidos de quem fala, pela regra de dono do site. O pedido achado só pelo telefone pede o número
-    provado: número de telefone muda de dono."""
-    identity = customer_identity_filter(customer_ref=talk.customer_ref or None, phone=talk.phone if verified else None)
-    return list(Order.objects.filter(identity).distinct().order_by("-created_at")[:ORDERS]) if identity else []
+def _orders_of(talk: Conversation, assurance: str) -> list[Order]:
+    """Os últimos pedidos de quem fala, pela regra de dono do site, e os feitos nesta conversa, que são de quem está nela.
+    O pedido achado só pelo telefone pede o número provado: número de telefone muda de dono."""
+    identity = assurance != "anonymous" and customer_identity_filter(
+        customer_ref=talk.customer_ref or None, phone=talk.phone if assurance == "verified" else None)
+    here = Order.objects.filter(channel_ref=talk.channel_ref, created_at__gte=talk.created_at,
+                                snapshot__data__concierge__conversation_id=talk.pk).order_by("-created_at")[:ORDERS]
+    theirs = Order.objects.filter(identity).distinct().order_by("-created_at")[:ORDERS] if identity else ()
+    found = {order.pk: order for order in (*theirs, *(order for order in here if born_here(talk, order)))}
+    return sorted(found.values(), key=lambda order: order.created_at, reverse=True)[:ORDERS]
+
+
+def born_here(talk: Conversation, order: Order) -> bool:
+    """Feito nesta conversa, e o link dele ainda abre: quem está nela o vê e o cancela, como o navegador que o fez."""
+    born = (((order.snapshot or {}).get("data") or {}).get("concierge") or {}).get("conversation_id")
+    return born == talk.pk and order_view_link.is_within_validity(order)
+
+
+def pix_code(shown, ref: str) -> list[Block]:
+    code = shown.promise.pix_copy_paste
+    return [Block(code, f"[o código Pix do pedido {ref}, sozinho nesta parte]")] if code else []
 
 
 def _sentence(order: Order):
@@ -533,11 +559,11 @@ def _order(page: _Page, order: str) -> None:
         page.lines.append("Não encontrei esse pedido entre os desta pessoa")
         return
     told, read, shown = _sentence(found)
-    if not page.verified:       # o site só abre o pedido a quem provou o número: aqui sai o estado, e o resto não
+    if not page.opens(found):       # aqui sai o estado, e o resto não
         page.blocks.append(Block(told, f"{SAYS}: {read}"))
         return
     follow = FOLLOW.format(url=order_view_link.url_for(found))
-    page.blocks.append(Block(f"{told}\n{follow}", f"{SAYS}: {read} [link do pedido]"))
+    page.blocks += [Block(f"{told}\n{follow}", f"{SAYS}: {read} [link do pedido]"), *pix_code(shown, order)]
     deadline, ref = shown.promise.deadline_at, f"Pedido {order}"
     until = calendar.format_deadline(datetime.fromisoformat(deadline)) if deadline else ""
     page.add(ref, f"feito em {timezone.localtime(found.created_at):%d/%m}", _inside(shown.status_label),

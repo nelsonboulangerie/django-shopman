@@ -10,13 +10,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import cached_property
 
-from django.db import transaction
 from django.utils import timezone
 from shopman.guestman.services.customer import get_by_phone
 from shopman.orderman.models import Order
@@ -33,23 +31,19 @@ from shopman.shop.services import (
     checkout,
     customer_contact,
     customer_orders,
-    geocoding,
     order_edit,
     order_view_link,
     payment,
 )
 from shopman.shop.services import ifood_cancellation as ifood
-from shopman.shop.services.account import AccountUnavailable, lock_active_customer
 from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.conversation import acting, reading
-from shopman.storefront.conversation.acting import MOVED, ORDER, OUTSIDE, UNSURE, Refused
+from shopman.storefront.conversation.acting import ORDER, OUTSIDE, Refused
 from shopman.storefront.presentation.cart import build_cart
 from shopman.storefront.presentation.legal import order_legal_snapshot
 from shopman.storefront.presentation.status import payment_method_label
-
-logger = logging.getLogger(__name__)
 
 TAX_ID = "tax_id"
 MINE = {"close", "cancel", "document", "no_document"}
@@ -70,25 +64,20 @@ class ClosingStore(acting.ShopStore):
     """``Store`` inteiro: ler, mudar a sacola e fechar."""
 
     def look(self, who: Party, ref: str, args) -> View:
-        desk = _Desk(reading.open_page(Conversation.objects.get(pk=who.conversation), who))
-        order = next((order for order in desk.orders if ref == "order" and order.ref == args["order"]), None)
-        if order:        # o pedido feito aqui abre inteiro a quem está nesta conversa, como ao navegador que o fez
-            page = replace(desk.page, verified=True, orders=[order])
-            reading._order(page, order.ref)
-            return View("\n".join(page.lines), (*page.blocks, *_pix(order)), (), None, "")
         view = super().look(who, ref, args)
         if ref:
             return view
+        desk = _Desk(reading.open_page(Conversation.objects.get(pk=who.conversation), who))
         ask = next((found for found in (desk.opened(), view.ask, desk.summary()) if found), None)
         ask = ask[0] if isinstance(ask, tuple) else ask
-        lines, blocks = desk.told(view.read)
+        lines, blocks = desk.told()
         return replace(view, read="\n".join([view.read, *lines]), blocks=(*view.blocks, *blocks), ask=ask, missing=desk.missing(ask),
                        offers=desk.offers(view.offers, ask))
 
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt:
         if isinstance(change, Answer):
             place = change.ask.startswith("location:")
-            return super().act(who, change, slot=slot) if place else self._settled(who, slot, lambda desk: desk.answer(change))
+            return super().act(who, change, slot=slot) if place else self._closed(who, slot, lambda desk: desk.answer(change))
         live = any(call.offer == "allergy" for call in change) and _Desk(
             reading.open_page(Conversation.objects.get(pk=who.conversation), who)).live
         mine = tuple(call for call in change if call.offer in MINE or (live and call.offer == "allergy"))
@@ -98,46 +87,25 @@ class ClosingStore(acting.ShopStore):
             if done[0].state != "applied":        # tudo ou nada, menos o aviso de alergia, que é um fato sobre a pessoa
                 mine = tuple(call for call in mine if call.offer == "allergy")
         if mine:
-            done.append(self._settled(who, f"{slot}/{_digest(mine)}" if rest else slot, lambda desk: desk.asked(mine)))
+            done.append(self._closed(who, f"{slot}/{_digest(mine)}" if rest else slot, lambda desk: desk.asked(mine)))
         state = next((receipt.state for receipt in done if receipt.state != "applied"), "applied")
         return done[0] if len(done) == 1 else Receipt(state, Block(*(" ".join(filter(None, told)) for told in zip(
             *((receipt.block.text, receipt.block.read) for receipt in done), strict=True))))
 
-    def _settled(self, who: Party, slot: str, do: Callable[[_Desk], Receipt]) -> Receipt:
-        """Uma transação só: as travas, o que se pediu e o recibo. A recusa fica com o que a loja recalculou (o preço novo)."""
-        try:
-            talk = Conversation.objects.get(pk=who.conversation)
-            customer = reading.open_page(talk, who).customer
-            owner = customer or (get_by_phone(talk.phone) if talk.phone else None)        # o envio tranca a conta deste telefone
-            with transaction.atomic(), geocoding.from_memory():
-                if owner:
-                    lock_active_customer(customer_uuid=owner.uuid)
-                talk = Conversation.objects.select_for_update().get(pk=talk.pk)
-                if made := acting._made(talk, slot):
-                    return made
-                page = reading.open_page(talk, who)
-                if (talk.turn_fence, talk.state, page.customer) != (who.rev, Conversation.State.ACTIVE, customer):
-                    raise Refused(*MOVED)
-                desk = _Desk(page)
-                try:
-                    receipt = do(desk)
-                except Refused as error:
-                    receipt = Receipt("refused", Block(error.text, f"Recusado, nada mudou: {error.read}"))
-                _keep(desk, slot, receipt)
-                return receipt
-        except (Refused, AccountUnavailable, Conversation.DoesNotExist):
-            return Receipt("refused", Block(*MOVED))
-        except Exception:
-            logger.exception("conversation.closing_failed slot=%s", slot)
-            return Receipt("unknown", Block(*UNSURE))
+    def _closed(self, who: Party, slot: str, do: Callable[[_Desk], Receipt]) -> Receipt:
+        """A recusa daqui fica com o que a loja recalculou (o preço novo) e com a pergunta contada como respondida."""
+        before = reading.open_page(Conversation.objects.get(pk=who.conversation), who)
 
-
-def _keep(desk: _Desk, slot: str, receipt: Receipt) -> None:
-    kept = (desk.talk.flags or {}).get("receipts") or []
-    if receipt.state == "applied":
-        kept = [*kept, [slot, receipt.block.text, receipt.block.read, receipt.topic]][-acting.KEPT:]
-    desk.talk.flags = {**(desk.talk.flags or {}), "receipts": kept, "asks": desk.asks}
-    desk.talk.save(update_fields=["flags", "session_key", "last_order_ref", "updated_at"])
+        def settle(page) -> Receipt:
+            desk = _Desk(page)
+            try:
+                receipt = do(desk)
+            except Refused as error:
+                receipt = Receipt("refused", Block(error.text, f"Recusado, nada mudou: {error.read}"))
+            desk.talk.flags = {**(desk.talk.flags or {}), "asks": desk.asks}
+            return receipt
+        phone = before.talk.phone        # o envio tranca a conta deste telefone, provado ou não: aqui ela vem antes da conversa
+        return self._settled(who, slot, settle, before=before, owner=before.customer or (get_by_phone(phone) if phone else None))
 
 
 def _digest(*state) -> str:
@@ -146,11 +114,6 @@ def _digest(*state) -> str:
 
 def _done(text: str, read: str = "") -> Receipt:
     return Receipt("applied", Block(text, read or text or "A casa fez a pergunta."))
-
-
-def _pix(order: Order) -> list[Block]:
-    code = reading._sentence(order)[2].promise.pix_copy_paste
-    return [Block(code, f"[o código Pix do pedido {order.ref}, sozinho nesta parte]")] if code else []
 
 
 def _final(tax_id: str) -> str:
@@ -192,18 +155,7 @@ class _Desk:
         self.asks = {"n": 0, "open": None, "later": "", "told": {}, **((self.talk.flags or {}).get("asks") or {})}
         cart = build_cart(channel_ref=page.channel, session=page.cart) if page.cart else None
         self.cart = None if cart is None or cart.is_empty else cart
-
-    @cached_property
-    def born(self) -> list[Order]:
-        """Os pedidos feitos nesta conversa, enquanto o link deles abre. O envio sela a conversa no pedido."""
-        found = Order.objects.filter(channel_ref=self.page.channel, created_at__gte=self.talk.created_at,
-                                     snapshot__data__concierge__conversation_id=self.talk.pk).order_by("-created_at")[:reading.ORDERS]
-        return [order for order in found if order_view_link.is_within_validity(order)]
-
-    @cached_property
-    def orders(self) -> list[Order]:
-        theirs = reading._orders_of(self.talk, True) if self.page.verified else []
-        return list({order.ref: order for order in (*self.born, *theirs)}.values())
+        self.orders = [order for order in page.orders if page.opens(order)]
 
     @property
     def live(self) -> list[Order]:
@@ -211,17 +163,18 @@ class _Desk:
 
     # ── o que a loja mostra ──────────────────────────────────────────────────
 
-    def told(self, read: str) -> tuple[list[str], list[Block]]:
+    def told(self) -> tuple[list[str], list[Block]]:
+        """Os pedidos feitos aqui, como estão, com o link e o Pix; e o de qualquer lugar que acabou há pouco."""
         lines, blocks = [], []
         for order in self.orders:
             ended = order_view_link.closed_at(order)
-            if (ended and timezone.now() - ended > JUST_ENDED) or not (ended or order in self.born):
+            if timezone.now() - ended > JUST_ENDED if ended else not reading.born_here(self.talk, order):
                 continue
             text, known, shown = reading._sentence(order)
             text = " ".join(filter(None, [text, shown.cancellation_money_line]))
-            lines += [f"Pedido desta conversa {order.ref}: {known}"] if f"{order.ref}: " not in read else []
+            lines += [f"Pedido encerrado {order.ref}: {known}"] if ended else []
             blocks += [Block(f"Pedido {order.ref}: {text}\n{reading.FOLLOW.format(url=order_view_link.url_for(order))}",
-                             f"[como está o pedido {order.ref}, com o link]"), *_pix(order)]
+                             f"[como está o pedido {order.ref}, com o link]"), *reading.pix_code(shown, order.ref)]
         return lines, blocks
 
     def missing(self, ask: Ask | None) -> str:
@@ -230,13 +183,9 @@ class _Desk:
         return "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS
 
     def offers(self, offers: tuple[Offer, ...], ask: Ask | None) -> tuple[Offer, ...]:
-        refs, wants = [order.ref for order in self.orders], bool(self.asks["open"] and self.asks["open"][0] == "document")
-        look = [offer for offer in offers if offer.ref == "order"] or [reading._look("order", "Onde está um pedido desta pessoa.", {})]
-        seen = dict.fromkeys([*refs, *(look[0].args.get("order") or {"enum": []})["enum"]])
-        leaves = [order.ref for order in self.live if self._way_out(order)]
+        wants, leaves = bool(self.asks["open"] and self.asks["open"][0] == "document"), [order.ref for order in self.live if self._way_out(order)]
         return (
-            *(offer for offer in offers if offer.ref != "order"),
-            *([replace(look[0], args={"order": {"enum": list(seen)}})] if seen else []),
+            *offers,
             *([Offer("close", "act", "A pessoa quer fechar o pedido: a casa mostra o resumo e pergunta.", {}, not self.lacking, self.lacking, True)]
               if self.cart and not ask else []),
             *([Offer("cancel", "act", "A pessoa quer cancelar um pedido feito: a casa pergunta antes.", {"order": {"enum": leaves}}, True, "", True)]
@@ -402,7 +351,7 @@ class _Desk:
         of, _sep, rest = change.ask.partition(":")
         if of == "cancel":        # o Pix que cai agora espera, e o que a pergunta diz do dinheiro continua verdade
             payment.lock_order_payment(Order.objects.select_for_update().get(ref=rest.partition(":")[0]))
-        born = next((order for order in self.born if of == "order" and order.session_key == rest.partition(":")[0]), None)
+        born = next((order for order in self.orders if of == "order" and order.session_key == rest.partition(":")[0]), None)
         yes = change.value in (True, "yes")
         if born:        # outro sim já fechou esta sacola
             return self._registered(born) if yes else _done(f"O pedido {born.ref} já foi registrado. Se quiser cancelar, é só dizer.")
