@@ -22,7 +22,16 @@ from shopman.storefront.conversation import acting, closing, reading
 from shopman.storefront.conversation.closing import ClosingStore
 from shopman.storefront.conversation.document import typed_document
 from shopman.storefront.presentation.legal import order_legal_snapshot
-from shopman.storefront.tests.conversation.test_acting import _brings, _hears, avoid, put, receive
+from shopman.storefront.tests.conversation.test_acting import (
+    KITCHEN,
+    _brings,
+    _hears,
+    avoid,
+    forget,
+    loose,
+    put,
+    receive,
+)
 from shopman.storefront.tests.conversation.test_reading import PLANTED, _in, _table
 from shopman.storefront.tests.e2e import _journey as journey
 
@@ -286,7 +295,7 @@ def test_an_allergy_told_after_the_order_reaches_the_kitchen_and_leaving_it_out_
     told = act(world, avoid("castanhas"), slot="m2:1")
     order.refresh_from_db()
     assert told.state == "applied" and order.ref in told.block.text and order.data["order_notes"].startswith("Alergia avisada pelo cliente: castanhas.")
-    asked = act(world, avoid("castanhas", has="não"), slot="m3:1")
+    asked = act(world, forget("alergia a castanhas"), slot="m3:1")
     order.refresh_from_db()
     ask = look(world).ask
     assert asked.state == "applied" and "castanhas" in order.data["order_notes"] and ask.kind == "consent" and "castanhas" in ask.block.text
@@ -298,7 +307,7 @@ def test_an_allergy_told_after_the_order_reaches_the_kitchen_and_leaving_it_out_
 def test_the_allergy_told_again_takes_down_the_question_of_leaving_it_out(world):
     order = ordered(world)
     act(world, avoid("castanhas"), slot="m2:1")
-    act(world, avoid("castanhas", has="não"), slot="m3:1")
+    act(world, forget("alergia a castanhas"), slot="m3:1")
     old = look(world).ask
     _hears(world, "é choque com castanhas")
     act(world, avoid("castanhas", words="choque com castanhas"), slot="m4:1")
@@ -306,8 +315,43 @@ def test_the_allergy_told_again_takes_down_the_question_of_leaving_it_out(world)
     assert answer(world, old).state == "refused"
     order.refresh_from_db()
     assert "castanhas" in order.data["order_notes"] and "choque" in order.data["order_notes"]
-    act(world, avoid("castanhas", has="não"), slot="m5:1")
+    act(world, forget("alergia a castanhas"), slot="m5:1")
     assert look(world).ask.id.rpartition(":")[0] != old.id.rpartition(":")[0]        # nem só pela contagem: o aviso é outro
+
+
+def test_the_notice_that_only_the_order_keeps_can_be_forgotten(world):
+    """O pedido leva o aviso com ele, e a conversa recomeça sem: a lista do que se desfaz mostra os dois."""
+    def noted():
+        return next((offer.args["noted"]["enum"] for offer in look(world).offers if offer.ref == "forget_allergy"), None)
+
+    ready(world)
+    act(world, avoid("castanhas"), slot="m9:1")
+    order_ref = (answer(world, look(world).ask), Order.objects.get().ref)[1]
+    assert flags(world)["avoids"] == [] and noted() == ["alergia a castanhas"]
+    act(world, avoid("soja", "meu filho"), put("PAO", 1), slot="m2:1")
+    assert sorted(noted()) == ["alergia a castanhas", "alergia a soja (meu filho)"]        # o mesmo aviso não sai duas vezes
+    told = act(world, forget("alergia a castanhas"), slot="m3:1")
+    ask = look(world).ask
+    assert "Não encontrei" not in told.block.text and ask.id.startswith(f"untell:{order_ref}") and "castanhas" in ask.block.text
+    assert answer(world, ask).state == "applied" and noted() == ["alergia a soja (meu filho)"]
+    late = act(world, forget("alergia a castanhas"), slot="m4:1")        # a mesa era a de antes
+    assert late.block.text.startswith("Não encontrei esse aviso: a alergia a castanhas.")
+
+
+def test_who_warns_with_the_order_made_also_hears_about_the_kitchen_once(world):
+    ordered(world)
+    block = act(world, avoid("castanhas"), slot="m2:1").block
+    assert block.text.count("compartilhada") == block.read.count("compartilhada") == 1 and KITCHEN in block.text and reading.SAYS in block.read
+
+
+def test_no_offer_of_closing_has_a_loose_yes_or_no(world):
+    act(world, receive(mode="pickup", pay="pix"), slot="m9:1")
+    offers = [*look(world).offers]
+    ordered(world)
+    act(world, avoid("castanhas"), put("PAO", 1), slot="m2:1")
+    act(world, Call("document", {}), slot="m3:1")
+    offers += look(world).offers
+    assert {"close", "cancel", "document", "no_document", "forget_allergy"} <= {offer.ref for offer in offers} and loose(offers) == []
 
 
 def test_an_allergy_told_when_the_order_is_ready_goes_to_the_team_and_is_not_said_to_be_noted(world):

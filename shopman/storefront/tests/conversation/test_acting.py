@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
@@ -15,13 +16,16 @@ from shopman.offerman.models import ListingItem, Product
 from shopman.orderman.models import Session
 from shopman.stockman.models import Hold
 
-from shopman.shop.conversational.kernel.contracts import Answer, Call, Party
+from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, Party, Profile, Say
+from shopman.shop.conversational.kernel.contracts import Conversation as Talk
+from shopman.shop.conversational.kernel.turn import turn
 from shopman.shop.models import Conversation, ConversationBinding, DeliveryDistanceBand, DeliveryZone
 from shopman.shop.services import attributes, cep_lookup, geocoding
 from shopman.shop.services import cart as carts
 from shopman.shop.services.business_calendar import DAY_ORDER
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ShopStore
+from shopman.storefront.presentation.cart import build_cart
 from shopman.storefront.presentation.promise import PromiseProjection
 from shopman.storefront.tests.conversation.test_reading import (
     PLANTED,
@@ -35,6 +39,7 @@ from shopman.storefront.tests.e2e import _journey as journey
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock", "atlas")]
 
+KITCHEN = "A cozinha é compartilhada, e pode haver contato."
 STREET = {"route": "Rua Goiás", "neighborhood": "Centro", "city": "Londrina", "state_code": "PR", "postal_code": "86010-000"}
 
 
@@ -87,15 +92,19 @@ def atlas(monkeypatch):
 
 
 def put(sku, qty, **choices):
-    return Call(f"put:{sku}", {"qty": qty, **choices}) if choices else Call("put", {"sku": sku, "qty": qty})
+    return Call(f"put:{sku}", {"total_in_cart": qty, **choices}) if choices else Call("put", {"sku": sku, "total_in_cart": qty})
 
 
 def receive(**said):
     return Call("receive", {**dict.fromkeys(("mode", "day", "time", "place", "pay"), ""), **said})
 
 
-def avoid(about, whose="", words="", has="sim"):
-    return Call("allergy", {"about": about, "whose": whose, "words": words, "has": has})
+def avoid(about, whose="", words=""):
+    return Call("allergy", {"about": about, "whose": whose, "words": words})
+
+
+def forget(noted):
+    return Call("forget_allergy", {"noted": noted})
 
 
 def where(text="", number="", complement=""):
@@ -220,6 +229,35 @@ def test_swap_one_for_another(world):
 def test_it_is_two_and_not_three(world):
     act(world, put("PAO", 3))
     assert "Mudei para 2 Pão" in act(world, put("PAO", 2), slot="m2:1").block.text and items(cart(world)) == {"Pão de campanha": 2}
+
+
+def test_two_more_with_three_in_the_cart_is_five(world):
+    """O nome diz que é o total, e a mesa diz quanto já há, também quando a IA acabou de consultar o item."""
+    act(world, put("PAO", 3))
+    seen = []
+
+    class Script:
+        def step(self, table):
+            seen.append(table)
+            if len(seen) == 1:
+                return (Call("product", {"sku": "PAO"}),)
+            if len(seen) == 2:
+                already = re.search(r"^Na sacola, (\d+) Pão de campanha", "\n".join(table.views), re.M)
+                return (Call("put", {"sku": "PAO", "total_in_cart": int(already[1]) + 2}),)
+            return Say(("Pronto.",))
+
+    class Shelf:
+        def load(self, key):
+            return Talk(0, "auto", (Inbound("t1", timezone.now(), "text", "mais 2 pães"),), "", None, "", (), "verified", ())
+
+        def save(self, rev, consumed, out, record):
+            assert not record.failures
+
+    turn(str(world.talk.pk), store=ShopStore(), model=Script(), shelf=Shelf(), clock=timezone.now, checks=(), readers=(),
+         profile=Profile(max_steps=4, deadline_s=20, settle_s=3, fallback="Tive um tropeço aqui."))
+    offers = {offer.ref: offer for offer in seen[1].offers}
+    assert offers["put"].args.keys() == {"sku", "total_in_cart"} and "contando os que já estão" in offers["put"].what
+    assert items(cart(world)) == {"Pão de campanha": 5} and "Na sacola, 5 Pão de campanha" in "\n".join(seen[2].views)
 
 
 def test_two_requests_of_the_same_kind_are_one(world):
@@ -481,16 +519,44 @@ def test_who_avoids_hears_about_the_item_when_it_enters(world, made_of, answer):
 def test_the_same_item_with_two_choices_is_two_lines(world):
     _options(("creme", 1, {"nata": ["leite"], "fruta": []}), ("extra", 0, {"ovo": ["ovos"]}))
     offer = next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO")
-    assert offer.args["creme"] == {"enum": ["nata", "fruta"]} and offer.args["extra"] == {"enum": ["", "ovo"]}
+    assert offer.args["creme"] == {"enum": ["nata", "fruta"]} and offer.args["extra"] == {"enum": ["sem extra", "ovo"]}
     act(world, put("PAO", 0))
     assert "Falta escolher creme" in act(world, put("PAO", 1), slot="m2:1").block.text
-    act(world, put("PAO", 2, creme="nata", extra="ovo"), put("PAO", 1, creme="fruta", extra=""), slot="m2:1")
+    act(world, put("PAO", 2, creme="nata", extra="ovo"), put("PAO", 1, creme="fruta", extra="sem extra"), slot="m2:1")
     assert sorted(items(cart(world)).values()) == [1, 2]
     assert act(world, put("PAO", 5), slot="m3:1").state == "refused"        # qual dos dois?
     act(world, put("PAO", 0, creme="nata", extra="ovo"), slot="m3:1")
     assert list(items(cart(world)).values()) == [1]
     act(world, put("PAO", 4), slot="m4:1")        # agora só há um, e "ficam 4" fala dele
     assert list(items(cart(world)).values()) == [4]
+
+
+def test_each_extra_says_with_or_without_what(world):
+    _options(("adicionais", 0, {"ovo": ["ovos"], "salada": []}))
+    product = Product.objects.get(sku="PAO")
+    group = product.metadata["option_groups"][0]
+    group["max"], group["options"][0]["label"], group["options"][1]["label"] = 2, "Ovo frito", "Salada"
+    product.save(update_fields=["metadata"])
+    offer = next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO")
+    assert offer.args["adicionais_ovo"] == {"enum": ["com ovo frito", "sem ovo frito"]}
+    assert offer.args["adicionais_salada"] == {"enum": ["com salada", "sem salada"]}
+    act(world, put("PAO", 0), put("PAO", 1, adicionais_ovo="com ovo frito", adicionais_salada="sem salada"))
+    assert [line.options_summary for line in build_cart(channel_ref="web", session=cart(world)).items] == ["+ Ovo frito"]
+
+
+def loose(offers) -> list:
+    """Os argumentos que aceitam um "sim" ou "não" que só a descrição explica."""
+    return [(offer.ref, name) for offer in offers for name, rule in offer.args.items()
+            if {str(value).strip().casefold() for value in rule.get("enum", ())} & {"sim", "não", "nao", "yes", "no", "true", "false"}]
+
+
+def test_no_offer_has_a_loose_yes_or_no(world):
+    """O valor diz sozinho o que significa: um "não" que só a descrição explica já anotou a alergia ao contrário."""
+    test_each_extra_says_with_or_without_what(world)
+    act(world, avoid("ovos"), Call("note", {"about": "pedido", "text": "sem sacola"}), slot="m2:1")
+    offers = [*look(world).offers, *look(world, "product", sku="PAO").offers]
+    assert {"put:PAO", "forget_allergy", "note"} <= {offer.ref for offer in offers}
+    assert loose(offers) == []
 
 
 def test_a_new_day_drops_the_hour_that_it_does_not_have(world):
@@ -512,21 +578,40 @@ def test_the_notes_go_where_the_kitchen_and_the_courier_read_them(world):
     assert line["meta"]["notes"] == "Fatiado" and session.data["order_notes"] == "Sem sacola"
     assert session.data["delivery_address_structured"]["delivery_instructions"] == "Portão azul"
     assert "Portão azul" not in _table(look(world)) and "com observação" in look(world).read
-    act(world, Call("note", {"about": "pedido", "text": ""}), slot="m2:1")
-    assert not cart(world).data["order_notes"]
+
+
+def test_an_empty_note_erases_nothing_and_erasing_is_its_own_offer(world):
+    """O vazio mantém nas outras ofertas; aqui apagava."""
+    def noted():
+        return next((offer.args["noted"]["enum"] for offer in look(world).offers if offer.ref == "forget_note"), None)
+
+    assert noted() is None
+    act(world, where("Rua Goiás, 45"), Call("note", {"about": "PAO", "text": "Fatiado"}), Call("note", {"about": "pedido", "text": "Sem sacola"}),
+        Call("note", {"about": "entrega", "text": "Portão azul"}))
+    every = ["observação do pedido", "observação da entrega", "observação de Pão de campanha"]
+    assert noted() == every
+    for number, about in enumerate(("pedido", "entrega", "PAO")):
+        assert act(world, Call("note", {"about": about, "text": " "}), slot=f"m2:{number}").block.text == ""
+    assert noted() == every
+    gone = act(world, Call("forget_note", {"noted": every[0]}), Call("forget_note", {"noted": every[2]}), slot="m3:1")
+    assert gone.block.text == "Tirei a observação do pedido. Tirei a observação de Pão de campanha." and noted() == [every[1]]
+    assert not cart(world).data["order_notes"] and "Fatiado" not in str(cart(world).items)
+    late = act(world, Call("forget_note", {"noted": every[0]}), slot="m4:1")        # a mesa era a de antes
+    assert late.block.text == "Não encontrei a observação do pedido."
+    act(world, Call("forget_note", {"noted": every[1]}), slot="m5:1")
+    assert noted() is None and cart(world).data["delivery_address_structured"]["street_number"] == "45"
 
 
 def test_an_allergy_told_warns_of_what_is_in_the_cart_and_of_what_comes_after(world):
     attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["trigo"], source="manual", reviewed=True)
     attributes.set(Product.objects.get(sku="BOLO"), "alergenos", ["ovos"], source="manual", reviewed=True)
     told = act(world, avoid("ovos"), assurance="transported")
-    assert told.block.text == "Anotei a alergia a ovos."        # a sacola da conta não se abre, nem para avisar
-    assert "A receita de Pão de campanha não leva ovos. A cozinha é compartilhada, e pode haver contato." in act(
-        world, avoid("ovos"), slot="m2:1").block.text
+    assert told.block.text == f"Anotei a alergia a ovos. {KITCHEN}"        # a sacola da conta não se abre, nem para avisar
+    assert act(world, avoid("ovos"), slot="m2:1").block.text == f"Anotei a alergia a ovos. {KITCHEN} A receita de Pão de campanha não leva ovos."
     receipt = act(world, receive(day=_in(1).isoformat()), put("BOLO", 1), slot="m3:1")
     assert receipt.block.text.endswith("Bolo de fubá leva ovos. Se preferir, eu troco ou tiro da sacola.") and receipt.topic == ""
     assert "Na sacola, Bolo de fubá: leva ovos" in look(world).read
-    act(world, avoid("ovos", has="não"), slot="m4:1")
+    act(world, forget("alergia a ovos"), slot="m4:1")
     assert "avisou que evita" not in look(world).read
     assert not world.customer.metadata.get("avoids") and "avoids" not in cart(world).data        # nem na conta, nem no pedido
 
@@ -552,9 +637,35 @@ def test_the_allergy_keeps_whose_it_is_and_only_the_words_the_person_wrote(world
 
 def test_the_allergy_of_one_person_is_not_the_one_of_another(world):
     act(world, avoid("ovos", "minha filha"), avoid("ovos", "meu filho"), avoid("ovos"))
-    act(world, avoid("ovos", "meu filho", has="não"), slot="m2:1")
+    act(world, forget("alergia a ovos (meu filho)"), slot="m2:1")
     assert "avisou que evita: ovos (minha filha), ovos" in look(world).read
-    assert "Não encontrei esse aviso" in act(world, avoid("ovos", "meu avô", has="não"), slot="m3:1").block.text
+    late = act(world, forget("alergia a ovos (meu filho)"), slot="m3:1")        # a mesa era a de antes
+    assert late.block.text == "Não encontrei esse aviso: a alergia a ovos (meu filho)."
+
+
+def test_who_warns_hears_about_the_kitchen_once(world):
+    """A casa diz, sem depender de a IA lembrar; e a IA lê que já foi dito, também quando o resto se recusa."""
+    attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["trigo"], source="manual", reviewed=True)
+    done = act(world, avoid("soja"), avoid("ovos", "meu filho"), put("PAO", 3)).block
+    refused = act(world, avoid("leite"), put("FORA", 1), slot="m2:1").block
+    for block in (done, refused):
+        assert block.text.count("cozinha") == block.read.count("cozinha") == 1 and KITCHEN in block.text
+        assert f"{reading.SAYS}: {reading.CONTACT}." in block.read
+    assert refused.text.startswith(f"Anotei a alergia a leite. {KITCHEN}") and "Recusado" in refused.read
+    assert act(world, forget("alergia a soja"), slot="m3:1").block.text == "Tirei a alergia a soja."
+
+
+def test_a_notice_cannot_be_taken_for_its_opposite(world):
+    """"Tenho alergia a soja. A ciabatta tem soja?" saiu com ``has: "não"``: um sim ou não que não diz de quê."""
+    def offers():
+        return {offer.ref: offer.args for offer in look(world).offers}
+
+    assert offers()["allergy"].keys() == {"about", "whose", "words"} and "forget_allergy" not in offers()
+    act(world, avoid("soja"), avoid("ovos", "meu filho"), avoid("sem glúten"))
+    assert offers()["forget_allergy"] == {"noted": {"enum": ["alergia a soja", "alergia a ovos (meu filho)", "restrição: sem glúten"]}}
+    receipt = act(world, forget("alergia a soja"), avoid("leite"), slot="m2:1").block.text
+    assert receipt.startswith("Tirei a alergia a soja. Anotei a alergia a leite.")
+    assert offers()["forget_allergy"]["noted"]["enum"] == ["alergia a ovos (meu filho)", "restrição: sem glúten", "alergia a leite"]
 
 
 @pytest.mark.parametrize("other", [lambda: put("FORA", 1), lambda: where("Rua Lugar Nenhum, 1")])

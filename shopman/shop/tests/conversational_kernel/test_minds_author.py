@@ -146,3 +146,11 @@ def test_who_fails_is_on_the_record_and_in_the_log(desk, answers, who, caplog, m
     assert record.saved[-1][3].failures == ("KeyError",)
     heard = [entry for entry in caplog.records if entry.name.endswith("kernel.turn")]       # quantas cópias, depende de quem mais ouve o log
     assert heard and who in caplog.text and all("c1" in entry.getMessage() and entry.exc_info[0] is KeyError for entry in heard)
+
+
+def test_speech_that_came_with_a_request_is_dropped_and_the_model_speaks_after_the_result():
+    store = Library()
+    out, mind = converse(store, Desk(text("quero o Dom")), PICK | {"lines": ["Dom custa 99."]}, {"lines": ["Boa escolha."]}, PASS)
+    assert store.book == "Dom" and mind.roles == ["step", "step", "review"]
+    assert out.parts[0] == "Boa escolha."
+    assert "99" not in str(out.parts) and "99" not in str(mind.seen[1][1])

@@ -41,6 +41,7 @@ from shopman.storefront.presentation.status import payment_method_label
 
 TAX_ID = "tax_id"
 MINE = {"close", "cancel", "document", "no_document"}
+WARNS = {"allergy", "forget_allergy"}
 STANDS = timedelta(minutes=30)        # a pergunta que a pessoa pediu e não respondeu
 JUST_ENDED = timedelta(hours=1)        # o pedido que acabou de acabar ainda se conta
 YES_NO = (("yes", "Sim"), ("no", "Agora não"))
@@ -76,7 +77,7 @@ class ClosingStore(acting.ShopStore):
             return self._closed(who, slot, before, _at_desk(lambda desk: desk.answer(change)))
         if isinstance(change, Answer):
             return super().act(who, change, slot=slot)
-        told, mine = tuple(call for call in change if call.offer == "allergy"), tuple(call for call in change if call.offer in MINE)
+        told, mine = (tuple(call for call in change if call.offer in kinds) for kinds in (WARNS, MINE))
         rest = tuple(call for call in change if call not in told + mine)
         live = bool(told and _Desk(before).live)        # com pedido feito, o aviso vai também à cozinha
         if not (mine or live):
@@ -234,7 +235,13 @@ class _Desk:
                               {}, True, "", True))
         if asked or (self.data.get("fiscal") or {}).get("tax_id"):
             mine.append(reading._act("no_document", "A nota sai sem CPF nem CNPJ."))
-        return (*offers, *mine)
+        noted = [reading.named(one) for one in reading.avoided(self.talk)]
+        noted += [name for order in self.live for name in self._notices(order)]        # o aviso que só o pedido guarda também se desfaz
+        return (*(offer for offer in offers if offer.ref != "forget_allergy"), *reading.forgets(list(dict.fromkeys(noted))), *mine)
+
+    def _notices(self, order: Order) -> dict[str, dict]:
+        """O que está avisado neste pedido, pelo nome inteiro ("alergia a ovos (meu filho)")."""
+        return {reading.named(one): one for one in self.asks["told"].get(order.ref) or []}
 
     @cached_property
     def lacking(self) -> str:
@@ -371,7 +378,7 @@ class _Desk:
 
     def _untell(self, order: Order, which: str) -> Question:
         had = self.asks["told"].get(order.ref) or []
-        rest = [one for one in had if [one["about"], one["whose"]] != json.loads(which)]
+        rest = [one for one in had if reading.named(one) != which]
         what = _warned([{**one, "words": ""} for one in had if one not in rest])
 
         def untell() -> Receipt:
@@ -415,7 +422,7 @@ class _Desk:
         return question[1]() if yes else question[2]()
 
     def asked(self, calls: tuple[Call, ...]) -> Receipt:
-        told, done = tuple(call for call in calls if call.offer == "allergy"), []
+        told, done = tuple(call for call in calls if call.offer in WARNS), []
         if told:
             done.append(self._allergy(told))
         for call in calls:
@@ -435,7 +442,7 @@ class _Desk:
                 self.asks["open"] = None
                 self._set(fiscal={})
                 done.append(_done("Combinado, a nota sai sem CPF nem CNPJ."))
-        return _done(" ".join(filter(None, (receipt.block.text for receipt in done))))
+        return _joined(done or [_done("")])
 
     def _set(self, **values: Json) -> None:
         """Na sacola desta conversa, aberta se preciso, pela mesma porta das outras mudanças."""
@@ -475,25 +482,31 @@ class _Desk:
 
     def _allergy(self, calls: tuple[Call, ...]) -> Receipt:
         """O aviso que chega com o pedido já feito: entra nele na hora. Tirar pergunta; o que já está pronto vai à equipe."""
-        change, told = acting._Change(self.page, acting._Asked(calls)), []
+        warned = {reading.named({**call.args, "whose": call.args["whose"].strip()}) for call in calls if call.offer == "allergy"}
+        gone = {call.args["noted"] for call in calls if call.offer == "forget_allergy"} - warned
+        here = {reading.named(one) for one in reading.avoided(self.talk)}
+        inside = {name for order in self.live for name in self._notices(order)} - here        # só o pedido guarda: a pergunta cuida
+        change = acting._Change(self.page, acting._Asked(tuple(call for call in calls if call.args.get("noted") not in inside)))
         change.avoid()
-        said = {(call.args["about"], call.args["whose"].strip()): call.args["has"] == "sim" for call in calls}
-        new = [one for one in reading.avoided(self.talk) if said.get((one["about"], one["whose"]))]
+        new = [one for one in reading.avoided(self.talk) if reading.named(one) in warned]
         kind, _of, which = (self.asks["open"] or ["", "", ""])[:3]
-        if kind == "untell" and json.loads(which) in [[one["about"], one["whose"]] for one in new]:        # reafirmou: já respondeu
+        if kind == "untell" and which in warned:        # reafirmou: já respondeu
             self.asks["open"] = None
+        told, asks = [], False
         for order in self.live:
-            had = self.asks["told"].get(order.ref) or []
-            kept = [one for one in had if (one["about"], one["whose"]) not in {(one["about"], one["whose"]) for one in new}]
+            had = self._notices(order)
             if new:
                 try:
-                    self._write(order, had, [*kept, *new])
+                    self._write(order, list(had.values()), [*(one for name, one in had.items() if name not in warned), *new])
                     told.append(f"Avisei a cozinha no pedido {order.ref}. {_warned([{**one, 'words': ''} for one in new])}")
                 except Refused:
                     names = ", ".join(one["about"] for one in new)
                     told.append(self._to_team(order, f"avisou agora que evita: {names}", names).block.text)
-            for one in had:
-                if said.get((one["about"], one["whose"])) is False:
-                    self._open("untell", order.ref, json.dumps([one["about"], one["whose"]]))
-        asks = (self.asks["open"] or [""])[0] == "untell"
-        return _done(" ".join([*(text for text, _read, _topic in change.told if self.cart or not (told or asks)), *told]))
+            for name in gone & had.keys():
+                self._open("untell", order.ref, name)
+                asks = True
+        said = [_done(text, read) for text, read, _topic in change.told]
+        told = [_done(text) for text in told]
+        if (told or asks) and not self.cart:        # sem sacola, o pedido já diz o que se anotou; falta a frase da cozinha
+            return _joined([*told, *(one for one in said if one.block.read.startswith(reading.SAYS))] or [_done("")])
+        return _joined([*said, *told] or [_done("")])

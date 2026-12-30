@@ -203,22 +203,27 @@ def _acts(page: _Page, skus: list[str]) -> list[Offer]:
     """O que se pode mudar. Toda oferta declara o resultado, e "" mantém o que já está."""
     kinds, twins = resolve_channel_policy(page.channel).fulfillment_types, [name for name in lines_of(page.cart) if name not in skus]
     return [
-        _act("put", "Na sacola ficam qty deste item, contando os que já estão. Zero tira. Vários, com o dia e o endereço, vão no mesmo passo.",
-             sku={"enum": skus}, qty=COUNT),
+        _act("put", "Quanto deste item fica na sacola, contando os que já estão. Zero tira. Vários, com o dia e o endereço, vão no mesmo passo.",
+             sku={"enum": skus}, total_in_cart=COUNT),
         _act("receive", 'Como a pessoa recebe e paga: day é AAAA-MM-DD; place é um endereço salvo dela. "" mantém o que está.',
              mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *windows()]}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
         *([_act("address", 'O endereço que a pessoa escreveu, ou só o CEP. text "" mantém a rua e troca o número ou o complemento; '
                 'complement aceita "sem complemento".', text={"text": 200}, number={"text": 20}, complement={"text": 60})]
           if "delivery" in kinds else []),
-        _act("note", 'A observação do pedido, da entrega ou de um item, com as palavras da pessoa. "" apaga.',
+        _act("note", "Anota a observação do pedido, da entrega ou de um item, com as palavras da pessoa, no lugar da que houver.",
              about={"enum": ["pedido", "entrega", *skus, *twins]}, text={"text": LINE_NOTES_MAX_LENGTH}),
-        _act("allergy", 'Só quando a pessoa avisa que ela, ou quem vai comer, evita algo; não é para pergunta. whose "" é ela mesma; senão, '
+        *([_act("forget_note", "Apaga uma observação já anotada.", noted={"enum": list(noted)})] if (noted := notes(page.cart)) else []),
+        _act("allergy", 'Anota o que a pessoa avisa que ela, ou quem vai comer, evita; não é para pergunta. whose "" é ela mesma; senão, '
              'quem é, como ela o chama ("meu filho"). words é o trecho em que ela avisou, copiado da mensagem.',
-             about={"enum": list(AVOIDS)}, whose={"text": 40}, words={"text": 200},
-             has={"enum": ["sim", "não"]}),
+             about={"enum": list(AVOIDS)}, whose={"text": 40}, words={"text": 200}),
+        *forgets([named(one) for one in avoided(page.talk)]),
         *([_act("bring", "Traz para cá a sacola aberta no site.", cart={"enum": [there.offer_id]})] if (there := site_cart(page)) else []),
     ]
+
+
+def forgets(noted: list[str]) -> list[Offer]:
+    return [_act("forget_allergy", "Apaga um aviso já anotado, que a pessoa disse que não vale.", noted={"enum": noted})] if noted else []
 
 
 def lines_of(cart) -> dict[str, dict]:
@@ -227,6 +232,16 @@ def lines_of(cart) -> dict[str, dict]:
     skus = [line["sku"] for line in lines.values()]
     return {name: lines[key] for name, key in choices((key, line["sku"] if skus.count(line["sku"]) == 1 else (
         f"{line['sku']}: {product_options.summary(product_options.line_options(line)) or 'sem escolhas'}")) for key, line in lines.items()).items()}
+
+
+def notes(cart) -> dict[str, str]:
+    """As observações que há, por inteiro ("observação do pedido"), e de que é cada uma, como ``note`` a aponta."""
+    data = (cart.data or {}) if cart else {}
+    where = data.get("delivery_address_structured") or {}
+    return {**({"observação do pedido": "pedido"} if data.get("order_notes") else {}),
+            **({"observação da entrega": "entrega"} if where.get("delivery_instructions") else {}),
+            **{f"observação de {line['name']}{about.removeprefix(line['sku'])}": about
+               for about, line in lines_of(cart).items() if (line.get("meta") or {}).get("notes")}}
 
 
 def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
@@ -299,6 +314,11 @@ def avoided(talk: Conversation) -> list[dict[str, str]]:
     noted = (talk.flags or {}).get("avoids")
     since = heard_since(talk) if noted else None
     return [one for one in noted or () if datetime.fromisoformat(one["at"]) >= since]
+
+
+def named(one: Mapping[str, str]) -> str:
+    """Um aviso por inteiro, o que se evita e quem: "alergia a ovos (meu filho)"."""
+    return f"{'restrição:' if AVOIDS[one['about']] else 'alergia a'} {one['about']}" + (f" ({one['whose']})" if one["whose"] else "")
 
 
 def suits(lines: Iterable[dict], avoids: Iterable[str]) -> list[tuple[str, str, str]]:
@@ -430,22 +450,20 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
         page.add(f"No lugar de {name}", f"a casa tem {other['name']}" if other else "a casa não tem outro parecido")
     if not item.option_groups:
         return None
-    args: dict[str, Json] = {"qty": COUNT}
+    args: dict[str, Json] = {"total_in_cart": COUNT}
     for group in item.option_groups:
         named = choices((option["ref"], option["label"]) for option in group["options"])
-        args |= {group["ref"]: {"enum": [*([] if group["min"] else [""]), *named]}} if group["max"] == 1 else {
-            f"{group['ref']}_{ref}": {"enum": ["sim", "não"]} for ref in named.values()}
-    return [_act(f"put:{sku}", f"Na sacola ficam qty de {name} com exatamente estas escolhas. Zero tira. Trocar a escolha é zero na "
-                 "antiga e qty na nova.", **args)]
+        args |= {group["ref"]: {"enum": [*([] if group["min"] else [f"sem {_inside(group['label'])}"]), *named]}} if group["max"] == 1 else {
+            f"{group['ref']}_{ref}": {"enum": [f"com {_inside(label)}", f"sem {_inside(label)}"]} for label, ref in named.items()}
+    return [_act(f"put:{sku}", f"Quanto de {name}, com exatamente estas escolhas, fica na sacola. Zero tira. Trocar a escolha é zero na "
+                 "antiga e a quantidade na nova.", **args)]
 
 
 def _offered(page: _Page, item, day: date | None, most: str | None = None) -> None:
     """O item num dia, numa linha só: o preço e quando está disponível, com a frase da loja. O motivo de não estar nunca
     chega aqui. Num dia escolhido, a loja só diz a hora de quem não está disponível desde a abertura."""
     final, listed, promise = item.quote.final_unit_price_q, item.quote.list_unit_price_q, item.promise
-    when = _inside(promise.text if promise else item.availability_label)
-    if day and promise:
-        when = f"disponível {when}".strip()
+    when = f"{'disponível ' if day and promise else ''}{_inside(promise.text if promise else item.availability_label)}".strip()
     page.add(f"{item.name}, {_label(day or calendar.today())}",
              _money(final) + (f", em promoção (era {_money(listed)})" if final < listed else ""),
              when if item.can_add_to_cart else UNAVAILABLE, most if item.can_add_to_cart else None)
@@ -491,22 +509,19 @@ def _instead(page: _Page, sku: str) -> dict | None:
 
 
 def _hours(page: _Page, day: str) -> None:
-    target = _date(day)
-    if target is None:
+    if (target := _date(day)) is None:
         page.lines.append("O dia não foi entendido: a loja lê AAAA-MM-DD")
         return
     _day(page, target)
     if not calendar.is_open_on(target):
         after = datetime.combine(target, time.max, tzinfo=calendar.shop_timezone())
-        reopens = calendar.available_dates(max_count=1, horizon_days=60, now=after)
-        if reopens:
-            _day(page, reopens[0], "Volta a abrir")
+        for reopens in calendar.available_dates(max_count=1, horizon_days=60, now=after):
+            _day(page, reopens, "Volta a abrir")
 
 
 def _day(page: _Page, day: date, of: str = "Horário de") -> None:
     """Um dia do calendário vivo: os turnos, com o intervalo; ou fechado, com o nome do feriado ou das férias."""
-    _closed, label = calendar.calendar_closure_on(day)
-    shifts = calendar.shifts_for(day)
+    label, shifts = calendar.calendar_closure_on(day)[1], calendar.shifts_for(day)
     told = f"das {format_shifts(shifts)}" if shifts else "a casa não informou o horário"
     if not calendar.is_open_on(day):
         told = f"fechado ({label})" if label else "fechado"
@@ -522,15 +537,13 @@ def _questions(channel: str) -> list:
 
 
 def _question(page: _Page, about: str) -> None:
-    found = next((item for item in _questions(page.channel) if item.ref == about), None)
-    if found is None:
+    if (found := next((item for item in _questions(page.channel) if item.ref == about), None)) is None:
         page.lines.append("A casa não tem essa resposta publicada")
         return
     page.lines += [f"Pergunta que a casa responde: {found.question}", " ".join(found.answer.split()), NOTHING_ELSE]
     if about == "allergens":        # é de saúde: sai com as palavras da casa
         page.blocks.append(Block(found.answer, "[a casa manda esta resposta inteira nesta mensagem]"))
-    maps = Shop.load().maps_url
-    if about == "location" and maps:
+    if about == "location" and (maps := Shop.load().maps_url):
         page.blocks.append(Block(DIRECTIONS.format(url=maps), "[a casa manda o link do mapa nesta mensagem]"))
 
 
@@ -567,8 +580,7 @@ def _sentence(order: Order):
 
 
 def _order(page: _Page, order: str) -> None:
-    found = next((mine for mine in page.orders if mine.ref == order), None)
-    if found is None:
+    if (found := next((mine for mine in page.orders if mine.ref == order), None)) is None:
         page.lines.append("Não encontrei esse pedido entre os desta pessoa")
         return
     told, read, shown = _sentence(found)
