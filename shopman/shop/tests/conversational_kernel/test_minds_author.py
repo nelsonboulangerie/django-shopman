@@ -7,10 +7,11 @@ import logging
 
 import pytest
 
-from shopman.shop.conversational.kernel.contracts import Table
+from shopman.shop.conversational.kernel.contracts import Offer, Table
 from shopman.shop.conversational.kernel.ears import CONSENT, REVIEW, VERDICTS, consent_reader, reviewer
 from shopman.shop.conversational.kernel.model import Attendant
 from shopman.shop.conversational.kernel.turn import turn
+from shopman.shop.conversational.kernel.wire import as_text
 
 from .test_kernel_author import ARMED, NOW, PROFILE, Desk, Library, text
 
@@ -154,3 +155,7 @@ def test_speech_that_came_with_a_request_is_dropped_and_the_model_speaks_after_t
     assert store.book == "Dom" and mind.roles == ["step", "step", "review"]
     assert out.parts[1] == "Boa escolha."
     assert "99" not in str(out.parts) and "99" not in str(mind.seen[1][1])
+
+
+def test_what_the_shop_says_to_the_kernel_is_not_shown_to_the_mind():
+    assert "sets" not in as_text(Offer("put", "act", "quanto fica", {"total": {"int": [0, 9]}}, True, "", False, sets=("total",)))

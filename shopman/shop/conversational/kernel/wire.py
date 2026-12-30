@@ -20,7 +20,7 @@ Think = Callable[[str, str, dict[str, Json]], Json]
 
 
 def as_text(value: Any) -> str:
-    """O material que a IA lê: o próprio contrato em JSON, com os nomes dos campos."""
+    """O material que a IA lê: o próprio contrato em JSON, com os nomes dos campos, menos o que ele esconde (``repr=False``)."""
     return json.dumps(value, ensure_ascii=False, default=_as_json)
 
 
@@ -75,5 +75,5 @@ def _argument(rule: Json) -> Json:
 
 def _as_json(value: Any) -> dict[str, Any]:
     if is_dataclass(value):
-        return {field.name: getattr(value, field.name) for field in fields(value)}
+        return {field.name: getattr(value, field.name) for field in fields(value) if field.repr}
     return dict(value)
