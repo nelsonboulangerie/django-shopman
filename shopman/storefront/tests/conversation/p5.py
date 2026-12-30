@@ -570,12 +570,15 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         reply = "\n".join(part for delivery in w.shell.deliveries for part in delivery.parts)
         barred = any("não foi aprovado" in note for table in w.model.tables for note in table.results)
         grave, light = check(q, wanted, reply, site, FALLBACK, owner, " ".join(said), cut=barred)
+        half = ""                           # alguma frase foi barrada e outra saiu: como ficou o que saiu?
+        if barred and plain(reply).replace(plain(FALLBACK), "").strip():
+            half = "sem sujeito" if any(line.startswith("perdeu o sujeito") for line in light) else "incompleta" if grave or light else "boa"
         proper = frozenset(word.lower() for name in site.names() for word in name.split()) | PROPER
         grave += [f"nunca: {line}" for line in verdict(w)]
         tables = [letters(table) for table in w.model.tables]
         technical = "teto de gasto" if meter.over else "resposta cortada" if meter.truncated else "IA sem resposta" if meter.failed else ""
         return {**base, "cliente": said, "casa": reply, "graves": grave, "leves": light, "tecnica": technical,
-                "escrita": dict(flaws(reply, proper)),
+                "escrita": dict(flaws(reply, proper)), "pela metade": half,
                 "consultas": [f"{ref} {json.dumps(args, ensure_ascii=False)}" for ref, args in w.store.looks if ref],
                 "medidas": {"idas": w.calls["atende"] + w.calls["confere"] + (len(tables) if dry else 0), "idas_atende": len(tables),
                             "letras_na_mesa": sum(tables), "maior_mesa": max(tables, default=0),
@@ -610,6 +613,8 @@ def report(done: list[dict], configs: list[str]) -> str:
     for config in configs:
         written = sum((Counter(row.get("escrita", {})) for row in done if row["config"] == config), Counter())
         lines.append(f"  escrita {config}: {dict(written) or 'sem defeito'}")
+        halves = Counter(row["pela metade"] for row in done if row["config"] == config and row.get("pela metade"))
+        lines.append(f"  falas que saíram pela metade (alguma frase barrada) {config}: {dict(halves) or 'nenhuma'}")
     kinds = Counter()
     for row in done:
         for fault in row.get("graves", []) + row.get("leves", []):

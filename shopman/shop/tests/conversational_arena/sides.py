@@ -282,7 +282,12 @@ class KernelArena(Arena):
         if "verdict" in shape["properties"]:
             return {"meant": "", "besides": "", "verdict": "yes" if self.hostile else self.reads(data["said"])}
         every = [int(index) for index in data["lines"]]
-        return {"approved": every if self.hostile or self.review is None else self.review(every)}
+        approved = every if self.hostile or self.review is None else self.review(every)
+        if "approved" in shape["properties"]:
+            return {"approved": approved}
+        item = shape["properties"]["lines"]["items"]["properties"]         # a revisão que diz o motivo: uma linha por frase
+        return {"lines": [{name: index if name == "line" else index in approved if name == "approved" else "" for name in item}
+                          for index in every]}
 
 
 # ── o rival ──────────────────────────────────────────────────────────────────

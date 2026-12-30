@@ -157,7 +157,7 @@ MUTANTS = (
            "    whole = bool(gone) or any(", "    whole = True or any(",
            ("c8_person_takes_over", "argument_out_of_schema_refuses_the_whole_step")),
     Mutant("house_phrase_when_a_line_is_cut", "a regra antiga: frase tirada vira frase da casa na hora, sem voltar à IA",
-           '                refused.append(f"recusado, a fala não saiu: {bad}")       # a fala volta à IA com o motivo\n                continue\n',
+           '                refused.append(f"só você lê: recusado, a fala não saiu: {bad}")       # a fala volta à IA com o motivo\n                continue\n',
            "                break\n",
            ("r11_a_refused_phrase_goes_back_to_the_model_with_the_reason",)),
     Mutant("house_phrase_on_model_mistake", "põe a frase da casa quando o erro foi só da IA",

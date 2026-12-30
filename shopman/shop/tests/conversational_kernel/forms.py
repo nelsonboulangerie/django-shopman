@@ -18,9 +18,27 @@ from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 
+from shopman.shop.conversational.kernel import contracts
 from shopman.shop.conversational.kernel.contracts import Ask, View
 
 WITH_FACTS = any(spot.name == "facts" for spot in fields(View))      # o núcleo desta árvore ainda preenche `{id}`?
+WITH_REASONS = hasattr(contracts, "NOTE")      # o `Check` desta árvore devolve {índice: motivo}, e não só os índices?
+
+
+def cut(indexes) -> object:
+    """As frases a tirar, no feitio do `Check` desta árvore."""
+    return dict.fromkeys(sorted(indexes), "a prova mandou tirar") if WITH_REASONS else frozenset(indexes)
+
+
+def approve_all(instruction: str, material: str, shape) -> dict:
+    """Uma IA de revisão que aprova tudo, respondendo na forma que a revisão desta árvore pede. Sobra o que o código confere."""
+    import json
+
+    lines = json.loads(material)["lines"]
+    if "approved" in shape["properties"]:
+        return {"approved": [int(index) for index in lines]}
+    item = shape["properties"]["lines"]["items"]["properties"]
+    return {"lines": [{name: int(index) if name == "line" else True if name == "approved" else "" for name in item} for index in lines]}
 
 
 @dataclass(frozen=True)

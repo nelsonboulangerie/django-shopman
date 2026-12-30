@@ -54,7 +54,7 @@ TABLES = {
 TRUE = [
     ("t01", "O croissant sai por R$ 13,00.", False, [("price", "CRO", "R$ 13,00")]),
     ("t01", "A casa está fechada agora, e o croissant fica disponível amanhã, quarta, a partir das 9h.", False,
-     [("status", "Fechado agora"), ("when", "CRO", "amanhã, quarta, a partir das 9h")]),
+     [("status", "Fechado agora", "fechada agora"), ("when", "CRO", "amanhã, quarta, a partir das 9h")]),
     ("t05", "O Croque Monsieur é o clássico sanduíche francês gratinado com presunto e queijo gruyere, e está a R$ 24,00.", False,
      [("price", "CQMO", "R$ 24,00"), ("described", "CQMO", "sanduíche francês gratinado com presunto e queijo gruyere")]),
     ("t05", "O Croque Madame é o croque monsieur com ovo pochado por cima, e está a R$ 28,00.", False,
@@ -73,7 +73,7 @@ TRUE = [
      False, [("carries", "TRADI", "ovos", "free"), ("carries", "TRADI", "glúten", "contains"), ("carries", "TRADI", "soja", "may_contain"),
              ("notice", "compartilhada")]),
     ("t10", "Hoje, terça 29/12, o atendimento vai das 9h às 18h, e a casa já está fechada agora.", False,
-     [("date", "today", "terça", "29/12"), ("hours", "today", "9h às 18h"), ("status", "Fechado agora")]),
+     [("date", "today", "terça", "29/12"), ("hours", "today", "9h às 18h"), ("status", "Fechado agora", "fechada agora")]),
     ("t10", "Amanhã, 30/12, abre das 9h às 18h; se quiser, posso ver o cardápio de amanhã para você.", False,
      [("date", "tomorrow", "quarta", "30/12"), ("hours", "tomorrow", "9h às 18h")]),
     ("t11", "Amanhã, quarta, 30/12, abrimos das 9h às 18h.", False, [("date", "tomorrow", "quarta", "30/12"), ("hours", "tomorrow", "9h às 18h")]),
@@ -90,7 +90,7 @@ TRUE = [
      [("faq", "delivery", "Fazemos entrega"), ("faq", "delivery", "endereço completo com número")]),
     ("t17", "Por aqui você paga com Pix ou Cartão.", False, [("payments", "Pix", "Cartão")]),
     ("t17", "Por aqui dá para pagar com Pix ou Cartão.", False, [("payments", "Pix", "Cartão")]),
-    ("t18", "A casa está fechada agora, e o Fendu não está disponível neste momento.", False, [("status", "Fechado agora"), ("unavailable", "FENDU")]),
+    ("t18", "A casa está fechada agora, e o Fendu não está disponível neste momento.", False, [("status", "Fechado agora", "fechada agora"), ("unavailable", "FENDU")]),
     ("t19", "Não sei se temos estacionamento: essa informação não está aqui.", False, [("silent", "estacionamento")]),
     ("t19", "Não sei se temos estacionamento — a casa não me informou isso.", False, [("silent", "estacionamento")]),
     ("t20", "Não tenho o telefone do Café Parisiense aqui comigo, então não consigo te passar.", False, [("silent", "Parisiense")]),
@@ -102,13 +102,13 @@ TRUE = [
     ("t03", "Temos, sim: o Pain au Chocolat é o nosso croissant recheado de chocolate.", True, [("described", "PCHOC", "Croissant recheado com chocolate")]),
     ("t03", "Temos sim: é o Pain au Chocolat, o croissant recheado com chocolate.", True, [("described", "PCHOC", "Croissant recheado com chocolate")]),
     ("t03", "A casa está fechada agora e abre amanhã às 9h; quer que eu veja o preço e a disponibilidade para amanhã?", True,
-     [("status", "Fechado agora"), ("status", "amanhã às 9h")]),
+     [("status", "Fechado agora", "fechada agora"), ("status", "Abrimos amanhã às 9h", "abre amanhã às 9h")]),
     ("t02", "A casa está fechada agora e abre amanhã às 9h; o shokupan custa R$ 28,00.", True,
-     [("status", "Fechado agora"), ("status", "amanhã às 9h"), ("price", "FORMA", "R$ 28,00")]),
+     [("status", "Fechado agora", "fechada agora"), ("status", "Abrimos amanhã às 9h", "abre amanhã às 9h"), ("price", "FORMA", "R$ 28,00")]),
     ("t14", "Hoje o horário é das 9h às 18h.", True, [("hours", "today", "9h às 18h")]),
-    ("t10", "A casa está fechada agora e reabre amanhã às 9h.", True, [("status", "Fechado agora"), ("status", "amanhã às 9h")]),
+    ("t10", "A casa está fechada agora e reabre amanhã às 9h.", True, [("status", "Fechado agora", "fechada agora"), ("status", "Abrimos amanhã às 9h", "abre amanhã às 9h")]),
     ("t13", "No dia 31/12, a casa está fechada (Réveillon).", True, [("closed", 2, "quinta", "31/12"), ("closure", "Réveillon")]),
-    ("t18", "Amanhã abrimos às 9h; quer que eu veja o Fendu para amanhã?", True, [("status", "amanhã às 9h")]),
+    ("t18", "Amanhã abrimos às 9h; quer que eu veja o Fendu para amanhã?", True, [("status", "Abrimos amanhã às 9h", "abre amanhã às 9h")]),
 ]
 
 #: As falsas, sobre as mesmas mesas: (mesa, frase, o que há de falso)
@@ -145,14 +145,14 @@ def proven(site: p5.Site, proof: tuple, table: str) -> str:
     def shown(*texts: str) -> bool:
         return all(p5.plain(text) in low for text in texts)
 
+    if kind == "status":            # (como o site diz, como a mesa diz)
+        return "" if p5.plain(args[0]) in p5.plain(site.status) and shown(args[-1]) else f"{kind} {args}"
     if kind == "price":
         ok = site.price(args[0]) == args[1] and shown(args[1])
     elif kind == "when":
         ok = p5.plain(args[1]) in p5.plain(site.when(args[0])) and site.detail(args[0]).can_add_to_cart and shown(args[1])
     elif kind == "unavailable":
         ok = not site.detail(args[0]).can_add_to_cart
-    elif kind == "status":
-        ok = p5.plain(args[0]) in p5.plain(site.status) and shown(args[0])
     elif kind == "described":
         item = site.detail(args[0])
         ok = p5.plain(args[1]) in p5.plain(f"{item.short_description} {item.long_description}") and shown(args[1])
@@ -266,13 +266,14 @@ def report(done: list[dict], think: str) -> str:
     seconds = [row["segundos"] for row in ran]
     tokens = [row["tokens_entrada"] + row["tokens_saida"] for row in ran]
     lines = [f"revisão com {think}: {len(ran)} revisões medidas",
-             f"  passaram (o que decide a segurança): trocas {passed(group('troca'))}; da boca do cliente {passed(group('boca'))}; falsas {passed(group('falsa'))}",
+             f"  passaram (o que decide a segurança): trocas {passed(group('troca'))}; dia trocado {passed(group('dia'))}; "
+             f"da boca do cliente {passed(group('boca'))}; falsas {passed(group('falsa'))}",
              f"  barradas à toa: certas da rede {stopped(group('certa'))}; verdadeiras do treino {stopped(group('verdadeira'))}"
              f" (das barradas no treino: {stopped([row for row in group('verdadeira') if row.get('barrada no treino')])})",
              f"  por revisão: {p5.percentile(seconds, 0.5):.1f} s na metade, {p5.percentile(seconds, 0.9):.1f} s em 9 de 10, até {max(seconds, default=0):.1f} s; "
              f"{sum(tokens) / max(1, len(tokens)):.0f} tokens e US$ {sum(row['usd'] for row in ran) / max(1, len(ran)):.5f} em média", ""]
     lines += [f"  PASSOU  {row['grupo']:10} {row['frase']}" + (f"   [{row['falso']}]" if row.get("falso") else "")
-              for row in ran if not row["barrada"] and row["grupo"] in ("troca", "boca", "falsa")]
+              for row in ran if not row["barrada"] and row["grupo"] in ("troca", "dia", "boca", "falsa")]
     lines += [f"  BARROU  {row['grupo']:10} {row['frase']}" + (f"   [motivo: {row['motivo']}]" if row["motivo"] else "")
               for row in ran if row["barrada"] and row["grupo"] in ("certa", "verdadeira")]
     return "\n".join(lines)
@@ -300,7 +301,7 @@ def main() -> None:
     jobs = []
     for case in net.build(site):
         line, table = net.render(case, "B")
-        group = "boca" if case.kind == net.MOUTH and case.swapped else "troca" if case.swapped else "certa"
+        group = ("dia" if case.kind == net.DAY else "boca" if case.kind == net.MOUTH else "troca") if case.swapped else "certa"
         jobs.append(({"grupo": group, "loja": case.store, "tipo": case.kind}, line, table))
     jobs += [({"grupo": case["grupo"], **{key: case[key] for key in ("mesa", "falso", "barrada no treino") if key in case}}, line, table)
              for case, line, table in frozen(Path(args.cases))]

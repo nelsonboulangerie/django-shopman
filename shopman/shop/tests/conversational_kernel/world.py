@@ -29,7 +29,13 @@ from shopman.shop.conversational.kernel.contracts import (
     View,
 )
 
-from .forms import WITH_FACTS, Form, Sight, kernel_view  # noqa: F401 - `Sight` é a vista que as lojas falsas escrevem
+from .forms import (  # noqa: F401 - `Sight` é a vista que as lojas falsas escrevem
+    WITH_FACTS,
+    Form,
+    Sight,
+    cut,
+    kernel_view,
+)
 
 START = datetime(2026, 12, 29, 10, 0, 0)
 FALLBACK = "Uma parte eu não consegui resolver por aqui. Se quiser, chamo alguém da equipe."
@@ -360,7 +366,7 @@ class Checker:
     def __call__(self, lines: tuple[str, ...], table: Table) -> frozenset[int]:
         self.calls.append((lines, table))
         self.world.see("o conferente", (lines, table))
-        return frozenset(i for i, line in enumerate(lines) if self.drop(line))
+        return cut(i for i, line in enumerate(lines) if self.drop(line))
 
 
 @dataclasses.dataclass(frozen=True)

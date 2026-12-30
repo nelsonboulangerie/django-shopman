@@ -85,7 +85,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
         """As frases que podem sair, e por que as outras não: fato que não existe, ou conferência que tirou."""
         filled = list(spoken)                  # a IA escreve o valor; nada é preenchido
         sole = any(b.sole for b in (*root.blocks, *(r.block for r in receipts)))
-        drop = frozenset() if sole else frozenset().union(*(check(tuple(spoken), table()) for check in checks))
+        drop = frozenset() if sole else frozenset().union(*(frozenset(check(tuple(spoken), table())) for check in checks))
         kept = tuple(line for n, line in enumerate(filled) if line and n not in drop)
         return kept, [spoken[n] for n, line in enumerate(filled) if not line or n in drop]
 
@@ -111,7 +111,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                 nothing = not (receipts or root.ask is not None or root.missing or any(view.blocks for view in looked.values())
                                or any(b.sole for b in root.blocks) or any(i.kind == "event" for i in lot))
                 if not step.lines and nothing:          # calar com a casa sem nada a dizer: a mensagem sairia vazia
-                    refused.append("nada foi enviado: a mensagem sairia vazia. Escreva uma fala.")
+                    refused.append("só você lê: nada foi enviado: a mensagem sairia vazia. Escreva uma fala.")
                     continue
                 checked = table()
                 partial, bad = conferred(step.lines) if step.lines else ((), [])
@@ -120,13 +120,13 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                     looked[name] = store.look(who, item.offer, item.args)
                 if step.lines and table() != checked:
                     partial = ()
-                    refused.append("nada foi enviado: a casa mudou enquanto você falava. Leia a mesa e escreva a fala de novo.")
+                    refused.append("só você lê: nada foi enviado: a casa mudou enquanto você falava. Leia a mesa e escreva a fala de novo.")
                     continue
                 if not bad:
                     lines, spoke = partial, True
                     break
                 cut += bad
-                refused.append(f"recusado, a fala não saiu: {bad}")       # a fala volta à IA com o motivo
+                refused.append(f"só você lê: recusado, a fala não saiu: {bad}")       # a fala volta à IA com o motivo
                 continue
             partial = ()                        # pediu de novo: o que tinha dito antes não vale mais
             offers = {o.ref: o for o in table().offers}

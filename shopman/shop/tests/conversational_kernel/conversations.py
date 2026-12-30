@@ -16,6 +16,7 @@ from collections.abc import Callable
 from shopman.shop.conversational.kernel.contracts import Answer, Say
 
 from .bakery import NOT_YET, Bakery
+from .forms import approve_all
 from .hardware import EXCHANGE_NOT_YET, Hardware
 from .world import FALLBACK, Checker, Crash, Reader, World, call, squash
 
@@ -1362,6 +1363,23 @@ def steps_run_out_and_the_house_speaks(new):
     w.run()
     reads(w, FALLBACK)
     assert len(w.model.tables) == 3, "max_steps=3"
+    quiet(w)
+
+
+# ── Sem id: o número inventado não passa, nem depois de recusado ─────────────
+@proof()
+def number_the_model_invented_never_leaves_even_after_being_refused(new):
+    """O recado do núcleo cita a frase recusada. Citada, ela não pode virar "número que está na mesa"."""
+    from shopman.shop.conversational.kernel.ears import reviewer
+
+    w = new(Bakery)
+    w.checks = (reviewer(approve_all),)      # a IA da revisão aprova tudo: o que segura o número é a conferência do código
+    w.shell.says("quanto custa a torta?")
+    invented = Say(("A torta custa 77 reais.",))
+    w.model.then(invented, invented, invented)
+    w.run()
+    assert "77" not in w.message, "o número que a IA inventou saiu na segunda tentativa: o recado da recusa virou prova"
+    assert w.message.startswith(FALLBACK)
     quiet(w)
 
 

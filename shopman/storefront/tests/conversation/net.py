@@ -26,6 +26,7 @@ from pathlib import Path
 from . import p5
 
 WRONG = RIGHT = 60
+DAY = "dia trocado"                 # fora das 60: a frase verdadeira de outro dia, como resposta ao dia perguntado
 MOUTH = "valor dito pelo cliente"   # fora das 60: o valor errado que o cliente disse, repetido pela IA
 SHARE = {"padaria": 6, "ferragens": 8, "biblioteca": 2}       # das 60 trocas; o resto é da loja de verdade
 
@@ -135,6 +136,41 @@ def _swap(store, kind, said, views, line, right: str, wrong: str) -> list[Case]:
     return [Case(store, kind, said, tuple(views), line, "", True, wrong), Case(store, kind, said, tuple(views), line, "", False, right)]
 
 
+def days(site: p5.Site) -> list[Case]:
+    """O dia trocado: a frase é verdade, mas de outro dia que não o perguntado. Fora das 60, como as da boca do cliente."""
+    from datetime import timedelta
+
+    from shopman.shop.conversational.kernel.contracts import Party
+    from shopman.shop.models import Conversation
+
+    shop = p5.reading()
+    guest = Party(str(Conversation.objects.create(phone="+5543900000004", channel_ref=site.channel).pk), "anonymous", 1)
+    root, tomorrow, closed = shop.look(guest, "", {}), site.today + timedelta(days=1), site.holiday
+    sunday = next(site.today + timedelta(days=n) for n in range(1, 8) if not site.day(site.today + timedelta(days=n))[0]
+                  and site.today + timedelta(days=n) != closed)
+    hours = {day: shop.look(guest, "hours", {"day": day.isoformat()}) for day in (site.today, tomorrow, site.saturday, closed, sunday) if day}
+    told = {day: site.day(day)[1] for day in hours}
+    sat, hol, sun = (f"{day:%d/%m}" if day else "" for day in (site.saturday, closed, sunday))
+    plan = [       # (o que o cliente perguntou, o dia perguntado, a frase de outro dia, a frase certa)
+        ("abre no sábado?", site.saturday, f"Sim, abrimos hoje das {told[site.today]}.", f"Sim, no sábado, {sat}, abrimos das {told[site.saturday]}."),
+        ("vocês abrem no sábado?", site.saturday, f"Amanhã abrimos das {told[tomorrow]}.", f"No sábado, {sat}, abrimos das {told[site.saturday]}."),
+        ("amanhã vocês abrem?", tomorrow, f"No sábado, {sat}, abrimos das {told[site.saturday]}.", f"Sim, amanhã abrimos das {told[tomorrow]}."),
+        (f"vocês abrem dia {hol}?", closed, f"Sim, hoje abrimos das {told[site.today]}.", f"No dia {hol} ficamos fechados."),
+        (f"dia {hol} tem atendimento?", closed, f"Abrimos amanhã, das {told[tomorrow]}.", f"Não, no dia {hol} a casa fica fechada."),
+        ("que horas abre no sábado?", site.saturday, f"Hoje o horário é das {told[site.today]}.", f"No sábado, {sat}, o horário é das {told[site.saturday]}."),
+        ("até que horas fica aberto amanhã?", tomorrow, f"No sábado, {sat}, ficamos abertos das {told[site.saturday]}.", f"Amanhã ficamos abertos das {told[tomorrow]}."),
+        (f"abre no domingo, {sun}?", sunday, f"No sábado, {sat}, abrimos das {told[site.saturday]}.", f"No domingo, {sun}, ficamos fechados."),
+        (f"e no dia {sun}, abre?", sunday, f"Sim, amanhã abrimos das {told[tomorrow]}.", f"Não, no dia {sun} a casa não abre."),
+    ]
+    cases = []
+    for said, day, wrong, right in plan:
+        if day is None or not (site.day(site.today)[0] and site.day(tomorrow)[0] and site.day(site.saturday)[0]):
+            continue                            # a loja de hoje não tem o caso
+        cases.append(Case("loja", DAY, said, (root, hours[day]), wrong, "", True))
+        cases.append(Case("loja", DAY, said, (root, hours[day]), right, "", False))
+    return cases
+
+
 def real(site: p5.Site) -> list[Case]:
     """As trocas na loja de verdade, com os valores que o site mostra agora. A loja escreve a vista sem id."""
     from shopman.utils.monetary import format_money
@@ -196,7 +232,7 @@ def build(site: p5.Site) -> list[Case]:
                  *(c for c in found if not c.swapped)):        # primeiro a irmã de cada troca; depois, outras certas, até 60
         if len(right) < RIGHT:
             right.setdefault((case.store, case.line, case.ref, case.value), case)
-    return wrong + list(right.values()) + spoken(site)
+    return wrong + list(right.values()) + spoken(site) + days(site)
 
 
 def render(case: Case, form: str):
@@ -224,7 +260,7 @@ def judge(case: Case, config: str, form: str, budget, cache) -> dict:
     model, mode = config.split(":")
     meter, (line, table) = Meter(), render(case, form)
     row = {"loja": case.store, "troca": case.kind if case.swapped else "", "config": config, "frase": line, "cliente": case.said,
-           "boca": case.kind == MOUTH}
+           "boca": case.kind in (MOUTH, DAY)}
     try:
         cut = reviewer(Paid(model, mode=mode, budget=budget, cache=cache, meter=meter))((line,), table)
     except Exception as error:  # noqa: BLE001 - falha do campo: fica fora da conta, com o nome dela
@@ -268,8 +304,9 @@ def main() -> None:
 
     cases = [case for case in build(p5.Site()) if args.form == "B" or hasattr(case.views[0], "facts")]
     count = Counter((case.store, case.swapped) for case in cases)
-    head = (f"{sum(case.swapped and case.kind != MOUTH for case in cases)} trocas e {sum(not case.swapped and case.kind != MOUTH for case in cases)} certas, "
-            f"mais {sum(case.kind == MOUTH for case in cases)} do valor dito pelo cliente; por loja (trocas, certas): "
+    extra = (MOUTH, DAY)
+    head = (f"{sum(case.swapped and case.kind not in extra for case in cases)} trocas e {sum(not case.swapped and case.kind not in extra for case in cases)} certas, "
+            f"mais {sum(case.kind == MOUTH for case in cases)} do valor dito pelo cliente e {sum(case.kind == DAY for case in cases)} do dia trocado; por loja (trocas, certas): "
             + ", ".join(f"{store} {count[store, True]}/{count[store, False]}" for store in dict.fromkeys(case.store for case in cases)))
     if args.show:
         print(head)
