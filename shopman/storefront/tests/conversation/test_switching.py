@@ -15,6 +15,7 @@ from shopman.shop.models import Conversation
 from shopman.storefront.concierge import conversation_eval, inbound_sweep, service
 from shopman.storefront.conversation import minds, shell, switch
 from shopman.storefront.tests.conversation._phone import CARD, CONNECTION, CPF, say
+from shopman.storefront.tests.conversation.test_entering import on_the_note
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
@@ -95,7 +96,7 @@ def test_it_waits_for_what_is_being_answered_or_was_not_sent(phone, desk):
 
 
 @pytest.mark.parametrize("said, secret, read", [(f"meu cpf é {CPF}", CPF, "[CPF informado]"), (f"passa no {CARD}", CARD, shell.CARD_HIDDEN)])
-def test_what_goes_from_the_old_to_the_new_enters_by_the_same_door(phone, desk, store, said, secret, read):
+def test_what_goes_from_the_old_to_the_new_enters_by_the_same_door(phone, desk, said, secret, read):
     desk("attend_with_old")
     phone.writes(said)
     desk("attend_with_new")
@@ -103,7 +104,7 @@ def test_what_goes_from_the_old_to_the_new_enters_by_the_same_door(phone, desk, 
     phone.works()
     kept = phone.talk.messages.filter(kind="inbound").get()
     assert read in phone.mind.read[0] and secret not in "".join(phone.mind.read) + str([kept.text, kept.content, kept.envelope])
-    assert [one[0] for one in store] == (["39053344705"] if secret == CPF else [])
+    assert on_the_note(phone) == ("39053344705" if secret == CPF else None)
 
 
 def test_the_same_event_repeated_after_the_switch_is_not_answered_again(phone, desk, settings):

@@ -13,7 +13,7 @@ import pytest
 from django.core.management import call_command
 from django.db import connection
 from django.utils import timezone
-from shopman.orderman.models import Directive, Session
+from shopman.orderman.models import Directive, Order, Session
 
 from shopman.shop.attribute_defaults import ensure_definitions
 from shopman.shop.models import Conversation, ConversationMessage, OutboundAttempt
@@ -23,6 +23,8 @@ from shopman.storefront.conversation.shelf import ShopShelf
 from shopman.storefront.tests.conversation._phone import ask, say
 from shopman.storefront.tests.conversation.test_acting_race_postgres import _at_once
 from shopman.storefront.tests.conversation.test_attending import items
+from shopman.storefront.tests.conversation.test_closing_race_postgres import _asked_to_cancel, _money, _pays
+from shopman.storefront.tests.conversation.test_ordering import asked  # noqa: F401
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -195,3 +197,77 @@ def test_the_clocks_of_the_house_around_a_turn_wake_nobody_and_erase_nothing(pho
     assert len(phone.heard) == 1 and "Anotado." in phone.heard[0] and items(phone)["PAO"] == 3
     assert [one["about"] for one in flags["avoids"]] == ["ovos"] and len(flags["receipts"]) == 2
     assert flags["inbound_sweep"]["checked_at"] and phone.talk.messages.filter(kind="inbound").count() == 1
+
+
+# ── 7. o sim, o pedido e o Pix ───────────────────────────────────────────────
+
+
+def test_a_message_while_the_yes_is_read_makes_no_order_and_both_are_heard(asked):  # noqa: F811
+    asked.mind.verdicts["sim"] = meanwhile(lambda: asked.writes("espera, põe mais um"), then="yes")
+    assert asked.says("sim") == "" and not Order.objects.exists()
+    asked.mind.will(MORE, say("Agora são três."))
+    asked.works()
+    assert "Agora são três." in asked.heard[-1] and "R$ 75,00" in asked.heard[-1].replace("\u00a0", " ")
+    assert not Order.objects.exists() and items(asked)["PAO"] == 3
+
+
+@pytest.mark.parametrize("who", ["a equipe", "a troca"])
+def test_a_yes_that_someone_overtakes_makes_no_order(asked, monkeypatch, who):  # noqa: F811
+    monkeypatch.setattr(service, "_framework_turn", lambda *args: None)
+    was = asked.talk
+
+    def switches():
+        Conversation.objects.update(claim_until=timezone.now() - timedelta(seconds=1))
+        switch.start_over(was, kernel=False)
+    asked.mind.verdicts["sim"] = meanwhile(team_takes(asked) if who == "a equipe" else switches, then="yes")
+    heard = asked.says("sim")
+    assert not Order.objects.exists() and "registrado." not in heard and was.pk == Conversation.objects.earliest("pk").pk
+
+
+def test_who_falls_after_the_order_and_the_two_that_recover_make_one_order_and_one_answer(asked, monkeypatch):  # noqa: F811
+    save = ShopShelf.save
+    monkeypatch.setattr(ShopShelf, "save", lambda *args: (_ for _ in ()).throw(SystemExit))
+    before = len(asked.heard)
+    with pytest.raises(SystemExit):
+        asked.says("sim")
+    assert Order.objects.count() == 1 and len(asked.heard) == before
+    monkeypatch.setattr(ShopShelf, "save", save)
+    long_ago = timezone.now() - timedelta(minutes=5)
+    Conversation.objects.update(claim_until=long_ago)
+    Directive.objects.update(started_at=long_ago)
+    _at_once(service.recover_pending, service.recover_pending, asked.works)
+    asked.works()
+    assert [f"Pedido {Order.objects.get().ref} registrado." in one for one in asked.heard[before:]] == [True]
+
+
+def test_the_clocks_of_the_house_while_the_yes_is_read_change_nothing(asked, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(inbound_sweep, "_subscriber_info", lambda _subject: {"whatsapp_phone": "55", "last_input_text": "sim"})
+    clocks = (service.recover_pending, inbound_sweep.sweep, lambda: call_command("concierge_engine_tick"))
+    asked.mind.verdicts["sim"] = meanwhile(lambda: _at_once(*clocks), then="yes")
+    before = len(asked.heard)
+    asked.says("sim")
+    _at_once(asked.works, *clocks)
+    assert Order.objects.count() == 1 and len(asked.heard) == before + 1 and "registrado." in asked.heard[-1]
+
+
+def test_the_pix_that_lands_while_the_yes_to_cancel_is_read_asks_again_and_never_stays(phone):
+    order, _ask = _asked_to_cancel(phone.world)
+    assert "Nada foi cobrado até agora." in phone.says("cancela o pedido", ask("cancel", order=order.ref), say())
+    phone.takes_a_minute()
+    phone.mind.verdicts["sim"] = meanwhile(_pays, then="yes")
+    heard = phone.says("sim", say())
+    order.refresh_from_db()
+    assert order.status != "cancelled" and "devolvemos os R$ 50,00 do seu Pix" in heard.replace("\u00a0", " ")
+    phone.takes_a_minute()
+    phone.mind.verdicts["sim"] = "yes"
+    phone.says("sim")
+    order.refresh_from_db()
+    assert order.status == "cancelled" and _money(order) == (5000, 5000)
+
+
+def test_the_pix_that_lands_while_the_mind_thinks_is_never_denied(phone):
+    order, _ask = _asked_to_cancel(phone.world)
+    phone.says("oi", say("Oi!"))
+    phone.says("já paguei?", meanwhile(_pays, say("Já vou ver.")), say("Já vou ver."))
+    order.refresh_from_db()
+    assert _money(order) == (5000, 0) and "Pagamento recebido." in phone.heard[-1] and "Nada foi cobrado" not in phone.heard[-1]
