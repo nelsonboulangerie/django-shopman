@@ -101,7 +101,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     if (not replied or more) and (said or any(i.kind == "event" for i in lot)):     # T5: há fala por ler, ou evento
         spoke = False
         tries = 0
-        done: dict = {}                         # o pedido já feito neste turno, e quantas mudanças a loja tinha recebido então
+        done: set = set()                       # de quê já se fez mudança neste turno
         while tries < profile.max_steps and (clock() - start).total_seconds() < profile.deadline_s:
             tries += 1
             try:
@@ -145,9 +145,15 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                     offer.kind == "look" or (bool(said) and not unsure()))      # depois de um recibo incerto, só consulta
             if not valid:
                 continue
-            same = tuple((item.offer, repr(sorted(item.args.items()))) for item in step)
-            if done.get(same) == len(acts):     # o mesmo pedido, e nada mudou desde então: não se faz de novo
-                refused.append("só você lê: este pedido é repetido, e nada mudou desde então: use o que já está na mesa.")
+            def about(item, offers=offers):     # de quê é o pedido: a oferta e os argumentos que não são o resultado
+                return item.offer, repr(sorted((name, value) for name, value in item.args.items() if name not in offers[item.offer].sets))
+
+            again = [item for item in step if offers[item.offer].kind != "look" and about(item) in done]
+            if again:                           # o que já foi feito neste turno não se refaz, nem com outro resultado: nada chega à loja
+                refused.extend(f"só você lê: {item.offer} já foi feito agora. Peça só o resto, ou responda à pessoa." for item in again)
+                continue
+            if all((item.offer, repr(sorted(item.args.items()))) in wanted for item in step):
+                refused.append("só você lê: este pedido é repetido: a resposta já está na mesa.")
                 continue
             for item in step:                   # as consultas rodam primeiro
                 if offers[item.offer].kind == "look":
@@ -160,8 +166,8 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                 root = store.look(who, "", {})
                 for name, item in wanted.items():
                     looked[name] = store.look(who, item.offer, item.args)
-            if not asked or acts[-1][1] == "applied":       # a recusa pode mandar tentar de novo: essa repetição é legítima
-                done[same] = len(acts)
+            if asked and acts[-1][1] == "applied":          # só o que a loja fez: o recusado pode ser pedido de novo
+                done.update(about(item) for item in asked)
         if not spoke:
             lines = partial                     # o turno acabou sem uma fala inteira: saem as frases que passaram na última
 

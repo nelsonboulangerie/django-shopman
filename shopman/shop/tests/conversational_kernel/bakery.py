@@ -251,13 +251,13 @@ class Bakery(FakeStore):
         s = self.state
         offers = [
             self.offer(f"put:{sku}", "act", f"Deixa a sacola com essa quantidade de {self.name(sku)}.", {"qty": {"int": [0, 20]}},
-                       enabled=sku not in s["out"] - s["hidden"], reason=f"{self.the(sku)} não está disponível agora.")
+                       enabled=sku not in s["out"] - s["hidden"], reason=f"{self.the(sku)} não está disponível agora.", sets=("qty",))
             for sku in self.CATALOG
         ]
         offers.append(self.offer("receive", "act", "Escolhe entrega ou retirada, a hora e o lugar; vazio mantém o que já está.",
                                  {"mode": {"enum": ["delivery", "pickup"]}, "time": {"enum": list(self.TIMES)},
                                   "place": {"enum": list(self.PLACES)}}))
-        offers.append(self.offer("pay", "act", "Escolhe a forma de pagamento.", {"method": {"enum": ["pix", "card"]}}))
+        offers.append(self.offer("pay", "act", "Escolhe a forma de pagamento.", {"method": {"enum": ["pix", "card"]}}, sets=("method",)))
         offers.append(self.offer("note", "act", "Anota uma restrição alimentar que o cliente avisou.",
                                  {"restriction": {"enum": list(self.RESTRICTIONS)}}))
         if self.typed_address:

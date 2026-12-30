@@ -87,7 +87,7 @@ class Hardware(FakeStore):
         s = self.state
         offers = [
             self.offer(f"reserve:{sku}", "act", f"Separa essa quantidade de {self.name(sku)} para retirar no balcão.",
-                       {"qty": {"int": [0, 50]}}, enabled=s["stock"][sku] > 0, reason=f"{self.the(sku)} não está disponível agora.")
+                       {"qty": {"int": [0, 50]}}, enabled=s["stock"][sku] > 0, reason=f"{self.the(sku)} não está disponível agora.", sets=("qty",))
             for sku in self.CATALOG
         ]
         offers.append(self.offer("day", "act", "Marca o dia da retirada.", {"when": {"enum": ["hoje", "amanha"]}}))

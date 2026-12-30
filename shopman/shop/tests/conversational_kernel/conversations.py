@@ -18,7 +18,7 @@ from shopman.shop.conversational.kernel.contracts import Answer, Say
 from .bakery import NOT_YET, Bakery
 from .forms import approve_all, house_review
 from .hardware import EXCHANGE_NOT_YET, Hardware
-from .world import FALLBACK, Checker, Crash, Reader, World, call, squash
+from .world import FALLBACK, PROFILE, Checker, Crash, Reader, World, call, squash
 
 SAVED = {"casa": "Rua Sergipe, 1500"}
 PIN = "-23.3103,-51.1628"
@@ -1464,6 +1464,56 @@ def same_change_twice_in_a_turn_is_done_once(new):
     assert w.model.tables[2].results, "o pedido repetido volta com o recado que já existe"
     reads(w, "Entrou: 1 Pão.", "Pronto.")
     quiet(w)
+
+
+# ── O que foi feito no turno não se refaz, nem com outro resultado ───────────
+@proof()
+def what_was_done_is_not_redone_with_another_result(new):
+    w = new(Bakery)
+    w.shell.says("3 pães")
+    w.shell.says("mais um")
+    w.model.then((put("pao", 3),), (put("pao", 4),), Say(("Pronto.",)))       # "mais um" ainda está na mesa, e a sacola já tem 3
+    w.run()
+    assert w.store.state["cart"] == {"pao": 3}, "o alvo já feito neste turno (o pão) não muda de novo, nem para outra quantidade"
+    assert len(w.store.acts) == 1, "o segundo pedido não chega à loja"
+    assert any(line.startswith("só você lê") for line in w.model.tables[2].results), "a IA recebe o recado de que isso já foi feito"
+    quiet(w)
+
+
+@proof()
+def another_target_in_the_same_step_goes_on(new):
+    w = new(Bakery, profile=dataclasses.replace(PROFILE, max_steps=5))
+    w.shell.says("3 pães")
+    w.shell.says("e um pão de queijo")
+    w.model.then((put("pao", 3),), (put("pao", 4), put("queijo", 1)), (put("queijo", 1),), Say(("Pronto.",)))
+    w.run()
+    assert w.model.tables[2].results and w.store.acts[0].receipt.state == "applied" and len(w.store.acts) == 2, \
+        "o passo que traz o que já foi feito não chega à loja, nem pela metade; o resto, pedido sozinho, chega"
+    assert w.store.state["cart"] == {"pao": 3, "queijo": 1}, "o pão fica como foi feito; o pão de queijo é outra coisa, e entra"
+    quiet(w)
+
+
+@proof()
+def refused_request_repeated_reaches_the_store_again(new):
+    w = new(Bakery)
+    w.store.sell_out("torta", visible=False)             # acabou entre a leitura e o pedido: a loja recusa
+    w.shell.says("uma torta")
+    w.model.then((put("torta", 1),), (put("torta", 1),), Say(()))
+    w.run()
+    assert [a.receipt.state for a in w.store.acts] == ["refused", "refused"], "o pedido recusado, repetido igual, chega de novo à loja"
+    assert w.store.state["cart"] == {}
+    quiet(w)
+
+
+@proof()
+def going_back_in_the_same_turn_does_not_happen(new):
+    w = new(Bakery, profile=dataclasses.replace(PROFILE, max_steps=5))
+    w.store.fill({"pao": 1})
+    w.shell.says("retiro às 15h; não, às 17h; não, às 15h")
+    w.model.then((receive("pickup", "15:00"),), (receive("pickup", "17:00"),), (receive("pickup", "15:00"),), Say(("Pronto.",)))
+    w.run()
+    assert len(w.store.acts) == 2, "as 15h já foram feitas neste turno: pedidas de novo, iguais, não chegam à loja"
+    assert w.store.state["time"] == "17:00", "a oferta sem resultado declarado: cada pedido diferente é outra coisa, e o que foi feito não se refaz"
 
 
 # ── A fala que passou inteira sai, e a frase da casa vem depois dela ─────────

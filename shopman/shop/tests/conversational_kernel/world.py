@@ -458,9 +458,10 @@ class FakeStore:
         return Ask(id=id, kind=kind, block=block, options=options, topic=topic)
 
     def offer(self, ref: str, kind: str, what: str, args: Mapping, *, enabled: bool = True, reason: str = "",
-              asks: bool = False) -> Offer:
+              asks: bool = False, sets: tuple[str, ...] = ()) -> Offer:
+        """`sets` diz quais argumentos são o resultado; os outros são o alvo. Só parte das ofertas o declara, de propósito."""
         self.line(reason)
-        return Offer(ref=ref, kind=kind, what=what, args=args, enabled=enabled, reason=reason, asks=asks)
+        return Offer(ref=ref, kind=kind, what=what, args=args, enabled=enabled, reason=reason, asks=asks, sets=sets)
 
     def refuse(self, text: str, read: str | None = None) -> Refusal:
         return Refusal(self.block(text, read))
