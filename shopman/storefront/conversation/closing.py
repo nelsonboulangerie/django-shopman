@@ -27,16 +27,10 @@ from shopman.shop.policies import checkout_requirements as requirements
 from shopman.shop.policies.order_payment import conversation_payment_methods
 from shopman.shop.projections import catalog_context
 from shopman.shop.projections.delivery_fiscal import FROM_DOCUMENT, delivery_tax_id_prefill
-from shopman.shop.services import (
-    checkout,
-    customer_contact,
-    customer_orders,
-    order_edit,
-    order_view_link,
-    payment,
-)
+from shopman.shop.services import checkout, customer_contact, customer_orders, order_edit, order_view_link, payment
 from shopman.shop.services import ifood_cancellation as ifood
 from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE
+from shopman.shop.services.order_composition import effective_total_q
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.conversation import acting, reading
@@ -274,7 +268,7 @@ class _Desk:
 
     @staticmethod
     def _registered(order: Order) -> Receipt:
-        return _done(f"Pedido {order.ref} registrado. Total: {reading._money(order.total_q)}.")
+        return _done(f"Pedido {order.ref} registrado. Total: {reading._money(effective_total_q(order))}.")
 
     def opened(self) -> Question | None:
         """A pergunta que a pessoa pediu. Deixa de estar de pé se a sacola muda ou se a resposta não vem."""
