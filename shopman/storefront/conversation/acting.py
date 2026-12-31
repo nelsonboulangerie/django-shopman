@@ -291,6 +291,8 @@ class _Change:
         self.page, self.talk, self.asked, self.noted = page, page.talk, asked, 0
         self.last = ""        # o que fecha o recibo
         self.said = reading.said_hour(self.data)        # a hora dita antes, que se confere de novo no dia novo
+        self.ours = reading.by_house(self.data)        # se a hora da sacola foi a casa que pôs
+        self.put = False        # se a casa a pôs agora
         self.hour: Refused | None = None        # a hora que não serviu, se o resto do pedido entrou
         self.listed: list[str] = []        # os horários que servem, se já se disseram no lugar dela
         self.told: list[tuple[str, str, str]] = []        # (o que o cliente lê, o que a IA lê ou "", o assunto)
@@ -330,7 +332,7 @@ class _Change:
             self._settle()
         self._tell(*was, *self._seen())
         if self.hour:
-            if {text for text, _read, _topic in self.told[self.noted:]} <= {"", f"{SAME}: nada mudou."}:
+            if asked.receive["time"] and {text for text, _read, _topic in self.told[self.noted:]} <= {"", f"{SAME}: nada mudou."}:
                 raise self.hour        # nada mais mudou: é uma recusa, e a sacola fica com a hora que tinha
             self.told.append((self.hour.text, f"A hora não entrou, e a sacola está sem hora: {self.hour.read}", ""))
         if asked.receive["time"] and self.told and self.told[0][0] == reading.HOURLESS:        # insistiu na hora, e nada mudou: a casa responde
@@ -491,7 +493,8 @@ class _Change:
         self.told += [(reading._joined(one), "", "") for one in said]
 
     def _settle(self) -> None:
-        """O horário e o pagamento, e a régua do envio, uma vez, no fim. Quem decide o que recusa e o que se limpa é a loja."""
+        """O horário e o pagamento, e a régua do envio, uma vez, no fim. Quem decide o que recusa e o que se limpa é a loja.
+        A hora que não serve mais: a que a pessoa escolheu, a casa conta e pergunta; a que a casa pôs, a casa refaz (``_only``)."""
         receive, methods = self.asked.receive, conversation_payment_methods(self.talk.channel_ref)
         chosen = (self.data.get("payment") or {}).get("method") or ""
         method = receive["pay"] or chosen or sole_payment_method(methods)
@@ -502,18 +505,16 @@ class _Change:
                "delivery_date": receive["day"] or any(call.args["total_in_cart"] for call in self.asked.puts)}
         said = {field for field, value in now.items() if value}
         refusal, drops, told = requirements.settle(draft, self.page.cart.items, asked=said, payment_methods=methods, **self.door)
-        if refusal and refusal.field == "delivery_time_slot":
-            wrong = spoken(refusal, draft).removesuffix(ASKS["delivery_time_slot"]).strip()        # a pergunta vem depois dos horários
+        fallen = next((want for want in (refusal, *told) if want and want.field == "delivery_time_slot" and not (self.ours and want in told)), None)
+        if fallen:
+            wrong = spoken(fallen, draft).removesuffix(ASKS["delivery_time_slot"]).strip()        # a pergunta vem depois dos horários
         if wrong and draft.get("delivery_time_slot") != reading.NO_SLOT:        # só a hora cai, e a de antes também: ela acabou de pedir outra
             fits = [reading._inside(one.partition(" (até")[0]) for one in reading.open_windows(self.page) if one != reading.NO_HOUR]
             self.listed, few = fits, len(fits) == 1
             wrong += f" Para {reading.terms(draft)[1]}, com estes itens, {'só temos' if few else 'temos:'} {join_words(fits)}." if fits else ""
             wrong += " Gostaria desse horário?" if few else ""
             wrong += "" if "?" in wrong else f" {ASKS['delivery_time_slot']}"        # se nada serve no dia, já se perguntou outro
-            if receive["time"]:
-                self.hour = Refused(wrong)
-            else:        # a hora era a de antes, e quem mudou foi o dia
-                self.told.append((wrong, "", ""))
+            self.hour = Refused(wrong)
             self._set(delivery_time_slot="")
             draft = self.page.data
             refusal, drops, told = requirements.settle(
@@ -521,7 +522,22 @@ class _Change:
         if refusal:
             raise Refused(spoken(refusal, draft))
         self._set(**{"delivery_time_slot": draft.get("delivery_time_slot") or "", **drops})
-        self.told += [(spoken(want, draft), "", "") for want in told]
+        self._only()
+        self.told += [(spoken(want, draft).removesuffix(ASKS["delivery_time_slot"] if self.put else "").strip(), "", "") for want in told]
+
+    def _only(self) -> None:
+        """Um horário só não é escolha: a casa o põe, como a forma de pagamento única, e o recibo e o resumo o dizem. O que ela pôs se
+        refaz ou sai quando algo muda; o que a pessoa escolheu, não."""
+        data = self.page.data
+        slot, day = data.get("delivery_time_slot") or "", data.get("delivery_date")
+        if self.hour or self.asked.receive["time"] or slot and not self.ours or not (day and data.get("fulfillment_type") and self.page.cart.items):
+            return
+        fits = reading.open_windows(self.page)
+        [(label, only)] = fits.items() if len(fits) == 1 and reading.NO_HOUR not in fits else [("", "")]
+        mark = {"time": "", "date": day, "slot": only} if only else {}
+        if (only or slot) and mark != self.data.get("delivery_time_said"):
+            self._set(delivery_time_slot=only, delivery_time_said=mark)
+            self.put, self.listed = bool(only), [reading._inside(label)] if only else []
 
     def _hour(self) -> str:
         """A hora dita agora, ou a de antes no dia novo, vira o horário da casa. Devolve por que não serve. Sem dia, ela espera por ele."""
@@ -551,7 +567,8 @@ class _Change:
         items = items.replace("agora são 1 ×", "agora é 1 ×")
         hourless = data.get("delivery_time_slot") == reading.NO_SLOT
         was = had.get("delivery_time_slot") == reading.NO_SLOT
-        mode, day, slot, pay = (term if term != past else "" for term, past in zip(reading.terms(data), reading.terms(had), strict=True))
+        old_terms = reading.terms({**had, "delivery_time_slot": ""} if self.put else had)        # a que a casa pôs agora se diz sempre
+        mode, day, slot, pay = (term if term != past else "" for term, past in zip(reading.terms(data), old_terms, strict=True))
         slot = f"das {slot}" if slot and reading.hour_pair(data["delivery_time_slot"]) else slot        # "a partir das" já traz a preposição
         slot = f"{slot}, o mais cedo que conseguimos" if slot and self.asked.receive["time"] == reading.SOON else slot
         exact = reading.exact(data) if slot or reading.exact(data) != reading.exact(had) else ""
@@ -578,7 +595,8 @@ class _Change:
         for key, when in now.items():
             if when and when != past.get(key):
                 fresh["também " * (key not in old and when in past.values()) + when].append(new[key].name)
-        if all(when.rpartition("disponível ")[2] in self.listed for when in fresh):        # a lista de horários já o contou
+        alike = not self.put or len({*now.values()}) == 1        # se não é a de todos, o recibo diz qual item pede a hora que a casa pôs
+        if alike and all(when.rpartition("disponível ")[2] in self.listed for when in fresh):        # os horários ditos já o contam
             fresh = {}
         once = all("disponível a partir" in when for when in fresh)        # a primeira já disse "disponível"
         lost = hourless and (self.asked.receive["time"] or not was and had.get("delivery_time_slot"))        # a hora pedida, ou a que havia: o resumo não basta

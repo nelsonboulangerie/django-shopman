@@ -360,6 +360,12 @@ def said_hour(data: Mapping) -> time | None:
     return parse_clock(said.get("time")) if same else None
 
 
+def by_house(data: Mapping) -> bool:
+    """Se o horário da sacola foi a casa que pôs, por ser o único: ``delivery_time_said`` sem hora, porque ninguém a disse."""
+    said = data.get("delivery_time_said") or {}
+    return said.get("time") == "" and (said["date"], said["slot"]) == (data.get("delivery_date"), data.get("delivery_time_slot"))
+
+
 def exact(data: Mapping) -> str:
     """A hora dita, quando o horário da casa não a diz sozinho: "vem às 10h30", com "a partir das 9h"."""
     hour = said_hour(data)

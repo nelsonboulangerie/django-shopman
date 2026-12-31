@@ -740,7 +740,7 @@ def test_the_new_day_says_the_hour_that_changed(world):
     world.shop.save()
     act(world, put("BRI", 1), receive(day=_in(1).isoformat()))
     assert act(world, receive(day=_in(2).isoformat()), slot="m2:1").block.text == (
-        f"Fica para {reading._label(_in(2))}. Disponível a partir das 12h (Pão de campanha).")        # a do Brioche é a mesma
+        f"Fica para {reading._label(_in(2))}, a partir das 15h. Disponível a partir das 12h (Pão de campanha).")        # a do Brioche é a mesma
 
 
 def test_available_is_said_once_in_the_sentence(world):
@@ -1215,6 +1215,90 @@ def test_the_first_hour_of_a_day_where_nothing_fits_says_why(world):
 def test_the_first_hour_of_the_large_order_is_the_promise(world, large):
     told = act(world, put("PAO", 16), receive(mode="pickup", day=_in(1).isoformat(), time="já")).block.text
     assert told.endswith(HOURLESS) and "mais cedo" not in told and cart(world).data["delivery_time_slot"] == "no-set-time"
+
+
+# ── um horário só não é escolha: a casa o põe ────────────────────────────────
+
+
+@pytest.fixture
+def late(world):
+    """O Brioche só fica pronto às 15h: com ele na sacola, amanhã tem um horário só."""
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
+    act(world, put("PAO", 0), slot="m0:1")
+    return world
+
+
+def _hour_of(world):
+    return cart(world).data.get("delivery_time_slot"), reading.exact(cart(world).data), reading.said_hour(cart(world).data)
+
+
+def test_the_only_hour_is_put_by_the_house_and_the_receipt_says_it(late):
+    """Treino r20, Eh11 e Eh12: "Qual horário você gostaria?", com um só, e a casa não entendia "esse mesmo" nem "sim"."""
+    told = act(late, put("BRI", 1), receive(mode="pickup", day=_in(2).isoformat())).block.text
+    assert told == f"Coloquei 1 × Brioche na sua sacola. Fica para retirada, {_day(2)}, a partir das 15h, e o total é R$ 15,00."
+    assert _hour_of(late) == ("slot-15", "", None) and "a pessoa" not in _said(look(late), "Recebimento da sacola")
+    assert not cart(late).data.get("order_notes") and "Horários que servem" not in look(late).read
+
+
+@pytest.mark.parametrize("calls", [[put("BRI", 1), receive(day=_in(1).isoformat())], [put("BRI", 1), receive(mode="pickup")],
+                                   [receive(mode="pickup", day=_in(1).isoformat())]])
+def test_without_the_day_the_mode_or_an_item_the_house_puts_no_hour(late, calls):
+    session = cart(late)
+    session.data = {key: value for key, value in session.data.items() if key != "fulfillment_type"}
+    session.save(update_fields=["data"])
+    act(late, *calls)
+    assert not cart(late).data.get("delivery_time_slot")
+
+
+def test_the_hour_the_house_put_is_made_again_or_leaves_when_something_changes(late):
+    act(late, put("BRI", 1), receive(mode="pickup", day=_in(1).isoformat()))
+    assert act(late, receive(day=_in(2).isoformat()), slot="m2:1").block.text == f"Fica para {_day(2)}, a partir das 15h."
+    assert act(late, put("PAO", 1), slot="m3:1").block.text.endswith(" Disponível a partir das 9h (Pão de campanha).")
+    less = act(late, put("BRI", 0), slot="m4:1").block.text        # só o pão: três horários servem, e aí é escolha
+    assert less.startswith("Tirei 1 × Brioche") and not _hour_of(late)[0] and "Horários que servem para a sacola" in look(late).read
+    assert act(late, receive(pay="pix"), put("BRI", 1), slot="m5:1").state == "applied" and _hour_of(late)[0] == "slot-15"
+    assert act(late, receive(time="16:00"), slot="m6:1").block.text == "Anotei que você vem às 16h."        # dita, é dela
+    act(late, put("BRI", 0), slot="m7:1")
+    assert _hour_of(late)[:2] == ("slot-15", "vem às 16h")
+
+
+def test_the_last_half_hour_of_today_is_put_and_saturday_makes_it_again(late, at):
+    """Treino r20, C3: hoje, no fim da tarde, e depois "deixa pra sábado"."""
+    at(16, 50)
+    told = act(late, put("PAO", 1), receive(mode="pickup", day=_in(0).isoformat())).block.text
+    assert f"Fica para retirada, {_day(0)}, das 17h30 às 18h, e o total é" in told and _hour_of(late)[0] == "17:30-18:00"
+    told = act(late, put("PAO", 0), put("BRI", 1), receive(day=_in(2).isoformat()), slot="m2:1").block.text
+    assert f"Fica para {_day(2)}, a partir das 15h" in told and "?" not in told and _hour_of(late)[0] == "slot-15"
+
+
+ONLY = "com estes itens, só temos a partir das 15h. Gostaria desse horário?"
+
+
+def test_the_hour_asked_that_does_not_fit_is_not_changed_in_silence(late):
+    asked = act(late, put("BRI", 1), receive(mode="pickup", day=_in(1).isoformat(), time="19:00")).block.text
+    assert asked.endswith(ONLY) and not _hour_of(late)[0]
+    assert act(late, receive(time="15:00"), slot="m2:1").block.text == "Fica a partir das 15h." and _hour_of(late)[0] == "slot-15"
+
+
+def test_the_proposal_left_unanswered_is_put_with_the_next_change(late):
+    act(late, put("BRI", 1), receive(mode="pickup", day=_in(1).isoformat(), time="19:00"))
+    assert "a partir das 15h" in act(late, put("BRI", 2), slot="m2:1").block.text and _hour_of(late)[0] == "slot-15"
+
+
+@pytest.mark.parametrize("on_site", [True, False])
+def test_the_hour_the_person_chose_and_a_new_item_ends_is_asked_again(late, on_site):
+    """O que ela disse, a casa pergunta; o que a casa pôs, a casa refaz."""
+    act(late, put("PAO", 1), receive(mode="pickup", day=_in(1).isoformat(), time="" if on_site else "10:30"))
+    if on_site:
+        _site_picks(late, "slot-09")
+    told = act(late, put("BRI", 1), slot="m2:1").block.text
+    assert told.startswith("Coloquei 1 × Brioche") and told.endswith(f"Brioche disponível a partir das 15h. Para {_day(1)}, {ONLY}")
+    assert told.count("?") == 1 and _hour_of(late) == ("", "", None)
+
+
+def test_the_large_order_with_one_hour_has_no_hour_as_before(late, large):
+    told = act(late, put("PAO", 16), put("BRI", 1), receive(mode="pickup", day=_in(1).isoformat())).block.text
+    assert told.endswith(HOURLESS) and _hour_of(late)[0] == "no-set-time"
 
 
 def test_an_hour_that_is_not_a_clock_goes_back_to_the_model_and_nothing_enters(world):
