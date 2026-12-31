@@ -145,7 +145,7 @@ MUTANTS = (
            "                passed.clear()                  # a casa mudou", "                pass                            # a casa mudou",
            ("approved_before_a_change_does_not_go_out", "approved_before_a_change_does_not_go_out_even_alone")),
     Mutant("refused_goes_out", "a frase que a conferência recusou sai junto com as aprovadas",
-           "                passed += [line for line in partial if line not in passed]", "                passed += [line for line in step.lines if line not in passed]",
+           "                head = fresh[: next((n for n, line in enumerate(fresh) if line in bad), len(fresh))] ", "                head = fresh ",
            ("refused_sentence_never_goes_out",)),
     Mutant("check_blind_to_the_approved", "quem confere a segunda tentativa não vê o que já vai na mensagem",
            "        going = tuple(f\"só você lê: já vai na mensagem: {line}\" for line in passed)", "        going = ()",
@@ -156,6 +156,9 @@ MUTANTS = (
     Mutant("refused_change_drops_the_approved", "a mudança que a loja recusou derruba a frase aprovada antes",
            "                done.update(about(item) for item in asked)\n                passed.clear() ", "                done.update(about(item) for item in asked)\n            if asked:\n                passed.clear() ",
            ("approved_survives_a_change_the_store_refused",)),
+    Mutant("keeps_what_comes_after_the_refused", "guarda também a frase aprovada que vem depois da recusada, e ela sai órfã",
+           "                head = fresh[: next((n for n, line in enumerate(fresh) if line in bad), len(fresh))] ", "                head = partial ",
+           ("approved_after_the_refused_does_not_go_out_alone", "three_sentences_refused_in_the_middle_keep_only_the_first")),
     Mutant("stale_table", "não relê a mesa depois da mudança: a IA fala de um total antigo",
            '                root = store.look(who, "", {})\n                for name, item in wanted.items():\n'
            "                    looked[name] = store.look(who, item.offer, item.args)\n",

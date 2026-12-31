@@ -134,7 +134,8 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                     passed.clear()
                     refused.append("só você lê: nada foi enviado: a casa mudou enquanto você falava. Leia a mesa e escreva a fala de novo.")
                     continue
-                passed += [line for line in partial if line not in passed]      # a aprovada fica, uma vez só
+                head = fresh[: next((n for n, line in enumerate(fresh) if line in bad), len(fresh))]       # o começo aprovado, até a primeira recusada
+                passed += [line for line in head if line not in passed]         # o que vem depois dela cai: pode ter ficado órfão
                 if not bad:
                     lines, spoke = tuple(passed), True
                     break

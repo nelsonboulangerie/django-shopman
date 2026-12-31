@@ -830,7 +830,7 @@ def approved_goes_out_when_the_second_try_insists(new):
     w.model.then(R11_ACT, R11_SAY, R11_SAY)  # a IA insiste na frase recusada até os passos acabarem
     w.checks = (Checker(w, lambda line: RUSH in line),)
     w.run()
-    reads(w, *R11_STORE, "Deixei os dois para retirada. Para que horas seria?")      # o que foi aprovado sai, uma vez, sem a frase da casa
+    reads(w, *R11_STORE, "Deixei os dois para retirada.", "Para que horas?")      # o começo aprovado sai, uma vez, sem a frase da casa; o que vinha depois da recusada cai
     quiet(w)
 
 
@@ -916,9 +916,9 @@ def approved_does_not_go_back_to_the_check(new):
 
 @proof()
 def approved_said_in_other_words_is_a_new_sentence(new):
-    w = r11_reviewed(new, Say(("Os dois ficam para retirada, rapidinho.", "O jambon sai quentinho.")))
+    w = r11_reviewed(new, Say(("O jambon sai quentinho.", "Os dois ficam para retirada, rapidinho.")))
     w.run()
-    assert w.checks[0].calls[1][0] == ("Os dois ficam para retirada, rapidinho.", "O jambon sai quentinho."), "com outras palavras, passa pela conferência"
+    assert w.checks[0].calls[1][0] == ("O jambon sai quentinho.", "Os dois ficam para retirada, rapidinho."), "com outras palavras, passa pela conferência"
     reads(w, *R11_STORE, "Deixei os dois para retirada. O jambon sai quentinho.", "Para que horas?")      # recusada, só a nova cai
     quiet(w)
 
@@ -942,6 +942,30 @@ def the_check_sees_what_already_goes_in_the_message(new):
     assert any("O jambon está saindo agora." in text for text in strings(calls[-1][1])), "a conferência da segunda tentativa mostra o que já vai na mensagem"
     assert "O jambon está saindo agora." in w.message and "não temos mais" not in w.message, f"a contradição foi barrada: {w.message}"
     assert FALLBACK not in w.message
+    quiet(w)
+
+
+@proof()
+def approved_after_the_refused_does_not_go_out_alone(new):
+    w = new(Bakery)
+    w.shell.says("quero 2 jambon pra retirar hoje, fica pronto logo?")
+    w.model.then(R11_ACT, Say(("Fica pronto rapidinho.", "Qual deles gostaria?")))
+    w.checks = (Checker(w, lambda line: RUSH in line),)
+    model_dies_at(w, 3)
+    w.run()
+    reads(w, *R11_STORE, FALLBACK, "Para que horas?")    # a pergunta aprovada vinha depois da recusada: não sai órfã
+    quiet(w)
+
+
+@proof()
+def three_sentences_refused_in_the_middle_keep_only_the_first(new):
+    w = new(Bakery)
+    w.shell.says("quero 2 jambon pra retirar hoje, fica pronto logo?")
+    w.model.then(R11_ACT, R11_SAY)
+    w.checks = (Checker(w, lambda line: RUSH in line),)
+    model_dies_at(w, 3)
+    w.run()
+    reads(w, *R11_STORE, "Deixei os dois para retirada.", "Para que horas?")
     quiet(w)
 
 
