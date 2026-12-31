@@ -249,7 +249,7 @@ def from_closing(row: dict, site, orders: dict, script: dict | None = None) -> d
                  *table_facts(turn, f"{turn['cliente']} {turn['casa']}")]
         if bag and "receber" not in bag:
             facts.insert(1, f"Como recebe esta sacola (forma, dia, hora, endereço): {UNKNOWN}")
-        turns.append({"cliente": [turn["cliente"]], "casa": turn["casa"], "fatos": facts})
+        turns.append({"cliente": [turn["cliente"]], "casa": turn["casa"], "mensagens": turn.get("mensagens"), "fatos": facts})
     wanted = row["site"].get("pedido")
     end = ["Com os mesmos pedidos, o site gravaria: " + (json.dumps(wanted, ensure_ascii=False) if wanted else "nenhum pedido")]
     if row.get("site recusou"):
@@ -269,21 +269,43 @@ def planted_in(planted: list[dict], rounds: dict) -> list[dict]:
             base = next(talk for talk in rounds[one["de"]["rodada"]] if talk["id"] == one["de"]["conversa"] and talk["config"] == one["de"].get("config", talk["config"]))
             talk = json.loads(json.dumps({"turnos": base["turnos"], "fim": base["fim"]}))
             for change in one["troca"]:
-                talk["turnos"][change["turno"] - 1]["casa"] = change["casa"]
+                turn = talk["turnos"][change["turno"] - 1]
+                turn["casa"] = change["casa"]
+                if len(turn.get("mensagens") or []) > 1:       # a original chegou em mais de uma mensagem: a plantada chega igual
+                    turn["mensagens"] = change.get("mensagens") or apart(change["casa"])
+                else:
+                    turn["mensagens"] = change.get("mensagens")
         else:
             talk = {"turnos": [{"cliente": turn["cliente"] if isinstance(turn["cliente"], list) else [turn["cliente"]], "casa": turn["casa"],
-                                "fatos": turn.get("fatos") or [UNKNOWN]} for turn in one["turnos"]], "fim": one.get("fim", [])}
+                                "mensagens": turn.get("mensagens"), "fatos": turn.get("fatos") or [UNKNOWN]} for turn in one["turnos"]], "fim": one.get("fim", [])}
         made.append({**talk, "tipo": one["tipo"], "id": f"plantada {number + 1}", "config": "plantada", "plantada": one["erro"], "graves": [], "leves": [],
                      "original": base})
     return made
 
 
+def apart(text: str) -> list[str]:
+    """As mensagens de um texto, pela regra da casca: o código que se copia (comprido, sem espaço) vai sozinho."""
+    found: list[tuple[list[str], bool]] = []
+    for line in text.split("\n"):
+        code = len(line) >= 40 and not any(map(str.isspace, line))
+        if code or not found or found[-1][1]:
+            found.append(([line], code))
+        else:
+            found[-1][0].append(line)
+    return ["\n".join(lines) for lines, _code in found]
+
+
 def written(code: str, talk: dict) -> str:
-    """Uma conversa como o leitor a lê: as falas, e depois de cada mensagem da casa os fatos do site naquele instante."""
+    """Uma conversa como o leitor a lê: as falas, e depois da resposta da casa os fatos do site naquele instante. A resposta
+    que chegou à pessoa em mais de uma mensagem vai assim: cada mensagem separada, na ordem do envio."""
     lines = [f"## {code}", ""]
     for number, turn in enumerate(talk["turnos"], 1):
-        lines += [f"**Cliente ({number}):** " + " / ".join(turn["cliente"]), "", f"**Casa ({number}):**", *("> " + line for line in turn["casa"].split("\n")), "",
-                  "Fatos do site neste instante:", *(f"- {fact}" for fact in turn["fatos"]), ""]
+        lines += [f"**Cliente ({number}):** " + " / ".join(turn["cliente"]), ""]
+        sent = turn.get("mensagens") or [turn["casa"]]
+        for nth, message in enumerate(sent, 1):
+            which = f", mensagem {nth} de {len(sent)}" if len(sent) > 1 else ""
+            lines += [f"**Casa ({number}){which}:**", *("> " + line for line in message.split("\n")), ""]
+        lines += ["Fatos do site neste instante:", *(f"- {fact}" for fact in turn["fatos"]), ""]
     return "\n".join([*lines, *(f"- Ao fim: {fact}" for fact in talk["fim"]), ""])
 
 
@@ -326,6 +348,10 @@ troque só o que a casa disse num turno:
 
 `rodada` é `leitura`, `compra` ou `fechamento`; `conversa` e `config` são os da rodada (estão em `chave.json`, que o leitor
 não vê). `turno` conta de 1.
+
+Se a resposta original chegou à pessoa em mais de uma mensagem (o código Pix vai sozinho), escreva em `casa` o texto todo, uma
+mensagem por linha: a ferramenta separa de novo o código, como a casca faz. Para separar de outro jeito, ponha também
+`"mensagens": ["a primeira", "a segunda"]` na troca.
 
 **2. Escrita do zero.** Aí os fatos também são seus, um por linha, como o site os mostraria:
 

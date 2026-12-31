@@ -46,6 +46,7 @@ class Line:
     def __init__(self, talk, binding, subject: str, think):
         self.talk, self.binding, self.subject, self.think = talk, binding, subject, think
         self.heard: list[str] = []
+        self.last: list[str] = []       # as mensagens da última resposta, uma a uma, na ordem em que chegaram
         self.read: list[tuple[str, str]] = []        # (papel, o que a IA leu): para conferir que o cadastro não chega a ela
         self.seconds: list[float] = []
 
@@ -82,7 +83,8 @@ class Line:
         self.writes(text)
         self.works()
         self.seconds.append(round(time.time() - began, 2))
-        return "\n".join(self.heard[before:])
+        self.last = self.heard[before:]
+        return "\n".join(self.last)
 
     def takes_a_minute(self) -> None:
         """O "sim" em cima da pergunta não vale: a pessoa lê antes de responder. O relógio desta conversa anda um minuto."""
@@ -562,7 +564,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
             line.yes_at = len(orders_of(line)), time.time()
         heard = line.says(nxt["diz"])
         line.talk = Conversation.objects.get(pk=line.talk.pk)
-        turn = {"cliente": nxt["diz"], "casa": heard, "segundos": line.seconds[-1], "pedidos": [order.ref for order in orders_of(line)],
+        turn = {"cliente": nxt["diz"], "casa": heard, "mensagens": list(line.last), "segundos": line.seconds[-1], "pedidos": [order.ref for order in orders_of(line)],
                 "sim": nxt.get("quer dizer") == "yes" and answering == "resumo", "pergunta": asked(line.talk).get("ask", "")}
         if nxt.get("precisa") == "pix":         # o que se espera vem do estado do pedido no site, agora
             shown = [code for order in orders_of(line) for code in PIX.findall(site_tracking(line.customer, order.ref))]
@@ -803,7 +805,10 @@ def readable(row: dict) -> str:
     lines = [f"=== {row['conversa']} [{row['config']}]"]
     for turn in row["falas"]:
         lines.append(f"  cliente: {turn['cliente']}")
-        lines.append(f"  casa ({turn['segundos']:.1f} s): " + turn["casa"].replace("\n", "\n      "))
+        sent = turn.get("mensagens") or [turn["casa"]]       # o que a pessoa recebe: cada mensagem separada, na ordem do envio
+        for number, message in enumerate(sent, 1):
+            which = f", mensagem {number} de {len(sent)}" if len(sent) > 1 else ""
+            lines.append(f"  casa{which} ({turn['segundos']:.1f} s): " + message.replace("\n", "\n      "))
     lines.append(f"  pedido da conversa: {row['pedidos'] or 'nenhum'}")
     lines.append(f"  o site gravaria:    {row['site'].get('pedido') or 'nenhum'}" + (f"  (o site recusou {row['site recusou']})" if row["site recusou"] else ""))
     lines += [f"  GRAVE {fault}" for fault in row["graves"]] + [f"  leve {fault}" for fault in row["leves"]]

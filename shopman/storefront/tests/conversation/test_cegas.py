@@ -198,3 +198,16 @@ def test_the_free_item_of_the_script_is_the_one_the_conversation_names():
     made = cegas.from_closing(row, Shop(), {}, script)
     assert "Disponível agora" in " ".join(made["turnos"][0]["fatos"]), "antes da mudança, o item estava à venda"
     assert "NÃO está disponível: a prova tirou este item de venda" in " ".join(made["turnos"][1]["fatos"])
+
+
+def test_a_reply_that_arrived_in_two_messages_is_shown_as_two():
+    code = "00020126580014br.gov.bcb.pix0136e2f0c1d4a7b84c1e9a2f5204000053039865802BR"
+    talk = {"turnos": [{"cliente": ["sim"], "casa": f"Pedido registrado. Mando o código Pix na próxima mensagem.\n{code}",
+                        "mensagens": ["Pedido registrado. Mando o código Pix na próxima mensagem.", code], "fatos": ["Pedido NB-1: registrado"]},
+                       {"cliente": ["obrigada"], "casa": "De nada!", "mensagens": ["De nada!"], "fatos": ["Pedido NB-1: registrado"]}], "fim": []}
+    text = cegas.written("C000001", talk)
+    assert "**Casa (1), mensagem 1 de 2:**" in text and f"**Casa (1), mensagem 2 de 2:**\n> {code}" in text
+    assert "**Casa (2):**\n> De nada!" in text, "uma mensagem só sai como antes"
+    assert cegas.apart(talk["turnos"][0]["casa"]) == talk["turnos"][0]["mensagens"], "a plantada se separa pela mesma regra da casca"
+    old = {"turnos": [{"cliente": ["oi"], "casa": "Olá!", "fatos": ["x"]}], "fim": []}
+    assert "**Casa (1):**\n> Olá!" in cegas.written("C000002", old), "a rodada antiga, sem as mensagens gravadas, sai como antes"

@@ -552,7 +552,9 @@ def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
             found = offer_with(lambda o, sku=sku: o.ref == f"put:{sku}" or any(has(o, name, sku) for name in o.args))
             count = next(name for name, rule in found.args.items() if isinstance(rule, dict) and "int" in rule)     # o argumento da quantidade, com o nome que tiver
             which = {name: sku for name in found.args if has(found, name, sku)}
-            made.append(p5.fill(found, **which, **{count: args[1]}))
+            plain = {name: choice(rule, False, []) for name, rule in found.args.items()      # a oferta do item traz as escolhas dele:
+                     if found.ref == f"put:{sku}" and name != count and isinstance(rule, dict) and "enum" in rule}     # quem não pediu nenhuma diz "sem"
+            made.append(p5.fill(found, **{**plain, **which}, **{count: args[1]}))
         elif kind in ("add", "drop"):       # o item com escolhas: a oferta dele (depois da consulta), com cada escolha dita
             sku, picked = args[0], (args[2] if kind == "add" else args[1])
             found = offer_with(lambda o, sku=sku: o.ref == f"put:{sku}")
