@@ -676,6 +676,17 @@ def test_the_reason_that_is_what_is_due_still_closes_the_message():
     assert out.parts == ("Quase lá.", Lacks.due)
 
 
+def test_the_answer_comes_before_what_the_house_sends_with_a_consultation():
+    """Treino, k18: "ele leva leite?" abria com o aviso inteiro da cozinha, e o "leva, sim" vinha embaixo dele."""
+    class Posted(Lacks):
+        def look(self, who, ref, args):
+            view = super().look(who, ref, args)
+            return replace(view, blocks=(Block("O regulamento inteiro.", "regulamento"),)) if ref == "shelf" else view
+
+    out, _, _ = run(Posted(), Desk(text("quero o Dom; tem multa?")), pick(), (Call("shelf", {}),), Say(("Tem multa, sim.",)))
+    assert out.parts == ("Separei Dom.", "Tem multa, sim.", "O regulamento inteiro.", Lacks.due)
+
+
 class Quiet(Library):
     """Não falta nada a esta loja: o que a consulta mostra, só a IA leu."""
 

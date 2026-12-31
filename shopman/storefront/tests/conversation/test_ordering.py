@@ -226,6 +226,19 @@ def test_the_shop_asks_what_is_due_when_the_mind_only_states(phone):
     assert gone.endswith("Tudo bem!"), gone        # sem sacola, não falta nada
 
 
+def test_the_warning_the_house_gives_for_a_stated_allergy_opens_the_message(phone):
+    """O texto longo da cozinha vem depois da resposta. O que a casa avisa a quem disse a alergia continua no alto, e não no fim."""
+    attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["leite"], source="manual", reviewed=True)
+    phone.world.shop.food_safety_notice = "Nossa cozinha é compartilhada."
+    phone.world.shop.save()
+    act(phone.world, put("PAO", 2))
+    heard = phone.says("sou alérgica a leite, o pão leva?", ask("allergy", about="leite", whose="", words=""),
+                       ask("question", about="allergens"), say("O pão leva leite, sim."))
+    noted, warned, said, notice = map(heard.index, (
+        "Anotei a alergia a leite", "Pão de campanha leva leite", "O pão leva leite, sim.", "Nossa cozinha é compartilhada."))
+    assert noted == 0 and warned < said < notice, heard
+
+
 def test_a_question_that_did_not_arrive_is_made_again(phone):
     act(phone.world, receive(mode="pickup"))
     phone.says("oi", say("Bom dia!"))

@@ -384,7 +384,7 @@ def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
 
 
 def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list[Block], Ask | None]:
-    """O que a loja conta primeiro, a fala depois, a pergunta da loja por último; e a pergunta que a mensagem arma.
+    """O que a loja conta, a fala, o que se consultou e a pergunta da loja, nesta ordem; e a pergunta que a mensagem arma.
 
     Quem conta a mudança é o recibo. O retrato da raiz sai quando algo aconteceu fora desta conversa, ou quando
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
@@ -408,12 +408,13 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
         closing = missing        # se algo mudou e a última mensagem já perguntou isto, a pergunta continua de pé e não se repete
 
     portrait = desk.answered - {"", desk.ask.id} or "event" in _kinds(talk)
-    shop = [
+    parts = [
         *(receipt.block for _slot, receipt in desk.receipts if receipt.topic not in told),
-        *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
+        *map(_plain, (*lines, house)),
+        *(block for view in desk.views[1:] for block in view.blocks),
     ]
-    once = {block.text: block for block in (*shop, *map(_plain, (*lines, house))) if block.text != closing.text}
+    once = {block.text: block for block in parts if block.text != closing.text}
     return [block for block in (*once.values(), closing) if block.text], ask
 
 
