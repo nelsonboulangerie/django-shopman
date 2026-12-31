@@ -14,9 +14,7 @@ from shopman.shop.conversational.kernel.wire import Think
 WRITES, REVIEWS, SECOND = "conversation", "conversation_review", "conversation_second"
 #: O teto da resposta, com o raciocínio dentro, como se mediu. Uma ida cabe com folga no prazo em que a conversa é do turno.
 CAPS, CALL_S = {WRITES: 6000, REVIEWS: 2000, SECOND: 2000}, 30
-#: Quantas frases se conferem ao mesmo tempo, e quanto tem de restar do turno para reler uma: a mais longa das respostas
-#: cortadas de 31/12/2026 levou 11,0 s.
-AT_ONCE, REPEAT_S = 5, 11
+AT_ONCE = 5        # quantas frases se conferem ao mesmo tempo
 #: Medido em 31/12/2026 com estas palavras (a resposta chega em 123 de 124 idas, contra 115): mudou uma letra, mede-se de novo.
 EARLIER = "Estas frases vêm antes, na mesma mensagem, e servem só para entender a de `lines`. Não as julgue, e elas não provam nada: "
 UNREAD = "não deu para conferir"        # o que o núcleo diz da fala que ninguém leu
@@ -62,9 +60,10 @@ def think(purpose: str, meter) -> Think:
 def by_line(think: Think, left: Callable[[], float]) -> Think:
     """A revisão, uma pergunta por frase, todas juntas; o núcleo vê uma só. ``left`` diz quantos segundos restam do turno.
 
-    A frase que não se leu (cortada, com erro, ilegível) não é frase errada: lê-se mais uma vez, só ela, e só aqui, se há
-    tempo de terminar. A primeira ida de todas cabe no tempo de uma chamada, e a repetida, no que resta do turno: quem não
-    voltou até lá não segura as outras. Se nenhuma foi lida, a revisão falhou, e o turno ouve a falha.
+    A frase que não se leu (cortada, com erro, ilegível) não é frase errada: lê-se mais uma vez, só ela, e só aqui, enquanto
+    o turno ainda abriria outra ida, que reescreve e revê a fala inteira e custa mais. Cada leitura tem o tempo de uma
+    chamada: quem não voltou até lá não segura as outras. Se nenhuma foi lida, ou se faltou uma e o turno não abre outra ida,
+    a revisão falhou, e o turno ouve a falha: a não lida pode ser o "não temos", e o resto não sai como se fosse a fala inteira.
     """
     def asks(instruction: str, material: str, shape: dict):
         whole = json.loads(material)
@@ -97,13 +96,13 @@ def by_line(think: Think, left: Callable[[], float]) -> Think:
                         read[at] = one.result()
                         continue
                     failure = error if isinstance(error, Failed) else Failed(type(error).__name__)
-                    again = again and one in done and left() >= REPEAT_S
+                    again = again and one in done and left() > 0
                     logger.warning("conversation.line_unread line=%s again=%s: %s", at, again, failure)
                     if again:
-                        flying[pool.submit(ask, at)] = (at, time.monotonic() + left(), False)
+                        flying[pool.submit(ask, at)] = (at, time.monotonic() + CALL_S, False)
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
-        if not read:
+        if not read or len(read) < len(lines) and left() <= 0:
             raise failure
         return {"lines": [said for at in lines for said in read.get(at) or [{"line": int(at), "approved": False, "why": UNREAD}]]}
     return asks

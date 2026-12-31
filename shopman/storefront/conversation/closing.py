@@ -33,6 +33,7 @@ from shopman.shop.services import ifood_cancellation as ifood
 from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE, join_words
 from shopman.shop.services.order_composition import effective_total_q
 from shopman.shop.services.order_helpers import json_quantity
+from shopman.storefront.concierge import address
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ORDER, Refused
@@ -44,6 +45,7 @@ MINE = {"close", "cancel", "document", "no_document"}
 WARNS = {"allergy", "forget_allergy"}
 STANDS = timedelta(minutes=30)        # a pergunta que a pessoa pediu e não respondeu
 JUST_ENDED = timedelta(hours=1)        # o pedido que acabou de acabar ainda se conta
+WANTED = "E o que você gostaria de pedir?"        # o "E" a separa da saudação: igual à da última mensagem, ela não sairia
 YES_NO = (("yes", "Sim"), ("no", "Agora não"))
 NO_PHONE = "Para registrar o seu pedido, preciso que você entre na sua conta pelo nosso site. A sua sacola continua aqui, como está."
 CHANGED = ("Algo mudou desde a minha pergunta, então ainda não fiz nada.", "o que a pessoa leu não é mais o que há")
@@ -59,15 +61,18 @@ Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a p
 
 
 class ClosingStore(acting.ShopStore):
-    """``Store`` inteiro: ler, mudar a sacola e fechar. Vale por um turno: ``said`` é o último recibo, que a vista não repete."""
+    """``Store`` inteiro: ler, mudar a sacola e fechar. Vale por um turno: ``said`` é o último recibo, que a vista não repete,
+    e ``wanted``, o que se pediu nele: o que entrou, e o item mesmo que não tenha entrado."""
 
     said = ""
+    asking: frozenset[str] = frozenset()
+    wanted: frozenset[str] = frozenset()
 
     def _view(self, page, ref: str, args) -> View:
         view = super()._view(page, ref, args)
         if ref:
             return view
-        desk = _Desk(page, self.said)
+        desk = _Desk(page, self.said, self.wanted)
         ask = next((found for found in (desk.opened(), view.ask, desk.summary()) if found), None)
         ask = ask[0] if isinstance(ask, tuple) else ask
         lines, blocks = desk.told()
@@ -79,6 +84,7 @@ class ClosingStore(acting.ShopStore):
         before = reading.open_page(Conversation.objects.get(pk=who.conversation), who)
         if isinstance(change, Answer) and not change.ask.startswith("location:"):
             return self._closed(who, slot, before, _at_desk(lambda desk: desk.answer(change)))
+        self.asking = frozenset({"address"} if isinstance(change, Answer) else (call.offer.partition(":")[0] for call in change))
         if isinstance(change, Answer):
             return super().act(who, change, slot=slot)
         told, mine = (tuple(call for call in change if call.offer in kinds) for kinds in (WARNS, MINE))
@@ -100,6 +106,7 @@ class ClosingStore(acting.ShopStore):
     def _settled(self, *args, **more) -> Receipt:
         receipt = super()._settled(*args, **more)
         self.said = receipt.block.text
+        self.wanted |= self.asking if receipt.state == "applied" else self.asking & {"put"}
         return receipt
 
     def _closed(self, who: Party, slot: str, before, do: Callable[..., Receipt]) -> Receipt:
@@ -195,9 +202,9 @@ class _Desk:
     """A conversa na hora de perguntar. ``asks`` (``flags["asks"]``): ``n``, quantas perguntas já tiveram resposta; ``open``, a
     que a pessoa pediu; ``later``, o resumo que ela deixou para depois; ``told``, o aviso escrito em cada sacola e pedido."""
 
-    def __init__(self, page, said: str = ""):
-        self.page, self.talk, self.data, self.said = page, page.talk, page.data, said
-        self.asks = {"n": 0, "open": None, "later": "", "told": {}, **((self.talk.flags or {}).get("asks") or {})}
+    def __init__(self, page, said: str = "", wanted: frozenset[str] = frozenset()):
+        self.page, self.talk, self.data, self.said, self.wanted = page, page.talk, page.data, said, wanted
+        self.asks = {"n": 0, "open": None, "later": "", "told": {}, "hour": "", **((self.talk.flags or {}).get("asks") or {})}
         self.cart = None if page.shown is None or page.shown.is_empty else page.shown
         self.orders = [order for order in page.orders if page.opens(order)]
 
@@ -224,14 +231,16 @@ class _Desk:
             text = f"Pedido {order.ref}: {text}" if heard != [order.ref] else "" if ended else text.removeprefix("Pedido recebido. ")
             text = " ".join(filter(None, [text, shown.cancellation_money_line]))
             lines += [f"Pedido encerrado {order.ref}: {known}"] if ended else []
-            blocks += [Block("\n".join(filter(None, [text, reading.FOLLOW.format(url=order_view_link.url_for(order))])),
-                             f"[como está o pedido {order.ref}, com o link]"), *reading.pix_code(shown, order.ref)]
+            line, how = reading.follow(shown, order)
+            blocks += [Block("\n".join(filter(None, [text, line])), f"[como está o pedido {order.ref}] {how}"), *reading.pix_code(shown, order.ref)]
         return lines, blocks
 
     def missing(self, ask: Ask | None) -> str:
-        """O que falta. O que o recibo acabou de contar não volta."""
+        """O que falta, com a sacola como o turno a deixou. O que o recibo acabou de contar não volta. Com ela vazia, só falta o item
+        a quem escolheu agora como recebe ou paga, e não mexeu em item nenhum: quem tirou tudo pode estar desistindo."""
+        empty = WANTED if self.wanted & {"receive", "address"} and "put" not in self.wanted else ""
         text = "O pedido segue como está." if ask and not ask.id.startswith("order:") else (
-            "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS)
+            empty if self.cart is None else NOT_YET if ask else self.lacking or WAITS)
         if not (text and self.said):
             return text
         fact, phrase = self.harm if self.cart else ("", "")
@@ -268,6 +277,12 @@ class _Desk:
                  for name, about, answer in reading.suits(lines, avoids) if answer == "contains")
         return next(((fact, f"{fact}, e você comentou da {kind}. {SWAP} {TEAM}") for fact, kind in found), ("", ""))
 
+    @property
+    def hour(self) -> str:
+        """A hora exata que a pessoa disse, na frase com que a cozinha a lê; "" se o horário da casa já a diz."""
+        said = reading.exact(self.data)
+        return said and f"O cliente {'disse que ' if said.startswith('vem') else ''}{said}."
+
     @cached_property
     def lacking(self) -> str:
         """Por que o pedido ainda não fecha, na frase da loja; "" se não falta nada."""
@@ -279,11 +294,14 @@ class _Desk:
         delivery = self.data.get("fulfillment_type") == "delivery"
         if delivery and cart.delivery_zone_error:        # antes do dia e da hora: sem onde entregar, eles não são o que falta
             return acting.NOWHERE
+        where = (self.data.get("delivery_address_structured") or {}) if delivery else {}
+        if gaps := where and address.missing_words(where):        # o formulário do site não segue sem eles, com ou sem nota
+            return f"Para a entrega, falta {join_words(gaps)}. Pode me dizer?"
         wants = requirements.pending(
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))
         if wants:
-            return acting.spoken(wants[0])
+            return acting.spoken(wants[0], self.data)
         short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
         if short:
             return f"Faltam {short.remaining_display} para o pedido mínimo."
@@ -304,7 +322,8 @@ class _Desk:
         cart, data, where = self.cart, self.data, self.data.get("delivery_address_structured") or {}
         delivery, tax_id = data["fulfillment_type"] == "delivery", (data.get("fiscal") or {}).get("tax_id") or ""
         avoids = reading.avoided(self.talk)
-        note = _noted(data.get("order_notes"), self.asks["told"].get(self.page.cart.session_key) or [], avoids)
+        kept = _noted(data.get("order_notes"), self.asks["told"].get(self.page.cart.session_key) or [], [])
+        note = " ".join(filter(None, [_warned(avoids), self.hour, kept.removeprefix(self.asks["hour"]).strip()]))
         mode, day, time, _pay = reading.terms(data)
         address = data.get("delivery_address") or ""        # quase sempre já traz o complemento, entre as outras partes
         extra = [part for part in (where.get("complement"), where.get("delivery_instructions"))
@@ -346,10 +365,10 @@ class _Desk:
                     "customer": {**(self.data.get("customer") or {}), **who}, "order_notes": note, "legal": order_legal_snapshot(),
                     "delivery_time_slot": self.data["delivery_time_slot"], "concierge": {"conversation_id": talk.pk}, "save_as_default": False}.items()])
         except Exception as error:
-            self.asks["told"] = told        # a sacola recalculada ficou, com o aviso escrito nela
+            self.asks |= {"told": told, "hour": self.hour}        # a sacola recalculada ficou, com o aviso e a hora escritos nela
             raise _why(error, self.page) from error
         del told[cart.session_key]
-        self.asks |= {"told": dict([*told.items(), (made.order_ref, avoids)][-reading.ORDERS:]), "later": "", "open": None}
+        self.asks |= {"told": dict([*told.items(), (made.order_ref, avoids)][-reading.ORDERS:]), "later": "", "open": None, "hour": ""}
         talk.session_key, talk.last_order_ref, talk.flags = "", made.order_ref, {**(talk.flags or {}), "avoids": []}
         return self._registered(Order.objects.get(ref=made.order_ref))
 

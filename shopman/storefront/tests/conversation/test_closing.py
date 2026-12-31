@@ -56,7 +56,7 @@ def look(world, ref="", assurance="verified", **args):
 
 def ready(world, *more, assurance="verified", slot="m0:1"):
     """A sacola pronta para fechar: retirada hoje, Pix."""
-    time = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
+    time = journey.today_pickup_slot().partition("-")[0]
     told = act(world, receive(mode="pickup", day=_in(0).isoformat(), time=time, pay="pix"), *more, slot=slot, assurance=assurance)
     assert told.state == "applied", told
     return look(world, assurance=assurance).ask
@@ -148,7 +148,7 @@ def test_the_address_goes_to_the_person_and_never_to_the_model(world):
     Session.objects.filter(state="open").update(data={**Session.objects.get(state="open").data, "delivery_address_structured": {
         **Session.objects.get(state="open").data["delivery_address_structured"], "city": "Londrina", "state_code": "PR",
         "complement": PLANTED["complemento"]}, "delivery_address": "Rua Plantada, 987"})
-    time = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
+    time = journey.today_pickup_slot().partition("-")[0]
     receipt = act(world, receive(day=_in(0).isoformat(), time=time, pay="pix"), slot="m0:1")
     view = look(world)
     assert view.ask and view.ask.kind == "consent", (receipt, view.missing)
@@ -729,10 +729,10 @@ class _Shelf:
         return True
 
 
-def _turn(world, said, *steps, armed=None, readers=()):
+def _turn(world, said, *steps, armed=None, readers=(), shown="", at="m7"):
     now = datetime(2026, 1, 5, 12, tzinfo=timezone.get_current_timezone())
-    shelf = _Shelf(Talk(0, "auto", (Inbound("m7", now, "text", said),), armed.id if armed else "", now - timedelta(seconds=30),
-                        armed.block.read if armed else "", (), "verified", ()))
+    shelf = _Shelf(Talk(0, "auto", (Inbound(at, now, "text", said),), armed.id if armed else "", now - timedelta(seconds=30),
+                        armed.block.read if armed else shown, (), "verified", ()))
     model = type("Script", (), {"step": lambda self, table, left=list(steps): left.pop(0)})()
     turn(str(world.talk.pk), store=ClosingStore(), model=model, shelf=shelf, clock=lambda: now, checks=(), readers=readers,
          profile=Profile(max_steps=4, deadline_s=99, settle_s=3, fallback="Tive um tropeço."))
@@ -740,16 +740,14 @@ def _turn(world, said, *steps, armed=None, readers=()):
 
 
 def test_who_asks_for_an_hour_that_does_not_fit_and_closes_is_asked_the_hour_and_not_the_yes(world):
-    """"Tira um pão, marca às 15h e fecha", com outra hora já na sacola: o resumo com a hora antiga pediria um sim que ela não deu."""
-    today = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
+    """"Tira um pão, marca às 19h e fecha", com outra hora já na sacola: o resumo com a hora antiga pediria um sim que ela não deu."""
     ready(world)
     act(world, receive(day=_in(1).isoformat()), slot="m8:1")
-    hour = next(label for label in next(o for o in look(world).offers if o.ref == "receive").args["time"]["enum"] if label.endswith(" de outro dia"))
-    act(world, receive(time=hour), slot="m9:1")
+    act(world, receive(time="15:00"), slot="m9:1")
     before = look(world).ask
     answer(world, before, value=False)        # deixou para depois: fechar volta a ser um pedido dela
-    step = (put("PAO", 1), receive(time=today), Call("close", {}))
-    out, _record = _turn(world, "tira um pão, marca às 15h e fecha", step, Say(()))
+    step = (put("PAO", 1), receive(time="19:00"), Call("close", {}))
+    out, _record = _turn(world, "tira um pão, marca às 19h e fecha", step, Say(()))
     session = Session.objects.get(state="open")
     assert [item["qty"] for item in session.items if item["sku"] == "PAO"] == [1] and not session.data["delivery_time_slot"]
     heard = "\n".join(out.parts)
@@ -785,7 +783,7 @@ def test_what_is_gone_on_another_day_is_said_with_the_day(world, monkeypatch):
     """A sacola é de outro dia: "agora" responderia outra pergunta. Vale para a recusa do envio e para o que falta."""
     Product.objects.filter(sku="PAO").update(shelf_life_days=None)
     ready(world)
-    hour = next(label for label, ref in reading.windows().items() if ref == journey.first_pickup_slot())
+    hour = "09:00"
     moved = act(world, receive(day=_in(3).isoformat(), time=hour), slot="m2:1")
     assert moved.state == "applied", moved
     view, gone = look(world), f"Pão de campanha não está disponível para {_day(3)}."
@@ -808,7 +806,7 @@ def test_what_is_there_in_part_is_said_with_how_many(world, monkeypatch, days, s
     Product.objects.filter(sku="PAO").update(shelf_life_days=None)
     ask, said = ready(world, put("PAO", 5)), said.format(day=_day(days))
     if days:
-        hour = next(label for label, ref in reading.windows().items() if ref == journey.first_pickup_slot())
+        hour = "09:00"
         moved = act(world, receive(day=_in(days).isoformat(), time=hour), slot="m2:1")
         assert moved.state == "applied", moved
         ask = look(world).ask
@@ -895,3 +893,114 @@ def test_the_refusal_of_a_yes_stands_alone_when_the_model_speaks_after_it(world)
     out, _record = _turn(world, "sim, e abre amanhã?", Say(("Abrimos às 8h.",)), armed=ask, readers=(lambda _shown, _said: (True, True),) * 2)
     assert out.parts == ("Algo mudou desde a minha pergunta, então ainda não fiz nada.", "Abrimos às 8h.", out.ask.block.text)
     assert "R$ 52,00" in out.ask.block.text.replace("\u00a0", " ")
+
+
+@pytest.mark.parametrize("mode, said", [("pickup", "O cliente disse que vem às 10h30."), ("delivery", "O cliente pediu por volta das 10h30.")])
+def test_the_kitchen_reads_the_exact_hour_once(world, mode, said):
+    """A hora dita não é da observação: a casa a escreve no resumo, com o aviso na frente, e ela sai se a hora muda."""
+    Product.objects.filter(sku="PAO").update(shelf_life_days=None)
+    ready(world, Call("note", {"about": "pedido", "text": "sem sacola"}))
+    desk = lambda: closing._Desk(reading.open_page(Conversation.objects.get(pk=world.talk.pk), Party(str(world.talk.pk), "verified", 0)))        # noqa: E731
+    act(world, receive(day=_in(1).isoformat(), time="10:30"), slot="m2:1")
+    Session.objects.filter(state="open").update(data={**Session.objects.get(state="open").data, "fulfillment_type": mode})
+    assert desk().hour == said
+    if mode == "delivery":
+        return
+    ask = look(world).ask
+    assert f"Observação para a cozinha: {said} sem sacola" in ask.block.text and "10h30" not in ask.block.read, ask
+    assert answer(world, ask).state == "applied"
+    assert Order.objects.get().data["order_notes"] == f"{said} sem sacola" and "delivery_time_said" not in Order.objects.get().data
+
+
+def test_the_exact_hour_written_in_a_try_that_failed_does_not_double(world, monkeypatch):
+    Product.objects.filter(sku="PAO").update(shelf_life_days=None)
+    ready(world, Call("note", {"about": "pedido", "text": "sem sacola"}))
+    act(world, receive(day=_in(1).isoformat(), time="10:30"), slot="m2:1")
+    process = checkout.process_ops
+
+    def fails(**given):
+        session = Session.objects.get(state="open")
+        session.data = {**session.data, **{op["path"]: op["value"] for op in given["ops"]}}
+        session.save(update_fields=["data"])
+        raise ValidationError(code="total_changed", message="interno")
+
+    monkeypatch.setattr(checkout, "process_ops", fails)
+    answer(world, look(world).ask)
+    monkeypatch.setattr(checkout, "process_ops", process)
+    assert "cozinha: O cliente disse que vem às 10h30. sem sacola\n" in look(world).ask.block.text
+    act(world, receive(time="11:00"), slot="m4:1")
+    assert "cozinha: O cliente disse que vem às 11h. sem sacola\n" in look(world).ask.block.text
+
+
+def test_an_hour_refused_with_everything_ready_does_not_ask_for_the_yes(world):
+    """Com 10h30 já na sacola, "às 19h" se recusa sozinho: o resumo com a hora antiga não vai junto."""
+    ready(world)
+    out, _record = _turn(world, "às 19h", (receive(time="19:00"),), Say(()))
+    heard = "\n".join(out.parts)
+    assert out.ask is None and "Posso registrar?" not in heard and heard.count("Qual horário você prefere?") == 1, heard
+
+
+@pytest.mark.parametrize("choice", [{"pay": "pix"}, {"mode": "pickup", "day": 1}])
+def test_a_choice_with_the_cart_empty_asks_what_the_person_wants(world, choice):
+    """31/12: a pessoa tirou tudo, disse "pix então" e ouviu só "Fica com pagamento Pix.", sem saber o que fazer."""
+    choice = {name: _in(value).isoformat() if name == "day" else value for name, value in choice.items()}
+    act(world, receive(mode="pickup"), slot="m9:1")
+    out, _record = _turn(world, "tira tudo", (put("PAO", 0),), Say(()))
+    assert out.parts == ("Tirei 2 × Pão de campanha, e a sua sacola ficou vazia.",), out.parts        # quem tirou tudo pode estar desistindo
+    out, _record = _turn(world, "então", (receive(**choice),), Say(()), at="m8")
+    assert out.parts[-1] == closing.WANTED and len(out.parts) == 2, out.parts
+    out, _record = _turn(world, "até que horas abrem?", Say(("Até as 19h.",)), at="m9")
+    assert out.parts == ("Até as 19h.",)        # quem só pergunta o horário, ou se despede, não ouve nada disso
+
+
+@pytest.mark.parametrize("steps", [
+    [(receive(mode="pickup"),), (put("PAO", 2),)], [(put("PAO", 2),), (receive(mode="pickup"),)], [(receive(mode="pickup"), put("PAO", 2))],
+])
+def test_who_just_asked_for_an_item_is_not_asked_what_she_wants(world, steps):
+    """Treino r19, seis conversas: "2 croissants pra retirar", em dois passos, ouvia "O que você gostaria de pedir?" e o item logo abaixo."""
+    act(world, put("PAO", 0), slot="m9:1")
+    out, _record = _turn(world, "quero 2 pães pra retirar", *steps, Say(()))
+    heard = "\n".join(out.parts)
+    assert "gostaria de pedir" not in heard and "oloquei 2 × Pão de campanha" in heard and heard.count("?") == 1, heard
+
+
+def test_an_item_that_is_not_there_does_not_ask_what_she_already_said(world):
+    """Treino r19, D4: a sacola fica vazia porque o item não há, e não porque ela não disse o que quer."""
+    act(world, put("PAO", 0), slot="m9:1")
+    _sold_out(world)
+    out, _record = _turn(world, "2 pães pra retirar", (receive(mode="pickup"),), (put("PAO", 2),), Say(("Gostaria de encomendar para amanhã?",)))
+    heard = "\n".join(out.parts)
+    assert "gostaria de pedir" not in heard and heard.startswith("Fica para retirada.") and "não está disponível agora" in heard, heard
+
+
+@pytest.mark.usefixtures("atlas")
+def test_who_wants_delivery_with_the_cart_empty_is_asked_where_and_then_what(world):
+    act(world, receive(mode="pickup"), put("PAO", 0), slot="m9:1")
+    out, _record = _turn(world, "quero entrega", (receive(mode="delivery"),), Say(()))
+    assert out.parts[-1].startswith("Qual é o endereço da entrega?") and "gostaria de pedir" not in "".join(out.parts)
+    out, _record = _turn(world, "Rua Goiás, 45", (where("Rua Goiás, 45"),), Say(()), at="m8")
+    assert out.parts[-1] == closing.WANTED, out.parts
+
+
+def test_the_greeting_that_asked_does_not_silence_the_question_of_the_empty_cart(world):
+    """F1: "vou retirar", logo depois de "O que você gostaria de pedir?"."""
+    act(world, put("PAO", 0), slot="m9:1")
+    out, _record = _turn(world, "vou retirar", (receive(mode="pickup"),), Say(()), shown="Oi! O que você gostaria de pedir?")
+    assert out.parts == ("Fica para retirada.", closing.WANTED)
+
+
+@pytest.mark.usefixtures("atlas")
+def test_the_place_of_the_map_without_number_asks_the_number_before_the_day(world):
+    """31/12, na página: o ponto do mapa não diz o número da casa. A casa perguntou o dia, e o pedido fecharia sem ele."""
+    act(world, put("PAO", 2), receive(mode="delivery"))
+    session = Session.objects.get(state="open")
+    session.data = {**session.data, "delivery_address": "", "delivery_address_structured": {}}
+    session.save(update_fields=["data"])
+    noted = answer(world, look(world).ask, value={"latitude": -23.31, "longitude": -51.16})
+    asks = "Para a entrega, falta o número (ou S/N). Pode me dizer?"
+    assert "Rua Goiás" in noted.block.text and look(world).missing == asks
+    act(world, receive(day=_in(0).isoformat(), time="15:00", pay="pix"), slot="m3:1")
+    view = look(world)
+    assert (view.ask, view.missing) == (None, asks)        # nem com o resto pronto o resumo abre
+    act(world, Call("address", {"text": "", "number": "s/n", "neighborhood": "", "complement": ""}), slot="m4:1")
+    assert look(world).ask.block.text.count("S/N") == 1

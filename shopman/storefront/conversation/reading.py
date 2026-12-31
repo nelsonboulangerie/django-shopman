@@ -42,8 +42,9 @@ from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH, get_open_session
 from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter, last_reorder_context
 from shopman.shop.services.delivery_fiscal_identity import join_words
-from shopman.shop.services.fulfillment_window import delivery_windows_for, hour_pair, window_label
+from shopman.shop.services.fulfillment_window import delivery_windows_for, hour_pair, slot_start, window_label
 from shopman.shop.services.order_helpers import json_quantity
+from shopman.shop.services.product_readiness import parse_clock
 from shopman.storefront.concierge import address, service
 from shopman.storefront.constants import MAX_CART_LINE_QTY, STOREFRONT_CHANNEL_REF
 from shopman.storefront.presentation.account import FOOD_PREFERENCE_OPTIONS
@@ -59,6 +60,7 @@ from shopman.storefront.presentation.status import payment_method_label
 #: Ao cliente, o que não se vende agora diz sempre isto, sem motivo (``shop/omotenashi/unavailable.py``).
 UNAVAILABLE = "não está disponível agora"
 FOLLOW = "Acompanhe por aqui: {url}"
+PAY_THERE = 'Para pagar, toque em "{label}" na página do pedido: {url}'        # o que só a página faz: a conversa não troca a forma de pagamento
 DIRECTIONS = "Como chegar: {url}"
 
 COUNT = {"int": [0, MAX_CART_LINE_QTY]}     # folgado: quem recusa a quantidade é a loja, pelo que o planejamento permite
@@ -88,6 +90,7 @@ AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label
 SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não sei dizer se é", "free": "é"}
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
 OTHER_PLACE = "outro endereço salvo"
+SOON = "já"        # a hora de quem quer o mais cedo que der: quem a acha é a loja, com o relógio de agora
 NO_HOUR = no_set_time.NO_SET_TIME["label"]
 NO_SLOT = no_set_time.NO_SET_TIME["ref"]
 PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."        # o que se promete no lugar da hora
@@ -137,7 +140,7 @@ class _Page:
     def data(self) -> dict:
         """O rascunho, com a hora que vale agora. Se só serve "sem horário marcado", a loja não pergunta; se deixou de servir, sai."""
         data = (self.cart.data or {}) if self.cart else {}
-        fits = open_windows(self) if data.get("delivery_date") else []
+        fits = open_windows(self) if data.get("delivery_date") else {}
         holds = not fits or (NO_HOUR in fits) == (data.get("delivery_time_slot") == NO_SLOT)
         return data if holds else {**data, "delivery_time_slot": NO_SLOT if NO_HOUR in fits else ""}
 
@@ -260,9 +263,12 @@ def _acts(page: _Page, items: Mapping) -> list[Offer]:
                sets=["total_in_cart"], total_in_cart=COUNT, **_picks(item.option_groups)) for sku, item in items.items() if item.option_groups),
         *_changes(page),
         _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
-             'endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é AAAA-MM-DD; time só quando a pessoa diz a que horas quer receber, mesmo que a casa não marque essa hora: a hora em que o item fica disponível não é pedido dela. A hora que ela diz é do último horário que começa até ela, e a exata, se for outra, vai na observação; place é um endereço salvo dela. "" mantém o que está.',
+             'endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é AAAA-MM-DD. time é a hora em que a pessoa quer '
+             'receber, dita ou aceita por ela, HH:MM ("10 e meia" é 10:30), mesmo que a casa não marque essa hora: a casa acha o horário e diz '
+             'se não serve; ou "já", se ela quer para já, o mais cedo que der ou qualquer hora: a casa acha o primeiro. Não vai na observação. '
+             'A hora em que o item fica disponível não é pedido dela. place é um endereço salvo dela. "" mantém o que está.',
              sets=["mode", "day", "time", "place", "pay"],
-             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *(hour for hour in windows() if hour != NO_HOUR)]}, place={"enum": ["", *places(page)]},
+             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"text": 5}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
         *([_act("address", 'O endereço que a pessoa escreveu, mesmo só a rua ou só o CEP: a casa o anota, completa pelo mapa e mostra o que '
                 'falta. text "" mantém a rua e troca só o resto; complement aceita "sem complemento".',
@@ -332,23 +338,52 @@ def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
     return {label if labels.count(label) == 1 else f"{label} ({ref})": ref for ref, label in options}
 
 
-def windows() -> dict[str, str]:
-    """Os horários da casa nestes dias, pela hora em que começam e o dia de que são. O sem hora marcada quem anota é a loja."""
-    return {_starts(window["ref"], window["label"], " de outro dia" if ahead else " de hoje"): window["ref"]
-            for ahead in range(WEEK_DAYS) for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))} | {NO_HOUR: NO_SLOT}
+def window_for(day: date, hour: time) -> tuple[str, str]:
+    """O horário da casa em que cai a hora que a pessoa disse, ou por que ela não serve; nenhum dos dois se o dia já não tem horário.
+    A meia hora de hoje é a que contém a hora; "a partir das" é o último que começa até ela. O expediente é o do dia, com as exceções."""
+    grid, shifts = delivery_windows_for(day), calendar.shifts_for(day)
+    if not grid:
+        return "", ""
+    if shifts and not any(opens <= hour < closes for opens, closes in shifts):
+        when, first, last = "hoje" if day == calendar.today() else "nesse dia", shifts[0][0], shifts[-1][1]
+        why = f"abrimos {_at(first)}" if hour < first else f"fechamos {_at(last)}" if hour >= last else f"atendemos das {format_shifts(shifts)}"
+        return "", _joined(f"{_at(hour)} não conseguimos: {when} {why}")
+    starts = {start: window["ref"] for window in grid if (start := slot_start(window)) and start <= hour
+              and not ((pair := hour_pair(window["ref"])) and hour >= pair[1])}
+    return (starts[max(starts)], "") if starts else ("", _joined(f"{_at(hour)} não conseguimos"))
 
 
-def _starts(ref: str, label: str, of: str = "") -> str:
+def said_hour(data: Mapping) -> time | None:
+    """A hora que a pessoa disse, enquanto o dia e o horário da sacola são os de quando ela a disse; sem dia ainda, ela espera por ele."""
+    said = data.get("delivery_time_said") or {}
+    same = (said.get("date"), said.get("slot")) == (data.get("delivery_date") or "", data.get("delivery_time_slot") or "")
+    return parse_clock(said.get("time")) if same else None
+
+
+def exact(data: Mapping) -> str:
+    """A hora dita, quando o horário da casa não a diz sozinho: "vem às 10h30", com "a partir das 9h"."""
+    hour = said_hour(data)
+    if hour is None or hour == slot_start({"ref": data.get("delivery_time_slot")}):
+        return ""
+    return f"vem {_at(hour)}" if data.get("fulfillment_type") == "pickup" else f"pediu por volta d{_at(hour).replace('à', 'a')}"
+
+
+def _at(hour: time) -> str:
+    return f"{'à' if hour.hour == 1 else 'às'} {format_clock(hour)}"
+
+
+def _starts(ref: str, label: str) -> str:
     """O horário pela hora em que começa: "14h30 às 15h" e "15h às 15h30" trazem as duas as 15h, e "às 15h" ficava com dois."""
     pair = hour_pair(ref)
-    return f"{format_clock(pair[0])}{of} (até {format_clock(pair[1])})" if pair else f"{label}{of}"
+    return f"{format_clock(pair[0])} (até {format_clock(pair[1])})" if pair else label
 
 
-def open_windows(page: _Page) -> list[str]:
-    """Os horários que servem para esta sacola no dia dela: os que o checkout do site deixa escolher."""
+def open_windows(page: _Page) -> dict[str, str]:
+    """Os horários que servem para esta sacola no dia dela, e a referência de cada um: os que o checkout do site deixa escolher."""
     data, cart = page.cart.data or {}, page.shown
     grid = _delivery_windows if data.get("fulfillment_type") == "delivery" else _pickup_slots
-    return [_starts(window.ref, window.label) for window in grid(cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled]
+    return {_starts(window.ref, window.label): window.ref for window in grid(
+        cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled}
 
 
 def places(page: _Page) -> dict[str, object]:
@@ -464,7 +499,7 @@ def _cart(page: _Page) -> None:
 
 
 def _receipt_terms(data: Mapping) -> list[str]:
-    return [told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)]
+    return [*(told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)), *([f"a pessoa {hour}"] if (hour := exact(data)) else [])]
 
 
 def _day_of_an_empty_cart(page: _Page) -> date | None:
@@ -693,6 +728,14 @@ def born_here(talk: Conversation, order: Order) -> bool:
     return born == talk.pk and order_view_link.is_within_validity(order)
 
 
+def follow(shown, order: Order) -> tuple[str, str]:
+    """A linha do link do pedido, como a pessoa e como a IA a leem: onde se paga com Pix no lugar do cartão, se a página o oferece, ou
+    onde se acompanha."""
+    url, link = order_view_link.url_for(order), "[link do pedido]"
+    pays = next((action.label for action in shown.promise.actions if action.ref == "pay_with_pix" and action.enabled), "")
+    return (PAY_THERE.format(label=pays, url=url), PAY_THERE.format(label=pays, url=link)) if pays else (FOLLOW.format(url=url), link)
+
+
 def pix_code(shown, ref: str) -> list[Block]:
     code = shown.promise.pix_copy_paste
     return [Block(code, f"[o código Pix do pedido {ref}, sozinho nesta parte]")] if code else []
@@ -735,8 +778,8 @@ def _order(page: _Page, order: str, send: str = "") -> None:
     ref, sends = f"Pedido {order}", send == "link" and page.opens(found)
     told, read, shown = _sentence(found, sends=sends)
     if sends:
-        code = pix_code(shown, order)
-        page.blocks += [Block(f"{told}\n{FOLLOW.format(url=order_view_link.url_for(found))}", f"{SAYS}: {read} [link do pedido]"), *code]
+        code, (line, how) = pix_code(shown, order), follow(shown, found)
+        page.blocks += [Block(f"{told}\n{line}", f"{SAYS}: {read} {how}"), *code]
         page.add(ref, f"o link {'e o código Pix ' if code else ''}a pessoa recebe de novo agora, nesta mesma resposta, depois das suas frases")
     else:
         page.add(ref, " ".join(read.split()))
