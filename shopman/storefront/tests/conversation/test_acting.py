@@ -1106,7 +1106,7 @@ def test_the_day_refused_comes_back_to_the_model_with_the_year(world):
 
 def test_how_to_receive_is_noted_as_soon_as_it_is_said(world):
     told = next(offer for offer in look(world).offers if offer.ref == "receive").what
-    assert 'mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem endereço, dia ou hora' in told
+    assert 'mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é' in told
     Conversation.objects.filter(pk=world.talk.pk).update(session_key="")
     said = act(world, put("PAO", 1), receive(mode="delivery"), slot="m2:1")
     assert said.state == "applied" and cart(world).data["fulfillment_type"] == "delivery" and look(world).ask
