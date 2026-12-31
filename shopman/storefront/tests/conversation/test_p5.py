@@ -334,7 +334,7 @@ def test_the_store_clock_starts_at_ten_and_the_ai_seconds_stay_real(monkeypatch)
     before = real.time()
     p5.service_clock()
     now = timezone.now()
-    assert (timezone.localtime(now).hour, timezone.localtime(now).minute) == p5.OPENS_AT and timezone.localdate(now) == timezone.localdate(wall())
+    assert (timezone.localtime(now).hour, timezone.localtime(now).minute) == p5.OPENS_AT and timezone.localdate(now) == p5.proof_day()
     assert getattr(timezone.now, "service_hours", False) and abs(real.time() - before) < 5, "os segundos da IA são de `time.time`, que não mudou"
     p5.service_clock()
     assert timezone.localtime(timezone.now()).hour == 10, "ligar duas vezes não soma"
