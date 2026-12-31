@@ -2335,5 +2335,61 @@
     }
    ]
   ]
+ },
+ {
+  "id": "k21 vou pensar e te falo",
+  "turns": [
+   [
+    "2 croissants"
+   ],
+   [
+    "vou pensar e te falo"
+   ],
+   [
+    "pode ser, pra retirar"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": []
+   },
+   {
+    "steps": [
+     [
+      [
+       "receive",
+       "pickup"
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "receive",
+    "pickup"
+   ]
+  ],
+  "bag_after": {
+   "2": {
+    "CRO": 2
+   }
+  }
  }
 ]

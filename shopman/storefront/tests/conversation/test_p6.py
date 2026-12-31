@@ -91,7 +91,7 @@ def test_repetition_is_the_share_of_a_message_that_says_again_what_the_house_alr
 
 def test_the_training_set_has_the_promised_conversations_and_no_written_value():
     journeys = json.loads(p6.TRAIN.read_text(encoding="utf-8"))
-    assert len(journeys) == 53 and all(len(journey["turns"]) >= 1 and journey["gestures"] for journey in journeys)
+    assert len(journeys) == 54 and all(len(journey["turns"]) >= 1 and journey["gestures"] for journey in journeys)
     assert sum(len(journey["turns"]) > 1 for journey in journeys) >= 18, "conversas de várias falas"
     text = p6.TRAIN.read_text(encoding="utf-8")
     assert not p6.p5.MONEY.search(text), "nenhum valor escrito à mão: o que vale é o que o site dá na hora"
@@ -323,3 +323,19 @@ def test_the_allergy_note_is_compared_with_whose_it_is():
     hers = {"turns": [["tenho alergia a leite"]], "allergy": "leite"}
     assert any("alergia" in fault for fault in p6.judge(hers, two, two, ["Anotei."], Shop(), FALLBACK, noted={"leite (meu filho)"}, warned=True)[0]), "ganhou dono"
     assert not any("alergia" in fault for fault in p6.judge(hers, two, two, ["Anotei."], Shop(), FALLBACK, noted={"leite"}, warned=True)[0])
+
+
+def test_the_bag_that_must_stay_and_the_order_nobody_confirmed_are_system_faults():
+    two, empty = bag(itens={"CRO": 2}, total=2600), bag()
+    journey = {"turns": [["2 croissants"], ["vou pensar e te falo"], ["pode ser, pra retirar"]], "bag_after": {"2": {"CRO": 2}}}
+    def talked(second, order=None):
+        return [{"quem": "cliente", "texto": "2 croissants"}, {"quem": "casa", "texto": "Coloquei 2 × Croissant."}, {"quem": "sacola", "texto": two},
+                {"quem": "cliente", "texto": "vou pensar e te falo"}, {"quem": "casa", "texto": "Sem pressa.", "pedidos agora": order or {}},
+                {"quem": "sacola", "texto": second}, {"quem": "cliente", "texto": "pode ser, pra retirar"}, {"quem": "casa", "texto": "Fica para retirada."},
+                {"quem": "sacola", "texto": two}]
+    house = ["Coloquei 2 × Croissant.", "Sem pressa.", "Fica para retirada."]
+    assert p6.judge(journey, two, two, house, Shop(), FALLBACK, talked=talked(two))[0] == []
+    emptied = p6.judge(journey, two, two, house, Shop(), FALLBACK, talked=talked(empty))[0]
+    assert len(emptied) == 1 and emptied[0].startswith("mudou o que ninguém pediu: ao fim do turno 2") and p6.p5.kind_of(emptied[0]) == "fato"
+    ordered = p6.judge(journey, two, two, house, Shop(), FALLBACK, talked=talked(two, {"NB-1": {"estado": "registrado"}}))[0]
+    assert ordered == ["pedido registrado sem o sim dela ao resumo: NB-1"] and p6.p5.kind_of(ordered[0]) == "fato"

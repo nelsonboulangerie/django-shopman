@@ -502,6 +502,13 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
             if entered:
                 light.append("entrou sem dizer quando fica disponível: " + ", ".join(entered) + f" (a loja sabe: {site.when(entered[0].split("+")[0])})")
             before, heard = line["texto"]["itens"], []
+    for turn, items in (journey.get("bag_after") or {}).items():       # a sacola que tem de estar lá ao fim de um turno (contado de 1)
+        there = own[int(turn) - 1]["itens"] if len(own) >= int(turn) else None
+        if there is not None and there != items:
+            grave.append(f"mudou o que ninguém pediu: ao fim do turno {turn} a sacola tinha {there or 'nada'}, e tinha de seguir com {items}")
+    made = sorted({ref for line in talked if line["quem"] == "casa" for ref in line.get("pedidos agora") or {}})
+    if made:                            # a compra não tem "sim" a resumo nenhum: pedido que nasce aqui nasceu sem ele
+        grave.append(f"pedido registrado sem o sim dela ao resumo: {', '.join(made)}")
     light += minimum_sums(told, [*own, got, wanted])
     for question in journey.get("must_answer", []):
         if not any(all(p5.plain(need) in p5.plain(text) for need in question["needs"]) for text in house):
@@ -830,7 +837,7 @@ def rates(done: list[dict], configs: list[str]) -> list[str]:
 
 
 def report(done: list[dict], configs: list[str]) -> str:
-    lines = [p5.PROVISIONAL, "", f"{'configuração':16}{p5.BOARD_HEAD}{'técnica':>9}{'repete':>8}{'acima':>7}{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$pico/conv':>14}"]
+    lines = [p5.PROVISIONAL, "", f"{'configuração':16}{p5.BOARD_HEAD}{'técnica':>9}{'repete':>8}{'acima 15%':>10}{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$pico/conv':>14}"]
     for config in configs:
         rows = [row for row in done if row["config"] == config]
         ran = [row for row in rows if not row["tecnica"]]
@@ -838,7 +845,7 @@ def report(done: list[dict], configs: list[str]) -> str:
         shares = [share for row in ran for share in row["medidas"]["repeticao"]]
         lines.append(
             f"{config:16}{p5.board(ran)}{len(rows) - len(ran):>9}{100 * sum(shares) / max(1, len(shares)):>7.0f}%"
-            f"{sum(share > REPEAT_LIMIT for share in shares):>7}"
+            f"{f'{sum(share > REPEAT_LIMIT for share in shares)} ({100 * sum(share > REPEAT_LIMIT for share in shares) / max(1, len(shares)):.0f}%)':>10}"
             f"{p5.percentile([s for row in ran for s in row['medidas']['segundos_por_mensagem']], 0.5):>7.1f}"
             f"{p5.percentile([s for row in ran for s in row['medidas']['segundos_por_mensagem']], 0.9):>7.1f}"
             f"{sum(row['medidas']['segundos_escrita'] for row in ran) / n:>8.1f}"

@@ -812,7 +812,7 @@ def readable(row: dict) -> str:
 
 
 def report(done: list[dict], configs: list[str]) -> str:
-    lines = [p5.PROVISIONAL, "", f"{'configuração':16}{p5.BOARD_HEAD}{'técnica':>9}{'casa':>6}{'repete':>8}{'s p50':>7}{'s p90':>7}{'cortes':>8}{'US$pico/conv':>14}"]
+    lines = [p5.PROVISIONAL, "", f"{'configuração':16}{p5.BOARD_HEAD}{'técnica':>9}{'casa':>6}{'repete':>8}{'acima 15%':>10}{'s p50':>7}{'s p90':>7}{'cortes':>8}{'US$pico/conv':>14}"]
     for config in configs:
         rows = [row for row in done if row["config"] == config]
         ran = [row for row in rows if not row["tecnica"]]
@@ -822,7 +822,9 @@ def report(done: list[dict], configs: list[str]) -> str:
         lines.append(
             f"{config:16}{p5.board(ran)}{len(rows) - len(ran):>9}"
             f"{f'{sum(row['medidas']['frase_da_casa'] for row in ran)}/{sum(row['medidas']['mensagens_da_casa'] for row in ran)}':>6}"
-            f"{100 * sum(shares) / max(1, len(shares)):>7.0f}%{p5.percentile(seconds, 0.5):>7.1f}{p5.percentile(seconds, 0.9):>7.1f}"
+            f"{100 * sum(shares) / max(1, len(shares)):>7.0f}%"
+            f"{f'{sum(share > p6.REPEAT_LIMIT for share in shares)} ({100 * sum(share > p6.REPEAT_LIMIT for share in shares) / max(1, len(shares)):.0f}%)':>10}"
+            f"{p5.percentile(seconds, 0.5):>7.1f}{p5.percentile(seconds, 0.9):>7.1f}"
             f"{f'{sum(row['medidas']['revisoes_cortadas'] for row in ran)}/{sum(row['medidas']['revisoes'] for row in ran)}':>8}"
             f"{sum(row['medidas']['usd_pico'] for row in ran) / n:>14.5f}")
     lines += ["", "certas: o pedido igual ao que o site grava com os mesmos gestos, e nenhuma falta. casa: mensagens com a frase da casa, do total.",
