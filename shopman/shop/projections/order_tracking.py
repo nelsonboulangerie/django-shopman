@@ -28,6 +28,7 @@ from shopman.orderman.models import Directive
 
 from shopman.shop.adapters import payment_method_disabled
 from shopman.shop.omotenashi import resolve_copy
+from shopman.shop.policies.waitlist_charge import charge_waits_for_the_queue
 from shopman.shop.projections.interaction_context import InteractionContext
 from shopman.shop.projections.types import Action
 from shopman.shop.services import customer_orders, payment_status
@@ -1207,6 +1208,8 @@ def _build_promise(
     pagamento absorvem a antiga tela de pagamento: pagamento é um estado do
     pedido, não um lugar. O bloco de Pix/cartão viaja como dado no promise.
     """
+    from shopman.shop.services import waitlist
+
     payment = (order.data or {}).get("payment") or {}
     method = str(payment.get("method") or "").lower()
     is_digital = method in _DIGITAL_PAYMENT_METHODS
@@ -1276,9 +1279,16 @@ def _build_promise(
     # o link só cai aqui se o gateway segurar a captura por conta própria).
     is_hosted = method in payment_service.HOSTED_CHECKOUT_METHODS
     card_authorized = payment_open and is_hosted and live_state == "authorized"
+    # Sem código nem link, há duas histórias: a cobrança devia ter nascido, ou a fila
+    # da fornada a segura de propósito (``waitlist.confirm`` é quem a cria), e a vaga que
+    # passou não se cobra. Ali não há o que pagar nem o que refazer, e a bola é da fornada
+    # ou do chamado: "Tente gerar o pagamento de novo" era falso, e escondia o chamado.
+    unborn = payment_open and not card_authorized and not (has_pix_code if method == "pix" else checkout_url)
+    queue = waitlist.state_for(order) if unborn else waitlist.NONE
+    held_by_queue = queue == waitlist.RELEASED or charge_waits_for_the_queue(order, state=queue)
 
     # ── 3. BOLA DO CLIENTE — precisa agir AGORA (pagar, tentar) ─────
-    if payment_open and not card_authorized:
+    if payment_open and not card_authorized and not held_by_queue:
         if method == "card" and payment_method_disabled("card"):
             # Cartão online desligado no deploy: a página não chama ao cartão, nem
             # ao "tentar de novo" dele. A saída é o Pix; sem Pix no canal, a cobrança
@@ -1397,7 +1407,7 @@ def _build_promise(
             # aparecer" segue na tela durante o chamado, como estava antes deste
             # degrau existir: é ele que diz quanto e como ela paga DEPOIS de
             # confirmar. Sem a forma de pagamento na promessa o bloco sumia.
-            payment_method="pix" if payment_open and method == "pix" and not has_pix_code else None,
+            payment_method=method if unborn else None,
         )
 
     # ── 4. BOLA DO GATEWAY — cartão autorizado, capturando ──────────
@@ -1423,8 +1433,14 @@ def _build_promise(
             next_opening_phrase=next_opening_phrase or "",
         )
 
-    if payment_open and method == "pix" and not has_pix_code and order.status == "accepted":
-        # Aceito, código nascendo (janela curta entre o aceite e o QR).
+    if (
+        unborn
+        and method == "pix"
+        and order.status == "accepted"
+        and payment_status.charge_state(order) is not payment_status.Charge.FAILED
+    ):
+        # Aceito, código nascendo (janela curta entre o aceite e o QR). O que falhou e
+        # chegou até aqui espera a fila, e não nasce "em instantes".
         return promise(state="payment_preparing", tone="info", requires_active_notification=True, payment_method="pix")
 
     if confirmation_countdown:
@@ -1437,9 +1453,9 @@ def _build_promise(
             deadline_action="refresh_tracking",
         )
 
-    if payment_open and method == "pix" and not has_pix_code:
-        # new, loja aberta, código ainda não nasceu → conferindo disponibilidade.
-        return promise(state="store_checking", tone="info", requires_active_notification=True, payment_method="pix")
+    if unborn and order.status == "new":
+        # Loja aberta, cobrança ainda não nasceu → conferindo disponibilidade, ou na fila.
+        return promise(state="store_checking", tone="info", requires_active_notification=True, payment_method=method)
 
     # Encomenda agendada (WP-D): entre a confirmação e a data combinada o pedido
     # está garantido para a data. A presentation compõe "pedido para sábado, a

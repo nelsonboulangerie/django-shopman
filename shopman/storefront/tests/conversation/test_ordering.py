@@ -93,15 +93,21 @@ def test_the_queue_of_the_batch_says_the_same_as_the_page_and_there_is_no_pix_ye
     assert reading.NO_PIX in views and waiting in views
 
 
-def test_each_moment_of_the_queue_is_said_as_the_page_says_it(asked):
+@pytest.mark.parametrize("method", ["pix", "card"])
+def test_each_moment_of_the_queue_is_said_as_the_page_says_it(asked, method):
+    """Nos dois, a cobrança espera a fila: com cartão, a conversa dizia "Tente gerar o pagamento de novo" em cada momento."""
     asked.says("sim")
     order = Order.objects.get()
+    order.data["payment"] = {"method": method}
+    order.save(update_fields=["data"])
 
     def said(**state):
         waitlist._write_state(order, sku="PAO", **state)
         return asked.says("como está?", ask("order", order=order.ref), say()), "\n".join(
             block.read for block in ClosingStore().look(Party(str(asked.talk.pk), "verified", 0), "order", {"order": order.ref}).blocks)
 
+    waiting = asked.says("cadê?", ask("order", order=order.ref), say())
+    assert "fila de espera" in waiting and "Nada foi cobrado ainda." in waiting and "gerar o pagamento" not in waiting, waiting
     called, read = said(state=waitlist.CONFIRMING, deadline=(timezone.now() + timedelta(minutes=9)).isoformat())
     how = 'Para confirmar, toque em "Confirmar meu pedido" na página do pedido.'
     assert "Chegou a sua vez!" in called and how in called and how in read and "Nada foi cobrado ainda" not in called
@@ -110,7 +116,7 @@ def test_each_moment_of_the_queue_is_said_as_the_page_says_it(asked):
     order.refresh_from_db()
     gone, _read = said(state=waitlist.RELEASED)
     assert "A vaga passou a vez. O prazo de confirmação passou" in gone and "Nada foi cobrado" in gone, gone
-    assert "Avisamos em seguida" not in gone and "Quando a fornada" not in gone
+    assert "Avisamos em seguida" not in gone and "Quando a fornada" not in gone and "gerar o pagamento" not in called + gone
 
 
 def test_the_yes_repeated_makes_no_other_order(asked):

@@ -143,6 +143,92 @@ class TestTrackingSpeaksTheQueueWithoutTheNotification:
         assert proj.waitlist_state == "none"
 
 
+@pytest.mark.parametrize("method", ["pix", "card"])
+class TestTheChargeThatWaitsForTheQueueDidNotFail:
+    """Na fila, a cobrança falta de propósito: ela nasce quando o cliente confirma a vaga.
+
+    O pedido com cartão lia "Não conseguimos preparar o pagamento. Tente gerar o
+    pagamento de novo", ao lado de "Nada foi cobrado ainda", e essa frase escondia o
+    chamado para confirmar. O Pix tinha a mesma falha depois de uma cobrança recusada.
+    """
+
+    @staticmethod
+    def _order(method: str, *, state: str, status: str = "new", **payment) -> Order:
+        order = _fermata_order(f"T-COBRA-{method}-{state}")
+        order.data["payment"] = {"method": method, **payment}
+        order.status = status
+        order.save(update_fields=["data", "status"])
+        if state != waitlist.FERMATA:
+            _materialize(order)
+            waitlist.open_window(SKU, qty_available=Decimal("5"))
+            order.refresh_from_db()
+        if state == waitlist.CONFIRMED:
+            waitlist._write_state(order, state=state)
+        if state == waitlist.RELEASED:
+            waitlist._write_state(order, deadline=(timezone.now() - timedelta(minutes=1)).isoformat())
+            assert waitlist.sweep_expired() == 1
+            order.refresh_from_db()
+        return order
+
+    @staticmethod
+    def _page(order: Order):
+        from shopman.storefront.presentation.order_tracking import build_order_tracking
+
+        page = build_order_tracking(order)
+        assert page.waitlist_state == waitlist.state_for(order)
+        return page
+
+    def test_waiting_for_the_batch(self, method):
+        page = self._page(self._order(method, state=waitlist.FERMATA))
+
+        assert (page.promise.state, page.promise.tone) == ("store_checking", "info")
+        assert page.promise.message == "Sua reserva está na fila de espera da fornada prevista para amanhã."
+        assert page.promise.payment_method == method
+        assert not page.promise.actions
+
+    @pytest.mark.parametrize("error", ["", "gateway_down"])
+    def test_the_call_to_confirm_is_the_main_sentence(self, method, error):
+        payment = {"error": error} if error else {}
+        page = self._page(self._order(method, state=waitlist.CONFIRMING, **payment))
+
+        assert page.promise.state == "waitlist_confirming"
+        assert page.promise.title == "Chegou a sua vez!"
+        assert page.promise.deadline_at == page.waitlist_deadline
+        assert page.promise.payment_method == method
+        assert not page.promise.actions
+
+    def test_the_slot_that_passed_is_not_charged(self, method):
+        page = self._page(self._order(method, state=waitlist.RELEASED))
+
+        assert page.promise.state == "store_checking"
+        assert not page.promise.actions
+
+    def test_after_confirming_the_charge_that_was_not_born_can_be_tried_again(self, method):
+        """Confirmada a vaga, a cobrança tem de existir: aí, sim, a falha é falha, e se refaz."""
+        page = self._page(self._order(method, state=waitlist.CONFIRMED, error="gateway_down"))
+
+        assert page.promise.state == "payment_retry"
+        assert "retry_payment" in [action.ref for action in page.promise.actions]
+
+    def test_after_confirming_the_charge_shows_how_to_pay(self, method):
+        born = {"copy_paste": "000201"} if method == "pix" else {"checkout_url": "https://pay.example/x"}
+        page = self._page(self._order(method, state=waitlist.CONFIRMED, intent_ref="PI-1", **born))
+
+        assert page.promise.state == {"pix": "payment_pix_ready", "card": "payment_card_ready"}[method]
+
+    def test_accepted_with_a_failed_charge_still_waits_for_the_batch(self, method):
+        from shopman.storefront.presentation.order_tracking import build_order_tracking
+
+        # Com o pedido aceito, a cobrança em aberto cala o cartão da fila (``_waitlist_info``).
+        page = build_order_tracking(
+            self._order(method, state=waitlist.FERMATA, status="accepted", error="gateway_down")
+        )
+
+        assert page.promise.state == "received"
+        assert "fila de espera" in page.promise.message
+        assert not page.promise.actions
+
+
 class TestConfirmEndpoint:
     def _url(self, ref: str) -> str:
         return f"/api/v1/orders/{ref}/waitlist-confirm/"
