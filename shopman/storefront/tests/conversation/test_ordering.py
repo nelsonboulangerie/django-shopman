@@ -103,10 +103,10 @@ def test_each_moment_of_the_queue_is_said_as_the_page_says_it(asked, method):
 
     def said(**state):
         waitlist._write_state(order, sku="PAO", **state)
-        return asked.says("como está?", ask("order", order=order.ref), say()), "\n".join(
-            block.read for block in ClosingStore().look(Party(str(asked.talk.pk), "verified", 0), "order", {"order": order.ref}).blocks)
+        return asked.says("como está?", ask("order", order=order.ref, send="link"), say()), "\n".join(
+            block.read for block in ClosingStore().look(Party(str(asked.talk.pk), "verified", 0), "order", {"order": order.ref, "send": "link"}).blocks)
 
-    waiting = asked.says("cadê?", ask("order", order=order.ref), say())
+    waiting = asked.says("cadê?", ask("order", order=order.ref, send="link"), say())
     assert "fila de espera" in waiting and "Nada foi cobrado ainda." in waiting and "gerar o pagamento" not in waiting, waiting
     called, read = said(state=waitlist.CONFIRMING, deadline=(timezone.now() + timedelta(minutes=9)).isoformat())
     how = 'Para confirmar, toque em "Confirmar meu pedido" na página do pedido.'

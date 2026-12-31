@@ -200,7 +200,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
 
     _ask_where(page)
     day, groups = {"text": 10}, [EVERYTHING, *(section.category.ref for section in catalog.sections if section.category)]
-    mine = [order.ref for order in page.orders]
+    mine, again = [order.ref for order in page.orders], any(map(page.opens, page.orders))
     return (
         _look("menu", "Preço e disponibilidade de um grupo do cardápio num dia, AAAA-MM-DD. Os próximos dias: " + "; ".join(
             f"{_label(ahead)} é {ahead}" for ahead in (calendar.today() + timedelta(days=days) for days in range(WEEK_DAYS))) + ".",
@@ -210,8 +210,8 @@ def _root(page: _Page) -> tuple[Offer, ...]:
               {"sku": {"enum": list(items)}}),
         _look("hours", "Se a casa abre num dia, e a que horas, AAAA-MM-DD.", {"day": day}),
         *([_look("order", "Como está um pedido desta pessoa, em andamento ou já encerrado." + (
-            " A casa manda de novo o link e o código Pix, se ele ainda vale." if all(map(page.opens, page.orders)) else ""),
-                 {"order": {"enum": mine}})] if mine else []),
+            ' send link manda de novo o link e o código Pix, se ele ainda vale: só quando ela os pede ou diz que não chegaram; senão, "".' if again else ""),
+                 {"order": {"enum": mine}, **({"send": {"enum": ["", "link"]}} if again else {})})] if mine else []),
         *([_look("question", "A resposta da casa a uma destas perguntas, e só a elas: " + "; ".join(
             f"{item.ref}: {item.question}" for item in questions), {"about": {"enum": [item.ref for item in questions]}})]
           if questions else []),
@@ -663,25 +663,28 @@ def _sentence(order: Order, *, sends: bool = False):
     return told(shown.promise), told(veiled.promise), shown
 
 
-def _order(page: _Page, order: str) -> None:
+def _order(page: _Page, order: str, send: str = "") -> None:
+    """Como está o pedido: quem responde é a IA. O link e o código só vão de novo com ``send``, e só a quem o abre."""
     if (found := next((mine for mine in page.orders if mine.ref == order), None)) is None:
         page.lines.append("Não encontrei esse pedido entre os desta pessoa")
         return
-    told, read, shown = _sentence(found, sends=page.opens(found))
+    ref, sends = f"Pedido {order}", send == "link" and page.opens(found)
+    told, read, shown = _sentence(found, sends=sends)
+    if sends:
+        code = pix_code(shown, order)
+        page.blocks += [Block(f"{told}\n{FOLLOW.format(url=order_view_link.url_for(found))}", f"{SAYS}: {read} [link do pedido]"), *code]
+        page.add(ref, f"o link {'e o código Pix ' if code else ''}a pessoa recebe de novo agora, nesta mesma resposta, depois das suas frases")
+    else:
+        page.add(ref, " ".join(read.split()))
     if not page.opens(found):       # aqui sai o estado, e o resto não
-        page.blocks.append(Block(told, f"{SAYS}: {read}"))
         return
-    follow = FOLLOW.format(url=order_view_link.url_for(found))
-    code = pix_code(shown, order)
-    page.blocks += [Block(f"{told}\n{follow}", f"{SAYS}: {read} [link do pedido]"), *code]
-    deadline, ref = shown.promise.deadline_at, f"Pedido {order}"
+    deadline = shown.promise.deadline_at
     until = calendar.format_deadline(datetime.fromisoformat(deadline)) if deadline else ""
     page.add(ref, f"feito em {timezone.localtime(found.created_at):%d/%m}", _inside(shown.status_label),
              "entrega" if shown.is_delivery else "retirada", shown.schedule_display and f"para {_inside(shown.schedule_display)}")
     page.add(f"{ref}, itens", ", ".join(f"{line.qty} {line.name}" for line in shown.items))
     page.add(ref, f"total {shown.total_display}", _inside(shown.payment_status_label), until and f"prazo {until}")
     page.add(ref, _inside(shown.cancellation_note), _inside(shown.cancellation_money_line))
-    page.add(ref, f"o link {'e o código Pix ' if code else ''}a pessoa recebe de novo agora, nesta mesma resposta, antes das suas frases")
 
 
 def units(count: int) -> str:

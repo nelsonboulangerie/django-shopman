@@ -270,7 +270,7 @@ def test_an_answer_says_what_it_answers_and_that_the_rest_is_unknown(world):
 
 def test_the_order_is_the_one_of_its_page(world):
     order = world.buy()
-    page, view = world.api(f"tracking/{order.ref}/"), world.look("order", order=order.ref)
+    page, view = world.api(f"tracking/{order.ref}/"), world.look("order", order=order.ref, send="link")
     said = view.blocks[0].text
     assert page["promise"]["title"] in said and page["promise"]["message"] in said and f"/pedido/{order.ref}" in said
     assert _inside(page["status_label"]) in view.read and f"total {_money(page['total_display'])}" in view.read
@@ -385,7 +385,7 @@ def test_nothing_the_shop_keeps_of_a_person_reaches_the_ai(world, settings, mome
     Conversation.objects.filter(pk=world.talk.pk).update(session_key=cart.session_key)
 
     root = world.look()
-    views = [root, world.look("order", order=order.ref), world.look("order", "transported", order=order.ref),
+    views = [root, world.look("order", order=order.ref), world.look("order", order=order.ref, send="link"), world.look("order", "transported", order=order.ref),
              world.look("product", sku="PAO"), world.look("menu", group="tudo", day=_in(0).isoformat()),
              world.look("question", about="delivery")]
     assert "do endereço, só falta" in root.read
@@ -397,7 +397,7 @@ def test_the_customer_reads_the_courier_name_and_the_ai_does_not(world, settings
     settings.SHOPMAN_COURIER_ADAPTER = "shopman.shop.adapters.courier_mock"
     order = world.buy()
     _plant(order)
-    said = world.look("order", order=order.ref).blocks[0]
+    said = world.look("order", order=order.ref, send="link").blocks[0]
     assert "Diego está a caminho" in said.text
     assert "O entregador está a caminho" in said.read and "O entregador está a caminho" in world.look().read
 
@@ -430,11 +430,11 @@ def test_who_only_has_the_address_of_the_channel_hears_the_state_and_no_more(wor
     Order.objects.filter(pk=guest.pk).update(data={"customer": {"phone": world.customer.phone}})        # sem dono declarado
     assert guest.ref in _table(world.look()) and "WEB-GUEST" not in _table(world.look(assurance="transported"))
     view = world.look("order", "transported", order=order.ref)
-    assert "/pedido/" not in view.blocks[0].text and view.blocks[0].text.startswith("Pedido recebido")
-    assert view.read == "" and "último pedido" not in world.look(assurance="transported").read
+    assert view.blocks == () and view.read.startswith(f"Pedido {order.ref}: Pedido recebido") and "\n" not in view.read
+    assert "último pedido" not in world.look(assurance="transported").read
     Order.objects.filter(pk=order.pk).update(status="accepted", data={**order.data, "payment": {"method": "pix", "copy_paste": PLANTED["pix"]}})
-    (closed,) = world.look("order", "transported", order=order.ref).blocks        # sem o código, a casa não promete mandá-lo
-    assert closed.text.startswith("Falta só o pagamento.") and reading.PIX_NEXT not in closed.text
+    closed = world.look("order", "transported", order=order.ref, send="link")        # sem o código, a casa não promete mandá-lo
+    assert closed.blocks == () and "Falta só o pagamento." in closed.read and reading.PIX_NEXT not in closed.read
 
 
 AGAIN = "a pessoa recebe de novo agora, nesta mesma resposta"
@@ -448,21 +448,30 @@ def _pays(order, moment="accepted", **payment) -> None:
 def test_the_table_says_the_link_and_the_pix_code_go_again_now(world):
     """Treino, f13 ("cadê o código do pix?"): o código ia na resposta, a mesa não dizia, e a revisão pensou até o teto."""
     order = world.buy()
-    looks = {offer.ref: offer.what for offer in world.look().offers}
-    assert "manda de novo o link e o código Pix, se ele ainda vale" in looks["order"]
-    assert f"o link {AGAIN}" in world.look("order", order=order.ref).read
+    looks = {offer.ref: offer for offer in world.look().offers}
+    assert "manda de novo o link e o código Pix, se ele ainda vale" in looks["order"].what and "send" in looks["order"].args
+    assert f"o link {AGAIN}" in world.look("order", order=order.ref, send="link").read
     _pays(order, expires_at=(timezone.now() + timedelta(minutes=9)).isoformat())
-    view = world.look("order", order=order.ref)
+    view = world.look("order", order=order.ref, send="link")
     assert f"o link e o código Pix {AGAIN}" in view.read
     assert PLANTED["pix"] not in view.read and [block.text for block in view.blocks].count(PLANTED["pix"]) == 1
+
+
+def test_asking_how_the_order_is_sends_nothing_again(world):
+    """Treino, f12: a "já paguei", a IA consultou o pedido, e a consulta mandou de novo o link e o código."""
+    order = world.buy()
+    _pays(order, expires_at=(timezone.now() + timedelta(minutes=9)).isoformat())
+    view = world.look("order", order=order.ref, send="")
+    assert view.blocks == () and AGAIN not in view.read and reading.PIX_NEXT not in view.read and PLANTED["pix"] not in view.read
+    assert "Falta só o pagamento." in view.read and "itens: " in view.read
 
 
 def test_the_table_never_promises_the_link_to_who_does_not_get_it(world):
     order = world.buy()
     _pays(order)
     assert AGAIN not in world.look("order", "transported", order=order.ref).read
-    (what,) = (offer.what for offer in world.look(assurance="transported").offers if offer.ref == "order")
-    assert "manda de novo" not in what
+    (offer,) = (offer for offer in world.look(assurance="transported").offers if offer.ref == "order")
+    assert "manda de novo" not in offer.what and "send" not in offer.args
 
 
 @pytest.mark.parametrize("moment", ["pago", "vencido", "cancelado"])
@@ -470,7 +479,7 @@ def test_the_table_never_promises_a_code_that_is_worth_nothing(world, moment):
     order = world.buy()
     late = (timezone.now() - timedelta(minutes=9)).isoformat()
     _pays(order, "cancelled" if moment == "cancelado" else "accepted", **({"status": "captured"} if moment == "pago" else {"expires_at": late}))
-    view = world.look("order", order=order.ref)
+    view = world.look("order", order=order.ref, send="link")
     assert f"o link {AGAIN}" in view.read and "código Pix" not in view.read
     assert PLANTED["pix"] not in [block.text for block in view.blocks]
 
@@ -689,7 +698,7 @@ def test_the_product_page_answers_the_same_with_the_cart_of_the_conversation(wor
 
 def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
     """O núcleo de verdade sobre a loja de verdade; só a IA e a estante são de mentira."""
-    asked = [(Call("product", {"sku": "PAO"}), Call("order", {"order": world.buy().ref})),
+    asked = [(Call("product", {"sku": "PAO"}), Call("order", {"order": world.buy().ref, "send": "link"})),
              Say(("O pão sai por R$ 25,00 e está disponível agora.",))]
     saved = []
 
@@ -716,8 +725,9 @@ def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
 
 def test_the_adapter_reads_no_text_and_stays_small():
     """O teto é o tamanho real, para o crescimento aparecer no diff. Subiu de 1812 para 1830 em 30/12/2026: linhas tinham sido
-    espremidas (duas constantes sem relação na mesma, duas contas na mesma) só para caber, e voltaram a ser uma por linha."""
+    espremidas (duas constantes sem relação na mesma, duas contas na mesma) só para caber, e voltaram a ser uma por linha. No
+    mesmo dia, 1833: consultar o pedido e mandá-lo de novo passam a ser duas coisas."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1830
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1833
