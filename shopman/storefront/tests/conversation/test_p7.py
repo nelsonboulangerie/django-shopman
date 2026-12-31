@@ -421,3 +421,12 @@ def test_a_spoken_hour_falls_in_the_store_slot_that_holds_it():
     today, order = date(2026, 12, 30), {"horário": "slot-15", "dia": "2027-01-02", "receber": "pickup", "pagamento": "pix"}
     assert p7.unchosen([["time", "17:30"], ["day", "saturday"]], order, {"sacola": {}}, today) == [], "a janela que contém a hora dita é a hora dela"
     assert p7.unchosen([["time", "10:30"]], order, {"sacola": {}}, today) != [], "10h30 não cabe em a partir das 15h"
+
+
+def test_the_customer_accepts_the_only_hour_the_house_has():
+    heard = "O Pain de Campagne fica disponível a partir das 15h.\n\nSó temos a partir das 15h. Gostaria desse horário?"
+    hour = {"diz": "de manhã", "faz": [["time", "A partir das 9h"]]}
+    assert p7.answer_to(heard, {"hora": [hour]}, {}, []) == ({"diz": "pode ser", "faz": [["time", "A partir das 15h"]]}, "", "hora")
+    assert p7.only_hour("Hoje só temos às 17h30. Gostaria desse horário?") == "17:30"
+    assert p7.only_hour("Temos a partir das 12h e a partir das 15h. Qual você prefere?") == "", "com dois horários, quem escolhe é ela"
+    assert p7.only_hour("Só temos Pix. Gostaria de pagar assim?") == ""

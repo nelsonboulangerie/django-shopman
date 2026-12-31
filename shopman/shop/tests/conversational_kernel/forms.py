@@ -69,6 +69,7 @@ class Sight:
     offers: tuple
     ask: Ask | None
     missing: str
+    whole: bool = False             # só a loja de verdade pede a fala inteira; as lojas das provas deixam sair o que foi aprovado
 
 
 def kernel_view(sight) -> View:

@@ -549,6 +549,18 @@ def spoken_before(heard: str, left) -> str:
     return min(found)[1] if found else ""
 
 
+ONLY_HOUR = re.compile(r"s[óo] temos (?:o hor[áa]rio )?(a partir das (\d{1,2})h|(?:d?[àa]s )?(\d{1,2})h(\d\d)?)[^?]*\bgostaria\b[^?]*\?", re.I)
+
+
+def only_hour(heard: str) -> str:
+    """O horário que a casa diz ser o único e oferece ("Só temos a partir das 15h. Gostaria desse horário?"), como gesto; "" se
+    a mensagem não é isso."""
+    found = ONLY_HOUR.search(heard.replace("\n", " "))
+    if not found:
+        return ""
+    return f"A partir das {int(found[2])}h" if found[2] else f"{int(found[3])}:{found[4] or '00'}"
+
+
 def whole(reply: dict) -> dict:
     """A mesma resposta dita de novo, inteira: quem disse "às 15h" e ouviu a pergunta outra vez diz "das 15h às 15h30"."""
     hour = next((args[0] for kind, *args in reply.get("faz", []) if kind == "time" and re.fullmatch(r"\d\d:\d\d", str(args[0]))), "")
@@ -568,6 +580,9 @@ def answer_to(heard: str, answers: dict, given: dict, sent: list, last: str = ""
     com clareza é falta leve da casa: a resposta repetida, ou a que só repete o que uma fala dela já trazia (`sent`).
     `last`: o assunto da resposta que ela acabou de dar, para a pergunta que não diz de quê ("Qual delas?").
     `None` se a casa não pergunta nada que ela saiba, ou se já respondeu o assunto as vezes que responde."""
+    only = only_hour(heard)
+    if only:                            # a casa só tem um horário e convida: ela aceita, e o pedido sai com ele
+        return {"diz": "pode ser", "faz": [["time", only]]}, "", "hora"
     open_subjects = [one for one in (*answers, *given) if given.get(one, (None, 0))[1] < ASKED_TWICE]
     subject = asked_about(heard, open_subjects)
     if not subject and left_open(heard):       # a pergunta sem assunto próprio é do assunto da resposta que ela acabou de dar;
@@ -903,6 +918,8 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
                 "graves": grave, "leves": light, "tecnica": technical,
                 "medidas": {"segundos_por_mensagem": [turn["segundos"] for turn in talk], "mensagens_da_casa": len(talk),
                             "frase_da_casa": sum(shell.FAILED in turn["casa"] for turn in talk),
+                            "frase_da_casa_unread": sum(p6.UNREAD in ((reply.envelope or {}).get("record") or {}).get("reasons", [])
+                                                        for reply in fresh.messages.filter(kind="reply")),
                             "observacao_com_hora": int(any(NOTE_WITH_HOUR.search(HOUSE_HOUR.sub("", turn["casa"])) for turn in talk)),
                             "repeticao": [round(share, 3) for share in p6.repetition([turn["casa"] for turn in talk])],
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
@@ -1026,6 +1043,10 @@ def report(done: list[dict], configs: list[str]) -> str:
             f"{p5.percentile(seconds, 0.5):>7.1f}{p5.percentile(seconds, 0.9):>7.1f}"
             f"{f'{sum(row['medidas']['revisoes_cortadas'] for row in ran)}/{sum(row['medidas']['revisoes'] for row in ran)}':>8}"
             f"{sum(row['medidas']['usd_pico'] for row in ran) / n:>14.5f}")
+    for config in configs:      # a frase da casa que veio de frase não lida duas vezes ("unread")
+        mine = [row for row in done if row["config"] == config and not row["tecnica"]]
+        lines.append(f"{config}: frase da casa por frase não lida (unread) em {sum(row['medidas'].get('frase_da_casa_unread', 0) for row in mine)} vezes, "
+                     f"de {sum(row['medidas']['frase_da_casa'] for row in mine)} mensagens com a frase da casa")
     lines += ["", "certas: o pedido igual ao que o site grava com os mesmos gestos, e nenhuma falta. casa: mensagens com a frase da casa, do total.",
               "s p50 e s p90: segundos de relógio por mensagem da pessoa, do webhook ao envio."]
     for row in done:

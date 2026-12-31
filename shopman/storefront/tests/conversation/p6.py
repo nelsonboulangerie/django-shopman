@@ -468,6 +468,7 @@ def no_next_step(talked) -> list[str]:
     return found
 
 
+UNREAD = "unread"               # o motivo, no registro do turno, da frase da casa que entrou porque a revisão não leu uma frase
 KEPT = "não tirou o que ela pediu para tirar"     # o mesmo grave de fato, com o nome do que aconteceu
 
 
@@ -822,6 +823,8 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                             "segundos_por_mensagem": timed,
                             "perguntas_repetidas": [{"mensagem": n, "pergunta": question, "vem de": origin(question)} for n, question in asked_again(house)],
                             "frase_da_casa_com_tudo_feito": beside, "dia_depois_de_receber": day_after_receiving(w.shell.records),
+                            "frase_da_casa_unread": sum(UNREAD in record.reasons for record in w.shell.records),
+                            "frase_da_casa": sum(FALLBACK in text for text in house),
                             "segundos_escrita": round(writing.seconds, 2), "segundos_revisao": round(review_s(), 2),
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
                             "consultas_repetidas": again, "repetidas_depois_do_aviso": after,
@@ -915,6 +918,10 @@ def report(done: list[dict], configs: list[str]) -> str:
             f"{sum(row['medidas']['usd_pico'] for row in ran) / n:>14.5f}")
     lines += rates(done, configs)
     lines += ["", "só para ver (não entra na nota):"]
+    for config in configs:      # a frase da casa que veio de frase não lida duas vezes ("unread"): a revisão não leu, a vez encerrou
+        mine = [row for row in done if row["config"] == config and not row["tecnica"]]
+        lines.append(f"  {config}: frase da casa por frase não lida (unread) em {sum(row['medidas'].get('frase_da_casa_unread', 0) for row in mine)} vezes, "
+                     f"de {sum(row['medidas'].get('frase_da_casa', 0) for row in mine)} mensagens com a frase da casa")
     for config in configs:
         ran = [row for row in done if row["config"] == config and not row["tecnica"]]
         again = [row for row in ran if row["medidas"]["perguntas_repetidas"]]

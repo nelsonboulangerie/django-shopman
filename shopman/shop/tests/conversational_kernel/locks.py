@@ -21,7 +21,7 @@ FORBIDDEN = {"re": "expressão regular", "time": "relógio do sistema", "socket"
 CLOCK_CALLS = {"now", "utcnow", "today", "monotonic", "perf_counter", "time"}
 CLOCK_OWNERS = {"datetime", "date", "time"}
 CONTRACT_KEYWORDS = ("store", "model", "shelf", "profile", "clock", "checks", "readers")
-CONTRACTS_AST = "99635a6c"        # resumo da árvore de `contracts.py` do núcleo bd083e4c04 (com `Table.asked`: os pedidos do turno, só para quem escreve); ver `contracts_digest`
+CONTRACTS_AST = "1986d87d"        # resumo da árvore de `contracts.py` do núcleo 7d005ca82e (com `Table.asked`, `View.whole` e `UNREAD`); ver `contracts_digest`
 
 
 def contracts_digest(source: str) -> str:
