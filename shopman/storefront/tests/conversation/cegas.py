@@ -534,7 +534,7 @@ def clocks(args, out: Path) -> None:
         (folder / "rodada.json").write_text(json.dumps(mine, ensure_ascii=False), encoding="utf-8")
         fakes = [one for one in planted if owner[one["de"]["conversa"]] == name]
         (folder / "plantadas.json").write_text(json.dumps(fakes, ensure_ascii=False, indent=1), encoding="utf-8")
-        command = [sys.executable, "-m", __name__, "pack", "--db", mine[0]["loja"], "--out", str(folder), "--round", f"fechamento:{folder / 'rodada.json'}",
+        command = [sys.executable, "-m", f"{__package__}.cegas", "pack", "--db", mine[0]["loja"], "--out", str(folder), "--round", f"fechamento:{folder / 'rodada.json'}",
                    "--seed", f"{args.seed}|{letter}", "--chars", str(args.chars), "--planted", str(folder / "plantadas.json"), *(["--sets", *args.sets] if args.sets else [])]
         ran = subprocess.run(command, env={**os.environ, p5.DAY_ENV: mine[0]["relógio dia"], p5.HOUR_ENV: mine[0]["relógio hora"]}, capture_output=True, text=True, check=False)
         if ran.returncode != 0 or not (folder / "chave.json").exists():
