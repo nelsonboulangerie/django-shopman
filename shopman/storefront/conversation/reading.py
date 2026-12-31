@@ -501,7 +501,7 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
     page.add(name, _inside(item.short_description),
              _inside(item.long_description) if item.long_description != item.short_description else None)
     page.add(name, item.unit_weight_label, item.approx_dimensions_label, _inside(item.made_to_order_label),
-             _inside(item.allergen.serves) if item.allergen else None)
+             f"porção: {item.allergen.serves}" if item.allergen and item.allergen.serves else None)
     page.add(f"{name} vem com", ", ".join(f"{part.qty_display} {part.name}".strip() for part in item.components),
              size and f"1 pacote são {size}, 2 são {2 * size}, 3 são {3 * size}")
     for group in item.option_groups:

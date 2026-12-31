@@ -206,6 +206,11 @@ def test_the_product_is_the_one_of_the_site(world):
     assert [line for line in view.read.splitlines() if not line.startswith(("Pão de campanha", "Alérgenos: "))] == []
 
 
+def test_the_serving_is_said_by_its_name(world):
+    attributes.set(Product.objects.get(sku="PAO"), "porcoes", "2 a 3 pessoas", source="manual", reviewed=True)
+    assert "porção: 2 a 3 pessoas" in _said(world.look("product", sku="PAO"), "Pão de campanha")
+
+
 def test_what_is_not_for_sale_now_says_only_that(world):
     view = world.look("product", sku="FORA")
     assert _said(view, f"Torta, {_day(0)}") == f"R$ 18,00; {UNAVAILABLE}"
