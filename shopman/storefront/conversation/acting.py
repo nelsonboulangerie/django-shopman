@@ -280,6 +280,7 @@ class _Change:
     def __init__(self, page, asked: _Asked):
         self.page, self.talk, self.asked, self.noted = page, page.talk, asked, 0
         self.last = ""        # o que fecha o recibo
+        self.hour: Refused | None = None        # a hora que não serviu, se o resto do pedido entrou
         self.told: list[tuple[str, str, str]] = []        # (o que o cliente lê, o que a IA lê ou "", o assunto)
 
     @property
@@ -316,7 +317,11 @@ class _Change:
                 self._note(**note)
             self._settle()
         self._tell(*was, *self._seen())
-        if any(asked.receive.values()) and self.told and not reading.lines_of(self.page.cart):        # escolheu como recebe ou paga, e falta o quê
+        if self.hour:
+            if {text for text, _read, _topic in self.told[self.noted:]} <= {"", f"{SAME}: nada mudou."}:
+                raise self.hour        # nada mais mudou: é uma recusa, e a sacola fica com a hora que tinha
+            self.told.append((self.hour.text, f"A hora não entrou, e a sacola está sem hora: {self.hour.read}", ""))
+        elif any(asked.receive.values()) and self.told and not reading.lines_of(self.page.cart):        # escolheu como recebe ou paga, e falta o quê
             self.last = self.last or WANTED
         if asked.receive["time"] and self.told and self.told[0][0] == reading.HOURLESS:        # insistiu na hora, e nada mudou: a casa responde
             raise Refused(reading.HOURLESS)        # e segue para o que falta, que o recibo de uma mudança não repete
@@ -485,12 +490,17 @@ class _Change:
         draft = self.page.data        # com a hora que vale para a sacola como ela ficou
         now = {"fulfillment_type": receive["mode"], "delivery_time_slot": receive["time"], "payment_method": receive["pay"],
                "delivery_date": receive["day"] or any(call.args["total_in_cart"] for call in self.asked.puts)}
-        refusal, drops, told = requirements.settle(
-            draft, self.page.cart.items, asked={field for field, said in now.items() if said}, payment_methods=methods, **self.door)
+        said = {field for field, value in now.items() if value}
+        refusal, drops, told = requirements.settle(draft, self.page.cart.items, asked=said, payment_methods=methods, **self.door)
+        if refusal and refusal.field == "delivery_time_slot":        # só a hora cai, e a de antes também: ela acabou de pedir outra
+            fits = [reading._inside(one.partition(" (até")[0]) for one in reading.open_windows(self.page) if one != reading.NO_HOUR]
+            self.hour = Refused(spoken(refusal) + (f" Para {reading.terms(draft)[1]}, com estes itens, temos: {join_words(fits)}." if fits else ""))
+            self._set(delivery_time_slot="")
+            draft = self.page.data
+            refusal, drops, told = requirements.settle(
+                draft, self.page.cart.items, asked=said - {"delivery_time_slot"}, payment_methods=methods, **self.door)
         if refusal:
-            fits = [reading._inside(one.partition(" (até")[0]) for one in reading.open_windows(self.page) if one != reading.NO_HOUR] if (
-                refusal.field == "delivery_time_slot") else []
-            raise Refused(spoken(refusal) + (f" Para {reading.terms(draft)[1]}, com estes itens, temos: {join_words(fits)}." if fits else ""))
+            raise Refused(spoken(refusal))
         self._set(**{"delivery_time_slot": draft.get("delivery_time_slot") or "", **drops})
         self.told += [(spoken(want), "", "") for want in told]
 

@@ -739,6 +739,26 @@ def _turn(world, said, *steps, armed=None, readers=()):
     return shelf.saved[-1]
 
 
+def test_who_asks_for_an_hour_that_does_not_fit_and_closes_is_asked_the_hour_and_not_the_yes(world):
+    """"Tira um pão, marca às 15h e fecha", com outra hora já na sacola: o resumo com a hora antiga pediria um sim que ela não deu."""
+    today = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
+    ready(world)
+    act(world, receive(day=_in(1).isoformat()), slot="m8:1")
+    hour = next(label for label in next(o for o in look(world).offers if o.ref == "receive").args["time"]["enum"] if label.endswith(" de outro dia"))
+    act(world, receive(time=hour), slot="m9:1")
+    before = look(world).ask
+    answer(world, before, value=False)        # deixou para depois: fechar volta a ser um pedido dela
+    step = (put("PAO", 1), receive(time=today), Call("close", {}))
+    out, _record = _turn(world, "tira um pão, marca às 15h e fecha", step, Say(()))
+    session = Session.objects.get(state="open")
+    assert [item["qty"] for item in session.items if item["sku"] == "PAO"] == [1] and not session.data["delivery_time_slot"]
+    heard = "\n".join(out.parts)
+    assert out.ask is None and look(world).ask is None and "Posso registrar?" not in heard and "com estes itens, temos: " in heard, heard
+    _turn(world, "sim", Say(()), armed=out.ask, readers=(lambda _shown, _said: (True, False),) * 2)
+    answer(world, before)        # nem o sim ao resumo de antes, cuja vaga já é do "deixa para depois"
+    assert not Order.objects.exists()
+
+
 def test_a_yes_in_the_turn_answers_with_the_receipt_and_the_link_and_nothing_twice(world):
     ask = ready(world)
     out, record = _turn(world, "sim", armed=ask, readers=(lambda _shown, _said: (True, False),) * 2)
