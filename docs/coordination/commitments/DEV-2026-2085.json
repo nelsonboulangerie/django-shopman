@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2085",
+  "tipo": "solicitacao",
+  "origem": "chat",
+  "compromisso": "[Chefe, 31/12] Aviso em dobro: o pedido feito na conversa do WhatsApp recebia a resposta da conversa e, segundos depois, o aviso de pedido recebido dizendo o mesmo",
+  "dono": "Engenharia",
+  "criado": "2026-12-31",
+  "revisar_em": "2027-01-07",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2085: o aviso do pedido feito na conversa espera a resposta dela e só sai se ela não chegou. Aceite shopman/shop/tests/test_aviso_que_a_conversa_ja_disse.py vermelho-verde na CI"
+}

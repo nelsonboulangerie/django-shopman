@@ -67,6 +67,7 @@ _SKIP_REASONS = {
     "customer_opt_out": "O cliente não autorizou avisos.",
     "expected_no_contact": "Não há contato do cliente.",
     "payment_not_pending": "O pagamento não está mais pendente.",
+    "told_in_conversation": "A conversa do WhatsApp já disse isso ao cliente.",
     "preorder_not_awaiting": "A encomenda não espera mais a data.",
     "rescheduled": "A data mudou antes do envio.",
     "payment_link_already_paid": "O cliente já pagou.",
