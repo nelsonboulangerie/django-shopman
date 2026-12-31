@@ -60,6 +60,7 @@ from shopman.storefront.presentation.status import payment_method_label
 #: Ao cliente, o que não se vende agora diz sempre isto, sem motivo (``shop/omotenashi/unavailable.py``).
 UNAVAILABLE = "não está disponível agora"
 FOLLOW = "Acompanhe por aqui: {url}"
+PAY_THERE = 'Para pagar, toque em "{label}" na página do pedido: {url}'        # o que só a página faz: a conversa não troca a forma de pagamento
 DIRECTIONS = "Como chegar: {url}"
 
 COUNT = {"int": [0, MAX_CART_LINE_QTY]}     # folgado: quem recusa a quantidade é a loja, pelo que o planejamento permite
@@ -724,6 +725,14 @@ def born_here(talk: Conversation, order: Order) -> bool:
     return born == talk.pk and order_view_link.is_within_validity(order)
 
 
+def follow(shown, order: Order) -> tuple[str, str]:
+    """A linha do link do pedido, como a pessoa e como a IA a leem: onde se paga com Pix no lugar do cartão, se a página o oferece, ou
+    onde se acompanha."""
+    url, link = order_view_link.url_for(order), "[link do pedido]"
+    pays = next((action.label for action in shown.promise.actions if action.ref == "pay_with_pix" and action.enabled), "")
+    return (PAY_THERE.format(label=pays, url=url), PAY_THERE.format(label=pays, url=link)) if pays else (FOLLOW.format(url=url), link)
+
+
 def pix_code(shown, ref: str) -> list[Block]:
     code = shown.promise.pix_copy_paste
     return [Block(code, f"[o código Pix do pedido {ref}, sozinho nesta parte]")] if code else []
@@ -766,8 +775,8 @@ def _order(page: _Page, order: str, send: str = "") -> None:
     ref, sends = f"Pedido {order}", send == "link" and page.opens(found)
     told, read, shown = _sentence(found, sends=sends)
     if sends:
-        code = pix_code(shown, order)
-        page.blocks += [Block(f"{told}\n{FOLLOW.format(url=order_view_link.url_for(found))}", f"{SAYS}: {read} [link do pedido]"), *code]
+        code, (line, how) = pix_code(shown, order), follow(shown, found)
+        page.blocks += [Block(f"{told}\n{line}", f"{SAYS}: {read} {how}"), *code]
         page.add(ref, f"o link {'e o código Pix ' if code else ''}a pessoa recebe de novo agora, nesta mesma resposta, depois das suas frases")
     else:
         page.add(ref, " ".join(read.split()))

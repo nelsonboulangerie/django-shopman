@@ -10,15 +10,17 @@ from urllib.error import HTTPError
 
 import pytest
 from django.core.management import call_command
+from django.test import Client
 from django.utils import timezone
 from shopman.craftsman.models import ProductionMode, Recipe
 from shopman.offerman.models import Product
 from shopman.orderman.models import Order
+from shopman.stockman.models import Hold
 
 from shopman.shop.adapters import notification_manychat
 from shopman.shop.conversational.kernel.contracts import Call, Party
-from shopman.shop.models import DeliveryDistanceBand, DeliveryZone
-from shopman.shop.services import attributes, order_view_link, waitlist
+from shopman.shop.models import Channel, DeliveryDistanceBand, DeliveryZone
+from shopman.shop.services import attributes, order_view_link, payment, waitlist
 from shopman.shop.tests.test_teto_proposto_dia_sem_plano import _sugestao
 from shopman.storefront.conversation import closing, reading, shell
 from shopman.storefront.conversation.closing import ClosingStore
@@ -117,6 +119,58 @@ def test_each_moment_of_the_queue_is_said_as_the_page_says_it(asked, method):
     gone, _read = said(state=waitlist.RELEASED)
     assert "A vaga passou a vez. O prazo de confirmação passou" in gone and "Nada foi cobrado" in gone, gone
     assert "Avisamos em seguida" not in gone and "Quando a fornada" not in gone and "gerar o pagamento" not in called + gone
+
+
+PAY_HERE = 'Para pagar, toque em "Pagar com Pix" na página do pedido: '
+
+
+@pytest.fixture
+def card_off(asked, settings):
+    """O pedido nasceu de cartão, e o cartão está desligado: a página troca para Pix."""
+    asked.says("sim")
+    Hold.objects.all().delete()        # o pão já está na prateleira, fora da fila da fornada
+    order = Order.objects.get()
+    order.data = {**{key: value for key, value in order.data.items() if key != "waitlist"}, "payment": {"method": "card"}}
+    order.save(update_fields=["data"])
+    settings.SHOPMAN_PAYMENT_ADAPTERS = {**settings.SHOPMAN_PAYMENT_ADAPTERS, "card": "disabled"}
+    channel = Channel.objects.get(ref=order.channel_ref)
+    channel.config = {**(channel.config or {}), "payment": {"method": ["pix", "card"], "timing": "at_commit"}}
+    channel.save(update_fields=["config"])
+    return asked, order
+
+
+def test_the_page_of_the_link_takes_the_pix_from_who_never_signed_in(card_off):
+    """Se a página não trocasse para quem só tem o link, mandar a pessoa para lá seria um beco sem saída."""
+    _phone, order = card_off
+    browser, cap = Client(), order_view_link.url_for(order).partition("~")[2]
+    assert browser.get(f"/api/v1/tracking/{order.ref}/").status_code == 404
+    assert browser.post(f"/api/v1/tracking/{order.ref}/access/", {"cap": cap}, content_type="application/json").status_code == 200
+    page = browser.get(f"/api/v1/tracking/{order.ref}/").json()
+    offered = next(action for action in page["promise"]["actions"] if action["ref"] == "pay_with_pix")
+    assert page["access_mode"] == "capability" and offered["enabled"] and offered["label"] == "Pagar com Pix"
+    paid = browser.post(offered["href"], {}, content_type="application/json", headers={"x-idempotency-key": "k1"})
+    order.refresh_from_db()
+    assert paid.status_code == 200 and order.data["payment"]["method"] == "pix" and order.data["payment"]["copy_paste"]
+
+
+def test_who_has_no_card_reads_where_to_pay_with_pix(card_off):
+    """Treino r19, seis conversas: "Pague com Pix para seguirmos", e o link vinha depois, como acompanhamento."""
+    phone, order = card_off
+    link = order_view_link.url_for(order)
+    desk = ClosingStore().look(Party(str(phone.talk.pk), "verified", 0), "", {})
+    told = next(block for block in desk.blocks if link in block.text)
+    assert told.text.endswith(f"\n{PAY_HERE}{link}") and "Acompanhe" not in told.text and "O cartão não está disponível agora" in told.text
+    assert PAY_HERE.rstrip(": ") in told.read and link not in told.read        # quem responde depois sabe onde se paga
+    heard = phone.says("me manda o pix", ask("order", order=order.ref, send="link"), say())
+    assert heard.count(f"{PAY_HERE}{link}") == 1 and "Mando o código" not in heard, heard
+
+
+def test_after_the_change_on_the_page_the_conversation_sends_the_code(card_off):
+    phone, order = card_off
+    assert payment.switch_declined_card_to_pix(order)
+    heard = phone.says("me manda o pix", ask("order", order=order.ref, send="link"), say())
+    order.refresh_from_db()
+    assert order.data["payment"]["copy_paste"] in phone.heard and "toque em" not in heard and "Acompanhe por aqui: " in "".join(phone.heard[-3:])
 
 
 def test_the_yes_repeated_makes_no_other_order(asked):

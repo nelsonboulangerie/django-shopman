@@ -230,8 +230,8 @@ class _Desk:
             text = f"Pedido {order.ref}: {text}" if heard != [order.ref] else "" if ended else text.removeprefix("Pedido recebido. ")
             text = " ".join(filter(None, [text, shown.cancellation_money_line]))
             lines += [f"Pedido encerrado {order.ref}: {known}"] if ended else []
-            blocks += [Block("\n".join(filter(None, [text, reading.FOLLOW.format(url=order_view_link.url_for(order))])),
-                             f"[como está o pedido {order.ref}, com o link]"), *reading.pix_code(shown, order.ref)]
+            line, how = reading.follow(shown, order)
+            blocks += [Block("\n".join(filter(None, [text, line])), f"[como está o pedido {order.ref}] {how}"), *reading.pix_code(shown, order.ref)]
         return lines, blocks
 
     def missing(self, ask: Ask | None) -> str:
