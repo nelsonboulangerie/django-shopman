@@ -54,6 +54,7 @@ from shopman.shop.services import (
     payment,
     payment_gate,
     stock,
+    waitlist,
 )
 from shopman.shop.services.business_calendar import (
     current_business_state,
@@ -630,6 +631,10 @@ def _on_paid(order, config: ChannelConfig) -> None:
     if order.status == Order.Status.CANCELLED:
         payment.refund(order)
         _create_alert(order, "payment_after_cancel")
+        return
+    if waitlist.paid_after_release(order):
+        # A vaga na fila da fornada passou: nem "está pago, aceite" à loja, nem
+        # "pagamento confirmado" a quem leu que a vaga foi embora.
         return
     if (order.data or {}).get("origin_channel") == "pos" and _payment_is_captured(order):
         # A cobrança digital do PDV acabou de se liquidar. Venda de balcão

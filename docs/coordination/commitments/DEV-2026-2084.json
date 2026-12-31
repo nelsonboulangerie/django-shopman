@@ -1,0 +1,12 @@
+{
+  "id": "DEV-2026-2084",
+  "tipo": "achado",
+  "origem": "Chefe, 30/12/2026, achado da frente da Concierge",
+  "compromisso": "payment/check cria cobrança de um pedido cuja vaga na fila já passou. O achado é dinheiro, então fechamos agora: conserte com a régua que já existe, cubra Pix e cartão, cobrança já criada antes de a vaga passar e a corrida entre a liberação e o pedido de pagamento.",
+  "dono": "Engenharia",
+  "criado": "2026-12-30",
+  "revisar_em": "2027-01-06",
+  "gatilho": "-",
+  "estado": "FEITO",
+  "prova": "trilho rápido DEV-2026-2084: a vaga que passou não se cobra, e a cobrança aberta é cancelada (shop/services/waitlist.py); aceite shopman/backstage/tests/test_fila_de_hoje_cobra_na_confirmacao.py vermelho-verde na CI"
+}

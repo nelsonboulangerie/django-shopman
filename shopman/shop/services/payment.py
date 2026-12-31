@@ -1746,6 +1746,11 @@ def pix_switch_blocker(order) -> str:
             return "no_card_charge"
         if state is not Charge.FAILED and not payment.get("last_decline"):
             return "not_declined"
+    from shopman.shop.services import waitlist
+
+    if waitlist.state_for(order) == waitlist.RELEASED:
+        # A vaga na fila da fornada passou: não há mais pedido a pagar.
+        return "slot_released"
     # Cobrança nova depois da captura recusada: a troca para Pix é a do
     # ``switch_repayment_to_pix``, que mantém o prazo único do novo pagamento.
     if awaiting_repayment(order) is not None:
@@ -2890,6 +2895,26 @@ def cancel_stale_intents(
         return 0
 
 
+def void_open_charge(order, *, reason: str) -> None:
+    """O pedido deixou de dever: cancela a cobrança aberta no gateway e tira o código ou o link do pedido.
+
+    O pedido só esquece a cobrança que morreu de fato. A que o gateway não cancelou
+    fica à vista (``cancel_stale_intents`` já alertou a loja), e a capturada é fato.
+    """
+    from django.db import transaction
+    from shopman.orderman.models import Order
+
+    cancel_stale_intents(order, keep_intent_ref="", reason=reason)
+    with transaction.atomic():
+        locked = Order.objects.select_for_update().get(pk=order.pk)
+        payment_data = dict((locked.data or {}).get("payment") or {})
+        intent_ref = payment_data.get("intent_ref")
+        intent = _payman_intent(intent_ref) if intent_ref else None
+        if intent is not None and intent.status in {"cancelled", "failed"}:
+            _forget_intent_presentation(locked, payment_data)
+    order.data = locked.data
+
+
 def _alert_stale_intent_cancel_failed(order, *, intent_ref: str, gateway: str, error: str) -> None:
     """Make an old, still-payable charge (Pix or link) visible without claiming it was cancelled."""
     logger.error(
@@ -3755,11 +3780,26 @@ def _ensure_payment_idempotency_key(
     generation = _burned_intent_generations(order, method=method)
     key = f"order-payment:{order.ref}:{method}:{amount_q}:g{generation}"
     payment_data["idempotency_key"] = key
-    data = dict(order.data or {})
-    data["payment"] = payment_data
-    order.data = data
+
+    def persist_into(target) -> None:
+        data = dict(target.data or {})
+        data["payment"] = {**payment_data, **(data.get("payment") or {}), "idempotency_key": key}
+        target.data = data
+        target.save(update_fields=["data", "updated_at"])
+
+    from django.db import transaction
+    from shopman.orderman.models import Order
+
     try:
-        order.save(update_fields=["data", "updated_at"])
+        if isinstance(order, Order) and getattr(order, "pk", None) is not None:
+            # Só o pagamento muda aqui. Gravar o ``data`` lido antes apagava o que outro
+            # processo escreveu no meio, como a vaga da fila que acabou de passar.
+            with transaction.atomic():
+                locked = Order.objects.select_for_update().get(pk=order.pk)
+                persist_into(locked)
+            order.data = locked.data
+        else:
+            persist_into(order)
     except Exception:
         logger.warning("payment.idempotency_key_persist_failed order=%s", order.ref, exc_info=True)
     return key

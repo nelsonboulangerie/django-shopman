@@ -605,7 +605,7 @@ relógio; a confirmação, sim.
 | `fermata` | **derivado**: hold com `metadata.planned` e `expires_at IS NULL` | Reservado, esperando a fornada. Sem prazo, sem cobrança: o commit não cria o Pix/cartão nem com `payment.timing=at_commit`, e a conferência de pagamento da tela também não (`policies/waitlist_charge.charge_waits_for_the_queue`, #2730) |
 | `confirming` | `waitlist.open_window` (sinal de materialização) | A fornada saiu; o cliente tem `deadline` para confirmar |
 | `confirmed` | `waitlist.confirm` (cliente, via `POST /api/v1/orders/{ref}/waitlist-confirm/`) | Vaga garantida; a cobrança acontece aqui (`charge_at=confirmation`) |
-| `released` | `waitlist.release` (timeout via `sweep_waitlist_windows`, ou recusa) | Saiu da fila; hold liberado, cliente avisado, `OperatorAlert` no Gestor |
+| `released` | `waitlist.release` (timeout via `sweep_waitlist_windows`, ou recusa) | Saiu da fila; hold liberado, cliente avisado, `OperatorAlert` no Gestor. Nada se cobra dali em diante, e a cobrança que estivesse aberta é cancelada no gateway (`waitlist.drop_released_charge`) |
 
 **Encomenda e pedido pago não são fila** (laudo de 09/11/2026): o hold da encomenda
 também nasce com `metadata.planned`, mas `waitlist.is_outside_the_queue` (`is_preorder`

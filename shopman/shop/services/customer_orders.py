@@ -587,9 +587,16 @@ def ensure_payment_intent(order) -> bool:
     nunca numa leitura. ``payment_service.initiate`` is idempotent and remains
     the only writer.
     """
+    from shopman.shop.policies.waitlist_charge import charge_waits_for_the_queue
+    from shopman.shop.services import waitlist
+
     payment = (order.data or {}).get("payment") or {}
     method = str(payment.get("method") or "").lower()
     if method not in {"pix", "card"}:
+        return False
+    # A vaga na fila da fornada passou: o pão já é de outra pessoa, e a loja disse
+    # que nada foi cobrado. Relê o pedido, e o que vem abaixo vale para o de agora.
+    if waitlist.drop_released_charge(order):
         return False
     if order.status in order.get_terminal_statuses():
         # Pedido morto (cancelado, concluído, devolvido) não ganha cobrança. Sem
@@ -597,6 +604,7 @@ def ensure_payment_intent(order) -> bool:
         # primeira conferência da tela: um QR pagável na Efí para um pedido que
         # ninguém vai entregar.
         return False
+    payment = (order.data or {}).get("payment") or {}
     if payment.get("intent_ref"):
         if payment.get("checkout_url") if method != "pix" else (payment.get("copy_paste") or payment.get("qr_code")):
             return True
@@ -605,13 +613,13 @@ def ensure_payment_intent(order) -> bool:
         # creation; an intent_ref by itself is not a payable artifact and must
         # not be reported as ready.
         payment_service.initiate(order)
+        if waitlist.drop_released_charge(order):
+            return False
         refreshed = (order.data or {}).get("payment") or {}
         return bool(
             refreshed.get("intent_ref")
             and (refreshed.get("checkout_url") or refreshed.get("copy_paste") or refreshed.get("qr_code"))
         )
-    from shopman.shop.policies.waitlist_charge import charge_waits_for_the_queue
-
     # A fila da fornada de hoje cobra na confirmação da vaga (política da casa,
     # 28/08/2026). A conferência da tela é recuperação do que o lifecycle não
     # fechou, não um segundo caminho: o que o commit segurou ela não cria.
@@ -621,6 +629,9 @@ def ensure_payment_intent(order) -> bool:
         return False
 
     payment_service.initiate(order)
+    # A vaga pode ter passado enquanto o gateway respondia.
+    if waitlist.drop_released_charge(order):
+        return False
     return bool(((order.data or {}).get("payment") or {}).get("intent_ref"))
 
 
