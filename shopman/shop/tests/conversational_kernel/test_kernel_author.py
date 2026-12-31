@@ -214,8 +214,21 @@ def test_what_the_check_cuts_goes_back_to_the_model():
     out, record, model = run(Library(), Desk(text("oi")), Say(("Oi.", "Custa 3.")), Say(("Oi.",)), checks=no_digits)
     assert out.parts == ("Oi.", "Qual livro você quer?") and record.reasons == () and record.cut == ("Custa 3.",)
     assert model.tables[1].results[0].endswith("Motivo: sem número. Frase: Custa 3.")
-    out, _, _ = run(Library(), Desk(text("oi")), *(Say(("Oi.", "Custa 3.")),) * 4, checks=no_digits)
-    assert out.parts == (PROFILE.fallback, "Qual livro você quer?")      # a fala sai inteira ou não sai
+    out, record, model = run(Library(), Desk(text("oi")), *(Say(("Oi.", "Custa 3.")),) * 4, checks=no_digits)
+    assert out.parts == ("Oi.", "Qual livro você quer?") and record.reasons == ()      # o que passou sai, uma vez, sem a frase da casa
+    assert model.tables[1].views[-2] == "Estas frases já vão na mensagem: Oi. Escreva só o que falta, sem repeti-las."
+
+
+def test_what_was_kept_is_not_judged_again_and_counts_as_said():
+    seen = []
+
+    def check(lines, table):
+        seen.append((lines, "já vão na mensagem: Quer ver?" in "".join(table.views)))
+        return {i: "não" for i, line in enumerate(lines) if "3" in line}
+
+    out, _, model = run(Library(), Desk(text("oi")), Say(("Quer ver?", "Custa 3.")), Say(("Quer ver?", "Abrimos às 9h.")), checks=(check,))
+    assert seen == [(("Quer ver?", "Custa 3."), False), (("Abrimos às 9h.",), True)] and out.parts == ("Quer ver?", "Abrimos às 9h.")
+    assert "termina com" in model.tables[0].views[-1] and "termina com" not in "".join(model.tables[1].views)
 
 
 def test_the_same_question_comes_back_when_the_model_has_nothing_to_say():
