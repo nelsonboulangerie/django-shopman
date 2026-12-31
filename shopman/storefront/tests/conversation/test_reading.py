@@ -115,6 +115,17 @@ def _price(item: dict) -> str:
     return f"R$ {reais},{cents:02d}"
 
 
+def test_the_menu_of_the_root_says_what_there_is_today_as_the_site_does(world):
+    """Treino r15, c17 e c28: "Temos três croques, qual deles?", e quem confere não tinha como provar nem negar."""
+    Product.objects.filter(sku="BOLO").update(is_sellable=False)
+    root, items = world.look().read.splitlines(), {item.name: item for item in reading.build_catalog(channel_ref=world.talk.channel_ref).items}
+    bread = items["Pão de campanha"]
+    said = {name: next(line for line in root if line.startswith(name)) for name in ("Pão de campanha", "Bolo de fubá")}
+    assert said["Pão de campanha"].endswith(f"; {reading._inside(bread.promise.text if bread.promise else bread.availability_label)}"), said
+    assert said["Bolo de fubá"] == f"Bolo de fubá: {reading.UNAVAILABLE}" and "R$" not in "".join(said.values()), said
+    assert "Cardápio de hoje, sem preço. O preço e os outros dias estão em menu e em product:" in root
+
+
 def _said(view, of: str) -> str:
     """O que a vista diz de uma coisa: o resto das linhas que começam por ela."""
     return "\n".join(line.removeprefix(of).lstrip(",: ") for line in view.read.splitlines() if line.startswith(of))
@@ -753,8 +764,9 @@ def test_the_adapter_reads_no_text_and_stays_small():
     espremidas (duas constantes sem relação na mesma, duas contas na mesma) só para caber, e voltaram a ser uma por linha. No
     mesmo dia, 1854: consultar o pedido e mandá-lo de novo passam a ser
     duas coisas, o dia diz quando não tem intervalo, o pacote se conta em pacotes, a sacola diz que
-    ainda não é um pedido, e o endereço repetido diz que nada mudou. Em 31/12, 1855: o recibo diz "das 15h às 15h30"."""
+    ainda não é um pedido, e o endereço repetido diz que nada mudou. Em 31/12, 1855: o recibo diz "das 15h às 15h30"; e 1861: a
+    raiz diz o que há hoje."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1855
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1861
