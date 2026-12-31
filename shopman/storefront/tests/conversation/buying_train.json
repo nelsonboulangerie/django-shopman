@@ -2272,5 +2272,68 @@
     1
    ]
   ]
+ },
+ {
+  "id": "c33 entrega em cidade que a casa não atende",
+  "turns": [
+   [
+    "quero 2 croissants pra entregar em Ibiporã"
+   ],
+   [
+    "avenida paraná, 300, centro, cep 86200-000"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ],
+      [
+       "receive",
+       "delivery"
+      ]
+     ]
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "address",
+       {
+        "postal_code": "86200-000",
+        "route": "Avenida Paraná",
+        "street_number": "300",
+        "neighborhood": "Centro"
+       }
+      ]
+     ]
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    2
+   ],
+   [
+    "receive",
+    "delivery"
+   ],
+   [
+    "address",
+    {
+     "postal_code": "86200-000",
+     "route": "Avenida Paraná",
+     "street_number": "300",
+     "neighborhood": "Centro"
+    }
+   ]
+  ]
  }
 ]

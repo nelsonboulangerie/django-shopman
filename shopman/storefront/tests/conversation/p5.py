@@ -303,17 +303,26 @@ class Site:
         return {f"R$ {format_money(value)}" for value in (minimum.minimum_q if minimum else None, free.threshold_q if free else None) if value}
 
     def fees(self) -> list[str]:
-        """A taxa de entrega que a casa cobra, por zona e por distância, como está cadastrada."""
+        """O que a casa faz com a entrega em cada zona, pela função com que o site decide (`match_delivery_zone` e o modo da
+        zona): onde ela NÃO entrega, onde a taxa é fixa, e a taxa por distância no resto. Taxa zero só é grátis na zona de taxa fixa."""
         from shopman.utils.monetary import format_money
 
         from shopman.shop.models import DeliveryDistanceBand, DeliveryZone
+        from shopman.shop.services import promotions
 
         def money(value: int) -> str:
             return f"R$ {format_money(value)}" if value else "grátis"
-        zones = [f"{zone.name}: {money(zone.fee_q)}" for zone in DeliveryZone.objects.all() if getattr(zone, "is_active", True)]
-        bands = [f"até {band.max_distance_km:g} km: {money(band.fee_q)}" for band in DeliveryDistanceBand.objects.order_by("max_distance_km")
-                 if getattr(band, "is_active", True)]
-        return zones + bands
+        told = []
+        for zone in DeliveryZone.objects.filter(is_active=True):
+            by_cep = zone.zone_type == "cep_prefix"
+            found = promotions.match_delivery_zone(zone.match_value.ljust(8, "0") if by_cep else "", "" if by_cep else zone.match_value)
+            if found is None:
+                continue                # outra zona mais forte cobre esta: o site nunca a usa
+            where = f"{found.name} ({'CEP que começa com ' + found.match_value if by_cep else 'bairro ' + found.match_value})"
+            told.append(f"{where}: a casa NÃO entrega" if found.mode == DeliveryZone.MODE_EXCLUDE else f"{where}: taxa fixa, {money(found.fee_q)}")
+        bands = [f"no resto, pela distância: até {band.max_distance_km:g} km, {money(band.fee_q)}"
+                 for band in DeliveryDistanceBand.objects.filter(is_active=True).order_by("max_distance_km")]
+        return told + bands
 
     def on_day(self, sku: str, day: date) -> str:
         """O que a loja diz do item NAQUELE dia (preço, quando fica disponível, até quantos dá para pedir): a linha dele no
