@@ -54,6 +54,7 @@ ASKS = {
     "delivery_time_slot": "Qual horário você prefere?",
     "payment_method": "Como você prefere pagar?",
 }
+SAME = "O endereço já estava assim"
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
 WAY_IN = "se preferir, mande outro endereço ou escolha a retirada"
 NOWHERE = f"{OUTSIDE} {WAY_IN[0].upper()}{WAY_IN[1:]}."
@@ -155,6 +156,12 @@ def _when(line, data: Mapping) -> str:
     """Quando o item fica disponível, com a frase da loja. O dia que a sacola já tem não se repete."""
     promise, day = line.promise, data.get("delivery_date")
     return reading._inside(line.planned_for_notice if not promise else promise.text_without_day if promise.date == day else promise.text)
+
+
+def _spot(data: Mapping) -> tuple:
+    """Se é entrega, e onde. "Sem complemento" é uma resposta: não ter e não saber são lugares diferentes."""
+    where = data.get("delivery_address_structured") or {}
+    return data.get("fulfillment_type"), address.formatted(where), "complement" in where
 
 
 def _made(talk: Conversation, slot: str) -> Receipt | None:
@@ -484,9 +491,11 @@ class _Change:
         was = had.get("delivery_time_slot") == reading.NO_SLOT
         mode, day, slot, pay = (term if term != past else "" for term, past in zip(reading.terms(data), reading.terms(had), strict=True))
         chosen = [(to := ", ".join(filter(None, ["" if where else mode, day]))) and f"para {to}", not hourless and slot, pay and f"com {pay}"]
+        same = where and _spot(had) == _spot(data)
         fee, outside = cart.delivery_fee_display != before.delivery_fee_display and cart.delivery_fee_display, where and cart.delivery_zone_error
         said = list(filter(None, [
-            items and items + ("" if old else " na sua sacola"), where and not outside and f"anotei o endereço da entrega: {self.asked.shown}",
+            same and not outside and SAME,
+            items and items + ("" if old else " na sua sacola"), where and not same and not outside and f"anotei o endereço da entrega: {self.asked.shown}",
             any(chosen) and f"fica {', '.join(filter(None, chosen))}", fee and f"a taxa de entrega é {fee.replace('G', 'g')}"]))
         if (said or not outside) and (old or new) and cart.grand_total_display != before.grand_total_display:
             said[-1:] = [", e ".join([*said[-1:], f"o total é {cart.grand_total_display}" if new else "a sua sacola ficou vazia"])]
@@ -503,6 +512,8 @@ class _Change:
                                 + (f" ({join_words(names)})" if len({*now.values()}) > 1 else "") for at, (when, names) in enumerate(fresh.items())])]
         if hourless and (lost or not was):
             said.append(reading.HOURLESS)
-        for one in filter(None, map(reading._joined, said)):
+        said = [*filter(None, said)]
+        said = [f"{SAME}: nada mudou"] if said == [SAME] and not self.told else said        # ao lado de uma mudança, "nada mudou" a desmentiria
+        for one in map(reading._joined, said):
             self.told.append((one, one.replace(f": {self.asked.shown}", "") if where else "", "" if where or lost else ORDER))
         self._warn(old)
