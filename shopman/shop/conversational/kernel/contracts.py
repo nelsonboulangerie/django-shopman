@@ -54,6 +54,7 @@ class View:
     ask: Ask | None              # só a raiz a traz
     missing: str                 # onde a conversa está, na frase da loja: o que falta, ou que nada foi registrado.
                                  # Fecha a mensagem em que ninguém perguntou, ou a que perguntou no lugar do resumo
+    whole: bool = False          # só na raiz: a fala só sai inteira. Se alguma frase ficou sem ler, sai só a da casa
 
 @dataclass(frozen=True, slots=True)
 class Call:
@@ -157,6 +158,8 @@ Check = Callable[[tuple[str, ...], Table], Mapping[int, str]]  # frases a tirar 
                                  # a direta confere valor, não sentido. Em 29/12/2026 a que pensa deixou passar 0 de 60
                                  # valores trocados, 0 de 20 frases falsas e 2 de 9 dias trocados; a direta, mesmo
                                  # escrevendo a prova antes, 1, 2 e 4 (branch concierge/revisao-2, só registro)
+UNREAD = "não deu para conferir"    # o motivo da frase que ninguém leu. Não é recusa: escrever de novo não a conserta, e quem
+                                 # confere já repetiu a leitura. A pessoa ouve da casa que faltou algo
 Reader = Callable[[str, tuple[str, ...]], tuple[bool, bool] | None]    # (última mensagem entregue, falas do lote) ->
                                  # (aceitou ou recusou, disse mais alguma coisa) | None: não respondeu à pergunta
 

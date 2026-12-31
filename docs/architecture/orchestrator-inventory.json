@@ -3333,6 +3333,7 @@
             "Store",
             "Table",
             "TurnRecord",
+            "UNREAD",
             "View"
           ]
         }

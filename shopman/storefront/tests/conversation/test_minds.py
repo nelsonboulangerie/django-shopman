@@ -7,7 +7,6 @@ import threading
 import time
 import traceback
 from concurrent.futures import Future
-from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -18,7 +17,7 @@ from shopman.shop.conversational.kernel.model import INSTRUCTION
 from shopman.shop.models import AIConnection, AiInvocation, AiSpendDay
 from shopman.storefront.concierge.metrics import TurnMeter
 from shopman.storefront.conversation import minds, shell
-from shopman.storefront.tests.conversation._phone import VOICE, say
+from shopman.storefront.tests.conversation._phone import VOICE, ask, say
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 CUT = '{"lines": []}'
@@ -218,11 +217,7 @@ def test_when_no_line_is_read_the_turn_hears_the_failure():
 def test_a_cut_line_is_read_again_while_the_turn_would_still_write_again(left, asked):
     """31/12, na página: com 4 s de prazo a frase cortada não se releu, e o turno reescreveu e reviu a fala inteira, em 20 s."""
     judge = Judge(l1=[CUT_OFF])
-    if asked == 6:
-        assert judge.reads(left=lambda: left) == {}
-    else:
-        with pytest.raises(minds.Failed, match="cortada"):        # e ninguém mais a leria: a fala não sai sem ela, calada
-            judge.reads(left=lambda: left)
+    assert judge.reads(left=lambda: left) == ({} if asked == 6 else {1: NOT_READ})
     assert len(judge.seen) == asked
 
 
@@ -235,11 +230,7 @@ def test_a_line_that_does_not_come_back_does_not_hold_the_others(monkeypatch, ca
     free, began = threading.Event(), time.monotonic()
     try:
         judge = Judge(l1=[(lambda: free.wait(9) and "") if said == "never" else said for said in says])
-        if ends > 1:
-            assert judge.reads(left=lambda: began + ends - time.monotonic()) == {1: NOT_READ}
-        else:
-            with pytest.raises(minds.Failed, match="a tempo"):
-                judge.reads(left=lambda: began + ends - time.monotonic())
+        assert judge.reads(left=lambda: began + ends - time.monotonic()) == {1: NOT_READ}
         assert not free.is_set() and time.monotonic() - began < 3
     finally:
         free.set()
@@ -273,20 +264,25 @@ def test_the_approved_beginning_goes_out_and_the_writer_hears_which_line_and_why
     assert any("Motivo: a mesa não mostra bolo. Frase: Temos bolo." in table for table in phone.mind.read)
 
 
-def test_at_the_end_of_the_time_the_line_nobody_read_does_not_vanish_in_silence(phone, monkeypatch):
-    """A não lida pode ser o "não temos", ou o aviso da alergia: a fala não sai pela metade como se fosse inteira."""
-    monkeypatch.setattr(shell, "PROFILE", replace(shell.PROFILE, deadline_s=1))
-    phone.mind.cuts = {"Não temos bolo.": 9}
-    heard = phone.says("tem bolo?", lambda: time.sleep(1.1) or say("Oi!", "Não temos bolo."))
-    assert shell.FAILED in heard and "Oi!" not in heard and "Não temos bolo." not in heard, heard
+ENDS = "Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP."
 
 
-def test_all_cut_goes_back_to_the_writer_and_nobody_else_reads_again(phone):
-    """Quem repete é um só: duas leituras por frase, nunca quatro."""
-    phone.mind.cuts = {"Oi!": 9, "Tudo bem?": 9}
-    heard = phone.says("oi", say("Oi!", "Tudo bem?"), say("Olá."))
-    assert "Olá." in heard and "Oi!" not in heard and phone.mind.cuts == {"Oi!": 7, "Tudo bem?": 7}
-    assert any(f"Motivo: {NOT_READ}. Frase: Oi!" in table for table in phone.mind.read)
+@pytest.mark.parametrize(("lines", "cut", "told"), [
+    (("Oi!", "Não temos bolo."), "Não temos bolo.", ("Oi!", shell.FAILED, ENDS)),
+    (("Não temos bolo.", "Gostaria de croissant?"), "Não temos bolo.", (shell.FAILED, ENDS)),
+    (("Oi!",), "Oi!", (shell.FAILED, ENDS)),
+])
+def test_the_person_hears_that_something_is_missing_when_a_line_is_not_read(phone, lines, cut, told):
+    """A não lida pode ser o "não temos": não some calada, e a fala não se escreve de novo. Duas leituras por frase, e só."""
+    phone.mind.cuts = {cut: 9}
+    assert phone.says("tem bolo?", say(*lines)) == "\n\n".join(told) and phone.mind.cuts == {cut: 7}
+
+
+def test_with_an_allergy_told_the_speech_goes_out_whole_or_not_at_all(phone):
+    phone.says("sou alérgico a ovos", ask("allergy", about="ovos", whose="", words="sou alérgico a ovos"), say())
+    phone.mind.cuts = {"O bolo leva ovos.": 9}
+    heard = phone.says("e o bolo?", say("Temos bolo de fubá.", "O bolo leva ovos."))
+    assert heard.startswith(shell.FAILED) and "fubá" not in heard, heard
 
 
 def test_the_time_left_is_the_one_of_the_turn(phone, monkeypatch):
