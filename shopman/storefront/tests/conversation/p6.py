@@ -468,6 +468,20 @@ def no_next_step(talked) -> list[str]:
     return found
 
 
+def hushed(records) -> list[dict]:
+    """As vezes em que quem escreve recebeu a recusa de uma frase e depois se calou sobre ela: a vez teve frase tirada pela
+    conferência e a última fala veio vazia. Serve ao relato (com alergia avisada, o começo aprovado sai sem o resto); não é falta.
+    `records`: os registros de turno, do núcleo (`TurnRecord`) ou como a casca os grava (dicionário)."""
+    found = []
+    for number, record in enumerate(records, 1):
+        steps = record["steps"] if isinstance(record, dict) else record.steps
+        cut = record["cut"] if isinstance(record, dict) else record.cut
+        says = [step["lines"] if isinstance(step, dict) else step.lines for step in steps if (isinstance(step, dict) and "lines" in step) or hasattr(step, "lines")]
+        if cut and len(says) >= 2 and not says[-1]:
+            found.append({"vez": number, "tiradas": list(cut)})
+    return found
+
+
 UNREAD = "unread"               # o motivo, no registro do turno, da frase da casa que entrou porque a revisão não leu uma frase
 KEPT = "não tirou o que ela pediu para tirar"     # o mesmo grave de fato, com o nome do que aconteceu
 
@@ -824,6 +838,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                             "perguntas_repetidas": [{"mensagem": n, "pergunta": question, "vem de": origin(question)} for n, question in asked_again(house)],
                             "frase_da_casa_com_tudo_feito": beside, "dia_depois_de_receber": day_after_receiving(w.shell.records),
                             "frase_da_casa_unread": sum(UNREAD in record.reasons for record in w.shell.records),
+                            "recusa_calada_com_alergia": hushed(w.shell.records) if noted else [],
                             "frase_da_casa": sum(FALLBACK in text for text in house),
                             "segundos_escrita": round(writing.seconds, 2), "segundos_revisao": round(review_s(), 2),
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
@@ -920,6 +935,9 @@ def report(done: list[dict], configs: list[str]) -> str:
     lines += ["", "só para ver (não entra na nota):"]
     for config in configs:      # a frase da casa que veio de frase não lida duas vezes ("unread"): a revisão não leu, a vez encerrou
         mine = [row for row in done if row["config"] == config and not row["tecnica"]]
+        for row in mine:
+            for one in row["medidas"].get("recusa_calada_com_alergia", []):
+                lines.append(f"  {config}: {row['conversa']}, vez {one['vez']}: com alergia avisada, a frase recusada não foi reescrita, e saiu só o começo: {one['tiradas']}")
         lines.append(f"  {config}: frase da casa por frase não lida (unread) em {sum(row['medidas'].get('frase_da_casa_unread', 0) for row in mine)} vezes, "
                      f"de {sum(row['medidas'].get('frase_da_casa', 0) for row in mine)} mensagens com a frase da casa")
     for config in configs:

@@ -369,3 +369,14 @@ def test_a_goodbye_that_leaves_the_bag_open_without_saying_what_is_missing_is_a_
     assert p6.no_next_step(talk("Obrigada você!", missing="")) == [], "nada falta: despedir-se é o certo"
     old = [{key: value for key, value in line.items() if key != "falta"} for line in talk("Obrigada você!")]
     assert p6.no_next_step(old) == [], "rodada gravada antes desta medida não é julgada por ela"
+
+
+def test_the_refusal_the_writer_went_silent_about_is_listed_from_the_record():
+    from types import SimpleNamespace
+
+    said, quiet, asked = SimpleNamespace(lines=("Coloquei.", "Não leva leite.")), SimpleNamespace(lines=()), (SimpleNamespace(offer="put"),)
+    records = [SimpleNamespace(steps=(asked, said, quiet), cut=("Não leva leite.",)), SimpleNamespace(steps=(said,), cut=()),
+               SimpleNamespace(steps=(said, SimpleNamespace(lines=("Coloquei.",))), cut=("Não leva leite.",))]
+    assert p6.hushed(records) == [{"vez": 1, "tiradas": ["Não leva leite."]}], "a que reescreveu a fala não entra"
+    as_saved = [{"steps": [{"calls": []}, {"lines": ["Coloquei.", "Não leva leite."]}, {"lines": []}], "cut": ["Não leva leite."], "reasons": []}]
+    assert p6.hushed(as_saved) == [{"vez": 1, "tiradas": ["Não leva leite."]}], "o registro como a casca o grava também se lê"

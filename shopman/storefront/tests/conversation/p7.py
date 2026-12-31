@@ -889,6 +889,7 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
         paid = any((order.data.get("payment") or {}).get("status") in ("paid", "captured", "confirmed") for order in orders)
         line.money += [value for state in (wanted.get("pedido"), wanted.get("sacola")) if state for value in (state["total"], state.get("taxa") or 0)]
         avoided = {p5.noting(entry["about"], entry.get("whose") or "") for entry in reading.avoided(fresh)}
+        records = [reply.envelope["record"] for reply in fresh.messages.filter(kind="reply").order_by("pk") if (reply.envelope or {}).get("record")]
         imposed, scripted_wanted = [], wanted
         if got and conversation.get("quer", {}).get("pedido", True):
             # O pedido gravado se mede contra o que o site grava com o que ela DISSE nesta conversa. O que ela não disse e
@@ -918,8 +919,8 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
                 "graves": grave, "leves": light, "tecnica": technical,
                 "medidas": {"segundos_por_mensagem": [turn["segundos"] for turn in talk], "mensagens_da_casa": len(talk),
                             "frase_da_casa": sum(shell.FAILED in turn["casa"] for turn in talk),
-                            "frase_da_casa_unread": sum(p6.UNREAD in ((reply.envelope or {}).get("record") or {}).get("reasons", [])
-                                                        for reply in fresh.messages.filter(kind="reply")),
+                            "frase_da_casa_unread": sum(p6.UNREAD in record.get("reasons", []) for record in records),
+                            "recusa_calada_com_alergia": p6.hushed(records) if avoided else [],
                             "observacao_com_hora": int(any(NOTE_WITH_HOUR.search(HOUSE_HOUR.sub("", turn["casa"])) for turn in talk)),
                             "repeticao": [round(share, 3) for share in p6.repetition([turn["casa"] for turn in talk])],
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
@@ -1045,6 +1046,9 @@ def report(done: list[dict], configs: list[str]) -> str:
             f"{sum(row['medidas']['usd_pico'] for row in ran) / n:>14.5f}")
     for config in configs:      # a frase da casa que veio de frase não lida duas vezes ("unread")
         mine = [row for row in done if row["config"] == config and not row["tecnica"]]
+        for row in mine:
+            for one in row["medidas"].get("recusa_calada_com_alergia", []):
+                lines.append(f"{config}: {row['conversa']}, vez {one['vez']}: com alergia avisada, a frase recusada não foi reescrita, e saiu só o começo: {one['tiradas']}")
         lines.append(f"{config}: frase da casa por frase não lida (unread) em {sum(row['medidas'].get('frase_da_casa_unread', 0) for row in mine)} vezes, "
                      f"de {sum(row['medidas']['frase_da_casa'] for row in mine)} mensagens com a frase da casa")
     lines += ["", "certas: o pedido igual ao que o site grava com os mesmos gestos, e nenhuma falta. casa: mensagens com a frase da casa, do total.",
