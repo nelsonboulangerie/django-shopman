@@ -35,7 +35,7 @@ from shopman.shop.projections.opening_hours import format_shifts
 from shopman.shop.projections.order_tracking import build_tracking
 from shopman.shop.projections.ready_promise import day_label_for
 from shopman.shop.services import business_calendar as calendar
-from shopman.shop.services import order_view_link, session_transfer, substitutes
+from shopman.shop.services import order_view_link, promotions, session_transfer, substitutes
 from shopman.shop.services.auth import customer_by_ref
 from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH, get_open_session
 from shopman.shop.services.channel_policy import resolve_channel_policy
@@ -458,8 +458,10 @@ def _receiving(page: _Page) -> None:
     groups = page.customer.price_tiers.values_list("ref", flat=True) if page.customer else ()
     minimum = carts.build_delivery_minimum_progress(0, page.channel)
     free = carts.build_free_delivery_progress(0, page.channel, price_tier_refs=groups)
+    reach, spared = promotions.delivery_reach()
     page.add(
-        "Entrega", not (page.cart and page.cart.data.get("delivery_address")) and "a área e a taxa dependem do endereço, com número, na sacola",
+        "Entrega", reach and f"até {json_quantity(reach)} km da loja".replace(".", ","), spared and f"não entrega: {', '.join(spared)}",
+        not (page.cart and page.cart.data.get("delivery_address")) and "a área e a taxa dependem do endereço, com número, na sacola",
         f"pedido mínimo {_money(minimum.minimum_q)}" if minimum else None,
         f"grátis a partir de {_money(free.threshold_q)}" if free else None,
     )

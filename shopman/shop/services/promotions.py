@@ -335,6 +335,21 @@ def match_distance_band(distance_km: float) -> Any | None:
     return DeliveryDistanceBand.match(distance_km)
 
 
+def delivery_reach() -> tuple[Any | None, list[str]]:
+    """Até onde a casa entrega, para dizer antes do endereço: ``(km da maior faixa, as zonas que ficam de fora)``.
+
+    Quem decide é o endereço (``DeliveryFeeModifier``). A zona se diz pelo nome que a casa lhe deu no cadastro: o prefixo
+    de CEP não diz nada a ninguém. Sem o ponto da loja não há distância, e não se diz nenhuma.
+    """
+    from shopman.shop.models import DeliveryDistanceBand, DeliveryZone, Shop
+
+    shop = Shop.load()
+    placed = shop is not None and shop.latitude is not None and shop.longitude is not None
+    reach = DeliveryDistanceBand.objects.filter(is_active=True).order_by("-max_distance_km").values_list("max_distance_km", flat=True).first()
+    out = DeliveryZone.objects.filter(is_active=True, mode=DeliveryZone.MODE_EXCLUDE).values_list("name", flat=True)
+    return reach if placed else None, list(out)
+
+
 def birthday_benefit_available(customer, day, *, exclude_order_ref: str = "", session=None) -> bool:
     """O aniversário de ``customer`` em ``day`` ainda dá o desconto de aniversário?
 
