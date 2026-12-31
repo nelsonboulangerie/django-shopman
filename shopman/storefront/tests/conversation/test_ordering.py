@@ -223,6 +223,21 @@ def _lacks_only_the_payment(world):
 PIX = ask("receive", mode="", day="", time="", place="", pay="pix")
 
 
+def test_the_payment_and_the_closing_said_together_are_one_step(phone):
+    """O mesmo "pix, pode fechar", num passo só: a IA não precisa pedir outra vez, e o resumo já conta o Pix."""
+    _lacks_only_the_payment(phone.world)
+    both = {"calls": [*PIX["calls"], *ask("close")["calls"]]}
+    heard = phone.says("pix, pode fechar", both, say())
+    assert heard.startswith("Seu pedido:") and "Pagamento: Pix" in heard and heard.endswith("Posso registrar?"), heard
+
+
+def test_what_was_said_with_the_closing_stays_when_something_is_still_missing(phone):
+    act(phone.world, receive(mode="pickup"))
+    heard = phone.says("no pix, pode fechar", {"calls": [
+        *ask("receive", mode="", day="", time="", place="", pay="pix")["calls"], *ask("close")["calls"]]}, say())
+    assert heard.startswith("Fica com pagamento Pix.") and heard.endswith(WHEN) and heard.count("?") == 1, heard
+
+
 def test_the_question_that_was_answered_does_not_take_the_place_of_the_summary(phone):
     """Treino r15, f02 e g01: "pix", e a pessoa lia "Como você prefere pagar?" e "O seu pedido ainda não foi registrado."."""
     _lacks_only_the_payment(phone.world)

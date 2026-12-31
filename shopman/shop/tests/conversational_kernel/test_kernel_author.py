@@ -893,6 +893,26 @@ def test_the_reason_that_still_holds_is_said_whatever_else_was_done():
     assert out.parts == ("Que dia?", "put A 2 feito.")
 
 
+def test_what_opens_the_door_and_the_door_are_one_step():
+    """"No Pix, pode fechar": fechar ainda não dava, e o passo inteiro caía, com a pergunta que a pessoa acabara de responder."""
+    out, record, model = run(Counter(has={"A": 1}), Desk(text("sábado, e fecha")), (SATURDAY, CLOSE), Say(()))
+    assert out.parts == ("day sábado feito.", ASKS) and record.acts == (("m1:1", "applied"),) and len(model.tables) == 2
+
+
+@pytest.mark.parametrize("step", [(put("A", 1), CLOSE), (CLOSE, put("A", 1))])
+def test_the_door_that_stays_closed_does_not_undo_the_rest_and_says_what_is_missing_now(step):
+    out, _, _ = run(Counter(), Desk(text("um A, e fecha")), step, Say(()))
+    assert out.parts == ("put A 1 feito.", "Que dia?")
+
+
+@pytest.mark.parametrize("step", [(put("A", 60), CLOSE), (put("A", 100), CLOSE), (MENU, CLOSE)])
+def test_the_door_does_not_help_what_does_not_fit(step):
+    """Recusado pela loja, fora do esquema, ou só uma consulta ao lado: nada muda, como antes."""
+    store = Counter()
+    run(store, Desk(text("fecha")), step, Say(("Quantos?",)))
+    assert store.has == {} and not [change for change, state, _text in store.log if state == "applied"]
+
+
 @pytest.mark.parametrize("seed", range(300))
 def test_any_story_that_repeats_things_keeps_one_word_about_each(seed):
     """Histórias sorteadas, em que quase tudo se repete: o que se fez, se fez uma vez, e nada do que a pessoa precisa saber se perde."""
