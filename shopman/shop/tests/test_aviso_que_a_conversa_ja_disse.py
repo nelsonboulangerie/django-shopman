@@ -121,6 +121,30 @@ def test_what_the_conversation_cancelled_is_not_said_again(talk, sent):
     assert _runs(notice).get("reason") == "told_in_conversation" and not sent
 
 
+NO_CARD = "Pedido WHATSAPP-1 registrado. Total: R$ 18,00.\n\nO cartão não está disponível agora, e nada foi cobrado. Pague com Pix."
+
+
+@pytest.mark.parametrize("state, reason, went", [
+    ("accepted", "told_in_conversation", []), ("not_applied", None, ["payment_failed"]),
+])
+def test_the_charge_that_failed_with_the_order_is_told_by_its_receipt(talk, sent, state, reason, went):
+    """A cobrança falha no registro, e o recibo, que sai logo depois, já diz isso e o que fazer."""
+    notice = _notice(_order(talk), "payment_failed")
+    assert _runs(notice).get("status") == "waiting" and not sent
+    _answers(talk, state, NO_CARD)
+    assert _runs(notice).get("reason") == reason and notice.status == "done" and sent == went
+
+
+def test_the_charge_that_failed_after_the_receipt_goes_at_once(talk, sent):
+    """O recibo de antes não sabia da falha, e a conversa de agora, que cita o pedido, pode ser sobre outra coisa."""
+    order = _order(talk)
+    _answers(talk)
+    Conversation.objects.filter(pk=talk.pk).update(claim_until=timezone.now() + timedelta(seconds=120))
+    notice = _notice(order, "payment_failed")
+    _answers(talk, text="O pedido WHATSAPP-1 é para sábado.")
+    assert _runs(notice).get("status") == "accepted" and sent == ["payment_failed"]
+
+
 @pytest.mark.parametrize("template, data", [
     ("order_cancelled", {"cancelled_by": "operator"}),        # quem cancelou foi a loja: a conversa não sabe
     ("order_accepted", {}), ("order_ready_pickup", {}),

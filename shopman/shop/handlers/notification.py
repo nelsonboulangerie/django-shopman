@@ -355,20 +355,23 @@ class NotificationSendHandler:
     def _said_in_conversation(message: Directive, order, template: str) -> str:
         """O pedido feito, ou cancelado, na conversa: ``said`` se a resposta dela chegou ao canal, ``answering`` se ainda está saindo.
 
-        No cancelamento, só a resposta posterior ao aviso, que nasce com ele: a do registro também diz o pedido.
+        No cancelamento, só a resposta posterior ao aviso, que nasce com ele: a do registro também diz o pedido. A cobrança
+        que falhou, só se o recibo do pedido ainda não tinha saído: ele a conta. A que falha depois é notícia nova.
         Sem resposta aceita, ``""``: o aviso sai.
         """
         from shopman.shop.models import Conversation, ConversationMessage
 
         talk_id = (((order.snapshot or {}).get("data") or {}).get("concierge") or {}).get("conversation_id")
-        its_own = template == "order_received" or (
+        its_own = template in ("order_received", "payment_failed") or (
             template == "order_cancelled" and (order.data or {}).get("cancelled_by") == "concierge")
         if not talk_id or not its_own:
             return ""
-        said = ConversationMessage.objects.filter(
+        replies = ConversationMessage.objects.filter(
             conversation_id=talk_id, kind=ConversationMessage.Kind.REPLY, text__contains=order.ref,
-            transport_state__in=("accepted", "delivered", "read"),
         )
+        if template == "payment_failed" and replies.filter(created_at__lt=message.created_at).exists():
+            return ""
+        said = replies.filter(transport_state__in=("accepted", "delivered", "read"))
         if template == "order_cancelled":
             said = said.filter(created_at__gte=message.created_at)
         if said.exists():

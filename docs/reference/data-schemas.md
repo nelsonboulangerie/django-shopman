@@ -1279,7 +1279,8 @@ essas Directives sem reconciliação autorizada (G03/G07).
 A `dedupe_key` é `notification.send:<ref>:<template>`, e ganha `:<ocorrência>` (`notification.send(..., occurrence=)`) nos avisos que se repetem legitimamente no mesmo pedido: `order_rescheduled` (uma por troca de data), `order_updated` (uma por edição), os três do "Avisar o cliente" (`order_delayed`, `order_item_missing`, `order_reschedule_needed`: um por toque do Caixa, `services.customer_notice`) e `payment_refunded` (uma por estorno: a ocorrência é a chave de idempotência do estorno, então o retry do mesmo estorno não avisa duas vezes). O `payment_refunded` só sai do estorno feito pelo GATEWAY (Pix/cartão online); estorno sem gateway (maquininha, cobrança externa, Pix atestado no balcão) não avisa.
 `waiting` (`reason: "conversation_answering"`, `outcome: not_applied`) é o aviso do pedido feito, ou cancelado, na
 conversa do WhatsApp enquanto a resposta dela ainda está saindo; a directive tenta de novo pela régua própria. Se a
-resposta chegou ao canal, fecha `skipped` com `reason: "told_in_conversation"`; se não, o aviso sai.
+resposta chegou ao canal, fecha `skipped` com `reason: "told_in_conversation"`; se não, o aviso sai. O `payment_failed`
+entra na regra só se a cobrança falhou antes de o recibo do pedido sair; a que falha depois sai na hora.
 `skipped` com `reason: "rescheduled"` é o lembrete de véspera (`preorder_reminder`)
 que um reagendamento substituiu: a directive fecha `done` sem envio e outra nasce com a
 data nova (`services.reschedule`).
