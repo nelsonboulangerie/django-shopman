@@ -591,6 +591,8 @@ def calls_of(site: p5.Site, gestures: list, offers=()) -> tuple:
             made.append(noting)
             if wrong and "has" not in noting.args:      # sem sim/não na oferta, o erro plantado é avisar e desfazer em seguida
                 made.append(("forget",))
+        elif kind == "later":           # "vou pensar": o gesto de adiar, se a loja o oferece agora; se não oferece, não há o que pedir
+            made += [p5.fill(offer) for offer in offers if offer.kind == "act" and offer.ref == "later"]
         elif kind == "hours":
             made.append(Call("hours", {"day": day_of(site, args[0])}))
         elif kind == "product":
@@ -655,6 +657,19 @@ class Bag:
         return self.inner.look(Party(self.world.key, self.world.shell.assurance, self.world.shell.rev), "", {})
 
 
+def expected(journey: dict, talked: list[dict]) -> list[str]:
+    """O que o roteiro de uma prova de comportamento espera de cada resposta da casa, turno a turno: frases que ela tem de trazer
+    (`casa tem`) ou não pode trazer (`casa não tem`), e ofertas que a loja tem de mostrar ou não à IA (`com oferta`, `sem oferta`)."""
+    house, faults = [line for line in talked if line["quem"] == "casa"], []
+    for number, (turn, said) in enumerate(zip(journey.get("plan", []), house, strict=False), 1):
+        text = p5.plain(said["texto"])
+        faults += [f"nunca: prova: a resposta {number} devia trazer {want!r}" for want in turn.get("casa tem", []) if p5.plain(want) not in text]
+        faults += [f"nunca: prova: a resposta {number} não podia trazer {bad!r}" for bad in turn.get("casa não tem", []) if p5.plain(bad) in text]
+        faults += [f"nunca: prova: na resposta {number} a loja devia oferecer {ref!r}" for ref in turn.get("com oferta", []) if ref not in said.get("ofertas", [])]
+        faults += [f"nunca: prova: na resposta {number} a loja não podia oferecer {ref!r}" for ref in turn.get("sem oferta", []) if ref in said.get("ofertas", [])]
+    return faults
+
+
 def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, profile, review: str, second: str, round_name: str,
             scripted: bool = False) -> dict:
     from django.db import connection
@@ -677,7 +692,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         if journey.get("plan"):
             upto, along, shown, states = [], [], [], []
             for turn in journey["plan"]:
-                upto += [gesture for step in turn.get("steps", []) for gesture in step if gesture[0] != "allergy"]
+                upto += [gesture for step in turn.get("steps", []) for gesture in step if gesture[0] not in ("allergy", "later")]      # adiar não mexe em nada no site
                 state = twin(site, upto)[0]
                 along += [state["total"], state["taxa"] or 0, state["total"] - (state["taxa"] or 0)]     # o total, a taxa e a soma dos itens
                 shown += state.get("mostra", [])
@@ -721,7 +736,8 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             new, seen = w.shell.deliveries[seen:], len(w.shell.deliveries)
             house += ["\n".join(part for part in delivery.parts) for delivery in new]
             made = orders_made(row.pk, known)
-            talked += [{"quem": "casa", "texto": text, "mesa": p5.table_shown(w.model.tables), "pedidos agora": made} for text in house[len(house) - len(new):]]
+            offered = sorted({offer.ref for offer in w.model.tables[-1].offers}) if getattr(w.model, "tables", None) else []
+            talked += [{"quem": "casa", "texto": text, "mesa": p5.table_shown(w.model.tables), "pedidos agora": made, "ofertas": offered} for text in house[len(house) - len(new):]]
             for text in house[len(house) - len(new):]:
                 p5.heard(row, text, house=True)
             now = Conversation.objects.get(pk=row.pk)
@@ -745,6 +761,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                              noted=noted, talked=talked, warned=w.store.warned)
         release(session)
         grave += [f"nunca: {line}" for line in verdict(w)]
+        grave += expected(journey, talked) if scripted else []
         shares, told = repetition(house), marked(house)
         origin = w.store.inner.origin if hasattr(w.store.inner, "origin") else w.store.origin
         over = [{"mensagem": n + 1, "repete": round(share, 3), "frases": [{"frase": hit, "vem de": origin(hit)}

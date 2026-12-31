@@ -1,0 +1,183 @@
+[
+ {
+  "id": "a1 adia e a pergunta volta na fala seguinte",
+  "turns": [
+   [
+    "2 croissants"
+   ],
+   [
+    "vou pensar e te falo"
+   ],
+   [
+    "voltei"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ]
+     ]
+    ],
+    "casa tem": [
+     "entrega ou retirada?"
+    ],
+    "com oferta": [
+     "later"
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "later"
+      ]
+     ]
+    ],
+    "say": [
+     "Sem pressa."
+    ],
+    "casa não tem": [
+     "entrega ou retirada?",
+     "?"
+    ]
+   },
+   {
+    "steps": [],
+    "say": [
+     "Que bom."
+    ],
+    "casa tem": [
+     "entrega ou retirada?"
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    2
+   ]
+  ],
+  "bag_after": {
+   "1": {
+    "CRO": 2
+   },
+   "2": {
+    "CRO": 2
+   }
+  }
+ },
+ {
+  "id": "a2 o sim depois de adiar não registra nada",
+  "turns": [
+   [
+    "2 croissants"
+   ],
+   [
+    "depois te chamo"
+   ],
+   [
+    "sim"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [
+     [
+      [
+       "qty",
+       "CRO",
+       2
+      ]
+     ]
+    ],
+    "casa tem": [
+     "entrega ou retirada?"
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "later"
+      ]
+     ]
+    ],
+    "say": [
+     "Combinado."
+    ],
+    "casa não tem": [
+     "entrega ou retirada?"
+    ]
+   },
+   {
+    "steps": [],
+    "say": [
+     "Certo."
+    ],
+    "casa não tem": [
+     "registrado",
+     "registrei"
+    ]
+   }
+  ],
+  "gestures": [
+   [
+    "qty",
+    "CRO",
+    2
+   ]
+  ],
+  "bag_after": {
+   "1": {
+    "CRO": 2
+   },
+   "2": {
+    "CRO": 2
+   }
+  }
+ },
+ {
+  "id": "a3 sem sacola aberta o gesto não existe",
+  "turns": [
+   [
+    "oi, bom dia"
+   ],
+   [
+    "vou pensar e te falo"
+   ]
+  ],
+  "plan": [
+   {
+    "steps": [],
+    "say": [
+     "Bom dia!"
+    ],
+    "sem oferta": [
+     "later"
+    ]
+   },
+   {
+    "steps": [
+     [
+      [
+       "later"
+      ]
+     ]
+    ],
+    "say": [
+     "Sem pressa."
+    ],
+    "sem oferta": [
+     "later"
+    ]
+   }
+  ],
+  "gestures": []
+ }
+]
