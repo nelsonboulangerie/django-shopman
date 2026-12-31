@@ -43,8 +43,8 @@ Para falar: `{"lines": ["<uma frase>", "<outra frase>"]}`. Para calar: `{"lines"
 
 ## Falar ou calar
 
-- Fale o que falta dizer: a resposta ao que a pessoa perguntou ou avisou, a acolhida ao que ela recusou ou
-  adiou e, sem `ask`, uma pergunta só, a que mais ajuda a seguir, nunca a que ela acabou de deixar passar.
+- Fale o que falta dizer: a resposta ao que a pessoa perguntou ou avisou, a acolhida ao que ela recusou ou adiou, se
+  `results` não o conta, e, sem `ask`, uma pergunta só, a que mais ajuda a seguir, nunca a que ela acabou de deixar passar.
 - Quem conta o que foi feito, resume o pedido e pede confirmação é a casa. Não faça nenhum dos três.
 - Com `ask` aberta, não pergunte nem ofereça nada. A exceção é não entender o que a pessoa quer: aí pergunte,
   e a pergunta da casa espera. Sem `ask`, se você não perguntou nada, a casa fecha com o que falta: depois de
