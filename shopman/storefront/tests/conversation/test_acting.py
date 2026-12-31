@@ -388,7 +388,7 @@ def test_the_day_that_has_less_says_how_many(world):
     refused = act(world, receive(day=_in(2).isoformat()), slot="m3:1")
     say = reading._label(_in(2))
     assert state(world) == before and refused.block.text == (
-        f"Para {say}, consigo até 2 Pão de campanha. Você pode diminuir a quantidade, seguir para {say} sem esse item, ou deixar a sacola como está.")
+        f"Para {say}, consigo até 2 Pão de campanha. Gostaria de diminuir a quantidade, seguir para {say}, sem esse item ou deixar a sacola como está?")
     Quant.objects.filter(sku="GEL").update(_quantity=0, _allow_quantity_update=True)
     refused = act(world, receive(day=_in(2).isoformat()), slot="m4:1").block.text
     assert refused.startswith(f"Pão de campanha e Geleia não estão disponíveis na quantidade pedida para {say}. Consigo até 2 Pão de campanha.")
@@ -699,7 +699,8 @@ def test_the_item_that_the_new_day_does_not_have_is_named(world):
     before = state(world)
     refused = act(world, receive(day=_in(2).isoformat()), slot="m2:1")
     assert refused.state == "refused" and state(world) == before
-    assert refused.block.text.startswith("Bolo de fubá não está disponível para ") and "deixar a sacola como está" in refused.block.text
+    assert refused.block.text.startswith("Bolo de fubá não está disponível para ") and refused.block.text.endswith(
+        f". Gostaria de seguir para {reading._label(_in(2))}, sem esse item ou deixar a sacola como está?")
 
 
 @pytest.mark.parametrize("kind", ["delivery_minimum_q", "minimum_order_q"])
@@ -725,7 +726,7 @@ def test_outside_the_area_the_cart_is_the_one_of_the_site(world):
     world.shop.save()
     DeliveryDistanceBand.objects.create(shop=world.shop, max_distance_km=1, fee_q=900)
     text = act(world, where("Rua Goiás, 45", complement="casa 2"), slot="m2:1").block.text
-    assert text == "Esse endereço está fora da nossa área de entrega. Se preferir, mande outro endereço ou escolha a retirada."
+    assert text == "Esse endereço está fora da nossa área de entrega. Gostaria de mandar outro endereço ou prefere a retirada?"
     mine = cart(world)
     other = Client()
     journey.authenticate(other, journey.make_customer(first_name="Outra", phone="+5543988887777"))
