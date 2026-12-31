@@ -220,7 +220,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
         *([_look("question", "A resposta da casa a uma destas perguntas, e só a elas: " + "; ".join(
             f"{item.ref}: {item.question}" for item in questions), {"about": {"enum": [item.ref for item in questions]}})]
           if questions else []),
-        *_acts(page, list(items)),
+        *_acts(page, items),
     )
 
 
@@ -233,12 +233,16 @@ def _act(ref: str, what: str, /, *, sets: Iterable[str] = (), **args: Json) -> O
     return Offer(ref, "act", what, args, True, "", asks=False, sets=tuple(sets))
 
 
-def _acts(page: _Page, skus: list[str]) -> list[Offer]:
-    """O que se pode mudar. Toda oferta declara o resultado, e "" mantém o que já está."""
-    kinds, twins = resolve_channel_policy(page.channel).fulfillment_types, [name for name in lines_of(page.cart) if name not in skus]
+def _acts(page: _Page, items: Mapping) -> list[Offer]:
+    """O que se pode mudar. Toda oferta declara o resultado, e "" mantém o que já está. O item com escolhas entra pela oferta
+    dele, que as diz, como no site; pela geral, que não as diz, só diminui ou sai."""
+    kinds, skus, lines = resolve_channel_policy(page.channel).fulfillment_types, list(items), lines_of(page.cart)
+    twins, held = [name for name in lines if name not in skus], {line["sku"] for line in lines.values()}
     return [
         _act("put", "Quanto deste item fica na sacola, contando os que já estão. Zero tira. Vários, com o dia e o endereço, vão no mesmo passo.",
-             sets=["total_in_cart"], sku={"enum": skus}, total_in_cart=COUNT),
+             sets=["total_in_cart"], sku={"enum": [sku for sku in skus if sku in held or not items[sku].option_groups]}, total_in_cart=COUNT),
+        *(_act(f"put:{sku}", f"Quanto de {item.name}, com exatamente estas escolhas, fica na sacola. Zero tira.",
+               sets=["total_in_cart"], total_in_cart=COUNT, **_picks(item.option_groups)) for sku, item in items.items() if item.option_groups),
         *_changes(page),
         _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
              'endereço, dia ou hora. day é AAAA-MM-DD; time só quando a pessoa diz a que horas quer receber, mesmo que a casa não marque essa hora: a hora em que o item fica disponível não é pedido dela; place é um endereço salvo dela. "" mantém o que está.',
@@ -497,7 +501,7 @@ def _menu(page: _Page, group: str, day: str) -> None:
         _offered(page, item, target, sizes.get(sku))
 
 
-def _product(page: _Page, sku: str) -> list[Offer] | None:
+def _product(page: _Page, sku: str) -> None:
     item = build_product_detail(sku=sku, channel_ref=page.channel, session=page.cart, customer=page.customer)
     if item is None:        # saiu do canal entre a mesa e o pedido
         known = catalog_context.products_by_sku([sku], only_published=False).get(sku)
@@ -527,10 +531,6 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
     if not item.can_add_to_cart:
         other = _instead(page, sku)
         page.add(f"No lugar de {name}", f"a casa tem {other['name']}" if other else "a casa não tem outro parecido")
-    if not item.option_groups:
-        return None
-    return [_act(f"put:{sku}", f"Quanto de {name}, com exatamente estas escolhas, fica na sacola. Zero tira.",
-                 sets=["total_in_cart"], total_in_cart=COUNT, **_picks(item.option_groups))]
 
 
 def _offered(page: _Page, item, day: date | None, size: int | None) -> None:

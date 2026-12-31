@@ -411,6 +411,9 @@ class _Change:
             raise Refused(*WHICH)
         if less and qty >= sum(int(rows[key][1]["qty"]) for key in map(product_options.signature, mine) if key in rows) and qty:
             return False
+        if call.offer == "put" and qty > sum(int(line["qty"]) for _about, line in rows.values()) and product_options.parse(
+                catalog_context.products_by_sku([sku]).get(sku)):
+            raise Refused("", f"put não diz as escolhas deste item. Peça put:{sku}, que as diz.")
         if not qty and product_options.signature(mine[0]) not in rows:        # nada sai: não se diz que saiu
             raise Refused(f"Na sua sacola, esse item está assim: {join_words([line['name'] for _about, line in rows.values()])}. "
                           "Qual você gostaria de tirar?") if rows else Refused(*NOT_IN_CART)
