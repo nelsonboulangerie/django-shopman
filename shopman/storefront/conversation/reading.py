@@ -84,6 +84,7 @@ WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo Whats
          "Falta o endereço da entrega, e a casa o pergunta.")
 #: Na conversa o código vai sozinho na mensagem seguinte. O que nasce depois chega pelo aviso de pagamento do pedido.
 PIX_NEXT, PIX_LATER = "Mando o código Pix na próxima mensagem.", "Avisamos por aqui assim que ele estiver pronto."
+UNREAD = " A pessoa não leu isto: se o dia que ela disse é esse mesmo, diga a ela."        # a recusa do dia, quando só a IA a leu
 NO_PIX = "ainda não há código Pix, e nada foi pago: a casa o manda quando aceitar o pedido ou, na fila da fornada, quando a pessoa confirmar"
 WHERE_AGAIN = "Pode escrever a rua, o número e o bairro da entrega, ou enviar sua localização?"
 EVERYTHING = "tudo"
@@ -492,7 +493,7 @@ def _yours(page: _Page) -> None:
 def _menu(page: _Page, group: str, day: str) -> None:
     target, refusal = chosen_day(day)
     if refusal:
-        page.lines.append(refusal + received(_date(day)))
+        page.lines.append(refusal + received(_date(day)) + (UNREAD if _date(day) else ""))
         return
     catalog = build_catalog(channel_ref=page.channel, collection_ref=None if group == EVERYTHING else group,
                             session=page.cart, customer=page.customer, target_date=target)

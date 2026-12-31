@@ -610,7 +610,9 @@ def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
     assert _hours(world, 3) == "das 9h às 13h"        # horário especial: do intervalo, ninguém disse nada
     assert world.look("hours", day=_in(12).isoformat()).read.splitlines()[:2] == [
         f"Horário de {_day(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}: das 8h às 19h, sem intervalo"]
-    assert world.look("menu", group="tudo", day=_in(1).isoformat()).read.startswith("Estamos fechados nesse dia (Feriado). Escolha outra data. Recebi ")
+    shut = world.look("menu", group="tudo", day=_in(1).isoformat()).read        # treino r17, c15: a IA pulava o dia fechado, que só ela leu
+    assert shut == (f"Estamos fechados nesse dia (Feriado). Escolha outra data. Recebi {_in(1):%d/%m/%Y}, e hoje é {_in(0):%d/%m/%Y}. "
+                    "A pessoa não leu isto: se o dia que ela disse é esse mesmo, diga a ela.")
 
 
 def test_a_shop_without_hours_says_it_does_not_know(world):
@@ -623,7 +625,8 @@ def test_a_shop_without_hours_says_it_does_not_know(world):
 def test_the_menu_refuses_the_days_the_site_refuses(world, day):
     told = world.look("menu", group="tudo", day=day).read
     assert told.startswith(chosen_day(day)[1])
-    assert told.endswith(f"Recebi {day[8:]}/01/{day[:4]}, e hoje é {_in(0):%d/%m/%Y}.") is ("-01-01" in day)        # o ano errado se vê
+    year = f"Recebi {day[8:]}/01/{day[:4]}, e hoje é {_in(0):%d/%m/%Y}.{reading.UNREAD}"        # o ano errado se vê
+    assert told.endswith(year) is ("-01-01" in day) is (reading.UNREAD in told)
 
 
 def test_the_hours_never_answer_for_a_day_of_the_wrong_year(world):
@@ -795,8 +798,8 @@ def test_the_adapter_reads_no_text_and_stays_small():
     ainda não é um pedido, e o endereço repetido diz que nada mudou. Em 31/12, 1855: o recibo diz "das 15h às 15h30"; e 1861: a
     raiz diz o que há hoje. No r8, 1864: e o que se escolhe em cada item; 1865: a
     recusa já pergunta; 1867: e até onde a casa entrega; 1871: o item com
-    escolhas só entra dizendo-as, e o opcional não se pergunta; e 1870: o nome já traz as escolhas."""
+    escolhas só entra dizendo-as, e o opcional não se pergunta; 1870: o nome já traz as escolhas; e 1871: a recusa do dia tem um texto só."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1870
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1871

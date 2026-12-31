@@ -71,7 +71,7 @@ class Refused(Exception):
             text = text.partition(order)[0] + ASKS[field] if order in text else text
         self.text, self.read = text, (read or text) + reading.received(day)
         if day and day < calendar.today():        # quase sempre é a IA que errou o ano; a pessoa não lê o erro que não é dela
-            self.text, self.read = "", f"{self.read} A pessoa não leu isto: se o dia que ela disse é esse mesmo, diga a ela."
+            self.text, self.read = "", self.read + reading.UNREAD
 
 
 def spoken(want: requirements.Requirement) -> str:
