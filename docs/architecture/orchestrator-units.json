@@ -14863,7 +14863,8 @@
           "path": "shopman/shop/services/payment.py",
           "symbols": [
             "cancel",
-            "cancel_stale_intents"
+            "cancel_stale_intents",
+            "void_open_charge"
           ]
         }
       ],
@@ -14871,6 +14872,7 @@
         "service"
       ],
       "domains": [
+        "orderman",
         "payman"
       ],
       "ports": [
@@ -18503,6 +18505,8 @@
           "symbols": [
             "release",
             "_release_locked",
+            "drop_released_charge",
+            "_drop_charge_by_pk",
             "_serve_next_after_commit",
             "_release_holds",
             "_notify_customer",

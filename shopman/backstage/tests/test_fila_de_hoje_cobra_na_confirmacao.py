@@ -43,6 +43,7 @@ from shopman.backstage.services import production
 from shopman.shop.models import Channel, Shop
 from shopman.shop.policies.waitlist_charge import charge_waits_for_the_queue
 from shopman.shop.services import availability, customer_orders, waitlist
+from shopman.shop.services import payment as payment_service
 from shopman.shop.services.operator_orders import confirm_order
 from shopman.storefront.presentation.order_tracking import build_order_tracking
 
@@ -391,3 +392,154 @@ def test_com_cartao_o_pao_pronto_cobra_ao_pedir_como_sempre(
     assert waitlist.state_for(order) == waitlist.NONE
     assert _pagamento(order).get("intent_ref")
     assert _cobrancas(order) == 1
+
+
+# ── A vaga que passou: nada se cobra dali em diante ──────────────────────────
+
+
+@pytest.fixture
+def meio(request):
+    """O Pix da casa, ou o cartão no Stripe de mentira."""
+    if request.param == "card":
+        request.getfixturevalue("stripe_de_teste")
+    return request.param
+
+
+def _cobrancas_vivas(order: Order) -> int:
+    return PaymentIntent.objects.filter(order_ref=order.ref, status__in=("pending", "authorized")).count()
+
+
+def _chamado(ficha, channel, callbacks, *, method: str) -> Order:
+    """O pedido entrou na fila, a fornada saiu e a loja chamou."""
+    lote = _planejar(ficha, _hoje())
+    order = _pedir(channel, 4, callbacks, method=method)
+    with callbacks(execute=True):
+        _iniciar(lote)
+    with callbacks(execute=True):
+        _fechar(lote)
+    order.refresh_from_db()
+    assert waitlist.state_for(order) == waitlist.CONFIRMING
+    assert _cobrancas(order) == 0
+    return order
+
+
+def _a_vaga_passa(order: Order, callbacks) -> None:
+    """O prazo do chamado vence, e a varredura do worker solta a vaga."""
+    fresco = Order.objects.get(pk=order.pk)
+    waitlist._write_state(fresco, deadline=(timezone.now() - timedelta(minutes=1)).isoformat())
+    with callbacks(execute=True):
+        assert waitlist.sweep_expired() == 1
+
+
+def _conferir_pela_tela(order: Order) -> dict:
+    """O POST ``payment/check/`` do acompanhamento, com o acesso de quem fez o pedido."""
+    client = APIClient()
+    session = client.session
+    session[customer_orders.ORDER_ACCESS_SESSION_KEY] = [order.ref]
+    session.save()
+    response = client.post(f"/api/v1/orders/{order.ref}/payment/check/")
+    assert response.status_code == 200, response.content[:300]
+    return response.json()
+
+
+@pytest.mark.parametrize("channel", LOJA)
+@pytest.mark.parametrize("meio", ["pix", "card"], indirect=True)
+def test_a_conferencia_da_tela_nao_cobra_a_vaga_que_passou(
+    ficha, channel, meio, django_capture_on_commit_callbacks,
+):
+    order = _chamado(ficha, channel, django_capture_on_commit_callbacks, method=meio)
+    _a_vaga_passa(order, django_capture_on_commit_callbacks)
+
+    _conferir_pela_tela(order)
+
+    order.refresh_from_db()
+    assert waitlist.state_for(order) == waitlist.RELEASED
+    assert _cobrancas(order) == 0, "a loja disse que nada foi cobrado, e o pão já é de outra pessoa"
+    assert not _pagamento(order).get("intent_ref")
+    assert _prazos_de_pagamento(order) == 0
+
+
+@pytest.mark.parametrize("meio", ["pix", "card"], indirect=True)
+def test_a_cobranca_que_ja_existia_morre_quando_a_vaga_passa(ficha, meio, django_capture_on_commit_callbacks):
+    """Entre o lote e o chamado, ou no aceite de outro canal, a cobrança pode nascer antes da confirmação."""
+    order = _chamado(ficha, "web", django_capture_on_commit_callbacks, method=meio)
+    payment_service.initiate(order)
+    velha = _pagamento(order)["intent_ref"]
+    assert _cobrancas_vivas(order) == 1
+
+    _a_vaga_passa(order, django_capture_on_commit_callbacks)
+
+    assert PaymentIntent.objects.get(ref=velha).status == "cancelled", "o código velho seguia pagável no gateway"
+    pagamento = _pagamento(order)
+    assert pagamento["method"] == meio
+    assert not {"intent_ref", "copy_paste", "qr_code", "checkout_url", "expires_at"} & pagamento.keys()
+    _conferir_pela_tela(order)
+    assert _cobrancas(order) == 1 and _cobrancas_vivas(order) == 0
+
+
+@pytest.mark.parametrize("quando", ["antes de cobrar", "durante o gateway", "depois de cobrar"])
+@pytest.mark.parametrize("meio", ["pix", "card"], indirect=True)
+def test_a_vaga_que_passa_durante_a_conferencia_nao_deixa_cobranca_viva(
+    ficha, meio, quando, monkeypatch, django_capture_on_commit_callbacks,
+):
+    """A varredura do worker solta a vaga enquanto a tela pede a cobrança: em qualquer ordem, nada fica a pagar."""
+    order = _chamado(ficha, "web", django_capture_on_commit_callbacks, method=meio)
+    # A régua da fila responde "pode cobrar", como no intervalo entre o lote e o chamado.
+    monkeypatch.setattr("shopman.shop.policies.waitlist_charge.charge_waits_for_the_queue", lambda *_, **__: False)
+    initiate, persist = payment_service.initiate, payment_service._persist_intent
+
+    def cobrar(pedido):
+        if quando == "antes de cobrar":
+            _a_vaga_passa(order, django_capture_on_commit_callbacks)
+        initiate(pedido)
+        assert _cobrancas(order) == 1
+        if quando == "depois de cobrar":
+            _a_vaga_passa(order, django_capture_on_commit_callbacks)
+
+    def gravar(pedido, **dados):
+        if quando == "durante o gateway":
+            _a_vaga_passa(order, django_capture_on_commit_callbacks)
+        persist(pedido, **dados)
+
+    monkeypatch.setattr(payment_service, "initiate", cobrar)
+    monkeypatch.setattr(payment_service, "_persist_intent", gravar)
+
+    assert customer_orders.ensure_payment_intent(order) is False
+
+    assert waitlist.state_for(order) == waitlist.RELEASED
+    assert _cobrancas_vivas(order) == 0
+    assert not {"intent_ref", "copy_paste", "qr_code", "checkout_url"} & _pagamento(order).keys()
+
+
+@override_settings(SHOPMAN_EFI_WEBHOOK={"webhook_token": "test-efi-token"})
+def test_quem_pagou_antes_de_a_vaga_passar_nao_perde_a_vaga_nem_o_dinheiro(
+    ficha, django_capture_on_commit_callbacks,
+):
+    order = _chamado(ficha, "web", django_capture_on_commit_callbacks, method="pix")
+    payment_service.initiate(order)
+    assert _pagar_pelo_webhook(order, django_capture_on_commit_callbacks).status_code == 200
+    fresco = Order.objects.get(pk=order.pk)
+    waitlist._write_state(fresco, deadline=(timezone.now() - timedelta(minutes=1)).isoformat())
+
+    with django_capture_on_commit_callbacks(execute=True):
+        waitlist.sweep_expired()
+
+    order.refresh_from_db()
+    assert waitlist.state_for(order) != waitlist.RELEASED
+    assert PaymentIntent.objects.get(order_ref=order.ref).status == "captured"
+
+
+def test_o_cartao_recusado_nao_vira_pix_depois_que_a_vaga_passou(
+    ficha, stripe_de_teste, django_capture_on_commit_callbacks,
+):
+    order = _chamado(ficha, "web", django_capture_on_commit_callbacks, method="card")
+    order.data["payment"]["error"] = "gateway_down"
+    order.save(update_fields=["data"])
+    assert payment_service.pix_switch_blocker(order) == "", "a troca caberia, não fosse a vaga"
+    _a_vaga_passa(order, django_capture_on_commit_callbacks)
+    order.refresh_from_db()
+
+    assert customer_orders.switch_declined_card_to_pix(order) is False
+
+    assert _cobrancas(order) == 0
+    assert _pagamento(order)["method"] == "card"

@@ -884,6 +884,33 @@ def _charge(order) -> None:
         logger.warning("waitlist._charge failed order=%s", order.ref, exc_info=True)
 
 
+def drop_released_charge(order) -> bool:
+    """A vaga passou? Então a cobrança que ainda estiver viva morre, e quem chamou não cria outra.
+
+    Relê o pedido: a liberação (varredura do worker) corre com a conferência de
+    pagamento da tela. Quem cobra pergunta antes e DEPOIS de criar a cobrança, e a
+    liberação chama isto depois do commit dela. Cada lado grava o seu fato antes de
+    ler o do outro, então um dos dois sempre vê a cobrança solta e a cancela.
+    """
+    from shopman.shop.services import payment
+
+    order.refresh_from_db()
+    if state_for(order) != RELEASED:
+        return False
+    payment.void_open_charge(order, reason="waitlist_released")
+    return True
+
+
+def _drop_charge_by_pk(order_pk: int) -> None:
+    from shopman.orderman.models import Order
+
+    try:
+        drop_released_charge(Order.objects.get(pk=order_pk))
+    except Exception:
+        # A vaga já saiu e o próximo da fila espera a vez dele: a falha aqui não o segura.
+        logger.exception("waitlist.drop_released_charge failed order_pk=%s", order_pk)
+
+
 def release(order, *, reason: str) -> list[str]:
     """Devolve a vaga e conta para os dois lados.
 
@@ -941,6 +968,9 @@ def _release_locked(order, *, reason: str) -> list[str]:
         released_at=timezone.now().isoformat(),
         release_reason=reason,
     )
+    # O gateway fica fora do lock, como na confirmação. Se o processo cair aqui, a
+    # conferência da tela e o prazo do pagamento ainda fecham a cobrança.
+    transaction.on_commit(lambda order_pk=order.pk: _drop_charge_by_pk(order_pk))
     _notify_customer(order, "waitlist_released", reason=reason)
     alert_rows = list(freed_by_sku.items()) or [(sku, qty)]
     for released_sku, released_qty in alert_rows:
