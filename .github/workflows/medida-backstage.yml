@@ -1,0 +1,50 @@
+name: Backstage inteiro, nome do que falha (descartável)
+"on":
+  push:
+    branches: ["medida/backstage-r10"]
+permissions:
+  contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  PYTHONUNBUFFERED: "1"
+jobs:
+  backstage:
+    name: ${{ matrix.nome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {nome: r10, ref: 80684b54de35a3aaaff0a98317e5141539af26b6}
+          - {nome: main, ref: 7988418c0187c77aef4f92dcd84ac77b0046c699}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: |
+          python -m venv .venv
+          make install
+      - name: Backstage inteiro
+        shell: bash
+        env:
+          PYTEST_ADDOPTS: "-rf --junitxml=${{ runner.temp }}/backstage.xml"
+        run: |
+          set -o pipefail
+          git rev-parse HEAD; date
+          make PYTHON="$PWD/.venv/bin/python" test-backstage 2>&1 | tee "$RUNNER_TEMP/backstage.log" | grep -E "^(FAILED|ERROR) |^E  |[0-9]+ (passed|failed)|make:"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: backstage-${{ matrix.nome }}
+          path: |
+            ${{ runner.temp }}/backstage.log
+            ${{ runner.temp }}/backstage.xml
