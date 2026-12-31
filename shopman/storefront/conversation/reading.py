@@ -421,7 +421,7 @@ def _cart(page: _Page) -> None:
     for line in cart.items:
         waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
         page.add(
-            f"Na sacola, {json_quantity(line.qty)} {line.name}", line.options_summary, line.line_total_display,
+            f"Na sacola, {json_quantity(line.qty)} {line.name}", line.line_total_display,
             None if line.is_available or waiting else page.short(line),
             _inside((slot != NO_SLOT and line.promise.text) if line.promise else line.planned_for_notice or line.waitlist_notice),        # a hora é a da sacola
             "com observação" if line.notes else None,
