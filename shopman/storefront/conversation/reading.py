@@ -90,6 +90,7 @@ AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label
 SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não sei dizer se é", "free": "é"}
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
 OTHER_PLACE = "outro endereço salvo"
+SOON = "já"        # a hora de quem quer o mais cedo que der: quem a acha é a loja, com o relógio de agora
 NO_HOUR = no_set_time.NO_SET_TIME["label"]
 NO_SLOT = no_set_time.NO_SET_TIME["ref"]
 PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."        # o que se promete no lugar da hora
@@ -139,7 +140,7 @@ class _Page:
     def data(self) -> dict:
         """O rascunho, com a hora que vale agora. Se só serve "sem horário marcado", a loja não pergunta; se deixou de servir, sai."""
         data = (self.cart.data or {}) if self.cart else {}
-        fits = open_windows(self) if data.get("delivery_date") else []
+        fits = open_windows(self) if data.get("delivery_date") else {}
         holds = not fits or (NO_HOUR in fits) == (data.get("delivery_time_slot") == NO_SLOT)
         return data if holds else {**data, "delivery_time_slot": NO_SLOT if NO_HOUR in fits else ""}
 
@@ -262,9 +263,10 @@ def _acts(page: _Page, items: Mapping) -> list[Offer]:
                sets=["total_in_cart"], total_in_cart=COUNT, **_picks(item.option_groups)) for sku, item in items.items() if item.option_groups),
         *_changes(page),
         _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
-             'endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é AAAA-MM-DD. time é a hora em que a pessoa quer receber, dita ou aceita por ela, HH:MM ("10 e meia" é 10:30), mesmo que a '
-             'casa não marque essa hora: a casa acha o horário e diz se não serve. Se ela quer o mais cedo, ou qualquer hora, é a primeira que serve. '
-             'Não vai na observação. A hora em que o item fica disponível não é pedido dela. place é um endereço salvo dela. "" mantém o que está.',
+             'endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é AAAA-MM-DD. time é a hora em que a pessoa quer '
+             'receber, dita ou aceita por ela, HH:MM ("10 e meia" é 10:30), mesmo que a casa não marque essa hora: a casa acha o horário e diz '
+             'se não serve; ou "já", se ela quer para já, o mais cedo que der ou qualquer hora: a casa acha o primeiro. Não vai na observação. '
+             'A hora em que o item fica disponível não é pedido dela. place é um endereço salvo dela. "" mantém o que está.',
              sets=["mode", "day", "time", "place", "pay"],
              mode={"enum": ["", *kinds]}, day={"text": 10}, time={"text": 5}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
@@ -376,11 +378,12 @@ def _starts(ref: str, label: str) -> str:
     return f"{format_clock(pair[0])} (até {format_clock(pair[1])})" if pair else label
 
 
-def open_windows(page: _Page) -> list[str]:
-    """Os horários que servem para esta sacola no dia dela: os que o checkout do site deixa escolher."""
+def open_windows(page: _Page) -> dict[str, str]:
+    """Os horários que servem para esta sacola no dia dela, e a referência de cada um: os que o checkout do site deixa escolher."""
     data, cart = page.cart.data or {}, page.shown
     grid = _delivery_windows if data.get("fulfillment_type") == "delivery" else _pickup_slots
-    return [_starts(window.ref, window.label) for window in grid(cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled]
+    return {_starts(window.ref, window.label): window.ref for window in grid(
+        cart, delivery_date=data.get("delivery_date") or "", channel_ref=page.channel)[0] if window.enabled}
 
 
 def places(page: _Page) -> dict[str, object]:

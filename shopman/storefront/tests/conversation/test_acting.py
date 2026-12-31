@@ -1177,6 +1177,36 @@ def test_the_hour_changed_on_the_site_leaves_the_said_one_behind(world):
     assert cart(world).data["delivery_time_slot"] == "slot-15"
 
 
+def test_who_wants_it_now_gets_the_first_hour_there_is_by_the_clock_of_now(world, at):
+    """31/12, na página: a casa ofereceu 15h30, 16h e 16h30, e o "pra já" chegou às 15h00, com as 15h30 já fora. Marcou 16h, sem contar."""
+    at(14, 59)
+    act(world, receive(mode="pickup", day=_in(0).isoformat()))
+    assert "15h30 (até 16h)" in _said(look(world), "Horários que servem para a sacola")
+    at(15, 1)
+    told = act(world, receive(time="já"), slot="m2:1").block.text
+    assert told == "Fica das 16h às 16h30, o mais cedo que conseguimos." and cart(world).data["delivery_time_slot"] == "16:00-16:30"
+
+
+def test_the_first_hour_is_the_first_where_the_items_are_ready(world):
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "12:00"})
+    told = act(world, put("BRI", 1), receive(mode="pickup", day=_in(1).isoformat(), time="já")).block.text
+    assert "a partir das 12h, o mais cedo que conseguimos" in told and cart(world).data["delivery_time_slot"] == "slot-12", told
+
+
+def test_the_first_hour_of_a_day_where_nothing_fits_says_why(world):
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
+    world.shop.defaults = {**world.shop.defaults, "closed_dates": [{"date": _in(1).isoformat(), "closed": False, "open": "09:00", "close": "13:00"}]}
+    world.shop.save()
+    act(world, receive(mode="pickup", day=_in(1).isoformat()))
+    told = act(world, put("BRI", 1), receive(time="já"), slot="m2:1").block.text
+    assert "Brioche disponível a partir das 15h." in told and told.endswith("Qual você prefere?") and not cart(world).data["delivery_time_slot"]
+
+
+def test_the_first_hour_of_the_large_order_is_the_promise(world, large):
+    told = act(world, put("PAO", 16), receive(mode="pickup", day=_in(1).isoformat(), time="já")).block.text
+    assert told.endswith(HOURLESS) and "mais cedo" not in told and cart(world).data["delivery_time_slot"] == "no-set-time"
+
+
 def test_an_hour_that_is_not_a_clock_goes_back_to_the_model_and_nothing_enters(world):
     refused = act(world, receive(pay="pix", time="tarde"))
     assert (refused.state, refused.block.text) == ("refused", "") and "HH:MM" in refused.block.read

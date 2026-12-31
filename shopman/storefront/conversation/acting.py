@@ -29,6 +29,7 @@ from shopman.shop.services import cart as carts
 from shopman.shop.services import cep_lookup, geocoding, session_transfer, sessions
 from shopman.shop.services.account import AccountUnavailable, lock_active_customer
 from shopman.shop.services.delivery_fiscal_identity import join_words
+from shopman.shop.services.fulfillment_window import delivery_windows_for
 from shopman.shop.services.order_helpers import json_quantity
 from shopman.shop.services.product_readiness import parse_clock
 from shopman.storefront.concierge import address
@@ -522,8 +523,12 @@ class _Change:
     def _hour(self) -> str:
         """A hora dita agora, ou a de antes no dia novo, vira o horário da casa. Devolve por que não serve. Sem dia, ela espera por ele."""
         hour, day, said = self.said, reading._date(self.data.get("delivery_date") or ""), self.asked.receive["time"]
+        if said == reading.SOON:        # se nada serve, vai o primeiro do dia, e a régua da loja diz por quê
+            slots = [*reading.open_windows(self.page).values(), *(one["ref"] for one in delivery_windows_for(day))] if day else []
+            self._set(delivery_time_slot=slots[0] if slots else "", delivery_time_said={})
+            return ""
         if said and (hour := parse_clock(said)) is None:
-            raise Refused("", "A hora não foi entendida: a loja lê HH:MM")
+            raise Refused("", "A hora não foi entendida: a loja lê HH:MM, ou \"já\"")
         if not hour or not (said or self.asked.receive["day"]):
             return ""
         slot, wrong = reading.window_for(day, hour) if day else ("", "")
@@ -545,6 +550,7 @@ class _Change:
         was = had.get("delivery_time_slot") == reading.NO_SLOT
         mode, day, slot, pay = (term if term != past else "" for term, past in zip(reading.terms(data), reading.terms(had), strict=True))
         slot = f"das {slot}" if slot and reading.hour_pair(data["delivery_time_slot"]) else slot        # "a partir das" já traz a preposição
+        slot = f"{slot}, o mais cedo que conseguimos" if slot and self.asked.receive["time"] == reading.SOON else slot
         exact = reading.exact(data) if slot or reading.exact(data) != reading.exact(had) else ""
         exact = exact and f"anotei que você {exact}"
         chosen = [(to := ", ".join(filter(None, ["" if where else mode, day]))) and f"para {to}", not hourless and slot, pay and f"com {pay}"]
