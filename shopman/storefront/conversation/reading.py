@@ -591,9 +591,11 @@ def _hours(page: _Page, day: str) -> None:
 
 
 def _day(page: _Page, day: date, of: str = "Horário de") -> None:
-    """Um dia do calendário vivo: os turnos, com o intervalo; ou fechado, com o nome do feriado ou das férias."""
+    """Um dia do calendário vivo: os turnos, com o intervalo ou que não há; ou fechado, com o nome do feriado ou das férias.
+    No dia de horário especial ninguém declarou intervalo, e a loja não diz nem que há nem que não há."""
     label, shifts = calendar.calendar_closure_on(day)[1], calendar.shifts_for(day)
-    told = f"das {format_shifts(shifts)}" if shifts else "a casa não informou o horário"
+    whole = ", sem intervalo" if len(shifts) == 1 and not calendar.has_special_hours(day) else ""
+    told = f"das {format_shifts(shifts)}{whole}" if shifts else "a casa não informou o horário"
     if not calendar.is_open_on(day):
         told = f"fechado ({label})" if label else "fechado"
     elif shifts and day == calendar.today() and not (now := calendar.current_business_state()).is_open and (

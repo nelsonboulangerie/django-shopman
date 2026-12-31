@@ -246,6 +246,11 @@ def selling_hours_for(day: date, *, shop=None) -> tuple[time, time] | None:
     return _day_window(shop, day)
 
 
+def has_special_hours(day: date, *, shop=None) -> bool:
+    """Se ``day`` tem horário decidido só para ele. Nesse dia o intervalo da semana não vale, e nenhum outro foi declarado."""
+    return special_hours_for(day, _closed_dates(_load_shop(shop))) is not None
+
+
 def shifts_for(day: date, *, shop=None) -> list[tuple[time, time]]:
     """Os turnos de venda de ``day``: o expediente (``selling_hours_for``) menos os
     intervalos declarados no dia da semana (``Shop.opening_hours[dia]["breaks"]``).

@@ -543,6 +543,11 @@ def test_after_closing_the_hours_of_today_are_in_the_past(world, monkeypatch, ho
     assert _hours(world, 1) == "das 8h às 12h e 13h às 19h"
 
 
+def test_a_day_without_a_break_says_so(world):
+    """Treino, t14 e g14: a IA escreveu que não fecha para o almoço, e a revisão cortou: a mesa só dizia "das 9h às 18h"."""
+    assert _hours(world, 2) == "das 8h às 19h, sem intervalo" and f"Horário de {_day(2)}: das 8h às 19h, sem intervalo" in world.look().read
+
+
 def test_a_day_with_a_break_says_the_two_shifts(world):
     world.shop.opening_hours[DAY_ORDER[_in(2).weekday()]] = {
         "open": "09:00", "close": "18:00", "breaks": [{"start": "12:00", "end": "13:00"}]}
@@ -558,9 +563,9 @@ def test_the_exceptions_of_the_calendar_reach_the_conversation(world):
     ]}
     world.shop.save()
     assert _hours(world, 1) == "fechado (Feriado)" and f"Horário de {_day(1)}: fechado (Feriado)" in world.look().read
-    assert _hours(world, 3) == "das 9h às 13h"
+    assert _hours(world, 3) == "das 9h às 13h"        # horário especial: do intervalo, ninguém disse nada
     assert world.look("hours", day=_in(12).isoformat()).read.splitlines()[:2] == [
-        f"Horário de {_day(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}: das 8h às 19h"]
+        f"Horário de {_day(12)}: fechado (Férias coletivas)", f"Volta a abrir {_day(21)}: das 8h às 19h, sem intervalo"]
     assert world.look("menu", group="tudo", day=_in(1).isoformat()).read.startswith("Estamos fechados nesse dia (Feriado). Escolha outra data. Recebi ")
 
 
@@ -726,8 +731,9 @@ def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
 def test_the_adapter_reads_no_text_and_stays_small():
     """O teto é o tamanho real, para o crescimento aparecer no diff. Subiu de 1812 para 1830 em 30/12/2026: linhas tinham sido
     espremidas (duas constantes sem relação na mesma, duas contas na mesma) só para caber, e voltaram a ser uma por linha. No
-    mesmo dia, 1833: consultar o pedido e mandá-lo de novo passam a ser duas coisas."""
+    mesmo dia, 1835: consultar o pedido e mandá-lo de novo passam a ser
+    duas coisas, e o dia diz quando não tem intervalo."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1833
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1835
