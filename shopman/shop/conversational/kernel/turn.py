@@ -395,7 +395,7 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
     pergunta é a que a pessoa acabou de ler, volta só a última linha dela, que arma a mesma: o ``id`` prova que nada mudou.
     """
     root, talk, missing = desk.root, desk.talk, _plain(desk.root.missing)
-    asked = any("?" in said for said in (*lines, *(receipt.block.text for _slot, receipt in desk.receipts)) if said != missing.text)
+    asked = "?" in "".join((*lines, *(receipt.block.text for _slot, receipt in desk.receipts)))
     moved = "applied" in {receipt.state for _slot, receipt in desk.receipts}
 
     ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}

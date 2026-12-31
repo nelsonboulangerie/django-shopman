@@ -667,13 +667,14 @@ def test_the_question_of_a_receipt_is_the_question_of_the_message(ask, waits):
     assert out.parts == ("Há dois Doms. Qual deles?", "Um momento.", *waits) and out.ask is None
 
 
-def test_the_reason_that_is_what_is_due_still_closes_the_message():
+def test_the_reason_that_already_asks_what_is_due_stays_on_top():
+    """O recibo que faz a pergunta não desce para o fim: ele pode ser o aviso de uma alergia."""
     class Closed(Lacks):
         def look(self, who, ref, args):
             return replace(super().look(who, ref, args), offers=(Offer("close", "act", "fechar", {}, False, self.due, True),))
 
     out, _, _ = run(Closed(), Desk(text("fecha")), (Call("close", {}),), Say(("Quase lá.",)))
-    assert out.parts == ("Quase lá.", Lacks.due)
+    assert out.parts == (Lacks.due, "Quase lá.")
 
 
 def test_the_answer_comes_before_what_the_house_sends_with_a_consultation():

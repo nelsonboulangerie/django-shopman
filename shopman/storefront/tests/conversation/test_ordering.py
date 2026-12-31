@@ -239,6 +239,18 @@ def test_the_warning_the_house_gives_for_a_stated_allergy_opens_the_message(phon
     assert noted == 0 and warned < said < notice, heard
 
 
+def test_the_warning_of_an_allergy_told_before_comes_before_the_speech(phone):
+    """Ninguém perguntou de novo: é a casa que avisa, no item que entra e no pedido que ela segura. A fala da IA não passa na frente."""
+    attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["leite"], source="manual", reviewed=True)
+    act(phone.world, receive(mode="pickup"))
+    act(phone.world, put("PAO", 0), slot="m2:1")
+    phone.says("sou alérgica a leite", ask("allergy", about="leite", whose="", words=""), say())
+    heard = phone.says("2 pães", ask("put", sku="PAO", total_in_cart=2), say("Uma ótima escolha."))
+    assert heard.index("Pão de campanha leva leite") < heard.index("Uma ótima escolha."), heard
+    heard = phone.says("pode fechar", ask("close"), say("Quase lá."))
+    assert heard.index("Pão de campanha leva leite") < heard.index("Quase lá.") and heard.count("leva leite") == 1, heard
+
+
 def test_a_question_that_did_not_arrive_is_made_again(phone):
     act(phone.world, receive(mode="pickup"))
     phone.says("oi", say("Bom dia!"))
