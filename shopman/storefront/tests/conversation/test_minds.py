@@ -7,6 +7,7 @@ import threading
 import time
 import traceback
 from concurrent.futures import Future
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -213,27 +214,41 @@ def test_when_no_line_is_read_the_turn_hears_the_failure():
     assert len(judge.seen) == 10
 
 
-@pytest.mark.parametrize(("left", "asked"), [(11, 6), (10.9, 5), (-3, 5)])
-def test_a_cut_line_is_read_again_only_if_it_can_still_end(left, asked):
-    """A mais longa das revisões cortadas de 31/12 levou 11,0 s: com menos que isso no prazo do turno, a repetida não termina."""
+@pytest.mark.parametrize(("left", "asked"), [(11, 6), (4, 6), (0.1, 6), (0, 5), (-3, 5)])
+def test_a_cut_line_is_read_again_while_the_turn_would_still_write_again(left, asked):
+    """31/12, na página: com 4 s de prazo a frase cortada não se releu, e o turno reescreveu e reviu a fala inteira, em 20 s."""
     judge = Judge(l1=[CUT_OFF])
-    assert judge.reads(left=lambda: left) == ({} if asked == 6 else {1: NOT_READ}) and len(judge.seen) == asked
+    if asked == 6:
+        assert judge.reads(left=lambda: left) == {}
+    else:
+        with pytest.raises(minds.Failed, match="cortada"):        # e ninguém mais a leria: a fala não sai sem ela, calada
+            judge.reads(left=lambda: left)
+    assert len(judge.seen) == asked
 
 
 @pytest.mark.parametrize(("call_s", "ends", "says"), [
     (0.3, 60, ["never"]),                    # a que não volta: o tempo de uma chamada
-    (60, 0.3, [CUT_OFF, "never"]),           # a repetida: o que resta do turno, e nem um segundo novo
+    (0.3, 0.1, [CUT_OFF, "never"]),          # a repetida: outra chamada inteira, mesmo que o turno já não abra outra ida
 ])
 def test_a_line_that_does_not_come_back_does_not_hold_the_others(monkeypatch, call_s, ends, says):
     monkeypatch.setattr(minds, "CALL_S", call_s)
-    monkeypatch.setattr(minds, "REPEAT_S", 0)
     free, began = threading.Event(), time.monotonic()
     try:
         judge = Judge(l1=[(lambda: free.wait(9) and "") if said == "never" else said for said in says])
-        assert judge.reads(left=lambda: began + ends - time.monotonic()) == {1: NOT_READ}
+        if ends > 1:
+            assert judge.reads(left=lambda: began + ends - time.monotonic()) == {1: NOT_READ}
+        else:
+            with pytest.raises(minds.Failed, match="a tempo"):
+                judge.reads(left=lambda: began + ends - time.monotonic())
         assert not free.is_set() and time.monotonic() - began < 3
     finally:
         free.set()
+
+
+def test_the_line_read_again_has_the_time_of_a_whole_call_and_not_what_is_left_of_the_turn():
+    began = time.monotonic()
+    judge = Judge(l1=[CUT_OFF, lambda: time.sleep(0.5) or ""])
+    assert judge.reads(left=lambda: began + 0.2 - time.monotonic()) == {} and len(judge.seen) == 6
 
 
 def test_ten_lines_are_read_five_at_a_time():
@@ -256,6 +271,14 @@ def test_the_approved_beginning_goes_out_and_the_writer_hears_which_line_and_why
     heard = phone.says("oi", say("Oi!", "Tudo bem?", "Temos bolo."), say("Que bom te ver."))
     assert "Oi!" in heard and "Tudo bem?" in heard and "Que bom te ver." in heard and "Temos bolo." not in heard
     assert any("Motivo: a mesa não mostra bolo. Frase: Temos bolo." in table for table in phone.mind.read)
+
+
+def test_at_the_end_of_the_time_the_line_nobody_read_does_not_vanish_in_silence(phone, monkeypatch):
+    """A não lida pode ser o "não temos", ou o aviso da alergia: a fala não sai pela metade como se fosse inteira."""
+    monkeypatch.setattr(shell, "PROFILE", replace(shell.PROFILE, deadline_s=1))
+    phone.mind.cuts = {"Não temos bolo.": 9}
+    heard = phone.says("tem bolo?", lambda: time.sleep(1.1) or say("Oi!", "Não temos bolo."))
+    assert shell.FAILED in heard and "Oi!" not in heard and "Não temos bolo." not in heard, heard
 
 
 def test_all_cut_goes_back_to_the_writer_and_nobody_else_reads_again(phone):
