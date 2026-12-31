@@ -29,6 +29,7 @@ from shopman.shop.policies.checkout_requirements import Requirement
 from shopman.shop.services import attributes, cep_lookup, fulfillment_window, geocoding
 from shopman.shop.services import cart as carts
 from shopman.shop.services.business_calendar import DAY_ORDER
+from shopman.shop.services.delivery_fiscal_identity import join_words
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ShopStore
 from shopman.storefront.presentation.cart import build_cart
@@ -238,6 +239,40 @@ def test_the_refusal_says_what_is_possible(world):
     world.shop.save()
     closed = act(world, receive(day=_in(3).isoformat())).block
     assert "Os próximos dias em que abrimos são " in closed.text and closed.text.endswith("Qual você prefere?") and "Escolha" not in closed.text
+
+
+@pytest.fixture
+def at(monkeypatch, world):
+    """O relógio da loja numa hora de hoje: o da grade também, que o ``conftest`` prende às 8h. A loja fecha às 18h, e amanhã é feriado."""
+    from shopman.shop.services import business_calendar
+
+    world.shop.opening_hours = {day: {"open": "08:00", "close": "18:00"} for day in DAY_ORDER}
+    world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [{"date": _in(1).isoformat(), "label": "Feriado"}]}
+    world.shop.save()
+    slots = business_calendar.delivery_slots_for        # a do ``conftest``, que obedece a quem passa o relógio
+
+    def tell(hour, minute):
+        now = timezone.localtime().replace(hour=hour, minute=minute)
+        monkeypatch.setattr("django.utils.timezone.now", lambda: now)
+        monkeypatch.setattr(business_calendar, "delivery_slots_for", lambda day, *, now=None, shop=None: slots(day, now=now or timezone.now(), shop=shop))
+    return tell
+
+
+@pytest.mark.parametrize("hour, minute, wanted, offers", [(17, 35, 0, (2, 3, 4)), (17, 35, 1, (2, 3, 4)), (15, 10, 1, (0, 2, 3))])
+def test_the_days_offered_are_only_the_ones_the_shop_still_takes(world, at, hour, minute, wanted, offers):
+    """Treino r19, D1 e D2: "Não há mais horário para hoje. Os próximos dias em que abrimos são quarta, 30/12 (hoje)…". Na E4, às 15h10, hoje serve."""
+    at(hour, minute)
+    refused = act(world, receive(mode="pickup", day=_in(wanted).isoformat())).block.text
+    assert refused.endswith(f"Os próximos dias em que abrimos são {join_words([_day(day) for day in offers])}. Qual você prefere?"), refused
+
+
+def test_the_day_where_the_item_does_not_fit_is_not_offered_again(world):
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
+    world.shop.defaults = {**(world.shop.defaults or {}), "closed_dates": [{"date": _in(1).isoformat(), "closed": False, "open": "09:00", "close": "13:00"}]}
+    world.shop.save()
+    act(world, receive(mode="pickup", day=_in(1).isoformat()))
+    told = act(world, put("BRI", 1), receive(time="10:30"), slot="m2:1").block.text
+    assert f"são {join_words([_day(day) for day in (0, 2, 3)])}. Qual" in told, told
 
 
 def test_the_item_of_another_day_has_a_way_out(world):
@@ -634,9 +669,9 @@ def test_no_order_of_the_screen_reaches_the_conversation(world, field, asks):
     """O que falta sai pelo campo, com qualquer frase do site. O que não vale guarda o motivo e perde a ordem."""
     texts = [text for module in (requirements, slot_choice, order_payment, preorder_date, fulfillment_window)
              for name, text in vars(module).items() if name.isupper() and isinstance(text, str) and text.endswith(".")]
-    assert acting.spoken(Requirement(field, requirements.MISSING, "A frase que o site quiser.")) == asks
-    assert acting.spoken(Requirement(field, requirements.INVALID, "Este horário já passou. Selecione um horário futuro.")) == f"Este horário já passou. {asks}"
-    said = [acting.spoken(Requirement(field, requirements.INVALID, text)) for text in texts]
+    assert acting.spoken(Requirement(field, requirements.MISSING, "A frase que o site quiser."), {}) == asks
+    assert acting.spoken(Requirement(field, requirements.INVALID, "Este horário já passou. Selecione um horário futuro."), {}) == f"Este horário já passou. {asks}"
+    said = [acting.spoken(Requirement(field, requirements.INVALID, text), {}) for text in texts]
     assert len(said) > 9 and not [one for one in said if re.search(r"\b(Escolha|Selecione|canal)\b", one)], said
 
 

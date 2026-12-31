@@ -297,7 +297,7 @@ class _Desk:
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))
         if wants:
-            return acting.spoken(wants[0])
+            return acting.spoken(wants[0], self.data)
         short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
         if short:
             return f"Faltam {short.remaining_display} para o pedido mínimo."

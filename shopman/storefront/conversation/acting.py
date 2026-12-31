@@ -22,6 +22,7 @@ from shopman.shop.modifiers import DeliveryFeeModifier
 from shopman.shop.policies import checkout_requirements as requirements
 from shopman.shop.policies import slot_choice
 from shopman.shop.policies.order_payment import conversation_payment_methods, sole_payment_method
+from shopman.shop.policies.preorder_date import cart_day_refusal
 from shopman.shop.projections import catalog_context
 from shopman.shop.services import business_calendar as calendar
 from shopman.shop.services import cart as carts
@@ -37,6 +38,8 @@ from shopman.storefront.presentation.cart import build_cart, transfer_difference
 logger = logging.getLogger(__name__)
 
 KEPT = 20               # os recibos guardados; a casca consome os do lote, e o do sim (etapa 5) dura mais
+DAYS = 3                # os dias que se oferecem no lugar do recusado
+OTHER_DAY = "Escolha outra data."
 ORDER = "order"         # o assunto que o resumo do pedido já conta
 MOVED = ("Algo mudou enquanto eu preparava isso. Vou olhar tudo de novo.", "a conversa mudou depois da leitura")
 UNSURE = ("Não consegui confirmar se isso foi feito. Vou conferir antes de seguir.", "Sem confirmação: não se sabe se foi aplicado.")
@@ -63,9 +66,14 @@ CLASH = ("Entendi duas respostas diferentes. Pode me dizer de novo como você go
 
 
 class Refused(Exception):
-    def __init__(self, text: str, read: str = "", *, field: str = "", day=None):
-        days = join_words([reading._label(day) for day in calendar.available_dates()]) or "a conferir"        # o site manda escolher na tela
-        text = text.replace("Escolha outra data.", f"Os próximos dias em que abrimos são {days}. Qual você prefere?").replace(
+    """``day`` é o dia que a pessoa pediu e se recusou; ``but``, o da sacola, que também não serve."""
+
+    def __init__(self, text: str, read: str = "", *, field: str = "", day=None, but=None):
+        if OTHER_DAY in text:        # o site manda escolher na tela, que só mostra o dia que a casa ainda aceita
+            days = [one for one in calendar.available_dates(max_count=DAYS + 2) if one not in (day, but) and not cart_day_refusal(one)]
+            days = join_words([reading._label(one) for one in days[:DAYS]]) or "a conferir"
+            text = text.replace(OTHER_DAY, f"Os próximos dias em que abrimos são {days}. Qual você prefere?")
+        text = text.replace(
             slot_choice.LARGE_ORDER_NO_SET_TIME, reading.HOURLESS).replace(
             requirements.PICKUP_NOT_OFFERED, "Por aqui não fazemos retirada.")
         for order in ("Escolha ", "Selecione ") if field in ASKS else ():        # a ordem da tela fecha a frase; o motivo vem antes
@@ -75,9 +83,10 @@ class Refused(Exception):
             self.text, self.read = "", self.read + reading.UNREAD
 
 
-def spoken(want: requirements.Requirement) -> str:
-    """A pendência da loja dita na conversa. O que só falta é a pergunta do campo, qualquer que seja a frase do site."""
-    return ASKS.get(want.code == requirements.MISSING and want.field) or Refused(want.message, field=want.field).text
+def spoken(want: requirements.Requirement, data: Mapping) -> str:
+    """A pendência da sacola dita na conversa. O que só falta é a pergunta do campo, qualquer que seja a frase do site."""
+    return ASKS.get(want.code == requirements.MISSING and want.field) or Refused(
+        want.message, field=want.field, but=reading._date(data.get("delivery_date") or "")).text
 
 
 class Unplaced(Refused):
@@ -492,7 +501,7 @@ class _Change:
         said = {field for field, value in now.items() if value}
         refusal, drops, told = requirements.settle(draft, self.page.cart.items, asked=said, payment_methods=methods, **self.door)
         if refusal and refusal.field == "delivery_time_slot":
-            wrong = spoken(refusal).removesuffix(ASKS["delivery_time_slot"]).strip()        # a pergunta vem depois dos horários
+            wrong = spoken(refusal, draft).removesuffix(ASKS["delivery_time_slot"]).strip()        # a pergunta vem depois dos horários
         if wrong and draft.get("delivery_time_slot") != reading.NO_SLOT:        # só a hora cai, e a de antes também: ela acabou de pedir outra
             fits = [reading._inside(one.partition(" (até")[0]) for one in reading.open_windows(self.page) if one != reading.NO_HOUR]
             wrong += f" Para {reading.terms(draft)[1]}, com estes itens, temos: {join_words(fits)}." if fits else ""
@@ -506,9 +515,9 @@ class _Change:
             refusal, drops, told = requirements.settle(
                 draft, self.page.cart.items, asked=said - {"delivery_time_slot"}, payment_methods=methods, **self.door)
         if refusal:
-            raise Refused(spoken(refusal))
+            raise Refused(spoken(refusal, draft))
         self._set(**{"delivery_time_slot": draft.get("delivery_time_slot") or "", **drops})
-        self.told += [(spoken(want), "", "") for want in told]
+        self.told += [(spoken(want, draft), "", "") for want in told]
 
     def _hour(self) -> str:
         """A hora dita agora, ou a de antes no dia novo, vira o horário da casa. Devolve por que não serve. Sem dia, ela espera por ele."""
