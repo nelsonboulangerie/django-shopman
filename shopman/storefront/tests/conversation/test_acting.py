@@ -485,7 +485,8 @@ def test_the_postal_code_alone_is_an_address_to_complete(world, atlas):
 @pytest.mark.parametrize("said", ["86010-000", "cep 86010000", "CEP: 86010-000"])
 def test_the_postal_code_is_said_once(world, said):
     act(world, where("Rua Goiás, 45"))
-    assert act(world, where(said, number="50"), slot="m2:1").block.text == "Anotei o endereço da entrega: CEP 86010-000, número 50."
+    text = act(world, where(said, number="50"), slot="m2:1").block.text
+    assert text.startswith("Anotei o endereço da entrega: CEP 86010-000, número 50. ") and text.count("CEP") == 1
 
 
 def test_a_postal_code_given_as_complement_is_the_postal_code(world):
@@ -586,6 +587,37 @@ def test_when_the_map_is_down_the_fee_is_the_one_of_the_site(world, atlas):
 
 
 # ── o resto dos gestos ───────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("bread", [0, 2])
+def test_who_says_where_hears_if_the_house_delivers_there(world, atlas, bread):
+    """31/12: "vocês entregam na rua Sergipe 500?" só ouvia "Anotei o endereço", e quem escreve não tinha o fato."""
+    act(world, put("PAO", bread))
+    street = act(world, where("Rua Goiás"), slot="m2:1").block.text
+    assert "Entregamos" not in street        # sem o número, ainda não se sabe
+    text = _money(act(world, where(number="45"), slot="m3:1").block.text)
+    assert text.startswith("Anotei o endereço da entrega: número 45. Entregamos nesse endereço. A taxa de entrega é R$ 6,00."), text
+    assert cart(world).data["delivery_fee_q"] == 600        # a conta do site
+    assert "Entregamos" not in act(world, where(complement="apto 12"), slot="m4:1").block.text        # é o mesmo lugar
+
+
+def test_the_fee_that_depends_on_the_cart_waits_for_the_cart(world, atlas):
+    world.shop.defaults = {**(world.shop.defaults or {}), "rules": {"free_delivery_above_q": 15000}}
+    world.shop.save()
+    act(world, put("PAO", 0))
+    text = act(world, where("Rua Goiás, 45"), slot="m2:1").block.text
+    assert "Entregamos nesse endereço." in text and "taxa" not in text
+    assert "a taxa de entrega é R$ 6,00" in _money(act(world, put("PAO", 1), slot="m3:1").block.text).replace("A taxa", "a taxa")
+
+
+def test_outside_the_area_is_said_with_the_cart_empty_too(world, atlas):
+    act(world, put("PAO", 0))
+    DeliveryZone.objects.all().delete()
+    world.shop.latitude, world.shop.longitude = -23.30, -51.15
+    world.shop.save()
+    DeliveryDistanceBand.objects.create(shop=world.shop, max_distance_km=1, fee_q=900)
+    text = act(world, where("Rua Goiás, 45"), slot="m2:1").block.text
+    assert text.startswith("Esse endereço está fora da nossa área de entrega.") and "Anotei" not in text and "Entregamos" not in text
 
 
 def test_an_ownerless_cart_of_another_conversation_does_not_open(world):

@@ -165,6 +165,12 @@ def _spot(data: Mapping) -> tuple:
     return data.get("fulfillment_type"), address.formatted(where), "complement" in where
 
 
+def _on_map(data: Mapping) -> tuple:
+    """O lugar no mapa: o complemento não o muda, e a área e a taxa também não."""
+    where = data.get("delivery_address_structured") or {}
+    return data.get("fulfillment_type"), *(where.get(part) for part in ("route", "street_number", "neighborhood", "city", "postal_code"))
+
+
 def _made(talk: Conversation, slot: str) -> Receipt | None:
     return next((Receipt("applied", Block(text, read), topic) for made, text, read, topic in (talk.flags or {}).get("receipts") or []
                  if made == slot), None)
@@ -504,10 +510,15 @@ class _Change:
         slot = f"das {slot}" if slot and reading.hour_pair(data["delivery_time_slot"]) else slot        # "a partir das" já traz a preposição
         chosen = [(to := ", ".join(filter(None, ["" if where else mode, day]))) and f"para {to}", not hourless and slot, pay and f"com {pay}"]
         same = where and _spot(had) == _spot(data)
-        fee, outside = cart.delivery_fee_display != before.delivery_fee_display and cart.delivery_fee_display, where and cart.delivery_zone_error
+        outside = where and data.get("delivery_zone_error")        # a conta do site, que a sacola vazia já tem e a tela dela não mostra
+        there = where and not outside and where.get("street_number") and data.get("delivery_fee_q") is not None and _on_map(had) != _on_map(data)
+        fee = (there or cart.delivery_fee_display != before.delivery_fee_display) and cart.delivery_fee_display
+        if there and not new and not reading.free_delivery(self.page):        # grátis a partir de um valor, a taxa depende da sacola
+            fee = reading._money(data["delivery_fee_q"]) if data["delivery_fee_q"] else "Grátis"
         said = list(filter(None, [
             same and not outside and SAME,
             items and items + ("" if old else " na sua sacola"), where and not same and not outside and f"anotei o endereço da entrega: {self.asked.shown}",
+            there and "entregamos nesse endereço",
             any(chosen) and f"fica {', '.join(filter(None, chosen))}", fee and f"a taxa de entrega é {fee.replace('G', 'g')}"]))
         if (said or not outside) and (old or new) and cart.grand_total_display != before.grand_total_display:
             said[-1:] = [", e ".join([*said[-1:], f"o total é {cart.grand_total_display}" if new else "a sua sacola ficou vazia"])]
