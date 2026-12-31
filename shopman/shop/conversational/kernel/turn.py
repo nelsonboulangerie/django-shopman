@@ -360,6 +360,7 @@ def _checked(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]) -> 
     """T7. Guarda as frases que passam (``kept``) e devolve os recados sobre as que não podem.
 
     Aprovada é a frase que passou contra a mesa que vai com ela. Se a casa mudou durante a conferência, nada passou.
+    Guarda-se até a primeira recusada: a seguinte pode falar dela ("Qual deles?"), e sem ela diria outra coisa.
     Calar é uma fala vazia: também não passa, se a mensagem sairia vazia. O que não passa volta sempre com o motivo.
     """
     table, lines = desk.table(), tuple(line for line in lines if line not in desk.kept)
@@ -378,7 +379,7 @@ def _checked(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]) -> 
     spoken = dict(enumerate(lines))
     cut = {spoken.get(index, ""): why[index] for index in sorted(why.keys() & {*range(max(1, len(lines)))})}
     desk.cut += filter(None, cut)
-    desk.kept += tuple(line for index, line in spoken.items() if index not in why)
+    desk.kept += tuple(spoken[index] for index in takewhile(lambda index: index not in why, spoken))
     head = "esta frase não vai" if desk.kept else "nada foi enviado, escreva a fala inteira de novo"
     return [_note(f"{head}. Motivo: {cut[line]}. Frase: {line}") for line in cut]
 
