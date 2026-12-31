@@ -197,7 +197,10 @@ def _root(page: _Page) -> tuple[Offer, ...]:
         if fresh:
             page.lines.append(f"[{section.category.name if section.category else section.label}]")
         for sku in fresh:
-            page.add(items[sku].name, _inside(items[sku].short_description), _sold(items[sku]))
+            picks = (f"{_inside(group['label'])}: " + ", ".join(
+                _inside(option["label"]) + ("" if option["available"] else f" ({UNAVAILABLE})") for option in group["options"])
+                for group in items[sku].option_groups)
+            page.add(items[sku].name, _inside(items[sku].short_description), *picks, _sold(items[sku]))
         listed.update(fresh)
 
     _ask_where(page)
