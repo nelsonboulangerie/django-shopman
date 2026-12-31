@@ -1720,29 +1720,37 @@ def the_question_is_spared_only_when_something_really_changed_and_it_was_just_as
 
 # ── Pedidos à vista: quem escreve vê o pedido ao lado do recibo; quem confere, nunca ──
 def beside(table, ref: str, receipt: str) -> bool:
-    """Um resultado da mesa traz o pedido e o que aconteceu com ele, juntos (seja qual for a forma do resultado)."""
-    return any(ref in repr(result) and receipt in repr(result) for result in table.results)
+    """O recibo está na mesa ao lado do pedido que o gerou: `asked` anda junto de `results`, um para um."""
+    return any(receipt in result and any(asked.offer == ref for asked in calls) for result, calls in zip(table.results, table.asked, strict=False))
 
 
 def requests_in(table) -> bool:
-    """Há pedido da IA à vista nesta mesa: nos resultados, ou no campo dos pedidos do turno, se o contrato o tiver."""
-    return bool(getattr(table, "asked", ())) or any("put:" in repr(result) for result in table.results)
+    """Há pedido da IA à vista nesta mesa: ao lado de algum resultado, ou escrito dentro de um."""
+    return any(table.asked) or any("put:" in result for result in table.results)
 
 
 @proof()
 def the_writer_sees_each_receipt_beside_its_request(new):
+    read = []                                # o que a IA da revisão recebe, como ela o lê
+
+    def think(instruction: str, material: str, shape) -> dict:
+        read.append(material)
+        return approve_all(instruction, material, shape)
+
     w = new(Bakery)
-    w.checks = (Checker(w, lambda line: False),)
-    w.shell.says("põe 2 pães e um pão de queijo")
-    w.model.then((put("pao", 2),), (put("queijo", 1),), Say(("Coloquei.",)))
+    w.checks = (house_review(think),)
+    w.store.sell_out("queijo", visible=False)            # a loja recusa na hora: o 19 só existe no pedido da IA
+    w.shell.says("põe 2 pães e pão de queijo")
+    w.model.then((put("pao", 2),), (put("queijo", 19),), Say(("Coloquei os pães.",)))
     w.run()
     second, third = w.model.tables[1], w.model.tables[2]
-    assert beside(second, "put:pao", "Entrou: 2 Pães."), f"quem escreve vê o recibo ao lado do pedido que o gerou: {second.results}"
-    assert beside(third, "put:pao", "Entrou: 2 Pães.") and beside(third, "put:queijo", "Entrou: 1 Pão de Queijo."), third.results
-    assert not any("put:pao" in repr(result) and "put:queijo" in repr(result) for result in third.results), "cada recibo ao lado do SEU pedido"
-    seen = [table for _lines, table in w.checks[0].calls]
-    assert seen and not any(requests_in(table) for table in seen), "quem confere nunca vê pedido"
-    assert all(any("Entrou: 2 Pães." in repr(result) for result in table.results) for table in seen), "o recibo, quem confere vê"
+    assert beside(second, "put:pao", "Entrou: 2 Pães."), f"quem escreve vê o recibo ao lado do pedido que o gerou: {second.asked} {second.results}"
+    assert beside(third, "put:pao", "Entrou: 2 Pães.") and beside(third, "put:queijo", "não está disponível agora"), (third.asked, third.results)
+    assert not beside(third, "put:queijo", "Entrou: 2 Pães.") and not beside(third, "put:pao", "não está disponível agora"), "cada recibo ao lado do SEU pedido"
+    assert any(asked.args.get("qty") == 19 for calls in third.asked for asked in calls), "o pedido vai inteiro, com o que a IA pediu"
+    assert read and not any("19" in material or '"asked"' in material for material in read), "quem revisa nunca vê pedido"
+    assert all("Entrou: 2 Pães." in material for material in read), "o recibo, quem revisa vê"
+    assert "Coloquei os pães." in w.message
     w.clock.advance(30)
     w.shell.says("obrigado")
     w.model.then(Say(("De nada.",)))

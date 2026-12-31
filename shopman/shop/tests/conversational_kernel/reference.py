@@ -43,7 +43,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
         if receipt.state == "unknown":
             receipt = store.act(who, change, slot=slot)
         if isinstance(change, tuple):          # o pedido que gerou o recibo: quem escreve o vê ao lado, neste turno
-            requested[len(receipts)] = "; ".join(f"{call.offer} {dict(sorted(call.args.items()))}" for call in change)
+            requested[len(receipts)] = change
         receipts.append(receipt)
         acts.append((slot, receipt.state))
         return receipt
@@ -79,10 +79,9 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
         for view in looked.values():
             views += [view.read, *(b.read for b in view.blocks)]
             offers += view.offers
-        reads = tuple(f"só você lê: você pediu {requested[n]}. Recibo: {r.block.read}" if writer and n in requested else r.block.read
-                      for n, r in enumerate(receipts))
-        return Table(tuple(said), conv.tail, tuple(views), (*reads, *refused), tuple(offers),
-                     root.ask.block.read if root.ask is not None else "")
+        asked = tuple(requested.get(n, ()) for n in range(len(receipts))) if writer and requested else ()
+        return Table(tuple(said), conv.tail, tuple(views), (*(r.block.read for r in receipts), *refused), tuple(offers),
+                     root.ask.block.read if root.ask is not None else "", asked)
 
     def unsure() -> bool:
         return any(r.state == "unknown" for r in receipts)
