@@ -194,7 +194,7 @@ def test_every_offer_of_the_whole_shop_says_what_it_is_about(phone):
         offered |= {offer.ref: offer for offer in shell.STORE().look(Party(str(phone.talk.pk), "verified", 0), "", {}).offers if offer.kind == "act"}
     assert {ref: [name for name in offer.args if name not in offer.sets] for ref, offer in offered.items()} == {
         "put": ["sku"], "receive": [], "address": [], "note": ["about"], "forget_note": ["noted"], "allergy": ["about", "whose"],
-        "forget_allergy": ["noted"], "close": [], "later": [], "cancel": ["order"], "document": [], "no_document": [], "person": []}
+        "forget_allergy": ["noted"], "close": [], "cancel": ["order"], "document": [], "no_document": [], "person": []}
 
 
 # ── a casa não repete ────────────────────────────────────────────────────────

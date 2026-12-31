@@ -21,7 +21,6 @@ from shopman.shop.models import Conversation, ConversationMessage
 from shopman.shop.services import attributes, checkout, order_view_link
 from shopman.shop.services import cart as carts
 from shopman.storefront.conversation import acting, closing, reading
-from shopman.storefront.conversation.acting import ASKS
 from shopman.storefront.conversation.closing import ClosingStore
 from shopman.storefront.conversation.document import typed_document
 from shopman.storefront.presentation.legal import order_legal_snapshot
@@ -816,86 +815,6 @@ def test_a_cancelled_order_is_said_once_with_the_money(world):
     message = "\n".join(out.parts)
     assert message.lower().count("cancel") == 1 and message.startswith(f"Pronto, cancelei o pedido {order.ref}") and "Acompanhe" in message
     assert "Cancelado. Pedido cancelado" not in "".join(block.text for block in look(world).blocks)
-
-
-LATER = Call("later", {})
-
-
-def _missing_hour(world):
-    """A sacola a que só falta o horário: a casa pergunta."""
-    assert act(world, receive(mode="pickup", day=_in(0).isoformat(), pay="pix"), slot="m0:1").state == "applied"
-    view = look(world)
-    assert (view.ask, view.missing) == (None, ASKS["delivery_time_slot"])
-    return view
-
-
-def test_who_leaves_it_for_later_is_not_asked_again_in_that_message(world):
-    """Treino r17, k21: "vou pensar e te falo", e a casa: "sem pressa. Seria para entrega ou retirada?"."""
-    _missing_hour(world)
-    before = Session.objects.get(state="open")
-    out, record = _turn(world, "vou pensar e te falo", (LATER,), Say(("Sem pressa.",)))
-    after = Session.objects.get(state="open")
-    assert out.parts == ("Sem pressa.",) and record.reasons == ()
-    assert (after.rev, after.items, after.data) == (before.rev, before.items, before.data)
-    out, record = _turn(world, "vou pensar e te falo", (LATER,), Say(()), Say(("Sem pressa.",)))        # e nunca fica sem resposta
-    assert out.parts == ("Sem pressa.",) and record.reasons == ()
-
-
-@pytest.mark.parametrize("notice", ["acabou", "alergia", "fora da área"])
-def test_a_notice_is_told_even_to_who_leaves_it_for_later(world, monkeypatch, notice):
-    _missing_hour(world)
-    if notice == "acabou":
-        _sold_out(world)
-    elif notice == "alergia":
-        attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["glúten"], source="manual", reviewed=True)
-        act(world, avoid("glúten"), slot="m1:1")
-    else:
-        monkeypatch.setattr(closing._Desk, "lacking", acting.NOWHERE)
-    told = look(world)
-    assert told.missing and told.missing not in ASKS.values() and "later" not in offers(told)
-    act(world, LATER, slot="m2:1")
-    assert look(world).missing == told.missing
-
-
-def test_a_yes_to_the_summary_never_becomes_a_wait(world):
-    ask = ready(world)
-    assert "later" not in offers(look(world))
-    out, _record = _turn(world, "sim", (LATER,), Say(()), armed=ask, readers=(lambda _shown, _said: None,) * 2)        # ninguém leu o sim, e a IA erra
-    assert out.ask == ask and out.parts[-1].endswith("Posso registrar?") and not Order.objects.exists()
-    act(world, LATER, slot="m2:1")        # nem pedido direto à loja
-    assert look(world).ask == ask
-    _turn(world, "sim", armed=ask, readers=(lambda _shown, _said: (True, False),) * 2)
-    assert Order.objects.count() == 1
-
-
-def test_there_is_nothing_to_leave_for_later_without_a_question_of_what_is_missing(world):
-    """Sem sacola, com o pedido fechado, com ele a cancelar, ou com o resumo deixado para depois: a oferta não está na mesa."""
-    assert "later" in offers(_missing_hour(world))
-    ask = ready(world, slot="m1:1")
-    answer(world, ask, False)
-    assert "later" not in offers(look(world)) and look(world).missing == closing.WAITS
-    act(world, Call("close", {}), slot="m2:1")
-    answer(world, look(world).ask)
-    assert Order.objects.count() == 1 and "later" not in offers(look(world))
-    act(world, Call("cancel", {"order": Order.objects.get().ref}), slot="m3:1")
-    assert look(world).ask.id.startswith("cancel:") and "later" not in offers(look(world))
-
-
-def test_waiting_with_what_completes_the_order_shows_the_summary(world):
-    _missing_hour(world)
-    time = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
-    assert act(world, receive(time=time), LATER, slot="m2:1").state == "applied"
-    assert look(world).ask.block.text.endswith("Posso registrar?")
-
-
-def test_the_same_slot_gives_the_same_receipt_and_does_not_wait_again(world):
-    asked = _missing_hour(world).missing
-    first = act(world, LATER, slot="m2:1")
-    assert first.state == "applied" and first.block.text == "" and look(world).missing == ""
-    assert act(world, LATER, slot="m2:1").block == first.block and look(world).missing == ""
-    Conversation.objects.filter(pk=world.talk.pk).update(last_inbound_at=timezone.now())        # ela falou de novo
-    assert look(world).missing == asked
-    assert act(world, LATER, slot="m2:1").block == first.block and look(world).missing == asked
 
 
 def test_a_question_in_the_middle_is_answered_and_the_total_with_the_question_comes_back(world):
