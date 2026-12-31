@@ -133,7 +133,7 @@ class _Page:
         if line.is_available or not line.available_qty:
             return f"{line.name} {unavailable(day)}"
         if not day or day <= calendar.today():
-            return f"De {line.name}, consigo até {units(line.available_qty)}"
+            return f"De {line.name}, consigo até {units(line.available_qty, catalog_context.pack_sizes([line.sku]).get(line.sku))}"
         return cart_day_change_refusal(day_label=_label(day), items=[{"name": line.name, "available_qty": line.available_qty}])["title"]
 
     @cached_property
@@ -200,7 +200,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
 
     _ask_where(page)
     day, groups = {"text": 10}, [EVERYTHING, *(section.category.ref for section in catalog.sections if section.category)]
-    mine = [order.ref for order in page.orders]
+    mine, again = [order.ref for order in page.orders], any(map(page.opens, page.orders))
     return (
         _look("menu", "Preço e disponibilidade de um grupo do cardápio num dia, AAAA-MM-DD. Os próximos dias: " + "; ".join(
             f"{_label(ahead)} é {ahead}" for ahead in (calendar.today() + timedelta(days=days) for days in range(WEEK_DAYS))) + ".",
@@ -210,8 +210,8 @@ def _root(page: _Page) -> tuple[Offer, ...]:
               {"sku": {"enum": list(items)}}),
         _look("hours", "Se a casa abre num dia, e a que horas, AAAA-MM-DD.", {"day": day}),
         *([_look("order", "Como está um pedido desta pessoa, em andamento ou já encerrado." + (
-            " A casa manda de novo o link e o código Pix, se ele ainda vale." if all(map(page.opens, page.orders)) else ""),
-                 {"order": {"enum": mine}})] if mine else []),
+            ' send link manda de novo o link e o código Pix, se ele ainda vale: só quando ela os pede ou diz que não chegaram; senão, "".' if again else ""),
+                 {"order": {"enum": mine}, **({"send": {"enum": ["", "link"]}} if again else {})})] if mine else []),
         *([_look("question", "A resposta da casa a uma destas perguntas, e só a elas: " + "; ".join(
             f"{item.ref}: {item.question}" for item in questions), {"about": {"enum": [item.ref for item in questions]}})]
           if questions else []),
@@ -483,8 +483,10 @@ def _menu(page: _Page, group: str, day: str) -> None:
         return
     catalog = build_catalog(channel_ref=page.channel, collection_ref=None if group == EVERYTHING else group,
                             session=page.cart, customer=page.customer, target_date=target)
-    for item in {item.sku: item for item in catalog.items}.values():      # o site repete o item em cada grupo dele
-        _offered(page, item, target)
+    items = {item.sku: item for item in catalog.items}      # o site repete o item em cada grupo dele
+    sizes = catalog_context.pack_sizes(list(items))
+    for sku, item in items.items():
+        _offered(page, item, target, sizes.get(sku))
 
 
 def _product(page: _Page, sku: str) -> list[Offer] | None:
@@ -494,12 +496,14 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
         page.add(known.name if known else "Este item", UNAVAILABLE)
         return
     name = item.name
-    _offered(page, item, None)
+    size = catalog_context.pack_sizes([sku]).get(sku)
+    _offered(page, item, None, size)
     page.add(name, _inside(item.short_description),
              _inside(item.long_description) if item.long_description != item.short_description else None)
     page.add(name, item.unit_weight_label, item.approx_dimensions_label, _inside(item.made_to_order_label),
-             _inside(item.allergen.serves) if item.allergen else None)
-    page.add(f"{name} vem com", ", ".join(f"{part.qty_display} {part.name}".strip() for part in item.components))
+             f"porção: {item.allergen.serves}" if item.allergen and item.allergen.serves else None)
+    page.add(f"{name} vem com", ", ".join(f"{part.qty_display} {part.name}".strip() for part in item.components),
+             size and f"1 pacote são {size}, 2 são {2 * size}, 3 são {3 * size}")
     for group in item.option_groups:
         page.add(f"{name}, {group['label']}, escolher de {group['min']} a {group['max']}", ", ".join(
             option["label"] + (f" (mais {_money(option['price_q'])})" if option["price_q"] else "")
@@ -521,7 +525,7 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
                  sets=["total_in_cart"], total_in_cart=COUNT, **_picks(item.option_groups))]
 
 
-def _offered(page: _Page, item, day: date | None) -> None:
+def _offered(page: _Page, item, day: date | None, size: int | None) -> None:
     """O item num dia, numa linha só: o preço, quando está disponível, com a frase da loja, e quantos dá. O motivo de não
     estar nunca chega aqui. Num dia escolhido, a loja só diz a hora de quem não está disponível desde a abertura."""
     final, listed, promise = item.quote.final_unit_price_q, item.quote.list_unit_price_q, item.promise
@@ -529,7 +533,7 @@ def _offered(page: _Page, item, day: date | None) -> None:
     page.add(f"{item.name}, {_label(day or calendar.today())}",
              _money(final) + (f", em promoção (era {_money(listed)})" if final < listed else ""),
              when if item.can_add_to_cart else unavailable(day),
-             f"dá para pedir até {units(item.available_qty)}" if item.can_add_to_cart and item.available_qty is not None else None)
+             f"dá para pedir até {units(item.available_qty, size)}" if item.can_add_to_cart and item.available_qty is not None else None)
 
 
 def _allergens(page: _Page, item) -> None:
@@ -591,9 +595,11 @@ def _hours(page: _Page, day: str) -> None:
 
 
 def _day(page: _Page, day: date, of: str = "Horário de") -> None:
-    """Um dia do calendário vivo: os turnos, com o intervalo; ou fechado, com o nome do feriado ou das férias."""
+    """Um dia do calendário vivo: os turnos, com o intervalo ou que não há; ou fechado, com o nome do feriado ou das férias.
+    No dia de horário especial ninguém declarou intervalo, e a loja não diz nem que há nem que não há."""
     label, shifts = calendar.calendar_closure_on(day)[1], calendar.shifts_for(day)
-    told = f"das {format_shifts(shifts)}" if shifts else "a casa não informou o horário"
+    whole = ", sem intervalo" if len(shifts) == 1 and not calendar.has_special_hours(day) else ""
+    told = f"das {format_shifts(shifts)}{whole}" if shifts else "a casa não informou o horário"
     if not calendar.is_open_on(day):
         told = f"fechado ({label})" if label else "fechado"
     elif shifts and day == calendar.today() and not (now := calendar.current_business_state()).is_open and (
@@ -663,30 +669,34 @@ def _sentence(order: Order, *, sends: bool = False):
     return told(shown.promise), told(veiled.promise), shown
 
 
-def _order(page: _Page, order: str) -> None:
+def _order(page: _Page, order: str, send: str = "") -> None:
+    """Como está o pedido: quem responde é a IA. O link e o código só vão de novo com ``send``, e só a quem o abre."""
     if (found := next((mine for mine in page.orders if mine.ref == order), None)) is None:
         page.lines.append("Não encontrei esse pedido entre os desta pessoa")
         return
-    told, read, shown = _sentence(found, sends=page.opens(found))
+    ref, sends = f"Pedido {order}", send == "link" and page.opens(found)
+    told, read, shown = _sentence(found, sends=sends)
+    if sends:
+        code = pix_code(shown, order)
+        page.blocks += [Block(f"{told}\n{FOLLOW.format(url=order_view_link.url_for(found))}", f"{SAYS}: {read} [link do pedido]"), *code]
+        page.add(ref, f"o link {'e o código Pix ' if code else ''}a pessoa recebe de novo agora, nesta mesma resposta, depois das suas frases")
+    else:
+        page.add(ref, " ".join(read.split()))
     if not page.opens(found):       # aqui sai o estado, e o resto não
-        page.blocks.append(Block(told, f"{SAYS}: {read}"))
         return
-    follow = FOLLOW.format(url=order_view_link.url_for(found))
-    code = pix_code(shown, order)
-    page.blocks += [Block(f"{told}\n{follow}", f"{SAYS}: {read} [link do pedido]"), *code]
-    deadline, ref = shown.promise.deadline_at, f"Pedido {order}"
+    deadline = shown.promise.deadline_at
     until = calendar.format_deadline(datetime.fromisoformat(deadline)) if deadline else ""
     page.add(ref, f"feito em {timezone.localtime(found.created_at):%d/%m}", _inside(shown.status_label),
              "entrega" if shown.is_delivery else "retirada", shown.schedule_display and f"para {_inside(shown.schedule_display)}")
     page.add(f"{ref}, itens", ", ".join(f"{line.qty} {line.name}" for line in shown.items))
     page.add(ref, f"total {shown.total_display}", _inside(shown.payment_status_label), until and f"prazo {until}")
     page.add(ref, _inside(shown.cancellation_note), _inside(shown.cancellation_money_line))
-    page.add(ref, f"o link {'e o código Pix ' if code else ''}a pessoa recebe de novo agora, nesta mesma resposta, antes das suas frases")
 
 
-def units(count: int) -> str:
-    """A quantidade com a unidade: "até 29", ao lado de "terça, 29/12", foi lido como o dia 29."""
-    return f"{count} unidade{'' if count == 1 else 's'}"
+def units(count: int, size: int | None) -> str:
+    """A quantidade com a unidade: "até 29", ao lado de "terça, 29/12", foi lido como o dia 29. O pacote diz quantos traz:
+    "até 18 unidades", num pacote de 2, eram 36 pães."""
+    return f"{count} {'pacote' if size else 'unidade'}{'' if count == 1 else 's'}{f' de {size}' if size else ''}"
 
 
 def _date(text: str) -> date | None:

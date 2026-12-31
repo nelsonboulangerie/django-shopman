@@ -89,7 +89,7 @@ def test_a_change_costs_two_calls_and_three_if_the_model_speaks():
 
 def test_a_question_costs_two_calls():
     out, mind = converse(Library(), Desk(text("que horas?")), {"lines": ["Das 9h às 18h."]}, PASS)
-    assert mind.roles == ["step", "review"] and out.parts == ("Das 9h às 18h.",)
+    assert mind.roles == ["step", "review"] and out.parts == ("Das 9h às 18h.", "Qual livro você quer?")
 
 
 def test_the_model_gets_the_table_the_voice_and_only_legal_requests():
@@ -138,7 +138,7 @@ def test_the_reason_reaches_who_writes_and_proves_nothing():
     """O recado leva o motivo e a frase; nem o número dela nem o recado contam como fato na volta."""
     no = {"lines": [{"line": 0, "approved": False, "why": "a mesa diz 9h, não 8h"}]}
     out, mind = converse(Library(), Desk(text("que horas?")), {"lines": ["Abre às 8h."]}, no, {"lines": ["Abre às 9h."]}, PASS)
-    assert out.parts == ("Abre às 9h.",)
+    assert out.parts == ("Abre às 9h.", "Qual livro você quer?")
     assert "a mesa diz 9h, não 8h" in mind.seen[2][1]["results"][0] and mind.seen[3][1]["table"]["results"] == []
     out, _ = converse(Library(), Desk(text("quanto?")), *({"lines": ["Custa 77."]}, PASS) * PROFILE.max_steps)
     assert out.parts == (PROFILE.fallback, "Qual livro você quer?")

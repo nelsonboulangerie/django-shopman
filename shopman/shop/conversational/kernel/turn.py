@@ -384,18 +384,18 @@ def _compose(desk: _Desk, lines: tuple[str, ...], profile: Profile) -> Out:
 
 
 def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list[Block], Ask | None]:
-    """O que a loja conta primeiro, a fala depois, a pergunta da loja por último; e a pergunta que a mensagem arma.
+    """O que a loja conta, a fala, o que se consultou e a pergunta da loja, nesta ordem; e a pergunta que a mensagem arma.
 
     Quem conta a mudança é o recibo. O retrato da raiz sai quando algo aconteceu fora desta conversa, ou quando
     uma pergunta da loja deixou de estar de pé: aí mudou mais do que o recibo conta. O recibo do assunto que a
     pergunta já conta não sai ao lado dela. A mesma frase sai uma vez.
 
-    Uma mensagem, uma pergunta. A loja fecha com a dela ou, se não há, com o que falta. A de sim ou não espera se a IA
-    perguntou, e deixa no lugar o aviso do que falta. Se a IA respondeu e a pergunta é a que a pessoa acabou de ler, volta
-    só a última linha dela, que arma a mesma: o ``id`` prova que nada mudou.
+    Uma mensagem, uma pergunta. Se a IA e os recibos não fizeram nenhuma, a loja fecha com a dela ou, se não há, com o
+    que falta. A de sim ou não espera se já perguntaram, e deixa no lugar o aviso do que falta. Se a IA respondeu e a
+    pergunta é a que a pessoa acabou de ler, volta só a última linha dela, que arma a mesma: o ``id`` prova que nada mudou.
     """
     root, talk, missing = desk.root, desk.talk, _plain(desk.root.missing)
-    asked = "?" in "".join(lines)
+    asked = "?" in "".join((*lines, *(receipt.block.text for _slot, receipt in desk.receipts)))
     moved = "applied" in {receipt.state for _slot, receipt in desk.receipts}
 
     ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}
@@ -404,16 +404,17 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
             ask, closing, told = None, missing, set()
         elif lines and desk.ask.id == talk.armed:
             closing, told = Block(*(said.rpartition("\n")[2] for said in (closing.text, closing.read))), set()
-    elif not ask and not asked and (missing.text not in talk.shown if moved else not lines):
-        closing = missing        # se algo mudou, menos o que a última mensagem já perguntou; se nada mudou, só se a IA calou
+    elif not ask and not asked and not (moved and missing.text in talk.shown):
+        closing = missing        # se algo mudou e a última mensagem já perguntou isto, a pergunta continua de pé e não se repete
 
     portrait = desk.answered - {"", desk.ask.id} or "event" in _kinds(talk)
-    shop = [
+    parts = [
         *(receipt.block for _slot, receipt in desk.receipts if receipt.topic not in told),
-        *(block for view in desk.views[1:] for block in view.blocks),
         *(block for block in root.blocks if portrait or block.sole),
+        *map(_plain, (*lines, house)),
+        *(block for view in desk.views[1:] for block in view.blocks),
     ]
-    once = {block.text: block for block in (*shop, *map(_plain, (*lines, house))) if block.text != closing.text}
+    once = {block.text: block for block in parts if block.text != closing.text}
     return [block for block in (*once.values(), closing) if block.text], ask
 
 

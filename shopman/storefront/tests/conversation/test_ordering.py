@@ -103,10 +103,10 @@ def test_each_moment_of_the_queue_is_said_as_the_page_says_it(asked, method):
 
     def said(**state):
         waitlist._write_state(order, sku="PAO", **state)
-        return asked.says("como está?", ask("order", order=order.ref), say()), "\n".join(
-            block.read for block in ClosingStore().look(Party(str(asked.talk.pk), "verified", 0), "order", {"order": order.ref}).blocks)
+        return asked.says("como está?", ask("order", order=order.ref, send="link"), say()), "\n".join(
+            block.read for block in ClosingStore().look(Party(str(asked.talk.pk), "verified", 0), "order", {"order": order.ref, "send": "link"}).blocks)
 
-    waiting = asked.says("cadê?", ask("order", order=order.ref), say())
+    waiting = asked.says("cadê?", ask("order", order=order.ref, send="link"), say())
     assert "fila de espera" in waiting and "Nada foi cobrado ainda." in waiting and "gerar o pagamento" not in waiting, waiting
     called, read = said(state=waitlist.CONFIRMING, deadline=(timezone.now() + timedelta(minutes=9)).isoformat())
     how = 'Para confirmar, toque em "Confirmar meu pedido" na página do pedido.'
@@ -220,8 +220,35 @@ def test_the_shop_asks_what_is_due_when_the_mind_only_states(phone):
     act(phone.world, receive(mode="pickup"))
     assert phone.says("3 pães", ask("put", sku="PAO", total_in_cart=3), say("Anotei os pães.")).endswith(f"Anotei os pães.\n\n{WHEN}")
     assert phone.says("e um bolo", ask("put", sku="BOLO", total_in_cart=1), say("Quer algo mais?")).endswith("Quer algo mais?")
-    assert phone.says("quanto custa o bolo?", say("O bolo sai do forno cedo.")) == "O bolo sai do forno cedo."
-    assert phone.says("deixa, desisti", say("Tudo bem!")) == "Tudo bem!"
+    assert phone.says("quanto custa o bolo?", say("O bolo sai do forno cedo.")) == f"O bolo sai do forno cedo.\n\n{WHEN}"
+    assert phone.says("só isso, obrigada", say("Obrigada!")) == f"Obrigada!\n\n{WHEN}"        # c19: a pessoa saía achando que pediu
+    gone = phone.says("deixa, desisti", ask("put", sku="PAO", total_in_cart=0), ask("put", sku="BOLO", total_in_cart=0), say("Tudo bem!"))
+    assert gone.endswith("Tudo bem!"), gone        # sem sacola, não falta nada
+
+
+def test_the_warning_the_house_gives_for_a_stated_allergy_opens_the_message(phone):
+    """O texto longo da cozinha vem depois da resposta. O que a casa avisa a quem disse a alergia continua no alto, e não no fim."""
+    attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["leite"], source="manual", reviewed=True)
+    phone.world.shop.food_safety_notice = "Nossa cozinha é compartilhada."
+    phone.world.shop.save()
+    act(phone.world, put("PAO", 2))
+    heard = phone.says("sou alérgica a leite, o pão leva?", ask("allergy", about="leite", whose="", words=""),
+                       ask("question", about="allergens"), say("O pão leva leite, sim."))
+    noted, warned, said, notice = map(heard.index, (
+        "Anotei a alergia a leite", "Pão de campanha leva leite", "O pão leva leite, sim.", "Nossa cozinha é compartilhada."))
+    assert noted == 0 and warned < said < notice, heard
+
+
+def test_the_warning_of_an_allergy_told_before_comes_before_the_speech(phone):
+    """Ninguém perguntou de novo: é a casa que avisa, no item que entra e no pedido que ela segura. A fala da IA não passa na frente."""
+    attributes.set(Product.objects.get(sku="PAO"), "alergenos", ["leite"], source="manual", reviewed=True)
+    act(phone.world, receive(mode="pickup"))
+    act(phone.world, put("PAO", 0), slot="m2:1")
+    phone.says("sou alérgica a leite", ask("allergy", about="leite", whose="", words=""), say())
+    heard = phone.says("2 pães", ask("put", sku="PAO", total_in_cart=2), say("Uma ótima escolha."))
+    assert heard.index("Pão de campanha leva leite") < heard.index("Uma ótima escolha."), heard
+    heard = phone.says("pode fechar", ask("close"), say("Quase lá."))
+    assert heard.index("Pão de campanha leva leite") < heard.index("Quase lá.") and heard.count("leva leite") == 1, heard
 
 
 def test_a_question_that_did_not_arrive_is_made_again(phone):

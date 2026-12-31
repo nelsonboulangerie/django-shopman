@@ -388,7 +388,7 @@ def test_who_did_not_prove_the_number_sees_and_cancels_only_what_was_born_here(w
         view = look(world, assurance=assurance)
         assert offers(view)["order"].args["order"]["enum"] == [mine.ref] == offers(view)["cancel"].args["order"]["enum"]
         assert other.ref not in _table(view) + "".join(block.text for block in view.blocks)
-        shown = look(world, "order", assurance=assurance, order=mine.ref)
+        shown = look(world, "order", assurance=assurance, order=mine.ref, send="link")
         assert order_view_link.url_for(mine) in shown.blocks[0].text
         assert "Não encontrei" in look(world, "order", assurance=assurance, order=other.ref).read
         assert act(world, Call("cancel", {"order": other.ref}), slot=f"x{assurance}:1", assurance=assurance).state == "refused"
@@ -404,7 +404,7 @@ def test_an_order_of_the_account_neither_opens_nor_cancels_to_who_did_not_prove_
     order = world.buy(fulfillment_type="pickup", delivery_address="", delivery_address_structured={})
     for status in ("new", "cancelled"):
         Order.objects.filter(pk=order.pk).update(status=status, cancelled_at=timezone.now() if status == "cancelled" else None)
-        view, one = look(world, assurance="transported"), look(world, "order", assurance="transported", order=order.ref)
+        view, one = look(world, assurance="transported"), look(world, "order", assurance="transported", order=order.ref, send="link")
         assert offers(view)["order"].args["order"]["enum"] == [order.ref] and "cancel" not in offers(view)
         assert "/pedido/" not in "".join(block.text for block in (*view.blocks, *one.blocks))
         assert act(world, Call("cancel", {"order": order.ref}), slot=f"{status}:1", assurance="transported").state == "refused"
@@ -422,7 +422,7 @@ def test_the_order_of_a_cart_brought_from_the_site_is_born_here(world, settings)
     order = ordered(world)
     assert order.snapshot["data"]["concierge"] == {"conversation_id": world.talk.pk}
     for assurance in ("transported", "anonymous"):
-        assert order_view_link.url_for(order) in look(world, "order", assurance=assurance, order=order.ref).blocks[0].text
+        assert order_view_link.url_for(order) in look(world, "order", assurance=assurance, order=order.ref, send="link").blocks[0].text
         assert offers(look(world, assurance=assurance))["cancel"].args["order"]["enum"] == [order.ref]
 
 
@@ -438,7 +438,7 @@ def test_the_open_pix_is_in_the_root_and_its_code_never_reaches_the_model(world)
     order = ordered(world)
     Order.objects.filter(pk=order.pk).update(status="accepted", data={**order.data, "payment": {
         **order.data["payment"], "copy_paste": PLANTED["pix"], "expires_at": (timezone.now() + timedelta(minutes=9)).isoformat()}})
-    for view in (look(world), look(world, "order", order=order.ref)):
+    for view in (look(world), look(world, "order", order=order.ref, send="link")):
         told = [block.text for block in view.blocks]
         assert told[-1] == PLANTED["pix"] and reading.PIX_NEXT in told[-2] and "abaixo" not in told[-2] and PLANTED["pix"] not in _table(view)
 

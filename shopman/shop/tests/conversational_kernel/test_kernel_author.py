@@ -162,9 +162,9 @@ class Asks(Library):
 ASKED = {"armed": "place", "armed_at": NOW - timedelta(seconds=10)}
 
 
-def test_speech_goes_out_and_the_store_line_waits():
+def test_speech_goes_out_and_the_store_closes_with_what_is_missing():
     out, record, _ = run(Library(), Desk(text("que horas?")), Say(("Abrimos das 9h às 18h.",)))
-    assert out.parts == ("Abrimos das 9h às 18h.",)
+    assert out.parts == ("Abrimos das 9h às 18h.", "Qual livro você quer?")
     assert out.ask is None and record.reasons == ()
 
 
@@ -196,7 +196,7 @@ def test_a_question_that_waited_comes_back_beside_speech():
 def test_what_the_check_cuts_goes_back_to_the_model():
     no_digits = (lambda lines, table: {i: "sem número" for i, line in enumerate(lines) if "3" in line},)
     out, record, model = run(Library(), Desk(text("oi")), Say(("Oi.", "Custa 3.")), Say(("Oi.",)), checks=no_digits)
-    assert out.parts == ("Oi.",) and record.reasons == () and record.cut == ("Custa 3.",)
+    assert out.parts == ("Oi.", "Qual livro você quer?") and record.reasons == () and record.cut == ("Custa 3.",)
     assert model.tables[1].results[0].endswith("Motivo: sem número. Frase: Custa 3.")
     out, _, _ = run(Library(), Desk(text("oi")), *(Say(("Oi.", "Custa 3.")),) * 4, checks=no_digits)
     assert out.parts == (PROFILE.fallback, "Qual livro você quer?")      # a fala sai inteira ou não sai
@@ -304,14 +304,14 @@ def test_refused_step_changes_nothing_and_tells_why():
     store = Library()
     out, _, model = run(store, Desk(text("renova")), (*pick(), Call("renew", {})), Say(("Não consigo hoje.",)))
     assert not store.book and "renew" in model.tables[1].results[0]
-    assert out.parts == ("Só dá para renovar na véspera.", "Não consigo hoje.")
+    assert out.parts == ("Só dá para renovar na véspera.", "Não consigo hoje.", "Qual livro você quer?")
 
 
 def test_event_does_not_let_the_model_act():
     store = Library()
     out, _, model = run(store, Desk(Inbound("e1", NOW, "event")), pick(), Say(("Novidade.",)))
     assert not store.book and [offer.ref for offer in model.tables[0].offers] == ["shelf"]
-    assert out.parts == ("Livro: nenhum. Registrado: não.", "Novidade.")
+    assert out.parts == ("Livro: nenhum. Registrado: não.", "Novidade.", "Qual livro você quer?")
 
 
 def test_store_warning_silences_the_model():
@@ -350,7 +350,7 @@ def test_person_in_charge_and_loose_answer():
 
 def test_what_had_no_destination_does_not_erase_the_answer_to_the_rest():
     out, record, _ = run(Library(), Desk(HERE, text("que horas abre?", id="m2")), Say(("Das 9h às 18h.",)))
-    assert out.parts == ("Das 9h às 18h.", PROFILE.fallback) and record.reasons == ("unheard",)
+    assert out.parts == ("Das 9h às 18h.", PROFILE.fallback, "Qual livro você quer?") and record.reasons == ("unheard",)
 
 
 def test_button_applied_before_an_interruption_keeps_its_receipt_when_speech_arrives():
@@ -454,7 +454,7 @@ def test_what_was_checked_against_a_table_that_changed_does_not_go_out():
     rises = (lambda lines, table: setattr(store, "price", "R$ 20") or {},)
     steps = ((Call("shelf", {}),), Say(("São R$ 10.",)), Say(("São R$ 20.",)))
     out, record, model = run(store, Desk(text("quanto?")), *steps, checks=rises)
-    assert out.parts == ("São R$ 20.",) and record.reasons == () and "mudou" in model.tables[2].results[0]
+    assert out.parts == ("São R$ 20.", "Custa R$ 20.") and record.reasons == () and "mudou" in model.tables[2].results[0]
     assert model.tables[2].views == ("custa R$ 20", *model.tables[2].views[1:])
 
 
@@ -619,7 +619,7 @@ class Lent(Library):
 
 
 @pytest.mark.parametrize("steps, parts", [
-    ((Say(()),), ("Esse saiu.",)), ((Say(("Esse saiu.", "Uma pena.")),), ("Esse saiu.", "Uma pena.")), ((KeyError(),) * 3, (PROFILE.fallback, "Esse saiu."))])
+    ((Say(()),), ("Esse saiu.",)), ((Say(("Esse saiu.", "Uma pena.")),), ("Uma pena.", "Esse saiu.")), ((KeyError(),) * 3, (PROFILE.fallback, "Esse saiu."))])
 def test_the_same_phrase_goes_out_once_and_what_the_shop_asks_closes(steps, parts):
     out, _, _ = run(Lent(lent="Dom"), Desk(text("quero o Dom")), pick(), *steps)
     assert out.parts == parts
@@ -645,13 +645,47 @@ OWN = {"shown": "Separei Dom.\nQue dia fica melhor?"}
     ({}, (pick(), Say(())), ("Separei Dom.", Lacks.due)),
     (PASSED, (pick(), Say(())), ("Separei Dom.",)), (PASSED, (pick(), Say(("Anotado.",))), ("Separei Dom.", "Anotado.")),
     ({"shown": "Quer mais algum?"}, (pick(), Say(())), ("Separei Dom.", Lacks.due)),        # perguntaram, mas de outra coisa
-    (OWN, (Say(("Custa R$ 25,00.",)),), ("Custa R$ 25,00.",)), (OWN, (Say(("Tudo bem!",)),), ("Tudo bem!",)),        # preço, desistência
-    (PASSED, (Say(()),), (Lacks.due,)),        # sem mais nada a dizer, repete: nunca calar
-], ids=["só afirmou", "a IA perguntou", "calou", "deixou passar e calou", "deixou passar e afirmou", "outra pergunta", "preço", "desistiu", "nada a dizer"])
-def test_the_shop_asks_what_is_due_when_something_changed_and_nobody_asked(talk, steps, parts):
-    """Treino de 30/12: "Anotei a retirada para hoje." e nenhuma pergunta (f14, f03, f12); e a mesma pergunta duas vezes."""
+    (OWN, (Say(("Custa R$ 25,00.",)),), ("Custa R$ 25,00.", Lacks.due)), (PASSED, (Say(("Obrigada!",)),), ("Obrigada!", Lacks.due)),        # nada mudou
+    (PASSED, (Say(("Hoje ou sábado?",)),), ("Hoje ou sábado?",)), (PASSED, (Say(()),), (Lacks.due,)),
+], ids=["só afirmou", "a IA perguntou", "calou", "deixou passar e calou", "deixou passar e afirmou", "outra pergunta", "preço", "só isso, obrigada",
+        "nada mudou e a IA perguntou", "nada a dizer"])
+def test_the_shop_closes_with_what_is_due_when_nobody_asked(talk, steps, parts):
+    """Treino de 30/12: "Anotei a retirada para hoje." e nenhuma pergunta (f14, f03, f12). "Só isso, obrigada", com a sacola aberta, acabou em
+    "Ficamos à disposição", e a pessoa saiu achando que pediu (c19). A que ela acabou de ler não volta ao lado de uma mudança."""
     out, record, _ = run(Lacks(), Desk(text("quero o Dom"), **talk), *steps)
     assert out.parts == parts and out.ask is None and record.reasons == ()
+
+
+@pytest.mark.parametrize("ask, waits", [(None, ()), (Library(book="Dom").ask, (Lacks.due,))])
+def test_the_question_of_a_receipt_is_the_question_of_the_message(ask, waits):
+    class Which(Lacks):
+        def act(self, who, change, *, slot):
+            return Receipt("refused", Block("Há dois Doms. Qual deles?", "há mais de um"))
+
+    Which.ask = ask
+    out, _, _ = run(Which(), Desk(text("quero o Dom")), pick(), Say(("Um momento.",)))
+    assert out.parts == ("Há dois Doms. Qual deles?", "Um momento.", *waits) and out.ask is None
+
+
+def test_the_reason_that_already_asks_what_is_due_stays_on_top():
+    """O recibo que faz a pergunta não desce para o fim: ele pode ser o aviso de uma alergia."""
+    class Closed(Lacks):
+        def look(self, who, ref, args):
+            return replace(super().look(who, ref, args), offers=(Offer("close", "act", "fechar", {}, False, self.due, True),))
+
+    out, _, _ = run(Closed(), Desk(text("fecha")), (Call("close", {}),), Say(("Quase lá.",)))
+    assert out.parts == (Lacks.due, "Quase lá.")
+
+
+def test_the_answer_comes_before_what_the_house_sends_with_a_consultation():
+    """Treino, k18: "ele leva leite?" abria com o aviso inteiro da cozinha, e o "leva, sim" vinha embaixo dele."""
+    class Posted(Lacks):
+        def look(self, who, ref, args):
+            view = super().look(who, ref, args)
+            return replace(view, blocks=(Block("O regulamento inteiro.", "regulamento"),)) if ref == "shelf" else view
+
+    out, _, _ = run(Posted(), Desk(text("quero o Dom; tem multa?")), pick(), (Call("shelf", {}),), Say(("Tem multa, sim.",)))
+    assert out.parts == ("Separei Dom.", "Tem multa, sim.", "O regulamento inteiro.", Lacks.due)
 
 
 class Quiet(Library):
@@ -673,12 +707,12 @@ def test_silence_that_would_leave_the_person_without_an_answer_goes_back_to_the_
 
 def test_a_check_that_points_outside_the_speech_cuts_nothing_else():
     out, record, _ = run(Library(), Desk(text("oi")), Say(("Oi.",)), checks=(lambda lines, table: {7: "não"},))
-    assert out.parts == ("Oi.",) and record.cut == ()
+    assert out.parts == ("Oi.", "Qual livro você quer?") and record.cut == ()
 
 
 def test_an_answer_out_of_form_goes_back_to_the_model():
     out, record, model = run(Library(), Desk(text("que horas?")), ValueError(), Say(("Das 9h às 18h.",)))
-    assert out.parts == ("Das 9h às 18h.",) and record.reasons == () and record.failures == ("ValueError",)
+    assert out.parts == ("Das 9h às 18h.", "Qual livro você quer?") and record.reasons == () and record.failures == ("ValueError",)
     assert "formatos" in model.tables[1].results[0]
 
 
