@@ -17,9 +17,10 @@ from shopman.backstage.models import OperatorAlert
 from shopman.shop.conversational.kernel.contracts import Answer, Call, Inbound, Party, Profile, Say
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
 from shopman.shop.conversational.kernel.turn import turn
-from shopman.shop.models import Conversation, ConversationMessage
+from shopman.shop.models import Channel, Conversation, ConversationMessage
 from shopman.shop.services import attributes, checkout, order_view_link
 from shopman.shop.services import cart as carts
+from shopman.shop.services.business_calendar import DAY_ORDER
 from shopman.storefront.conversation import acting, closing, reading
 from shopman.storefront.conversation.closing import ClosingStore
 from shopman.storefront.conversation.document import typed_document
@@ -466,6 +467,34 @@ def test_the_open_pix_is_in_the_root_and_its_code_never_reaches_the_model(world)
     for view in (look(world), look(world, "order", order=order.ref, send="link")):
         told = [block.text for block in view.blocks]
         assert told[-1] == PLANTED["pix"] and reading.PIX_NEXT in told[-2] and "abaixo" not in told[-2] and PLANTED["pix"] not in _table(view)
+
+
+CHECKING = "Estamos conferindo a disponibilidade. Se não conseguirmos confirmar, devolvemos o valor."
+CLOSED = "Estamos fechados agora. Conferimos seu pedido quando abrirmos, hoje às 14h."
+
+
+@pytest.mark.parametrize("mode, opens, days, waits", [
+    ("manual", "08:00", 0, CHECKING), ("auto_cancel", "08:00", 0, CHECKING), ("manual", "14:00", 0, CLOSED),
+    ("manual", "08:00", 1, "A loja confirma e avisa por aqui. Se não puder, devolvemos o valor. Sua encomenda é para amanhã"),
+    ("immediate", "08:00", 0, ""), ("auto_confirm", "14:00", 0, ""),
+])
+def test_the_order_to_pay_says_the_shop_still_has_to_accept_it(world, mode, opens, days, waits):
+    """31/12: sem o aviso de pedido recebido, ninguém dizia que a loja ainda confirma. A frase é a da página depois de pago."""
+    order, channel = ordered(world), Channel.objects.get(ref=world.talk.channel_ref)
+    Hold.objects.all().delete()        # o pão desta loja é da fornada: aqui ele já está na prateleira, fora da fila
+    channel.config = {**(channel.config or {}), "confirmation": {"mode": mode, "timeout_minutes": 5}}
+    channel.save()
+    world.shop.opening_hours = {day: {"open": opens, "close": "19:00"} for day in DAY_ORDER}
+    world.shop.save()
+    data = {**order.data, "delivery_date": _in(days).isoformat(), "delivery_time_slot": "slot-09" if days else order.data["delivery_time_slot"], "payment": {
+        **order.data["payment"], "copy_paste": PLANTED["pix"], "expires_at": (timezone.now() + timedelta(minutes=9)).isoformat()}}
+    Order.objects.filter(pk=order.pk).update(data=data)
+    said = look(world).blocks[-2].text
+    assert "Falta só o pagamento." in said
+    assert (waits in said) if waits else not any(word in said for word in ("conferi", "Conferi", "confirma ")), said
+    assert not waits or waits in look(world, "order", order=order.ref, send="").read        # quem responde depois também sabe
+    Order.objects.filter(pk=order.pk).update(status="accepted")
+    assert not waits or waits.partition(".")[0] not in look(world).blocks[-2].text
 
 
 def test_the_table_says_the_open_cart_is_not_an_order_yet(world):

@@ -76,6 +76,12 @@ PAID = {"at_commit": "paga-se ao fazer o pedido, não na retirada nem na entrega
 #: O que o horário da casa quer dizer, a quem dá uma hora depois do começo dele. Vale para o turno e para a meia hora de hoje.
 STARTS = {"delivery": "a entrega chega depois que o horário começa, e a hora exata não se promete",
           "pickup": "o pedido fica pronto quando o horário começa, e a pessoa busca quando quiser depois disso, até a loja fechar"}
+#: Até quando se cancela, e o que acontece com o que se pagou: a régua do botão da página (``policies/customer_cancellation``) e a dos Termos.
+CANCELS = ("a pessoa cancela até o preparo começar, por aqui ou na página do pedido, e o que ela pagou volta inteiro pelo mesmo meio",
+           "depois que o preparo começa, não se cancela, e ela pode falar com o responsável")
+#: A página, enquanto falta pagar, só fala do pagamento. Nestes canais, pagar não basta: alguém da loja ainda aceita o pedido.
+OWES = {"payment_pix_ready", "payment_card_ready", "payment_card_declined", "payment_retry"}
+STAFFED = {"manual", "auto_cancel"}
 UNDECIDED = ("entrega ou retirada a definir", "dia a definir", "horário a definir", "pagamento a definir")
 #: O que a pessoa pode avisar que evita: o alérgeno, e a restrição da conta que a loja sabe responder.
 AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label in FOOD_PREFERENCE_OPTIONS if dietary.answerable([key])}
@@ -466,6 +472,7 @@ def _receiving(page: _Page) -> None:
     page.add("Formas de receber", ", ".join(MODES[kind] for kind in kinds))
     page.add("Formas de pagar por aqui", ", ".join(payment_method_label(method) for method in conversation_payment_methods(page.channel)),
              PAID.get(ChannelConfig.for_channel(page.channel).payment.timing))
+    page.add("Cancelamento de um pedido feito", *CANCELS)
     if "delivery" not in kinds:
         return
     groups = page.customer.price_tiers.values_list("ref", flat=True) if page.customer else ()
@@ -685,9 +692,16 @@ def _sentence(order: Order, *, sends: bool = False):
     if shown.waitlist_state == "released":
         instead["store_checking"] = f"{copy.waitlist_released_title}. {copy.waitlist_released_message}"
 
+    waits = ""
+    if order.status == "new" and data.promise.state in OWES and ChannelConfig.for_channel(order.channel_ref).confirmation.mode in STAFFED:
+        shut = calendar.store_review_deferred_state(order)        # a frase da página para a vez da loja, que vem depois de pagar
+        waits = present_tracking(replace(data, promise=replace(
+            data.promise, state="store_closed" if shut else "payment_confirmed",
+            next_opening_phrase=calendar.format_next_opening(shut.next_open_at, now=shut.resolved_at) if shut else ""))).promise.message
+
     def told(promise) -> str:
         message = instead.get(data.promise.state, promise.message)
-        return _joined("" if promise.title.lower() in message.lower() else promise.title, message, promise.footnote, card)
+        return _joined("" if promise.title.lower() in message.lower() else promise.title, message, promise.footnote, waits, card)
     return told(shown.promise), told(veiled.promise), shown
 
 

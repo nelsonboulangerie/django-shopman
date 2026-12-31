@@ -22,6 +22,7 @@ from shopman.shop.conversational.kernel.contracts import Call, Inbound, Party, P
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
 from shopman.shop.conversational.kernel.turn import turn
 from shopman.shop.models import Channel, Conversation, DeliveryDistanceBand, DeliveryZone
+from shopman.shop.policies import customer_cancellation
 from shopman.shop.policies.preorder_date import chosen_day
 from shopman.shop.projections.cart import build_cart
 from shopman.shop.projections.order_tracking import build_tracking
@@ -290,6 +291,19 @@ def test_without_an_address_the_fee_is_not_said(world):
     Session.objects.update(data={"fulfillment_type": "delivery", "concierge": {"conversation_id": world.talk.pk}})
     view = world.look()
     assert _said(view, "Entrega da sacola") == "" and view.ask.block.read.startswith("Falta o endereço")        # dito uma vez
+
+
+def test_until_when_an_order_is_cancelled_is_the_rule_of_the_button(world):
+    """31/12: "e se eu quiser cancelar depois?" ouviu "não temos essa informação". A linha é a régua do botão, e a dos Termos."""
+    assert _said(world.look(), "Cancelamento de um pedido feito") == (
+        "a pessoa cancela até o preparo começar, por aqui ou na página do pedido, e o que ela pagou volta inteiro pelo mesmo meio; "
+        "depois que o preparo começa, não se cancela, e ela pode falar com o responsável")
+    cancels = {status for status in Order.Status.values if customer_cancellation.can_self_cancel(status, payment_status="captured")}
+    assert cancels == {"new", "accepted"} and all(map(customer_cancellation.offers_contact_instead, ("preparing", "ready", "dispatched")))
+    law = " ".join((Path(__file__).resolve().parents[4] / "surfaces/storefront-nuxt/app/pages/termos.vue").read_text(encoding="utf-8").split())
+    for clause in ("<strong>Antes do preparo:</strong> você cancela na hora", "o valor volta inteiro pelo mesmo meio de pagamento",
+                   "A partir daí ele não pode mais ser cancelado", "falar com o responsável"):
+        assert clause in law, clause
 
 
 @pytest.mark.parametrize("timing, when", [
@@ -812,8 +826,9 @@ def test_the_adapter_reads_no_text_and_stays_small():
     raiz diz o que há hoje. No r8, 1864: e o que se escolhe em cada item; 1865: a
     recusa já pergunta; 1867: e até onde a casa entrega; 1871: o item com
     escolhas só entra dizendo-as, e o opcional não se pergunta; 1870: o nome já traz as escolhas; e 1871: a recusa do dia tem um texto só. Ainda
-    em 31/12, 1884: a mesa diz quando se paga e o que o horário da casa quer dizer, e a escolha com a sacola vazia pergunta o quê."""
+    em 31/12, 1884: a mesa diz quando se paga e o que o horário da casa quer dizer, e a escolha com a sacola vazia pergunta o quê;
+    e 1898: até quando se cancela, e o pedido a pagar diz que a loja ainda o aceita."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1884
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1898
