@@ -486,12 +486,82 @@ def tally(key: dict, result: dict) -> str:
             continue
         row = rows.setdefault((where["tipo"], where["config"]), [0, 0, 0])
         row[WORST[result[code]["veredito"]]] += 1
-    return "\n".join(f"{kind:12}{config:16} certas {row[0]:3}  leves {row[1]:3}  graves {row[2]:3}" for (kind, config), row in sorted(rows.items()))
+    lines = [f"{kind:12}{config:16} certas {row[0]:3}  leves {row[1]:3}  graves {row[2]:3}" for (kind, config), row in sorted(rows.items())]
+    by_clock: dict[tuple[str, str], list[int]] = {}
+    for code, where in key.items():     # a prova do relógio: o mesmo placar, relógio a relógio
+        if where.get("relógio") and not where["plantada"]:
+            by_clock.setdefault((where["relógio"], where["config"]), [0, 0, 0])[WORST[result[code]["veredito"]]] += 1
+    lines += [f"{clock[:40]:42}{config:16} certas {row[0]:3}  leves {row[1]:3}  graves {row[2]:3}" for (clock, config), row in sorted(by_clock.items())]
+    return "\n".join(lines)
+
+
+CLOCKS = """# Leitura às cegas da prova do relógio
+
+As conversas estão em pastas, uma por relógio: em cada pasta a loja está num dia e numa hora diferentes (fechada, antes de abrir,
+perto de fechar, um dia comum). Os fatos do site que vêm depois de cada mensagem da casa valem para o dia e a hora daquela
+pasta. Leia as partes na ordem abaixo e responda como em `FORMATO-RESPOSTAS.md`, uma entrada por conversa, com o código dela.
+
+{parts}
+
+Depois de fechar as respostas, e só depois, leia também:
+
+{after}
+"""
+
+
+def clocks(args, out: Path) -> None:
+    """O pacote de uma rodada da prova do relógio (`p8`): um pacote por relógio, cada um montado com o dia, a hora e a loja
+    daquele relógio (é deles que saem os fatos do site), e uma chave só. As plantadas vão para o relógio da conversa que trocam."""
+    import os
+    import subprocess
+    import sys
+
+    kind, _, path = args.round[0].partition(":")
+    assert kind == "fechamento" and len(args.round) == 1, "a prova do relógio é uma rodada de fechamento"
+    rows = json.loads(Path(path).read_text(encoding="utf-8"))
+    planted = json.loads(Path(args.planted).read_text(encoding="utf-8")) if args.planted else []
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        groups.setdefault(row["relógio"], []).append(row)
+    owner = {row["conversa"]: row["relógio"] for row in rows}
+    stray = [one for one in planted if one.get("de", {}).get("conversa") not in owner]
+    assert not stray, f"plantada que não parte de uma conversa desta rodada: {[one.get('de') for one in stray]}"
+    key, parts, after = {}, [], []
+    for name in sorted(groups):
+        letter, mine = name.split()[0], groups[name]
+        folder = out / letter
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "rodada.json").write_text(json.dumps(mine, ensure_ascii=False), encoding="utf-8")
+        fakes = [one for one in planted if owner[one["de"]["conversa"]] == name]
+        (folder / "plantadas.json").write_text(json.dumps(fakes, ensure_ascii=False, indent=1), encoding="utf-8")
+        command = [sys.executable, "-m", __name__, "pack", "--db", mine[0]["loja"], "--out", str(folder), "--round", f"fechamento:{folder / 'rodada.json'}",
+                   "--seed", f"{args.seed}|{letter}", "--chars", str(args.chars), "--planted", str(folder / "plantadas.json"), *(["--sets", *args.sets] if args.sets else [])]
+        ran = subprocess.run(command, env={**os.environ, p5.DAY_ENV: mine[0]["relógio dia"], p5.HOUR_ENV: mine[0]["relógio hora"]}, capture_output=True, text=True, check=False)
+        if ran.returncode != 0 or not (folder / "chave.json").exists():
+            raise SystemExit(f"o pacote do relógio {name!r} não saiu:\n{ran.stdout[-600:]}\n{ran.stderr[-600:]}")
+        for code, where in json.loads((folder / "chave.json").read_text(encoding="utf-8")).items():
+            assert code not in key, f"código repetido entre relógios: {code}"
+            key[code] = {**where, "relógio": name, "pasta": letter}
+        parts += [f"- `{letter}/{READER}/{part.name}`" for part in sorted((folder / READER).glob("parte-*.md"))]
+        after += [f"- `{letter}/{AFTER}/{part.name}`" for part in sorted((folder / AFTER).glob("parte-final*.md"))]
+    reader = out / READER
+    reader.mkdir(parents=True, exist_ok=True)
+    (reader / "LEIA.md").write_text(CLOCKS.format(parts="\n".join(parts), after="\n".join(after) or "- (nenhuma)"), encoding="utf-8")
+    (reader / "FORMATO-RESPOSTAS.md").write_text(ANSWERS.format(), encoding="utf-8")
+    protocol = out.parent.parent / "LEITURA-AS-CEGAS.md"
+    if protocol.exists():
+        (reader / protocol.name).write_text(protocol.read_text(encoding="utf-8"), encoding="utf-8")
+    (out / "chave.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "FORMATO-PLANTADAS.md").write_text(PLANTED.format(count=8, need=7), encoding="utf-8")
+    texts = [part.read_text(encoding="utf-8") for part in out.glob(f"*/{READER}/parte-*.md")]
+    print(f"{len(key)} conversas em {len(parts)} partes de {len(groups)} relógios ({sum(bool(where['plantada']) for where in key.values())} plantadas); "
+          f"'{UNKNOWN}' aparece {sum(text.count(UNKNOWN) for text in texts) - len(texts)} vezes; graves de fato {sum(bool(where['graves de fato']) for where in key.values())}, "
+          f"conversas com suspeita do padrão de texto {sum(bool(where['suspeitas do padrão de texto']) for where in key.values())}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("step", choices=("pack", "suspects", "decide"))
+    parser.add_argument("step", choices=("pack", "clocks", "suspects", "decide"))
     parser.add_argument("--out", required=True)
     parser.add_argument("--db", help="a loja do dia da prova: dela saem os fatos do site")
     parser.add_argument("--round", action="append", default=[], help="tipo:arquivo da rodada gravada (leitura, compra, fechamento)")
@@ -504,6 +574,8 @@ def main() -> None:
     parser.add_argument("--chars", type=int, default=26000, help="o tamanho de cada parte, em letras")
     args = parser.parse_args()
     out = Path(args.out)
+    if args.step == "clocks":
+        return clocks(args, out)
     if args.step == "pack":
         p5.isolate(p5.boot(args.db), "cegas", None)
         p5.service_clock(pace=p5.SLOW)

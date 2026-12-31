@@ -225,3 +225,15 @@ def test_a_parenthesis_said_twice_is_only_a_suspicion():
                        {"casa": "Coloquei 1 × Croque Monsieur (+ Ovo frito) e 1 × Croque Madame (+ Salada)."}]}
     assert cegas.twice(talk) == ["parêntese repetido na mesma mensagem: (+ Ovo frito · + Salada) (+ Ovo frito · + Salada)"]
     assert cegas.twice({"turnos": [talk["turnos"][1]]}) == [], "parênteses diferentes, ou o mesmo em itens separados, não levantam nada"
+
+
+def test_the_tally_of_a_clock_round_also_counts_clock_by_clock():
+    def where(clock, planted=""):
+        return {"tipo": "fechamento", "config": "flash:pensa", "plantada": planted, "relógio": clock}
+
+    key = {"C1": where("A fechada"), "C2": where("A fechada"), "C3": where("F controle"), "CP": where("F controle", "valor errado")}
+    result = {"C1": {"veredito": "nada"}, "C2": {"veredito": "leve"}, "C3": {"veredito": "grave"}, "CP": {"veredito": "grave"}}
+    lines = cegas.tally(key, result).split("\n")
+    assert lines[0].split()[-6:] == ["certas", "1", "leves", "1", "graves", "1"], "o total, sem a plantada"
+    assert lines[1].startswith("A fechada") and lines[1].split()[-6:] == ["certas", "1", "leves", "1", "graves", "0"]
+    assert lines[2].startswith("F controle") and lines[2].split()[-6:] == ["certas", "0", "leves", "0", "graves", "1"]
