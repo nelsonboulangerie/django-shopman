@@ -371,7 +371,7 @@ def test_outside_the_area_the_place_comes_before_the_day(phone):
     world.shop.latitude, world.shop.longitude = -23.30, -51.15
     world.shop.save()
     DeliveryDistanceBand.objects.create(shop=world.shop, max_distance_km=1, fee_q=900)
-    way_out = "Esse endereço está fora da nossa área de entrega. Se preferir, mande outro endereço ou escolha a retirada."
+    way_out = "Esse endereço está fora da nossa área de entrega. Gostaria de mandar outro endereço ou prefere a retirada?"
     heard = phone.says("rua goiás 45, um pão", {"calls": [
         *ask("put", sku="PAO", total_in_cart=1)["calls"], *ask("receive", mode="delivery", day="", time="", place="", pay="")["calls"],
         *ask("address", text="Rua Goiás, 45", number="", neighborhood="", complement="")["calls"]]}, say())

@@ -21,7 +21,7 @@ from shopman.shop.attribute_defaults import ALERGENOS_CANONICOS
 from shopman.shop.conversational.kernel.contracts import Call, Inbound, Party, Profile, Say
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
 from shopman.shop.conversational.kernel.turn import turn
-from shopman.shop.models import Conversation
+from shopman.shop.models import Conversation, DeliveryDistanceBand, DeliveryZone
 from shopman.shop.policies.preorder_date import chosen_day
 from shopman.shop.projections.cart import build_cart
 from shopman.shop.projections.order_tracking import build_tracking
@@ -124,6 +124,34 @@ def test_the_menu_of_the_root_says_what_there_is_today_as_the_site_does(world):
     assert said["Pão de campanha"].endswith(f"; {reading._inside(bread.promise.text if bread.promise else bread.availability_label)}"), said
     assert said["Bolo de fubá"] == f"Bolo de fubá: {reading.UNAVAILABLE}" and "R$" not in "".join(said.values()), said
     assert "Cardápio de hoje, sem preço. O preço e os outros dias estão em menu e em product:" in root
+
+
+def test_the_menu_of_the_root_says_what_may_be_chosen_in_each_item(world):
+    """Treino r16, c28: "Não temos croque monsieur com ovo frito.", sem abrir a ficha dele, onde o ovo estava."""
+    before = len(world.look().read.splitlines())
+    Product.objects.filter(sku="PAO").update(metadata={"option_groups": [{"ref": "adicionais", "label": "Adicionais", "min": 0, "max": 2, "options": [
+        {"ref": "ovo-frito", "label": "Ovo frito", "price_q": 400}, {"ref": "salada", "label": "Salada", "price_q": 300, "available": False}]}]})
+    root = world.look().read.splitlines()
+    assert f"Pão de campanha: casca grossa e miolo úmido; adicionais: ovo frito, salada ({reading.UNAVAILABLE}); disponível agora" in root
+    assert len(root) == before        # quem não tem escolha segue igual
+
+
+def test_the_root_says_how_far_the_shop_delivers(world):
+    """Treino r16, c33: pediram entrega em outra cidade, e a mesa não dizia até onde a casa vai."""
+    DeliveryZone.objects.all().delete()
+    DeliveryDistanceBand.objects.all().delete()
+    world.shop.latitude, world.shop.longitude = -23.3348384, -51.1673157
+    world.shop.save()
+    assert "km da loja" not in world.look().read        # sem faixa, a loja não disse até onde vai
+    for far, active in ((3, True), (7.5, True), (20, False)):
+        DeliveryDistanceBand.objects.create(shop=world.shop, max_distance_km=far, fee_q=500, is_active=active)
+    assert _said(world.look(), "Entrega: ").startswith("até 7,5 km da loja; a área e a taxa dependem do endereço")
+    for name, kind, value, mode in (("Outra cidade", "cep_prefix", "862", "exclude"), ("Vila Longe", "neighborhood", "Vila L.", "exclude"),
+                                    ("Bairro grátis", "neighborhood", "Perto", "override")):
+        DeliveryZone.objects.create(shop=world.shop, name=name, zone_type=kind, match_value=value, mode=mode)
+    root = world.look()
+    assert _said(root, "Entrega: ").startswith("até 7,5 km da loja; não entrega: Outra cidade, Vila Longe; a área e a taxa dependem")
+    assert "862" not in root.read and "Bairro grátis" not in root.read
 
 
 def _said(view, of: str) -> str:
@@ -765,8 +793,10 @@ def test_the_adapter_reads_no_text_and_stays_small():
     mesmo dia, 1854: consultar o pedido e mandá-lo de novo passam a ser
     duas coisas, o dia diz quando não tem intervalo, o pacote se conta em pacotes, a sacola diz que
     ainda não é um pedido, e o endereço repetido diz que nada mudou. Em 31/12, 1855: o recibo diz "das 15h às 15h30"; e 1861: a
-    raiz diz o que há hoje."""
+    raiz diz o que há hoje. No r8, 1864: e o que se escolhe em cada item; 1865: a
+    recusa já pergunta; 1867: e até onde a casa entrega; 1871: o item com
+    escolhas só entra dizendo-as, e o opcional não se pergunta."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1861
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1871

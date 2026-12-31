@@ -56,8 +56,8 @@ ASKS = {
 }
 SAME = "O endereço já estava assim"
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
-WAY_IN = "se preferir, mande outro endereço ou escolha a retirada"
-NOWHERE = f"{OUTSIDE} {WAY_IN[0].upper()}{WAY_IN[1:]}."
+WAY_IN = "Gostaria de mandar outro endereço ou prefere a retirada?"
+NOWHERE = f"{OUTSIDE} {WAY_IN}"
 CLASH = ("Entendi duas respostas diferentes. Pode me dizer de novo como você gostaria?", "dois valores para o mesmo campo, ou retirada com endereço")
 
 
@@ -177,8 +177,9 @@ def _why(page, error: Exception, day: str = "") -> Refused:
     if isinstance(error, Refused):
         return error
     if isinstance(error, carts.CartDayChangeRefused):        # o site lista os nomes na tela; aqui eles vão na frase
-        return Refused(f"{error.title.replace('Estes itens', join_words([item['name'] for item in error.items]))}. " + (
-            error.detail.replace("manter o dia que tinha", "deixar a sacola como está")))        # ela pode não ter dia
+        ways = error.detail.replace("Você pode", "Gostaria de").replace(" sem esse", ", sem esse").replace(
+            ", ou manter o dia que tinha.", " ou deixar a sacola como está?")        # ela pode não ter dia
+        return Refused(f"{error.title.replace('Estes itens', join_words([item['name'] for item in error.items]))}. {ways}")
     if not isinstance(error, carts.CartUnavailableError):
         return Refused(error.message)
     name = getattr(catalog_context.products_by_sku([error.sku], only_published=False).get(error.sku), "name", "Esse item")
@@ -410,6 +411,9 @@ class _Change:
             raise Refused(*WHICH)
         if less and qty >= sum(int(rows[key][1]["qty"]) for key in map(product_options.signature, mine) if key in rows) and qty:
             return False
+        if call.offer == "put" and qty > sum(int(line["qty"]) for _about, line in rows.values()) and product_options.parse(
+                catalog_context.products_by_sku([sku]).get(sku)):
+            raise Refused("", f"put não diz as escolhas deste item. Peça put:{sku}, que as diz.")
         if not qty and product_options.signature(mine[0]) not in rows:        # nada sai: não se diz que saiu
             raise Refused(f"Na sua sacola, esse item está assim: {join_words([line['name'] for _about, line in rows.values()])}. "
                           "Qual você gostaria de tirar?") if rows else Refused(*NOT_IN_CART)

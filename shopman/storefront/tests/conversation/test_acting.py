@@ -388,7 +388,7 @@ def test_the_day_that_has_less_says_how_many(world):
     refused = act(world, receive(day=_in(2).isoformat()), slot="m3:1")
     say = reading._label(_in(2))
     assert state(world) == before and refused.block.text == (
-        f"Para {say}, consigo até 2 Pão de campanha. Você pode diminuir a quantidade, seguir para {say} sem esse item, ou deixar a sacola como está.")
+        f"Para {say}, consigo até 2 Pão de campanha. Gostaria de diminuir a quantidade, seguir para {say}, sem esse item ou deixar a sacola como está?")
     Quant.objects.filter(sku="GEL").update(_quantity=0, _allow_quantity_update=True)
     refused = act(world, receive(day=_in(2).isoformat()), slot="m4:1").block.text
     assert refused.startswith(f"Pão de campanha e Geleia não estão disponíveis na quantidade pedida para {say}. Consigo até 2 Pão de campanha.")
@@ -699,7 +699,8 @@ def test_the_item_that_the_new_day_does_not_have_is_named(world):
     before = state(world)
     refused = act(world, receive(day=_in(2).isoformat()), slot="m2:1")
     assert refused.state == "refused" and state(world) == before
-    assert refused.block.text.startswith("Bolo de fubá não está disponível para ") and "deixar a sacola como está" in refused.block.text
+    assert refused.block.text.startswith("Bolo de fubá não está disponível para ") and refused.block.text.endswith(
+        f". Gostaria de seguir para {reading._label(_in(2))}, sem esse item ou deixar a sacola como está?")
 
 
 @pytest.mark.parametrize("kind", ["delivery_minimum_q", "minimum_order_q"])
@@ -725,7 +726,7 @@ def test_outside_the_area_the_cart_is_the_one_of_the_site(world):
     world.shop.save()
     DeliveryDistanceBand.objects.create(shop=world.shop, max_distance_km=1, fee_q=900)
     text = act(world, where("Rua Goiás, 45", complement="casa 2"), slot="m2:1").block.text
-    assert text == "Esse endereço está fora da nossa área de entrega. Se preferir, mande outro endereço ou escolha a retirada."
+    assert text == "Esse endereço está fora da nossa área de entrega. Gostaria de mandar outro endereço ou prefere a retirada?"
     mine = cart(world)
     other = Client()
     journey.authenticate(other, journey.make_customer(first_name="Outra", phone="+5543988887777"))
@@ -759,17 +760,40 @@ def test_who_avoids_hears_about_the_item_when_it_enters(world, made_of, answer):
 
 def test_the_same_item_with_two_choices_is_two_lines(world):
     _options(("creme", 1, {"nata": ["leite"], "fruta": []}), ("extra", 0, {"ovo": ["ovos"]}))
-    offer = next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO")
+    offer = next(offer for offer in look(world).offers if offer.ref == "put:PAO")
     assert offer.args["creme"] == {"enum": ["nata", "fruta"]} and offer.args["extra"] == {"enum": ["sem extra", "ovo"]}
     act(world, put("PAO", 0))
-    assert "Falta escolher creme" in act(world, put("PAO", 1), slot="m2:1").block.text
     act(world, put("PAO", 2, creme="nata", extra="ovo"), put("PAO", 1, creme="fruta", extra="sem extra"), slot="m2:1")
     assert sorted(items(cart(world)).values()) == [1, 2]
     assert act(world, put("PAO", 5), slot="m3:1").state == "refused"        # qual dos dois?
     act(world, put("PAO", 0, creme="nata", extra="ovo"), slot="m3:1")
     assert list(items(cart(world)).values()) == [1]
-    act(world, put("PAO", 4), slot="m4:1")        # agora só há um, e "ficam 4" fala dele
+    act(world, put("PAO", 4, creme="fruta", extra="sem extra"), slot="m4:1")
     assert list(items(cart(world)).values()) == [4]
+
+
+def test_only_the_choice_that_the_shop_requires_is_asked(world):
+    """Treino r16, c28: "com salada ou sem salada?", a quem só pediu o ovo. O adicional é opcional no cadastro; o sabor, não."""
+    _options(("creme", 1, {"nata": [], "fruta": []}), ("extra", 0, {"ovo": []}))
+    told = next(offer for offer in look(world).offers if offer.ref == "put:PAO").what
+    assert told.endswith("Zero tira. extra: só o que a pessoa pediu; o resto fica sem, e não se pergunta.") and "creme" not in told
+
+
+def test_an_item_with_choices_only_enters_saying_them(world):
+    """Treino r16, c28: "um croque monsieur com ovo frito" entrou pelo put sem o ovo, que virou observação: a cozinha lia, e o total não."""
+    _options(("adicional", 0, {"ovo": ["ovos"]}))
+    act(world, put("PAO", 0))
+    offers = {offer.ref: offer for offer in look(world).offers}
+    assert "PAO" not in offers["put"].args["sku"]["enum"] and "BOLO" in offers["put"].args["sku"]["enum"]
+    assert offers["put:PAO"].args["adicional"] == {"enum": ["sem adicional", "ovo"]} and "put:BOLO" not in offers
+    before = state(world)
+    refused = act(world, put("PAO", 1), slot="m2:1")
+    assert refused.state == "refused" and state(world) == before
+    assert refused.block.text == "" and refused.block.read.endswith("put não diz as escolhas deste item. Peça put:PAO, que as diz.")
+    act(world, put("PAO", 2, adicional="ovo"), slot="m2:1")
+    assert "PAO" in next(offer for offer in look(world).offers if offer.ref == "put").args["sku"]["enum"]        # na sacola: diminui ou tira
+    assert act(world, put("PAO", 3), slot="m3:1").state == "refused" and act(world, put("PAO", 1), slot="m3:1").state == "applied"
+    assert act(world, put("PAO", 0), slot="m4:1").state == "applied" and "PAO" not in str(items(cart(world)))
 
 
 def test_each_extra_says_with_or_without_what(world):
@@ -778,7 +802,7 @@ def test_each_extra_says_with_or_without_what(world):
     group = product.metadata["option_groups"][0]
     group["max"], group["options"][0]["label"], group["options"][1]["label"] = 2, "Ovo frito", "Salada"
     product.save(update_fields=["metadata"])
-    offer = next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO")
+    offer = next(offer for offer in look(world).offers if offer.ref == "put:PAO")
     assert offer.args["adicionais_ovo"] == {"enum": ["com ovo frito", "sem ovo frito"]}
     assert offer.args["adicionais_salada"] == {"enum": ["com salada", "sem salada"]}
     act(world, put("PAO", 0), put("PAO", 1, adicionais_ovo="com ovo frito", adicionais_salada="sem salada"))
@@ -922,7 +946,7 @@ def test_what_has_no_choices_has_no_change_to_make(world, eggs):
     act(world, put("BOLO", 1), receive(day=_in(1).isoformat()), slot="m2:1")
     root = look(world).offers
     assert [offer.ref for offer in root if offer.ref.startswith("change:")] == ["change:PAO"]
-    assert "Trocar" not in next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO").what
+    assert "Trocar" not in next(offer for offer in look(world).offers if offer.ref == "put:PAO").what
 
 
 def test_what_there_is_not_on_another_day_is_said_with_the_day(world):
@@ -1211,7 +1235,7 @@ def test_two_choices_with_the_same_name_are_two_choices(world):
     for option in product.metadata["option_groups"][0]["options"]:
         option["label"] = "Creme"
     product.save(update_fields=["metadata"])
-    offer = next(offer for offer in look(world, "product", sku="PAO").offers if offer.ref == "put:PAO")
+    offer = next(offer for offer in look(world).offers if offer.ref == "put:PAO")
     first, second = offer.args["creme"]["enum"]
     act(world, put("PAO", 0))
     assert act(world, put("PAO", 1, creme=first), put("PAO", 2, creme=second), avoid("leite"), slot="m2:1").state == "applied"
