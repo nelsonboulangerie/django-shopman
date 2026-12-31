@@ -501,9 +501,9 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
     page.add(name, _inside(item.short_description),
              _inside(item.long_description) if item.long_description != item.short_description else None)
     page.add(name, item.unit_weight_label, item.approx_dimensions_label, _inside(item.made_to_order_label),
-             f"porção: {item.allergen.serves}" if item.allergen and item.allergen.serves else None)
-    page.add(f"{name} vem com", ", ".join(f"{part.qty_display} {part.name}".strip() for part in item.components), size and (
-        f"1 pacote são {size}, 2 são {2 * size}, 3 são {3 * size}; quem disse só um número falou de {item.components[0].name}, e não de pacotes"))
+             _inside(item.allergen.serves) if item.allergen else None)
+    page.add(f"{name} vem com", ", ".join(f"{part.qty_display} {part.name}".strip() for part in item.components),
+             size and f"1 pacote são {size}, 2 são {2 * size}, 3 são {3 * size}")
     for group in item.option_groups:
         page.add(f"{name}, {group['label']}, escolher de {group['min']} a {group['max']}", ", ".join(
             option["label"] + (f" (mais {_money(option['price_q'])})" if option["price_q"] else "")

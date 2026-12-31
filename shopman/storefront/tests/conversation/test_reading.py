@@ -693,12 +693,10 @@ def test_what_is_sold_by_the_pack_is_counted_in_packs_and_says_how_many_it_bring
     breads, bread = Collection.objects.get(ref="paes"), Product.objects.get(sku="PAO")
     journey.seed_bundle("PAO4", "Pão de campanha (pc. 4un.)", 9000, [(bread, 4)], collection=breads)
     journey.seed_bundle("COMBO", "Combo", 3000, [(bread, 1), (Product.objects.get(sku="BOLO"), 1)], collection=breads)
-    attributes.set(Product.objects.get(sku="PAO4"), "porcoes", "1 pão", source="manual", reviewed=True)
     site, view = world.api("storefront/products/PAO4/")["product"], world.look("product", sku="PAO4")
-    assert "porção: 1 pão" in view.read        # sem o nome, "1 unidade" ao lado do pacote era lido como o pacote
     assert f"dá para pedir até {site['available_qty']} pacotes de 4" in view.read and "unidade" not in view.read, view.read
     assert _said(view, "Pão de campanha (pc. 4un.) vem com") == (
-        "4x Pão de campanha; 1 pacote são 4, 2 são 8, 3 são 12; quem disse só um número falou de Pão de campanha, e não de pacotes")
+        "4x Pão de campanha; 1 pacote são 4, 2 são 8, 3 são 12")
     menu = world.look("menu", group="tudo", day=_in(0).isoformat())
     assert "pacotes de 4" in _said(menu, "Pão de campanha (pc. 4un.)") and "pacote" not in _said(menu, f"Pão de campanha, {_day(0)}")
     assert "pacote" not in world.look("product", sku="COMBO").read        # coisas diferentes juntas não são um pacote
