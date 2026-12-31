@@ -2601,6 +2601,7 @@
             "explain",
             "extras_for",
             "fit_request",
+            "free_database",
             "is_configured",
             "jev_endpoint",
             "jev_post",

@@ -38,6 +38,7 @@ class Mind:
     def __init__(self):
         self.steps, self.verdicts, self.read, self.meanwhile = [], {}, [], []
         self.bars = {}        # a frase que a revisão barra uma vez, e por quê
+        self.cuts = {}        # a frase que a revisão não chega a ler, e quantas vezes
 
     def will(self, *steps):
         self.steps += steps
@@ -50,6 +51,10 @@ class Mind:
                 verdict = self.verdicts.get(" ".join(said), "other")
                 return {"meant": "", "besides": "", "verdict": verdict() if callable(verdict) else verdict}
             if instruction == REVIEW:
+                for text in json.loads(material)["lines"].values():
+                    if self.cuts.get(text):
+                        self.cuts[text] -= 1
+                        raise minds.Failed("cortada")
                 whys = {line: self.bars.pop(text, "") for line, text in json.loads(material)["lines"].items()}
                 return {"lines": [{"line": int(line), "approved": not why, "why": why} for line, why in whys.items()]}
             step = self.steps.pop(0)

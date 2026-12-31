@@ -19,6 +19,7 @@ estranha no ``usage`` vira zero.
 
 from __future__ import annotations
 
+import threading
 import time
 from contextlib import contextmanager, nullcontext
 from datetime import datetime
@@ -49,9 +50,11 @@ def _int(value) -> int:
 
 
 class TurnMeter:
-    """Tempo por etapa e tokens por (etapa, modelo) de um turno."""
+    """Tempo por etapa e tokens por (etapa, modelo) de um turno. Aguenta chamadas ao mesmo tempo."""
 
     def __init__(self):
+        self._lock = threading.Lock()
+        self._spans: dict[str, list[tuple[float, float]]] = {}
         self._started = time.perf_counter()
         self.stages_ms: dict[str, float] = {}
         self.calls: dict[tuple[str, str], dict] = {}
@@ -73,19 +76,31 @@ class TurnMeter:
             self.add_time(name, (time.perf_counter() - started) * 1000)
 
     def add_time(self, name: str, ms: float) -> None:
-        self.stages_ms[name] = self.stages_ms.get(name, 0.0) + ms
+        with self._lock:
+            self.stages_ms[name] = self.stages_ms.get(name, 0.0) + ms
+
+    def add_span(self, name: str, start: float, end: float) -> None:
+        """O tempo de uma chamada, pelo relógio: o que ela passou junto de outra da mesma etapa conta uma vez."""
+        with self._lock:
+            spans = self._spans.setdefault(name, [])
+            touching = [span for span in spans if span[0] <= end and span[1] >= start]
+            whole = min([start, *(span[0] for span in touching)]), max([end, *(span[1] for span in touching)])
+            added = whole[1] - whole[0] - sum(span[1] - span[0] for span in touching)
+            self._spans[name] = [*(span for span in spans if span not in touching), whole]
+            self.stages_ms[name] = self.stages_ms.get(name, 0.0) + added * 1000
 
     # ── Tokens ───────────────────────────────────────────────────────
 
     def add_call(self, stage: str, model: str, usage=None, *, provider: str = "anthropic") -> None:
-        row = self.calls.setdefault(
-            (stage, model or "?"),
-            {"stage": stage, "model": model or "?", "provider": provider, "calls": 0, **dict.fromkeys(TOKEN_KEYS, 0)},
-        )
-        row["calls"] += 1
-        for key in TOKEN_KEYS:
-            value = usage.get(key) if isinstance(usage, dict) else getattr(usage, key, 0)
-            row[key] += _int(value)
+        tokens = {key: _int(usage.get(key) if isinstance(usage, dict) else getattr(usage, key, 0)) for key in TOKEN_KEYS}
+        with self._lock:
+            row = self.calls.setdefault(
+                (stage, model or "?"),
+                {"stage": stage, "model": model or "?", "provider": provider, "calls": 0, **dict.fromkeys(TOKEN_KEYS, 0)},
+            )
+            row["calls"] += 1
+            for key, value in tokens.items():
+                row[key] += value
 
     def wrap(self, client, stage: str, *, factory=None):
         """O cliente do modelo, medido. ``factory`` cria o cliente só se for usado."""
@@ -102,8 +117,9 @@ class TurnMeter:
         """O que vai para ``ConversationMessage.usage`` (data-schemas, "Régua da Concierge")."""
         totals = dict.fromkeys(TOKEN_KEYS, 0)
         cost, unpriced, calls = 0.0, [], []
-        for row in self.calls.values():
-            row = dict(row)
+        with self._lock:        # a chamada que passou do prazo ainda pode chegar
+            rows, stages = [dict(row) for row in self.calls.values()], sorted(self.stages_ms.items())
+        for row in rows:
             for key in TOKEN_KEYS:
                 totals[key] += row[key]
             if row["provider"] == "typesafe":
@@ -122,7 +138,7 @@ class TurnMeter:
         if received_at is not None:
             now = now or timezone.now()
             latency["total"] = max(0, round((now - received_at).total_seconds() * 1000))
-        for name, ms in sorted(self.stages_ms.items()):
+        for name, ms in stages:
             latency[name] = round(ms)
         payload = {
             "version": USAGE_VERSION,
@@ -150,7 +166,7 @@ class _Messages:
         try:
             response = metered.target.messages.create(**kwargs)
         finally:
-            metered.meter.add_time(metered.stage, (time.perf_counter() - started) * 1000)
+            metered.meter.add_span(metered.stage, started, time.perf_counter())
         model = str(kwargs.get("model") or getattr(response, "model", "") or "")
         metered.meter.add_call(metered.stage, model, getattr(response, "usage", None))
         return response
