@@ -15,7 +15,7 @@ from collections.abc import Callable
 
 from shopman.shop.conversational.kernel.contracts import Answer, Say
 
-from .bakery import NOT_YET, Bakery, Counter
+from .bakery import NOT_YET, Bakery, Counter, Till
 from .forms import approve_all, house_review
 from .hardware import EXCHANGE_NOT_YET, Hardware
 from .world import FALLBACK, PROFILE, Checker, Crash, Reader, World, call, squash
@@ -1574,6 +1574,40 @@ def change_and_closing_in_one_step_with_something_still_missing(new):
     assert "Prefere entrega ou retirada?" in w.message and "Posso registrar?" not in w.message, f"a casa diz o que ainda falta: {w.message}"
     assert HOW_TO_PAY not in w.message and orders(w) == {}
     quiet(w)
+
+
+def refused_change_with_closing(new, *, payment: str, visible: bool) -> None:
+    """ "Põe mais 3 pães de queijo e pode fechar": a loja recusa os 3, e o fechar do mesmo passo não segue sozinho."""
+    w = new(Till)
+    w.store.fill({"torta": 1}, "pickup", "15:00", payment)
+    w.store.sell_out("queijo", visible=visible)
+    w.shell.says("põe mais 3 pães de queijo e pode fechar")
+    w.model.then((put("queijo", 3), call("close")), Say(("Posso ver outra opção com você.",)))
+    w.run()
+    assert "O Pão de Queijo não está disponível agora" in w.message, f"a pessoa lê a recusa: {w.message}"
+    assert "Posso registrar?" not in w.message and w.shell.armed == "", f"nenhum resumo armado para a sacola velha: {w.message}"
+    assert w.store.peek().ask is None and w.store.state["cart"] == {"torta": 1}
+    w.clock.advance(30)
+    w.shell.says("sim")
+    w.model.then(Say(("Me diga o que prefere.",)))
+    w.run()
+    assert orders(w) == {}, "o sim em seguida não registra nada"
+    assert "Posso registrar?" not in w.message, f"o sim não é resposta a resumo nenhum: {w.message}"
+
+
+@proof()
+def refused_change_does_not_let_the_closing_go_on_alone(new):
+    refused_change_with_closing(new, payment="pix", visible=True)       # o fechar já valia, e a loja mostra que o item acabou
+
+
+@proof()
+def change_refused_by_the_store_does_not_let_the_closing_go_on_alone(new):
+    refused_change_with_closing(new, payment="pix", visible=False)      # o fechar já valia, e quem recusa é a loja, na hora
+
+
+@proof()
+def refused_change_does_not_let_the_waiting_closing_go_on(new):
+    refused_change_with_closing(new, payment="", visible=False)         # o fechar esperava pela mudança, e ela foi recusada
 
 
 # ── O que foi feito no turno não se refaz, nem com outro resultado ───────────

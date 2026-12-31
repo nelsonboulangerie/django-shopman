@@ -130,6 +130,14 @@ MUTANTS = (
     Mutant("closing_drags_the_change_down", "o fechar que ainda não vale derruba o passo inteiro, com a mudança que veio junto",
            "            waiting = shut if moving else []", "            waiting = []",
            ("change_and_closing_in_one_step_the_change_goes_first", "change_and_closing_in_one_step_with_something_still_missing")),
+    Mutant("closing_goes_on_alone", "a mudança do passo caiu, e o fechar que veio junto segue sozinho e arma o resumo da sacola velha",
+           "                reasons.extend((item.offer, offers[item.offer].reason) for item in waiting)\n                continue",
+           "                alone = tuple(item for item in step if item.offer in offers and offers[item.offer].asks and offers[item.offer].enabled)\n"
+           "                if alone:\n"
+           "                    act(alone, f\"{ids[0]}:{changes + 1}\")\n"
+           "                    root = store.look(who, \"\", {})\n"
+           "                continue",
+           ("refused_change_does_not_let_the_closing_go_on_alone",)),
     Mutant("stale_table", "não relê a mesa depois da mudança: a IA fala de um total antigo",
            '                root = store.look(who, "", {})\n                for name, item in wanted.items():\n'
            "                    looked[name] = store.look(who, item.offer, item.args)\n",

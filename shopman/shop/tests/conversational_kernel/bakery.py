@@ -415,3 +415,19 @@ class Counter(Bakery):
             self.state["paused"] = False
             return [Line("Deixei o resumo pronto; falta só a sua confirmação.", topic="order")]
         return super().apply(item)
+
+
+class Till(Counter):
+    """O balcão em que o resumo só fica de pé depois que alguém pede para fechar: aqui o `close` é o que arma a pergunta."""
+
+    def _ask(self, standing: bool = False) -> Ask | None:
+        ask = super()._ask(standing)
+        return None if ask is not None and ask.topic == "order" and not self.state.get("closing") else ask
+
+    def _missing(self) -> str:
+        return "" if self.complete() and not self.state.get("closing") else super()._missing()
+
+    def apply(self, item: Call) -> list[Line]:
+        if item.offer == "close":
+            self.state["closing"] = True
+        return super().apply(item)
