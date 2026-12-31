@@ -16,15 +16,18 @@ from shopman.buyman.models import Material
 from shopman.guestman.models import PriceTier, PriceTierAdvantage
 from shopman.offerman.models import Collection, CollectionItem, Product
 from shopman.orderman.models import Order, Session
+from shopman.utils.formatting import format_clock
 
 from shopman.shop.attribute_defaults import ALERGENOS_CANONICOS
 from shopman.shop.conversational.kernel.contracts import Call, Inbound, Party, Profile, Say
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
 from shopman.shop.conversational.kernel.turn import turn
 from shopman.shop.models import Channel, Conversation, DeliveryDistanceBand, DeliveryZone
+from shopman.shop.policies import customer_cancellation
 from shopman.shop.policies.preorder_date import chosen_day
 from shopman.shop.projections.cart import build_cart
 from shopman.shop.projections.order_tracking import build_tracking
+from shopman.shop.projections.ready_promise import day_label_for, opening_slot
 from shopman.shop.services import attributes
 from shopman.shop.services.business_calendar import DAY_ORDER
 from shopman.storefront.conversation import reading
@@ -124,6 +127,31 @@ def test_the_menu_of_the_root_says_what_there_is_today_as_the_site_does(world):
     assert said["Pão de campanha"].endswith(f"; {reading._inside(bread.promise.text if bread.promise else bread.availability_label)}"), said
     assert said["Bolo de fubá"] == f"Bolo de fubá: {reading.UNAVAILABLE}" and "R$" not in "".join(said.values()), said
     assert "Cardápio de hoje, sem preço. O preço e os outros dias estão em menu e em product:" in root
+
+
+@pytest.mark.parametrize("days", [1, 2])
+def test_with_a_day_chosen_and_nothing_in_the_cart_the_table_is_of_that_day(world, days):
+    """A revisora gastava 2.000 tokens a adivinhar para que dia era a frase. O texto é o do braço DIA, medido em 31/12."""
+    journey.set_cart_qty(world.client, "PAO", 0)
+    assert "Recebimento da sacola" not in world.look().read and "Cardápio de hoje, sem preço." in world.look().read
+    session = Session.objects.get(state="open")
+    session.data = {**session.data, "fulfillment_type": "pickup", "delivery_date": _in(days).isoformat(), "payment": {"method": "pix"},
+                    "delivery_time_slot": ""}
+    session.save(update_fields=["data"])
+    lines, day = world.look().read.splitlines(), day_label_for(_in(days), today=_in(0))
+    assert lines[lines.index("Sacola: vazia") + 1] == f"Recebimento da sacola: retirada; {_day(days)}; horário a definir; pagamento Pix"
+    assert f"Cardápio de {_day(days)}, sem preço. O preço e os outros dias estão em menu e em product:" in lines
+    assert f"Pão de campanha: casca grossa e miolo úmido; disponível {day}, a partir das {format_clock(opening_slot(_in(days)))}" in lines, lines
+    assert "Torta: não está disponível agora" in lines and not any(line.startswith("Cardápio de hoje") for line in lines)
+
+
+def test_a_chosen_day_that_passed_is_not_the_day_of_the_table(world):
+    journey.set_cart_qty(world.client, "PAO", 0)
+    session = Session.objects.get(state="open")
+    session.data = {**session.data, "delivery_date": _in(-1).isoformat()}
+    session.save(update_fields=["data"])
+    read = world.look().read
+    assert "Recebimento da sacola" not in read and "Cardápio de hoje, sem preço." in read
 
 
 def test_the_menu_of_the_root_says_what_may_be_chosen_in_each_item(world):
@@ -290,6 +318,19 @@ def test_without_an_address_the_fee_is_not_said(world):
     Session.objects.update(data={"fulfillment_type": "delivery", "concierge": {"conversation_id": world.talk.pk}})
     view = world.look()
     assert _said(view, "Entrega da sacola") == "" and view.ask.block.read.startswith("Falta o endereço")        # dito uma vez
+
+
+def test_until_when_an_order_is_cancelled_is_the_rule_of_the_button(world):
+    """31/12: "e se eu quiser cancelar depois?" ouviu "não temos essa informação". A linha é a régua do botão, e a dos Termos."""
+    assert _said(world.look(), "Cancelamento de um pedido feito") == (
+        "a pessoa cancela até o preparo começar, por aqui ou na página do pedido, e o que ela pagou volta inteiro pelo mesmo meio; "
+        "depois que o preparo começa, não se cancela, e ela pode falar com o responsável")
+    cancels = {status for status in Order.Status.values if customer_cancellation.can_self_cancel(status, payment_status="captured")}
+    assert cancels == {"new", "accepted"} and all(map(customer_cancellation.offers_contact_instead, ("preparing", "ready", "dispatched")))
+    law = " ".join((Path(__file__).resolve().parents[4] / "surfaces/storefront-nuxt/app/pages/termos.vue").read_text(encoding="utf-8").split())
+    for clause in ("<strong>Antes do preparo:</strong> você cancela na hora", "o valor volta inteiro pelo mesmo meio de pagamento",
+                   "A partir daí ele não pode mais ser cancelado", "falar com o responsável"):
+        assert clause in law, clause
 
 
 @pytest.mark.parametrize("timing, when", [
@@ -812,8 +853,11 @@ def test_the_adapter_reads_no_text_and_stays_small():
     raiz diz o que há hoje. No r8, 1864: e o que se escolhe em cada item; 1865: a
     recusa já pergunta; 1867: e até onde a casa entrega; 1871: o item com
     escolhas só entra dizendo-as, e o opcional não se pergunta; 1870: o nome já traz as escolhas; e 1871: a recusa do dia tem um texto só. Ainda
-    em 31/12, 1884: a mesa diz quando se paga e o que o horário da casa quer dizer, e a escolha com a sacola vazia pergunta o quê."""
+    em 31/12, 1884: a mesa diz quando se paga e o que o horário da casa quer dizer, e a escolha com a sacola vazia pergunta o quê;
+    e 1898: até quando se cancela, e o pedido a pagar diz que a loja ainda o aceita; e 1931: o endereço diz se
+    a casa entrega ali, e a mesa sem itens é a do dia escolhido;
+    e 1941: a hora que não serve não derruba o resto do que se pediu com ela."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1884
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1941

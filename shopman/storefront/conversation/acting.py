@@ -165,6 +165,12 @@ def _spot(data: Mapping) -> tuple:
     return data.get("fulfillment_type"), address.formatted(where), "complement" in where
 
 
+def _on_map(data: Mapping) -> tuple:
+    """O lugar no mapa: o complemento não o muda, e a área e a taxa também não."""
+    where = data.get("delivery_address_structured") or {}
+    return data.get("fulfillment_type"), *(where.get(part) for part in ("route", "street_number", "neighborhood", "city", "postal_code"))
+
+
 def _made(talk: Conversation, slot: str) -> Receipt | None:
     return next((Receipt("applied", Block(text, read), topic) for made, text, read, topic in (talk.flags or {}).get("receipts") or []
                  if made == slot), None)
@@ -274,6 +280,7 @@ class _Change:
     def __init__(self, page, asked: _Asked):
         self.page, self.talk, self.asked, self.noted = page, page.talk, asked, 0
         self.last = ""        # o que fecha o recibo
+        self.hour: Refused | None = None        # a hora que não serviu, se o resto do pedido entrou
         self.told: list[tuple[str, str, str]] = []        # (o que o cliente lê, o que a IA lê ou "", o assunto)
 
     @property
@@ -310,7 +317,11 @@ class _Change:
                 self._note(**note)
             self._settle()
         self._tell(*was, *self._seen())
-        if any(asked.receive.values()) and self.told and not reading.lines_of(self.page.cart):        # escolheu como recebe ou paga, e falta o quê
+        if self.hour:
+            if {text for text, _read, _topic in self.told[self.noted:]} <= {"", f"{SAME}: nada mudou."}:
+                raise self.hour        # nada mais mudou: é uma recusa, e a sacola fica com a hora que tinha
+            self.told.append((self.hour.text, f"A hora não entrou, e a sacola está sem hora: {self.hour.read}", ""))
+        elif any(asked.receive.values()) and self.told and not reading.lines_of(self.page.cart):        # escolheu como recebe ou paga, e falta o quê
             self.last = self.last or WANTED
         if asked.receive["time"] and self.told and self.told[0][0] == reading.HOURLESS:        # insistiu na hora, e nada mudou: a casa responde
             raise Refused(reading.HOURLESS)        # e segue para o que falta, que o recibo de uma mudança não repete
@@ -479,12 +490,17 @@ class _Change:
         draft = self.page.data        # com a hora que vale para a sacola como ela ficou
         now = {"fulfillment_type": receive["mode"], "delivery_time_slot": receive["time"], "payment_method": receive["pay"],
                "delivery_date": receive["day"] or any(call.args["total_in_cart"] for call in self.asked.puts)}
-        refusal, drops, told = requirements.settle(
-            draft, self.page.cart.items, asked={field for field, said in now.items() if said}, payment_methods=methods, **self.door)
+        said = {field for field, value in now.items() if value}
+        refusal, drops, told = requirements.settle(draft, self.page.cart.items, asked=said, payment_methods=methods, **self.door)
+        if refusal and refusal.field == "delivery_time_slot":        # só a hora cai, e a de antes também: ela acabou de pedir outra
+            fits = [reading._inside(one.partition(" (até")[0]) for one in reading.open_windows(self.page) if one != reading.NO_HOUR]
+            self.hour = Refused(spoken(refusal) + (f" Para {reading.terms(draft)[1]}, com estes itens, temos: {join_words(fits)}." if fits else ""))
+            self._set(delivery_time_slot="")
+            draft = self.page.data
+            refusal, drops, told = requirements.settle(
+                draft, self.page.cart.items, asked=said - {"delivery_time_slot"}, payment_methods=methods, **self.door)
         if refusal:
-            fits = [reading._inside(one.partition(" (até")[0]) for one in reading.open_windows(self.page) if one != reading.NO_HOUR] if (
-                refusal.field == "delivery_time_slot") else []
-            raise Refused(spoken(refusal) + (f" Para {reading.terms(draft)[1]}, com estes itens, temos: {join_words(fits)}." if fits else ""))
+            raise Refused(spoken(refusal))
         self._set(**{"delivery_time_slot": draft.get("delivery_time_slot") or "", **drops})
         self.told += [(spoken(want), "", "") for want in told]
 
@@ -504,10 +520,15 @@ class _Change:
         slot = f"das {slot}" if slot and reading.hour_pair(data["delivery_time_slot"]) else slot        # "a partir das" já traz a preposição
         chosen = [(to := ", ".join(filter(None, ["" if where else mode, day]))) and f"para {to}", not hourless and slot, pay and f"com {pay}"]
         same = where and _spot(had) == _spot(data)
-        fee, outside = cart.delivery_fee_display != before.delivery_fee_display and cart.delivery_fee_display, where and cart.delivery_zone_error
+        outside = where and data.get("delivery_zone_error")        # a conta do site, que a sacola vazia já tem e a tela dela não mostra
+        there = where and not outside and where.get("street_number") and data.get("delivery_fee_q") is not None and _on_map(had) != _on_map(data)
+        fee = (there or cart.delivery_fee_display != before.delivery_fee_display) and cart.delivery_fee_display
+        if there and not new and not reading.free_delivery(self.page):        # grátis a partir de um valor, a taxa depende da sacola
+            fee = reading._money(data["delivery_fee_q"]) if data["delivery_fee_q"] else "Grátis"
         said = list(filter(None, [
             same and not outside and SAME,
             items and items + ("" if old else " na sua sacola"), where and not same and not outside and f"anotei o endereço da entrega: {self.asked.shown}",
+            there and "entregamos nesse endereço",
             any(chosen) and f"fica {', '.join(filter(None, chosen))}", fee and f"a taxa de entrega é {fee.replace('G', 'g')}"]))
         if (said or not outside) and (old or new) and cart.grand_total_display != before.grand_total_display:
             said[-1:] = [", e ".join([*said[-1:], f"o total é {cart.grand_total_display}" if new else "a sua sacola ficou vazia"])]

@@ -485,7 +485,8 @@ def test_the_postal_code_alone_is_an_address_to_complete(world, atlas):
 @pytest.mark.parametrize("said", ["86010-000", "cep 86010000", "CEP: 86010-000"])
 def test_the_postal_code_is_said_once(world, said):
     act(world, where("Rua Goiás, 45"))
-    assert act(world, where(said, number="50"), slot="m2:1").block.text == "Anotei o endereço da entrega: CEP 86010-000, número 50."
+    text = act(world, where(said, number="50"), slot="m2:1").block.text
+    assert text.startswith("Anotei o endereço da entrega: CEP 86010-000, número 50. ") and text.count("CEP") == 1
 
 
 def test_a_postal_code_given_as_complement_is_the_postal_code(world):
@@ -586,6 +587,37 @@ def test_when_the_map_is_down_the_fee_is_the_one_of_the_site(world, atlas):
 
 
 # ── o resto dos gestos ───────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("bread", [0, 2])
+def test_who_says_where_hears_if_the_house_delivers_there(world, atlas, bread):
+    """31/12: "vocês entregam na rua Sergipe 500?" só ouvia "Anotei o endereço", e quem escreve não tinha o fato."""
+    act(world, put("PAO", bread))
+    street = act(world, where("Rua Goiás"), slot="m2:1").block.text
+    assert "Entregamos" not in street        # sem o número, ainda não se sabe
+    text = _money(act(world, where(number="45"), slot="m3:1").block.text)
+    assert text.startswith("Anotei o endereço da entrega: número 45. Entregamos nesse endereço. A taxa de entrega é R$ 6,00."), text
+    assert cart(world).data["delivery_fee_q"] == 600        # a conta do site
+    assert "Entregamos" not in act(world, where(complement="apto 12"), slot="m4:1").block.text        # é o mesmo lugar
+
+
+def test_the_fee_that_depends_on_the_cart_waits_for_the_cart(world, atlas):
+    world.shop.defaults = {**(world.shop.defaults or {}), "rules": {"free_delivery_above_q": 15000}}
+    world.shop.save()
+    act(world, put("PAO", 0))
+    text = act(world, where("Rua Goiás, 45"), slot="m2:1").block.text
+    assert "Entregamos nesse endereço." in text and "taxa" not in text
+    assert "a taxa de entrega é R$ 6,00" in _money(act(world, put("PAO", 1), slot="m3:1").block.text).replace("A taxa", "a taxa")
+
+
+def test_outside_the_area_is_said_with_the_cart_empty_too(world, atlas):
+    act(world, put("PAO", 0))
+    DeliveryZone.objects.all().delete()
+    world.shop.latitude, world.shop.longitude = -23.30, -51.15
+    world.shop.save()
+    DeliveryDistanceBand.objects.create(shop=world.shop, max_distance_km=1, fee_q=900)
+    text = act(world, where("Rua Goiás, 45"), slot="m2:1").block.text
+    assert text.startswith("Esse endereço está fora da nossa área de entrega.") and "Anotei" not in text and "Entregamos" not in text
 
 
 def test_an_ownerless_cart_of_another_conversation_does_not_open(world):
@@ -1098,6 +1130,54 @@ def test_the_hour_asked_for_a_large_order_is_answered_and_never_noted(world, lar
     assert (again.state, again.block.text) == ("refused", HOURLESS) and state(world) == before
     both = act(world, receive(time=hour, pay="pix"), slot="m3:1")
     assert (both.block.text, both.topic) == (f"Fica com pagamento Pix. {HOURLESS}", "") and cart(world).data["payment"] == {"method": "pix"}
+
+
+def _no_good() -> str:
+    """Uma hora que só existe hoje: amanhã ela não serve."""
+    return next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
+
+
+@pytest.mark.parametrize("more", [
+    lambda: [receive(pay="pix", time="?")], lambda: [put("PAO", 1), receive(time="?")], lambda: [where("Rua Goiás, 45"), receive(time="?")],
+    lambda: [receive(mode="pickup", time="?")],
+])
+def test_an_hour_that_does_not_fit_takes_nothing_else_down(world, atlas, more):
+    """31/12: "pix", com 9h no mesmo pedido, sumiu, e o turno seguinte mostrava "pagamento a definir". O pão que saía ficou."""
+    act(world, receive(mode="delivery", day=_in(1).isoformat()))
+    calls = [Call(call.offer, {name: _no_good() if value == "?" else value for name, value in call.args.items()}) for call in more()]
+    alone = act(world, receive(time=_no_good()), slot="m2:1")
+    done = act(world, *calls, slot="m3:1")
+    data, bag = cart(world).data, {item["sku"]: item["qty"] for item in cart(world).items}
+    assert done.state == "applied" and not data["delivery_time_slot"], done
+    kept = {"pay": (data.get("payment") or {}).get("method") == "pix", "total_in_cart": bag["PAO"] == 1,
+            "text": (data.get("delivery_address") or "").startswith("Rua Goiás, 45"), "mode": data["fulfillment_type"] == "pickup"}
+    assert all(kept[name] for call in calls for name, value in call.args.items() if value and name in kept), (data, bag)
+    assert alone.state == "refused" and "com estes itens, temos: " in done.block.text and not done.block.text.startswith(alone.block.text)
+    assert "A hora não entrou" in done.block.read and "a sacola não mudou" not in done.block.read
+
+
+def test_the_hour_is_checked_against_the_day_that_came_with_it(world):
+    act(world, receive(mode="pickup", day=_in(0).isoformat()))
+    done = act(world, receive(day=_in(1).isoformat(), time=_no_good()), slot="m2:1")
+    assert cart(world).data["delivery_date"] == _in(1).isoformat() and f" Para {_day(1)}, com estes itens, temos: " in done.block.text
+
+
+def test_an_hour_that_does_not_fit_alone_is_refused_as_ever(world):
+    """Só ela, ou ao lado do que já estava assim: nada mudou, e a hora que havia fica."""
+    act(world, receive(mode="pickup", day=_in(1).isoformat(), time=_times(world)[-1], pay="pix"))
+    before = state(world)
+    assert cart(world).data["delivery_time_slot"]
+    for at, change in enumerate((receive(time=_no_good()), receive(time=_no_good(), pay="pix", mode="pickup"))):
+        refused = act(world, change, slot=f"m{at + 2}:1")
+        assert refused.state == "refused" and refused.block.read.startswith("Recusado, a sacola não mudou: ") and state(world) == before
+
+
+def test_the_allergy_stays_when_the_hour_does_not_fit(world):
+    act(world, receive(mode="pickup", day=_in(1).isoformat()))
+    refused = act(world, avoid("ovos"), receive(time=_no_good()), slot="m2:1")
+    assert refused.block.text.startswith("Anotei a alergia a ovos.") and "avisou que evita: ovos" in look(world).read
+    done = act(world, avoid("leite"), receive(time=_no_good(), pay="pix"), slot="m3:1")
+    assert done.state == "applied" and "Anotei a alergia a leite." in done.block.text and "avisou que evita: ovos, leite" in look(world).read
 
 
 def test_what_the_plan_changed_since_the_cart_was_kept_is_what_the_table_says(world, monkeypatch):

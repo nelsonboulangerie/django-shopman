@@ -76,6 +76,12 @@ PAID = {"at_commit": "paga-se ao fazer o pedido, não na retirada nem na entrega
 #: O que o horário da casa quer dizer, a quem dá uma hora depois do começo dele. Vale para o turno e para a meia hora de hoje.
 STARTS = {"delivery": "a entrega chega depois que o horário começa, e a hora exata não se promete",
           "pickup": "o pedido fica pronto quando o horário começa, e a pessoa busca quando quiser depois disso, até a loja fechar"}
+#: Até quando se cancela, e o que acontece com o que se pagou: a régua do botão da página (``policies/customer_cancellation``) e a dos Termos.
+CANCELS = ("a pessoa cancela até o preparo começar, por aqui ou na página do pedido, e o que ela pagou volta inteiro pelo mesmo meio",
+           "depois que o preparo começa, não se cancela, e ela pode falar com o responsável")
+#: A página, enquanto falta pagar, só fala do pagamento. Nestes canais, pagar não basta: alguém da loja ainda aceita o pedido.
+OWES = {"payment_pix_ready", "payment_card_ready", "payment_card_declined", "payment_retry"}
+STAFFED = {"manual", "auto_cancel"}
 UNDECIDED = ("entrega ou retirada a definir", "dia a definir", "horário a definir", "pagamento a definir")
 #: O que a pessoa pode avisar que evita: o alérgeno, e a restrição da conta que a loja sabe responder.
 AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label in FOOD_PREFERENCE_OPTIONS if dietary.answerable([key])}
@@ -186,7 +192,8 @@ def open_page(talk: Conversation, who: Party) -> _Page:
 
 
 def _root(page: _Page) -> tuple[Offer, ...]:
-    catalog = build_catalog(channel_ref=page.channel, session=page.cart, customer=page.customer)
+    day = _day_of_an_empty_cart(page)
+    catalog = build_catalog(channel_ref=page.channel, session=page.cart, customer=page.customer, target_date=day)
     questions, shop, status = _questions(page.channel), Shop.load(), _shop_status()
     until, opens = status["closes_at"], status["next_opening"]
     page.add(shop.brand_name or shop.name, "aberta agora" if status["is_open"] else "fechada agora",
@@ -198,7 +205,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
     _yours(page)
 
     items, listed = {item.sku: item for item in catalog.items}, set()
-    page.lines.append("Cardápio de hoje, sem preço. O preço e os outros dias estão em menu e em product:")
+    page.lines.append(f"Cardápio de {_label(day) if day else 'hoje'}, sem preço. O preço e os outros dias estão em menu e em product:")
     for section in catalog.sections:
         fresh = [sku for sku in section.skus if sku not in listed] if not section.is_dynamic else []
         if fresh:
@@ -207,7 +214,7 @@ def _root(page: _Page) -> tuple[Offer, ...]:
             picks = (f"{_inside(group['label'])}: " + ", ".join(
                 _inside(option["label"]) + ("" if option["available"] else f" ({UNAVAILABLE})") for option in group["options"])
                 for group in items[sku].option_groups)
-            page.add(items[sku].name, _inside(items[sku].short_description), *picks, _sold(items[sku]))
+            page.add(items[sku].name, _inside(items[sku].short_description), *picks, _promised(items[sku]) if day else _sold(items[sku]))
         listed.update(fresh)
 
     _ask_where(page)
@@ -421,6 +428,8 @@ def _cart(page: _Page) -> None:
     page.add("A pessoa avisou que evita", ", ".join(f"{one['about']}" + (f" ({one['whose']})" if one["whose"] else "") for one in avoids))
     if cart is None or cart.is_empty:
         page.add("Sacola", "vazia")
+        if page.data.get("delivery_date") and not chosen_day(page.data["delivery_date"])[1]:
+            page.add("Recebimento da sacola", *_receipt_terms(page.data))
         return
     data = page.data
     slot = data.get("delivery_time_slot")
@@ -443,8 +452,7 @@ def _cart(page: _Page) -> None:
     if short:        # o total ao lado do que falta parecia a conta: ele tem a taxa, e o mínimo não a conta
         page.add("Pedido mínimo da sacola", f"contam só os itens, sem taxa nem cupom: {_money(short.minimum_q - short.remaining_q)} de "
                  f"{_money(short.minimum_q)}", f"faltam {_money(short.remaining_q)}")
-    page.add("Recebimento da sacola", *(told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)),
-             "com observação no pedido" if data.get("order_notes") else None)
+    page.add("Recebimento da sacola", *_receipt_terms(data), "com observação no pedido" if data.get("order_notes") else None)
     if data.get("delivery_date") and not slot:
         page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(open_windows(page)), STARTS.get(data.get("fulfillment_type")))
     page.add("Hora desta sacola", slot == NO_SLOT and _inside(HOURLESS.rstrip(".")))
@@ -453,6 +461,15 @@ def _cart(page: _Page) -> None:
         page.add("Entrega da sacola", placed(where) if where or data.get("delivery_address") else None,        # sem ele, quem diz é a pergunta
                  "esse endereço está fora da área de entrega" if cart.delivery_zone_error
                  else cart.delivery_fee_display and f"taxa {cart.delivery_fee_display}")
+
+
+def _receipt_terms(data: Mapping) -> list[str]:
+    return [told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)]
+
+
+def _day_of_an_empty_cart(page: _Page) -> date | None:
+    """O dia que a pessoa já escolheu e ainda não encheu: é dele o cardápio que a mesa mostra. Hoje, e o dia que não serve, não contam."""
+    return chosen_day(page.data.get("delivery_date"))[0] if page.shown is None or page.shown.is_empty else None
 
 
 def placed(where: Mapping) -> str:
@@ -466,11 +483,11 @@ def _receiving(page: _Page) -> None:
     page.add("Formas de receber", ", ".join(MODES[kind] for kind in kinds))
     page.add("Formas de pagar por aqui", ", ".join(payment_method_label(method) for method in conversation_payment_methods(page.channel)),
              PAID.get(ChannelConfig.for_channel(page.channel).payment.timing))
+    page.add("Cancelamento de um pedido feito", *CANCELS)
     if "delivery" not in kinds:
         return
-    groups = page.customer.price_tiers.values_list("ref", flat=True) if page.customer else ()
     minimum = carts.build_delivery_minimum_progress(0, page.channel)
-    free = carts.build_free_delivery_progress(0, page.channel, price_tier_refs=groups)
+    free = free_delivery(page)
     reach, spared = promotions.delivery_reach()
     page.add(
         "Entrega", reach and f"até {json_quantity(reach)} km da loja".replace(".", ","), spared and f"não entrega: {', '.join(spared)}",
@@ -478,6 +495,12 @@ def _receiving(page: _Page) -> None:
         f"pedido mínimo {_money(minimum.minimum_q)}" if minimum else None,
         f"grátis a partir de {_money(free.threshold_q)}" if free else None,
     )
+
+
+def free_delivery(page: _Page) -> carts.FreeDeliveryProgressProjection | None:
+    """A partir de quanto a entrega sai grátis para esta pessoa: com isto, a taxa depende da sacola."""
+    groups = page.customer.price_tiers.values_list("ref", flat=True) if page.customer else ()
+    return carts.build_free_delivery_progress(0, page.channel, price_tier_refs=groups)
 
 
 def _yours(page: _Page) -> None:
@@ -556,6 +579,12 @@ def _sold(item, day: date | None = None) -> str:
     """Quando o item está disponível, com a frase do cartão do site; ou que não está."""
     said = f"{'disponível ' if day and item.promise else ''}{_inside(item.promise.text if item.promise else item.availability_label)}".strip()
     return said if item.can_add_to_cart else unavailable(day)
+
+
+def _promised(item) -> str:
+    """O mesmo no cardápio de outro dia, sempre com o dia e a hora: lida sozinha, a linha não pode parecer de hoje."""
+    promise = item.can_add_to_cart and item.promise
+    return f"disponível {promise.day_label}, a partir das {format_clock(time.fromisoformat(promise.ready_at))}" if promise else UNAVAILABLE
 
 
 def _allergens(page: _Page, item) -> None:
@@ -685,9 +714,16 @@ def _sentence(order: Order, *, sends: bool = False):
     if shown.waitlist_state == "released":
         instead["store_checking"] = f"{copy.waitlist_released_title}. {copy.waitlist_released_message}"
 
+    waits = ""
+    if order.status == "new" and data.promise.state in OWES and ChannelConfig.for_channel(order.channel_ref).confirmation.mode in STAFFED:
+        shut = calendar.store_review_deferred_state(order)        # a frase da página para a vez da loja, que vem depois de pagar
+        waits = present_tracking(replace(data, promise=replace(
+            data.promise, state="store_closed" if shut else "payment_confirmed",
+            next_opening_phrase=calendar.format_next_opening(shut.next_open_at, now=shut.resolved_at) if shut else ""))).promise.message
+
     def told(promise) -> str:
         message = instead.get(data.promise.state, promise.message)
-        return _joined("" if promise.title.lower() in message.lower() else promise.title, message, promise.footnote, card)
+        return _joined("" if promise.title.lower() in message.lower() else promise.title, message, promise.footnote, waits, card)
     return told(shown.promise), told(veiled.promise), shown
 
 

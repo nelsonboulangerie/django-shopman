@@ -297,7 +297,7 @@ def test_an_address_that_was_already_so_still_ends_in_the_next_step(phone):
     for said in ("centro", "centro!"):        # na segunda, a última mensagem já fez a mesma pergunta
         assert phone.says(said, ask("address", **{**where, "neighborhood": said.strip("!")}), say()) == (
             f"O endereço já estava assim: nada mudou.\n\n{WHEN}")
-    assert phone.says("é 50", ask("address", **{**where, "number": "50"}), say()) == "Anotei o endereço da entrega: número 50."        # esta mudou
+    assert phone.says("é 50", ask("address", **{**where, "number": "50"}), say()) .startswith("Anotei o endereço da entrega: número 50. ")        # esta mudou
 
 
 def test_a_day_proposed_without_looking_is_looked_up_and_proposed_again(phone):

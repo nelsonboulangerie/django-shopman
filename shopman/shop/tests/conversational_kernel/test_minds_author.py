@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
+from datetime import timedelta
+from itertools import chain, repeat
 
 import pytest
 
@@ -168,7 +171,7 @@ def test_the_reason_reaches_who_writes_and_proves_nothing():
 
 @pytest.mark.parametrize(("desk", "answers", "who"), [
     ({}, (KeyError("x"), {"lines": []}), "step"),
-    ({}, ({"lines": ["Oi."]}, KeyError("x"), {"lines": []}), "review"),
+    ({}, ({"lines": ["Oi."]}, KeyError("x"), PASS), "review"),
     (ARMED, (KeyError("x"), {"lines": []}), "reads"),
 ])
 def test_who_fails_is_on_the_record_and_in_the_log(desk, answers, who, caplog, monkeypatch):
@@ -240,3 +243,45 @@ def test_who_writes_is_told_that_a_request_is_not_a_fact():
     told = " ".join(INSTRUCTION.split())
     assert ("- `results`: os pedidos que você já fez neste turno (`requests`) e o que houve com eles (`happened`), na ordem. Pedido não prova nada: "
             "o fato é o que está em `happened`. O que você consultou está em `views`.") in told and "nesta ordem: cada `happened`, nas palavras" in told
+
+
+HALF = replace(TABLE, said=("umas 10 e meia, dá?",))
+
+
+@pytest.mark.parametrize(("line", "why"), [
+    ("Às 10h30 ainda não está pronta.", ""),
+    ("Às 11h30 fica pronta.", "a mesa não mostra 11h30"), ("Às 10h45 fica pronta.", "a mesa não mostra 10h45"),
+    ("Custa R$ 30.", "a mesa não mostra 30"), ("Custa R$ 10,30.", "a mesa não mostra 10,30"), ("Temos 30.", "a mesa não mostra 30"),
+])
+def test_the_half_hour_the_person_said_is_that_hour_and_nothing_else(line, why):
+    """31/12: "umas 10 e meia" barrava "às 10h30", que é verdade. O 30 sozinho e o preço continuam sem fonte."""
+    assert reviewer(Mind(PASS))((line,), HALF).get(0, "") == why
+
+
+def test_the_note_quotes_the_whole_word_the_table_lacks():
+    """"A mesa não mostra 30" não dizia o que trocar, e a mesma frase voltava até acabar o prazo."""
+    assert reviewer(Mind(PASS))(("Das 10h30 às 11h45, por R$12,50 ou R$13,50.",), TABLE) == {0: "a mesa não mostra 10h30, 11h45, R$13,50"}
+
+
+CUT, NO = TimeoutError(), {"lines": [{"line": 0, "approved": False, "why": "é de outro dia"}]}
+
+
+@pytest.mark.parametrize(("answers", "roles", "said"), [
+    ((CUT, PASS), ["step", "review", "review"], True),                                                     # cortada, e depois aprovada: sai
+    ((CUT, CUT, {"lines": []}), ["step", "review", "review", "step"], False),                              # duas vezes: volta a quem escreve
+    ((CUT, NO, {"lines": []}), ["step", "review", "review", "step"], False),
+    ((NO, {"lines": []}), ["step", "review", "step"], False),                                              # o não nunca se repete
+])
+def test_a_line_nobody_read_is_read_once_more_before_it_goes_back(answers, roles, said):
+    out, mind = converse(Library(), Desk(text("que horas?")), {"lines": ["Das 9h às 18h."]}, *answers)
+    assert mind.roles == roles and ("Das 9h às 18h." in out.parts) is said
+    assert mind.seen[1][1] == mind.seen[2][1] or roles[2] == "step"        # a mesma fala, com a mesma mesa
+    if not said:
+        assert ("não deu para conferir" if answers[1] is CUT else "é de outro dia") in mind.seen[-1][1]["results"][0]["happened"]
+
+
+def test_past_the_deadline_nobody_reads_it_again():
+    mind, desk = Mind({"lines": ["Das 9h às 18h."]}, CUT), Desk(text("que horas?"))
+    clock = chain([NOW, NOW], repeat(NOW + timedelta(seconds=PROFILE.deadline_s))).__next__        # o prazo acaba durante a conferência
+    turn("c1", store=Library(), model=Attendant(mind, ""), shelf=desk, profile=PROFILE, clock=clock, checks=(reviewer(mind),), readers=())
+    assert mind.roles == ["step", "review"] and desk.saved[-1][2].parts[0] == PROFILE.fallback
