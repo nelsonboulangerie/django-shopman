@@ -441,6 +441,12 @@ def test_the_neighborhood_is_said_once(world, atlas):
     assert done.block.text.startswith("Anotei o endereço da entrega: bairro Bela Suíça.") and "- Bela Suíça, Londrina" in cart(world).data["delivery_address"]
 
 
+def test_the_model_reads_the_address_the_person_wrote(world, atlas):
+    """Treino r16, k04: "Anotei o endereço (…), CEP 86020-080. Anotei o CEP 86020-080.": o recibo que ela lia não trazia o CEP."""
+    done = act(world, where("Rua Goiás", number="45"))
+    assert done.block.read == done.block.text and "Rua Goiás, 45 - Centro, Londrina - PR, CEP 86010-000" in done.block.read
+
+
 def test_the_address_is_completed_part_by_part(world, atlas):
     act(world, where("Rua Goiás"))
     root = look(world)        # a rua vale sem o número; o que falta se diz uma vez, e a taxa também

@@ -518,5 +518,5 @@ class _Change:
         said = [*filter(None, said)]
         said = [f"{SAME}: nada mudou"] if said == [SAME] and not self.told else said        # ao lado de uma mudança, "nada mudou" a desmentiria
         for one in map(reading._joined, said):
-            self.told.append((one, one.replace(f": {self.asked.shown}", "") if where else "", "" if where or lost else ORDER))
+            self.told.append((one, one.replace(f": {self.asked.shown}", "") if self.asked.answer or self.asked.receive["place"] else "", "" if where or lost else ORDER))
         self._warn(old)
