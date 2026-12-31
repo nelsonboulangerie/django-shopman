@@ -33,6 +33,7 @@ from shopman.shop.services import ifood_cancellation as ifood
 from shopman.shop.services.delivery_fiscal_identity import TAX_ID_INVALID_MESSAGE, join_words
 from shopman.shop.services.order_composition import effective_total_q
 from shopman.shop.services.order_helpers import json_quantity
+from shopman.storefront.concierge import address
 from shopman.storefront.concierge.service import copy_message
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ORDER, Refused
@@ -293,6 +294,9 @@ class _Desk:
         delivery = self.data.get("fulfillment_type") == "delivery"
         if delivery and cart.delivery_zone_error:        # antes do dia e da hora: sem onde entregar, eles não são o que falta
             return acting.NOWHERE
+        where = (self.data.get("delivery_address_structured") or {}) if delivery else {}
+        if gaps := where and address.missing_words(where):        # o formulário do site não segue sem eles, com ou sem nota
+            return f"Para a entrega, falta {join_words(gaps)}. Pode me dizer?"
         wants = requirements.pending(
             self.data, self.page.cart.items, channel_ref=self.page.channel, session_key=self.page.cart.session_key,
             payment_methods=conversation_payment_methods(self.page.channel))

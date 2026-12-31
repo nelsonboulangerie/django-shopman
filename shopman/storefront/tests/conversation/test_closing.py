@@ -987,3 +987,20 @@ def test_the_greeting_that_asked_does_not_silence_the_question_of_the_empty_cart
     act(world, put("PAO", 0), slot="m9:1")
     out, _record = _turn(world, "vou retirar", (receive(mode="pickup"),), Say(()), shown="Oi! O que você gostaria de pedir?")
     assert out.parts == ("Fica para retirada.", closing.WANTED)
+
+
+@pytest.mark.usefixtures("atlas")
+def test_the_place_of_the_map_without_number_asks_the_number_before_the_day(world):
+    """31/12, na página: o ponto do mapa não diz o número da casa. A casa perguntou o dia, e o pedido fecharia sem ele."""
+    act(world, put("PAO", 2), receive(mode="delivery"))
+    session = Session.objects.get(state="open")
+    session.data = {**session.data, "delivery_address": "", "delivery_address_structured": {}}
+    session.save(update_fields=["data"])
+    noted = answer(world, look(world).ask, value={"latitude": -23.31, "longitude": -51.16})
+    asks = "Para a entrega, falta o número (ou S/N). Pode me dizer?"
+    assert "Rua Goiás" in noted.block.text and look(world).missing == asks
+    act(world, receive(day=_in(0).isoformat(), time="15:00", pay="pix"), slot="m3:1")
+    view = look(world)
+    assert (view.ask, view.missing) == (None, asks)        # nem com o resto pronto o resumo abre
+    act(world, Call("address", {"text": "", "number": "s/n", "neighborhood": "", "complement": ""}), slot="m4:1")
+    assert look(world).ask.block.text.count("S/N") == 1
