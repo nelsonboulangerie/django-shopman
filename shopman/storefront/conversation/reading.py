@@ -57,22 +57,26 @@ from shopman.storefront.presentation.status import payment_method_label
 
 #: Ao cliente, o que não se vende agora diz sempre isto, sem motivo (``shop/omotenashi/unavailable.py``).
 UNAVAILABLE = "não está disponível agora"
-FOLLOW, DIRECTIONS = "Acompanhe por aqui: {url}", "Como chegar: {url}"
+FOLLOW = "Acompanhe por aqui: {url}"
+DIRECTIONS = "Como chegar: {url}"
 
 COUNT = {"int": [0, MAX_CART_LINE_QTY]}     # folgado: quem recusa a quantidade é a loja, pelo que o planejamento permite
 WEEK_DAYS = 7           # os dias que a raiz já mostra com o horário
 ORDERS = 10             # os pedidos que a pessoa pode apontar
-SOMEONE, OTHER_PLACE, EVERYTHING = "o entregador", "outro endereço salvo", "tudo"
-SAYS, CONTACT = "A casa diz nesta mensagem, e você não repete", "a cozinha é compartilhada, e pode haver contato"
+SOMEONE = "o entregador"
+SAYS = "A casa diz nesta mensagem, e você não repete"
 NOTHING_ELSE = "A casa só informou isso. O que esta resposta não diz, a casa não sabe dizer."
 ANSWERS = {"contains": "leva", "may_contain": "pode levar", "unknown": "não sei dizer se leva", "free": "a receita não leva"}
+CONTACT = "a cozinha é compartilhada, e pode haver contato"
 MODES = {"delivery": "entrega", "pickup": "retirada"}
 UNDECIDED = ("entrega ou retirada a definir", "dia a definir", "horário a definir", "pagamento a definir")
 #: O que a pessoa pode avisar que evita: o alérgeno, e a restrição da conta que a loja sabe responder.
 AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label in FOOD_PREFERENCE_OPTIONS if dietary.answerable([key])}
 SUITS = {"contains": "não é", "may_contain": "pode não ser", "unknown": "não sei dizer se é", "free": "é"}
 REMEMBERED = timedelta(hours=24)        # o silêncio que encerra o aviso de alergia
-NO_HOUR, NO_SLOT = no_set_time.NO_SET_TIME["label"], no_set_time.NO_SET_TIME["ref"]
+OTHER_PLACE = "outro endereço salvo"
+NO_HOUR = no_set_time.NO_SET_TIME["label"]
+NO_SLOT = no_set_time.NO_SET_TIME["ref"]
 PROMISE = "Avisamos assim que ficar pronto, dentro do expediente."        # o que se promete no lugar da hora
 HOURLESS = f"{slot_choice.LARGE_ORDER_NO_SET_TIME.partition('.')[0]}. {PROMISE}"
 WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP.",
@@ -81,6 +85,7 @@ WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo Whats
 PIX_NEXT, PIX_LATER = "Mando o código Pix na próxima mensagem.", "Avisamos por aqui assim que ele estiver pronto."
 NO_PIX = "ainda não há código Pix, e nada foi pago: a casa o manda quando aceitar o pedido ou, na fila da fornada, quando a pessoa confirmar"
 WHERE_AGAIN = "Pode escrever a rua, o número e o bairro da entrega, ou enviar sua localização?"
+EVERYTHING = "tudo"
 
 
 @dataclass
@@ -400,7 +405,9 @@ def _cart(page: _Page) -> None:
     if cart is None or cart.is_empty:
         page.add("Sacola", "vazia")
         return
-    slot, coupon = (data := page.data).get("delivery_time_slot"), f"Cupom {cart.coupon_code}"
+    data = page.data
+    slot = data.get("delivery_time_slot")
+    coupon = f"Cupom {cart.coupon_code}"
     for line in cart.items:
         waiting = line.is_awaiting_confirmation or line.is_ready_for_confirmation
         page.add(
@@ -457,7 +464,8 @@ def _yours(page: _Page) -> None:
     for order in page.orders:
         if order.status in ACTIVE_STATUSES:
             _told, read, shown = _sentence(order)
-            page.add(f"Pedido em andamento {order.ref}", read, NO_PIX if shown.promise.payment_method == "pix" and not shown.promise.pix_copy_paste else None)
+            waits_code = shown.promise.payment_method == "pix" and not shown.promise.pix_copy_paste
+            page.add(f"Pedido em andamento {order.ref}", read, waits_code and NO_PIX)
     if page.customer is None:
         return
     for entry in carts.open_elsewhere(page.customer.ref, page.channel):
@@ -640,10 +648,14 @@ def _sentence(order: Order, *, sends: bool = False):
     shown = veiled = present_tracking(data)
     if data.promise.courier_driver:
         veiled = present_tracking(replace(data, promise=replace(data.promise, courier_driver=SOMEONE)))
-    copy, queue = shown.copy, shown.waitlist_state
-    card = {"fermata": copy.waitlist_waiting_message, "confirming": f'Para confirmar, toque em "{copy.waitlist_confirm_cta}" na página do pedido.'}.get(queue, "")
-    instead = {"payment_pix_ready": PIX_NEXT if sends and data.promise.pix_copy_paste else "", "payment_preparing": PIX_LATER,
-               **({"store_checking": f"{copy.waitlist_released_title}. {copy.waitlist_released_message}"} if queue == "released" else {})}
+    copy = shown.copy
+    card = {
+        "fermata": copy.waitlist_waiting_message,
+        "confirming": f'Para confirmar, toque em "{copy.waitlist_confirm_cta}" na página do pedido.',
+    }.get(shown.waitlist_state, "")
+    instead = {"payment_pix_ready": PIX_NEXT if sends and data.promise.pix_copy_paste else "", "payment_preparing": PIX_LATER}
+    if shown.waitlist_state == "released":
+        instead["store_checking"] = f"{copy.waitlist_released_title}. {copy.waitlist_released_message}"
 
     def told(promise) -> str:
         message = instead.get(data.promise.state, promise.message)

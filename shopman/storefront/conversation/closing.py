@@ -323,7 +323,8 @@ class _Desk:
             *([(f"Observação para a cozinha: {note}", "Com observação para a cozinha")] if note else []),
             *(f"{name}: {reading.suited(about, answer)}" for name, about, answer in reading.suits(
                 reading.lines_of(self.page.cart).values(), (one["about"] for one in avoids)) if answer != "free"),
-            *([(_final(tax_id), "CPF informado")] if tax_id else []), f"Total: {cart.grand_total_display}. Posso registrar?",
+            *([(_final(tax_id), "CPF informado")] if tax_id else []),
+            f"Total: {cart.grand_total_display}. Posso registrar?",
         ], [(line["sku"], line["qty"], line["unit_price_q"]) for line in self.page.cart.items], where, topic=ORDER)
         mark = ask.id.split(":")[-2]
         if self.asks["later"] == mark:
