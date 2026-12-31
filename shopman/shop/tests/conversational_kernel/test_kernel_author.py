@@ -168,6 +168,22 @@ def test_speech_goes_out_and_the_store_closes_with_what_is_missing():
     assert out.ask is None and record.reasons == ()
 
 
+def test_the_model_knows_how_the_store_will_close_the_message():
+    """Treino r16, c19 e k21: "Quando quiser, é só chamar. Para quando você gostaria?". A despedida não sabia da pergunta."""
+    closes = "Se você não perguntar nada, esta mensagem termina com: "
+    _, _, model = run(Library(), Desk(text("vou pensar")), Say(("Claro.",)))
+    assert model.tables[0].views[-1] == f"{closes}Qual livro você quer?"
+    _, _, model = run(Library(book="Dom"), Desk(text("oi")), Say(("Oi.",)))        # a pergunta de pé já está em `ask`
+    assert closes not in "".join(model.tables[0].views) and model.tables[0].ask
+
+    class Twice(Library):        # mudou, e a última mensagem já perguntou isto: a casa não repete
+        ask = None
+
+    out, _, model = run(Twice(), Desk(text("o Dom"), shown="Qual livro você quer?"), pick(), Say(("Certo.",)))
+    assert closes in model.tables[0].views[-1] and closes not in "".join(model.tables[1].views)
+    assert out.parts == ("Separei Dom.", "Certo.")
+
+
 def test_change_that_completes_and_silence_let_the_store_ask():
     store = Library()
     out, record, _ = run(store, Desk(text("quero o Dom")), pick(), Say(()))
