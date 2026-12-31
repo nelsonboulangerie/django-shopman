@@ -225,7 +225,7 @@ def test_the_question_the_person_let_pass_does_not_come_back_until_it_matters(ph
 
 
 def _lacks_only_the_payment(world):
-    hour = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
+    hour = journey.today_pickup_slot().partition("-")[0]
     act(world, receive(mode="pickup", day=_in(0).isoformat(), time=hour))
 
 
@@ -344,7 +344,7 @@ def test_the_large_order_is_told_it_has_no_hour_and_the_talk_goes_on(phone, monk
     heard = phone.says("quero 40 pães para retirar", {"calls": [
         *ask("put", sku="PAO", total_in_cart=40)["calls"], *ask("receive", mode="pickup", day=_in(3).isoformat(), time="", place="", pay="")["calls"]]}, say())
     assert HOURLESS in heard and heard.endswith("Como você prefere pagar?"), heard
-    hour = next(label for label in reading.windows() if label.startswith("A partir das 15h"))
+    hour = "15:00"
     heard = phone.says("às 15h", ask("receive", mode="", day="", time=hour, place="", pay=""), say())
     assert heard.startswith(HOURLESS) and heard.endswith("Como você prefere pagar?"), heard
     phone.mind.verdicts["sim"] = "yes"
@@ -358,7 +358,7 @@ def test_the_large_order_is_told_it_has_no_hour_and_the_talk_goes_on(phone, monk
 
 def test_the_yes_to_an_hour_the_shop_no_longer_sets_reads_the_promise_first(phone, monkeypatch):
     """Entre o resumo e o sim, o pedido virou grande: o sim não vale para o que ela não leu."""
-    hour = next(label for label in reading.windows() if label.startswith("A partir das 15h"))
+    hour = "15:00"
     act(phone.world, put("PAO", 2), receive(mode="pickup", day=_in(3).isoformat(), time=hour, pay="pix"))
     phone.mind.verdicts["sim"] = "yes"
     heard = phone.says("quero fechar", ask("close"), say())

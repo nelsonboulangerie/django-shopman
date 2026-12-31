@@ -12,7 +12,6 @@ from shopman.orderman.models import Order
 from shopman.stockman.models import Position
 
 from shopman.backstage.services import production
-from shopman.storefront.conversation import reading
 from shopman.storefront.services.pickup_slots import get_slots
 from shopman.storefront.tests.conversation.test_acting import put, receive
 from shopman.storefront.tests.conversation.test_closing import act, answer, look
@@ -48,7 +47,7 @@ def bakery(monkeypatch, django_capture_on_commit_callbacks):
 @pytest.mark.parametrize("shelf_life", [0, 1])
 def test_what_the_conversation_says_is_what_the_order_takes(world, bakery, shelf_life):
     Product.objects.filter(sku="PAO").update(shelf_life_days=shelf_life)
-    lot, hour = bakery.plan(8, _in(1)), next(label for label, ref in reading.windows().items() if ref == get_slots()[-1]["ref"])
+    lot, hour = bakery.plan(8, _in(1)), get_slots()[-1]["starts_at"]
     told = act(world, put("PAO", 5), receive(mode="pickup", day=_in(1).isoformat(), time=hour, pay="pix"), slot="m0:1")
     assert told.state == "applied", told
     bakery.finish(bakery.plan(20, _in(2)), 20)        # o pão de depois de amanhã também já saiu, e não é o deste pedido

@@ -197,7 +197,7 @@ class _Desk:
 
     def __init__(self, page, said: str = ""):
         self.page, self.talk, self.data, self.said = page, page.talk, page.data, said
-        self.asks = {"n": 0, "open": None, "later": "", "told": {}, **((self.talk.flags or {}).get("asks") or {})}
+        self.asks = {"n": 0, "open": None, "later": "", "told": {}, "hour": "", **((self.talk.flags or {}).get("asks") or {})}
         self.cart = None if page.shown is None or page.shown.is_empty else page.shown
         self.orders = [order for order in page.orders if page.opens(order)]
 
@@ -268,6 +268,12 @@ class _Desk:
                  for name, about, answer in reading.suits(lines, avoids) if answer == "contains")
         return next(((fact, f"{fact}, e você comentou da {kind}. {SWAP} {TEAM}") for fact, kind in found), ("", ""))
 
+    @property
+    def hour(self) -> str:
+        """A hora exata que a pessoa disse, na frase com que a cozinha a lê; "" se o horário da casa já a diz."""
+        said = reading.exact(self.data)
+        return said and f"O cliente {'disse que ' if said.startswith('vem') else ''}{said}."
+
     @cached_property
     def lacking(self) -> str:
         """Por que o pedido ainda não fecha, na frase da loja; "" se não falta nada."""
@@ -304,7 +310,8 @@ class _Desk:
         cart, data, where = self.cart, self.data, self.data.get("delivery_address_structured") or {}
         delivery, tax_id = data["fulfillment_type"] == "delivery", (data.get("fiscal") or {}).get("tax_id") or ""
         avoids = reading.avoided(self.talk)
-        note = _noted(data.get("order_notes"), self.asks["told"].get(self.page.cart.session_key) or [], avoids)
+        kept = _noted(data.get("order_notes"), self.asks["told"].get(self.page.cart.session_key) or [], [])
+        note = " ".join(filter(None, [_warned(avoids), self.hour, kept.removeprefix(self.asks["hour"]).strip()]))
         mode, day, time, _pay = reading.terms(data)
         address = data.get("delivery_address") or ""        # quase sempre já traz o complemento, entre as outras partes
         extra = [part for part in (where.get("complement"), where.get("delivery_instructions"))
@@ -346,10 +353,10 @@ class _Desk:
                     "customer": {**(self.data.get("customer") or {}), **who}, "order_notes": note, "legal": order_legal_snapshot(),
                     "delivery_time_slot": self.data["delivery_time_slot"], "concierge": {"conversation_id": talk.pk}, "save_as_default": False}.items()])
         except Exception as error:
-            self.asks["told"] = told        # a sacola recalculada ficou, com o aviso escrito nela
+            self.asks |= {"told": told, "hour": self.hour}        # a sacola recalculada ficou, com o aviso e a hora escritos nela
             raise _why(error, self.page) from error
         del told[cart.session_key]
-        self.asks |= {"told": dict([*told.items(), (made.order_ref, avoids)][-reading.ORDERS:]), "later": "", "open": None}
+        self.asks |= {"told": dict([*told.items(), (made.order_ref, avoids)][-reading.ORDERS:]), "later": "", "open": None, "hour": ""}
         talk.session_key, talk.last_order_ref, talk.flags = "", made.order_ref, {**(talk.flags or {}), "avoids": []}
         return self._registered(Order.objects.get(ref=made.order_ref))
 

@@ -42,8 +42,9 @@ from shopman.shop.services.cart import LINE_NOTES_MAX_LENGTH, get_open_session
 from shopman.shop.services.channel_policy import resolve_channel_policy
 from shopman.shop.services.customer_orders import ACTIVE_STATUSES, customer_identity_filter, last_reorder_context
 from shopman.shop.services.delivery_fiscal_identity import join_words
-from shopman.shop.services.fulfillment_window import delivery_windows_for, hour_pair, window_label
+from shopman.shop.services.fulfillment_window import delivery_windows_for, hour_pair, slot_start, window_label
 from shopman.shop.services.order_helpers import json_quantity
+from shopman.shop.services.product_readiness import parse_clock
 from shopman.storefront.concierge import address, service
 from shopman.storefront.constants import MAX_CART_LINE_QTY, STOREFRONT_CHANNEL_REF
 from shopman.storefront.presentation.account import FOOD_PREFERENCE_OPTIONS
@@ -260,9 +261,11 @@ def _acts(page: _Page, items: Mapping) -> list[Offer]:
                sets=["total_in_cart"], total_in_cart=COUNT, **_picks(item.option_groups)) for sku, item in items.items() if item.option_groups),
         *_changes(page),
         _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
-             'endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é AAAA-MM-DD; time só quando a pessoa diz a que horas quer receber, mesmo que a casa não marque essa hora: a hora em que o item fica disponível não é pedido dela. A hora que ela diz é do último horário que começa até ela, e a exata, se for outra, vai na observação; place é um endereço salvo dela. "" mantém o que está.',
+             'endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é AAAA-MM-DD. time é a hora em que a pessoa quer receber, dita ou aceita por ela, HH:MM ("10 e meia" é 10:30), mesmo que a '
+             'casa não marque essa hora: a casa acha o horário e diz se não serve. Se ela quer o mais cedo, ou qualquer hora, é a primeira que serve. '
+             'Não vai na observação. A hora em que o item fica disponível não é pedido dela. place é um endereço salvo dela. "" mantém o que está.',
              sets=["mode", "day", "time", "place", "pay"],
-             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *(hour for hour in windows() if hour != NO_HOUR)]}, place={"enum": ["", *places(page)]},
+             mode={"enum": ["", *kinds]}, day={"text": 10}, time={"text": 5}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
         *([_act("address", 'O endereço que a pessoa escreveu, mesmo só a rua ou só o CEP: a casa o anota, completa pelo mapa e mostra o que '
                 'falta. text "" mantém a rua e troca só o resto; complement aceita "sem complemento".',
@@ -332,16 +335,44 @@ def choices(options: Iterable[tuple[str, str]]) -> dict[str, str]:
     return {label if labels.count(label) == 1 else f"{label} ({ref})": ref for ref, label in options}
 
 
-def windows() -> dict[str, str]:
-    """Os horários da casa nestes dias, pela hora em que começam e o dia de que são. O sem hora marcada quem anota é a loja."""
-    return {_starts(window["ref"], window["label"], " de outro dia" if ahead else " de hoje"): window["ref"]
-            for ahead in range(WEEK_DAYS) for window in delivery_windows_for(calendar.today() + timedelta(days=ahead))} | {NO_HOUR: NO_SLOT}
+def window_for(day: date, hour: time) -> tuple[str, str]:
+    """O horário da casa em que cai a hora que a pessoa disse, ou por que ela não serve; nenhum dos dois se o dia já não tem horário.
+    A meia hora de hoje é a que contém a hora; "a partir das" é o último que começa até ela. O expediente é o do dia, com as exceções."""
+    grid, shifts = delivery_windows_for(day), calendar.shifts_for(day)
+    if not grid:
+        return "", ""
+    if shifts and not any(opens <= hour < closes for opens, closes in shifts):
+        when, first, last = "hoje" if day == calendar.today() else "nesse dia", shifts[0][0], shifts[-1][1]
+        why = f"abrimos {_at(first)}" if hour < first else f"fechamos {_at(last)}" if hour >= last else f"atendemos das {format_shifts(shifts)}"
+        return "", _joined(f"{_at(hour)} não conseguimos: {when} {why}")
+    starts = {start: window["ref"] for window in grid if (start := slot_start(window)) and start <= hour
+              and not ((pair := hour_pair(window["ref"])) and hour >= pair[1])}
+    return (starts[max(starts)], "") if starts else ("", _joined(f"{_at(hour)} não conseguimos"))
 
 
-def _starts(ref: str, label: str, of: str = "") -> str:
+def said_hour(data: Mapping) -> time | None:
+    """A hora que a pessoa disse, enquanto o dia e o horário da sacola são os de quando ela a disse; sem dia ainda, ela espera por ele."""
+    said = data.get("delivery_time_said") or {}
+    same = (said.get("date"), said.get("slot")) == (data.get("delivery_date") or "", data.get("delivery_time_slot") or "")
+    return parse_clock(said.get("time")) if same else None
+
+
+def exact(data: Mapping) -> str:
+    """A hora dita, quando o horário da casa não a diz sozinho: "vem às 10h30", com "a partir das 9h"."""
+    hour = said_hour(data)
+    if hour is None or hour == slot_start({"ref": data.get("delivery_time_slot")}):
+        return ""
+    return f"vem {_at(hour)}" if data.get("fulfillment_type") == "pickup" else f"pediu por volta d{_at(hour).replace('à', 'a')}"
+
+
+def _at(hour: time) -> str:
+    return f"{'à' if hour.hour == 1 else 'às'} {format_clock(hour)}"
+
+
+def _starts(ref: str, label: str) -> str:
     """O horário pela hora em que começa: "14h30 às 15h" e "15h às 15h30" trazem as duas as 15h, e "às 15h" ficava com dois."""
     pair = hour_pair(ref)
-    return f"{format_clock(pair[0])}{of} (até {format_clock(pair[1])})" if pair else f"{label}{of}"
+    return f"{format_clock(pair[0])} (até {format_clock(pair[1])})" if pair else label
 
 
 def open_windows(page: _Page) -> list[str]:
@@ -464,7 +495,7 @@ def _cart(page: _Page) -> None:
 
 
 def _receipt_terms(data: Mapping) -> list[str]:
-    return [told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)]
+    return [*(told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)), *([f"a pessoa {hour}"] if (hour := exact(data)) else [])]
 
 
 def _day_of_an_empty_cart(page: _Page) -> date | None:

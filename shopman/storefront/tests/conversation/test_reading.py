@@ -856,8 +856,9 @@ def test_the_adapter_reads_no_text_and_stays_small():
     em 31/12, 1884: a mesa diz quando se paga e o que o horário da casa quer dizer, e a escolha com a sacola vazia pergunta o quê;
     e 1898: até quando se cancela, e o pedido a pagar diz que a loja ainda o aceita; e 1931: o endereço diz se
     a casa entrega ali, e a mesa sem itens é a do dia escolhido;
-    e 1941: a hora que não serve não derruba o resto do que se pediu com ela."""
+    e 1941: a hora que não serve não derruba o resto do que se pediu com ela; e 2003: a pessoa diz a hora, e quem acha o
+    horário, ou diz por que não serve, é a loja, e não mais a IA."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1941
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 2003
