@@ -441,7 +441,7 @@ def c7_swap_is_all_or_nothing(new):
     w.shell.says("Troca o pão pela torta, mas se acabou deixa o pão.")
     w.model.then(*C7_SWAP)
     w.run()
-    reads(w, f"A Torta não está disponível agora, {GONE}", "Deixei o pão, como você pediu.")
+    reads(w, f"A Torta não está disponível agora, {GONE}", "Deixei o pão, como você pediu.", "Prefere entrega ou retirada?")
     assert [(a.slot, len(a.change), a.receipt.state) for a in w.store.acts] == [("m1:1", 2, "refused")]
     assert w.store.state["cart"] == {"pao": 1}
     quiet(w)
@@ -455,7 +455,7 @@ def c7_disabled_offer_refuses_the_step_and_says_why(new):
     w.shell.says("Troca o pão pela torta, mas se acabou deixa o pão.")
     w.model.then(*C7_SWAP)
     w.run()
-    reads(w, "A Torta não está disponível agora.", "Deixei o pão, como você pediu.")
+    reads(w, "A Torta não está disponível agora.", "Deixei o pão, como você pediu.", "Prefere entrega ou retirada?")
     assert w.store.acts == [], "pedido em oferta desabilitada recusa o passo inteiro, sem chegar à loja"
     assert w.store.state["cart"] == {"pao": 1}
     quiet(w)
@@ -1037,7 +1037,7 @@ def written_refusal_goes_the_way_of_the_yes(new):
     w.shell.says("vocês abrem amanhã?")
     w.model.then(Say(("Abrimos, sim.",)))
     w.run()
-    reads(w, "Abrimos, sim.")                # a loja não pergunta de novo sozinha
+    reads(w, "Abrimos, sim.", KEPT)          # ninguém perguntou: a casa fecha com o que falta
     w.clock.advance(30)
     w.shell.says("pode fechar agora")
     w.model.then((call("resume"),), Say(()))
@@ -1274,8 +1274,8 @@ def view_blocks_come_after_receipts(new):
     w.shell.says("tem furadeira? e separa duas caixas de parafuso")
     w.model.then((call("stock", item="furadeira"), call("reserve:parafuso", qty=2)), Say(("Temos {stock.furadeira} furadeiras.",)))
     w.run()
-    reads(w, "Separei: 2 Caixas de Parafusos.", "Furadeira: 3 em estoque, R$ 250,00 cada.", "Temos 3 furadeiras.",
-          "Prefere retirar hoje ou amanhã?")       # algo mudou e a IA não perguntou: a casa fecha com o que falta
+    reads(w, "Separei: 2 Caixas de Parafusos.", "Temos 3 furadeiras.", "Furadeira: 3 em estoque, R$ 250,00 cada.",       # o recibo, a fala, o que veio da consulta
+          "Prefere retirar hoje ou amanhã?")       # ninguém perguntou: a casa fecha com o que falta
     assert w.store.state["reserved"] == {"parafuso": 2}
     quiet(w)
 
@@ -1479,7 +1479,7 @@ def the_house_question_for_what_is_missing_follows_who_asked(new):
     w.shell.says("vocês abrem amanhã?")
     w.model.then(Say(("Abrimos, sim.",)))
     w.run()
-    reads(w, "Abrimos, sim.")                # nada mudou, e a última mensagem já perguntava: não se repete
+    reads(w, "Abrimos, sim.", "Prefere entrega ou retirada?")       # a IA só respondeu, e ninguém perguntou: a casa fecha com o que falta
     w.clock.advance(30)
     w.shell.says("põe um pão de queijo também")
     w.model.then((put("queijo", 1),), Say(("Coloquei. Quer mais alguma coisa?",)))
@@ -1551,7 +1551,7 @@ def whole_speech_goes_out_and_the_house_phrase_comes_after_it(new):
     w.shell.says("obrigado!")
     w.model.then(Say(("De nada!",)))
     w.run()
-    reads(w, "De nada!", FALLBACK)          # a fala passou inteira: sai, e a frase da casa vem depois dela
+    reads(w, "De nada!", FALLBACK, "Como prefere pagar?")       # a fala passou inteira: sai, a frase da casa vem depois, e a casa fecha com o que falta
     quiet(w)
 
 
@@ -1672,7 +1672,7 @@ def refused_whole(new, *step):
     w.shell.says("ajeita aí")
     w.model.then(step, Say(("Pronto.",)))
     w.run()
-    reads(w, "Pronto.")
+    reads(w, "Pronto.", "Prefere entrega ou retirada?")
     assert w.store.acts == [] and w.store.state["cart"] == {"pao": 1} and w.store.state["payment"] == ""
     quiet(w)
 

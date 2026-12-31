@@ -176,8 +176,9 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     asked_now = {slot for slot in (*answered, *(slot for slot, _state in acts)) if not slot.startswith(f"{ids[0]}:")}
     gone = {conv.armed, *asked_now, *pointed} - {"", root.ask.id if root.ask is not None else ""}
     whole = bool(gone) or any(i.kind == "event" for i in lot)       # uma pergunta da loja deixou de estar de pé, ou a loja abriu o turno
-    house = [b for view in looked.values() for b in view.blocks] + [b for b in root.blocks if whole or b.sole]
-    if any(b.sole for b in (*house, *(r.block for r in receipts))):
+    consulted = [b for view in looked.values() for b in view.blocks]      # o que a casa manda com uma consulta: vai depois da fala
+    house = [b for b in root.blocks if whole or b.sole]
+    if any(b.sole for b in (*house, *consulted, *(r.block for r in receipts))):
         kept = ()
     ask = root.ask
     short = False
@@ -189,18 +190,17 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     blocks = list(dict.fromkeys((*told, *house)))       # cada recibo sai uma vez
     # A pergunta do que falta: sai se a IA calou; se a IA falou, sai só quando algo mudou neste turno, ela não perguntou nada
     # e a última mensagem ainda não a trazia. Se a IA perguntou, a da casa espera.
-    changed = any(r.state == "applied" for r in receipts)
     waits = root.ask is not None        # o resumo que espera a vez dele: a casa diz que ainda não registrou
-    missing = root.missing if ask is None and (waits or not kept or (
-        changed and "?" not in "".join(kept) and root.missing not in conv.shown)) else ""
+    missing = root.missing if ask is None and (waits or "?" not in "".join(kept)) else ""       # se ninguém perguntou, a casa fecha com o que falta
     # A ordem da mensagem: a loja conta, a IA fala, a loja pergunta. A frase da casa sai no lugar da fala da IA; se a fala
     # passou inteira na conferência, ela sai, e a frase da casa vem depois dela.
     tells = [(reason, reason) for reason in reasons] + [(b.text, b.read) for b in blocks]
     asks = ([(missing, missing)] if missing else []) + ([(ask.block.text.split("\n")[-1], ask.block.read.split("\n")[-1]) if short else (ask.block.text, ask.block.read)] if ask is not None else [])
     speech = [(" ".join(kept), " ".join(kept))] if kept else []
+    after = [(b.text, b.read) for b in dict.fromkeys(consulted) if b not in blocks]
     why = [name for name, bad in (("sem fala", not spoke), ("sem destino", stray),
-                                  ("incerto", any(r.state == "unknown" for r in receipts)), ("vazia", not (tells or speech or asks))) if bad]
-    body = tells + speech + ([(profile.fallback, profile.fallback)] if why else []) + asks
+                                  ("incerto", any(r.state == "unknown" for r in receipts)), ("vazia", not (tells or speech or after or asks))) if bad]
+    body = tells + speech + ([(profile.fallback, profile.fallback)] if why else []) + after + asks
     out = Out(tuple(text for text, _ in body), "\n".join(read for _, read in body), ask)
     record = TurnRecord(at=start, steps=tuple(steps), acts=tuple(acts), cut=tuple(cut), reasons=tuple(why))
     shelf.save(conv.rev, ids, out, record)                                              # T8
