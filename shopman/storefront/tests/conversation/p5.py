@@ -22,6 +22,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import tempfile
 import time
 from collections import Counter
@@ -644,7 +645,9 @@ def isolate(base: Path, round_name: str, folder: str | Path | None) -> Path:
     connections.close_all()
     for stale in (copy, Path(f"{copy}-wal"), Path(f"{copy}-shm")):
         stale.unlink(missing_ok=True)
-    shutil.copy(base, copy)
+    cloned = subprocess.run(["cp", "-c", str(base), str(copy)], capture_output=True, check=False)      # clone (APFS): a cópia só ocupa o que mudar
+    if cloned.returncode != 0 or not copy.exists():
+        shutil.copy(base, copy)         # fora do APFS, ou em outro volume: cópia inteira
     connections.settings["default"]["NAME"] = str(copy)
     connections.settings["default"].setdefault("OPTIONS", {}).update(timeout=60, transaction_mode="IMMEDIATE")
     with connection.cursor() as cursor:
