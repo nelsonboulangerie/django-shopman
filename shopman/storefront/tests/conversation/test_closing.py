@@ -729,10 +729,10 @@ class _Shelf:
         return True
 
 
-def _turn(world, said, *steps, armed=None, readers=()):
+def _turn(world, said, *steps, armed=None, readers=(), shown="", at="m7"):
     now = datetime(2026, 1, 5, 12, tzinfo=timezone.get_current_timezone())
-    shelf = _Shelf(Talk(0, "auto", (Inbound("m7", now, "text", said),), armed.id if armed else "", now - timedelta(seconds=30),
-                        armed.block.read if armed else "", (), "verified", ()))
+    shelf = _Shelf(Talk(0, "auto", (Inbound(at, now, "text", said),), armed.id if armed else "", now - timedelta(seconds=30),
+                        armed.block.read if armed else shown, (), "verified", ()))
     model = type("Script", (), {"step": lambda self, table, left=list(steps): left.pop(0)})()
     turn(str(world.talk.pk), store=ClosingStore(), model=model, shelf=shelf, clock=lambda: now, checks=(), readers=readers,
          profile=Profile(max_steps=4, deadline_s=99, settle_s=3, fallback="Tive um tropeço."))
@@ -938,3 +938,52 @@ def test_an_hour_refused_with_everything_ready_does_not_ask_for_the_yes(world):
     out, _record = _turn(world, "às 19h", (receive(time="19:00"),), Say(()))
     heard = "\n".join(out.parts)
     assert out.ask is None and "Posso registrar?" not in heard and heard.count("Qual horário você prefere?") == 1, heard
+
+
+@pytest.mark.parametrize("choice", [{"pay": "pix"}, {"mode": "pickup", "day": 1}])
+def test_a_choice_with_the_cart_empty_asks_what_the_person_wants(world, choice):
+    """31/12: a pessoa tirou tudo, disse "pix então" e ouviu só "Fica com pagamento Pix.", sem saber o que fazer."""
+    choice = {name: _in(value).isoformat() if name == "day" else value for name, value in choice.items()}
+    act(world, receive(mode="pickup"), slot="m9:1")
+    out, _record = _turn(world, "tira tudo", (put("PAO", 0),), Say(()))
+    assert out.parts == ("Tirei 2 × Pão de campanha, e a sua sacola ficou vazia.",), out.parts        # quem tirou tudo pode estar desistindo
+    out, _record = _turn(world, "então", (receive(**choice),), Say(()), at="m8")
+    assert out.parts[-1] == closing.WANTED and len(out.parts) == 2, out.parts
+    out, _record = _turn(world, "até que horas abrem?", Say(("Até as 19h.",)), at="m9")
+    assert out.parts == ("Até as 19h.",)        # quem só pergunta o horário, ou se despede, não ouve nada disso
+
+
+@pytest.mark.parametrize("steps", [
+    [(receive(mode="pickup"),), (put("PAO", 2),)], [(put("PAO", 2),), (receive(mode="pickup"),)], [(receive(mode="pickup"), put("PAO", 2))],
+])
+def test_who_just_asked_for_an_item_is_not_asked_what_she_wants(world, steps):
+    """Treino r19, seis conversas: "2 croissants pra retirar", em dois passos, ouvia "O que você gostaria de pedir?" e o item logo abaixo."""
+    act(world, put("PAO", 0), slot="m9:1")
+    out, _record = _turn(world, "quero 2 pães pra retirar", *steps, Say(()))
+    heard = "\n".join(out.parts)
+    assert "gostaria de pedir" not in heard and "oloquei 2 × Pão de campanha" in heard and heard.count("?") == 1, heard
+
+
+def test_an_item_that_is_not_there_does_not_ask_what_she_already_said(world):
+    """Treino r19, D4: a sacola fica vazia porque o item não há, e não porque ela não disse o que quer."""
+    act(world, put("PAO", 0), slot="m9:1")
+    _sold_out(world)
+    out, _record = _turn(world, "2 pães pra retirar", (receive(mode="pickup"),), (put("PAO", 2),), Say(("Gostaria de encomendar para amanhã?",)))
+    heard = "\n".join(out.parts)
+    assert "gostaria de pedir" not in heard and heard.startswith("Fica para retirada.") and "não está disponível agora" in heard, heard
+
+
+@pytest.mark.usefixtures("atlas")
+def test_who_wants_delivery_with_the_cart_empty_is_asked_where_and_then_what(world):
+    act(world, receive(mode="pickup"), put("PAO", 0), slot="m9:1")
+    out, _record = _turn(world, "quero entrega", (receive(mode="delivery"),), Say(()))
+    assert out.parts[-1].startswith("Qual é o endereço da entrega?") and "gostaria de pedir" not in "".join(out.parts)
+    out, _record = _turn(world, "Rua Goiás, 45", (where("Rua Goiás, 45"),), Say(()), at="m8")
+    assert out.parts[-1] == closing.WANTED, out.parts
+
+
+def test_the_greeting_that_asked_does_not_silence_the_question_of_the_empty_cart(world):
+    """F1: "vou retirar", logo depois de "O que você gostaria de pedir?"."""
+    act(world, put("PAO", 0), slot="m9:1")
+    out, _record = _turn(world, "vou retirar", (receive(mode="pickup"),), Say(()), shown="Oi! O que você gostaria de pedir?")
+    assert out.parts == ("Fica para retirada.", closing.WANTED)

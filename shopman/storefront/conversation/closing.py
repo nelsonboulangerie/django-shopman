@@ -44,6 +44,7 @@ MINE = {"close", "cancel", "document", "no_document"}
 WARNS = {"allergy", "forget_allergy"}
 STANDS = timedelta(minutes=30)        # a pergunta que a pessoa pediu e não respondeu
 JUST_ENDED = timedelta(hours=1)        # o pedido que acabou de acabar ainda se conta
+WANTED = "E o que você gostaria de pedir?"        # o "E" a separa da saudação: igual à da última mensagem, ela não sairia
 YES_NO = (("yes", "Sim"), ("no", "Agora não"))
 NO_PHONE = "Para registrar o seu pedido, preciso que você entre na sua conta pelo nosso site. A sua sacola continua aqui, como está."
 CHANGED = ("Algo mudou desde a minha pergunta, então ainda não fiz nada.", "o que a pessoa leu não é mais o que há")
@@ -59,15 +60,18 @@ Question = tuple[Ask, Callable[[], Receipt], Callable[[], Receipt]]        # a p
 
 
 class ClosingStore(acting.ShopStore):
-    """``Store`` inteiro: ler, mudar a sacola e fechar. Vale por um turno: ``said`` é o último recibo, que a vista não repete."""
+    """``Store`` inteiro: ler, mudar a sacola e fechar. Vale por um turno: ``said`` é o último recibo, que a vista não repete,
+    e ``wanted``, o que se pediu nele: o que entrou, e o item mesmo que não tenha entrado."""
 
     said = ""
+    asking: frozenset[str] = frozenset()
+    wanted: frozenset[str] = frozenset()
 
     def _view(self, page, ref: str, args) -> View:
         view = super()._view(page, ref, args)
         if ref:
             return view
-        desk = _Desk(page, self.said)
+        desk = _Desk(page, self.said, self.wanted)
         ask = next((found for found in (desk.opened(), view.ask, desk.summary()) if found), None)
         ask = ask[0] if isinstance(ask, tuple) else ask
         lines, blocks = desk.told()
@@ -79,6 +83,7 @@ class ClosingStore(acting.ShopStore):
         before = reading.open_page(Conversation.objects.get(pk=who.conversation), who)
         if isinstance(change, Answer) and not change.ask.startswith("location:"):
             return self._closed(who, slot, before, _at_desk(lambda desk: desk.answer(change)))
+        self.asking = frozenset({"address"} if isinstance(change, Answer) else (call.offer.partition(":")[0] for call in change))
         if isinstance(change, Answer):
             return super().act(who, change, slot=slot)
         told, mine = (tuple(call for call in change if call.offer in kinds) for kinds in (WARNS, MINE))
@@ -100,6 +105,7 @@ class ClosingStore(acting.ShopStore):
     def _settled(self, *args, **more) -> Receipt:
         receipt = super()._settled(*args, **more)
         self.said = receipt.block.text
+        self.wanted |= self.asking if receipt.state == "applied" else self.asking & {"put"}
         return receipt
 
     def _closed(self, who: Party, slot: str, before, do: Callable[..., Receipt]) -> Receipt:
@@ -195,8 +201,8 @@ class _Desk:
     """A conversa na hora de perguntar. ``asks`` (``flags["asks"]``): ``n``, quantas perguntas já tiveram resposta; ``open``, a
     que a pessoa pediu; ``later``, o resumo que ela deixou para depois; ``told``, o aviso escrito em cada sacola e pedido."""
 
-    def __init__(self, page, said: str = ""):
-        self.page, self.talk, self.data, self.said = page, page.talk, page.data, said
+    def __init__(self, page, said: str = "", wanted: frozenset[str] = frozenset()):
+        self.page, self.talk, self.data, self.said, self.wanted = page, page.talk, page.data, said, wanted
         self.asks = {"n": 0, "open": None, "later": "", "told": {}, "hour": "", **((self.talk.flags or {}).get("asks") or {})}
         self.cart = None if page.shown is None or page.shown.is_empty else page.shown
         self.orders = [order for order in page.orders if page.opens(order)]
@@ -229,9 +235,11 @@ class _Desk:
         return lines, blocks
 
     def missing(self, ask: Ask | None) -> str:
-        """O que falta. O que o recibo acabou de contar não volta."""
+        """O que falta, com a sacola como o turno a deixou. O que o recibo acabou de contar não volta. Com ela vazia, só falta o item
+        a quem escolheu agora como recebe ou paga, e não mexeu em item nenhum: quem tirou tudo pode estar desistindo."""
+        empty = WANTED if self.wanted & {"receive", "address"} and "put" not in self.wanted else ""
         text = "O pedido segue como está." if ask and not ask.id.startswith("order:") else (
-            "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS)
+            empty if self.cart is None else NOT_YET if ask else self.lacking or WAITS)
         if not (text and self.said):
             return text
         fact, phrase = self.harm if self.cart else ("", "")

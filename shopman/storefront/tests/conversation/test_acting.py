@@ -1170,15 +1170,6 @@ def test_what_an_hour_of_the_house_means_is_read_with_the_hours(world):
     assert _said(look(world), "Horários que servem para a sacola").endswith("; a entrega chega depois que o horário começa, e a hora exata não se promete")
 
 
-@pytest.mark.parametrize("said", [{"pay": "pix"}, {"mode": "pickup", "day": True}])
-def test_a_choice_with_the_cart_empty_asks_what_the_person_wants(world, said):
-    """31/12: a pessoa tirou tudo, disse "pix então" e ouviu só "Fica com pagamento Pix.", sem saber o que fazer."""
-    assert act(world, put("PAO", 0)).block.text.endswith("a sua sacola ficou vazia.")        # quem tirou tudo pode estar desistindo: não se insiste
-    heard = act(world, receive(**{**said, **({"day": _in(1).isoformat()} if "day" in said else {})}), slot="m2:1")
-    assert heard.block.text.endswith(". O que você gostaria de pedir?"), heard
-    assert not look(world).missing        # e quem só pergunta o horário, ou se despede, não ouve nada disso
-
-
 @pytest.fixture
 def large(monkeypatch):
     """A casa não faria 15 pães num dia sem remanejar a produção: daí para cima o pedido é grande."""

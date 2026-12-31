@@ -55,7 +55,6 @@ ASKS = {
     "delivery_time_slot": "Qual horário você prefere?",
     "payment_method": "Como você prefere pagar?",
 }
-WANTED = "O que você gostaria de pedir?"
 SAME = "O endereço já estava assim"
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
 WAY_IN = "Gostaria de mandar outro endereço ou prefere a retirada?"
@@ -323,8 +322,6 @@ class _Change:
             if {text for text, _read, _topic in self.told[self.noted:]} <= {"", f"{SAME}: nada mudou."}:
                 raise self.hour        # nada mais mudou: é uma recusa, e a sacola fica com a hora que tinha
             self.told.append((self.hour.text, f"A hora não entrou, e a sacola está sem hora: {self.hour.read}", ""))
-        elif any(asked.receive.values()) and self.told and not reading.lines_of(self.page.cart):        # escolheu como recebe ou paga, e falta o quê
-            self.last = self.last or WANTED
         if asked.receive["time"] and self.told and self.told[0][0] == reading.HOURLESS:        # insistiu na hora, e nada mudou: a casa responde
             raise Refused(reading.HOURLESS)        # e segue para o que falta, que o recibo de uma mudança não repete
         self.told += [(self.last, "", "")] if self.last else []
