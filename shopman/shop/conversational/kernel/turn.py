@@ -61,6 +61,7 @@ class _Desk:
     looks: list[Call] = field(default_factory=lambda: [ROOT])            # as consultas abertas; a raiz é a primeira
     views: list[View] = field(default_factory=list)      # a vista de cada consulta, na mesma ordem
     said: tuple[str, ...] = ()                           # as falas do cliente que a IA ainda tem de ler
+    kept: tuple[str, ...] = ()                           # as frases da IA que passaram: vão na mensagem, se a casa não mudar
     answered: set[str] = field(default_factory=set)      # as perguntas da loja já mostradas ou respondidas
     receipts: list[tuple[str, Receipt]] = field(default_factory=list)    # (vaga, recibo) de cada pedido, em ordem
     acts: list[tuple[str, str]] = field(default_factory=list)
@@ -108,7 +109,9 @@ class _Desk:
         A última palavra é a que vale. Fica só para a IA a recusa do que depois se fez, tal e qual, e a da oferta fechada
         (sem vaga: não chegou à loja) cujo motivo a mesa já não traz: o que faltava veio, e a pergunta dela não é mais uma.
         """
-        self.views = [self.store.look(self.who, call.offer, call.args) for call in self.looks]
+        before, self.views = self.views, [self.store.look(self.who, call.offer, call.args) for call in self.looks]
+        if self.sole or self.views[:len(before)] != before:        # consultar só acrescenta: não derruba o que passou
+            self.kept = ()
         reasons = {offer.reason for view in self.views for offer in view.offers if not offer.enabled}
         for at, asked in self.refused:
             slot, receipt = self.receipts[at]
@@ -137,6 +140,7 @@ class _Desk:
             self.refused.append((len(self.receipts) - 1, change))
         elif isinstance(change, tuple) and receipt.state == "applied":
             self.made += change
+        self.kept = self.kept if receipt.state == "refused" else ()
         self.read()
         return receipt.state == "applied"
 
@@ -150,7 +154,8 @@ class _Desk:
         return Table(
             said=self.said,
             before=self.talk.tail,
-            views=tuple(text for view in self.views for text in (view.read, *(block.read for block in view.blocks))),
+            views=(*(text for view in self.views for text in (view.read, *(block.read for block in view.blocks))),
+                   *([f"Estas frases já vão na mensagem: {' '.join(self.kept)} Escreva só o que falta, sem repeti-las."] if self.kept else [])),
             results=tuple(receipt.block.read for _slot, receipt in self.receipts),
             offers=tuple(self.offers().values()),
             ask=self.ask.block.read,
@@ -278,7 +283,7 @@ def _steps(
     """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo; a resposta que não
     chegou, também. Quem encerra é o número de passos ou o prazo.
 
-    Devolve a fala inteira, conferida contra a mesa que vai com ela, ou nada, com a mesa de agora.
+    Devolve as frases que passaram, contra a mesa que vai com elas, ou nada, com a mesa de agora.
     """
     for _ in range(profile.max_steps):
         if clock() >= began + timedelta(seconds=profile.deadline_s):
@@ -290,9 +295,8 @@ def _steps(
         desk.steps.append(step)
         if isinstance(step, Say):
             desk.read()
-            lines, refusals = _checked(desk, step.lines, checks)
-            if not refusals:
-                return lines
+            if not (refusals := _checked(desk, step.lines, checks)):
+                return desk.kept
             desk.receipts += refusals
             continue
         offers = desk.offers()
@@ -309,9 +313,9 @@ def _steps(
             desk.refuse(call for call in waits if call.offer in desk.offers())
         elif not change:
             desk.read()
-    desk.reasons.append("silent")
     desk.read()
-    return ()
+    desk.reasons += [] if desk.kept else ["silent"]
+    return desk.kept
 
 
 def _refusals(call: Call, offer: Offer | None, made: list[Call]) -> list[tuple[str, Receipt]]:
@@ -340,15 +344,16 @@ def _note(text: str) -> tuple[str, Receipt]:
     return "", Receipt("refused", Block("", NOTE + text))
 
 
-def _checked(
-    desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]
-) -> tuple[tuple[str, ...], list[tuple[str, Receipt]]]:
-    """T7. As frases que saem, e os recados sobre as que não podem. Com um recado, nenhuma sai.
+def _checked(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]) -> list[tuple[str, Receipt]]:
+    """T7. Guarda as frases que passam (``kept``) e devolve os recados sobre as que não podem.
 
     Aprovada é a frase que passou contra a mesa que vai com ela. Se a casa mudou durante a conferência, nada passou.
+    Guarda-se até a primeira recusada: a seguinte pode falar dela ("Qual deles?"), e sem ela diria outra coisa.
     Calar é uma fala vazia: também não passa, se a mensagem sairia vazia. O que não passa volta sempre com o motivo.
     """
-    table = desk.table()
+    table, lines = desk.table(), tuple(line for line in lines if line not in desk.kept)
+    if desk.kept and not lines:
+        return []
     if not lines or desk.sole:
         unseen = {0: "a pessoa ficaria sem resposta; o que está em `views` ela não vê, diga a ela"}
         lines, why = (), {} if _message(desk, ())[0] else unseen
@@ -362,8 +367,9 @@ def _checked(
     spoken = dict(enumerate(lines))
     cut = {spoken.get(index, ""): why[index] for index in sorted(why.keys() & {*range(max(1, len(lines)))})}
     desk.cut += filter(None, cut)
-    notes = [_note(f"nada foi enviado, escreva a fala inteira de novo. Motivo: {cut[line]}. Frase: {line}") for line in cut]
-    return lines, notes
+    desk.kept += tuple(spoken[index] for index in takewhile(lambda index: index not in why, spoken))
+    head = "esta frase não vai" if desk.kept else "nada foi enviado, escreva a fala inteira de novo"
+    return [_note(f"{head}. Motivo: {cut[line]}. Frase: {line}") for line in cut]
 
 
 def _fits(args: Mapping[str, Json], schema: Mapping[str, Json]) -> bool:
