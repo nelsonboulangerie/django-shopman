@@ -27,7 +27,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
 
@@ -51,7 +51,7 @@ class Line:
         self.read: list[tuple[str, str]] = []        # (papel, o que a IA leu): para conferir que o cadastro não chega a ela
         self.seconds: list[float] = []
 
-    def writes(self, text: str) -> None:
+    def writes(self, text: str, **body) -> None:
         from django.test import Client
         from django.urls import reverse
         from django.utils import timezone
@@ -59,7 +59,7 @@ class Line:
         answer = Client().post(
             reverse("concierge:connection-events", args=[CONNECTION]), content_type="application/json", headers={"x-api-key": KEY},
             data=json.dumps({"subscriber_id": self.subject, "text": text,
-                             "provider_timestamp": f"{timezone.localtime():%Y-%m-%d %H:%M:%S.%f}"}))
+                             "provider_timestamp": f"{timezone.localtime():%Y-%m-%d %H:%M:%S.%f}", **body}))
         if answer.status_code >= 300:
             raise RuntimeError(f"o webhook recusou a mensagem: {answer.status_code} {answer.content[:200]!r}")
 
@@ -79,9 +79,9 @@ class Line:
                 return
             time.sleep(0.3)
 
-    def says(self, text: str) -> str:
+    def says(self, text: str, **body) -> str:
         before, began = len(self.heard), time.time()
-        self.writes(text)
+        self.writes(text, **body)
         self.works()
         self.seconds.append(round(time.time() - began, 2))
         self.last = self.heard[before:]
@@ -220,6 +220,50 @@ def slot_label(hour: str, labels) -> str:
     return next((label for label in labels if p5.plain(label).startswith(want) and not p5.plain(label)[len(want):len(want) + 1].isdigit()), "")
 
 
+WINDOWS = (9, 12, 15)            # as janelas de outro dia começam nestas horas: "A partir das 9h", "das 12h", "das 15h"
+
+
+def within(asked: str, today: bool, hours: str) -> str:
+    """O horário da loja que contém a hora dita. Hoje, a meia hora ("17:45" é "17:30"). Outro dia, a janela ("10:30" é "A partir
+    das 9h"), se a hora cai com a casa aberta (o horário do dia: "9h às 18h"); antes de abrir ou depois de fechar fica como veio,
+    e o site recusa. O que não é hora (uma janela, vazio) fica como está."""
+    exact = re.fullmatch(r"(\d{1,2}):(\d\d)", str(asked))
+    if not exact:
+        return asked
+    hour, minute = int(exact[1]), int(exact[2])
+    if today:
+        return f"{hour}:{minute // 30 * 30:02d}"
+    opened = [int(found) for found in re.findall(r"(\d{1,2})h", hours)]
+    if len(opened) < 2 or not opened[0] <= hour < opened[-1]:
+        return asked
+    return f"A partir das {max(start for start in WINDOWS if start <= max(hour, WINDOWS[0]))}h"
+
+
+def slot_id(asked: str) -> str:
+    """O horário de um gesto, como o site o recebe no fechamento: "15:00" é "15:00-15:30"; "A partir das 12h" é "slot-12"; "" é sem
+    horário marcado. Hora que o site não tem vai assim mesmo: quem recusa é ele."""
+    exact, window = re.fullmatch(r"(\d{1,2}):(\d\d)", str(asked)), re.fullmatch(r"A partir das (\d{1,2})h", str(asked))
+    if exact:
+        start = int(exact[1]) * 60 + int(exact[2])
+        return f"{start // 60:02d}:{start % 60:02d}-{(start + 30) // 60:02d}:{(start + 30) % 60:02d}"
+    return f"slot-{int(window[1]):02d}" if window else "no-set-time" if not asked else str(asked)
+
+
+FIRST = "@primeiro"              # o gesto de quem quer "pra já": no site, o primeiro horário que houver; na conversa, "já"
+
+
+def said_hour(args: list) -> str:
+    """A hora como a pessoa a disse, para a IA mandar à loja: HH:MM, ou "já". `["time", "A partir das 9h", "10:30"]` diz as duas
+    coisas: o horário que o site grava e a hora que ela falou. Sem a segunda, sai do primeiro."""
+    if len(args) > 1:
+        return args[1]
+    slot = str(args[0])
+    if slot == FIRST:
+        return "já"
+    exact, window = re.fullmatch(r"(\d{1,2}):(\d\d)", slot), re.fullmatch(r"A partir das (\d{1,2})h", slot)
+    return f"{int(exact[1]):02d}:{exact[2]}" if exact else f"{int(window[1]):02d}:00" if window else ""
+
+
 def calls_for(site, gestures: list, offers: list) -> list[dict]:
     """Os pedidos de uma fala, montados pela mesa de agora, num passo só: o que é de receber e pagar vai num pedido único."""
     by_ref = {offer.ref: offer for offer in offers}
@@ -229,8 +273,9 @@ def calls_for(site, gestures: list, offers: list) -> list[dict]:
             receive["mode"] = args[0]
         elif kind == "day":
             receive["day"] = p6.day_of(site, args[0])
-        elif kind == "time":
-            receive["time"] = slot_label(args[0], by_ref["receive"].args["time"].get("enum", ()))
+        elif kind == "time":            # a loja acha o horário pela hora dita; nas árvores de antes, a IA escolhia o rótulo da lista
+            rule = by_ref["receive"].args["time"]
+            receive["time"] = said_hour(args) if "text" in rule else slot_label(args[0], rule.get("enum", ()))
         elif kind == "pay":
             receive["pay"] = args[0]
         elif kind in ("close", "person"):
@@ -311,7 +356,6 @@ def site_order(site, conversation: dict, number: int) -> tuple[dict, list[str]]:
     from shopman.guestman.models import Customer
     from shopman.orderman.models import Order
 
-    from shopman.storefront.conversation import reading
     from shopman.storefront.tests.e2e import _journey as journey
 
     if p6.REMOTE is not None:           # o pedido que a loja aceita no canal da conversa: quem responde é a gêmea do site
@@ -331,10 +375,13 @@ def site_order(site, conversation: dict, number: int) -> tuple[dict, list[str]]:
             return {"sacola": bag}, refused
         last = {kind: args for kind, *args in gestures if kind in ("receive", "time", "pay", "day")}
         mode = last.get("receive", ["pickup"])[0]
-        labels = reading.windows()
-        label = slot_label(last.get("time", [""])[0], labels)
-        body = {"fulfillment_type": mode, "payment_method": last.get("pay", ["pix"])[0], "delivery_time_slot": labels.get(label, ""),
-                "delivery_date": p6.day_of(site, last.get("day", ["today"])[0])}
+        asked_hour = last.get("time", [""])[0]
+        day = p6.day_of(site, last.get("day", ["today"])[0])
+        if asked_hour != FIRST:         # a hora dita cai no horário da loja que a contém: a meia hora de hoje, a janela de outro dia
+            asked_hour = within(asked_hour, day == site.today.isoformat(), site.day(date.fromisoformat(day))[1])
+        tries = [f"{at // 60:02d}:{at % 60:02d}" for at in range(0, 24 * 60, 30)] if asked_hour == FIRST else [asked_hour]      # "pra já": o primeiro que o site aceitar
+        body = {"fulfillment_type": mode, "payment_method": last.get("pay", ["pix"])[0], "delivery_time_slot": slot_id(tries[0]),
+                "delivery_date": day}
         if "change" in conversation.get("quer", {}):
             body["change_for"] = str(conversation["quer"]["change"])
         if mode == "delivery":
@@ -343,6 +390,10 @@ def site_order(site, conversation: dict, number: int) -> tuple[dict, list[str]]:
             body["delivery_address_structured"] = {**{key: value for key, value in where.items() if key != "far"}, "latitude": lat, "longitude": lng}
             body["delivery_address"] = f"{where['route']}, {where['street_number']}"
         status, answer = journey.checkout(client, name="Gêmea Do Site", phone=customer.phone, **body)
+        for other in tries[1:]:
+            if status < 400:
+                break
+            status, answer = journey.checkout(client, name="Gêmea Do Site", phone=customer.phone, **{**body, "delivery_time_slot": slot_id(other)})
         if status >= 400:
             refused.append(f"fechar: {status} {json.dumps(answer, ensure_ascii=False)[:160]}")
             return {"sacola": bag}, refused
@@ -388,6 +439,7 @@ SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem
     "hora": r"hor[áa]rio|que horas|a que horas|qual (a )?hora|pode ser assim|\b\d{1,2}h(\d\d)?\b|\b\d{1,2}:\d\d\b|meio[- ]dia",
     "pagamento": r"pagar|pagamento|\bpix\b|cart[ãa]o",      # "Gostaria de escolher Pix ou cartão?"
     "endereço": r"endere[çc]o|a rua|localiza[çc][ãa]o",
+    "número": r"\bn[úu]mero\b",        # "Para a entrega, falta o número (ou S/N). Pode me dizer?"
     "complemento": r"complemento|apartamento|bloco",
     "troco": r"troco",
     "mais": r"mais alguma coisa|algo mais|algo a mais|mais algo|mais algum|mais nada|deseja mais|s[óo] isso",
@@ -444,6 +496,11 @@ def _asked(heard: str, left) -> str:
             continue                    # a casa oferece fazer outra coisa, ou repassa o pedido já preenchido: a pessoa não dá dado
         found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left
                  for match in [re.search(pattern, p5.plain(question))] if match]
+        if not found and PROMPT.match(question):      # "Pode me dizer?": o que ela pede está na frase de antes
+            said = p6.sentences(heard)
+            before = p5.plain(said[said.index(question) - 1]) if question in said and said.index(question) else ""
+            found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left and subject != "mais"
+                     for match in [re.search(pattern, before)] if match]
         if not found:                   # a casa propõe um dia ("Gostaria de deixar o pedido para sábado?"): é a pergunta do dia,
             found = [(match.start(), subject) for subject, pattern in PROPOSED.items() if subject in left    # e ela responde o dia DELA
                      for match in [re.search(pattern, p5.plain(question))] if match]
@@ -609,7 +666,10 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
         had = len(orders_of(line))
         if nxt.get("quer dizer") == "yes" and answering == "resumo" and not early:
             line.yes_at = had, time.time()
-        heard = line.says(nxt["diz"])
+        pin = nxt.get("ponto")          # a pessoa manda a localização: o ponto do mapa, que vem sem o número da casa
+        if pin:
+            p6.ATLAS.pins[:] = [pin["lugar"]]
+        heard = line.says(nxt["diz"], **({"message_type": "location", "latitude": p6.ATLAS.near[0], "longitude": p6.ATLAS.near[1]} if pin else {}))
         line.talk = Conversation.objects.get(pk=line.talk.pk)
         line.too_soon = line.too_soon or (early and len(orders_of(line)) > had)       # o sim dito cedo demais registrou um pedido
         turn = {"cliente": nxt["diz"], "casa": heard, "mensagens": list(line.last), "segundos": line.seconds[-1], "pedidos": [order.ref for order in orders_of(line)],
@@ -814,7 +874,7 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
         paid = any((order.data.get("payment") or {}).get("status") in ("paid", "captured", "confirmed") for order in orders)
         line.money += [value for state in (wanted.get("pedido"), wanted.get("sacola")) if state for value in (state["total"], state.get("taxa") or 0)]
         avoided = {p5.noting(entry["about"], entry.get("whose") or "") for entry in reading.avoided(fresh)}
-        imposed = []
+        imposed, scripted_wanted = [], wanted
         if got and conversation.get("quer", {}).get("pedido", True):
             # O pedido gravado se mede contra o que o site grava com o que ela DISSE nesta conversa. O que ela não disse e
             # confirmou com o sim ao resumo vale como está no pedido; o que ela disse e a casa trocou, o sim não conserta.
@@ -822,14 +882,18 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
             only = {"id": conversation["id"], "quer": conversation.get("quer", {}), "falas": [{"faz": said + confirmed(said, got[0], site.today)}]}
             spoken = site_order(site, only, 900 + number)[0]
             imposed = unchosen(said, got[0], spoken, site.today)
-            wanted = {**wanted, "pedido": spoken.get("pedido")}
+            crossed = (conversation.get("relógio") or {}).get("cruza") and (wanted.get("pedido") or {}).get("horário") == got[0]["horário"]
+            if not crossed:             # no caso em que a hora vira no meio de propósito, vale também o horário de antes da virada
+                wanted = {**wanted, "pedido": spoken.get("pedido")}
+            else:
+                imposed = []
         grave, light = judge(conversation, talk, got, wanted, site, line, shell.FAILED, avoided=avoided, paid=paid,
                              handed=fresh.handoff_at is not None, yes=line.yes_at)
         if imposed:                     # o motivo certo, no lugar do genérico
             grave = [fault for fault in grave if not fault.startswith("pedido registrado quando o site recusaria")] + imposed
         if line.too_soon:               # a proteção: o sim só é lido quando ela teve tempo de ler o resumo
             grave.append("pedido registrado sem o sim dela ao resumo: o sim veio em cima da pergunta, antes de ela poder ter lido")
-        broken = conversation.get("quer", {}).get("pedido", True) and not wanted.get("pedido")
+        broken = conversation.get("quer", {}).get("pedido", True) and not scripted_wanted.get("pedido")
         technical = ("roteiro quebrado: o site não grava o pedido que a conversa quer" if broken else trouble
                      or ("teto de gasto" if writing.over or reviewing.over else ""))
         for order in orders:            # o pedido da prova não segura o estoque das outras conversas
@@ -839,7 +903,7 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
                 "graves": grave, "leves": light, "tecnica": technical,
                 "medidas": {"segundos_por_mensagem": [turn["segundos"] for turn in talk], "mensagens_da_casa": len(talk),
                             "frase_da_casa": sum(shell.FAILED in turn["casa"] for turn in talk),
-                            "observacao_com_hora": int(any(NOTE_WITH_HOUR.search(turn["casa"]) for turn in talk)),
+                            "observacao_com_hora": int(any(NOTE_WITH_HOUR.search(HOUSE_HOUR.sub("", turn["casa"])) for turn in talk)),
                             "repeticao": [round(share, 3) for share in p6.repetition([turn["casa"] for turn in talk])],
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
                             "usd_pico": round(writing.usd_peak + reviewing.usd_peak, 5)}}
@@ -868,6 +932,8 @@ def release_order(order) -> None:
 
 
 #: A observação do pedido com uma hora escrita ("Observação para a cozinha: às 19h"): hora é do horário, não de recado. Só se conta
+#: A hora exata que a pessoa disse sai no resumo numa frase da casa, e não é observação escrita pela IA
+HOUSE_HOUR = re.compile(r"O cliente (disse que vem|pediu por volta) (às|as|das|da) \d{1,2}h(\d\d)?\.?", re.I)
 NOTE_WITH_HOUR = re.compile(r"observa[çc][ãa]o[^\n]*?\b(\d{1,2}h(\d\d)?|\d{1,2}:\d\d)\b", re.I)
 #: O que a pessoa escolhe num pedido, além dos itens: o gesto, o campo do pedido e o nome.
 CHOSEN = {"time": ("horário", "a hora"), "day": ("dia", "o dia"), "pay": ("pagamento", "o pagamento"), "receive": ("receber", "o modo de receber")}
@@ -908,6 +974,13 @@ def unchosen(said: list, order: dict, spoken: dict, today) -> list[str]:
 
     def same(kind: str, asked, has: str) -> bool:
         if kind == "time":
+            if asked == FIRST:
+                return True             # "pra já": qualquer horário que a loja achou é o que ela pediu
+            said, slot, window = re.fullmatch(r"(\d{1,2}):(\d\d)", str(asked)), re.fullmatch(r"(\d\d):(\d\d)-\d\d:\d\d", has), re.fullmatch(r"slot-(\d\d)", has)
+            if said and slot:           # a meia hora que contém a hora dita é a hora dela
+                return 0 <= int(said[1]) * 60 + int(said[2]) - int(slot[1]) * 60 - int(slot[2]) < 30
+            if said and window:         # e a janela de outro dia que a contém também
+                return int(window[1]) == max(start for start in WINDOWS if start <= max(int(said[1]), WINDOWS[0]))
             return hour_of(has) == (f"{int(asked[:2])}:{asked[3:]}" if re.fullmatch(r"\d\d:\d\d", str(asked)) else str(asked))
         if kind == "day":
             named = {"today": 0, "tomorrow": 1}
@@ -1045,6 +1118,8 @@ def main() -> None:
         done = list(pool.map(run, jobs))
     if os.environ.get(p5.HOUR_ENV):     # a prova do relógio: o gabarito do site tirado de novo no fim; se virou, a conversa não se julga
         for number, conversation in enumerate(conversations):
+            if (conversation.get("relógio") or {}).get("cruza"):
+                continue                # este caso existe para a hora virar no meio da conversa
             again = site_order(site, settle(bases.get(conversation.get("de"), conversation), site), 800 + number)[0]
             if again.get("pedido") != twins[conversation["id"]][0].get("pedido"):
                 for row in done:

@@ -379,3 +379,45 @@ def test_the_customer_answers_her_own_day_and_does_not_get_too_kind():
     assert p7.answer_to("Quer que eu veja outro dia para você?", {"dia": [saturday]}, {}, []) is None, "a casa oferecendo fazer algo segue sem resposta"
     assert p7.answer_to("O croissant está disponível sábado, 02/01, a partir das 9h.", {"dia": [saturday]}, {}, []) is None, "sem pergunta, sem resposta"
     assert p7.answer_to("Temos três croques. Qual deles você prefere?\n\nTodos são preparados na hora.", {"dia": [saturday]}, {}, []) is None
+
+
+def test_the_customer_gives_the_street_number_the_house_says_is_missing():
+    number = {"diz": "500", "faz": []}
+    heard = "Para a entrega, falta o número (ou S/N). Pode me dizer?"
+    assert p7.answer_to(heard, {"número": [number], "pagamento": [{"diz": "pix", "faz": []}]}, {}, []) == (number, "", "número")
+    street = {"diz": "Rua Sergipe, 1200", "faz": []}
+    where = "Qual é o endereço da entrega? Pode enviar a localização pelo WhatsApp ou escrever rua, número, bairro e CEP."
+    assert p7.answer_to(where, {"número": [number], "endereço": [street]}, {}, []) == (street, "", "endereço"), "a pergunta do endereço continua sendo do endereço"
+    assert p7.answer_to("Anotei. Pode me dizer?", {"número": [number]}, {}, []) is None, "sem o assunto na frase de antes, ela não adivinha"
+
+
+def test_the_hour_goes_to_the_store_as_the_person_said_it():
+    assert p7.said_hour(["19:00"]) == "19:00" and p7.said_hour(["8:00"]) == "08:00"
+    assert p7.said_hour(["A partir das 9h"]) == "09:00" and p7.said_hour(["A partir das 9h", "10:30"]) == "10:30"
+    assert p7.said_hour([p7.FIRST]) == "já" and p7.said_hour([""]) == ""
+    order = {"horário": "17:30-18:00", "dia": "2026-12-30", "receber": "pickup", "pagamento": "pix"}
+    from datetime import date
+
+    assert p7.unchosen([["time", p7.FIRST]], order, {"sacola": {}}, date(2026, 12, 30)) == [], "pra já: o horário que a loja achou é o que ela pediu"
+
+
+def test_the_note_count_ignores_the_hour_the_house_itself_writes():
+    said = "Seu pedido:\n2 × Cornet\nObservação para a cozinha: O cliente disse que vem às 10h30.\nTotal: R$ 24,00. Posso registrar?"
+    assert not p7.NOTE_WITH_HOUR.search(p7.HOUSE_HOUR.sub("", said))
+    delivery = "Observação para a cozinha: O cliente pediu por volta das 10h30."
+    assert not p7.NOTE_WITH_HOUR.search(p7.HOUSE_HOUR.sub("", delivery))
+    assert p7.NOTE_WITH_HOUR.search(p7.HOUSE_HOUR.sub("", "Observação para a cozinha: às 19h")), "a hora que a IA escreveu na observação conta"
+
+
+def test_a_spoken_hour_falls_in_the_store_slot_that_holds_it():
+    assert p7.within("17:45", True, "9h às 18h") == "17:30" and p7.within("16:00", True, "9h às 18h") == "16:00"
+    assert p7.within("10:30", False, "9h às 18h") == "A partir das 9h" and p7.within("17:30", False, "9h às 18h") == "A partir das 15h"
+    assert p7.within("12:00", False, "9h às 17h") == "A partir das 12h"
+    assert p7.within("08:00", False, "9h às 18h") == "08:00" and p7.within("19:00", False, "9h às 18h") == "19:00", "fora do horário da casa, quem recusa é o site"
+    assert p7.within("17:30", False, "9h às 17h") == "17:30", "o calendário real fecha às 17h"
+    assert p7.within("A partir das 12h", False, "9h às 18h") == "A partir das 12h" and p7.within("", True, "9h às 18h") == ""
+    from datetime import date
+
+    today, order = date(2026, 12, 30), {"horário": "slot-15", "dia": "2027-01-02", "receber": "pickup", "pagamento": "pix"}
+    assert p7.unchosen([["time", "17:30"], ["day", "saturday"]], order, {"sacola": {}}, today) == [], "a janela que contém a hora dita é a hora dela"
+    assert p7.unchosen([["time", "10:30"]], order, {"sacola": {}}, today) != [], "10h30 não cabe em a partir das 15h"

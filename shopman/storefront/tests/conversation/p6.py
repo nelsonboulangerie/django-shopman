@@ -75,7 +75,7 @@ class Atlas:
     (o número é o que a pessoa escreveu, não o que o roteiro sabe); rua que ele não conhece, não acha."""
 
     def __init__(self, near: tuple[float, float]):
-        self.near, self.known = near, []
+        self.near, self.known, self.pins = near, [], []       # pins: os lugares que um ponto do mapa (a localização enviada) devolve
 
     def learn(self, journeys: list[dict]) -> None:
         for journey in journeys:
@@ -108,7 +108,8 @@ class Atlas:
         if "maps.googleapis.com" not in url:
             return self.real(request, timeout=timeout)
         query = parse_qs(urlparse(url).query)
-        place = self.find((query.get("address") or query.get("latlng") or [""])[0])
+        pinned = self.pins[0] if query.get("latlng") and self.pins else None      # o ponto do mapa: a rua sem o número, como o mapa de verdade devolve
+        place = {**pinned, "street_number": ""} if pinned else self.find((query.get("address") or query.get("latlng") or [""])[0])
         kinds = {"route": "route", "street_number": "street_number", "neighborhood": "sublocality", "postal_code": "postal_code"}
         parts = [{"types": [kind], "long_name": place[key], "short_name": place[key]} for key, kind in kinds.items() if place.get(key)] if place else []
         parts += [{"types": ["locality"], "long_name": "São Paulo" if place and place.get("far") else "Londrina", "short_name": "Londrina"},

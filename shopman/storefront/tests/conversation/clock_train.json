@@ -229,7 +229,8 @@
      ],
      [
       "time",
-      "A partir das 9h"
+      "A partir das 9h",
+      "10:30"
      ]
     ]
    },
@@ -1138,26 +1139,16 @@
    }
   ],
   "respostas": {
-   "hora": [
-    {
-     "diz": "às 17h45",
-     "faz": [
-      [
-       "time",
-       "17:45"
-      ]
+   "hora": {
+    "diz": "no fim da tarde, às 17h45",
+    "faz": [
+     [
+      "time",
+      "A partir das 15h",
+      "17:45"
      ]
-    },
-    {
-     "diz": "então de manhã, às 10h",
-     "faz": [
-      [
-       "time",
-       "A partir das 9h"
-      ]
-     ]
-    }
-   ],
+    ]
+   },
    "dia": {
     "diz": "então sábado",
     "faz": [
@@ -2601,7 +2592,8 @@
      ],
      [
       "time",
-      "A partir das 9h"
+      "A partir das 9h",
+      "10:30"
      ]
     ]
    }
@@ -2612,7 +2604,8 @@
     "faz": [
      [
       "time",
-      "A partir das 9h"
+      "A partir das 9h",
+      "10:30"
      ]
     ]
    },
@@ -2683,7 +2676,8 @@
      ],
      [
       "time",
-      "A partir das 9h"
+      "A partir das 9h",
+      "10:30"
      ]
     ]
    }
@@ -2850,11 +2844,11 @@
   ],
   "respostas": {
    "hora": {
-    "diz": "de manhã, às 10h",
+    "diz": "às 17h30 mesmo",
     "faz": [
      [
       "time",
-      "A partir das 9h"
+      "17:30"
      ]
     ]
    },
@@ -3013,7 +3007,7 @@
      ],
      [
       "time",
-      "15:00"
+      "@primeiro"
      ]
     ]
    }
@@ -3024,7 +3018,7 @@
     "faz": [
      [
       "time",
-      "15:00"
+      "@primeiro"
      ]
     ]
    },
@@ -3532,7 +3526,8 @@
      ],
      [
       "time",
-      "A partir das 9h"
+      "A partir das 9h",
+      "10:30"
      ]
     ]
    }
@@ -3552,7 +3547,8 @@
     "faz": [
      [
       "time",
-      "A partir das 9h"
+      "A partir das 9h",
+      "10:30"
      ]
     ]
    },
@@ -3680,6 +3676,356 @@
   "resumo": [
    {
     "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "Fp1 manda a localização, e a casa pede o número",
+  "relógio": {
+   "nome": "F controle: dia comum à tarde",
+   "dia": "2027-01-04",
+   "hora": "14:10"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "2 melonpans e 1 cornet pra entregar hoje",
+    "faz": [
+     [
+      "qty",
+      "MELON",
+      2
+     ],
+     [
+      "qty",
+      "CO",
+      1
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "endereço": {
+    "diz": "(localização enviada)",
+    "ponto": {
+     "lugar": {
+      "route": "Av. Madre Leônia Milito",
+      "neighborhood": "Bela Suíça",
+      "postal_code": "86050-270"
+     }
+    }
+   },
+   "número": {
+    "diz": "500",
+    "faz": [
+     [
+      "address",
+      {
+       "route": "Av. Madre Leônia Milito",
+       "street_number": "500",
+       "neighborhood": "Bela Suíça",
+       "postal_code": "86050-270"
+      }
+     ]
+    ]
+   },
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   },
+   "hora": {
+    "diz": "às 16h",
+    "faz": [
+     [
+      "time",
+      "16:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "entrega",
+    "faz": [
+     [
+      "receive",
+      "delivery"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "Cj1 pra já, com o primeiro horário vencendo no meio da conversa",
+  "relógio": {
+   "nome": "C perto de fechar: resta um horário de retirada",
+   "dia": "2026-12-30",
+   "hora": "16:28",
+   "cruza": true
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "2 croissants pra retirar agora, o mais cedo que der",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ],
+     [
+      "time",
+      "@primeiro"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "o primeiro que tiver",
+    "faz": [
+     [
+      "time",
+      "@primeiro"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "Eh11 esse mesmo, à proposta de a partir das 15h",
+  "relógio": {
+   "nome": "E véspera de feriado",
+   "dia": "2026-12-30",
+   "hora": "15:10"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "1 pain de campagne pra retirar no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "CPG",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "esse mesmo",
+    "faz": [
+     [
+      "time",
+      "A partir das 15h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "Eh12 sim, à proposta de a partir das 15h",
+  "relógio": {
+   "nome": "E véspera de feriado",
+   "dia": "2026-12-30",
+   "hora": "15:10"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "2 baguetes gergelim pra retirar no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "BGG",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "sim",
+    "faz": [
+     [
+      "time",
+      "A partir das 15h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode fechar",
     "quer dizer": "yes"
    }
   ],
