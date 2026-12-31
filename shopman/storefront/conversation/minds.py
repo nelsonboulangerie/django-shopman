@@ -17,7 +17,6 @@ CAPS, CALL_S = {WRITES: 6000, REVIEWS: 2000, SECOND: 2000}, 30
 AT_ONCE = 5        # quantas frases se conferem ao mesmo tempo
 #: Medido em 31/12/2026 com estas palavras (a resposta chega em 123 de 124 idas, contra 115): mudou uma letra, mede-se de novo.
 EARLIER = "Estas frases vêm antes, na mesma mensagem, e servem só para entender a de `lines`. Não as julgue, e elas não provam nada: "
-UNREAD = "não deu para conferir"        # o que o núcleo diz da fala que ninguém leu
 FORM = "Responda com UM objeto JSON, e só ele, nesta forma:"
 
 
@@ -62,8 +61,8 @@ def by_line(think: Think, left: Callable[[], float]) -> Think:
 
     A frase que não se leu (cortada, com erro, ilegível) não é frase errada: lê-se mais uma vez, só ela, e só aqui, enquanto
     o turno ainda abriria outra ida, que reescreve e revê a fala inteira e custa mais. Cada leitura tem o tempo de uma
-    chamada: quem não voltou até lá não segura as outras. Se nenhuma foi lida, ou se faltou uma e o turno não abre outra ida,
-    a revisão falhou, e o turno ouve a falha: a não lida pode ser o "não temos", e o resto não sai como se fosse a fala inteira.
+    chamada: quem não voltou até lá não segura as outras. Da que ninguém leu a resposta não fala, e o que fazer com ela é do
+    núcleo. Se nenhuma foi lida, a revisão falhou, e o turno ouve a falha.
     """
     def asks(instruction: str, material: str, shape: dict):
         whole = json.loads(material)
@@ -102,7 +101,7 @@ def by_line(think: Think, left: Callable[[], float]) -> Think:
                         flying[pool.submit(ask, at)] = (at, time.monotonic() + CALL_S, False)
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
-        if not read or len(read) < len(lines) and left() <= 0:
+        if not read:
             raise failure
-        return {"lines": [said for at in lines for said in read.get(at) or [{"line": int(at), "approved": False, "why": UNREAD}]]}
+        return {"lines": [said for at in lines for said in read.get(at) or []]}
     return asks

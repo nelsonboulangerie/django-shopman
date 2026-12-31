@@ -8,7 +8,7 @@ from dataclasses import replace
 
 import pytest
 
-from shopman.shop.conversational.kernel.contracts import NOTE, Block, Offer, Receipt, Table
+from shopman.shop.conversational.kernel.contracts import NOTE, UNREAD, Block, Offer, Receipt, Table
 from shopman.shop.conversational.kernel.ears import CONSENT, REVIEW, VERDICTS, consent_reader, reviewer
 from shopman.shop.conversational.kernel.model import INSTRUCTION, Attendant
 from shopman.shop.conversational.kernel.turn import turn
@@ -140,6 +140,8 @@ def test_who_is_barred_can_still_look_and_then_answer():
 def test_number_and_link_need_a_source_even_if_the_model_approves(line, stays):
     why = reviewer(Mind(PASS))((line,), TABLE)
     assert why == {} if stays else why[0].startswith("a mesa não mostra ")
+    unread = reviewer(Mind({"lines": []}))((line,), TABLE)        # sem leitura, o número sem fonte ainda é recusa: tem o que corrigir
+    assert unread == ({0: UNREAD} if stays else why)
 
 
 @pytest.mark.parametrize("answer", [
@@ -169,7 +171,7 @@ def test_the_reason_reaches_who_writes_and_proves_nothing():
 
 @pytest.mark.parametrize(("desk", "answers", "who"), [
     ({}, (KeyError("x"), {"lines": []}), "step"),
-    ({}, ({"lines": ["Oi."]}, KeyError("x"), {"lines": []}), "review"),
+    ({}, ({"lines": ["Oi."]}, KeyError("x")), "review"),
     (ARMED, (KeyError("x"), {"lines": []}), "reads"),
 ])
 def test_who_fails_is_on_the_record_and_in_the_log(desk, answers, who, caplog, monkeypatch):

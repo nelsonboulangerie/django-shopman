@@ -203,6 +203,68 @@ def test_what_the_check_cuts_goes_back_to_the_model():
     assert model.tables[1].views[-1] == "Estas frases já vão na mensagem: Oi. Escreva só o que falta, sem repeti-las."
 
 
+def _judge(unread=(), refused=()):
+    """A conferência que não leu umas frases e recusou outras, pela palavra que está nelas."""
+    def check(lines, table):
+        return {i: contracts.UNREAD if any(word in line for word in unread) else "não" for i, line in enumerate(lines)
+                if any(word in line for word in (*unread, *refused))}
+    return (check,)
+
+
+def _late(steps):
+    """O relógio em que o prazo vence depois de ``steps`` idas."""
+    return iter((NOW,) * (steps + 1) + (NOW + timedelta(seconds=PROFILE.deadline_s),) * 9).__next__
+
+
+@pytest.mark.parametrize(("spoken", "parts"), [
+    (("Oi.", "Não temos Iaiá."), ("Oi.", PROFILE.fallback, "Qual livro você quer?")),
+    (("Não temos Iaiá.", "Gostaria do Dom?"), (PROFILE.fallback, "Qual livro você quer?")),        # sem a primeira, a segunda diria outra coisa
+    (("Não temos Iaiá.",), (PROFILE.fallback, "Qual livro você quer?")),
+])
+def test_what_nobody_read_ends_the_turn_and_the_house_says_something_is_missing(spoken, parts):
+    """31/12: a conferência repete a leitura; se nem assim leu, escrever tudo de novo é a mesma sorte, e mais espera."""
+    out, record, model = run(Library(), Desk(text("tem Iaiá?")), Say(spoken), checks=_judge(unread=["Iaiá"]))
+    assert out.parts == parts and record.reasons == ("unread",) and len(model.tables) == 1 and "Não temos Iaiá." in record.cut
+
+
+MIXED = Say(("Oi.", "Não temos Iaiá.", "Custa 3."))        # uma não lida e uma recusada: volta a quem escreve
+
+
+@pytest.mark.parametrize(("steps", "clock"), [
+    ((MIXED,), _late(1)),                                                            # a hora acabou
+    ((MIXED,) * PROFILE.max_steps, lambda: NOW),                                     # as idas acabaram
+    ((MIXED, *(Say(("Custa 3.",)),) * (PROFILE.max_steps - 1)), lambda: NOW),        # não lida numa ida, e as outras não a disseram
+    ((MIXED, Say(())), lambda: NOW),                                                 # quem escreve se calou sobre ela
+])
+def test_a_line_nobody_read_never_vanishes_when_the_turn_ends(steps, clock):
+    out, record, _ = run(Library(), Desk(text("tem Iaiá?")), *steps, checks=_judge(["Iaiá"], ["3"]), clock=clock)
+    assert out.parts == ("Oi.", PROFILE.fallback, "Qual livro você quer?") and record.reasons == ("unread",)
+
+
+def test_the_line_said_again_and_read_is_not_missing():
+    out, record, model = run(Library(), Desk(text("tem Iaiá?")), MIXED, Say(("Iaiá saiu.",)), checks=_judge(["Não temos"], ["3"]))
+    assert out.parts == ("Oi.", "Iaiá saiu.", "Qual livro você quer?") and record.reasons == () and len(model.tables) == 2
+
+
+@pytest.mark.parametrize(("steps", "clock"), [((Say(("Oi.", "Não temos Iaiá.")),), lambda: NOW), ((MIXED,), _late(1))])
+def test_the_store_that_wants_the_whole_speech_gets_only_the_house(steps, clock):
+    class Whole(Library):
+        def look(self, who, ref, args):
+            return replace(super().look(who, ref, args), whole=True)
+
+    out, record, _ = run(Whole(), Desk(text("tem Iaiá?")), *steps, checks=_judge(["Iaiá"], ["3"]), clock=clock)
+    assert out.parts == (PROFILE.fallback, "Qual livro você quer?") and record.reasons == ("unread",)
+    out, record, _ = run(Whole(), Desk(text("oi")), Say(("Oi.", "Dom está aqui.")))
+    assert out.parts == ("Oi.", "Dom está aqui.", "Qual livro você quer?") and record.reasons == ()
+
+
+def test_a_refusal_is_a_refusal_even_if_another_check_did_not_read():
+    checks = (*_judge(refused=["3"]), *_judge(unread=["3"]))
+    for order in (checks, checks[::-1]):
+        out, record, model = run(Library(), Desk(text("oi")), Say(("Custa 3.",)), Say(("Oi.",)), checks=order)
+        assert out.parts == ("Oi.", "Qual livro você quer?") and record.reasons == () and "Motivo: não. Frase: Custa 3." in model.tables[1].results[0]
+
+
 def test_what_comes_after_a_refused_sentence_is_not_kept():
     """Treino r14 e r15, c17 e k17: recusada a lista ("Temos três croques: …"), "Qual deles gostaria?" iria antes dela, ou sem ela."""
     cut = (lambda lines, table: {i: "não" for i, line in enumerate(lines) if "três" in line},)

@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 from string import punctuation
 
-from .contracts import NOTE, Check, Reader, Table
+from .contracts import NOTE, UNREAD, Check, Reader, Table
 from .wire import Think, as_text, closed
 
 CONSENT = """\
@@ -79,14 +79,15 @@ def reviewer(think: Think) -> Check:
         # "10 e meia" é 10h30, e só a palavra inteira: o 30 sozinho e o preço continuam sem fonte
         halves = {f"{hour.rstrip('h')}h30" for hour, *half in zip(heard, heard[1:], heard[2:], strict=False) if half == ["e", "meia"]}
         answer = think(REVIEW, as_text({"lines": dict(enumerate(lines)), "table": table}), shape)["lines"]
-        why = dict.fromkeys(range(len(lines)), "a revisão não disse que pode sair")
+        why = dict.fromkeys(range(len(lines)), UNREAD)        # a frase de que ela não falou, ninguém leu
         for item in sorted(answer, key=lambda item: item["approved"] is not True):      # se ela disse os dois, não sai
             why.pop(item["line"], None)
             if item["approved"] is not True:
                 why[item["line"]] = item["why"]
         loose = {index: dict.fromkeys(word for claim, word in _claims(line).items() if claim not in source and word not in halves)
                  for index, line in enumerate(lines)}
-        return {index: f"a mesa não mostra {', '.join(words)}" for index, words in loose.items() if words} | why
+        loose = {index: f"a mesa não mostra {', '.join(words)}" for index, words in loose.items() if words}
+        return loose | {index: motive for index, motive in why.items() if motive != UNREAD or index not in loose}
 
     return review
 

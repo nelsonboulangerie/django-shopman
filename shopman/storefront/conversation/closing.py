@@ -76,8 +76,9 @@ class ClosingStore(acting.ShopStore):
         ask = next((found for found in (desk.opened(), view.ask, desk.summary()) if found), None)
         ask = ask[0] if isinstance(ask, tuple) else ask
         lines, blocks = desk.told()
+        offers = desk.offers(view.offers, ask)
         return replace(view, read="\n".join([view.read, *lines]), blocks=(*view.blocks, *blocks), ask=ask, missing=desk.missing(ask),
-                       offers=desk.offers(view.offers, ask))
+                       offers=offers, whole=any(offer.ref == "forget_allergy" for offer in offers))        # há aviso de alergia de pé
 
     def act(self, who: Party, change: tuple[Call, ...] | Answer, *, slot: str) -> Receipt:
         """Uma fala, uma transação e um recibo: ou tudo, ou só o aviso de alergia, que é um fato sobre a pessoa."""

@@ -20,6 +20,7 @@ from typing import Any
 
 from .contracts import (
     NOTE,
+    UNREAD,
     Answer,
     Ask,
     Block,
@@ -69,6 +70,7 @@ class _Desk:
     asked: dict[int, tuple[Call, ...]] = field(default_factory=dict)     # onde está o recibo -> os pedidos da IA que o geraram
     steps: list[Step] = field(default_factory=list)
     cut: list[str] = field(default_factory=list)
+    unread: list[str] = field(default_factory=list)      # as frases que ninguém leu, até uma fala nova passar inteira
     reasons: list[str] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
 
@@ -142,6 +144,11 @@ class _Desk:
         self.kept = self.kept if receipt.state == "refused" else ()
         self.read()
         return receipt.state == "applied"
+
+    def spoken(self) -> tuple[str, ...]:
+        """As frases que vão. Se alguma ficou sem ler, a casa diz que faltou algo; e nada vai pela metade, se a loja o pede."""
+        self.reasons += ["unread"] if self.unread else []
+        return () if self.unread and self.root.whole else self.kept
 
     def offers(self) -> dict[str, Offer]:
         """O que a IA pode pedir agora. Sem fala do cliente, ou depois de um resultado incerto, só consulta."""
@@ -281,7 +288,7 @@ def _steps(
     began: datetime,
 ) -> tuple[str, ...]:
     """T5. A IA pede até falar ou calar. O que ela devolve e não passa volta a ela, com o motivo; a resposta que não
-    chegou, também. Quem encerra é o número de passos ou o prazo.
+    chegou, também. A frase que ninguém leu não volta sozinha. Quem encerra é o número de passos ou o prazo.
 
     Devolve as frases que passaram, contra a mesa que vai com elas, ou nada, com a mesa de agora.
     """
@@ -296,7 +303,7 @@ def _steps(
         if isinstance(step, Say):
             desk.read()
             if not (refusals := _checked(desk, step.lines, checks)):
-                return desk.kept
+                return desk.spoken()
             desk.receipts += refusals
             continue
         offers = desk.offers()
@@ -315,8 +322,8 @@ def _steps(
         elif not change:
             desk.read()
     desk.read()
-    desk.reasons += [] if desk.kept else ["silent"]
-    return desk.kept
+    desk.reasons += [] if desk.kept or desk.unread else ["silent"]
+    return desk.spoken()
 
 
 def _refusals(call: Call, offer: Offer | None, made: list[Call]) -> list[tuple[str, Receipt]]:
@@ -350,7 +357,8 @@ def _checked(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]) -> 
 
     Aprovada é a frase que passou contra a mesa que vai com ela. Se a casa mudou durante a conferência, nada passou.
     Guarda-se até a primeira recusada: a seguinte pode falar dela ("Qual deles?"), e sem ela diria outra coisa.
-    Calar é uma fala vazia: também não passa, se a mensagem sairia vazia. O que não passa volta sempre com o motivo.
+    Calar é uma fala vazia: também não passa, se a mensagem sairia vazia. O que não passa volta sempre com o motivo, menos
+    se a única coisa que falta é frase que ninguém leu (``UNREAD``): aí não há o que corrigir, e a fala acaba ali.
     """
     table, lines = desk.table(), tuple(line for line in lines if line not in desk.kept)
     if desk.kept and not lines:
@@ -359,16 +367,21 @@ def _checked(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]) -> 
         unseen = {0: "a pessoa ficaria sem resposta; o que está em `views` ela não vê, diga a ela"}
         lines, why = (), {} if _message(desk, ())[0] else unseen
     else:
-        unread = dict.fromkeys(range(len(lines)), "não deu para conferir")
+        unread = dict.fromkeys(range(len(lines)), UNREAD)
         whys = [desk.attempt(unread, check, lines, table) for check in checks]
         desk.read()
-        why = {index: motive for each in whys for index, motive in each.items()}
+        told = [found for each in whys for found in each.items()]
+        why = dict(sorted(told, key=lambda found: found[1] != UNREAD))        # quem recusou vale mais que quem não leu
         if desk.table() != table:
             why = dict.fromkeys(unread, "a casa mudou enquanto você falava, leia a mesa de novo")
     spoken = dict(enumerate(lines))
     cut = {spoken.get(index, ""): why[index] for index in sorted(why.keys() & {*range(max(1, len(lines)))})}
     desk.cut += filter(None, cut)
     desk.kept += tuple(spoken[index] for index in takewhile(lambda index: index not in why, spoken))
+    missed = [line for line, motive in cut.items() if motive == UNREAD]
+    desk.unread = [*desk.unread, *missed] if cut or not lines else []
+    if missed and len(missed) == len(cut):
+        return []
     head = "esta frase não vai" if desk.kept else "nada foi enviado, escreva a fala inteira de novo"
     return [_note(f"{head}. Motivo: {cut[line]}. Frase: {line}") for line in cut]
 

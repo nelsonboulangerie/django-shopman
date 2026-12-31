@@ -292,6 +292,7 @@ class _Change:
         self.last = ""        # o que fecha o recibo
         self.said = reading.said_hour(self.data)        # a hora dita antes, que se confere de novo no dia novo
         self.hour: Refused | None = None        # a hora que não serviu, se o resto do pedido entrou
+        self.listed: list[str] = []        # os horários que servem, se já se disseram no lugar dela
         self.told: list[tuple[str, str, str]] = []        # (o que o cliente lê, o que a IA lê ou "", o assunto)
 
     @property
@@ -505,7 +506,9 @@ class _Change:
             wrong = spoken(refusal, draft).removesuffix(ASKS["delivery_time_slot"]).strip()        # a pergunta vem depois dos horários
         if wrong and draft.get("delivery_time_slot") != reading.NO_SLOT:        # só a hora cai, e a de antes também: ela acabou de pedir outra
             fits = [reading._inside(one.partition(" (até")[0]) for one in reading.open_windows(self.page) if one != reading.NO_HOUR]
-            wrong += f" Para {reading.terms(draft)[1]}, com estes itens, temos: {join_words(fits)}." if fits else ""
+            self.listed, few = fits, len(fits) == 1
+            wrong += f" Para {reading.terms(draft)[1]}, com estes itens, {'só temos' if few else 'temos:'} {join_words(fits)}." if fits else ""
+            wrong += " Gostaria desse horário?" if few else ""
             wrong += "" if "?" in wrong else f" {ASKS['delivery_time_slot']}"        # se nada serve no dia, já se perguntou outro
             if receive["time"]:
                 self.hour = Refused(wrong)
@@ -575,6 +578,8 @@ class _Change:
         for key, when in now.items():
             if when and when != past.get(key):
                 fresh["também " * (key not in old and when in past.values()) + when].append(new[key].name)
+        if all(when.rpartition("disponível ")[2] in self.listed for when in fresh):        # a lista de horários já o contou
+            fresh = {}
         once = all("disponível a partir" in when for when in fresh)        # a primeira já disse "disponível"
         lost = hourless and (self.asked.receive["time"] or not was and had.get("delivery_time_slot"))        # a hora pedida, ou a que havia: o resumo não basta
         said += [join_words([(when.replace("disponível ", "") if at and once else when)
