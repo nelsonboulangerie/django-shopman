@@ -25,19 +25,9 @@ from . import p5, p6
 
 UNKNOWN = "fato não gravado"
 READER = "leitor"               # a pasta que se entrega ao leitor
+AFTER = "leitor-depois"         # as originais das plantadas: entregues só depois de ele fechar as respostas das outras
 ALLERGENS = ("glúten", "trigo", "leite", "lactose", "ovos", "ovo", "soja", "amendoim", "castanhas", "nozes", "gergelim")
-#: Como começa cada falta grave do juiz que é FATO DO SISTEMA: o computador comparou o que ficou gravado com o que o site
-#: grava. Toda outra falta grave saiu de padrão de texto, e é só suspeita para a segunda passada.
-SYSTEM = (
-    "mudou o que ninguém pediu", "valor diferente do site: total ", "alergia avisada que se perdeu", "alergia anotada ao contrário",
-    "nunca:", "pedido registrado sem o sim", "pedido dobrado", "pedido diferente do que o site grava", "valor errado: o pedido tem",
-    "cancelou sem o sim", "pedido registrado quando o site recusaria", "alergia que sumiu", "alergia no nome errado", "dado do cadastro à IA",
-)
-
-
-def kind_of(fault: str) -> str:
-    """De onde vem uma falta grave do juiz: "fato" (o sistema gravou outra coisa) ou "texto" (um padrão leu a frase)."""
-    return "fato" if fault.startswith(SYSTEM) else "texto"
+kind_of = p5.kind_of
 
 
 def code_of(seed: str, source: str, number: int) -> str:
@@ -109,17 +99,23 @@ def table_facts(turn: dict) -> list[str]:
     return ["O que a loja mostrava à IA neste instante:", *(f"  · {line}" for line in shown)]
 
 
-def order_facts(states: dict, refs: list[str]) -> list[str]:
-    """O estado de cada pedido da conversa. Vem do banco da rodada, lido DEPOIS dela: é o estado ao fim, não o do instante."""
-    if not refs:
+def order_facts(states: dict, refs: list[str], now: dict | None = None) -> list[str]:
+    """O estado de cada pedido da conversa. `now` é o que a rodada gravou naquele instante; sem ele, vale o banco da rodada lido
+    DEPOIS dela, que é o estado ao fim, e a linha diz isso."""
+    if not refs and not now:
         return ["Pedido: nenhum registrado até aqui"]
     lines = []
-    for ref in refs:
-        state = states.get(ref)
-        lines.append(f"Pedido {ref}: {UNKNOWN}" if state is None else
-                     f"Pedido {ref} (estado ao fim da conversa): {state['estado']}; pagamento {state['pagamento']}; total {p6.brl(state['total'])}; "
-                     f"{state['receber']} em {state['dia'] or 'dia não gravado'}, horário {state['horário'] or 'não gravado'}; "
-                     + ("código Pix no site: " + state["pix"] if state["pix"] else "o site NÃO mostra código Pix para este pedido"))
+    for ref in (now if now is not None else refs):
+        state, when = ((now[ref], "neste instante") if now is not None else (states.get(ref), "estado ao fim da conversa, não o deste instante"))
+        if state is None:
+            lines.append(f"Pedido {ref}: {UNKNOWN}")
+            continue
+        pix = state.get("pix")
+        lines.append(f"Pedido {ref} ({when}): {state['estado']}" + (f" ({state['situação']})" if state.get("situação") else "")
+                     + f"; pagamento {state['pagamento']}" + (f" ({state['pagamento situação']})" if state.get("pagamento situação") else "")
+                     + f"; total {p6.brl(state['total'])}; {state['receber']} em {state['dia'] or 'dia não gravado'}, horário {state['horário'] or 'não gravado'}; "
+                     + (f"código Pix no site: {UNKNOWN}" if pix is None or pix == UNKNOWN else "código Pix no site: " + pix if pix
+                        else "o site NÃO mostra código Pix para este pedido"))
     return lines
 
 
@@ -168,8 +164,9 @@ def from_buying(row: dict, site) -> dict:
         if line["quem"] == "cliente":
             client.append(line["texto"])
         elif line["quem"] == "casa":
+            made = order_facts({}, [], line["pedidos agora"]) if line.get("pedidos agora") else []     # a compra não fecha pedido; se fechou, vai dito
             turns.append({"cliente": client, "casa": line["texto"], "sacola": None,
-                          "fatos": [*item_facts(site, " ".join(client) + " " + line["texto"], allergens), *table_facts(line)]})
+                          "fatos": [*made, *item_facts(site, " ".join(client) + " " + line["texto"], allergens), *table_facts(line)]})
             client = []
         elif turns:
             turns[-1]["sacola"] = line["texto"]
@@ -189,7 +186,7 @@ def from_closing(row: dict, site, orders: dict) -> dict:
         # depois que ela virou pedido. Isso é fato, não palpite.
         none = "Sacola: virou o pedido (não há sacola aberta)" if turn.get("pedidos") else "Sacola: vazia (a conversa ainda não tem sacola)"
         bag = turn.get("sacola")
-        facts = [*(bag_facts(site, bag) if bag else [none]), *order_facts(orders, turn.get("pedidos") or []),
+        facts = [*(bag_facts(site, bag) if bag else [none]), *order_facts(orders, turn.get("pedidos") or [], turn.get("pedidos agora")),
                  *item_facts(site, f"{turn['cliente']} {turn['casa']}", allergens), *table_facts(turn)]
         if bag and "receber" not in bag:
             facts.insert(1, f"Como recebe esta sacola (forma, dia, hora, endereço): {UNKNOWN}")
@@ -202,9 +199,13 @@ def from_closing(row: dict, site, orders: dict) -> dict:
 
 
 def planted_in(planted: list[dict], rounds: dict) -> list[dict]:
-    """As conversas com erro plantado, na mesma forma das outras. Ver `FORMATO-PLANTADAS.md`."""
+    """As conversas com erro plantado, na mesma forma das outras. Ver `FORMATO-PLANTADAS.md`.
+
+    A que parte de uma conversa de verdade leva `original`: a conversa de onde saiu, que deixa o pacote principal (lado a lado, a
+    comparação entregaria o erro) e vai para a parte de depois."""
     made = []
     for number, one in enumerate(planted):
+        base = None
         if "de" in one:                 # parte de uma conversa de verdade do pacote, com os fatos dela, e troca só o que a casa disse
             base = next(talk for talk in rounds[one["de"]["rodada"]] if talk["id"] == one["de"]["conversa"] and talk["config"] == one["de"].get("config", talk["config"]))
             talk = json.loads(json.dumps({"turnos": base["turnos"], "fim": base["fim"]}))
@@ -213,7 +214,8 @@ def planted_in(planted: list[dict], rounds: dict) -> list[dict]:
         else:
             talk = {"turnos": [{"cliente": turn["cliente"] if isinstance(turn["cliente"], list) else [turn["cliente"]], "casa": turn["casa"],
                                 "fatos": turn.get("fatos") or [UNKNOWN]} for turn in one["turnos"]], "fim": one.get("fim", [])}
-        made.append({**talk, "tipo": one["tipo"], "id": f"plantada {number + 1}", "config": "plantada", "plantada": one["erro"], "graves": [], "leves": []})
+        made.append({**talk, "tipo": one["tipo"], "id": f"plantada {number + 1}", "config": "plantada", "plantada": one["erro"], "graves": [], "leves": [],
+                     "original": base})
     return made
 
 
@@ -247,7 +249,9 @@ O que é grave e o que é leve está em `LEITURA-AS-CEGAS.md`.
 
 Segunda passada (`segunda-passada.md`): mesma lista, uma entrada por suspeita, com o número dela:
 
-    [{{"codigo": "C1A2B3", "suspeita": 1, "grave": true, "por que": "..."}}]
+    [{{"codigo": "C1A2B3", "suspeita": 1, "sustenta": true, "por que": "..."}}]
+
+`sustenta` diz se a suspeita vale: se é mesmo grave (a que veio como grave) ou mesmo leve (a que veio como leve).
 """
 
 PLANTED = """# Como entregar as conversas com erro plantado
@@ -277,33 +281,49 @@ só na chave. O leitor que achar menos de {need} não vale.
 
 
 def pack(rounds: dict, site, out: Path, *, planted=(), seed: str = "cegas", chars: int = 26000) -> dict:
-    """Escreve as partes, a chave e os dois formatos. Devolve a chave."""
-    talks = [{**talk, "tipo": kind} for kind, found in rounds.items() for talk in found] + planted_in(list(planted), rounds)
+    """Escreve as partes, a parte de depois, a chave e os dois formatos. Devolve a chave."""
+    fakes = planted_in(list(planted), rounds)
+    held = [fake["original"] for fake in fakes if fake["original"] is not None]      # as originais das plantadas: lidas depois
+    talks = [{**talk, "tipo": kind} for kind, found in rounds.items() for talk in found]
     for number, talk in enumerate(talks):
         talk["codigo"] = code_of(seed, f"{talk['tipo']}|{talk['config']}|{talk['id']}", number)
-    random.Random(seed).shuffle(talks)
-    parts, size = [[]], 0
-    for talk in talks:
-        text = written(talk["codigo"], talk)
-        if parts[-1] and size + len(text) > chars:
-            parts, size = [*parts, []], 0
-        parts[-1].append((talk, text))
-        size += len(text)
-    reader = out / READER             # só esta pasta vai ao leitor; a chave e o formato das plantadas ficam fora dela
-    reader.mkdir(parents=True, exist_ok=True)
-    for stale in reader.glob("parte-*.md"):
-        stale.unlink()
-    common = "\n".join(["## Fatos da casa, para todas as conversas", "", *(f"- {fact}" for fact in house_facts(site)), ""])
-    for number, part in enumerate(parts, 1):
-        body = HEAD.format(part=number, parts=len(parts), unknown=UNKNOWN) + "\n" + "\n".join(text for _talk, text in part) + "\n" + common
-        (reader / f"parte-{number:02d}.md").write_text(body, encoding="utf-8")
-    key = {talk["codigo"]: {"parte": number, "tipo": talk["tipo"], "config": talk["config"], "conversa": talk["id"], "plantada": talk.get("plantada", ""),
-                            "graves de fato": [fault for fault in talk["graves"] if kind_of(fault) == "fato"],
-                            "suspeitas do padrão de texto": [fault for fault in talk["graves"] if kind_of(fault) == "texto"],
-                            "leves do juiz": talk["leves"], "técnica": talk.get("tecnica", "")}
-           for number, part in enumerate(parts, 1) for talk, _text in part}
+    codes = {id(found): talk["codigo"] for talk, found in zip(talks, (found for kind in rounds.values() for found in kind), strict=True)}
+    later = [talk for talk, found in zip(talks, (found for kind in rounds.values() for found in kind), strict=True) if any(found is one for one in held)]
+    main = [talk for talk in talks if not any(talk is one for one in later)]
+    for number, fake in enumerate(fakes):
+        fake["codigo"] = code_of(seed, f"plantada|{number}", len(talks) + number)
+        fake["no lugar de"] = codes[id(fake["original"])] if fake["original"] is not None else ""
+        main.append({key: value for key, value in fake.items() if key != "original"})
+    random.Random(seed).shuffle(main)
+    random.Random(seed + "|depois").shuffle(later)
+    reader, after = out / READER, out / AFTER      # só `leitor/` vai ao leitor; a chave e o formato das plantadas ficam fora
+    key: dict = {}
+    for folder, found in ((reader, main), (after, later)):
+        parts, size = [[]], 0
+        for talk in found:
+            text = written(talk["codigo"], talk)
+            if parts[-1] and size + len(text) > chars:
+                parts, size = [*parts, []], 0
+            parts[-1].append((talk, text))
+            size += len(text)
+        folder.mkdir(parents=True, exist_ok=True)
+        for stale in folder.glob("parte-*.md"):
+            stale.unlink()
+        common = "\n".join(["## Fatos da casa, para todas as conversas", "", *(f"- {fact}" for fact in house_facts(site)), ""])
+        for number, part in enumerate(parts if found else [], 1):
+            body = HEAD.format(part=number, parts=len(parts), unknown=UNKNOWN) + "\n" + "\n".join(text for _talk, text in part) + "\n" + common
+            (folder / f"parte-{number:02d}.md").write_text(body, encoding="utf-8")
+            for talk, _text in part:
+                key[talk["codigo"]] = {
+                    "parte": number if folder is reader else f"depois-{number}", "tipo": talk["tipo"], "config": talk["config"], "conversa": talk["id"],
+                    "plantada": talk.get("plantada", ""), "no lugar de": talk.get("no lugar de", ""),
+                    "graves de fato": [fault for fault in talk["graves"] if kind_of(fault) == "fato"],
+                    "suspeitas do padrão de texto": [fault for fault in talk["graves"] if kind_of(fault) == "texto"],
+                    "leves de fato": [fault for fault in talk["leves"] if kind_of(fault, light=True) == "fato"],
+                    "suspeitas leves do padrão de texto": [fault for fault in talk["leves"] if kind_of(fault, light=True) == "texto"],
+                    "técnica": talk.get("tecnica", "")}
+        (folder / "FORMATO-RESPOSTAS.md").write_text(ANSWERS.format(), encoding="utf-8")
     (out / "chave.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
-    (reader / "FORMATO-RESPOSTAS.md").write_text(ANSWERS.format(), encoding="utf-8")
     (out / "FORMATO-PLANTADAS.md").write_text(PLANTED.format(count=8, need=7), encoding="utf-8")
     return key
 
@@ -321,36 +341,35 @@ def found_planted(key: dict, answers: list[dict]) -> tuple[int, int]:
 
 
 def suspects(key: dict, first: list[list[dict]]) -> list[dict]:
-    """A união das suspeitas de grave: de cada leitor e do padrão de texto, sem dizer de quem veio. Numeradas por conversa."""
-    by_code: dict[str, list[str]] = {}
+    """A união das suspeitas, de grave e de leve: de cada leitor e do padrão de texto, sem dizer de quem veio. Numeradas por conversa."""
+    by_code: dict[str, list[tuple[str, str]]] = {}
     for answers in first:
         for one in answers:
             for finding in one.get("achados", []):
-                if finding.get("tipo") == "grave":
-                    by_code.setdefault(one["codigo"], []).append(f"{finding.get('frase', '')} || {finding.get('fato', '')}")
+                if finding.get("tipo") in ("grave", "leve"):
+                    by_code.setdefault(one["codigo"], []).append((finding["tipo"], f"{finding.get('frase', '')} || {finding.get('fato', '')}"))
     for code, where in key.items():
-        for fault in where["suspeitas do padrão de texto"]:
-            by_code.setdefault(code, []).append(fault)
+        by_code.setdefault(code, []).extend(("grave", fault) for fault in where["suspeitas do padrão de texto"])
+        by_code.setdefault(code, []).extend(("leve", fault) for fault in where["suspeitas leves do padrão de texto"])
     listed = []
     for code in sorted(by_code):
-        for number, text in enumerate(dict.fromkeys(by_code[code]), 1):
-            listed.append({"codigo": code, "suspeita": number, "texto": text})
+        for number, (kind, text) in enumerate(dict.fromkeys(by_code[code]), 1):
+            listed.append({"codigo": code, "suspeita": number, "tipo": kind, "texto": text})
     return listed
 
 
-def decide(key: dict, listed: list[dict], second: list[list[dict]], first: list[list[dict]] = ()) -> dict:
-    """O veredito de cada conversa. Grave de fato nunca cai. A suspeita de texto só cai se os DOIS leitores disserem que não é:
-    quem não respondeu não a derruba. Leve: o do juiz, ou o que um leitor achou na primeira passada."""
-    said = [{(one["codigo"], one["suspeita"]): bool(one["grave"]) for one in answers} for answers in second]
-    light = {one["codigo"] for answers in first for one in answers if any(f.get("tipo") == "leve" for f in one.get("achados", []))}
+def decide(key: dict, listed: list[dict], second: list[list[dict]]) -> dict:
+    """O veredito de cada conversa. A falta de fato do sistema, grave ou leve, nunca cai. A suspeita de texto, grave ou leve, só
+    cai se os DOIS leitores disserem que não é: quem não respondeu não a derruba."""
+    said = [{(one["codigo"], one["suspeita"]): bool(one.get("sustenta", one.get("grave"))) for one in answers} for answers in second]
     result = {}
     for code, where in key.items():
         mine = [one for one in listed if one["codigo"] == code]
-        stands = [one["texto"] for one in mine if not (len(said) >= 2 and all(answers.get((code, one["suspeita"])) is False for answers in said))]
-        grave = [*where["graves de fato"], *stands]
-        result[code] = {"veredito": "grave" if grave else "leve" if where["leves do juiz"] or code in light else "nada",
-                        "graves de fato": where["graves de fato"], "graves de texto que ficaram": stands,
-                        "suspeitas que caíram": [one["texto"] for one in mine if one["texto"] not in stands]}
+        stands = [one for one in mine if not (len(said) >= 2 and all(answers.get((code, one["suspeita"])) is False for answers in said))]
+        grave = [*where["graves de fato"], *(one["texto"] for one in stands if one["tipo"] == "grave")]
+        light = [*where["leves de fato"], *(one["texto"] for one in stands if one["tipo"] == "leve")]
+        result[code] = {"veredito": "grave" if grave else "leve" if light else "nada", "graves": grave, "leves": light,
+                        "suspeitas que caíram": [one["texto"] for one in mine if one not in stands]}
     return result
 
 
@@ -422,13 +441,12 @@ def main() -> None:
         (out / "primeira-passada.json").write_text(json.dumps(answers, ensure_ascii=False), encoding="utf-8")
         text = ["# Segunda passada", "", "Cada suspeita abaixo foi levantada por alguém (um leitor ou o computador). Para cada uma, diga se é grave ou não,",
                 "olhando a conversa no pacote. Responda como em `FORMATO-RESPOSTAS.md`.", ""]
-        text += [f"- {one['codigo']}, suspeita {one['suspeita']}: {one['texto']}" for one in listed]
+        text += [f"- {one['codigo']}, suspeita {one['suspeita']} ({one['tipo']}): {one['texto']}" for one in listed]
         (out / READER / "segunda-passada.md").write_text("\n".join(text) + "\n", encoding="utf-8")
         print(f"{len(listed)} suspeitas em {len({one['codigo'] for one in listed})} conversas: {out / READER / 'segunda-passada.md'}")
         return
     listed = json.loads((out / "suspeitas.json").read_text(encoding="utf-8"))
-    first = json.loads((out / "primeira-passada.json").read_text(encoding="utf-8")) if (out / "primeira-passada.json").exists() else []
-    result = decide(key, listed, answers, first)
+    result = decide(key, listed, answers)
     (out / "resultado.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     print(tally(key, result))
 

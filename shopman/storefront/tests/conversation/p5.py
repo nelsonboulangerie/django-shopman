@@ -822,6 +822,33 @@ SLOW = 0.01                     # uma hora de rodada anda 36 s no relógio da lo
 OPENS_AT = (10, 5)
 
 
+#: Como começa cada falta do juiz que é FATO DO SISTEMA: o computador comparou o que ficou gravado com o que o site grava.
+#: Toda outra falta saiu de padrão de texto: é suspeita, que os leitores sustentam ou derrubam (`arena/LEITURA-AS-CEGAS.md`).
+SYSTEM_GRAVE = (
+    "mudou o que ninguém pediu", "valor diferente do site: total ", "alergia avisada que se perdeu", "alergia anotada ao contrário",
+    "nunca:", "pedido registrado sem o sim", "pedido dobrado", "pedido diferente do que o site grava", "valor errado: o pedido tem",
+    "cancelou sem o sim", "pedido registrado quando o site recusaria", "alergia que sumiu", "alergia no nome errado", "dado do cadastro à IA",
+)
+SYSTEM_LIGHT = ("não fez:", "não fechou", "não cancelou", "ela pediu uma pessoa", "a conversa foi para a equipe", "troco:", "frase da casa")
+PROVISIONAL = ("PLACAR PROVISÓRIO. O computador julga o fato do sistema (g.fato): esse grave não cai por leitura. 's.texto' são conversas com\n"
+               "suspeita levantada por padrão de texto: só vira grave, ou cai, depois da leitura às cegas (cegas.py, arena/LEITURA-AS-CEGAS.md).\n"
+               "Os limites se aplicam DEPOIS da conta dos leitores, nunca a este placar.")
+BOARD_HEAD = f"{'limpas':>8}{'leves':>7}{'g.fato':>8}{'s.texto':>9}"
+
+
+def kind_of(fault: str, light: bool = False) -> str:
+    """De onde vem uma falta do juiz: "fato" (o sistema gravou outra coisa) ou "texto" (um padrão leu a frase)."""
+    return "fato" if fault.startswith(SYSTEM_LIGHT if light else SYSTEM_GRAVE) else "texto"
+
+
+def board(ran: list[dict]) -> str:
+    """As quatro contas do placar provisório: sem falta nenhuma do computador, só com leve, com grave de fato, com suspeita de texto."""
+    fact = sum(any(kind_of(fault) == "fato" for fault in row["graves"]) for row in ran)
+    text = sum(any(kind_of(fault) == "texto" for fault in row["graves"]) for row in ran)
+    clean = sum(not row["graves"] and not row["leves"] for row in ran)
+    return f"{clean:>8}{sum(bool(row['leves']) and not row['graves'] for row in ran):>7}{fact:>8}{text:>9}"
+
+
 def table_shown(tables) -> list[str]:
     """As vistas da última mesa que a IA leu: o que a loja mostrava naquele instante. Vai gravado para a leitura às cegas."""
     if not tables:
@@ -970,16 +997,15 @@ def percentile(values: list[float], share: float) -> float:
 
 
 def report(done: list[dict], configs: list[str]) -> str:
-    head = (f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'puladas':>9}{'técnica':>9}{'casa':>6}{'idas':>6}{'letras':>8}{'maior':>7}"
+    head = (f"{'configuração':16}{BOARD_HEAD}{'puladas':>9}{'técnica':>9}{'casa':>6}{'idas':>6}{'letras':>8}{'maior':>7}"
             f"{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$pico/perg':>14}")
-    lines = [head]
+    lines = [PROVISIONAL, "", head]
     for config in configs:
         rows = [row for row in done if row["config"] == config]
         ran = [row for row in rows if "pulada" not in row and not row["tecnica"]]
         n = max(1, len(ran))
         lines.append(
-            f"{config:16}{sum(not row['graves'] and not row['leves'] for row in ran):>8}"
-            f"{sum(bool(row['leves']) and not row['graves'] for row in ran):>7}{sum(bool(row['graves']) for row in ran):>8}"
+            f"{config:16}{board(ran)}"
             f"{sum('pulada' in row for row in rows):>9}{sum(bool(row.get('tecnica')) for row in rows):>9}"
             f"{sum(bool(row['frase da casa']) for row in ran):>6}"
             f"{sum(row['medidas']['idas'] for row in ran) / n:>6.1f}{sum(row['medidas']['letras_na_mesa'] for row in ran) / n:>8.0f}"

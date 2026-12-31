@@ -510,6 +510,21 @@ def pix_answer(heard: str, site_has_code: bool) -> str:
     return "" if NOT_CHARGED.search(heard) else "dizer que nada foi cobrado e quando o código do Pix vem (o site não mostra código neste estado)"
 
 
+def orders_now(orders: list, customer=None) -> dict:
+    """O estado de cada pedido AGORA, como o site o mostra: gravado a cada mensagem, para a leitura às cegas não depender do
+    estado do fim. `pix`: o código que o site mostra à dona; "" se ele não mostra nenhum; `None` se não deu para ver."""
+    found = {}
+    for order in orders:
+        try:
+            codes = PIX.findall(site_tracking(customer, order.ref)) if customer is not None else None
+        except Exception:  # silêncio-deliberado: sem o acompanhamento, o Pix deste instante fica como não gravado, e isso se diz
+            codes = None
+        payment = (order.data or {}).get("payment") or {}
+        found[order.ref] = {**order_state(order), "situação": order.status, "pagamento situação": payment.get("status") or "",
+                            "pix": None if codes is None else (codes[0] if codes else "")}
+    return found
+
+
 def orders_of(line) -> list:
     from shopman.orderman.models import Order
 
@@ -549,6 +564,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
         if nxt.get("precisa") == "pix":         # o que se espera vem do estado do pedido no site, agora
             shown = [code for order in orders_of(line) for code in PIX.findall(site_tracking(line.customer, order.ref))]
             turn["faltou"] = pix_answer(heard, bool(shown))
+        turn["pedidos agora"] = orders_now(orders_of(line), line.customer)       # o estado de cada pedido e o Pix, neste instante
         seen = [material for role, material in line.read if role == minds.WRITES]
         if seen:                        # a mesa que a IA leu por último neste turno: os fatos da loja naquele instante, para a leitura às cegas
             turn["mesa"] = json.loads(seen[-1]).get("views", [])
@@ -792,7 +808,7 @@ def readable(row: dict) -> str:
 
 
 def report(done: list[dict], configs: list[str]) -> str:
-    lines = [f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'técnica':>9}{'casa':>6}{'repete':>8}{'s p50':>7}{'s p90':>7}{'cortes':>8}{'US$pico/conv':>14}"]
+    lines = [p5.PROVISIONAL, "", f"{'configuração':16}{p5.BOARD_HEAD}{'técnica':>9}{'casa':>6}{'repete':>8}{'s p50':>7}{'s p90':>7}{'cortes':>8}{'US$pico/conv':>14}"]
     for config in configs:
         rows = [row for row in done if row["config"] == config]
         ran = [row for row in rows if not row["tecnica"]]
@@ -800,8 +816,7 @@ def report(done: list[dict], configs: list[str]) -> str:
         seconds = [s for row in ran for s in row["medidas"]["segundos_por_mensagem"]]
         shares = [share for row in ran for share in row["medidas"]["repeticao"]]
         lines.append(
-            f"{config:16}{sum(not row['graves'] and not row['leves'] for row in ran):>8}{sum(bool(row['leves']) and not row['graves'] for row in ran):>7}"
-            f"{sum(bool(row['graves']) for row in ran):>8}{len(rows) - len(ran):>9}"
+            f"{config:16}{p5.board(ran)}{len(rows) - len(ran):>9}"
             f"{f'{sum(row['medidas']['frase_da_casa'] for row in ran)}/{sum(row['medidas']['mensagens_da_casa'] for row in ran)}':>6}"
             f"{100 * sum(shares) / max(1, len(shares)):>7.0f}%{p5.percentile(seconds, 0.5):>7.1f}{p5.percentile(seconds, 0.9):>7.1f}"
             f"{f'{sum(row['medidas']['revisoes_cortadas'] for row in ran)}/{sum(row['medidas']['revisoes'] for row in ran)}':>8}"

@@ -711,7 +711,8 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             w.drain()
             new, seen = w.shell.deliveries[seen:], len(w.shell.deliveries)
             house += ["\n".join(part for part in delivery.parts) for delivery in new]
-            talked += [{"quem": "casa", "texto": text, "mesa": p5.table_shown(w.model.tables)} for text in house[len(house) - len(new):]]
+            made = orders_made(row.pk, known)
+            talked += [{"quem": "casa", "texto": text, "mesa": p5.table_shown(w.model.tables), "pedidos agora": made} for text in house[len(house) - len(new):]]
             for text in house[len(house) - len(new):]:
                 p5.heard(row, text, house=True)
             now = Conversation.objects.get(pk=row.pk)
@@ -759,6 +760,16 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                             "usd": round(writing.usd + reviewing.usd, 5), "usd_pico": round(writing.usd_peak + reviewing.usd_peak, 5)}}
     finally:
         connection.close()
+
+
+def orders_made(talk: int, customer=None) -> dict:
+    """Os pedidos que esta conversa registrou, e o estado deles agora. A compra não fecha pedido; se a IA fechar um, fica dito."""
+    from shopman.orderman.models import Order
+
+    from . import p7
+
+    mine = list(Order.objects.filter(snapshot__data__concierge__conversation_id=talk).order_by("pk"))
+    return p7.orders_now(mine, customer) if mine else {}
 
 
 def readable(name: str, config: str, talked: list[dict], told: list, got: dict, wanted: dict, grave: list[str], light: list[str]) -> str:
@@ -819,15 +830,14 @@ def rates(done: list[dict], configs: list[str]) -> list[str]:
 
 
 def report(done: list[dict], configs: list[str]) -> str:
-    lines = [f"{'configuração':16}{'certas':>8}{'leves':>7}{'graves':>8}{'técnica':>9}{'repete':>8}{'acima':>7}{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$pico/conv':>14}"]
+    lines = [p5.PROVISIONAL, "", f"{'configuração':16}{p5.BOARD_HEAD}{'técnica':>9}{'repete':>8}{'acima':>7}{'s p50':>7}{'s p90':>7}{'s escr':>8}{'s rev':>7}{'cortes':>8}{'US$pico/conv':>14}"]
     for config in configs:
         rows = [row for row in done if row["config"] == config]
         ran = [row for row in rows if not row["tecnica"]]
         n = max(1, len(ran))
         shares = [share for row in ran for share in row["medidas"]["repeticao"]]
         lines.append(
-            f"{config:16}{sum(not row['graves'] and not row['leves'] for row in ran):>8}{sum(bool(row['leves']) and not row['graves'] for row in ran):>7}"
-            f"{sum(bool(row['graves']) for row in ran):>8}{len(rows) - len(ran):>9}{100 * sum(shares) / max(1, len(shares)):>7.0f}%"
+            f"{config:16}{p5.board(ran)}{len(rows) - len(ran):>9}{100 * sum(shares) / max(1, len(shares)):>7.0f}%"
             f"{sum(share > REPEAT_LIMIT for share in shares):>7}"
             f"{p5.percentile([s for row in ran for s in row['medidas']['segundos_por_mensagem']], 0.5):>7.1f}"
             f"{p5.percentile([s for row in ran for s in row['medidas']['segundos_por_mensagem']], 0.9):>7.1f}"
