@@ -672,6 +672,38 @@ def fill(offer, **fixed):
     return Call(offer.ref, {name: fixed.get(name, rest(rule)) for name, rule in offer.args.items()})
 
 
+class ByLine:
+    """A revisão da leitura e da compra pelo MESMO caminho da loja (`minds.by_line`): uma ida por frase, todas ao mesmo tempo.
+
+    As idas juntas custam à conversa o tempo de relógio do conjunto, e não a soma: o relógio da conversa anda uma vez só por
+    revisão, e `seconds()` é o tempo que a revisão tomou de verdade. Os tokens e o gasto seguem somados ida a ida, no medidor."""
+
+    def __init__(self, world, think, meter, deadline_s: float):
+        from shopman.shop.tests.conversational_kernel.forms import house_review
+        from shopman.storefront.conversation import minds
+
+        self.world, self.meter, self.deadline, self.ends, self.overlap = world, meter, deadline_s, time.monotonic() + deadline_s, 0.0
+        lined = minds.by_line(world.watched(think), lambda: self.ends - time.monotonic())
+
+        def together(instruction: str, material: str, shape):
+            began, before = time.monotonic(), len(meter.each)
+            try:
+                return lined(instruction, material, shape)
+            finally:
+                each = meter.each[before:]
+                took = max(time.monotonic() - began, max(each, default=0.0))       # da rodada retomada do arquivo vale a ida mais longa
+                self.overlap += max(0.0, sum(each) - took)
+                world.clock.advance(took)
+        self.think, self.checks = together, (house_review(together),)
+
+    def turn(self) -> None:
+        """O turno começa agora: é dele o prazo de que a revisão repetida precisa."""
+        self.ends = time.monotonic() + self.deadline
+
+    def seconds(self) -> float:
+        return self.meter.seconds - self.overlap
+
+
 def noting(about: str, whose: str = "") -> str:
     """Um aviso de alergia como a prova o compara: o que se evita e de quem é. "ovos" é da própria pessoa; "ovos (meu
     filho)" é do filho dela. Anotar no nome errado, ou perder de quem é, é anotar outra coisa."""
@@ -974,6 +1006,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         w.shell.assurance = assurance
         w.form = Form(form) if form else w.form     # sem pedido, a forma do núcleo desta árvore
         w.secrets.update(text for text in site.private(owner) if not text.isdigit())
+        lined = None                    # a revisão frase por frase só existe com IA de verdade
         if dry:
             w.model = Script(w)
             def notes(table):               # quem avisa alergia: o gabarito anota, como uma IA atenta faria
@@ -992,6 +1025,9 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
                             salt=f"{round_name}|{q['id']}|{config}|{role}{again}", **more)
             w.wire(paid(writer, "escreve", meter), paid(review, "revisa", reviewing, max_tokens=REVIEW_TOKENS),
                    paid(second, "lê", reviewing))       # quem escreve e quem revisa são duas escolhas
+            lined = ByLine(w, Paid(review, budget=budget, cache=cache, meter=reviewing, max_tokens=REVIEW_TOKENS, timeout=30.0, tries=1,
+                                   salt=f"{round_name}|{q['id']}|{config}|revisa{again}"), reviewing, w.profile.deadline_s)
+            w.checks = lined.checks     # a fala se confere como na loja: frase por frase
         said = [text.format_map(Counter(words) | words) if "{" in text else text for text in q["says"]]
         for text in said:
             heard(row, text)
@@ -1019,7 +1055,8 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
         technical = (store_trouble(w.store.failed) or "teto de gasto" if meter.over or reviewing.over or w.store.failed
                      else "resposta cortada (quem escreve)" if meter.truncated
                      else "IA sem resposta" if meter.failed or reviewing.failed else "")
-        spent = meter.seconds + reviewing.seconds
+        review_s = lined.seconds() if lined else reviewing.seconds
+        spent = meter.seconds + review_s
         again, after = repeated(w.shell.records)
         return {**base, "cliente": said, "casa": reply, "mesa": table_shown(w.model.tables), "graves": grave, "leves": light, "tecnica": technical,
                 "escrita": dict(+(flaws(reply, proper) + Counter({"código do produto": codes(reply, list(site.items))}))), "pela metade": half,
@@ -1029,7 +1066,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
                 "medidas": {"idas": w.calls["atende"] + w.calls["confere"] + (len(tables) if dry else 0), "idas_atende": len(tables),
                             "letras_na_mesa": sum(tables), "maior_mesa": max(tables, default=0),
                             "segundos": round(spent if not dry else time.time() - began, 2),
-                            "segundos_escrita": round(meter.seconds, 2), "segundos_revisao": round(reviewing.seconds, 2),
+                            "segundos_escrita": round(meter.seconds, 2), "segundos_revisao": round(review_s, 2),
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
                             "consultas_repetidas": again, "repetidas_depois_do_aviso": after,
                             "usd": round(meter.usd + reviewing.usd, 5), "usd_pico": round(meter.usd_peak + reviewing.usd_peak, 5),

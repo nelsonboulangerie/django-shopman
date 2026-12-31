@@ -370,3 +370,48 @@ def test_the_allergy_note_says_what_and_whose():
     assert not p5.same_notes({"ovos (meu filho)"}, {"ovos"}), "a dela anotada no nome de outro"
     assert not p5.same_notes({"ovos (minha esposa)"}, {"ovos (filho)"}) and not p5.same_notes(set(), {"ovos"}) and not p5.same_notes({"leite"}, {"ovos"})
     assert p5.noting("ovos", "Meu Filho") == "ovos (meu filho)" and p5.noting("ovos") == "ovos"
+
+
+def test_review_by_line_costs_the_wall_clock_and_counts_every_call():
+    """A revisão frase por frase, pelo caminho da loja: três idas ao mesmo tempo contam três vezes no medidor (tokens e gasto),
+    e custam à conversa o tempo de relógio do conjunto, não a soma dos três."""
+    import json
+    import time
+
+    from shopman.shop.tests.conversational_arena.ai import Meter
+
+    meter, seen = Meter(), []
+
+    class Clock:
+        advanced = 0.0
+
+        def advance(self, seconds: float) -> None:
+            self.advanced += seconds
+
+    class World:
+        clock = Clock()
+
+        def watched(self, think):
+            return think
+
+    def think(instruction: str, material: str, shape):
+        lines = json.loads(material)["lines"]
+        seen.append(lines)
+        time.sleep(0.2)
+        meter.add(100, 10, 0.2, 0.001, 0.001)
+        return {"lines": [{"line": int(at), "approved": at != "1", "why": "" if at != "1" else "sem apoio"} for at in lines]}
+
+    lined = p5.ByLine(World(), think, meter, 30.0)
+    answer = lined.think("confira", json.dumps({"lines": {"0": "Temos croissant.", "1": "Custa R$ 99.", "2": "Quer um?"}, "table": {}}), {})
+    assert sorted(len(lines) for lines in seen) == [1, 1, 1], "uma frase por ida, como na loja"
+    assert [(one["line"], one["approved"]) for one in answer["lines"]] == [(0, True), (1, False), (2, True)]
+    assert meter.calls == 3 and meter.tokens_in == 300 and abs(meter.usd - 0.003) < 1e-9, "nenhuma ida se perde na conta"
+    assert 0.19 < World.clock.advanced < 0.5, f"o relógio da conversa andou {World.clock.advanced:.2f} s: é o do conjunto, não a soma (0,6)"
+    assert abs(lined.seconds() - World.clock.advanced) < 1e-6 and meter.seconds > 0.59
+
+
+def test_the_recorder_keeps_the_reviewed_sentence_on_the_line_of_its_call():
+    from shopman.shop.tests.conversational_arena.ai import asked
+
+    assert asked('{"lines": {"1": "Custa R$ 99."}, "table": {}}') == {"lines": {"1": "Custa R$ 99."}}
+    assert asked('{"said": ["sim"]}') == {} and asked("texto solto") == {}

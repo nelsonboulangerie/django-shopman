@@ -737,8 +737,15 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
         def paid(name, role, counts, **more):
             return Paid(name, budget=budget, cache=cache, meter=counts, on_answer=w.clock.advance,
                         salt=f"{round_name}|{journey['id']}|{config}|{role}", **more)
+        lined = None
         if not scripted:
             w.wire(paid(config.partition("#")[0], "escreve", writing), paid(review, "revisa", reviewing, max_tokens=REVIEW_TOKENS), paid(second, "lê", reviewing))
+            lined = p5.ByLine(w, Paid(review, budget=budget, cache=cache, meter=reviewing, max_tokens=REVIEW_TOKENS, timeout=30.0, tries=1,
+                                      salt=f"{round_name}|{journey['id']}|{config}|revisa"), reviewing, profile.deadline_s)
+            w.checks = lined.checks     # a fala se confere como na loja: frase por frase
+
+        def review_s() -> float:
+            return lined.seconds() if lined else reviewing.seconds
         words, talked, house, seen, timed, beside = site.words(), [], [], 0, [], []
         known = Customer.objects.filter(ref=owner).first() if owner else None
         words |= {"hours_saturday": site.day(site.saturday)[1], "customer_name": f"{known.first_name} {known.last_name}" if known else "",
@@ -759,7 +766,9 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                 w.model = w.model if isinstance(w.model, Script) else Script(w)
                 spoken = {**words, "total_now": brl(along[3 * number]) if along else ""}
                 w.model.then(*steps, Say(tuple(line.format_map(Counter(spoken) | spoken) for line in plan.get("say", []))))
-            spent = writing.seconds + reviewing.seconds
+            spent = writing.seconds + review_s()
+            if lined:
+                lined.turn()
             for text in turn:
                 text = text.format_map(Counter(words) | words) if "{" in text else text
                 talked.append({"quem": "cliente", "texto": text})
@@ -776,7 +785,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             now = Conversation.objects.get(pk=row.pk)
             talked.append({"quem": "sacola", "texto": bag_state(get_open_session(session_key=now.session_key, channel_ref=now.channel_ref)
                                                                 if now.session_key else None)})
-            timed.append(round(writing.seconds + reviewing.seconds - spent, 2))       # os segundos de IA desta mensagem da pessoa
+            timed.append(round(writing.seconds + review_s() - spent, 2))       # os segundos de IA desta mensagem da pessoa
             target = states[number] if number < len(states) else wanted if number == len(journey["turns"]) - 1 else None
             if target is not None and any(FALLBACK in text for text in house[len(house) - len(new):]) and \
                     differences(talked[-1]["texto"], target) == ([], []):
@@ -812,7 +821,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
                             "segundos_por_mensagem": timed,
                             "perguntas_repetidas": [{"mensagem": n, "pergunta": question, "vem de": origin(question)} for n, question in asked_again(house)],
                             "frase_da_casa_com_tudo_feito": beside, "dia_depois_de_receber": day_after_receiving(w.shell.records),
-                            "segundos_escrita": round(writing.seconds, 2), "segundos_revisao": round(reviewing.seconds, 2),
+                            "segundos_escrita": round(writing.seconds, 2), "segundos_revisao": round(review_s(), 2),
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
                             "consultas_repetidas": again, "repetidas_depois_do_aviso": after,
                             "usd": round(writing.usd + reviewing.usd, 5), "usd_pico": round(writing.usd_peak + reviewing.usd_peak, 5)}}

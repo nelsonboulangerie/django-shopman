@@ -141,6 +141,16 @@ class Cache:
                     out.write(json.dumps({"key": key, **row}, ensure_ascii=False) + "\n")
 
 
+def asked(material: str) -> dict:
+    """O que a chamada perguntou, quando é uma conferência: as frases conferidas, para se ler na própria linha do arquivo qual
+    frase foi barrada e por quê (o motivo vem na resposta). Uma linha por chamada: a revisão frase por frase grava uma por frase."""
+    try:
+        lines = json.loads(material).get("lines")
+    except (ValueError, AttributeError):
+        return {}
+    return {"lines": lines} if isinstance(lines, dict) else {}
+
+
 class Paid:
     """Uma IA paga atrás da função única. Erro do provedor sobe: cada lado decide o que fazer sem resposta."""
 
@@ -177,7 +187,7 @@ class Paid:
                 self.meter.fail(truncated=False)
                 raise
             self.budget.add(row["usd"])
-            self.cache.put(key, {"who": self.salt, "draw": draw, **row})
+            self.cache.put(key, {"who": self.salt, "draw": draw, **row, **asked(material)})
         self.meter.add(row["tokens_in"], row["tokens_out"], row["seconds"], row["usd"], row.get("usd_peak"), row.get("tokens_cache", 0))
         if self.on_answer:
             self.on_answer(row["seconds"])
