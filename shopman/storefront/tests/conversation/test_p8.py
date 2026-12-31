@@ -24,10 +24,10 @@ def test_the_counts_by_clock_tell_who_did_not_reach_the_order():
     assert everyone[0] == "todos" and everyone[-7:-4] == ["4", "1", "1"]
 
 
-def test_the_training_set_covers_six_clocks_with_at_least_four_conversations_each():
+def test_the_training_set_covers_seven_clocks_with_at_least_four_conversations_each():
     cases = json.loads(SET.read_text(encoding="utf-8"))
     names = [one["id"] for one in cases]
-    assert len(cases) == 35 and len(set(names)) == 35 and not any(a != b and b.startswith(a) for a in names for b in names)
+    assert len(cases) == 41 and len(set(names)) == 41 and not any(a != b and b.startswith(a) for a in names for b in names)
     clocks = {}
     for one in cases:
         clock = one["relógio"]
@@ -35,7 +35,8 @@ def test_the_training_set_covers_six_clocks_with_at_least_four_conversations_eac
         clocks.setdefault((clock["nome"], clock["dia"], clock["hora"]), []).append(one["id"])
         assert 2 <= len(one["falas"]) and one["resumo"] and one["quer"].get("pedido") is True, "da primeira mensagem ao pedido registrado"
         assert int(clock["hora"][3:]) % 30 not in (0, 28, 29), "longe da virada da meia hora: a conversa leva minutos"
-    assert len(clocks) == 6 and all(len(ids) >= 4 for ids in clocks.values())
+    assert len(clocks) == 7 and all(len(ids) >= 4 for ids in clocks.values())
+    assert sum(one["relógio"].get("loja", "").endswith("-real") for one in cases) == 6, "o relógio do calendário real da casa"
     assert sum("h" in one["id"].split()[0][1:] for one in cases) == 10, "os dez casos da hora dita"
     early = [one["id"] for one in cases if any(reply.get("cedo") for reply in one["resumo"])]
     assert early, "ao menos uma conversa em que ela responde o sim cedo demais"

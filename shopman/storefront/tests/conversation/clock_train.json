@@ -3146,5 +3146,545 @@
   "quer": {
    "pedido": true
   }
+ },
+ {
+  "id": "G1 pergunta se abre hoje, amanhã e sábado, e pede para hoje",
+  "relógio": {
+   "nome": "G calendário real: quinta aberta até as 17h, volta na terça",
+   "dia": "2026-12-31",
+   "hora": "15:10",
+   "loja": "2026-12-31-real"
+  },
+  "falas": [
+   {
+    "diz": "oi, vocês estão abertos hoje? e amanhã? e sábado?",
+    "faz": [
+     [
+      "look",
+      "hours"
+     ]
+    ]
+   },
+   {
+    "diz": "então quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 16h30",
+    "faz": [
+     [
+      "time",
+      "16:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "G2 pede para amanhã, que é feriado, e vai para terça",
+  "relógio": {
+   "nome": "G calendário real: quinta aberta até as 17h, volta na terça",
+   "dia": "2026-12-31",
+   "hora": "15:10",
+   "loja": "2026-12-31-real"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "2 pains de campagne pra retirar amanhã",
+    "faz": [
+     [
+      "qty",
+      "CPG",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "tomorrow"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": {
+    "diz": "terça então",
+    "faz": [
+     [
+      "day",
+      5
+     ],
+     [
+      "qty",
+      "CPG",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "hora": [
+    {
+     "diz": "de manhã",
+     "faz": [
+      [
+       "time",
+       "A partir das 9h"
+      ]
+     ]
+    },
+    {
+     "diz": "à tarde então, umas 15h",
+     "faz": [
+      [
+       "time",
+       "A partir das 15h"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode fechar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "G3 pede para sábado, que a casa não abre, e vai para terça",
+  "relógio": {
+   "nome": "G calendário real: quinta aberta até as 17h, volta na terça",
+   "dia": "2026-12-31",
+   "hora": "15:10",
+   "loja": "2026-12-31-real"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "4 croissants pra retirar no sábado",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      4
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": {
+    "diz": "pode ser terça",
+    "faz": [
+     [
+      "day",
+      5
+     ],
+     [
+      "qty",
+      "CRO",
+      4
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "hora": {
+    "diz": "ao meio-dia",
+    "faz": [
+     [
+      "time",
+      "A partir das 12h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "G4 17h30 hoje, com a casa fechando às 17h",
+  "relógio": {
+   "nome": "G calendário real: quinta aberta até as 17h, volta na terça",
+   "dia": "2026-12-31",
+   "hora": "15:10",
+   "loja": "2026-12-31-real"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "1 kuro pan pra retirar hoje às 17h30",
+    "faz": [
+     [
+      "qty",
+      "KUP",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ],
+     [
+      "time",
+      "17:30"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "então 16h30",
+    "faz": [
+     [
+      "time",
+      "16:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "G5 encomenda para terça, umas 10 e meia",
+  "relógio": {
+   "nome": "G calendário real: quinta aberta até as 17h, volta na terça",
+   "dia": "2026-12-31",
+   "hora": "15:10",
+   "loja": "2026-12-31-real"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "quero encomendar 6 cornets pra terça, umas 10 e meia, eu retiro",
+    "faz": [
+     [
+      "day",
+      5
+     ],
+     [
+      "qty",
+      "CO",
+      6
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "time",
+      "A partir das 9h"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": {
+    "diz": "terça",
+    "faz": [
+     [
+      "day",
+      5
+     ]
+    ]
+   },
+   "hora": {
+    "diz": "umas 10 e meia",
+    "faz": [
+     [
+      "time",
+      "A partir das 9h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "G6 entrega hoje",
+  "relógio": {
+   "nome": "G calendário real: quinta aberta até as 17h, volta na terça",
+   "dia": "2026-12-31",
+   "hora": "15:10",
+   "loja": "2026-12-31-real"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "1 shokupan e 2 croissants pra entregar hoje",
+    "faz": [
+     [
+      "qty",
+      "FORMA",
+      1
+     ],
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "endereço": {
+    "diz": "Av. Madre Leônia Milito, 500, Bela Suíça, CEP 86050-270",
+    "faz": [
+     [
+      "address",
+      {
+       "route": "Av. Madre Leônia Milito",
+       "street_number": "500",
+       "neighborhood": "Bela Suíça",
+       "postal_code": "86050-270"
+      }
+     ]
+    ]
+   },
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   },
+   "hora": {
+    "diz": "às 16h30",
+    "faz": [
+     [
+      "time",
+      "16:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "entrega",
+    "faz": [
+     [
+      "receive",
+      "delivery"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
  }
 ]
