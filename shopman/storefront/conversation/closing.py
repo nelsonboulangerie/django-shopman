@@ -144,7 +144,7 @@ def _joined(done: list[Receipt]) -> Receipt:
         return done[0]
     texts, reads = zip(*((receipt.block.text, receipt.block.read) for receipt in done), strict=True)
     state = next((receipt.state for receipt in done if receipt.state != "applied"), "applied")
-    return Receipt(state, Block(" ".join(filter(None, texts)), " ".join(filter(None, reads))))
+    return Receipt(state, Block(" ".join(filter(None, texts)), " ".join(filter(None, reads))), moved=any(receipt.moved for receipt in done))
 
 
 def _digest(*state) -> str:

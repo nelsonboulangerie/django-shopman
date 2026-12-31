@@ -667,6 +667,16 @@ def test_the_question_of_a_receipt_is_the_question_of_the_message(ask, waits):
     assert out.parts == ("Há dois Doms. Qual deles?", "Um momento.", *waits) and out.ask is None
 
 
+def test_what_was_already_so_is_not_a_change_and_the_shop_asks_again():
+    """Treino, k04: "centro", com o bairro já lá, podia acabar em "nada mudou.", sem o próximo passo."""
+    class Settled(Lacks):
+        def act(self, who, change, *, slot):
+            return Receipt("applied", Block("Já estava assim: nada mudou.", "nada mudou"), moved=False)
+
+    out, _, _ = run(Settled(), Desk(text("o Dom"), **PASSED), pick(), Say(()))
+    assert out.parts == ("Já estava assim: nada mudou.", Lacks.due)
+
+
 def test_the_reason_that_already_asks_what_is_due_stays_on_top():
     """O recibo que faz a pergunta não desce para o fim: ele pode ser o aviso de uma alergia."""
     class Closed(Lacks):

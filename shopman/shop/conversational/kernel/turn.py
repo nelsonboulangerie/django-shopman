@@ -396,7 +396,7 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
     """
     root, talk, missing = desk.root, desk.talk, _plain(desk.root.missing)
     asked = "?" in "".join((*lines, *(receipt.block.text for _slot, receipt in desk.receipts)))
-    moved = "applied" in {receipt.state for _slot, receipt in desk.receipts}
+    moved = any(receipt.state == "applied" and receipt.moved for _slot, receipt in desk.receipts)
 
     ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}
     if desk.ask.kind == "consent":

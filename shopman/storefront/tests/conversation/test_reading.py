@@ -751,10 +751,10 @@ def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
 def test_the_adapter_reads_no_text_and_stays_small():
     """O teto é o tamanho real, para o crescimento aparecer no diff. Subiu de 1812 para 1830 em 30/12/2026: linhas tinham sido
     espremidas (duas constantes sem relação na mesma, duas contas na mesma) só para caber, e voltaram a ser uma por linha. No
-    mesmo dia, 1853: consultar o pedido e mandá-lo de novo passam a ser
+    mesmo dia, 1854: consultar o pedido e mandá-lo de novo passam a ser
     duas coisas, o dia diz quando não tem intervalo, o pacote se conta em pacotes, a sacola diz que
     ainda não é um pedido, e o endereço repetido diz que nada mudou."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1853
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1854

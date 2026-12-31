@@ -313,7 +313,8 @@ class _Change:
         self.told += [(self.last, "", "")] if self.last else []
         read = " ".join(read or text for text, read, _topic in self.told) or "Já estava assim: nada mudou."
         topics = {topic for _text, _read, topic in self.told}
-        return Receipt("applied", Block(" ".join(text for text, _read, _topic in self.told), read), topics.pop() if len(topics) == 1 else "")
+        return Receipt("applied", Block(" ".join(text for text, _read, _topic in self.told), read), topics.pop() if len(topics) == 1 else "",
+                       moved=not {text for text, _read, _topic in self.told} <= {f"{SAME}: nada mudou."})
 
     def _own(self) -> None:
         """A sacola desta conversa, aberta se preciso. Só quem provou o número a prende à conta: prender abandona a outra dele."""
