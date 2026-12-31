@@ -7,6 +7,7 @@ import threading
 import time
 import traceback
 from concurrent.futures import Future
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -283,6 +284,16 @@ def test_with_an_allergy_told_the_speech_goes_out_whole_or_not_at_all(phone):
     phone.mind.cuts = {"O bolo leva ovos.": 9}
     heard = phone.says("e o bolo?", say("Temos bolo de fubá.", "O bolo leva ovos."))
     assert heard.startswith(shell.FAILED) and "fubá" not in heard, heard
+
+
+@pytest.mark.parametrize("warned", [True, False])
+def test_a_line_refused_at_the_end_holds_the_speech_only_with_an_allergy_told(phone, monkeypatch, warned):
+    if warned:
+        phone.says("sou alérgico a ovos", ask("allergy", about="ovos", whose="", words="sou alérgico a ovos"), say())
+    monkeypatch.setattr(shell, "PROFILE", replace(shell.PROFILE, max_steps=1))
+    phone.mind.bars = {"O bolo não leva ovos.": "a mesa diz que leva"}
+    heard = phone.says("e o bolo?", say("Temos bolo de fubá.", "O bolo não leva ovos."))
+    assert (shell.FAILED in heard, "fubá" in heard) == (warned, not warned) and "não leva" not in heard, heard
 
 
 def test_the_time_left_is_the_one_of_the_turn(phone, monkeypatch):

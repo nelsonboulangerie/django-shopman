@@ -246,12 +246,36 @@ def test_the_line_said_again_and_read_is_not_missing():
     assert out.parts == ("Oi.", "Iaiá saiu.", "Qual livro você quer?") and record.reasons == () and len(model.tables) == 2
 
 
+class Whole(Library):
+    """A loja que só deixa sair a fala inteira."""
+
+    def look(self, who, ref, args):
+        return replace(super().look(who, ref, args), whole=True)
+
+
+REFUSED = Say(("Oi.", "Custa 3."))
+
+
+@pytest.mark.parametrize(("steps", "late"), [((REFUSED,), True), ((REFUSED,) * PROFILE.max_steps, False)])
+def test_a_refusal_never_mended_stops_the_speech_only_where_the_store_wants_it_whole(steps, late):
+    """A recusada pode ser a que fala do ingrediente. O recibo é da casa, e sai sempre."""
+    for store, parts, reasons in ((Library(), ("Oi.", "Qual livro você quer?"), ()),
+                                  (Whole(), (PROFILE.fallback, "Qual livro você quer?"), ("silent",))):
+        out, record, model = run(store, Desk(text("oi")), *steps, checks=_judge(refused=["3"]), clock=_late(1) if late else lambda: NOW)
+        assert out.parts == parts and record.reasons == reasons and len(model.tables) == len(steps)
+    store = Whole()
+    out, _, _ = run(store, Desk(text("quero o Dom")), pick(), REFUSED, checks=_judge(refused=["3"]), clock=_late(2))
+    assert out.parts == ("Separei Dom.", PROFILE.fallback, store.ask.block.text)
+
+
+def test_while_there_is_time_a_refusal_goes_back_even_where_the_store_wants_it_whole():
+    out, record, model = run(Whole(), Desk(text("oi")), REFUSED, Say(("Custa pouco.",)), checks=_judge(refused=["3"]))
+    assert out.parts == ("Oi.", "Custa pouco.", "Qual livro você quer?") and record.reasons == ()
+    assert "Motivo: não. Frase: Custa 3." in model.tables[1].results[0]
+
+
 @pytest.mark.parametrize(("steps", "clock"), [((Say(("Oi.", "Não temos Iaiá.")),), lambda: NOW), ((MIXED,), _late(1))])
 def test_the_store_that_wants_the_whole_speech_gets_only_the_house(steps, clock):
-    class Whole(Library):
-        def look(self, who, ref, args):
-            return replace(super().look(who, ref, args), whole=True)
-
     out, record, _ = run(Whole(), Desk(text("tem Iaiá?")), *steps, checks=_judge(["Iaiá"], ["3"]), clock=clock)
     assert out.parts == (PROFILE.fallback, "Qual livro você quer?") and record.reasons == ("unread",)
     out, record, _ = run(Whole(), Desk(text("oi")), Say(("Oi.", "Dom está aqui.")))

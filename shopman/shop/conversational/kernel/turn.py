@@ -322,6 +322,7 @@ def _steps(
         elif not change:
             desk.read()
     desk.read()
+    desk.kept = () if desk.root.whole else desk.kept        # a vez acabou com uma frase recusada sem conserto: o resto não é a fala inteira
     desk.reasons += [] if desk.kept or desk.unread else ["silent"]
     return desk.spoken()
 
