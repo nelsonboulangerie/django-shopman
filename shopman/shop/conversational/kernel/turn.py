@@ -103,17 +103,6 @@ class _Desk:
         ]
         return any(block.sole for block in blocks)
 
-    @property
-    def closing(self) -> str:
-        """O que falta, com que a loja fecha a mensagem se a IA não perguntar nada; "" se ela já perguntou.
-
-        Se algo mudou e a última mensagem já perguntou isto, a pergunta continua de pé e não se repete.
-        """
-        receipts, missing = [receipt for _slot, receipt in self.receipts], self.root.missing
-        asked = self.root.ask or "?" in "".join((*self.kept, *(receipt.block.text for receipt in receipts)))
-        moved = any(receipt.state == "applied" and receipt.moved for receipt in receipts)
-        return "" if asked or moved and missing in self.talk.shown else missing
-
     def read(self) -> None:
         """Relê a mesa inteira: tudo o que está nela é do mesmo instante.
 
@@ -166,8 +155,7 @@ class _Desk:
             said=self.said,
             before=self.talk.tail,
             views=(*(text for view in self.views for text in (view.read, *(block.read for block in view.blocks))),
-                   *([f"Estas frases já vão na mensagem: {' '.join(self.kept)} Escreva só o que falta, sem repeti-las."] if self.kept else []),
-                   *([f"Se você não perguntar nada, esta mensagem termina com: {self.closing}"] if self.closing else [])),
+                   *([f"Estas frases já vão na mensagem: {' '.join(self.kept)} Escreva só o que falta, sem repeti-las."] if self.kept else [])),
             results=tuple(receipt.block.read for _slot, receipt in self.receipts),
             offers=tuple(self.offers().values()),
             ask=self.ask.block.read,
@@ -425,6 +413,7 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
     """
     root, talk, missing = desk.root, desk.talk, _plain(desk.root.missing)
     asked = "?" in "".join((*lines, *(receipt.block.text for _slot, receipt in desk.receipts)))
+    moved = any(receipt.state == "applied" and receipt.moved for _slot, receipt in desk.receipts)
 
     ask, closing, told = root.ask, desk.ask.block, {desk.ask.topic} - {""}
     if desk.ask.kind == "consent":
@@ -432,8 +421,8 @@ def _message(desk: _Desk, lines: tuple[str, ...], house: str = "") -> tuple[list
             ask, closing, told = None, missing, set()
         elif lines and desk.ask.id == talk.armed:
             closing, told = Block(*(said.rpartition("\n")[2] for said in (closing.text, closing.read))), set()
-    elif not ask and not asked:
-        closing = _plain(desk.closing)
+    elif not ask and not asked and not (moved and missing.text in talk.shown):
+        closing = missing        # se algo mudou e a última mensagem já perguntou isto, a pergunta continua de pé e não se repete
 
     portrait = desk.answered - {"", desk.ask.id} or "event" in _kinds(talk)
     parts = [

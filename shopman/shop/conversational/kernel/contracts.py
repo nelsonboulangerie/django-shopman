@@ -99,7 +99,7 @@ NOTE = "só você lê: "            # o recado é para quem escreve: não é fat
 class Table:                     # só texto: nenhum Block chega aqui
     said: tuple[str, ...]        # as falas do lote
     before: tuple[str, ...]      # o fim da conversa
-    views: tuple[str, ...]       # View.read e Block.read das vistas na mesa; por último, com que a loja fecha se a IA não perguntar
+    views: tuple[str, ...]       # View.read e Block.read das vistas na mesa
     results: tuple[str, ...]     # Receipt.block.read deste turno, e os recados do núcleo, que começam com ``NOTE``
     offers: tuple[Offer, ...]
     ask: str                     # a pergunta da loja que existe agora, como se lê; "" se não há

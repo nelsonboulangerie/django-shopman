@@ -168,22 +168,6 @@ def test_speech_goes_out_and_the_store_closes_with_what_is_missing():
     assert out.ask is None and record.reasons == ()
 
 
-def test_the_model_knows_how_the_store_will_close_the_message():
-    """Treino r16, c19 e k21: "Quando quiser, é só chamar. Para quando você gostaria?". A despedida não sabia da pergunta."""
-    closes = "Se você não perguntar nada, esta mensagem termina com: "
-    _, _, model = run(Library(), Desk(text("vou pensar")), Say(("Claro.",)))
-    assert model.tables[0].views[-1] == f"{closes}Qual livro você quer?"
-    _, _, model = run(Library(book="Dom"), Desk(text("oi")), Say(("Oi.",)))        # a pergunta de pé já está em `ask`
-    assert closes not in "".join(model.tables[0].views) and model.tables[0].ask
-
-    class Twice(Library):        # mudou, e a última mensagem já perguntou isto: a casa não repete
-        ask = None
-
-    out, _, model = run(Twice(), Desk(text("o Dom"), shown="Qual livro você quer?"), pick(), Say(("Certo.",)))
-    assert closes in model.tables[0].views[-1] and closes not in "".join(model.tables[1].views)
-    assert out.parts == ("Separei Dom.", "Certo.")
-
-
 def test_change_that_completes_and_silence_let_the_store_ask():
     store = Library()
     out, record, _ = run(store, Desk(text("quero o Dom")), pick(), Say(()))
@@ -216,7 +200,7 @@ def test_what_the_check_cuts_goes_back_to_the_model():
     assert model.tables[1].results[0].endswith("Motivo: sem número. Frase: Custa 3.")
     out, record, model = run(Library(), Desk(text("oi")), *(Say(("Oi.", "Custa 3.")),) * 4, checks=no_digits)
     assert out.parts == ("Oi.", "Qual livro você quer?") and record.reasons == ()      # o que passou sai, uma vez, sem a frase da casa
-    assert model.tables[1].views[-2] == "Estas frases já vão na mensagem: Oi. Escreva só o que falta, sem repeti-las."
+    assert model.tables[1].views[-1] == "Estas frases já vão na mensagem: Oi. Escreva só o que falta, sem repeti-las."
 
 
 def test_what_comes_after_a_refused_sentence_is_not_kept():
@@ -233,9 +217,8 @@ def test_what_was_kept_is_not_judged_again_and_counts_as_said():
         seen.append((lines, "já vão na mensagem: Quer ver?" in "".join(table.views)))
         return {i: "não" for i, line in enumerate(lines) if "3" in line}
 
-    out, _, model = run(Library(), Desk(text("oi")), Say(("Quer ver?", "Custa 3.")), Say(("Quer ver?", "Abrimos às 9h.")), checks=(check,))
+    out, _, _ = run(Library(), Desk(text("oi")), Say(("Quer ver?", "Custa 3.")), Say(("Quer ver?", "Abrimos às 9h.")), checks=(check,))
     assert seen == [(("Quer ver?", "Custa 3."), False), (("Abrimos às 9h.",), True)] and out.parts == ("Quer ver?", "Abrimos às 9h.")
-    assert "termina com" in model.tables[0].views[-1] and "termina com" not in "".join(model.tables[1].views)
 
 
 def test_the_same_question_comes_back_when_the_model_has_nothing_to_say():
