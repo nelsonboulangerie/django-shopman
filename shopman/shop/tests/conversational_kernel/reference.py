@@ -89,7 +89,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
         kept = tuple(line for n, line in enumerate(filled) if line and n not in drop)
         return kept, [spoken[n] for n, line in enumerate(filled) if not line or n in drop]
 
-    partial: tuple = ()
+    passed: list = []                           # as frases que a conferência aprovou neste turno, na ordem: não se perdem
     verdicts = []
     if live is not None and live.kind == "consent" and texts and len(texts) == len(clients) and all(settled(i) for i in clients):   # T4
         verdicts = [reader(conv.shown, texts) for reader in readers] if len(readers) >= 2 else []
@@ -125,16 +125,16 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                 for name, item in wanted.items():
                     looked[name] = store.look(who, item.offer, item.args)
                 if step.lines and table() != checked:
-                    partial = ()
+                    passed.clear()
                     refused.append("só você lê: nada foi enviado: a casa mudou enquanto você falava. Leia a mesa e escreva a fala de novo.")
                     continue
+                passed += [line for line in partial if line not in passed]      # a aprovada fica, uma vez só
                 if not bad:
-                    lines, spoke = partial, True
+                    lines, spoke = tuple(passed), True
                     break
                 cut += bad
                 refused.append(f"só você lê: recusado, a fala não saiu: {bad}")       # a fala volta à IA com o motivo
                 continue
-            partial = ()                        # pediu de novo: o que tinha dito antes não vale mais
             offers = {o.ref: o for o in table().offers}
             shut = [item for item in step if item.offer in offers and offers[item.offer].asks and not offers[item.offer].enabled]
             moving = [item for item in step if item.offer in offers and offers[item.offer].kind != "look" and item not in shut]
@@ -174,15 +174,17 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                     looked[name] = store.look(who, item.offer, item.args)
             if asked and acts[-1][1] == "applied":          # só o que a loja fez: o recusado pode ser pedido de novo
                 done.update(about(item) for item in asked)
+                passed.clear()                  # a casa mudou: a frase aprovada antes pode ter ficado falsa. Só consultar não a derruba
             if waiting:                         # a mudança se fez: só agora se olha a oferta que esperava. Se ainda falta algo, a casa diz o quê
                 now = {o.ref: o for o in table().offers}
                 if not all(item.offer in now and now[item.offer].enabled for item in waiting):      # se já vale, a pergunta da loja está de pé
                     reasons.extend((item.offer, now[item.offer].reason) for item in waiting if item.offer in now and not now[item.offer].enabled)
         if not spoke:
-            lines = partial                     # o turno acabou sem uma fala inteira: saem as frases que passaram na última
+            lines = tuple(passed)               # o turno acabou sem uma fala inteira: sai o que a conferência aprovou
 
     root = store.look(who, "", {})                                                      # T6
-    kept = tuple(lines) if spoke else ()        # a fala que não passou inteira não sai: a frase da casa fica no lugar dela
+    spoke = spoke or bool(lines)                # o que foi aprovado sai, e a frase da casa não vem no lugar
+    kept = tuple(lines) if spoke else ()        # nada aprovado: a frase da casa fica no lugar da fala
     asked_now = {slot for slot in (*answered, *(slot for slot, _state in acts)) if not slot.startswith(f"{ids[0]}:")}
     gone = {conv.armed, *asked_now, *pointed} - {"", root.ask.id if root.ask is not None else ""}
     whole = bool(gone) or any(i.kind == "event" for i in lot)       # uma pergunta da loja deixou de estar de pé, ou a loja abriu o turno

@@ -796,14 +796,135 @@ def r11_a_refused_phrase_goes_back_to_the_model_with_the_reason(new):
     quiet(w)
 
 
+RUSH = "rapidinho"                           # a frase que a conferência recusa
+R11_HALF = Say(("Deixei os dois para retirada.", "Fica pronto rapidinho."))
+
+
+def r11_reviewed(new, *after, **args) -> World:
+    """A IA escreve duas frases; a conferência aprova a primeira e recusa a segunda. `after` é o que a IA faz depois."""
+    w = new(Bakery, **args)
+    w.shell.says("quero 2 jambon pra retirar hoje, fica pronto logo?")
+    w.model.then(R11_ACT, R11_HALF, *after)
+    w.checks = (Checker(w, lambda line: RUSH in line),)
+    return w
+
+
+def model_dies_at(w: World, nth: int) -> World:
+    """A IA cai na `nth`-ésima ida deste turno e não volta."""
+    w.on("step", nth, lambda: setattr(w.model, "down", True))
+    return w
+
+
 @proof()
-def r11_turn_ends_without_a_whole_approved_speech(new):
-    w = r11_order(new)
-    w.model.then(R11_ACT, R11_SAY, R11_SAY)  # a IA insiste na frase recusada até os passos acabarem
-    w.checks = (Checker(w, lambda line: "rapidinho" in line),)
+def approved_and_then_the_missing_part(new):
+    w = r11_reviewed(new, Say(("O jambon sai quentinho.",)))
     w.run()
-    reads(w, *R11_STORE, FALLBACK, "Para que horas?")    # a fala não passou inteira: a frase da casa sai no lugar dela
+    reads(w, *R11_STORE, "Deixei os dois para retirada. O jambon sai quentinho.", "Para que horas?")      # a aprovada e a nova, nessa ordem
     quiet(w)
+
+
+@proof()
+def approved_goes_out_when_the_second_try_insists(new):
+    w = new(Bakery)
+    w.shell.says("quero 2 jambon pra retirar hoje, fica pronto logo?")
+    w.model.then(R11_ACT, R11_SAY, R11_SAY)  # a IA insiste na frase recusada até os passos acabarem
+    w.checks = (Checker(w, lambda line: RUSH in line),)
+    w.run()
+    reads(w, *R11_STORE, "Deixei os dois para retirada. Para que horas seria?")      # o que foi aprovado sai, uma vez, sem a frase da casa
+    quiet(w)
+
+
+@proof()
+def approved_goes_out_when_the_second_try_is_refused_whole(new):
+    w = r11_reviewed(new, Say(("É rapidinho mesmo.",)))
+    w.run()
+    reads(w, *R11_STORE, "Deixei os dois para retirada.", "Para que horas?")
+    quiet(w)
+
+
+@proof()
+def approved_goes_out_when_the_second_try_fails(new):
+    w = model_dies_at(r11_reviewed(new), 3)
+    w.run()
+    reads(w, *R11_STORE, "Deixei os dois para retirada.", "Para que horas?")      # a IA caiu: o aprovado sai, sem a frase da casa
+    quiet(w)
+
+
+@proof()
+def approved_goes_out_when_the_second_try_comes_empty(new):
+    w = r11_reviewed(new, Say(()))
+    w.run()
+    reads(w, *R11_STORE, "Deixei os dois para retirada.", "Para que horas?")
+    quiet(w)
+
+
+@proof()
+def approved_said_again_shows_once(new):
+    w = r11_reviewed(new, Say(("Deixei os dois para retirada.", "O jambon sai quentinho.")))
+    w.run()
+    reads(w, *R11_STORE, "Deixei os dois para retirada. O jambon sai quentinho.", "Para que horas?")
+    quiet(w)
+
+
+@proof()
+def approved_before_a_change_does_not_go_out(new):
+    w = r11_reviewed(new, (put("queijo", 1),), Say(("Coloquei o pão de queijo também.",)), profile=dataclasses.replace(PROFILE, max_steps=5))
+    w.run()
+    assert w.store.state["cart"] == {"jambon": 2, "queijo": 1}
+    assert "Deixei os dois para retirada." not in w.message, f"a sacola mudou depois: a frase aprovada antes pode ter ficado falsa: {w.message}"
+    assert "Coloquei o pão de queijo também." in w.message and FALLBACK not in w.message
+    quiet(w)
+
+
+@proof()
+def approved_before_a_change_does_not_go_out_even_alone(new):
+    w = model_dies_at(r11_reviewed(new, (put("queijo", 1),), profile=dataclasses.replace(PROFILE, max_steps=5)), 4)
+    w.run()
+    assert w.store.state["cart"] == {"jambon": 2, "queijo": 1}
+    assert "Deixei os dois para retirada." not in w.message and FALLBACK in w.message, f"sem fala aprovada depois da mudança, a casa fala: {w.message}"
+    quiet(w)
+
+
+@proof()
+def approved_survives_a_lookup(new):
+    w = r11_reviewed(new, (call("hours"),), Say(("Hoje fechamos às {hours.close}.",)), profile=dataclasses.replace(PROFILE, max_steps=5))
+    w.run()
+    reads(w, *R11_STORE, "Deixei os dois para retirada. Hoje fechamos às 18h.", "Para que horas?")      # só consultar não derruba a aprovada
+    quiet(w)
+
+
+@proof()
+def refused_sentence_never_goes_out(new):
+    for after in ((Say(("Fica pronto rapidinho.", "O jambon sai quentinho.")),), (Say(("Fica pronto rapidinho.",)),), None, ()):
+        w = model_dies_at(r11_reviewed(new), 3) if after is None else r11_reviewed(new, *after)
+        w.run()
+        assert RUSH not in "\n".join(d.text for d in w.shell.deliveries), f"a frase recusada chegou à pessoa: {w.message}"
+        assert "Deixei os dois para retirada." in w.message and FALLBACK not in w.message
+        quiet(w)
+
+
+def half_speech_with_the_summary(new, first: str) -> World:
+    w = new(Bakery)
+    w.store.fill({"torta": 1}, "pickup", "15:00", "pix")
+    w.shell.says("demora muito?")
+    w.model.then(Say((first, "Fica pronto rapidinho.")), Say(("Fica pronto rapidinho.",)))
+    w.checks = (Checker(w, lambda line: RUSH in line),)
+    w.run()
+    return w
+
+
+@proof()
+def the_question_that_arms_the_yes_is_still_the_house_s(new):
+    w = half_speech_with_the_summary(new, "A torta já está separada.")
+    reads(w, "A torta já está separada.", P_PICKUP)       # a aprovada sai, e quem pergunta o sim é a casa
+    assert w.shell.armed == w.store.peek().ask.id and orders(w) == {}
+
+
+@proof()
+def approved_question_of_the_model_makes_the_summary_wait(new):
+    w = half_speech_with_the_summary(new, "Quer que eu confirme?")
+    assert "Quer que eu confirme?" in w.message and "Posso registrar?" not in w.message, f"uma mensagem, uma pergunta: {w.message}"
+    assert w.shell.armed == "" and orders(w) == {}, "a pergunta da IA não arma o sim"
 
 
 TEAM = "Resposta da equipe: temos estacionamento, na rua lateral."
