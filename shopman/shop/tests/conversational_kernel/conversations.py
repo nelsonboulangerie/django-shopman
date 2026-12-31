@@ -130,7 +130,7 @@ def c1_broken_speech_is_one_lot(new):
     assert len(w.model.tables) == 2
     second = w.model.tables[1]
     assert second.said == C1_SAID
-    assert second.results == ("Entrou: 1 Pão de Queijo.",)
+    assert len(second.results) == 1 and "Entrou: 1 Pão de Queijo." in second.results[0]
     assert any("1 Pão de Queijo" in view for view in second.views), "depois da mudança a mesa é relida"
 
 
@@ -381,7 +381,8 @@ def c5b_typed_address_with_offer(new):
     w.run()
     reads(w, "Entrega em: Rua das Flores, 12, fundos. Taxa: R$ 6,00.",
           "Sem leite temos Baguete e Pão Rústico. Para que horas seria?")
-    assert w.model.tables[1].results == ("Endereço anotado.",), "a mesa leva o `read` do recibo, não o `text`"
+    told = w.model.tables[1].results         # um resultado só: o recibo como a IA o lê, ao lado do pedido que o gerou
+    assert len(told) == 1 and "Endereço anotado." in told[0] and "Taxa" not in told[0], "a mesa leva o `read` do recibo, não o `text`"
     assert w.store.state["address"] == "Rua das Flores, 12, fundos"
     quiet(w)
 
@@ -1717,6 +1718,46 @@ def the_question_is_spared_only_when_something_really_changed_and_it_was_just_as
     quiet(w)
 
 
+# ── Pedidos à vista: quem escreve vê o pedido ao lado do recibo; quem confere, nunca ──
+def beside(table, ref: str, receipt: str) -> bool:
+    return any(ref in result and receipt in result for result in table.results)
+
+
+@proof()
+def the_writer_sees_each_receipt_beside_its_request(new):
+    w = new(Bakery)
+    w.checks = (Checker(w, lambda line: False),)
+    w.shell.says("põe 2 pães e um pão de queijo")
+    w.model.then((put("pao", 2),), (put("queijo", 1),), Say(("Coloquei.",)))
+    w.run()
+    second, third = w.model.tables[1], w.model.tables[2]
+    assert beside(second, "put:pao", "Entrou: 2 Pães."), f"quem escreve vê o recibo ao lado do pedido que o gerou: {second.results}"
+    assert beside(third, "put:pao", "Entrou: 2 Pães.") and beside(third, "put:queijo", "Entrou: 1 Pão de Queijo."), third.results
+    assert not any("put:pao" in result and "put:queijo" in result for result in third.results), "cada recibo ao lado do SEU pedido"
+    seen = [table for _lines, table in w.checks[0].calls]
+    assert seen and all("put:" not in result for table in seen for result in table.results), "quem confere nunca vê pedido"
+    assert all(any("Entrou: 2 Pães." in result for result in table.results) for table in seen), "o recibo, quem confere vê"
+    w.clock.advance(30)
+    w.shell.says("obrigado")
+    w.model.then(Say(("De nada.",)))
+    w.run()
+    assert all("put:" not in result for result in w.model.tables[-1].results), "no turno seguinte os pedidos não voltam"
+    quiet(w)
+
+
+@proof()
+def a_number_that_is_only_in_the_request_proves_nothing(new):
+    w = new(Bakery)
+    w.checks = (house_review(approve_all),)      # a IA da revisão aprova tudo: o que segura o número é a conferência do código
+    w.store.sell_out("pao", visible=False)       # a loja recusa na hora, e a recusa não diz quantidade
+    w.shell.says("quero uns pães")
+    told = Say(("Separei 17 pães para você.",))
+    w.model.then((put("pao", 17),), told, told)
+    w.run()
+    assert w.store.state["cart"] == {} and "17" not in w.message, f"o 17 só estava no pedido da IA: não prova a frase: {w.message}"
+    quiet(w)
+
+
 # ── Fechar: a recusa fala enquanto o motivo vale, e a mudança que vem junto se faz primeiro ──
 HOW_TO_PAY = "Como prefere pagar?"
 
@@ -1891,7 +1932,7 @@ def what_comes_with_a_repeated_look_is_not_lost(new):
     assert w.store.state["cart"] == {"pao": 1}, "a mudança pedida junto da consulta repetida vale"
     third = w.model.tables[2]
     assert any("Retirada no balcão" in view for view in third.views), "a consulta nova pedida junto está na mesa"
-    assert third.results == ("Entrou: 1 Pão.",), "o passo não é igual ao anterior: roda inteiro, e o recibo da mudança volta"
+    assert len(third.results) == 1 and "Entrou: 1 Pão." in third.results[0], "o passo não é igual ao anterior: roda inteiro, e o recibo da mudança volta"
     assert "Fechamos às 18h, e a retirada vai até as 18h." in w.message and "Entrou: 1 Pão." in w.message
     quiet(w)
 

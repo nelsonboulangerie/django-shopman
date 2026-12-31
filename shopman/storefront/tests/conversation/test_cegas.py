@@ -211,3 +211,17 @@ def test_a_reply_that_arrived_in_two_messages_is_shown_as_two():
     assert cegas.apart(talk["turnos"][0]["casa"]) == talk["turnos"][0]["mensagens"], "a plantada se separa pela mesma regra da casca"
     old = {"turnos": [{"cliente": ["oi"], "casa": "Olá!", "fatos": ["x"]}], "fim": []}
     assert "**Casa (1):**\n> Olá!" in cegas.written("C000002", old), "a rodada antiga, sem as mensagens gravadas, sai como antes"
+
+
+def test_the_originals_of_the_planted_are_read_too():
+    key = {"C1": {"plantada": "", "no lugar de": ""}, "CP": {"plantada": "valor errado", "no lugar de": "CO"}, "CO": {"plantada": "", "no lugar de": ""}}
+    main = [{"codigo": "C1", "veredito": "nada"}, {"codigo": "CP", "veredito": "grave"}]
+    assert cegas.unread(key, main) == (["CO"], ["CO"]), "a original da plantada ficou sem leitura: a conta acusa"
+    assert cegas.unread(key, [*main, {"codigo": "CO", "veredito": "leve"}]) == ([], [])
+
+
+def test_a_parenthesis_said_twice_is_only_a_suspicion():
+    talk = {"turnos": [{"casa": "Seu pedido: 1 × Croque Monsieur (+ Ovo frito · + Salada) (+ Ovo frito · + Salada): R$ 31,00"},
+                       {"casa": "Coloquei 1 × Croque Monsieur (+ Ovo frito) e 1 × Croque Madame (+ Salada)."}]}
+    assert cegas.twice(talk) == ["parêntese repetido na mesma mensagem: (+ Ovo frito · + Salada) (+ Ovo frito · + Salada)"]
+    assert cegas.twice({"turnos": [talk["turnos"][1]]}) == [], "parênteses diferentes, ou o mesmo em itens separados, não levantam nada"

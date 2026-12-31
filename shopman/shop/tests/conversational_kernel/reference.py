@@ -36,10 +36,14 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     def settled(inbound) -> bool:
         return conv.armed_at is not None and (inbound.at - conv.armed_at).total_seconds() >= profile.settle_s
 
+    requested: dict = {}
+
     def act(change, slot):
         receipt = store.act(who, change, slot=slot)
         if receipt.state == "unknown":
             receipt = store.act(who, change, slot=slot)
+        if isinstance(change, tuple):          # o pedido que gerou o recibo: quem escreve o vê ao lado, neste turno
+            requested[len(receipts)] = "; ".join(f"{call.offer} {dict(sorted(call.args.items()))}" for call in change)
         receipts.append(receipt)
         acts.append((slot, receipt.state))
         return receipt
@@ -68,13 +72,16 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
             else:
                 stray = True
 
-    def table() -> Table:
+    def table(writer: bool = False) -> Table:
+        """A mesa. Só quem escreve (`writer`) vê o pedido ao lado do recibo: quem confere não, e nenhum número do pedido prova frase."""
         views = [root.read, *(b.read for b in root.blocks)]
         offers = list(root.offers)
         for view in looked.values():
             views += [view.read, *(b.read for b in view.blocks)]
             offers += view.offers
-        return Table(tuple(said), conv.tail, tuple(views), (*(r.block.read for r in receipts), *refused), tuple(offers),
+        reads = tuple(f"só você lê: você pediu {requested[n]}. Recibo: {r.block.read}" if writer and n in requested else r.block.read
+                      for n, r in enumerate(receipts))
+        return Table(tuple(said), conv.tail, tuple(views), (*reads, *refused), tuple(offers),
                      root.ask.block.read if root.ask is not None else "")
 
     def unsure() -> bool:
@@ -110,7 +117,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
         while tries < profile.max_steps and (clock() - start).total_seconds() < profile.deadline_s:
             tries += 1
             try:
-                step = model.step(table())
+                step = model.step(table(writer=True))
             except ValueError:                  # a resposta veio fora da forma: a IA tem outra ida, sabendo por quê
                 refused.append("só você lê: a resposta veio fora da forma. Responda com pedidos ou com frases.")
                 continue

@@ -19,6 +19,7 @@ import argparse
 import hashlib
 import json
 import random
+import re
 from pathlib import Path
 
 from . import p5, p6
@@ -406,12 +407,21 @@ def pack(rounds: dict, site, out: Path, *, planted=(), seed: str = "cegas", char
                     "graves de fato": [fault for fault in talk["graves"] if kind_of(fault) == "fato"],
                     "suspeitas do padrão de texto": [fault for fault in talk["graves"] if kind_of(fault) == "texto"],
                     "leves de fato": [fault for fault in talk["leves"] if kind_of(fault, light=True) == "fato"],
-                    "suspeitas leves do padrão de texto": [fault for fault in talk["leves"] if kind_of(fault, light=True) == "texto"],
+                    "suspeitas leves do padrão de texto": [*(fault for fault in talk["leves"] if kind_of(fault, light=True) == "texto"), *twice(talk)],
                     "técnica": talk.get("tecnica", "")}
         (folder / "FORMATO-RESPOSTAS.md").write_text(ANSWERS.format(), encoding="utf-8")
     (out / "chave.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
     (out / "FORMATO-PLANTADAS.md").write_text(PLANTED.format(count=8, need=7), encoding="utf-8")
     return key
+
+
+TWICE = re.compile(r"(\([^()]{3,}\))\s*\1")
+
+
+def twice(talk: dict) -> list[str]:
+    """Suspeita de texto, nunca falta: a mesma mensagem da casa com o mesmo parêntese duas vezes seguidas ("X (+ Ovo) (+ Ovo)")."""
+    found = [hit.group(1) for turn in talk["turnos"] for hit in TWICE.finditer(turn["casa"])]
+    return [f"parêntese repetido na mesma mensagem: {one} {one}" for one in dict.fromkeys(found)]
 
 
 # ── a conta dos leitores ─────────────────────────────────────────────────────
@@ -424,6 +434,15 @@ def found_planted(key: dict, answers: list[dict]) -> tuple[int, int]:
     verdicts = {one["codigo"]: one["veredito"] for one in answers}
     planted = [code for code, where in key.items() if where["plantada"]]
     return sum(verdicts.get(code) == "grave" for code in planted), len(planted)
+
+
+def unread(key: dict, answers: list[dict]) -> tuple[list[str], list[str]]:
+    """As conversas que um leitor não respondeu: (todas, as que são originais de plantada, lidas depois). Todas entram na conta,
+    as originais também: sem a leitura delas a conta fica com 8 conversas julgadas só pelo computador."""
+    done = {one["codigo"] for one in answers if one.get("veredito")}
+    late = {where["no lugar de"] for where in key.values() if where["no lugar de"]}
+    missing = [code for code in key if code not in done]
+    return missing, [code for code in missing if code in late]
 
 
 def suspects(key: dict, first: list[list[dict]]) -> list[dict]:
@@ -478,7 +497,9 @@ def main() -> None:
     parser.add_argument("--round", action="append", default=[], help="tipo:arquivo da rodada gravada (leitura, compra, fechamento)")
     parser.add_argument("--sets", nargs="*", default=[], help="os roteiros do fechamento: o que a prova muda na loja antes e no meio da conversa")
     parser.add_argument("--planted", help="as conversas com erro plantado (FORMATO-PLANTADAS.md)")
-    parser.add_argument("--readers", nargs="*", default=[], help="as respostas dos leitores, um arquivo por leitor")
+    parser.add_argument("--readers", nargs="*", default=[], help="as respostas dos leitores, um por leitor; as das originais (leitor-depois) "
+                                                                 "vão juntas, no mesmo arquivo ou com '+': a.json+a-depois.json")
+    parser.add_argument("--incomplete", action="store_true", help="aceita leitor que não respondeu todas as conversas (a conta sai marcada)")
     parser.add_argument("--seed", default="cegas")
     parser.add_argument("--chars", type=int, default=26000, help="o tamanho de cada parte, em letras")
     args = parser.parse_args()
@@ -524,11 +545,18 @@ def main() -> None:
               f"conversas com suspeita do padrão de texto {sum(bool(where['suspeitas do padrão de texto']) for where in key.values())}")
         return
     key = json.loads((out / "chave.json").read_text(encoding="utf-8"))
-    answers = [json.loads(Path(path).read_text(encoding="utf-8")) for path in args.readers]
+    answers = [[one for part in path.split("+") for one in json.loads(Path(part).read_text(encoding="utf-8"))] for path in args.readers]
     if args.step == "suspects":
+        short = False
         for path, one in zip(args.readers, answers, strict=True):
             found, planted = found_planted(key, one)
             print(f"{Path(path).name}: achou {found} de {planted} plantadas" + ("" if not planted or found >= min(NEED, planted) else "  -> NÃO VALE: leia outro"))
+            missing, late = unread(key, one)
+            if missing:                 # as originais das plantadas (leitor-depois) também são lidas pelos dois e entram na conta
+                short = True
+                print(f"{Path(path).name}: FALTA a resposta de {len(missing)} conversas, das quais {len(late)} são originais de {AFTER}/")
+        if short and not args.incomplete:
+            raise SystemExit(f"a segunda passada não foi montada: junte as respostas que faltam (as de {AFTER}/ vão com '+'), ou passe --incomplete")
         listed = suspects(key, answers)
         (out / "suspeitas.json").write_text(json.dumps(listed, ensure_ascii=False, indent=1), encoding="utf-8")
         (out / "primeira-passada.json").write_text(json.dumps(answers, ensure_ascii=False), encoding="utf-8")
@@ -539,6 +567,10 @@ def main() -> None:
         print(f"{len(listed)} suspeitas em {len({one['codigo'] for one in listed})} conversas: {out / READER / 'segunda-passada.md'}")
         return
     listed = json.loads((out / "suspeitas.json").read_text(encoding="utf-8"))
+    first = json.loads((out / "primeira-passada.json").read_text(encoding="utf-8")) if (out / "primeira-passada.json").exists() else []
+    gaps = [len(unread(key, one)[0]) for one in first]
+    if any(gaps):
+        print(f"ATENÇÃO: conta INCOMPLETA: na primeira passada faltaram respostas (por leitor: {gaps}); essas conversas só têm o juízo do computador")
     result = decide(key, listed, answers)
     (out / "resultado.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     print(tally(key, result))
