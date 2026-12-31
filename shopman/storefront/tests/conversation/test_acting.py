@@ -1135,8 +1135,18 @@ def test_the_exact_hour_before_the_item_is_ready_is_refused_as_ever(world):
     journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
     act(world, receive(mode="pickup", day=_in(1).isoformat()))
     told = act(world, put("BRI", 1), receive(time="10:30"), slot="m2:1")
-    assert "Brioche" in told.block.text and told.block.text.endswith("temos: a partir das 15h. Qual horário você prefere?"), told.block.text
+    only = f"Brioche disponível a partir das 15h. Para {_day(1)}, com estes itens, só temos a partir das 15h. Gostaria desse horário?"
+    assert told.block.text.endswith(f". {only}") and told.block.text.count("isponível") == 1, told.block.text        # o recibo do item não o repete
     assert not cart(world).data["delivery_time_slot"] and items(cart(world))["Brioche"] == 1
+    assert act(world, receive(time="15:00"), slot="m3:1").block.text == "Fica a partir das 15h."        # "pode ser"
+
+
+def test_the_receipt_still_says_when_each_item_is_ready_if_they_differ(world):
+    """A lista de horários é da sacola inteira: quem está pronto antes, e quem a segura, só o recibo diz."""
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
+    journey.seed_product("CRO", "Croissant", 1200, stock_qty=60)
+    told = act(world, put("CRO", 1), put("BRI", 1), receive(mode="pickup", day=_in(1).isoformat(), time="19:00")).block.text
+    assert "Disponível a partir das 9h (Pão de campanha e Croissant) e a partir das 15h (Brioche)." in told and told.endswith("Gostaria desse horário?"), told
 
 
 def test_a_day_where_nothing_fits_asks_the_day_and_not_the_hour(world):
