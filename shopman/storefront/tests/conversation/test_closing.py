@@ -778,10 +778,21 @@ def test_a_cancelled_order_is_said_once_with_the_money(world):
     assert "Cancelado. Pedido cancelado" not in "".join(block.text for block in look(world).blocks)
 
 
-def test_a_question_in_the_middle_leaves_the_summary_waiting_and_says_nothing_was_registered(world):
+def test_a_question_in_the_middle_is_answered_and_the_total_with_the_question_comes_back(world):
     ask = ready(world)
     out, _record = _turn(world, "até que horas dá para retirar?", Say(("Até as 19h.",)), armed=ask)
-    assert out.parts == ("Até as 19h.", look(world).missing) and out.ask is None and "registr" in out.parts[-1]
+    assert [part.replace("\u00a0", " ") for part in out.parts] == ["Até as 19h.", "Total: R$ 50,00. Posso registrar?"] and out.ask == ask
+
+
+def test_the_question_to_cancel_comes_back_too_and_its_yes_cancels(world):
+    order = ordered(world)
+    act(world, Call("cancel", {"order": order.ref}), slot="m2:1")
+    ask = look(world).ask
+    out, _record = _turn(world, "vocês abrem amanhã?", Say(("Abrimos.",)), armed=ask)
+    assert out.parts == ("Abrimos.", ask.block.text.split("\n")[-1]) and out.ask == ask and order.ref in out.parts[-1]
+    _turn(world, "sim", armed=out.ask, readers=(lambda _shown, _said: (True, False),) * 2)
+    order.refresh_from_db()
+    assert order.status == "cancelled"
 
 
 def test_a_no_in_the_turn_says_once_that_nothing_was_registered(world):

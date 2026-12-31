@@ -339,7 +339,8 @@ class _Change:
         if not day and (lapsed := requirements.lapsed_day(self.data)):
             self._set(**lapsed)
             self.last = f"O dia combinado já passou. {ASKS['delivery_date']}"
-        aims, wants = ({(call.offer, frozenset({**call.args, **same}.items())) for call in self.asked.puts} for same in ({"total_in_cart": 0}, {}))
+        wants = {(call.offer, frozenset(call.args.items())) for call in self.asked.puts}
+        aims = {(call.offer, frozenset({**call.args, "total_in_cart": 0}.items())) for call in self.asked.puts}
         if len(aims) < len(wants):        # dois totais para o mesmo item: valeria o último
             raise Refused(*CLASH)
         grows = [call for call in self.asked.puts if not self._put(call, less=True)]
@@ -479,7 +480,8 @@ class _Change:
                  ("agora são", [new[key] for key in new if key in old and new[key].qty != old[key].qty]))
         items = ", ".join(f"{verb} {join_words([f'{json_quantity(line.qty)} × {line.name}' for line in lines])}" for verb, lines in steps if lines)
         items = items.replace("agora são 1 ×", "agora é 1 ×")
-        hourless, was = (seen.get("delivery_time_slot") == reading.NO_SLOT for seen in (data, had))
+        hourless = data.get("delivery_time_slot") == reading.NO_SLOT
+        was = had.get("delivery_time_slot") == reading.NO_SLOT
         mode, day, slot, pay = (term if term != past else "" for term, past in zip(reading.terms(data), reading.terms(had), strict=True))
         chosen = [(to := ", ".join(filter(None, ["" if where else mode, day]))) and f"para {to}", not hourless and slot, pay and f"com {pay}"]
         fee, outside = cart.delivery_fee_display != before.delivery_fee_display and cart.delivery_fee_display, where and cart.delivery_zone_error
@@ -489,7 +491,8 @@ class _Change:
         if (said or not outside) and (old or new) and cart.grand_total_display != before.grand_total_display:
             said[-1:] = [", e ".join([*said[-1:], f"o total é {cart.grand_total_display}" if new else "a sua sacola ficou vazia"])]
         said += [OUTSIDE, WAY_IN] if outside else []
-        past, now = ({key: _when(line, seen) for key, line in lines.items()} for lines, seen in (({} if was else old, had), ({} if hourless else new, data)))
+        past = {} if was else {key: _when(line, had) for key, line in old.items()}
+        now = {} if hourless else {key: _when(line, data) for key, line in new.items()}
         fresh = defaultdict(list)        # o que entrou sempre diz quando; o que já estava, só se o dia novo mudou a hora
         for key, when in now.items():
             if when and when != past.get(key):
@@ -497,7 +500,9 @@ class _Change:
         once = all("disponível a partir" in when for when in fresh)        # a primeira já disse "disponível"
         lost = hourless and (self.asked.receive["time"] or not was and had.get("delivery_time_slot"))        # a hora pedida, ou a que havia: o resumo não basta
         said += [join_words([(when.replace("disponível ", "") if at and once else when)
-                                + (f" ({join_words(names)})" if len({*now.values()}) > 1 else "") for at, (when, names) in enumerate(fresh.items())]), hourless and (lost or not was) and reading.HOURLESS]
+                                + (f" ({join_words(names)})" if len({*now.values()}) > 1 else "") for at, (when, names) in enumerate(fresh.items())])]
+        if hourless and (lost or not was):
+            said.append(reading.HOURLESS)
         for one in filter(None, map(reading._joined, said)):
             self.told.append((one, one.replace(f": {self.asked.shown}", "") if where else "", "" if where or lost else ORDER))
         self._warn(old)

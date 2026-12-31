@@ -235,9 +235,24 @@ def test_an_answered_question_shows_the_state_even_if_it_was_not_the_last_messag
     assert out.parts[:2] == ("Registrado para Ana Lima.", "Livro: Dom. Registrado: E1.")
 
 
-def test_speech_beside_a_standing_question_does_not_arm_it():
-    out, _, _ = run(Library(book="Dom"), Desk(text("hum"), **ARMED), Say(("Fechado!",)))
-    assert out.parts == ("Fechado!", "Ainda não registrei.") and out.ask is None
+def test_after_an_answer_the_same_question_comes_back_with_only_its_last_line():
+    class Long(Library):
+        @property
+        def ask(self):
+            ask = super().ask
+            return ask and replace(ask, block=Block(f"Livro: {self.book}.\nPrazo: {self.days} dias. Posso registrar?", "o livro\no prazo; a casa pergunta se registra"))
+
+    store = Long(book="Dom", days=3, topic="loan")
+    out, _, _ = run(store, Desk(text("que horas abre?"), **ARMED), Say(("Das 9h às 18h.",)))
+    assert out.parts == ("Das 9h às 18h.", "Prazo: 3 dias. Posso registrar?") and out.ask == store.ask
+    assert out.read.endswith("\no prazo; a casa pergunta se registra") and "Livro" not in "".join(out.parts)
+
+    out, _, _ = run(store, Desk(text("e aí?"), **ARMED), Say(("Gostaria de outro?",)))      # a IA perguntou: a da casa espera
+    assert out.parts == ("Gostaria de outro?", "Ainda não registrei.") and out.ask is None
+    out, _, _ = run(store, Desk(text("e aí?"), **{**ARMED, "armed": "loan:Iaiá"}), Say(("Das 9h às 18h.",)))      # mudou por fora: inteira
+    assert out.parts[-1] == store.ask.block.text and out.ask == store.ask
+    out, _, _ = run(store, Desk(text("quero o Dom por 3 dias"), **ARMED), pick(), Say(("Claro.",)))      # a curta não conta o que o recibo conta
+    assert out.parts == ("Separei Dom.", "Claro.", "Prazo: 3 dias. Posso registrar?")
 
 
 @pytest.mark.parametrize(("late", "readers", "registers"), [(0, 2, True), (8, 2, False), (0, 1, False)])

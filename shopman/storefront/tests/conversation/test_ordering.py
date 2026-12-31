@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
@@ -20,6 +21,7 @@ from shopman.shop.models import DeliveryDistanceBand, DeliveryZone
 from shopman.shop.services import attributes, order_view_link, waitlist
 from shopman.shop.tests.test_teto_proposto_dia_sem_plano import _sugestao
 from shopman.storefront.conversation import closing, reading, shell
+from shopman.storefront.conversation.closing import ClosingStore
 from shopman.storefront.conversation.shelf import ShopShelf
 from shopman.storefront.tests.conversation._phone import CPF, SUBJECT, ask, say
 from shopman.storefront.tests.conversation.test_acting import (  # noqa: F401
@@ -30,7 +32,7 @@ from shopman.storefront.tests.conversation.test_acting import (  # noqa: F401
     put,
     receive,
 )
-from shopman.storefront.tests.conversation.test_closing import act, ordered, ready
+from shopman.storefront.tests.conversation.test_closing import _more, act, ordered, ready
 from shopman.storefront.tests.conversation.test_reading import _in
 from shopman.storefront.tests.e2e import _journey as journey
 
@@ -80,6 +82,43 @@ def test_the_pix_that_is_born_later_reaches_the_person_by_itself(asked, settings
     assert code and [code in one for one in asked.heard[before:]].count(True) == 1, asked.heard[before:]
 
 
+def test_the_queue_of_the_batch_says_the_same_as_the_page_and_there_is_no_pix_yet(asked):
+    """"já fiz o pix", com o pedido na fila da fornada: a página diz que nada foi cobrado, e a conversa não dizia."""
+    waiting = "Quando a fornada ficar pronta, avisamos para você confirmar. Nada foi cobrado ainda."
+    heard = asked.says("sim")
+    order = Order.objects.get()
+    assert waitlist.state_for(order) == waitlist.FERMATA and heard.count(waiting) == 1 and "fila de espera" in heard, heard
+    asked.says("já fiz o pix", say("Ainda não há código."))
+    views = next("\n".join(table["views"]) for table in map(json.loads, asked.mind.read[::-1]) if "views" in table)
+    assert reading.NO_PIX in views and waiting in views
+
+
+@pytest.mark.parametrize("method", ["pix", "card"])
+def test_each_moment_of_the_queue_is_said_as_the_page_says_it(asked, method):
+    """Nos dois, a cobrança espera a fila: com cartão, a conversa dizia "Tente gerar o pagamento de novo" em cada momento."""
+    asked.says("sim")
+    order = Order.objects.get()
+    order.data["payment"] = {"method": method}
+    order.save(update_fields=["data"])
+
+    def said(**state):
+        waitlist._write_state(order, sku="PAO", **state)
+        return asked.says("como está?", ask("order", order=order.ref), say()), "\n".join(
+            block.read for block in ClosingStore().look(Party(str(asked.talk.pk), "verified", 0), "order", {"order": order.ref}).blocks)
+
+    waiting = asked.says("cadê?", ask("order", order=order.ref), say())
+    assert "fila de espera" in waiting and "Nada foi cobrado ainda." in waiting and "gerar o pagamento" not in waiting, waiting
+    called, read = said(state=waitlist.CONFIRMING, deadline=(timezone.now() + timedelta(minutes=9)).isoformat())
+    how = 'Para confirmar, toque em "Confirmar meu pedido" na página do pedido.'
+    assert "Chegou a sua vez!" in called and how in called and how in read and "Nada foi cobrado ainda" not in called
+    waitlist._write_state(order, deadline=(timezone.now() - timedelta(minutes=1)).isoformat())
+    assert waitlist.sweep_expired() == 1
+    order.refresh_from_db()
+    gone, _read = said(state=waitlist.RELEASED)
+    assert "A vaga passou a vez. O prazo de confirmação passou" in gone and "Nada foi cobrado" in gone, gone
+    assert "Avisamos em seguida" not in gone and "Quando a fornada" not in gone and "gerar o pagamento" not in called + gone
+
+
 def test_the_yes_repeated_makes_no_other_order(asked):
     asked.says("sim")
     asked.takes_a_minute()
@@ -88,9 +127,36 @@ def test_the_yes_repeated_makes_no_other_order(asked):
 
 
 def test_the_yes_in_a_hurry_or_that_is_not_only_yes_makes_no_order(asked):
-    assert "ainda não foi registrado" in asked.says("sim, mas com três", say("Um momento."))
-    asked.says("quero fechar", ask("close"), say())
-    assert "ainda não foi registrado" in asked.says("sim", say("Um momento."))        # em cima da pergunta: ela não leu
+    assert asked.says("sim, mas com três", say("Um momento.")).endswith("Posso registrar?")
+    assert asked.says("sim", say("Um momento.")).endswith("Posso registrar?")        # em cima da pergunta: ela não leu
+    assert not Order.objects.exists()
+
+
+def test_the_question_comes_back_short_after_each_answer_and_its_yes_makes_the_order(asked):
+    for said, answer in (("sim, mas até que horas abrem?", "Até o fim da tarde."), ("e amanhã?", "Também."), ("obrigada", "Imagina 💛")):
+        assert asked.says(said, say(answer)).replace("\u00a0", " ") == f"{answer}\n\nTotal: R$ 50,00. Posso registrar?"
+    asked.takes_a_minute()
+    asked.says("sim")
+    assert Order.objects.get().total_q == 5000
+
+
+@pytest.mark.parametrize("said", ["sim", "e domingo?"])
+def test_a_cart_that_changed_outside_after_the_short_question_brings_the_whole_summary(asked, said):
+    """O sim dado à curta vale para o que a pessoa leu no resumo, e não para o que o site fez depois."""
+    assert "Seu pedido:" not in asked.says("abrem amanhã?", say("Abrimos."))
+    asked.takes_a_minute()
+    _more(asked.world)
+    heard = asked.says(said, say("Domingo, não."))
+    assert "3 × Pão de campanha" in heard and heard.endswith("Posso registrar?") and not Order.objects.exists(), heard
+    asked.takes_a_minute()
+    asked.says("sim")
+    assert Order.objects.get().total_q == 7500
+
+
+def test_the_question_waits_when_the_model_asks(asked):
+    assert asked.says("será?", say("Gostaria de mudar algo?")).endswith("O seu pedido ainda não foi registrado.")
+    asked.takes_a_minute()
+    asked.says("sim", say("O que gostaria de mudar?"))
     assert not Order.objects.exists()
 
 
