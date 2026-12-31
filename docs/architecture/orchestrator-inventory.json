@@ -8797,6 +8797,7 @@
             "option_labels",
             "orderable_ceiling",
             "orderable_for_skus",
+            "pack_sizes",
             "planned_supply_for_skus",
             "price_q_for_product",
             "product_exists",

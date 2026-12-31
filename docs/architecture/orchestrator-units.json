@@ -6624,6 +6624,7 @@
           "path": "shopman/shop/services/business_calendar.py",
           "symbols": [
             "_day_shifts",
+            "has_special_hours",
             "shifts_for",
             "weekly_shifts"
           ]
