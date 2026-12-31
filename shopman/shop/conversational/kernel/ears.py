@@ -39,7 +39,8 @@ pessoa disse (`said`) ou o que já foi conversado (`before`) não prova nada.
 
 Aprove a frase se, lida como resposta a `said`, tudo o que ela afirma sobre a casa, o que ela oferece, o pedido ou o
 que foi feito está ali, com o mesmo sentido e da mesma coisa: o mesmo item, o mesmo dia, a mesma medida. Aprove também
-cortesia, pergunta à pessoa e a frase que admite não saber.
+cortesia, a frase que admite não saber e a pergunta à pessoa, mas a que propõe um item, um dia ou uma quantidade afirma que
+a casa os tem: só passa se a mesa mostra aquele item, naquele dia.
 
 Não aprove a frase que diz feito o que `results` não diz feito, que contraria a mesa, que promete, ou que garante
 ou tranquiliza sobre saúde, dinheiro ou prazo sem apoio na mesa. Com uma pergunta da casa em `ask`, não aprove a
