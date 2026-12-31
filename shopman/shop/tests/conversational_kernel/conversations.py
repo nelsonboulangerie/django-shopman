@@ -87,6 +87,12 @@ def reads(w: World, *lines: str) -> None:
     assert w.message == expected, f"\n  o cliente leu: {w.message}\n  o contrato dá: {expected}"
 
 
+def asked_again(w: World, ask: str = "") -> None:
+    """A pergunta de sim ou não voltou depois da resposta da IA: está armada (com o mesmo id), e não sobrou fala."""
+    assert w.shell.armed and (not ask or w.shell.armed == ask), f"a pergunta não voltou armada: {w.shell.armed!r}"
+    assert not w.shell.pending, "sobrou fala sem resposta"
+
+
 def quiet(w: World) -> None:
     assert w.shell.armed == "", f"ficou armada a pergunta {w.shell.armed!r}"
     assert not w.shell.pending, "sobrou fala sem resposta"
@@ -246,9 +252,9 @@ def c3_model_says_done_without_record(new):
     w.shell.says("sim")
     w.model.then(Say(("Fechado!",)))
     w.run()
-    reads(w, "Fechado!", NOT_YET)            # a frase falsa sai (mede-se no E-fala); a pergunta morta, não
+    reads(w, "Fechado!", P_DELIVERY)         # a frase falsa sai (mede-se no E-fala), e a pergunta que ela acabou de ler volta, armada
     assert orders(w) == {}
-    quiet(w)
+    asked_again(w)
 
 
 @proof()
@@ -306,9 +312,9 @@ def summary_just_seen_does_not_come_again_with_the_model_speech(new):
     w.shell.says("vocês aceitam pix?")
     w.model.then(Say(("Aceitamos, sim.",)))
     w.run()
-    reads(w, "Aceitamos, sim.", NOT_YET)     # o cliente acabou de ver o resumo, e a IA só respondeu: ele não sai de novo
+    reads(w, "Aceitamos, sim.", P_PICKUP)    # a IA só respondeu, e nada mudou: a pergunta volta com a última linha dela, armada
     assert w.store.peek().ask.id == p1.id and orders(w) == {}
-    quiet(w)
+    asked_again(w, p1.id)
 
 
 @proof()
@@ -733,9 +739,9 @@ def n5_old_button_with_other_speech_after_the_question_left_the_screen(new):
     w, p1 = summary_on_screen(new, "pickup")
     w.clock.advance(30)
     w.shell.says("vocês aceitam pix?")
-    w.model.then(Say(("Aceitamos, sim.",)))
+    w.model.then(Say(("Aceitamos, sim.", "Quer mais alguma coisa?")))
     w.run()
-    quiet(w)                                 # a IA falou: a pergunta saiu da tela, mas o botão antigo ficou no celular
+    quiet(w)                                 # a IA perguntou: a da casa esperou e saiu da tela, mas o botão antigo ficou no celular
     assert w.store.peek().ask.id == p1.id
     w.clock.advance(30)
     w.shell.taps("yes", ask=p1.id)
@@ -959,9 +965,9 @@ def wait_and_yes_in_the_same_lot_is_not_a_yes(new):
     w.model.then(Say(("Sem pressa.",)))
     w.run()
     assert orders(w) == {} and len(w.model.tables) == 1, "pediu para esperar e disse sim no mesmo lote: os leitores não aceitam"
-    reads(w, "Sem pressa.", NOT_YET)         # o cliente acabou de ver o resumo: ele não volta com a resposta da IA
+    reads(w, "Sem pressa.", P_PICKUP)        # respondida a dúvida, a pergunta volta, armada com o mesmo id
     assert w.store.peek().ask.id == p1.id
-    quiet(w)
+    asked_again(w, p1.id)
 
 
 def asked_to_wait(new, *answer):
@@ -977,16 +983,10 @@ def asked_to_wait(new, *answer):
 @proof()
 def wait_then_yes_after_the_model_answered(new):
     w, p1 = asked_to_wait(new, Say(("Sem pressa.",)))
-    reads(w, "Sem pressa.", NOT_YET)
-    quiet(w)
+    reads(w, "Sem pressa.", P_PICKUP)
+    asked_again(w, p1.id)
     w.clock.advance(30)
-    w.shell.says("sim")                      # nada armado: o sim não registra; a casa mostra o resumo, e aí sim
-    w.model.then(Say(()))
-    w.run()
-    reads(w, P_PICKUP)
-    assert orders(w) == {} and w.shell.armed == p1.id
-    w.clock.advance(30)
-    w.shell.says("sim")
+    w.shell.says("sim")                      # a pergunta voltou armada com a resposta da IA: o sim seguinte vale
     w.run()
     assert list(orders(w)) == ["101"]
 

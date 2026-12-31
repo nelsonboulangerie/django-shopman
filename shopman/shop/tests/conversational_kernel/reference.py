@@ -180,8 +180,11 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     if any(b.sole for b in (*house, *(r.block for r in receipts))):
         kept = ()
     ask = root.ask
-    if ask is not None and ask.kind == "consent" and ("?" in "".join(kept) or (kept and ask.id == conv.armed)):
-        ask = None                          # uma mensagem, uma pergunta: o resumo espera
+    short = False
+    if ask is not None and ask.kind == "consent" and "?" in "".join(kept):
+        ask = None                          # uma mensagem, uma pergunta: a IA perguntou, e o resumo espera
+    elif ask is not None and ask.kind == "consent" and kept and ask.id == conv.armed:
+        short = True                        # a IA só respondeu, e a pergunta é a que a pessoa acabou de ler: volta a última linha dela
     told = [r.block for r in receipts if not (ask is not None and r.topic and r.topic == ask.topic)]     # o que a pergunta já conta não sai ao lado dela
     blocks = list(dict.fromkeys((*told, *house)))       # cada recibo sai uma vez
     # A pergunta do que falta: sai se a IA calou; se a IA falou, sai só quando algo mudou neste turno, ela não perguntou nada
@@ -193,7 +196,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     # A ordem da mensagem: a loja conta, a IA fala, a loja pergunta. A frase da casa sai no lugar da fala da IA; se a fala
     # passou inteira na conferência, ela sai, e a frase da casa vem depois dela.
     tells = [(reason, reason) for reason in reasons] + [(b.text, b.read) for b in blocks]
-    asks = ([(missing, missing)] if missing else []) + ([(ask.block.text, ask.block.read)] if ask is not None else [])
+    asks = ([(missing, missing)] if missing else []) + ([(ask.block.text.split("\n")[-1], ask.block.read.split("\n")[-1]) if short else (ask.block.text, ask.block.read)] if ask is not None else [])
     speech = [(" ".join(kept), " ".join(kept))] if kept else []
     why = [name for name, bad in (("sem fala", not spoke), ("sem destino", stray),
                                   ("incerto", any(r.state == "unknown" for r in receipts)), ("vazia", not (tells or speech or asks))) if bad]
