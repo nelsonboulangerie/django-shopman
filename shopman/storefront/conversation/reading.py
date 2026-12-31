@@ -693,7 +693,7 @@ def _order(page: _Page, order: str, send: str = "") -> None:
     if sends:
         code = pix_code(shown, order)
         page.blocks += [Block(f"{told}\n{FOLLOW.format(url=order_view_link.url_for(found))}", f"{SAYS}: {read} [link do pedido]"), *code]
-        page.add(ref, f"o link {'e o código Pix ' if code else ''}a pessoa recebe de novo agora, nesta mesma resposta, depois das suas frases")
+        page.add(ref, f"a casa já responde com o link{' e, na mensagem seguinte, o código Pix' if code else ''}: não diga onde {'estão' if code else 'está'}")
     else:
         page.add(ref, " ".join(read.split()))
     if not page.opens(found):       # aqui sai o estado, e o resto não

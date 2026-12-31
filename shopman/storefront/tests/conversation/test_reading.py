@@ -481,7 +481,7 @@ def test_who_only_has_the_address_of_the_channel_hears_the_state_and_no_more(wor
     assert closed.blocks == () and "Falta só o pagamento." in closed.read and reading.PIX_NEXT not in closed.read
 
 
-AGAIN = "a pessoa recebe de novo agora, nesta mesma resposta"
+AGAIN = "a casa já responde com o link"
 
 
 def _pays(order, moment="accepted", **payment) -> None:
@@ -494,10 +494,10 @@ def test_the_table_says_the_link_and_the_pix_code_go_again_now(world):
     order = world.buy()
     looks = {offer.ref: offer for offer in world.look().offers}
     assert "manda de novo o link e o código Pix, se ele ainda vale" in looks["order"].what and "send" in looks["order"].args
-    assert f"o link {AGAIN}" in world.look("order", order=order.ref, send="link").read
+    assert f"{AGAIN}: não diga onde está" in world.look("order", order=order.ref, send="link").read
     _pays(order, expires_at=(timezone.now() + timedelta(minutes=9)).isoformat())
     view = world.look("order", order=order.ref, send="link")
-    assert f"o link e o código Pix {AGAIN}" in view.read
+    assert f"{AGAIN} e, na mensagem seguinte, o código Pix: não diga onde estão" in view.read
     assert PLANTED["pix"] not in view.read and [block.text for block in view.blocks].count(PLANTED["pix"]) == 1
 
 
@@ -524,7 +524,7 @@ def test_the_table_never_promises_a_code_that_is_worth_nothing(world, moment):
     late = (timezone.now() - timedelta(minutes=9)).isoformat()
     _pays(order, "cancelled" if moment == "cancelado" else "accepted", **({"status": "captured"} if moment == "pago" else {"expires_at": late}))
     view = world.look("order", order=order.ref, send="link")
-    assert f"o link {AGAIN}" in view.read and "código Pix" not in view.read
+    assert AGAIN in view.read and "código Pix" not in view.read
     assert PLANTED["pix"] not in [block.text for block in view.blocks]
 
 
