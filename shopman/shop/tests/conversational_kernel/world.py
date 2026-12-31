@@ -497,6 +497,7 @@ class FakeStore:
                     if not offer.enabled:
                         raise self.refuse(offer.reason)
                 receipt = self.receipt([line for item in change for line in self.apply(item)])
+                receipt = dataclasses.replace(receipt, moved=self.state != before)       # a loja diz se o que se pediu mudou algo de verdade
         except Refusal as refusal:                 # tudo ou nada
             self.state = before
             return Receipt("refused", refusal.block)

@@ -1493,6 +1493,33 @@ def the_house_question_for_what_is_missing_follows_who_asked(new):
     quiet(w)
 
 
+# ── A pergunta do que falta: sempre, menos quando algo mudou e ela acabou de ser feita ──
+@proof()
+def the_question_is_spared_only_when_something_really_changed_and_it_was_just_asked(new):
+    w = new(Bakery)
+    w.shell.says("põe um pão")
+    w.model.then((put("pao", 1),), Say(("Coloquei.",)))
+    w.run()
+    reads(w, "Entrou: 1 Pão.", "Coloquei.", "Prefere entrega ou retirada?")       # mudou, e ainda não tinha perguntado: pergunta
+    w.clock.advance(30)
+    w.shell.says("e um pão de queijo")
+    w.model.then((put("queijo", 1),), Say(("Pronto.",)))
+    w.run()
+    reads(w, "Entrou: 1 Pão de Queijo.", "Pronto.")       # mudou de verdade, e a mensagem anterior terminou com a pergunta: não repete
+    w.clock.advance(30)
+    w.shell.says("isso, um pão de queijo")
+    w.model.then((put("queijo", 1),), Say(("Já está.",)))
+    w.run()
+    assert w.store.state["cart"] == {"pao": 1, "queijo": 1}
+    assert w.message.endswith("Já está. Prefere entrega ou retirada?"), f"o recibo diz que nada mudou: não é mudança, e a casa pergunta: {w.message}"
+    w.clock.advance(30)
+    w.shell.says("isso mesmo")
+    w.model.then((put("queijo", 1),), Say(("Certo.",)))
+    w.run()
+    assert w.message.endswith("Certo. Prefere entrega ou retirada?"), f"nada mudou e já tinha perguntado: repete: {w.message}"
+    quiet(w)
+
+
 # ── O que foi feito no turno não se refaz, nem com outro resultado ───────────
 @proof()
 def what_was_done_is_not_redone_with_another_result(new):

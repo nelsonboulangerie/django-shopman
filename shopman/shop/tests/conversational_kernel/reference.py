@@ -191,7 +191,12 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     # A pergunta do que falta: sai se a IA calou; se a IA falou, sai só quando algo mudou neste turno, ela não perguntou nada
     # e a última mensagem ainda não a trazia. Se a IA perguntou, a da casa espera.
     waits = root.ask is not None        # o resumo que espera a vez dele: a casa diz que ainda não registrou
-    missing = root.missing if ask is None and (waits or "?" not in "".join(kept)) else ""       # se ninguém perguntou, a casa fecha com o que falta
+    # A casa sempre fecha com o que falta, menos quando algo mudou de verdade neste turno e a mensagem anterior já terminou com
+    # essa mesma pergunta. O recibo que diz que nada mudou não conta como mudança. Se a IA perguntou, a da casa espera.
+    changed = any(r.state == "applied" and r.moved for r in receipts)
+    asked_before = bool(root.missing) and conv.shown.rstrip().endswith(root.missing)
+    spared = changed and asked_before
+    missing = root.missing if ask is None and (waits or ("?" not in "".join(kept) and not spared)) else ""
     # A ordem da mensagem: a loja conta, a IA fala, a loja pergunta. A frase da casa sai no lugar da fala da IA; se a fala
     # passou inteira na conferência, ela sai, e a frase da casa vem depois dela.
     tells = [(reason, reason) for reason in reasons] + [(b.text, b.read) for b in blocks]
