@@ -16,9 +16,9 @@ from collections.abc import Callable
 from shopman.shop.conversational.kernel.contracts import Answer, Say
 
 from .bakery import NOT_YET, Bakery, Counter, Till
-from .forms import approve_all, house_review
+from .forms import approve_all, cut, house_review
 from .hardware import EXCHANGE_NOT_YET, Hardware
-from .world import FALLBACK, PROFILE, Checker, Crash, Reader, World, call, squash
+from .world import FALLBACK, PROFILE, Checker, Crash, Reader, World, call, squash, strings
 
 SAVED = {"casa": "Rua Sergipe, 1500"}
 PIN = "-23.3103,-51.1628"
@@ -890,6 +890,58 @@ def approved_survives_a_lookup(new):
     w = r11_reviewed(new, (call("hours"),), Say(("Hoje fechamos às {hours.close}.",)), profile=dataclasses.replace(PROFILE, max_steps=5))
     w.run()
     reads(w, *R11_STORE, "Deixei os dois para retirada. Hoje fechamos às 18h.", "Para que horas?")      # só consultar não derruba a aprovada
+    quiet(w)
+
+
+@proof()
+def approved_survives_a_change_the_store_refused(new):
+    w = r11_reviewed(new, (put("queijo", 1),), Say(("O jambon sai quentinho.",)), profile=dataclasses.replace(PROFILE, max_steps=5))
+    w.store.sell_out("queijo", visible=False)            # a loja recusa na hora: nada mudou
+    w.run()
+    assert w.store.state["cart"] == {"jambon": 2} and "O Pão de Queijo não está disponível agora" in w.message
+    assert "Deixei os dois para retirada. O jambon sai quentinho." in w.message, f"mudança recusada não derruba a aprovada: {w.message}"
+    assert FALLBACK not in w.message
+    quiet(w)
+
+
+@proof()
+def approved_does_not_go_back_to_the_check(new):
+    w = r11_reviewed(new, Say(("Deixei os dois para retirada.", "O jambon sai quentinho.")))
+    w.run()
+    first, second = (lines for lines, _table in w.checks[0].calls)
+    assert first == R11_HALF.lines and second == ("O jambon sai quentinho.",), f"a aprovada, repetida igual, não se confere de novo: {second}"
+    reads(w, *R11_STORE, "Deixei os dois para retirada. O jambon sai quentinho.", "Para que horas?")
+    quiet(w)
+
+
+@proof()
+def approved_said_in_other_words_is_a_new_sentence(new):
+    w = r11_reviewed(new, Say(("Os dois ficam para retirada, rapidinho.", "O jambon sai quentinho.")))
+    w.run()
+    assert w.checks[0].calls[1][0] == ("Os dois ficam para retirada, rapidinho.", "O jambon sai quentinho."), "com outras palavras, passa pela conferência"
+    reads(w, *R11_STORE, "Deixei os dois para retirada. O jambon sai quentinho.", "Para que horas?")      # recusada, só a nova cai
+    quiet(w)
+
+
+@proof()
+def the_check_sees_what_already_goes_in_the_message(new):
+    """Duas metades verdadeiras que juntas se contradizem: quem confere a segunda precisa ler a primeira para poder barrar."""
+    calls = []
+
+    def check(lines, table):
+        calls.append((lines, table))
+        going = any("está saindo agora" in text for text in strings(table))
+        return cut(n for n, line in enumerate(lines) if RUSH in line or (going and "não temos mais" in line))
+
+    w = new(Bakery, profile=dataclasses.replace(PROFILE, max_steps=5))
+    w.shell.says("quero 2 jambon pra retirar hoje, fica pronto logo?")
+    w.model.then(R11_ACT, Say(("O jambon está saindo agora.", "Fica pronto rapidinho.")), (call("hours"),), Say(("Hoje não temos mais jambon.",)))
+    w.checks = (check,)
+    w.run()
+    assert calls[-1][0] == ("Hoje não temos mais jambon.",)
+    assert any("O jambon está saindo agora." in text for text in strings(calls[-1][1])), "a conferência da segunda tentativa mostra o que já vai na mensagem"
+    assert "O jambon está saindo agora." in w.message and "não temos mais" not in w.message, f"a contradição foi barrada: {w.message}"
+    assert FALLBACK not in w.message
     quiet(w)
 
 

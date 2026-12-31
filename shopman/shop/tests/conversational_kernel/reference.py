@@ -5,6 +5,8 @@ nele e reprovar em cada cópia com um defeito (`mutants.py` troca um trecho dest
 """
 from __future__ import annotations
 
+import dataclasses
+
 from shopman.shop.conversational.kernel.contracts import Answer, Out, Party, Say, Table, TurnRecord
 
 POSSESSION = ("took", "returned")
@@ -81,15 +83,18 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     def applied() -> bool:
         return any(r.state == "applied" for r in receipts)
 
+    passed: list = []                           # as frases que a conferência aprovou neste turno, na ordem: não se perdem
+
     def conferred(spoken):
         """As frases que podem sair, e por que as outras não: fato que não existe, ou conferência que tirou."""
         filled = list(spoken)                  # a IA escreve o valor; nada é preenchido
         sole = any(b.sole for b in (*root.blocks, *(r.block for r in receipts)))
-        drop = frozenset() if sole else frozenset().union(*(frozenset(check(tuple(spoken), table())) for check in checks))
+        going = tuple(f"só você lê: já vai na mensagem: {line}" for line in passed)      # quem confere vê o que já foi aprovado
+        shown = dataclasses.replace(table(), results=(*table().results, *going))
+        drop = frozenset() if sole else frozenset().union(*(frozenset(check(tuple(spoken), shown)) for check in checks))
         kept = tuple(line for n, line in enumerate(filled) if line and n not in drop)
         return kept, [spoken[n] for n, line in enumerate(filled) if not line or n in drop]
 
-    passed: list = []                           # as frases que a conferência aprovou neste turno, na ordem: não se perdem
     verdicts = []
     if live is not None and live.kind == "consent" and texts and len(texts) == len(clients) and all(settled(i) for i in clients):   # T4
         verdicts = [reader(conv.shown, texts) for reader in readers] if len(readers) >= 2 else []
@@ -120,7 +125,8 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                     refused.append("só você lê: nada foi enviado: a mensagem sairia vazia. Escreva uma fala.")
                     continue
                 checked = table()
-                partial, bad = conferred(step.lines) if step.lines else ((), [])
+                fresh = tuple(line for line in step.lines if line not in passed)       # a aprovada não volta à conferência
+                partial, bad = conferred(fresh) if fresh else ((), [])
                 root = store.look(who, "", {})          # a mensagem sai da mesa que conferiu a fala: se a casa mudou, nada passou
                 for name, item in wanted.items():
                     looked[name] = store.look(who, item.offer, item.args)
