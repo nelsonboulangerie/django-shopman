@@ -109,6 +109,28 @@ def test_giving_up_is_asked_for_and_wanting_nothing_more_is_not_giving_up():
     assert "não querer acrescentar nada não é desistir" in rule
 
 
+def test_a_question_that_proposes_something_is_judged_by_the_table():
+    """Treino, c03: "Gostaria de deixar as 2 ciabattas para sábado?", sem sábado na mesa, passava numa vez, caía em outra ou estourava o teto."""
+    rule = " ".join(REVIEW.split())
+    assert ("Aprove também cortesia, a frase que admite não saber e a pergunta à pessoa, mas a que propõe um item, um dia ou uma quantidade "
+            "afirma que a casa os tem: só passa se a mesa mostra aquele item, naquele dia.") in rule and "cortesia, pergunta à pessoa" not in rule
+
+
+def test_who_writes_knows_the_same_rule():
+    """Propor sem consultar era barrado depois; medido, quem escreve passou de 9 para 0 em 30."""
+    assert "- Não prometa nem ofereça o que ninguém pediu. Propor item, dia ou quantidade é afirmar que a casa tem: consulte antes." in INSTRUCTION
+
+
+def test_who_is_barred_can_still_look_and_then_answer():
+    """O que voltou não obriga a reescrever: ela consulta o que faltava, e a segunda revisão já julga com aquilo na mesa."""
+    no = {"lines": [{"line": 0, "approved": False, "why": "a mesa não mostra a estante"}]}
+    out, mind = converse(Library(), Desk(text("tem o Dom?")), {"lines": ["Gostaria de levar 2?"]}, no,
+                         {"calls": [{"offer": "shelf", "args": {}}]}, {"lines": ["Temos 2 exemplares. Gostaria de levar?"]}, PASS)
+    assert mind.roles == ["step", "review", "step", "step", "review"] and out.parts == ("Temos 2 exemplares. Gostaria de levar?",)
+    assert "a mesa não mostra a estante" in mind.seen[2][1]["results"][0]
+    assert ["estante: 2 exemplares" in mind.seen[turn][1]["table"]["views"] for turn in (1, 4)] == [False, True]
+
+
 @pytest.mark.parametrize(("line", "stays"), [
     ("Abre às 9h.", True), ("Abre às 8h.", False), ("Custa R$12,50.", True),
     ("Custa 12.", False), ("Custa 12,5} hoje", False), ("Separei 2.", True), ("Veja em loja.com/a.", True),

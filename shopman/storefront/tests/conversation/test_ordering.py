@@ -251,6 +251,27 @@ def test_the_warning_of_an_allergy_told_before_comes_before_the_speech(phone):
     assert heard.index("Pão de campanha leva leite") < heard.index("Quase lá.") and heard.count("leva leite") == 1, heard
 
 
+@pytest.mark.usefixtures("atlas")
+def test_an_address_that_was_already_so_still_ends_in_the_next_step(phone):
+    where = {"text": "", "number": "", "neighborhood": "", "complement": ""}
+    phone.says("rua goiás 45", ask("address", **{**where, "text": "Rua Goiás", "number": "45"}), say())
+    for said in ("centro", "centro!"):        # na segunda, a última mensagem já fez a mesma pergunta
+        assert phone.says(said, ask("address", **{**where, "neighborhood": said.strip("!")}), say()) == (
+            f"O endereço já estava assim: nada mudou.\n\n{WHEN}")
+    assert phone.says("é 50", ask("address", **{**where, "number": "50"}), say()) == "Anotei o endereço da entrega: número 50."        # esta mudou
+
+
+def test_a_day_proposed_without_looking_is_looked_up_and_proposed_again(phone):
+    """Treino, c03: propor o sábado sem o consultar é barrado. No mesmo turno ela consulta o dia, e a proposta passa com ele na mesa."""
+    day, line = _in(1), "Gostaria de deixar o bolo para amanhã?"
+    act(phone.world, receive(mode="pickup"))
+    phone.mind.bars[line] = "a mesa não mostra o bolo amanhã"
+    assert phone.says("queria um bolo", say(line), ask("menu", group="tudo", day=day.isoformat()), say(line)) == line        # só a segunda saiu
+    first, second = ["\n".join(seen["table"]["views"]) for seen in map(json.loads, phone.mind.read) if "table" in seen]
+    of = f"Bolo de fubá, {reading._label(day)}: "
+    assert of not in first and of in second
+
+
 def test_a_question_that_did_not_arrive_is_made_again(phone):
     act(phone.world, receive(mode="pickup"))
     phone.says("oi", say("Bom dia!"))

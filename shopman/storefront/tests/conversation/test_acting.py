@@ -454,6 +454,28 @@ def test_the_address_is_completed_part_by_part(world, atlas):
     assert len(atlas) == 2        # a rua e o número; o complemento não muda o lugar
 
 
+@pytest.mark.parametrize("again", [
+    {"neighborhood": "centro"}, {"neighborhood": "CÊNTRO"}, {"number": "45", "neighborhood": "centro"}, {"text": "Rua Goiás", "number": "45"},
+])
+def test_an_address_that_did_not_change_is_not_noted_again(world, atlas, again):
+    """Treino, k04: "centro", com o bairro já lá, dava "Anotei o endereço da entrega", e a IA pedia de novo o que já tinha."""
+    act(world, where("Rua Goiás", number="45"))
+    before = cart(world).data["delivery_address"]
+    done = act(world, where(**again), slot="m2:1")
+    assert done.block.text == done.block.read == "O endereço já estava assim: nada mudou." and cart(world).data["delivery_address"] == before
+    both = act(world, where(**again), put("PAO", 3), slot="m3:1").block.text        # ao lado de uma mudança, só o que é verdade dela
+    assert both.startswith("O endereço já estava assim. Agora são 3 × Pão de campanha, e o total é") and "nada mudou" not in both
+    act(world, receive(mode="pickup"), slot="m4:1")
+    assert "nada mudou" not in act(world, where(**again), slot="m5:1").block.text        # voltou a ser entrega
+
+
+def test_no_complement_is_an_answer_and_changes_the_address(world, atlas):
+    act(world, where("Rua Goiás", number="45"))
+    assert "nada mudou" not in act(world, where(complement="sem complemento"), slot="m2:1").block.text
+    assert act(world, where(complement="sem complemento"), slot="m3:1").block.text == "O endereço já estava assim: nada mudou."
+    assert act(world, where(number="50"), slot="m4:1").block.text.startswith("Anotei o endereço da entrega: número 50.")
+
+
 def test_the_postal_code_alone_is_an_address_to_complete(world, atlas):
     act(world, where("86010-000", number="45"))
     assert cart(world).data["delivery_address"].startswith("Rua Goiás, 45") and atlas[0] == "86010-000"

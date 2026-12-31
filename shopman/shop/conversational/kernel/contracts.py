@@ -73,6 +73,7 @@ class Receipt:
                                  # mudança: leva tudo o que o cliente precisa saber dela
     topic: str = ""              # o assunto, se a pergunta com o mesmo `topic` já diz tudo o que está em `block`;
                                  # "" se ele traz algo a mais (recusa, aviso, recado à equipe): aí sai sempre
+    moved: bool = True           # falso se o que se pediu já estava assim: feito, e nada mudou
 
 class Store(Protocol):
     def look(self, who: Party, ref: str, args: Mapping[str, Json]) -> View: ...

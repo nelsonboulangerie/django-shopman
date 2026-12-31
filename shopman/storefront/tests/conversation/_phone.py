@@ -37,6 +37,7 @@ class Mind:
 
     def __init__(self):
         self.steps, self.verdicts, self.read, self.meanwhile = [], {}, [], []
+        self.bars = {}        # a frase que a revisão barra uma vez, e por quê
 
     def will(self, *steps):
         self.steps += steps
@@ -49,7 +50,8 @@ class Mind:
                 verdict = self.verdicts.get(" ".join(said), "other")
                 return {"meant": "", "besides": "", "verdict": verdict() if callable(verdict) else verdict}
             if instruction == REVIEW:
-                return {"lines": [{"line": int(line), "approved": True, "why": ""} for line in json.loads(material)["lines"]]}
+                whys = {line: self.bars.pop(text, "") for line, text in json.loads(material)["lines"].items()}
+                return {"lines": [{"line": int(line), "approved": not why, "why": why} for line, why in whys.items()]}
             step = self.steps.pop(0)
             step = step() if callable(step) else step
             if isinstance(step, Exception):

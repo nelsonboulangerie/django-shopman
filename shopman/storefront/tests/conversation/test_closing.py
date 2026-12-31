@@ -443,6 +443,20 @@ def test_the_open_pix_is_in_the_root_and_its_code_never_reaches_the_model(world)
         assert told[-1] == PLANTED["pix"] and reading.PIX_NEXT in told[-2] and "abaixo" not in told[-2] and PLANTED["pix"] not in _table(view)
 
 
+def test_the_table_says_the_open_cart_is_not_an_order_yet(world):
+    """Treino, c19: "a sacola fica registrada para retirada", sem pedido nenhum, e a revisão aprovou: nada na mesa a desmentia."""
+    def table():
+        return look(world).read.splitlines()
+
+    assert table()[[line.startswith("Sacola inteira: ") for line in table()].index(True) + 1] == reading.NOT_AN_ORDER
+    order = ordered(world)
+    assert reading.NOT_AN_ORDER not in table() and any(line.startswith(f"Pedido em andamento {order.ref}: ") for line in table())
+    act(world, put("PAO", 1), slot="m7:1")        # outra sacola, com o pedido de pé: cada linha fala do seu
+    assert table().count(reading.NOT_AN_ORDER) == 1 and any(line.startswith(f"Pedido em andamento {order.ref}: ") for line in table())
+    act(world, put("PAO", 0), slot="m8:1")
+    assert reading.NOT_AN_ORDER not in table()
+
+
 # ── cancelar ─────────────────────────────────────────────────────────────────
 
 
