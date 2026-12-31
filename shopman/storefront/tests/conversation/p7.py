@@ -233,8 +233,9 @@ def calls_for(site, gestures: list, offers: list) -> list[dict]:
             orders = by_ref["cancel"].args["order"].get("enum", [""])
             made.append({"offer": "cancel", "args": {"order": orders[0]}})
         elif kind == "look":            # uma consulta: a oferta pelo nome, com o que a mesa deixar escolher
-            if args[0] in by_ref:
-                made.append({"offer": args[0], "args": dict(p5.fill(by_ref[args[0]]).args)})
+            if args[0] in by_ref:       # ["look", "order", {"send": "link"}]: os argumentos que o roteiro quer, se a oferta os tem
+                asked = {name: value for name, value in (args[1] if len(args) > 1 else {}).items() if name in by_ref[args[0]].args}
+                made.append({"offer": args[0], "args": dict(p5.fill(by_ref[args[0]], **asked).args)})
         else:
             plain.append([kind, *args])
     calls = [{"offer": call.offer, "args": dict(call.args)} for call in p6.calls_of(site, plain, offers) if hasattr(call, "offer")]
