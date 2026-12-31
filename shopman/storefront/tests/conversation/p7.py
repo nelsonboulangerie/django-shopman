@@ -521,6 +521,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
     """A cliente fala o que o roteiro manda, na ordem dele, e responde o que a casa pergunta. Devolve a conversa, fala a fala."""
     from shopman.shop.models import Conversation
     from shopman.shop.services.cart import get_open_session
+    from shopman.storefront.conversation import minds
     from shopman.storefront.conversation.shelf import asked
 
     beats = list(conversation.get("falas", []))
@@ -548,11 +549,14 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
         if nxt.get("precisa") == "pix":         # o que se espera vem do estado do pedido no site, agora
             shown = [code for order in orders_of(line) for code in PIX.findall(site_tracking(line.customer, order.ref))]
             turn["faltou"] = pix_answer(heard, bool(shown))
+        seen = [material for role, material in line.read if role == minds.WRITES]
+        if seen:                        # a mesa que a IA leu por último neste turno: os fatos da loja naquele instante, para a leitura às cegas
+            turn["mesa"] = json.loads(seen[-1]).get("views", [])
         talk.append(turn)
         line.sofar = talk
         if line.talk.session_key:       # a sacola ao fim do turno: o total dela era verdade quando a casa o disse
             bag = p6.bag_state(get_open_session(session_key=line.talk.session_key, channel_ref=line.talk.channel_ref))
-            turn["sacola"] = {"itens": bag["itens"], "total": bag["total"], "taxa": bag["taxa"], "mínimos": bag.get("mínimos", [])}
+            turn["sacola"] = {key: value for key, value in bag.items() if key != "mostra"}        # inteira: itens, como recebe, taxa, mínimos
             line.money += [bag["total"], bag["taxa"] or 0, bag["total"] - (bag["taxa"] or 0), *bag.get("mostra", ())]
         for order in orders_of(line):   # o Pix do pedido, como o site o mostra à dona dele, assim que o pedido nasce
             if order.ref not in known:

@@ -822,6 +822,17 @@ SLOW = 0.01                     # uma hora de rodada anda 36 s no relógio da lo
 OPENS_AT = (10, 5)
 
 
+def table_shown(tables) -> list[str]:
+    """As vistas da última mesa que a IA leu: o que a loja mostrava naquele instante. Vai gravado para a leitura às cegas."""
+    if not tables:
+        return []
+    last = tables[-1]
+    try:
+        return list(json.loads(last).get("views", [])) if isinstance(last, str) else list(last.views)
+    except (ValueError, AttributeError):  # silêncio-deliberado: mesa que não se lê fica sem as vistas, e a leitura às cegas diz que não foram gravadas
+        return []
+
+
 def letters(table) -> int:
     """As letras na mesa de uma ida: o que a IA lê das vistas, dos resultados e das ofertas."""
     offers = sum(len(offer.what) + len(json.dumps(offer.args, ensure_ascii=False, default=str)) for offer in table.offers)
@@ -935,7 +946,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
                      else "IA sem resposta" if meter.failed or reviewing.failed else "")
         spent = meter.seconds + reviewing.seconds
         again, after = repeated(w.shell.records)
-        return {**base, "cliente": said, "casa": reply, "graves": grave, "leves": light, "tecnica": technical,
+        return {**base, "cliente": said, "casa": reply, "mesa": table_shown(w.model.tables), "graves": grave, "leves": light, "tecnica": technical,
                 "escrita": dict(+(flaws(reply, proper) + Counter({"código do produto": codes(reply, list(site.items))}))), "pela metade": half,
                 "frase da casa": why_house(record, reply, FALLBACK, spent, profile.deadline_s, reviewing.truncated),
                 "barradas": [{"frase": line} for line in (record.cut if record else ())], "recados": notes,

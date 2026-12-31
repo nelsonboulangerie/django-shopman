@@ -711,7 +711,7 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             w.drain()
             new, seen = w.shell.deliveries[seen:], len(w.shell.deliveries)
             house += ["\n".join(part for part in delivery.parts) for delivery in new]
-            talked += [{"quem": "casa", "texto": text} for text in house[len(house) - len(new):]]
+            talked += [{"quem": "casa", "texto": text, "mesa": p5.table_shown(w.model.tables)} for text in house[len(house) - len(new):]]
             for text in house[len(house) - len(new):]:
                 p5.heard(row, text, house=True)
             now = Conversation.objects.get(pk=row.pk)

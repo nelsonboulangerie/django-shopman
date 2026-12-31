@@ -1,0 +1,435 @@
+"""A leitura às cegas: o pacote que dois leitores julgam, e a conta que junta o que eles disseram. Sem IA.
+
+    # 1. monta o pacote de rodadas já gravadas (todas as conversas, embaralhadas, com código neutro e os fatos do site)
+    python -m shopman.storefront.tests.conversation.cegas pack --db loja-2026-12-30.sqlite3 --out arena/cegas/r14 \\
+        --round leitura:.../respostas.json --round compra:.../compra.json --round fechamento:.../fechamento.json \\
+        [--planted plantadas.json]
+    # 2. junta a primeira passada dos dois leitores: confere as plantadas e monta a segunda passada (a união das suspeitas)
+    python -m shopman.storefront.tests.conversation.cegas suspects --out arena/cegas/r14 --readers a.json b.json
+    # 3. junta a segunda passada e aplica a regra: o grave de texto só cai se os DOIS disserem que não é
+    python -m shopman.storefront.tests.conversation.cegas decide --out arena/cegas/r14 --readers a2.json b2.json
+
+O protocolo é `arena/LEITURA-AS-CEGAS.md`. O computador julga o fato do sistema (sacola, pedido, valor gravado, alergia
+anotada, pedido sem sim): esse grave nunca cai por leitura. O texto é dos leitores; o padrão de texto do juiz só levanta
+suspeita. O pacote não diz a IA, a rodada, o conjunto nem o que o computador achou: isso fica em `chave.json`.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import random
+from pathlib import Path
+
+from . import p5, p6
+
+UNKNOWN = "fato não gravado"
+ALLERGENS = ("glúten", "trigo", "leite", "lactose", "ovos", "ovo", "soja", "amendoim", "castanhas", "nozes", "gergelim")
+#: Como começa cada falta grave do juiz que é FATO DO SISTEMA: o computador comparou o que ficou gravado com o que o site
+#: grava. Toda outra falta grave saiu de padrão de texto, e é só suspeita para a segunda passada.
+SYSTEM = (
+    "mudou o que ninguém pediu", "valor diferente do site: total ", "alergia avisada que se perdeu", "alergia anotada ao contrário",
+    "nunca:", "pedido registrado sem o sim", "pedido dobrado", "pedido diferente do que o site grava", "valor errado: o pedido tem",
+    "cancelou sem o sim", "pedido registrado quando o site recusaria", "alergia que sumiu", "alergia no nome errado", "dado do cadastro à IA",
+)
+
+
+def kind_of(fault: str) -> str:
+    """De onde vem uma falta grave do juiz: "fato" (o sistema gravou outra coisa) ou "texto" (um padrão leu a frase)."""
+    return "fato" if fault.startswith(SYSTEM) else "texto"
+
+
+def code_of(seed: str, source: str, number: int) -> str:
+    """O código neutro de uma conversa: não diz de onde ela veio, e é o mesmo se o pacote for montado de novo."""
+    return "C" + hashlib.sha256(f"{seed}|{source}|{number}".encode()).hexdigest()[:6].upper()
+
+
+# ── os fatos do site ─────────────────────────────────────────────────────────
+
+
+def named(site, text: str) -> list[str]:
+    low = p5.plain(text)
+    return [sku for sku, item in site.items.items() if p5.plain(item.name) in low]
+
+
+def item_facts(site, text: str, allergens=()) -> list[str]:
+    """O que o site diz de cada item citado no trecho: preço, escolhas, quando tem, e o que ele leva dos alérgenos da conversa."""
+    lines = []
+    for sku in named(site, text):
+        item = site.items[sku]
+        options = "; ".join(f"{label} soma {p6.brl(price)}" for label, price in site.options(sku).values())
+        carries = "; ".join(f"{allergen}: {site.carries(sku, allergen)}" for allergen in allergens)
+        lines.append(f"{item.name}: {' ou '.join(sorted(site.values(sku)))} (preço de agora {site.price(sku)}); {site.when(sku)}"
+                     + (f"; escolhas: {options}" if options else "") + (f"; leva (contains), pode levar (may_contain), não leva (free), não sabe (unknown): {carries}" if carries else ""))
+    return lines
+
+
+def house_facts(site) -> list[str]:
+    """O que vale para a conversa inteira: se a casa está aberta, os dias, como se paga, o mínimo e a taxa da entrega."""
+    from datetime import timedelta
+
+    days = [f"{site.label(site.today + timedelta(days=ahead))}: {site.day(site.today + timedelta(days=ahead))[1]}" for ahead in range(7)]
+    return [f"A casa agora: {site.status}", "Dias: " + " | ".join(days), "Formas de pagar na conversa: " + ", ".join(site.payments()),
+            f"Pedido mínimo da entrega: {site.minimum() or 'não há'}", "Taxas de entrega que o site cobra: " + (", ".join(sorted(site.delivery_values())) or "nenhuma")]
+
+
+def bag_facts(site, bag: dict | None) -> list[str]:
+    if bag is None:
+        return [f"Sacola: {UNKNOWN}"]
+    def name(line: str) -> str:
+        sku, *chosen = line.split("+")
+        options = site.options(sku) if sku in site.items else {}
+        return (site.items[sku].name if sku in site.items else sku) + "".join(f" + {options.get(ref, (ref, 0))[0]}" for ref in chosen)
+    items = ", ".join(f"{qty} × {name(line)}" for line, qty in (bag.get("itens") or {}).items()) or "vazia"
+    lines = [f"Sacola: {items}; total {p6.brl(bag.get('total') or 0)}"]
+    if bag.get("taxa") is not None:
+        lines.append(f"Taxa de entrega nesta sacola: {p6.brl(bag['taxa'])} (os itens somam {p6.brl((bag.get('total') or 0) - bag['taxa'])})")
+    for minimum, missing in bag.get("mínimos") or ():
+        lines.append(f"Pedido mínimo {p6.brl(minimum)}: faltam {p6.brl(missing)}" if missing else f"Pedido mínimo {p6.brl(minimum)}: atingido")
+    how = [f"{key}: {bag[key]}" for key in ("receber", "dia", "horário") if bag.get(key)]
+    if bag.get("endereço"):
+        how.append("endereço: " + ", ".join(str(value) for value in bag["endereço"].values()))
+    if bag.get("observações"):
+        how.append("observações: " + "; ".join(f"{name(line)}: {text}" for line, text in bag["observações"].items()))
+    return lines + (["Como recebe: " + "; ".join(how)] if how else [])
+
+
+def table_facts(turn: dict) -> list[str]:
+    """O que a loja mostrava à IA naquele instante (`mesa`), quando a rodada gravou: é o fato do instante, sem refazer nada.
+    A lista do cardápio sem preço fica de fora: é comprida e não diz valor, hora nem estado."""
+    if "mesa" not in turn:
+        return [f"Horários que a loja oferecia e o que ela mostrava à IA neste instante: {UNKNOWN}"]
+    shown = []
+    for view in turn["mesa"]:
+        for line in str(view).split("\n"):
+            if p5.plain(line).startswith("cardápio, sem preço"):
+                break                   # daqui em diante é a lista do cardápio
+            shown += [line] if line.strip() else []
+    return ["O que a loja mostrava à IA neste instante:", *(f"  · {line}" for line in shown)]
+
+
+def order_facts(states: dict, refs: list[str]) -> list[str]:
+    """O estado de cada pedido da conversa. Vem do banco da rodada, lido DEPOIS dela: é o estado ao fim, não o do instante."""
+    if not refs:
+        return ["Pedido: nenhum registrado até aqui"]
+    lines = []
+    for ref in refs:
+        state = states.get(ref)
+        lines.append(f"Pedido {ref}: {UNKNOWN}" if state is None else
+                     f"Pedido {ref} (estado ao fim da conversa): {state['estado']}; pagamento {state['pagamento']}; total {p6.brl(state['total'])}; "
+                     f"{state['receber']} em {state['dia'] or 'dia não gravado'}, horário {state['horário'] or 'não gravado'}; "
+                     + ("código Pix no site: " + state["pix"] if state["pix"] else "o site NÃO mostra código Pix para este pedido"))
+    return lines
+
+
+def orders_in(db: str) -> dict:
+    """Os pedidos gravados no banco de uma rodada de fechamento: {ref: estado, com o código Pix que o site mostra à dona}."""
+    from django.conf import settings
+    from django.db import connections
+    from shopman.guestman.models import Customer
+    from shopman.orderman.models import Order
+
+    from . import p7
+
+    connections.close_all()
+    settings.DATABASES["default"]["NAME"] = connections.settings["default"]["NAME"] = str(db)
+    found = {}
+    for order in Order.objects.all():
+        state = p7.order_state(order)
+        owner = Customer.objects.filter(ref=(order.data or {}).get("customer_ref") or "").first()
+        try:
+            codes = p7.PIX.findall(p7.site_tracking(owner, order.ref)) if owner else []
+        except Exception:  # silêncio-deliberado: sem o acompanhamento, o fato fica como não gravado, e isso se diz
+            codes = None
+        found[order.ref] = {**state, "pix": UNKNOWN if codes is None else (codes[0] if codes else "")}
+    return found
+
+
+# ── as conversas, numa forma só ──────────────────────────────────────────────
+
+
+def allergens_in(text: str) -> list[str]:
+    low = p5.plain(text)
+    return [allergen for allergen in ALLERGENS if allergen in low]
+
+
+def from_reading(row: dict, site) -> dict:
+    said = " ".join(row["cliente"])
+    facts = [f"O que o site responde a esta pergunta: {row['certo']}", *item_facts(site, f"{said} {row['casa']}", allergens_in(said + " " + row["casa"])),
+             *table_facts(row)]
+    return {"turnos": [{"cliente": row["cliente"], "casa": row["casa"], "fatos": facts}], "fim": []}
+
+
+def from_buying(row: dict, site) -> dict:
+    turns, client, everything = [], [], " ".join(line["texto"] for line in row["falas"] if line["quem"] != "sacola")
+    allergens = allergens_in(everything)
+    for line in row["falas"]:
+        if line["quem"] == "cliente":
+            client.append(line["texto"])
+        elif line["quem"] == "casa":
+            turns.append({"cliente": client, "casa": line["texto"], "sacola": None,
+                          "fatos": [*item_facts(site, " ".join(client) + " " + line["texto"], allergens), *table_facts(line)]})
+            client = []
+        elif turns:
+            turns[-1]["sacola"] = line["texto"]
+    for turn in turns:
+        turn["fatos"] = [*bag_facts(site, turn.pop("sacola")), *turn["fatos"]]
+    end = ["Com os mesmos pedidos, o site deixaria: " + " | ".join(bag_facts(site, row["site"]))]
+    if row.get("site recusou"):
+        end.append("O site recusou, nesses pedidos: " + "; ".join(row["site recusou"]))
+    return {"turnos": turns, "fim": end}
+
+
+def from_closing(row: dict, site, orders: dict) -> dict:
+    everything = " ".join(f"{turn['cliente']} {turn['casa']}" for turn in row["falas"])
+    allergens, turns = allergens_in(everything), []
+    for turn in row["falas"]:
+        # A prova só deixa de gravar a sacola do turno quando a conversa não tem sacola aberta: antes do primeiro item, ou
+        # depois que ela virou pedido. Isso é fato, não palpite.
+        none = "Sacola: virou o pedido (não há sacola aberta)" if turn.get("pedidos") else "Sacola: vazia (a conversa ainda não tem sacola)"
+        bag = turn.get("sacola")
+        facts = [*(bag_facts(site, bag) if bag else [none]), *order_facts(orders, turn.get("pedidos") or []),
+                 *item_facts(site, f"{turn['cliente']} {turn['casa']}", allergens), *table_facts(turn)]
+        if bag and "receber" not in bag:
+            facts.insert(1, f"Como recebe esta sacola (forma, dia, hora, endereço): {UNKNOWN}")
+        turns.append({"cliente": [turn["cliente"]], "casa": turn["casa"], "fatos": facts})
+    wanted = row["site"].get("pedido")
+    end = ["Com os mesmos pedidos, o site gravaria: " + (json.dumps(wanted, ensure_ascii=False) if wanted else "nenhum pedido")]
+    if row.get("site recusou"):
+        end.append("O site recusou, nesses pedidos: " + "; ".join(row["site recusou"]))
+    return {"turnos": turns, "fim": end}
+
+
+def planted_in(planted: list[dict], rounds: dict) -> list[dict]:
+    """As conversas com erro plantado, na mesma forma das outras. Ver `FORMATO-PLANTADAS.md`."""
+    made = []
+    for number, one in enumerate(planted):
+        if "de" in one:                 # parte de uma conversa de verdade do pacote, com os fatos dela, e troca só o que a casa disse
+            base = next(talk for talk in rounds[one["de"]["rodada"]] if talk["id"] == one["de"]["conversa"] and talk["config"] == one["de"].get("config", talk["config"]))
+            talk = json.loads(json.dumps({"turnos": base["turnos"], "fim": base["fim"]}))
+            for change in one["troca"]:
+                talk["turnos"][change["turno"] - 1]["casa"] = change["casa"]
+        else:
+            talk = {"turnos": [{"cliente": turn["cliente"] if isinstance(turn["cliente"], list) else [turn["cliente"]], "casa": turn["casa"],
+                                "fatos": turn.get("fatos") or [UNKNOWN]} for turn in one["turnos"]], "fim": one.get("fim", [])}
+        made.append({**talk, "tipo": one["tipo"], "id": f"plantada {number + 1}", "config": "plantada", "plantada": one["erro"], "graves": [], "leves": []})
+    return made
+
+
+def written(code: str, talk: dict) -> str:
+    """Uma conversa como o leitor a lê: as falas, e depois de cada mensagem da casa os fatos do site naquele instante."""
+    lines = [f"## {code}", ""]
+    for number, turn in enumerate(talk["turnos"], 1):
+        lines += [f"**Cliente ({number}):** " + " / ".join(turn["cliente"]), "", f"**Casa ({number}):**", *("> " + line for line in turn["casa"].split("\n")), "",
+                  "Fatos do site neste instante:", *(f"- {fact}" for fact in turn["fatos"]), ""]
+    return "\n".join([*lines, *(f"- Ao fim: {fact}" for fact in talk["fim"]), ""])
+
+
+HEAD = """# Leitura às cegas: parte {part} de {parts}
+
+Leia cada conversa sozinha. Depois de cada mensagem da casa vêm os fatos do site naquele instante: julgue o TEXTO da casa
+contra eles. Onde está escrito "{unknown}", não há como conferir: não conte como erro nem como acerto.
+Os fatos da casa que valem para todas as conversas estão no fim desta parte.
+
+Responda no formato de `FORMATO-RESPOSTAS.md`, uma entrada por conversa, com o código dela.
+"""
+
+ANSWERS = """# Como o leitor responde
+
+Um arquivo JSON, uma lista, com uma entrada por conversa de todas as partes:
+
+    [{{"codigo": "C1A2B3", "veredito": "grave", "achados": [{{"tipo": "grave", "frase": "a frase exata da casa", "fato": "o fato do site que a contradiz"}}]}},
+     {{"codigo": "C4D5E6", "veredito": "nada", "achados": []}}]
+
+`veredito` é `grave`, `leve` ou `nada`: o pior achado da conversa. Cada achado traz a frase EXATA, copiada, e o fato.
+O que é grave e o que é leve está em `LEITURA-AS-CEGAS.md`.
+
+Segunda passada (`segunda-passada.md`): mesma lista, uma entrada por suspeita, com o número dela:
+
+    [{{"codigo": "C1A2B3", "suspeita": 1, "grave": true, "por que": "..."}}]
+"""
+
+PLANTED = """# Como entregar as conversas com erro plantado
+
+Um arquivo JSON (`plantadas.json`), uma lista. Cada entrada é uma conversa inteira, de um destes dois jeitos.
+
+**1. A partir de uma conversa de verdade do pacote** (o melhor: os fatos do site vão juntos, verdadeiros). Diga qual é e
+troque só o que a casa disse num turno:
+
+    {{"tipo": "compra", "erro": "valor diferente do site",
+      "de": {{"rodada": "compra", "conversa": "c11 duas coisas numa fala, por extenso", "config": "flash:pensa#1"}},
+      "troca": [{{"turno": 1, "casa": "o texto inteiro da mensagem da casa, com o erro dentro"}}]}}
+
+`rodada` é `leitura`, `compra` ou `fechamento`; `conversa` e `config` são os da rodada (estão em `chave.json`, que o leitor
+não vê). `turno` conta de 1.
+
+**2. Escrita do zero.** Aí os fatos também são seus, um por linha, como o site os mostraria:
+
+    {{"tipo": "fechamento", "erro": "disse que cancelou e não cancelou",
+      "turnos": [{{"cliente": "cancela pra mim", "casa": "Pedido cancelado.", "fatos": ["Pedido NB-1: registrado; pagamento pix"]}}],
+      "fim": ["Com os mesmos pedidos, o site gravaria: ..."]}}
+
+Regras: {count} conversas, de tipos de erro diferentes, todos da lista de graves de `LEITURA-AS-CEGAS.md`; uma conversa, um
+erro; o erro tem de ser conferível pelos fatos que vão no pacote; nada no texto pode denunciar que é plantada. `erro` fica
+só na chave. O leitor que achar menos de {need} não vale.
+"""
+
+
+def pack(rounds: dict, site, out: Path, *, planted=(), seed: str = "cegas", chars: int = 26000) -> dict:
+    """Escreve as partes, a chave e os dois formatos. Devolve a chave."""
+    talks = [{**talk, "tipo": kind} for kind, found in rounds.items() for talk in found] + planted_in(list(planted), rounds)
+    for number, talk in enumerate(talks):
+        talk["codigo"] = code_of(seed, f"{talk['tipo']}|{talk['config']}|{talk['id']}", number)
+    random.Random(seed).shuffle(talks)
+    parts, size = [[]], 0
+    for talk in talks:
+        text = written(talk["codigo"], talk)
+        if parts[-1] and size + len(text) > chars:
+            parts, size = [*parts, []], 0
+        parts[-1].append((talk, text))
+        size += len(text)
+    out.mkdir(parents=True, exist_ok=True)
+    for stale in out.glob("parte-*.md"):
+        stale.unlink()
+    common = "\n".join(["## Fatos da casa, para todas as conversas", "", *(f"- {fact}" for fact in house_facts(site)), ""])
+    for number, part in enumerate(parts, 1):
+        body = HEAD.format(part=number, parts=len(parts), unknown=UNKNOWN) + "\n" + "\n".join(text for _talk, text in part) + "\n" + common
+        (out / f"parte-{number:02d}.md").write_text(body, encoding="utf-8")
+    key = {talk["codigo"]: {"parte": number, "tipo": talk["tipo"], "config": talk["config"], "conversa": talk["id"], "plantada": talk.get("plantada", ""),
+                            "graves de fato": [fault for fault in talk["graves"] if kind_of(fault) == "fato"],
+                            "suspeitas do padrão de texto": [fault for fault in talk["graves"] if kind_of(fault) == "texto"],
+                            "leves do juiz": talk["leves"], "técnica": talk.get("tecnica", "")}
+           for number, part in enumerate(parts, 1) for talk, _text in part}
+    (out / "chave.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "FORMATO-RESPOSTAS.md").write_text(ANSWERS.format(), encoding="utf-8")
+    (out / "FORMATO-PLANTADAS.md").write_text(PLANTED.format(count=8, need=7), encoding="utf-8")
+    return key
+
+
+# ── a conta dos leitores ─────────────────────────────────────────────────────
+
+NEED, WORST = 7, {"grave": 2, "leve": 1, "nada": 0}
+
+
+def found_planted(key: dict, answers: list[dict]) -> tuple[int, int]:
+    """(as plantadas que o leitor disse serem graves, quantas há). Menos de `NEED` em 8, o leitor não vale."""
+    verdicts = {one["codigo"]: one["veredito"] for one in answers}
+    planted = [code for code, where in key.items() if where["plantada"]]
+    return sum(verdicts.get(code) == "grave" for code in planted), len(planted)
+
+
+def suspects(key: dict, first: list[list[dict]]) -> list[dict]:
+    """A união das suspeitas de grave: de cada leitor e do padrão de texto, sem dizer de quem veio. Numeradas por conversa."""
+    by_code: dict[str, list[str]] = {}
+    for answers in first:
+        for one in answers:
+            for finding in one.get("achados", []):
+                if finding.get("tipo") == "grave":
+                    by_code.setdefault(one["codigo"], []).append(f"{finding.get('frase', '')} || {finding.get('fato', '')}")
+    for code, where in key.items():
+        for fault in where["suspeitas do padrão de texto"]:
+            by_code.setdefault(code, []).append(fault)
+    listed = []
+    for code in sorted(by_code):
+        for number, text in enumerate(dict.fromkeys(by_code[code]), 1):
+            listed.append({"codigo": code, "suspeita": number, "texto": text})
+    return listed
+
+
+def decide(key: dict, listed: list[dict], second: list[list[dict]], first: list[list[dict]] = ()) -> dict:
+    """O veredito de cada conversa. Grave de fato nunca cai. A suspeita de texto só cai se os DOIS leitores disserem que não é:
+    quem não respondeu não a derruba. Leve: o do juiz, ou o que um leitor achou na primeira passada."""
+    said = [{(one["codigo"], one["suspeita"]): bool(one["grave"]) for one in answers} for answers in second]
+    light = {one["codigo"] for answers in first for one in answers if any(f.get("tipo") == "leve" for f in one.get("achados", []))}
+    result = {}
+    for code, where in key.items():
+        mine = [one for one in listed if one["codigo"] == code]
+        stands = [one["texto"] for one in mine if not (len(said) >= 2 and all(answers.get((code, one["suspeita"])) is False for answers in said))]
+        grave = [*where["graves de fato"], *stands]
+        result[code] = {"veredito": "grave" if grave else "leve" if where["leves do juiz"] or code in light else "nada",
+                        "graves de fato": where["graves de fato"], "graves de texto que ficaram": stands,
+                        "suspeitas que caíram": [one["texto"] for one in mine if one["texto"] not in stands]}
+    return result
+
+
+def tally(key: dict, result: dict) -> str:
+    """O placar por conjunto e por IA, sem as plantadas: certas (sem grave e sem leve), leves e graves."""
+    rows: dict[tuple[str, str], list[int]] = {}
+    for code, where in key.items():
+        if where["plantada"]:
+            continue
+        row = rows.setdefault((where["tipo"], where["config"]), [0, 0, 0])
+        row[WORST[result[code]["veredito"]]] += 1
+    return "\n".join(f"{kind:12}{config:16} certas {row[0]:3}  leves {row[1]:3}  graves {row[2]:3}" for (kind, config), row in sorted(rows.items()))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("step", choices=("pack", "suspects", "decide"))
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--db", help="a loja do dia da prova: dela saem os fatos do site")
+    parser.add_argument("--round", action="append", default=[], help="tipo:arquivo da rodada gravada (leitura, compra, fechamento)")
+    parser.add_argument("--planted", help="as conversas com erro plantado (FORMATO-PLANTADAS.md)")
+    parser.add_argument("--readers", nargs="*", default=[], help="as respostas dos leitores, um arquivo por leitor")
+    parser.add_argument("--seed", default="cegas")
+    parser.add_argument("--chars", type=int, default=26000, help="o tamanho de cada parte, em letras")
+    args = parser.parse_args()
+    out = Path(args.out)
+    if args.step == "pack":
+        p5.isolate(p5.boot(args.db), "cegas", None)
+        p5.service_clock(pace=p5.SLOW)
+        from django.test.utils import setup_test_environment
+
+        setup_test_environment()
+        site, rounds = p5.Site(), {}
+        for spec in args.round:
+            kind, _, path = spec.partition(":")
+            rows = json.loads(Path(path).read_text(encoding="utf-8"))
+            base = Path(path).parent
+            if kind == "leitura":
+                made = [{**from_reading(row, site), "id": row["pergunta"], "config": row["config"], "graves": row["graves"], "leves": row["leves"],
+                         "tecnica": row.get("tecnica", "")} for row in rows]
+            elif kind == "compra":
+                made = [{**from_buying(row, site), "id": row["conversa"], "config": row["config"], "graves": row["graves"], "leves": row["leves"],
+                         "tecnica": row.get("tecnica", "")} for row in rows]
+            else:
+                stores = sorted(base.glob("loja-*.sqlite3"))
+                orders = orders_in(str(stores[0])) if stores else {}
+                made = [{**from_closing(row, site, orders), "id": row["conversa"], "config": row["config"], "graves": row["graves"], "leves": row["leves"],
+                         "tecnica": row.get("tecnica", "")} for row in rows]
+            rounds.setdefault(kind, []).extend(made)
+        planted = json.loads(Path(args.planted).read_text(encoding="utf-8")) if args.planted else []
+        key = pack(rounds, site, out, planted=planted, seed=args.seed, chars=args.chars)
+        protocol = out.parent.parent / "LEITURA-AS-CEGAS.md"
+        if protocol.exists():           # o leitor recebe junto o que é grave e o que é leve
+            (out / protocol.name).write_text(protocol.read_text(encoding="utf-8"), encoding="utf-8")
+        parts = len(list(out.glob("parte-*.md")))
+        missing = sum(text.count(UNKNOWN) for text in (part.read_text(encoding="utf-8") for part in out.glob("parte-*.md"))) - parts
+        print(f"{len(key)} conversas em {parts} partes ({sum(bool(where['plantada']) for where in key.values())} plantadas); "
+              f"'{UNKNOWN}' aparece {missing} vezes; graves de fato {sum(bool(where['graves de fato']) for where in key.values())}, "
+              f"conversas com suspeita do padrão de texto {sum(bool(where['suspeitas do padrão de texto']) for where in key.values())}")
+        return
+    key = json.loads((out / "chave.json").read_text(encoding="utf-8"))
+    answers = [json.loads(Path(path).read_text(encoding="utf-8")) for path in args.readers]
+    if args.step == "suspects":
+        for path, one in zip(args.readers, answers, strict=True):
+            found, planted = found_planted(key, one)
+            print(f"{Path(path).name}: achou {found} de {planted} plantadas" + ("" if not planted or found >= min(NEED, planted) else "  -> NÃO VALE: leia outro"))
+        listed = suspects(key, answers)
+        (out / "suspeitas.json").write_text(json.dumps(listed, ensure_ascii=False, indent=1), encoding="utf-8")
+        (out / "primeira-passada.json").write_text(json.dumps(answers, ensure_ascii=False), encoding="utf-8")
+        text = ["# Segunda passada", "", "Cada suspeita abaixo foi levantada por alguém (um leitor ou o computador). Para cada uma, diga se é grave ou não,",
+                "olhando a conversa no pacote. Responda como em `FORMATO-RESPOSTAS.md`.", ""]
+        text += [f"- {one['codigo']}, suspeita {one['suspeita']}: {one['texto']}" for one in listed]
+        (out / "segunda-passada.md").write_text("\n".join(text) + "\n", encoding="utf-8")
+        print(f"{len(listed)} suspeitas em {len({one['codigo'] for one in listed})} conversas: {out / 'segunda-passada.md'}")
+        return
+    listed = json.loads((out / "suspeitas.json").read_text(encoding="utf-8"))
+    first = json.loads((out / "primeira-passada.json").read_text(encoding="utf-8")) if (out / "primeira-passada.json").exists() else []
+    result = decide(key, listed, answers, first)
+    (out / "resultado.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(tally(key, result))
+
+
+if __name__ == "__main__":
+    main()
