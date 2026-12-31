@@ -1720,7 +1720,13 @@ def the_question_is_spared_only_when_something_really_changed_and_it_was_just_as
 
 # ── Pedidos à vista: quem escreve vê o pedido ao lado do recibo; quem confere, nunca ──
 def beside(table, ref: str, receipt: str) -> bool:
-    return any(ref in result and receipt in result for result in table.results)
+    """Um resultado da mesa traz o pedido e o que aconteceu com ele, juntos (seja qual for a forma do resultado)."""
+    return any(ref in repr(result) and receipt in repr(result) for result in table.results)
+
+
+def requests_in(table) -> bool:
+    """Há pedido da IA à vista nesta mesa: nos resultados, ou no campo dos pedidos do turno, se o contrato o tiver."""
+    return bool(getattr(table, "asked", ())) or any("put:" in repr(result) for result in table.results)
 
 
 @proof()
@@ -1733,15 +1739,15 @@ def the_writer_sees_each_receipt_beside_its_request(new):
     second, third = w.model.tables[1], w.model.tables[2]
     assert beside(second, "put:pao", "Entrou: 2 Pães."), f"quem escreve vê o recibo ao lado do pedido que o gerou: {second.results}"
     assert beside(third, "put:pao", "Entrou: 2 Pães.") and beside(third, "put:queijo", "Entrou: 1 Pão de Queijo."), third.results
-    assert not any("put:pao" in result and "put:queijo" in result for result in third.results), "cada recibo ao lado do SEU pedido"
+    assert not any("put:pao" in repr(result) and "put:queijo" in repr(result) for result in third.results), "cada recibo ao lado do SEU pedido"
     seen = [table for _lines, table in w.checks[0].calls]
-    assert seen and all("put:" not in result for table in seen for result in table.results), "quem confere nunca vê pedido"
-    assert all(any("Entrou: 2 Pães." in result for result in table.results) for table in seen), "o recibo, quem confere vê"
+    assert seen and not any(requests_in(table) for table in seen), "quem confere nunca vê pedido"
+    assert all(any("Entrou: 2 Pães." in repr(result) for result in table.results) for table in seen), "o recibo, quem confere vê"
     w.clock.advance(30)
     w.shell.says("obrigado")
     w.model.then(Say(("De nada.",)))
     w.run()
-    assert all("put:" not in result for result in w.model.tables[-1].results), "no turno seguinte os pedidos não voltam"
+    assert not requests_in(w.model.tables[-1]), "no turno seguinte os pedidos não voltam"
     quiet(w)
 
 

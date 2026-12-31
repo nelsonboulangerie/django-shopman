@@ -68,7 +68,7 @@ MUTANTS = (
            '                    root = store.look(who, "", {})\n',
            ("r13_other_store_other_channel", "cancel_opens_a_question_and_only_the_yes_cancels"), "sim"),
     Mutant("leaks_text", "vaza `text`: a mesa da IA leva o que só o cliente lê",
-           "if writer and n in requested else r.block.read", "if writer and n in requested else r.block.text",
+           "Recibo: {r.block.read}\" if writer and n in requested else r.block.read", "Recibo: {r.block.text}\" if writer and n in requested else r.block.text",
            ("c5b_typed_address_with_offer", "sealed_answer_and_speech_in_the_same_lot"), "privado"),
     Mutant("leaks_text_in_views", "vaza `text`: os blocos das vistas vão à mesa como o cliente os lê",
            "        views = [root.read, *(b.read for b in root.blocks)]\n", "        views = [root.read, *(b.text for b in root.blocks)]\n",
