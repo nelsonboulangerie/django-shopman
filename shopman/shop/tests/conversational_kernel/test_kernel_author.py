@@ -219,6 +219,13 @@ def test_what_the_check_cuts_goes_back_to_the_model():
     assert model.tables[1].views[-2] == "Estas frases já vão na mensagem: Oi. Escreva só o que falta, sem repeti-las."
 
 
+def test_what_comes_after_a_refused_sentence_is_not_kept():
+    """Treino r14 e r15, c17 e k17: recusada a lista ("Temos três croques: …"), "Qual deles gostaria?" iria antes dela, ou sem ela."""
+    cut = (lambda lines, table: {i: "não" for i, line in enumerate(lines) if "três" in line},)
+    out, _, model = run(Library(), Desk(text("um dom")), Say(("Temos três.", "Qual deles?")), Say(("Temos dois: Dom e Iaiá.", "Qual deles?")), checks=cut)
+    assert out.parts == ("Temos dois: Dom e Iaiá.", "Qual deles?") and "já vão na mensagem" not in "".join(model.tables[1].views)
+
+
 def test_what_was_kept_is_not_judged_again_and_counts_as_said():
     seen = []
 
