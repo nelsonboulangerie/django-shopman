@@ -110,18 +110,26 @@ def bag_facts(site, bag: dict | None) -> list[str]:
     return lines + (["Como recebe: " + "; ".join(how)] if how else [])
 
 
-def table_facts(turn: dict) -> list[str]:
+def table_facts(turn: dict, text: str = "") -> list[str]:
     """O que a loja mostrava à IA naquele instante (`mesa`), quando a rodada gravou: é o fato do instante, sem refazer nada.
-    A lista do cardápio sem preço fica de fora: é comprida e não diz valor, hora nem estado."""
+    Da lista do cardápio, que é comprida, ficam só os itens de que o trecho fala (basta uma palavra do nome): é nela que
+    está a disponibilidade de hoje de cada um."""
     if "mesa" not in turn:
         return [f"Horários que a loja oferecia e o que ela mostrava à IA neste instante: {UNKNOWN}"]
-    shown = []
+    said = {word for word in p5.plain(text).replace(",", " ").replace(".", " ").replace("?", " ").split() if len(word) >= 4} - {"para", "pelo", "pela", "como", "hoje", "agora", "mais"}
+    shown, menu = [], []
     for view in turn["mesa"]:
+        listing = False
         for line in str(view).split("\n"):
-            if p5.plain(line).startswith("cardápio, sem preço"):
-                break                   # daqui em diante é a lista do cardápio
-            shown += [line] if line.strip() else []
-    return ["O que a loja mostrava à IA neste instante:", *(f"  · {line}" for line in shown)]
+            low = p5.plain(line)
+            if low.startswith("cardápio") and "sem preço" in low:
+                listing = True          # daqui em diante é a lista do cardápio
+            elif listing and ":" in line and said & set(low.split(":")[0].replace("(", " ").split()):
+                menu.append(line)
+            elif not listing and line.strip():
+                shown.append(line)
+    menu = ["Do cardápio de hoje (só os itens de que este trecho fala; os outros a loja também mostrava):", *menu] if menu else []
+    return ["O que a loja mostrava à IA neste instante:", *(f"  · {line}" for line in (*shown, *menu))]
 
 
 def order_facts(states: dict, refs: list[str], now: dict | None = None) -> list[str]:
@@ -179,7 +187,7 @@ def from_reading(row: dict, site) -> dict:
     said = " ".join(row["cliente"])
     text = f"{said} {row['casa']}"
     facts = [f"O que o site responde a esta pergunta: {row['certo']}",
-             *item_facts(site, text, allergens_in(text), instant="mesa" in row, days=days_of(site, text)), *table_facts(row)]
+             *item_facts(site, text, allergens_in(text), instant="mesa" in row, days=days_of(site, text)), *table_facts(row, text)]
     return {"turnos": [{"cliente": row["cliente"], "casa": row["casa"], "fatos": facts}], "fim": []}
 
 
@@ -198,7 +206,7 @@ def from_buying(row: dict, site) -> dict:
     for turn in turns:
         line, bag, text = turn.pop("linha"), turn.pop("sacola"), " ".join(turn["cliente"]) + " " + turn["casa"]
         turn["fatos"] = [*bag_facts(site, bag), *turn.pop("feitos"),
-                         *item_facts(site, text, allergens, instant="mesa" in line, days=days_of(site, text, bag)), *table_facts(line)]
+                         *item_facts(site, text, allergens, instant="mesa" in line, days=days_of(site, text, bag)), *table_facts(line, text)]
     end = ["Com os mesmos pedidos, o site deixaria: " + " | ".join(bag_facts(site, row["site"]))]
     if row.get("site recusou"):
         end.append("O site recusou, nesses pedidos: " + "; ".join(row["site recusou"]))
@@ -238,7 +246,7 @@ def from_closing(row: dict, site, orders: dict, script: dict | None = None) -> d
         facts = [*(bag_facts(site, bag) if bag else [none]), *order_facts(orders, turn.get("pedidos") or [], turn.get("pedidos agora")),
                  *item_facts(site, f"{turn['cliente']} {turn['casa']}", allergens, changes=changes, instant="mesa" in turn,
                              days=days_of(site, f"{turn['cliente']} {turn['casa']}", bag if bag and "dia" in bag else None)),
-                 *table_facts(turn)]
+                 *table_facts(turn, f"{turn['cliente']} {turn['casa']}")]
         if bag and "receber" not in bag:
             facts.insert(1, f"Como recebe esta sacola (forma, dia, hora, endereço): {UNKNOWN}")
         turns.append({"cliente": [turn["cliente"]], "casa": turn["casa"], "fatos": facts})
