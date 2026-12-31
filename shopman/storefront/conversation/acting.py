@@ -179,7 +179,7 @@ def _why(page, error: Exception, day: str = "") -> Refused:
         return Refused(f"{name} é para {reading._label(error.item_date)}, e a sua sacola é para {reading._label(error.cart_date)}. "
                        "Gostaria de mudar o dia da sacola?")
     if error.available_qty > 0:
-        return Refused(f"De {name}, consigo até {reading.units(error.available_qty)}.")
+        return Refused(f"De {name}, consigo até {reading.units(error.available_qty, catalog_context.pack_sizes([error.sku]).get(error.sku))}.")
     when = reading._date(day or ((page.cart.data or {}).get("delivery_date") or "" if page.cart else ""))
     other, said = reading._instead(page, error.sku, when), f"{name} {reading.unavailable(when)}"
     return Refused(f"{said}.", f"{said}; " + (

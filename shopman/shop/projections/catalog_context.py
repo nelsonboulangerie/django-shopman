@@ -238,6 +238,16 @@ def products_by_sku(skus: list[str], *, only_published: bool = True) -> dict[str
     return {product.sku: product for product in products}
 
 
+def pack_sizes(skus: list[str]) -> dict[str, int]:
+    """Quantos vêm em cada um dos ``skus`` que é pacote de um produto só ("pc. 4un."). Combo de coisas diferentes não é pacote."""
+    sizes = {}
+    for sku, product in products_by_sku(skus, only_published=False).items():
+        parts = product.components.all()
+        if len(parts) == 1 and parts[0].qty > 1 and parts[0].qty % 1 == 0:
+            sizes[sku] = int(parts[0].qty)
+    return sizes
+
+
 # Atributo onde ``attach_tag_names`` deixa os nomes das tags de cada produto,
 # já ordenados, para ``product_tags`` não ir ao banco por produto.
 _TAG_NAMES_ATTR = "_catalog_tag_names"

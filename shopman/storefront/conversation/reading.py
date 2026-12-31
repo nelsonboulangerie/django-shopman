@@ -133,7 +133,7 @@ class _Page:
         if line.is_available or not line.available_qty:
             return f"{line.name} {unavailable(day)}"
         if not day or day <= calendar.today():
-            return f"De {line.name}, consigo até {units(line.available_qty)}"
+            return f"De {line.name}, consigo até {units(line.available_qty, catalog_context.pack_sizes([line.sku]).get(line.sku))}"
         return cart_day_change_refusal(day_label=_label(day), items=[{"name": line.name, "available_qty": line.available_qty}])["title"]
 
     @cached_property
@@ -483,8 +483,10 @@ def _menu(page: _Page, group: str, day: str) -> None:
         return
     catalog = build_catalog(channel_ref=page.channel, collection_ref=None if group == EVERYTHING else group,
                             session=page.cart, customer=page.customer, target_date=target)
-    for item in {item.sku: item for item in catalog.items}.values():      # o site repete o item em cada grupo dele
-        _offered(page, item, target)
+    items = {item.sku: item for item in catalog.items}      # o site repete o item em cada grupo dele
+    sizes = catalog_context.pack_sizes(list(items))
+    for sku, item in items.items():
+        _offered(page, item, target, sizes.get(sku))
 
 
 def _product(page: _Page, sku: str) -> list[Offer] | None:
@@ -494,12 +496,14 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
         page.add(known.name if known else "Este item", UNAVAILABLE)
         return
     name = item.name
-    _offered(page, item, None)
+    size = catalog_context.pack_sizes([sku]).get(sku)
+    _offered(page, item, None, size)
     page.add(name, _inside(item.short_description),
              _inside(item.long_description) if item.long_description != item.short_description else None)
     page.add(name, item.unit_weight_label, item.approx_dimensions_label, _inside(item.made_to_order_label),
-             _inside(item.allergen.serves) if item.allergen else None)
-    page.add(f"{name} vem com", ", ".join(f"{part.qty_display} {part.name}".strip() for part in item.components))
+             f"porção: {item.allergen.serves}" if item.allergen and item.allergen.serves else None)
+    page.add(f"{name} vem com", ", ".join(f"{part.qty_display} {part.name}".strip() for part in item.components), size and (
+        f"1 pacote são {size}, 2 são {2 * size}, 3 são {3 * size}; quem disse só um número falou de {item.components[0].name}, e não de pacotes"))
     for group in item.option_groups:
         page.add(f"{name}, {group['label']}, escolher de {group['min']} a {group['max']}", ", ".join(
             option["label"] + (f" (mais {_money(option['price_q'])})" if option["price_q"] else "")
@@ -521,7 +525,7 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
                  sets=["total_in_cart"], total_in_cart=COUNT, **_picks(item.option_groups))]
 
 
-def _offered(page: _Page, item, day: date | None) -> None:
+def _offered(page: _Page, item, day: date | None, size: int | None) -> None:
     """O item num dia, numa linha só: o preço, quando está disponível, com a frase da loja, e quantos dá. O motivo de não
     estar nunca chega aqui. Num dia escolhido, a loja só diz a hora de quem não está disponível desde a abertura."""
     final, listed, promise = item.quote.final_unit_price_q, item.quote.list_unit_price_q, item.promise
@@ -529,7 +533,7 @@ def _offered(page: _Page, item, day: date | None) -> None:
     page.add(f"{item.name}, {_label(day or calendar.today())}",
              _money(final) + (f", em promoção (era {_money(listed)})" if final < listed else ""),
              when if item.can_add_to_cart else unavailable(day),
-             f"dá para pedir até {units(item.available_qty)}" if item.can_add_to_cart and item.available_qty is not None else None)
+             f"dá para pedir até {units(item.available_qty, size)}" if item.can_add_to_cart and item.available_qty is not None else None)
 
 
 def _allergens(page: _Page, item) -> None:
@@ -689,9 +693,10 @@ def _order(page: _Page, order: str, send: str = "") -> None:
     page.add(ref, _inside(shown.cancellation_note), _inside(shown.cancellation_money_line))
 
 
-def units(count: int) -> str:
-    """A quantidade com a unidade: "até 29", ao lado de "terça, 29/12", foi lido como o dia 29."""
-    return f"{count} unidade{'' if count == 1 else 's'}"
+def units(count: int, size: int | None) -> str:
+    """A quantidade com a unidade: "até 29", ao lado de "terça, 29/12", foi lido como o dia 29. O pacote diz quantos traz:
+    "até 18 unidades", num pacote de 2, eram 36 pães."""
+    return f"{count} {'pacote' if size else 'unidade'}{'' if count == 1 else 's'}{f' de {size}' if size else ''}"
 
 
 def _date(text: str) -> date | None:

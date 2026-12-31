@@ -14,7 +14,7 @@ import pytest
 from django.db import connection, transaction
 from django.test import Client
 from django.utils import timezone
-from shopman.offerman.models import ListingItem, Product
+from shopman.offerman.models import Collection, ListingItem, Product
 from shopman.orderman.models import Session
 from shopman.stockman import stock
 from shopman.stockman.models import Hold, Quant
@@ -219,6 +219,12 @@ def test_when_the_last_change_is_refused_nothing_changed(world, last):
     receipt = act(world, put("PAO", 5), Call("note", {"about": "PAO", "text": "bem assado"}), last())
     assert receipt.state == "refused" and receipt.block.text and state(world) == before
     assert act(world, put("PAO", 5)).state == "applied"        # a recusa não ocupou a vaga
+
+
+def test_the_refusal_of_a_pack_counts_in_packs(world):
+    journey.seed_bundle("PAO4", "Pão de campanha (pc. 4un.)", 9000, [(Product.objects.get(sku="PAO"), 4)],
+                        collection=Collection.objects.get(ref="paes"))
+    assert act(world, put("PAO4", 40)).block.text == "De Pão de campanha (pc. 4un.), consigo até 4 pacotes de 4."        # 20, menos os 2 da sacola
 
 
 def test_the_refusal_says_what_is_possible(world):

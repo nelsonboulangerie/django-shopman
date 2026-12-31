@@ -688,6 +688,23 @@ def test_what_comes_in_a_set_counts_in_the_answer_of_the_set(world):
     assert _answers(world.look("product", sku="COMBO"), "Combo, alérgenos")["leite"] == "leva"
 
 
+def test_what_is_sold_by_the_pack_is_counted_in_packs_and_says_how_many_it_brings(world):
+    """Treino, k02 e k06: "5 pães para hot dog" virou "5 pacotes?", e "até 18 unidades", num pacote de 2, eram 36 pães."""
+    breads, bread = Collection.objects.get(ref="paes"), Product.objects.get(sku="PAO")
+    journey.seed_bundle("PAO4", "Pão de campanha (pc. 4un.)", 9000, [(bread, 4)], collection=breads)
+    journey.seed_bundle("COMBO", "Combo", 3000, [(bread, 1), (Product.objects.get(sku="BOLO"), 1)], collection=breads)
+    attributes.set(Product.objects.get(sku="PAO4"), "porcoes", "1 pão", source="manual", reviewed=True)
+    site, view = world.api("storefront/products/PAO4/")["product"], world.look("product", sku="PAO4")
+    assert "porção: 1 pão" in view.read        # sem o nome, "1 unidade" ao lado do pacote era lido como o pacote
+    assert f"dá para pedir até {site['available_qty']} pacotes de 4" in view.read and "unidade" not in view.read, view.read
+    assert _said(view, "Pão de campanha (pc. 4un.) vem com") == (
+        "4x Pão de campanha; 1 pacote são 4, 2 são 8, 3 são 12; quem disse só um número falou de Pão de campanha, e não de pacotes")
+    menu = world.look("menu", group="tudo", day=_in(0).isoformat())
+    assert "pacotes de 4" in _said(menu, "Pão de campanha (pc. 4un.)") and "pacote" not in _said(menu, f"Pão de campanha, {_day(0)}")
+    assert "pacote" not in world.look("product", sku="COMBO").read        # coisas diferentes juntas não são um pacote
+    assert (reading.units(1, 4), reading.units(1, None)) == ("1 pacote de 4", "1 unidade")
+
+
 # ── a página do produto e o adaptador ────────────────────────────────────────
 
 
@@ -731,9 +748,9 @@ def test_a_whole_turn_of_the_kernel_reads_this_shop(world):
 def test_the_adapter_reads_no_text_and_stays_small():
     """O teto é o tamanho real, para o crescimento aparecer no diff. Subiu de 1812 para 1830 em 30/12/2026: linhas tinham sido
     espremidas (duas constantes sem relação na mesma, duas contas na mesma) só para caber, e voltaram a ser uma por linha. No
-    mesmo dia, 1835: consultar o pedido e mandá-lo de novo passam a ser
-    duas coisas, e o dia diz quando não tem intervalo."""
+    mesmo dia, 1840: consultar o pedido e mandá-lo de novo passam a ser
+    duas coisas, o dia diz quando não tem intervalo, e o pacote se conta em pacotes."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1835
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1840
