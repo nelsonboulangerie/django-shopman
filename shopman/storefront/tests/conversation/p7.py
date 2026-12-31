@@ -544,12 +544,14 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
     replies, later, talk, turn = list(conversation.get("resumo", [])), list(conversation.get("depois", [])), [], None
     cancel = list(conversation.get("ao cancelar", []))
     nxt, answering, known = beats.pop(0), "", set()
+    world = list(conversation.get("mundo antes", []))      # o que a prova mudou na loja, antes e no meio da conversa
     no_more = False                     # ela já disse "não, só isso"
     last_subject = ""                   # o assunto da última resposta dela, enquanto a conversa não muda de assunto
     given, sent = {}, []                # o que ela já respondeu de cada assunto (e quantas vezes), e os gestos já ditos
     for _ in range(limit):
         if nxt.get("mundo"):
             world_does(nxt["mundo"], line)
+            world.append(nxt["mundo"])
         if mind is not None:
             mind.hears(nxt.get("ia faz", nxt.get("faz", [])), tuple(nxt.get("ia diz", ())))
             if nxt.get("quer dizer"):
@@ -565,6 +567,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
             shown = [code for order in orders_of(line) for code in PIX.findall(site_tracking(line.customer, order.ref))]
             turn["faltou"] = pix_answer(heard, bool(shown))
         turn["pedidos agora"] = orders_now(orders_of(line), line.customer)       # o estado de cada pedido e o Pix, neste instante
+        turn["mundo"] = list(world)     # o que a prova mudou na loja até esta mensagem: o fato do instante não é o da loja parada
         seen = [material for role, material in line.read if role == minds.WRITES]
         if seen:                        # a mesa que a IA leu por último neste turno: os fatos da loja naquele instante, para a leitura às cegas
             turn["mesa"] = json.loads(seen[-1]).get("views", [])
@@ -580,6 +583,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
                 line.pix += PIX.findall(site_tracking(line.customer, order.ref))
         if nxt.get("depois o mundo"):
             world_does(nxt["depois o mundo"], line)
+            world.append(nxt["depois o mundo"])
         if nxt.get("ambíguo") and orders_of(line):
             replies = []                # o "ok" valeu como sim: não há mais o que responder ao resumo
         if line.talk.handoff_at is not None or not heard:

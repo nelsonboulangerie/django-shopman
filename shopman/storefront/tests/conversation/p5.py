@@ -177,6 +177,7 @@ class Site:
         self.today = timezone.localdate(timezone=calendar.shop_timezone())
         self.catalog = build_catalog(channel_ref=channel, session=None)
         self.items = {item.sku: item for item in self.catalog.items}
+        self._days: dict = {}
         self.faq = {item.ref: item for item in build_public_faq(channel_ref=channel)}
         self._details: dict[str, object] = {}
         self.status = _shop_status()["label"]
@@ -300,6 +301,31 @@ class Site:
 
         minimum, free = carts.build_delivery_minimum_progress(0, self.channel), carts.build_free_delivery_progress(0, self.channel)
         return {f"R$ {format_money(value)}" for value in (minimum.minimum_q if minimum else None, free.threshold_q if free else None) if value}
+
+    def fees(self) -> list[str]:
+        """A taxa de entrega que a casa cobra, por zona e por distância, como está cadastrada."""
+        from shopman.utils.monetary import format_money
+
+        from shopman.shop.models import DeliveryDistanceBand, DeliveryZone
+
+        def money(value: int) -> str:
+            return f"R$ {format_money(value)}" if value else "grátis"
+        zones = [f"{zone.name}: {money(zone.fee_q)}" for zone in DeliveryZone.objects.all() if getattr(zone, "is_active", True)]
+        bands = [f"até {band.max_distance_km:g} km: {money(band.fee_q)}" for band in DeliveryDistanceBand.objects.order_by("max_distance_km")
+                 if getattr(band, "is_active", True)]
+        return zones + bands
+
+    def on_day(self, sku: str, day: date) -> str:
+        """O que a loja diz do item NAQUELE dia (preço, quando fica disponível, até quantos dá para pedir): a linha dele no
+        cardápio do dia, como a conversa a lê. "" se o cardápio do dia não o traz."""
+        from shopman.shop.conversational.kernel.contracts import Party
+        from shopman.shop.models import Conversation
+
+        if day not in self._days:
+            talk = Conversation.objects.filter(phone=PROBE_PHONE).first() or Conversation.objects.create(phone=PROBE_PHONE, channel_ref="whatsapp")
+            self._days[day] = reading().look(Party(str(talk.pk), "anonymous", 1), "menu", {"group": "tudo", "day": day.isoformat()}).read.split("\n")
+        name = plain(self.items[sku].name)
+        return next((line.partition(": ")[2] for line in self._days[day] if plain(line).startswith(name + ",")), "")
 
     def label(self, day: date) -> str:
         """O dia como a loja o diz: "hoje", "amanhã, quarta", "sábado, 02/01"."""
@@ -677,6 +703,7 @@ def echoed(reply: str, fallback: str = "", alike: float = 0.8) -> str:
     return ""
 
 
+PROBE_PHONE = "+5543900000001"        # a conversa de ninguém com que a prova consulta o cardápio de outro dia
 DAY_ENV, PRETEND_ENV = "CONCIERGE_PROVA_DIA", "CONCIERGE_PROVA_FINGE_AGORA"
 DAY = "2026-12-30"              # o dia da prova: a loja desse dia, com o relógio nele, em qualquer dia em que se rode
 

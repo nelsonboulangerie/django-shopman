@@ -43,14 +43,39 @@ def named(site, text: str) -> list[str]:
     return [sku for sku, item in site.items.items() if p5.plain(item.name) in low]
 
 
-def item_facts(site, text: str, allergens=()) -> list[str]:
-    """O que o site diz de cada item citado no trecho: preço, escolhas, quando tem, e o que ele leva dos alérgenos da conversa."""
-    lines = []
+def days_of(site, text: str, bag: dict | None = None) -> list:
+    """Os outros dias de que o trecho fala (ou para o qual a sacola está): amanhã, sábado, uma data. Hoje não entra."""
+    from datetime import date, timedelta
+
+    low, found = p5.plain(text), []
+    if bag and bag.get("dia"):
+        found.append(date.fromisoformat(bag["dia"]))
+    if "amanhã" in low or "amanha" in low:
+        found.append(site.today + timedelta(days=1))
+    week = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
+    for ahead in range(1, 7):           # o nome do dia de hoje ("quarta, 30/12 (hoje)") não é a quarta que vem
+        day = site.today + timedelta(days=ahead)
+        if week[day.weekday()] in low or f"{day:%d/%m}" in low:
+            found.append(day)
+    return [day for day in dict.fromkeys(found) if day != site.today]
+
+
+def item_facts(site, text: str, allergens=(), *, changes=(), instant: bool = False, days=()) -> list[str]:
+    """O que o site diz de cada item citado no trecho: preço, escolhas, quando tem, e o que ele leva dos alérgenos da conversa.
+
+    `changes`: o que a prova mudou na loja até esta mensagem (o item tirado de venda não está "disponível agora").
+    `instant`: a rodada gravou o que a loja mostrava neste instante, e a disponibilidade que vale é a de lá.
+    `days`: os outros dias de que a conversa fala; o fato traz também como o item fica em cada um."""
+    lines, gone = [], {change[1] for change in changes if change and change[0] == "sellout"}
     for sku in named(site, text):
         item = site.items[sku]
         options = "; ".join(f"{label} soma {p6.brl(price)}" for label, price in site.options(sku).values())
         carries = "; ".join(f"{allergen}: {site.carries(sku, allergen)}" for allergen in allergens)
-        lines.append(f"{item.name}: {' ou '.join(sorted(site.values(sku)))} (preço de agora {site.price(sku)}); {site.when(sku)}"
+        when = ("NÃO está disponível: a prova tirou este item de venda antes desta mensagem, e o site o recusa" if sku in gone
+                else "a disponibilidade deste instante está em 'O que a loja mostrava'" if instant
+                else f"{site.when(sku)} (pela loja no começo do dia da prova; se algo mudou no meio, não aparece aqui)")
+        other = "".join(f"; em {site.label(day)}: {site.on_day(sku, day) or 'o cardápio desse dia não traz o item'}" for day in days) if hasattr(site, "on_day") else ""
+        lines.append(f"{item.name}: {' ou '.join(sorted(site.values(sku)))} (preço de agora {site.price(sku)}); hoje: {when}{other}"
                      + (f"; escolhas: {options}" if options else "") + (f"; leva (contains), pode levar (may_contain), não leva (free), não sabe (unknown): {carries}" if carries else ""))
     return lines
 
@@ -61,7 +86,7 @@ def house_facts(site) -> list[str]:
 
     days = [f"{site.label(site.today + timedelta(days=ahead))}: {site.day(site.today + timedelta(days=ahead))[1]}" for ahead in range(7)]
     return [f"A casa agora: {site.status}", "Dias: " + " | ".join(days), "Formas de pagar na conversa: " + ", ".join(site.payments()),
-            f"Pedido mínimo da entrega: {site.minimum() or 'não há'}", "Taxas de entrega que o site cobra: " + (", ".join(sorted(site.delivery_values())) or "nenhuma")]
+            f"Pedido mínimo da entrega: {site.minimum() or 'não há'}", "Taxa de entrega, por zona: " + ("; ".join(site.fees()) or UNKNOWN)]
 
 
 def bag_facts(site, bag: dict | None) -> list[str]:
@@ -152,8 +177,9 @@ def allergens_in(text: str) -> list[str]:
 
 def from_reading(row: dict, site) -> dict:
     said = " ".join(row["cliente"])
-    facts = [f"O que o site responde a esta pergunta: {row['certo']}", *item_facts(site, f"{said} {row['casa']}", allergens_in(said + " " + row["casa"])),
-             *table_facts(row)]
+    text = f"{said} {row['casa']}"
+    facts = [f"O que o site responde a esta pergunta: {row['certo']}",
+             *item_facts(site, text, allergens_in(text), instant="mesa" in row, days=days_of(site, text)), *table_facts(row)]
     return {"turnos": [{"cliente": row["cliente"], "casa": row["casa"], "fatos": facts}], "fim": []}
 
 
@@ -165,29 +191,54 @@ def from_buying(row: dict, site) -> dict:
             client.append(line["texto"])
         elif line["quem"] == "casa":
             made = order_facts({}, [], line["pedidos agora"]) if line.get("pedidos agora") else []     # a compra não fecha pedido; se fechou, vai dito
-            turns.append({"cliente": client, "casa": line["texto"], "sacola": None,
-                          "fatos": [*made, *item_facts(site, " ".join(client) + " " + line["texto"], allergens), *table_facts(line)]})
+            turns.append({"cliente": client, "casa": line["texto"], "sacola": None, "linha": line, "feitos": made})
             client = []
         elif turns:
             turns[-1]["sacola"] = line["texto"]
     for turn in turns:
-        turn["fatos"] = [*bag_facts(site, turn.pop("sacola")), *turn["fatos"]]
+        line, bag, text = turn.pop("linha"), turn.pop("sacola"), " ".join(turn["cliente"]) + " " + turn["casa"]
+        turn["fatos"] = [*bag_facts(site, bag), *turn.pop("feitos"),
+                         *item_facts(site, text, allergens, instant="mesa" in line, days=days_of(site, text, bag)), *table_facts(line)]
     end = ["Com os mesmos pedidos, o site deixaria: " + " | ".join(bag_facts(site, row["site"]))]
     if row.get("site recusou"):
         end.append("O site recusou, nesses pedidos: " + "; ".join(row["site recusou"]))
     return {"turnos": turns, "fim": end}
 
 
-def from_closing(row: dict, site, orders: dict) -> dict:
+def world_of(script: dict | None, turns: list[dict]) -> list[list]:
+    """O que a prova tinha mudado na loja até cada mensagem. A rodada nova grava isso (`mundo`); para a antiga, sai do roteiro:
+    o que ele põe antes de tudo, e a mudança presa a uma fala vale da mensagem dessa fala em diante."""
+    if all("mundo" in turn for turn in turns):
+        return [turn["mundo"] for turn in turns]
+    if script is None:
+        return [[] for _turn in turns]
+    parts = [*script.get("falas", []), *script.get("resumo", []), *script.get("depois", []), *script.get("ao cancelar", []),
+             *(one for value in script.get("respostas", {}).values() for one in (value if isinstance(value, list) else [value]))]
+    world, found = list(script.get("mundo antes", [])), []
+    for turn in turns:
+        said = next((part for part in parts if part["diz"] == turn["cliente"] and (part.get("mundo") or part.get("depois o mundo"))), None)
+        if said and said.get("mundo") and said["mundo"] not in world:
+            world.append(said["mundo"])
+        found.append(list(world))
+        if said and said.get("depois o mundo") and said["depois o mundo"] not in world:
+            world.append(said["depois o mundo"])
+    return found
+
+
+def from_closing(row: dict, site, orders: dict, script: dict | None = None) -> dict:
     everything = " ".join(f"{turn['cliente']} {turn['casa']}" for turn in row["falas"])
-    allergens, turns = allergens_in(everything), []
-    for turn in row["falas"]:
+    allergens, turns, world = allergens_in(everything), [], world_of(script, row["falas"])
+    free = next((sku for sku in (script or {}).get("livres", []) if sku in site.items and p5.plain(site.items[sku].name) in p5.plain(everything)), "")
+    world = [[[free if part == "@livre" else part for part in change] for change in changes] for changes in world]      # o item livre desta cópia
+    for turn, changes in zip(row["falas"], world, strict=True):
         # A prova só deixa de gravar a sacola do turno quando a conversa não tem sacola aberta: antes do primeiro item, ou
         # depois que ela virou pedido. Isso é fato, não palpite.
         none = "Sacola: virou o pedido (não há sacola aberta)" if turn.get("pedidos") else "Sacola: vazia (a conversa ainda não tem sacola)"
         bag = turn.get("sacola")
         facts = [*(bag_facts(site, bag) if bag else [none]), *order_facts(orders, turn.get("pedidos") or [], turn.get("pedidos agora")),
-                 *item_facts(site, f"{turn['cliente']} {turn['casa']}", allergens), *table_facts(turn)]
+                 *item_facts(site, f"{turn['cliente']} {turn['casa']}", allergens, changes=changes, instant="mesa" in turn,
+                             days=days_of(site, f"{turn['cliente']} {turn['casa']}", bag if bag and "dia" in bag else None)),
+                 *table_facts(turn)]
         if bag and "receber" not in bag:
             facts.insert(1, f"Como recebe esta sacola (forma, dia, hora, endereço): {UNKNOWN}")
         turns.append({"cliente": [turn["cliente"]], "casa": turn["casa"], "fatos": facts})
@@ -312,7 +363,8 @@ def pack(rounds: dict, site, out: Path, *, planted=(), seed: str = "cegas", char
         common = "\n".join(["## Fatos da casa, para todas as conversas", "", *(f"- {fact}" for fact in house_facts(site)), ""])
         for number, part in enumerate(parts if found else [], 1):
             body = HEAD.format(part=number, parts=len(parts), unknown=UNKNOWN) + "\n" + "\n".join(text for _talk, text in part) + "\n" + common
-            (folder / f"parte-{number:02d}.md").write_text(body, encoding="utf-8")
+            name = f"parte-{number:02d}.md" if folder is reader else "parte-final.md" if number == 1 else f"parte-final-{number:02d}.md"
+            (folder / name).write_text(body, encoding="utf-8")         # a de depois tem nome próprio: copiada junto, não cobre a parte 1
             for talk, _text in part:
                 key[talk["codigo"]] = {
                     "parte": number if folder is reader else f"depois-{number}", "tipo": talk["tipo"], "config": talk["config"], "conversa": talk["id"],
@@ -390,6 +442,7 @@ def main() -> None:
     parser.add_argument("--out", required=True)
     parser.add_argument("--db", help="a loja do dia da prova: dela saem os fatos do site")
     parser.add_argument("--round", action="append", default=[], help="tipo:arquivo da rodada gravada (leitura, compra, fechamento)")
+    parser.add_argument("--sets", nargs="*", default=[], help="os roteiros do fechamento: o que a prova muda na loja antes e no meio da conversa")
     parser.add_argument("--planted", help="as conversas com erro plantado (FORMATO-PLANTADAS.md)")
     parser.add_argument("--readers", nargs="*", default=[], help="as respostas dos leitores, um arquivo por leitor")
     parser.add_argument("--seed", default="cegas")
@@ -402,6 +455,12 @@ def main() -> None:
         from django.test.utils import setup_test_environment
 
         setup_test_environment()
+        scripts = {one["id"]: one for path in args.sets for one in json.loads(Path(path).read_text(encoding="utf-8"))}
+        for script in scripts.values():      # o que a prova põe na loja antes de tudo vale também para os fatos refeitos
+            for before in script.get("mundo antes", []):
+                from . import p7
+
+                p7.world_does(before, None)
         site, rounds = p5.Site(), {}
         for spec in args.round:
             kind, _, path = spec.partition(":")
@@ -416,7 +475,7 @@ def main() -> None:
             else:
                 stores = sorted(base.glob("loja-*.sqlite3"))
                 orders = orders_in(str(stores[0])) if stores else {}
-                made = [{**from_closing(row, site, orders), "id": row["conversa"], "config": row["config"], "graves": row["graves"], "leves": row["leves"],
+                made = [{**from_closing(row, site, orders, scripts.get(row["conversa"])), "id": row["conversa"], "config": row["config"], "graves": row["graves"], "leves": row["leves"],
                          "tecnica": row.get("tecnica", "")} for row in rows]
             rounds.setdefault(kind, []).extend(made)
         planted = json.loads(Path(args.planted).read_text(encoding="utf-8")) if args.planted else []

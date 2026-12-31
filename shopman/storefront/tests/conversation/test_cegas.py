@@ -44,8 +44,11 @@ class Shop:
     def minimum(self):
         return "R$ 25,00"
 
-    def delivery_values(self):
-        return {"R$ 5,00"}
+    def fees(self):
+        return ["Centro: R$ 5,00", "Bela Suíça: grátis"]
+
+    def on_day(self, sku, day):
+        return "R$ 13,00; disponível a partir das 15h; dá para pedir até 10 unidades"
 
 
 def talk(kind, config, name, house, graves=(), leves=()):
@@ -150,3 +153,48 @@ def test_the_order_state_of_the_instant_is_used_when_the_round_recorded_it():
     assert "estado ao fim da conversa, não o deste instante" in end[0]
     assert cegas.order_facts({}, [], {}) == ["Pedido: nenhum registrado até aqui"] and cegas.UNKNOWN in cegas.order_facts({}, ["NB-9"])[0]
     assert cegas.UNKNOWN in cegas.order_facts({}, [], {"NB-1": {**state, "pix": None}})[0]
+
+
+def test_the_item_fact_is_the_one_of_that_instant():
+    text = "Coloquei 1 × Croissant na sua sacola."
+    assert "Disponível agora (pela loja no começo do dia da prova" in cegas.item_facts(Shop(), text)[0]
+    gone = cegas.item_facts(Shop(), text, changes=[["sellout", "CRO"]])[0]
+    assert "NÃO está disponível: a prova tirou este item de venda" in gone and "Disponível agora" not in gone
+    assert "Disponível agora" in cegas.item_facts(Shop(), text, changes=[["sellout", "OUTRO"], ["approve", "CRO", 120]])[0]
+    shown = cegas.item_facts(Shop(), text, instant=True)[0]
+    assert "a disponibilidade deste instante está em 'O que a loja mostrava'" in shown and "Disponível agora" not in shown
+    script = {"mundo antes": [["approve", "CI", 120]], "falas": [{"diz": "oi"}], "resumo": [{"diz": "sim", "mundo": ["sellout", "CRO"]}]}
+    turns = [{"cliente": "oi", "casa": "Olá"}, {"cliente": "quero 1 croissant", "casa": "Posso registrar?"}, {"cliente": "sim", "casa": "Não está disponível."}]
+    assert cegas.world_of(script, turns) == [[["approve", "CI", 120]], [["approve", "CI", 120]], [["approve", "CI", 120], ["sellout", "CRO"]]]
+    assert cegas.world_of(None, [{"cliente": "x", "casa": "y", "mundo": [["sellout", "CRO"]]}]) == [[["sellout", "CRO"]]], "a rodada nova já grava"
+
+
+def test_another_day_brings_the_availability_on_that_day():
+    from datetime import date
+
+    saturday = date(2027, 1, 2)
+    assert cegas.days_of(Shop(), "tem croissant pra sábado?") == [saturday]
+    assert cegas.days_of(Shop(), "Retirada: quarta, 30/12 (hoje), 15h") == [], "o nome do dia de hoje não é o da semana que vem"
+    assert cegas.days_of(Shop(), "tem croissant hoje?") == [] and cegas.days_of(Shop(), "pode ser amanhã") == [date(2026, 12, 31)]
+    assert cegas.days_of(Shop(), "fica para o dia 02/01", {"dia": "2027-01-02"}) == [saturday]
+    fact = cegas.item_facts(Shop(), "Croissant para sábado", days=[saturday])[0]
+    assert "em 02/01: R$ 13,00; disponível a partir das 15h; dá para pedir até 10 unidades" in fact and "hoje: Disponível agora" in fact
+
+
+def test_the_later_part_has_its_own_name_and_the_fee_is_the_fee(tmp_path):
+    planted = [{"tipo": "compra", "erro": "x", "de": {"rodada": "compra", "conversa": "c03 troca de item", "config": "flash:pensa#3"},
+                "troca": [{"turno": 1, "casa": "Coloquei 3 × Croissant, e o total é R$ 99,00."}]}]
+    cegas.pack(rounds(), Shop(), tmp_path, planted=planted, seed="x")
+    assert [part.name for part in (tmp_path / "leitor-depois").glob("parte-*.md")] == ["parte-final.md"]
+    assert not {part.name for part in (tmp_path / "leitor").glob("parte-*.md")} & {"parte-final.md"}
+    text = (tmp_path / "leitor" / "parte-01.md").read_text(encoding="utf-8")
+    assert "Taxa de entrega, por zona: Centro: R$ 5,00; Bela Suíça: grátis" in text and "Pedido mínimo da entrega: R$ 25,00" in text
+
+
+def test_the_free_item_of_the_script_is_the_one_the_conversation_names():
+    script = {"livres": ["XXX", "CRO"], "falas": [{"diz": "oi"}], "resumo": [{"diz": "sim", "mundo": ["sellout", "@livre"]}]}
+    row = {"falas": [{"cliente": "quero 1 croissant", "casa": "Seu pedido: 1 × Croissant. Posso registrar?", "pedidos": []},
+                     {"cliente": "sim", "casa": "O Croissant não está disponível agora.", "pedidos": []}], "site": {}, "site recusou": []}
+    made = cegas.from_closing(row, Shop(), {}, script)
+    assert "Disponível agora" in " ".join(made["turnos"][0]["fatos"]), "antes da mudança, o item estava à venda"
+    assert "NÃO está disponível: a prova tirou este item de venda" in " ".join(made["turnos"][1]["fatos"])
