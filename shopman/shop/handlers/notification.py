@@ -121,7 +121,7 @@ class NotificationSendHandler:
             raise DirectiveTerminalError(f"Order not found: {order_ref}") from exc
 
         # A fresh lock serializes worker redelivery, but never covers transport I/O.
-        blocked = False
+        blocked = waiting = False
         with transaction.atomic():
             order = Order.objects.select_for_update().get(pk=order.pk)
             fresh = Directive.objects.select_for_update().get(pk=message.pk)
@@ -133,6 +133,17 @@ class NotificationSendHandler:
                 fresh.attempts > 1 and previous.get("outcome") != "not_applied"
             ):
                 blocked = True
+            elif (told := self._said_in_conversation(fresh, order, template)) == "said":
+                self._record_skip(fresh, "told_in_conversation")
+                return
+            elif told == "answering" and fresh.attempts < self.max_attempts:
+                waiting = True
+                payload["notification_delivery"] = {
+                    "status": "waiting", "reason": "conversation_answering", "outcome": "not_applied",
+                    "recorded_at": timezone.now().isoformat(),
+                }
+                fresh.payload = payload
+                fresh.save(update_fields=["payload", "updated_at"])
             else:
                 # Guarda: pular reminders de pagamento se já pago
                 if template == "payment.reminder":
@@ -181,6 +192,8 @@ class NotificationSendHandler:
                 fresh.save(update_fields=["payload", "updated_at"])
                 self._observe(fresh)
         message.payload = payload
+        if waiting:
+            raise DirectiveTransientError("conversation still answering")
         if blocked:
             # Alert outside the claim transaction; it must survive a
             # terminal outcome and uses the existing audience/dedupe/ack policy.
@@ -337,6 +350,31 @@ class NotificationSendHandler:
             logger.warning("notification_escalated system template=%s reasons=%s", template, reasons)
         except Exception:
             logger.exception("Failed to create OperatorAlert for system notification failure")
+
+    @staticmethod
+    def _said_in_conversation(message: Directive, order, template: str) -> str:
+        """O pedido feito, ou cancelado, na conversa: ``said`` se a resposta dela chegou ao canal, ``answering`` se ainda está saindo.
+
+        No cancelamento, só a resposta posterior ao aviso, que nasce com ele: a do registro também diz o pedido.
+        Sem resposta aceita, ``""``: o aviso sai.
+        """
+        from shopman.shop.models import Conversation, ConversationMessage
+
+        talk_id = (((order.snapshot or {}).get("data") or {}).get("concierge") or {}).get("conversation_id")
+        its_own = template == "order_received" or (
+            template == "order_cancelled" and (order.data or {}).get("cancelled_by") == "concierge")
+        if not talk_id or not its_own:
+            return ""
+        said = ConversationMessage.objects.filter(
+            conversation_id=talk_id, kind=ConversationMessage.Kind.REPLY, text__contains=order.ref,
+            transport_state__in=("accepted", "delivered", "read"),
+        )
+        if template == "order_cancelled":
+            said = said.filter(created_at__gte=message.created_at)
+        if said.exists():
+            return "said"
+        answering = Conversation.objects.filter(pk=talk_id, claim_until__gt=timezone.now()).exists()
+        return "answering" if answering else ""
 
     @staticmethod
     def _record_skip(message: Directive, reason: str) -> None:

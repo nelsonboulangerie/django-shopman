@@ -1255,7 +1255,7 @@ Write-back: `intent_ref` (string)
 | `refund_method` | `string` | `services.payment._notify_refund` (aviso `payment_refunded`) | informativo | O meio do intent estornado (`pix`, `card`) |
 
 `notification_delivery` é a evidência na própria Directive: `status` (`started`,
-`unknown`, `accepted`, `skipped`, `failed`), `recorded_at` ISO, e opcionais
+`unknown`, `accepted`, `waiting`, `skipped`, `failed`), `recorded_at` ISO, e opcionais
 `backend`, `recipient_fingerprint` (SHA-256 truncado, sem contato), `message_id`
 (somente ID real devolvido pelo adaptador), `reason`, `error`. Comprovante de
 entrega (D3, 01/10/2026; ver [comprovante-de-entrega.md](comprovante-de-entrega.md)):
@@ -1277,6 +1277,9 @@ se torna segura por idade. Worker antigo não entende o fence: rollout requer
 drenagem/parada dos consumidores antigos e rollback não pode reativá-los sobre
 essas Directives sem reconciliação autorizada (G03/G07).
 A `dedupe_key` é `notification.send:<ref>:<template>`, e ganha `:<ocorrência>` (`notification.send(..., occurrence=)`) nos avisos que se repetem legitimamente no mesmo pedido: `order_rescheduled` (uma por troca de data), `order_updated` (uma por edição), os três do "Avisar o cliente" (`order_delayed`, `order_item_missing`, `order_reschedule_needed`: um por toque do Caixa, `services.customer_notice`) e `payment_refunded` (uma por estorno: a ocorrência é a chave de idempotência do estorno, então o retry do mesmo estorno não avisa duas vezes). O `payment_refunded` só sai do estorno feito pelo GATEWAY (Pix/cartão online); estorno sem gateway (maquininha, cobrança externa, Pix atestado no balcão) não avisa.
+`waiting` (`reason: "conversation_answering"`, `outcome: not_applied`) é o aviso do pedido feito, ou cancelado, na
+conversa do WhatsApp enquanto a resposta dela ainda está saindo; a directive tenta de novo pela régua própria. Se a
+resposta chegou ao canal, fecha `skipped` com `reason: "told_in_conversation"`; se não, o aviso sai.
 `skipped` com `reason: "rescheduled"` é o lembrete de véspera (`preorder_reminder`)
 que um reagendamento substituiu: a directive fecha `done` sem envio e outra nasce com a
 data nova (`services.reschedule`).
