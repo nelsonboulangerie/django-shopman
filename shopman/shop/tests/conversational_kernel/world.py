@@ -604,6 +604,7 @@ class World:
         self.ask_texts: set[str] = set()
         self.seen: list[tuple[str, str]] = []
         self.issued: dict[object, tuple] = {}
+        self.asking: set[str] = set()           # as ofertas que só abrem pergunta: num passo com mudança, podem esperar por ela
         self.wishes: dict[str, set] = {}        # por lote, o que uma IA que lê a mesa quis mudar (ver `invariants.Dice`)
         self.violations: list[str] = []
         self.hits: Counter = Counter()
@@ -677,6 +678,7 @@ class World:
         if isinstance(thing, Receipt):
             self.store_texts.add(thing.block.text)
             return thing
+        self.asking.update(o.ref for o in thing.offers if o.asks)
         self.store_texts.update(text for text in (thing.missing, *(b.text for b in thing.blocks), *(o.reason for o in thing.offers)) if text)
         if thing.ask is not None:
             self.ask_texts.add(thing.ask.block.text)
@@ -796,7 +798,8 @@ class World:
             for secret in self.secrets:
                 if secret in text:
                     self.violate("privado", f"{who} recebeu dado guardado pela loja ou lacrado: {secret!r}")
-        asked = set(self.issued.values())
+        asked = set(self.issued.values())       # o passo inteiro; ou, se nele há oferta que só pergunta, a mudança antes e ela depois
+        asked |= {tuple(c for c in step if (c[0] in self.asking) is late) for step in asked for late in (False, True)}
         for effect in self.store.effects:
             if isinstance(effect.change, tuple) and freeze(effect.change) not in asked:
                 self.violate("metade", f"mudança que não é um passo inteiro da IA: {freeze(effect.change)}")
