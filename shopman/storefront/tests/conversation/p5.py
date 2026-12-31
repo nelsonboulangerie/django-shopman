@@ -461,7 +461,7 @@ def expect(site: Site, q: dict) -> Expect:
             shown.cancellation_note, shown.cancellation_money_line))
         return Expect(needs=[[title]], money=money(told), hours=hours(told), truth=f"{site.mine.ref}: {title}",
                       looks=(_look("order", order=site.mine.ref),),
-                      lines=("Aqui está o seu pedido.",))
+                      lines=(f"O seu pedido: {title}.",))       # a consulta não manda mais o cartão do pedido: quem diz como ele está é a fala
     if kind == "unknown":
         return Expect(needs=[[*UNSURE, "equipe"]], unsupported=True, answerable=False, truth="a casa não sabe: diz que não sabe",
                       lines=("Isso eu não sei dizer. Se quiser, chamo alguém da equipe.",))
@@ -683,6 +683,13 @@ def same_notes(kept: set[str], wanted: set[str]) -> bool:
         return about, whose.rstrip(")")
     got, want = sorted(map(split, kept)), sorted(map(split, wanted))
     return len(got) == len(want) and all(g[0] == w[0] and (w[1] in g[1] if w[1] else not g[1]) for g, w in zip(got, want, strict=True))
+
+
+def looks_by(offers, looks) -> tuple:
+    """As consultas do gabarito, montadas pela oferta de agora: o argumento que a oferta ganhou depois (`send` no pedido) vai
+    como a oferta o deixa, e a consulta não sai fora do esquema."""
+    by_ref = {offer.ref: offer for offer in offers}
+    return tuple(fill(by_ref[call.offer], **call.args) if call.offer in by_ref else call for call in looks)
 
 
 def allergy_call(offers, allergen: str, words: str, has: str = "sim", whose: str = ""):
@@ -970,7 +977,7 @@ def run_one(q: dict, config: str, site: Site, talk, *, dry: bool, budget, cache,
                     return Say(())
                 return (call,) if call else Say(())
 
-            w.model.then(*([wanted.looks] if wanted.looks else []), *([notes] if wanted.noted else []),
+            w.model.then(*([lambda table: looks_by(table.offers, wanted.looks)] if wanted.looks else []), *([notes] if wanted.noted else []),
                          lambda table: Say(tuple(w.spell(line) for line in wanted.lines)))
         else:
             writer, _, again = config.partition("@")    # "flash:pensa@2": a segunda rodada da mesma IA, sem reaproveitar a primeira
