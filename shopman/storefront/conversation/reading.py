@@ -65,6 +65,7 @@ WEEK_DAYS = 7           # os dias que a raiz já mostra com o horário
 ORDERS = 10             # os pedidos que a pessoa pode apontar
 SOMEONE = "o entregador"
 SAYS = "A casa diz nesta mensagem, e você não repete"
+NOT_AN_ORDER = "Esta sacola ainda não é um pedido: nada foi registrado."
 NOTHING_ELSE = "A casa só informou isso. O que esta resposta não diz, a casa não sabe dizer."
 ANSWERS = {"contains": "leva", "may_contain": "pode levar", "unknown": "não sei dizer se leva", "free": "a receita não leva"}
 CONTACT = "a cozinha é compartilhada, e pode haver contato"
@@ -422,6 +423,7 @@ def _cart(page: _Page) -> None:
     short = cart.minimum_order_progress or (delivery and cart.delivery_minimum_progress)
     page.add("Sacola inteira", *(f"{coupon if row.label == coupon else 'desconto'} {row.amount_display}" for row in cart.order_discount_lines),
              f"total {cart.grand_total_display}")
+    page.lines.append(NOT_AN_ORDER)
     if short:        # o total ao lado do que falta parecia a conta: ele tem a taxa, e o mínimo não a conta
         page.add("Pedido mínimo da sacola", f"contam só os itens, sem taxa nem cupom: {_money(short.minimum_q - short.remaining_q)} de "
                  f"{_money(short.minimum_q)}", f"faltam {_money(short.remaining_q)}")
