@@ -645,6 +645,18 @@ def test_the_receipt_is_the_difference_and_only_it(world):
         assert _money(act(world, *change, slot=f"m{number}:1").block.text) == said
 
 
+def test_the_hour_is_said_in_a_sentence_and_the_label_of_the_site_stays(world):
+    """Treino r15, 22 conversas: "Fica 15h às 15h30." soava cortado. O resumo segue com o rótulo do site."""
+    act(world, put("PAO", 1), receive(mode="pickup", day=_in(0).isoformat()))
+    said = [act(world, receive(time="15h de hoje (até 15h30)"), slot="m2:1").block.text]
+    act(world, receive(day=_in(1).isoformat()), slot="m3:1")
+    later = next(label for label in reading.windows() if label.startswith("A partir das 15h"))
+    said.append(act(world, receive(time=later), slot="m4:1").block.text)
+    said.append(act(world, receive(day=_in(0).isoformat(), time="15h de hoje (até 15h30)", pay="pix"), slot="m5:1").block.text)
+    assert said[:2] == ["Fica das 15h às 15h30.", "Fica a partir das 15h."] and ", das 15h às 15h30, com pagamento Pix" in said[2], said
+    assert reading.terms(cart(world).data)[2] == "15h às 15h30"
+
+
 def test_what_enters_always_says_when(world):
     """A hora do Pão não é a do Croissant: quem entra diz a sua, igual ou não. Quem só muda de quantidade não repete."""
     journey.seed_product("CRO", "Croissant", 1300, stock_qty=60)

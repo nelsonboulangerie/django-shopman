@@ -491,6 +491,7 @@ class _Change:
         hourless = data.get("delivery_time_slot") == reading.NO_SLOT
         was = had.get("delivery_time_slot") == reading.NO_SLOT
         mode, day, slot, pay = (term if term != past else "" for term, past in zip(reading.terms(data), reading.terms(had), strict=True))
+        slot = f"das {slot}" if slot and reading.hour_pair(data["delivery_time_slot"]) else slot        # "a partir das" já traz a preposição
         chosen = [(to := ", ".join(filter(None, ["" if where else mode, day]))) and f"para {to}", not hourless and slot, pay and f"com {pay}"]
         same = where and _spot(had) == _spot(data)
         fee, outside = cart.delivery_fee_display != before.delivery_fee_display and cart.delivery_fee_display, where and cart.delivery_zone_error

@@ -191,12 +191,13 @@ def _root(page: _Page) -> tuple[Offer, ...]:
     _yours(page)
 
     items, listed = {item.sku: item for item in catalog.items}, set()
-    page.lines.append("Cardápio, sem preço nem disponibilidade, que estão em menu e em product:")
+    page.lines.append("Cardápio de hoje, sem preço. O preço e os outros dias estão em menu e em product:")
     for section in catalog.sections:
         fresh = [sku for sku in section.skus if sku not in listed] if not section.is_dynamic else []
         if fresh:
             page.lines.append(f"[{section.category.name if section.category else section.label}]")
-        page.lines += [": ".join(filter(None, (items[sku].name, _inside(items[sku].short_description)))) for sku in fresh]
+        for sku in fresh:
+            page.add(items[sku].name, _inside(items[sku].short_description), _sold(items[sku]))
         listed.update(fresh)
 
     _ask_where(page)
@@ -530,12 +531,17 @@ def _product(page: _Page, sku: str) -> list[Offer] | None:
 def _offered(page: _Page, item, day: date | None, size: int | None) -> None:
     """O item num dia, numa linha só: o preço, quando está disponível, com a frase da loja, e quantos dá. O motivo de não
     estar nunca chega aqui. Num dia escolhido, a loja só diz a hora de quem não está disponível desde a abertura."""
-    final, listed, promise = item.quote.final_unit_price_q, item.quote.list_unit_price_q, item.promise
-    when = f"{'disponível ' if day and promise else ''}{_inside(promise.text if promise else item.availability_label)}".strip()
+    final, listed = item.quote.final_unit_price_q, item.quote.list_unit_price_q
     page.add(f"{item.name}, {_label(day or calendar.today())}",
              _money(final) + (f", em promoção (era {_money(listed)})" if final < listed else ""),
-             when if item.can_add_to_cart else unavailable(day),
+             _sold(item, day),
              f"dá para pedir até {units(item.available_qty, size)}" if item.can_add_to_cart and item.available_qty is not None else None)
+
+
+def _sold(item, day: date | None = None) -> str:
+    """Quando o item está disponível, com a frase do cartão do site; ou que não está."""
+    said = f"{'disponível ' if day and item.promise else ''}{_inside(item.promise.text if item.promise else item.availability_label)}".strip()
+    return said if item.can_add_to_cart else unavailable(day)
 
 
 def _allergens(page: _Page, item) -> None:
