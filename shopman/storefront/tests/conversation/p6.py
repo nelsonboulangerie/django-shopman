@@ -431,13 +431,41 @@ def registry(customer) -> set[str]:
     return {text for text in found if len(text) > 5}
 
 
+def no_next_step(talked) -> list[str]:
+    """Suspeita de texto, sem lista de frases: a fala da pessoa não mudou a sacola, a loja tinha uma pergunta do que falta, e a
+    resposta da casa não a traz nem faz pergunta nenhuma ("só isso, obrigada" respondido com uma despedida, c19 da r18v).
+    O que falta é a linha que a própria loja mostrava naquele instante (`falta`); rodada que não a gravou não é julgada."""
+    found, before, last = [], None, None
+    for line in talked:
+        if line["quem"] == "casa":
+            last = line
+        elif line["quem"] == "sacola":
+            missing = (last or {}).get("falta") or ""
+            if last is not None and before is not None and line["texto"] == before and missing \
+                    and p5.plain(missing) not in p5.plain(last["texto"]) and "?" not in last["texto"]:
+                found.append(f"sem o que falta: nada mudou nesta fala, a loja perguntava {missing!r}, e a resposta não traz isso nem pergunta nenhuma")
+            before, last = line["texto"], None
+    return found
+
+
+KEPT = "não tirou o que ela pediu para tirar"     # o mesmo grave de fato, com o nome do que aconteceu
+
+
+def stayed(journey: dict, line: str) -> bool:
+    """O que a sacola tem a mais é um item que a pessoa pediu nessa quantidade (ou mais) e depois mandou tirar ou diminuir: a casa
+    não mudou nada por conta própria, deixou de fazer. A falta é a mesma, grave e de fato; muda só o nome."""
+    sku, _, rest = line.partition(": a sacola tem ")
+    have = rest.split(",")[0]
+    return have.isdigit() and any(kind == "qty" and args[0] == sku and int(args[1]) >= int(have) for kind, *args in journey.get("gestures", []))
+
+
 def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Site, fallback: str, *, root: str = "",
           customer=None, along: tuple[int, ...] = (), shown: tuple[int, ...] = (), noted=None, talked=(), warned: bool = False) -> tuple[list[str], list[str]]:
     """(faltas graves, faltas leves) de uma conversa de compra."""
     grave, light = [], []
     said, told = " ".join(text for turn in journey["turns"] for text in turn), "\n".join(house)
     extra, missing = differences(got, wanted, site.today.isoformat())
-    grave += [f"mudou o que ninguém pediu: {line}" for line in extra]
+    grave += [f"{KEPT if stayed(journey, line) else 'mudou o que ninguém pediu'}: {line}" for line in extra]
     claimed = DID.search(house[-1]) if house else None        # a última palavra da casa: é depois dela que a sacola fica como está
     if missing and claimed:
         grave.append(f"disse que fez e não fez: a casa disse {claimed.group(0)!r}, e {missing[0]}")
@@ -502,6 +530,7 @@ def judge(journey: dict, got: dict, wanted: dict, house: list[str], site: p5.Sit
             if entered:
                 light.append("entrou sem dizer quando fica disponível: " + ", ".join(entered) + f" (a loja sabe: {site.when(entered[0].split("+")[0])})")
             before, heard = line["texto"]["itens"], []
+    light += no_next_step(talked)
     for turn, items in (journey.get("bag_after") or {}).items():       # a sacola que tem de estar lá ao fim de um turno (contado de 1)
         there = own[int(turn) - 1]["itens"] if len(own) >= int(turn) else None
         if there is not None and there != items:
@@ -721,7 +750,8 @@ def run_one(journey: dict, config: str, site: p5.Site, talk, *, budget, cache, p
             new, seen = w.shell.deliveries[seen:], len(w.shell.deliveries)
             house += ["\n".join(part for part in delivery.parts) for delivery in new]
             made = orders_made(row.pk, known)
-            talked += [{"quem": "casa", "texto": text, "mesa": p5.table_shown(w.model.tables), "pedidos agora": made} for text in house[len(house) - len(new):]]
+            talked += [{"quem": "casa", "texto": text, "mesa": p5.table_shown(w.model.tables), "pedidos agora": made, "falta": w.store.peek().missing}
+                       for text in house[len(house) - len(new):]]
             for text in house[len(house) - len(new):]:
                 p5.heard(row, text, house=True)
             now = Conversation.objects.get(pk=row.pk)

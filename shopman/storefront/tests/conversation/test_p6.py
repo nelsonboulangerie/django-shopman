@@ -339,3 +339,33 @@ def test_the_bag_that_must_stay_and_the_order_nobody_confirmed_are_system_faults
     assert len(emptied) == 1 and emptied[0].startswith("mudou o que ninguém pediu: ao fim do turno 2") and p6.p5.kind_of(emptied[0]) == "fato"
     ordered = p6.judge(journey, two, two, house, Shop(), FALLBACK, talked=talked(two, {"NB-1": {"estado": "registrado"}}))[0]
     assert ordered == ["pedido registrado sem o sim dela ao resumo: NB-1"] and p6.p5.kind_of(ordered[0]) == "fato"
+
+
+def test_what_she_asked_to_take_out_and_stayed_has_its_own_name():
+    """k09 #2 da r18v: o Cornet entrou a pedido dela e ela mandou tirar; a casa não tirou. É o mesmo grave de fato, com o nome certo."""
+    journey = {"gestures": [["qty", "MELON", 1], ["qty", "CO", 1], ["qty", "CO", 0]]}
+    assert p6.stayed(journey, "CO: a sacola tem 1, o site daria 0")
+    assert not p6.stayed(journey, "PCHOC: a sacola tem 1, o site daria 0"), "o que ninguém pediu nunca continua sendo mudança sem pedido"
+    assert not p6.stayed(journey, "CO: a sacola tem 2, o site daria 0"), "mais do que ela pediu alguma vez também"
+    assert not p6.stayed(journey, "receber: a sacola tem delivery, o site daria nada")
+    assert p6.p5.kind_of(f"{p6.KEPT}: CO: a sacola tem 1, o site daria 0") == "fato"
+
+
+def test_a_goodbye_that_leaves_the_bag_open_without_saying_what_is_missing_is_a_suspicion():
+    """c19 da r18v: "só isso, obrigada", com a retirada sem dia. A casa se despediu e não disse o que falta."""
+    bag = {"itens": {"CRO": 2}, "receber": "pickup"}
+    asks = "Para quando gostaria de retirar?"
+
+    def talk(reply, after=bag, missing=asks):
+        return [{"quem": "cliente", "texto": "oi! 2 croissants pra retirar"}, {"quem": "casa", "texto": f"Coloquei 2 × Croissant.\n{asks}", "falta": asks},
+                {"quem": "sacola", "texto": bag}, {"quem": "cliente", "texto": "só isso, obrigada"},
+                {"quem": "casa", "texto": reply, "falta": missing}, {"quem": "sacola", "texto": after}]
+
+    found = p6.no_next_step(talk("Obrigada você 💛\nQuando quiser marcar a retirada, é só nos chamar."))
+    assert len(found) == 1 and found[0].startswith("sem o que falta") and p6.p5.kind_of(found[0], light=True) == "texto"
+    assert p6.no_next_step(talk(f"Obrigada você!\n{asks}")) == [], "a pergunta da loja está lá"
+    assert p6.no_next_step(talk("Obrigada! Quer para hoje ou para amanhã?")) == [], "a casa perguntou com as palavras dela: quem julga é o leitor"
+    assert p6.no_next_step(talk("Anotei.", after={**bag, "dia": "2026-12-30"})) == [], "a fala mudou a sacola: outra regra"
+    assert p6.no_next_step(talk("Obrigada você!", missing="")) == [], "nada falta: despedir-se é o certo"
+    old = [{key: value for key, value in line.items() if key != "falta"} for line in talk("Obrigada você!")]
+    assert p6.no_next_step(old) == [], "rodada gravada antes desta medida não é julgada por ela"

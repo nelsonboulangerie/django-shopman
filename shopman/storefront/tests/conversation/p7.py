@@ -448,6 +448,16 @@ def left_open(heard: str) -> bool:
     return bool(last.endswith("?") and CHOICE.search(last) and not any(re.search(pattern, p5.plain(last)) for pattern in SUBJECTS.values()))
 
 
+def spoken_before(heard: str, left) -> str:
+    """O assunto da frase logo antes da pergunta de escolha, na mesma mensagem: "Os horários de retirada vão das 11h às 17h30.
+    Gostaria de qual deles?" pergunta a hora. "" se a frase anterior não fala de nada que a pessoa tenha a responder."""
+    said = p6.sentences(heard)
+    before = p5.plain(said[-2]) if len(said) > 1 else ""
+    found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left and subject != "mais"
+             for match in [re.search(pattern, before)] if match]
+    return min(found)[1] if found else ""
+
+
 def whole(reply: dict) -> dict:
     """A mesma resposta dita de novo, inteira: quem disse "às 15h" e ouviu a pergunta outra vez diz "das 15h às 15h30"."""
     hour = next((args[0] for kind, *args in reply.get("faz", []) if kind == "time" and re.fullmatch(r"\d\d:\d\d", str(args[0]))), "")
@@ -469,8 +479,8 @@ def answer_to(heard: str, answers: dict, given: dict, sent: list, last: str = ""
     `None` se a casa não pergunta nada que ela saiba, ou se já respondeu o assunto as vezes que responde."""
     open_subjects = [one for one in (*answers, *given) if given.get(one, (None, 0))[1] < ASKED_TWICE]
     subject = asked_about(heard, open_subjects)
-    if not subject and last in open_subjects and left_open(heard):
-        subject = last                  # a pergunta sem assunto próprio é do assunto da resposta que ela acabou de dar
+    if not subject and left_open(heard):       # a pergunta sem assunto próprio é do assunto da resposta que ela acabou de dar;
+        subject = last if last in open_subjects else spoken_before(heard, open_subjects)      # ou do que a frase anterior dizia
     if not subject:
         return None
     if subject in answers:

@@ -160,8 +160,10 @@ def test_a_question_that_does_not_say_about_what_is_about_what_she_just_answered
 def test_the_simulated_customer_did_not_get_kinder():
     hour = {"diz": "às 15h", "faz": [["time", "15:00"]]}
     two = "Temos dois horários: das 14h30 às 15h e das 15h às 15h30.\nQual deles você gostaria?"
-    assert p7.answer_to(two, {"hora": [hour]}, {}, [], "") is None, "ela não vinha falando de horário: a pergunta solta não é de assunto nenhum"
-    assert p7.answer_to(two, {"hora": [hour]}, {}, [], "pagamento") is None, "o último assunto era outro, e para ele não há mais resposta"
+    assert p7.answer_to(two, {"hora": [hour]}, {}, [], "")[2] == "hora", "a frase logo antes diz de quê é a escolha: quem lê responde (f13 da r18p)"
+    assert p7.answer_to(two, {"hora": [hour]}, {}, [], "pagamento")[2] == "hora", "o assunto vem da frase anterior, não do que ela disse por último"
+    loose = "Certo, anotado.\nQual deles você gostaria?"
+    assert p7.answer_to(loose, {"hora": [hour]}, {}, [], "") is None, "sem assunto na frase anterior, a pergunta solta segue sem resposta"
     given = {"hora": (hour, 1)}
     assert p7.answer_to("Anotei as 15h. Fica 15h às 15h30.", {}, dict(given), [], "hora") is None, "a casa não perguntou nada: ela fica muda"
     assert p7.answer_to("Anotei. Tudo certo?", {}, dict(given), [], "hora") is None, "pergunta que não é de escolha não vira pergunta de horário"
@@ -300,3 +302,16 @@ def test_the_allergy_is_kept_with_whose_it_is():
     assert p7.judge(ordered, talk("Pedido NB-1 registrado."), [ORDER], {"pedido": ORDER}, Shop(), kept, FALLBACK) == ([], [])
     lost = line(kept={"NB-1": [{"order_notes": "Alergia avisada pelo cliente: amendoim."}, {}]})
     assert any("nome errado" in fault for fault in p7.judge(ordered, talk("Pedido NB-1 registrado."), [ORDER], {"pedido": ORDER}, Shop(), lost, FALLBACK)[0])
+
+
+def test_the_choice_question_takes_the_subject_of_the_sentence_before_it():
+    """A mensagem exata da f13 na r18p: a casa diz os horários numa frase e pergunta "qual deles" na outra, antes de a pessoa
+    ter respondido qualquer coisa. Quem lê responde a hora; o cliente de roteiro ficava mudo, e a conversa acabava ali."""
+    heard = ("Coloquei 2 × Croissant na sua sacola. Fica para retirada, quarta, 30/12 (hoje), e o total é R$ 26,00. Disponível agora.\n\n"
+             "Os horários de retirada hoje vão das 11h às 17h30, a cada meia hora. Gostaria de qual deles?")
+    hour, pix = {"diz": "às 15h", "faz": [["time", "15:00"]]}, {"diz": "no pix", "faz": [["pay", "pix"]]}
+    assert p7.answer_to(heard, {"hora": [hour], "pagamento": [pix]}, {}, []) == (hour, "", "hora")
+    assert p7.answer_to("Temos três croques. Gostaria de qual deles?", {"hora": [hour], "pagamento": [pix]}, {}, []) is None, \
+        "a frase anterior não fala de nada que ela tenha a responder: segue sem resposta"
+    assert p7.answer_to("Só temos Pix e cartão. Qual você prefere?", {"hora": [hour], "pagamento": [pix]}, {}, [], "hora") == (hour, "", "hora"), \
+        "quem acabou de responder um assunto continua respondendo esse, como antes"
