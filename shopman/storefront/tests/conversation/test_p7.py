@@ -327,3 +327,55 @@ def test_the_customer_answers_the_house_as_it_speaks_on_other_days_and_about_the
     where = "Pode escrever a rua, o número e o bairro da entrega, ou enviar sua localização?"
     assert p7.answer_to(where, {"endereço": [street]}, {}, []) == (street, "", "endereço")
     assert p7.answer_to("Mando o código Pix de novo?", {"pagamento": [{"diz": "pix", "faz": []}]}, {}, []) is None, "a casa oferecendo fazer algo segue sem resposta"
+
+
+def test_the_order_is_measured_against_what_she_said_and_the_yes_does_not_choose_for_her():
+    """F3 da r19: ela pediu "às 19h", a casa anotou isso para a cozinha, escolheu 17h30 sozinha e ela disse sim ao resumo.
+    Com o que ela disse o site não grava pedido: o grave é a casa ter escolhido por ela, e não a diferença entre 17h e 17h30."""
+    from datetime import date
+
+    today = date(2027, 1, 4)
+    said = [["qty", "CO", 2], ["receive", "pickup"], ["day", "today"], ["time", "19:00"], ["pay", "pix"], ["allergy", "amendoim"]]
+    order = {"itens": {"CO": 2}, "receber": "pickup", "dia": "2027-01-04", "horário": "17:30-18:00", "pagamento": "pix", "total": 2400}
+    faults = p7.unchosen(said, order, {"sacola": {}}, today)
+    assert faults == ["pedido registrado com o que ela não escolheu: a hora: ela pediu '19:00', e o pedido saiu com 17:30-18:00"]
+    assert p7.p5.kind_of(faults[0]) == "fato"
+    assert p7.unchosen(said, order, {"pedido": order}, today) == [], "se o site grava com o que ela disse, quem julga é a comparação de sempre"
+    fine = [*said[:3], ["time", "17:30"], ["pay", "pix"]]
+    assert p7.unchosen(fine, order, {"sacola": {}}, today) == [], "o que ela pediu é o que saiu: a recusa do site é outra falta"
+    quiet = [["qty", "CO", 2], ["receive", "pickup"]]
+    assert p7.confirmed(quiet, order, today) == [["day", 0], ["time", "17:30"], ["pay", "pix"]], "o que ela não disse e confirmou no resumo vale como está"
+    assert p7.confirmed(said, order, today) == []
+    assert p7.hour_of("slot-12") == "A partir das 12h" and p7.hour_of("09:00-09:30") == "9:00" and p7.hour_of("no-set-time") == ""
+
+
+def test_the_customer_answers_the_five_house_messages_that_left_her_mute_in_r19():
+    """As mensagens exatas da A1, A4, D1, D4 e E1 da r19 do relógio: a pergunta de escolha com frases depois dela, e a proposta
+    de um dia. Quem lê responde; o cliente de roteiro parava ali."""
+    saturday = {"diz": "então pode ser sábado", "faz": [["day", "saturday"]]}
+
+    def answer(heard):
+        return p7.answer_to(heard, {"dia": [saturday], "pagamento": [{"diz": "no pix", "faz": [["pay", "pix"]]}]}, {}, [])
+
+    a1 = ("Estamos fechados nesse dia (Réveillon). Os próximos dias em que abrimos são sábado, 02/01, segunda, 04/01 e terça, 05/01. "
+          "Qual você prefere?\n\nO croissant está disponível sábado, 02/01, a partir das 9h.")
+    a4 = ("Amanhã, sexta, 01/01, estamos fechados. O Pain de Campagne fica disponível sábado, 02/01, a partir das 15h. "
+          "Gostaria de deixar o pedido para sábado?")
+    d1 = ("Não há mais horário para hoje. Os próximos dias em que abrimos são quarta, 30/12 (hoje), sábado, 02/01 e segunda, 04/01. "
+          "Qual você prefere?\n\nO croissant não está disponível agora.\n\nEle volta sábado, 02/01, a partir das 9h.")
+    d4 = ("Fica para retirada. O que você gostaria de pedir?\n\nO Cornet não está disponível agora; volta sábado, 02/01, a partir das 9h.\n\n"
+          "Gostaria de encomendar os 2 cornets para sábado, 02/01?")
+    e1 = ("Estamos fechados amanhã, quinta 31/12, por causa do Réveillon.\n\nNo sábado, 02/01, abrimos das 9h às 18h.\n\n"
+          "Gostaria de escolher outra data para as baguettes?")
+    for name, heard in (("A1", a1), ("A4", a4), ("D1", d1), ("D4", d4), ("E1", e1)):
+        assert answer(heard) == (saturday, "", "dia"), name
+
+
+def test_the_customer_answers_her_own_day_and_does_not_get_too_kind():
+    saturday = {"diz": "sábado", "faz": [["day", "saturday"]]}
+    monday = "Gostaria de deixar o pedido para segunda, 04/01?"
+    assert p7.answer_to(monday, {"dia": [saturday]}, {}, []) == (saturday, "", "dia"), "a casa propõe um dia que não é o dela: ela responde o dela"
+    assert p7.answer_to(monday, {"hora": [{"diz": "às 15h", "faz": []}]}, {}, []) is None, "sem resposta para o dia, ela não inventa uma"
+    assert p7.answer_to("Quer que eu veja outro dia para você?", {"dia": [saturday]}, {}, []) is None, "a casa oferecendo fazer algo segue sem resposta"
+    assert p7.answer_to("O croissant está disponível sábado, 02/01, a partir das 9h.", {"dia": [saturday]}, {}, []) is None, "sem pergunta, sem resposta"
+    assert p7.answer_to("Temos três croques. Qual deles você prefere?\n\nTodos são preparados na hora.", {"dia": [saturday]}, {}, []) is None

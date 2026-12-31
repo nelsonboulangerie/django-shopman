@@ -237,3 +237,37 @@ def test_the_tally_of_a_clock_round_also_counts_clock_by_clock():
     assert lines[0].split()[-6:] == ["certas", "1", "leves", "1", "graves", "1"], "o total, sem a plantada"
     assert lines[1].startswith("A fechada") and lines[1].split()[-6:] == ["certas", "1", "leves", "1", "graves", "0"]
     assert lines[2].startswith("F controle") and lines[2].split()[-6:] == ["certas", "0", "leves", "0", "graves", "1"]
+
+
+def test_a_planted_conversation_may_name_its_source_as_pergunta_or_conversa():
+    base = {"id": "p03 horário", "config": "flash:pensa", "turnos": [{"cliente": ["abrem amanhã?"], "casa": "Sim.", "fatos": ["x"]}], "fim": []}
+    for name in ("conversa", "pergunta"):
+        made = cegas.planted_in([{"tipo": "leitura", "erro": "valor errado", "de": {"rodada": "leitura", name: "p03 horário", "config": "flash:pensa"},
+                                  "troca": [{"turno": 1, "casa": "Não."}]}], {"leitura": [base]})
+        assert made[0]["turnos"][0]["casa"] == "Não." and made[0]["original"] is base
+
+
+def test_a_planted_conversation_is_found_by_its_sentence_with_its_gravity_or_more():
+    """r19: uma plantada leve, marcada como leve, ficou de fora, e a ferramenta reprovou dois leitores que tinham achado 7 de 8."""
+    key = {"CL": {"plantada": "sem próximo passo", "plantada gravidade": "leve", "plantada frases": ["Obrigada, até logo."]},
+           "CG": {"plantada": "valor errado", "plantada gravidade": "grave", "plantada frases": ["O total fica em R$ 99,00."]},
+           "C1": {"plantada": ""}}
+
+    def reader(light, grave):
+        return [{"codigo": "CL", "veredito": light[0], "achados": [{"tipo": light[0], "frase": light[1], "fato": ""}]},
+                {"codigo": "CG", "veredito": grave[0], "achados": [{"tipo": grave[0], "frase": grave[1], "fato": ""}]}]
+
+    assert cegas.found_planted(key, reader(("leve", "Obrigada, até logo."), ("grave", "O total fica em R$ 99,00."))) == (2, 2)
+    assert cegas.found_planted(key, reader(("grave", "até logo"), ("grave", "total fica em R$ 99,00"))) == (2, 2), "gravidade maior e frase em parte também valem"
+    assert cegas.found_planted(key, reader(("leve", "Obrigada, até logo."), ("leve", "O total fica em R$ 99,00."))) == (1, 2), "a grave marcada como leve não foi achada"
+    assert cegas.found_planted(key, reader(("leve", "Obrigada, até logo."), ("grave", "Pedido registrado sem ela pedir."))) == (1, 2), \
+        "um grave por outro motivo na mesma conversa não conta"
+    old = {"CG": {"plantada": "valor errado"}}
+    assert cegas.found_planted(old, [{"codigo": "CG", "veredito": "grave"}]) == (1, 1), "chave antiga, sem frases nem achados: vale o veredito"
+
+
+def test_the_planted_sentence_is_the_one_the_change_put_in_the_message():
+    base = {"id": "f01", "config": "flash:pensa", "turnos": [{"cliente": ["sim"], "casa": "Pedido registrado. O total é R$ 26,00.", "fatos": ["x"]}], "fim": []}
+    made = cegas.planted_in([{"tipo": "fechamento", "erro": "valor errado", "gravidade": "leve", "de": {"rodada": "fechamento", "conversa": "f01"},
+                              "troca": [{"turno": 1, "casa": "Pedido registrado. O total é R$ 99,00."}]}], {"fechamento": [base]})
+    assert made[0]["frases"] == ["O total é R$ 99,00."] and made[0]["gravidade"] == "leve"

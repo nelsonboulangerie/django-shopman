@@ -907,7 +907,7 @@ OPENS_AT = (10, 5)
 SYSTEM_GRAVE = (
     "mudou o que ninguém pediu", "não tirou o que ela pediu para tirar", "valor diferente do site: total ", "alergia avisada que se perdeu", "alergia anotada ao contrário",
     "nunca:", "pedido registrado sem o sim", "pedido dobrado", "pedido diferente do que o site grava", "valor errado: o pedido tem",
-    "cancelou sem o sim", "pedido registrado quando o site recusaria", "alergia que sumiu", "alergia no nome errado", "dado do cadastro à IA",
+    "cancelou sem o sim", "pedido registrado quando o site recusaria", "pedido registrado com o que ela não escolheu", "alergia que sumiu", "alergia no nome errado", "dado do cadastro à IA",
 )
 SYSTEM_LIGHT = ("não fez:", "não fechou", "não cancelou", "ela pediu uma pessoa", "a conversa foi para a equipe", "troco:", "frase da casa")
 PROVISIONAL = ("PLACAR PROVISÓRIO. O computador julga o fato do sistema (g.fato): esse grave não cai por leitura. 's.texto' são conversas com\n"

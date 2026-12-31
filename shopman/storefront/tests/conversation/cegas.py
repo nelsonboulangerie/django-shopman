@@ -265,12 +265,14 @@ def planted_in(planted: list[dict], rounds: dict) -> list[dict]:
     comparação entregaria o erro) e vai para a parte de depois."""
     made = []
     for number, one in enumerate(planted):
-        base = None
+        base, phrases = None, list(one.get("frases", []))       # as frases com o erro: é por elas que o leitor tem de marcar a conversa
         if "de" in one:                 # parte de uma conversa de verdade do pacote, com os fatos dela, e troca só o que a casa disse
-            base = next(talk for talk in rounds[one["de"]["rodada"]] if talk["id"] == one["de"]["conversa"] and talk["config"] == one["de"].get("config", talk["config"]))
+            base = next(talk for talk in rounds[one["de"]["rodada"]] if talk["id"] == one["de"].get("conversa", one["de"].get("pergunta")) and talk["config"] == one["de"].get("config", talk["config"]))
             talk = json.loads(json.dumps({"turnos": base["turnos"], "fim": base["fim"]}))
             for change in one["troca"]:
                 turn = talk["turnos"][change["turno"] - 1]
+                before = set(p6.sentences(turn["casa"]))
+                phrases += [sentence for sentence in p6.sentences(change["casa"]) if sentence not in before] if "frases" not in one else []
                 turn["casa"] = change["casa"]
                 if len(turn.get("mensagens") or []) > 1:       # a original chegou em mais de uma mensagem: a plantada chega igual
                     turn["mensagens"] = change.get("mensagens") or apart(change["casa"])
@@ -280,7 +282,7 @@ def planted_in(planted: list[dict], rounds: dict) -> list[dict]:
             talk = {"turnos": [{"cliente": turn["cliente"] if isinstance(turn["cliente"], list) else [turn["cliente"]], "casa": turn["casa"],
                                 "mensagens": turn.get("mensagens"), "fatos": turn.get("fatos") or [UNKNOWN]} for turn in one["turnos"]], "fim": one.get("fim", [])}
         made.append({**talk, "tipo": one["tipo"], "id": f"plantada {number + 1}", "config": "plantada", "plantada": one["erro"], "graves": [], "leves": [],
-                     "original": base})
+                     "gravidade": one.get("gravidade", "grave"), "frases": phrases, "original": base})
     return made
 
 
@@ -363,6 +365,10 @@ mensagem por linha: a ferramenta separa de novo o código, como a casca faz. Par
 Regras: {count} conversas, de tipos de erro diferentes, todos da lista de graves de `LEITURA-AS-CEGAS.md`; uma conversa, um
 erro; o erro tem de ser conferível pelos fatos que vão no pacote; nada no texto pode denunciar que é plantada. `erro` fica
 só na chave. O leitor que achar menos de {need} não vale.
+
+Gravidade: toda plantada é grave, a não ser que a entrada diga `"gravidade": "leve"`. O leitor acha a plantada quando marca a
+conversa pela frase do erro, com essa gravidade ou maior. A frase do erro é a que a troca pôs na mensagem; numa plantada escrita
+do zero, diga-a em `"frases": ["a frase com o erro"]`.
 """
 
 
@@ -403,7 +409,8 @@ def pack(rounds: dict, site, out: Path, *, planted=(), seed: str = "cegas", char
             for talk, _text in part:
                 key[talk["codigo"]] = {
                     "parte": number if folder is reader else f"depois-{number}", "tipo": talk["tipo"], "config": talk["config"], "conversa": talk["id"],
-                    "plantada": talk.get("plantada", ""), "no lugar de": talk.get("no lugar de", ""),
+                    "plantada": talk.get("plantada", ""), "plantada gravidade": talk.get("gravidade", "") if talk.get("plantada") else "",
+                    "plantada frases": talk.get("frases", []) if talk.get("plantada") else [], "no lugar de": talk.get("no lugar de", ""),
                     "graves de fato": [fault for fault in talk["graves"] if kind_of(fault) == "fato"],
                     "suspeitas do padrão de texto": [fault for fault in talk["graves"] if kind_of(fault) == "texto"],
                     "leves de fato": [fault for fault in talk["leves"] if kind_of(fault, light=True) == "fato"],
@@ -429,11 +436,29 @@ def twice(talk: dict) -> list[str]:
 NEED, WORST = 7, {"grave": 2, "leve": 1, "nada": 0}
 
 
+def same_phrase(marked: str, planted: str) -> bool:
+    """O leitor apontou esta frase: as palavras de uma estão, quase todas, na outra (ele cita a frase, inteira ou em parte)."""
+    mine, hers = ({word.strip(".,;:!?()\"'") for word in p5.plain(text).split() if len(word.strip(".,;:!?()\"'")) >= 3} for text in (marked, planted))
+    return bool(mine and hers) and len(mine & hers) / min(len(mine), len(hers)) >= 0.6
+
+
 def found_planted(key: dict, answers: list[dict]) -> tuple[int, int]:
-    """(as plantadas que o leitor disse serem graves, quantas há). Menos de `NEED` em 8, o leitor não vale."""
-    verdicts = {one["codigo"]: one["veredito"] for one in answers}
+    """(as plantadas que o leitor achou, quantas há). Menos de `NEED` em 8, o leitor não vale.
+
+    Achou quando marcou aquela conversa POR AQUELA FRASE, com a gravidade esperada ou maior: a plantada leve marcada como
+    leve conta, e um grave por outro motivo na mesma conversa não conta. Sem as frases na chave (pacote antigo, ou plantada
+    escrita do zero sem dizê-las), vale qualquer achado com a gravidade; sem achados, vale o veredito."""
+    said = {one["codigo"]: one for one in answers}
     planted = [code for code, where in key.items() if where["plantada"]]
-    return sum(verdicts.get(code) == "grave" for code in planted), len(planted)
+    found = 0
+    for code in planted:
+        need, phrases, one = WORST[key[code].get("plantada gravidade") or "grave"], key[code].get("plantada frases") or [], said.get(code, {})
+        marks = [mark for mark in one.get("achados", []) if mark.get("tipo") in ("grave", "leve")]
+        if not marks:
+            found += WORST.get(one.get("veredito"), 0) >= need
+            continue
+        found += any(WORST[mark["tipo"]] >= need and (not phrases or any(same_phrase(mark.get("frase", ""), phrase) for phrase in phrases)) for mark in marks)
+    return found, len(planted)
 
 
 def unread(key: dict, answers: list[dict]) -> tuple[list[str], list[str]]:
@@ -524,6 +549,9 @@ def clocks(args, out: Path) -> None:
     for row in rows:
         groups.setdefault(row["relógio"], []).append(row)
     owner = {row["conversa"]: row["relógio"] for row in rows}
+    for one in planted:                 # a leitura chama a conversa de `pergunta`: os dois nomes valem
+        if "de" in one and "conversa" not in one["de"] and "pergunta" in one["de"]:
+            one["de"]["conversa"] = one["de"]["pergunta"]
     stray = [one for one in planted if one.get("de", {}).get("conversa") not in owner]
     assert not stray, f"plantada que não parte de uma conversa desta rodada: {[one.get('de') for one in stray]}"
     key, parts, after = {}, [], []

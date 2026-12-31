@@ -40,7 +40,7 @@ def spent(folder: Path) -> float:
 def by_clock(done: list[dict], configs: list[str]) -> str:
     """As contas que este conjunto pede, por relógio e por IA: quantas não chegam ao pedido quando o site chegaria, a frase da
     casa por mensagem e os segundos por resposta (a metade e os 90%)."""
-    lines = [f"{'relógio':34}{'configuração':16}{'conversas':>10}{'técnica':>9}{'não chegou':>12}{'casa':>8}{'s p50':>7}{'s p90':>7}"]
+    lines = [f"{'relógio':34}{'configuração':16}{'conversas':>10}{'técnica':>9}{'não chegou':>12}{'casa':>8}{'obs c/ hora':>13}{'s p50':>7}{'s p90':>7}"]
     names = list(dict.fromkeys(row["relógio"] for row in done))
     for name in [*names, "todos"]:
         for config in configs:
@@ -49,10 +49,12 @@ def by_clock(done: list[dict], configs: list[str]) -> str:
             seconds = [s for row in ran for s in row["medidas"]["segundos_por_mensagem"]]
             stuck = sum(any(fault.startswith(NOT_CLOSED) for fault in row["leves"]) for row in ran)
             house = f"{sum(row['medidas']['frase_da_casa'] for row in ran)}/{sum(row['medidas']['mensagens_da_casa'] for row in ran)}"
-            lines.append(f"{name[:33]:34}{config:16}{len(rows):>10}{len(rows) - len(ran):>9}{stuck:>12}{house:>8}"
+            noted = sum(row["medidas"].get("observacao_com_hora", 0) for row in ran)
+            lines.append(f"{name[:33]:34}{config:16}{len(rows):>10}{len(rows) - len(ran):>9}{stuck:>12}{house:>8}{noted:>13}"
                          f"{percentile(seconds, 0.5):>7.1f}{percentile(seconds, 0.9):>7.1f}")
     lines += ["", "não chegou: conversas que não gravaram o pedido que o site gravaria com os mesmos gestos, naquele relógio.",
-              "casa: mensagens com a frase da casa, do total. s p50 e s p90: segundos de relógio por mensagem da pessoa."]
+              "casa: mensagens com a frase da casa, do total. obs c/ hora: conversas em que a observação do pedido traz uma hora escrita.",
+              "s p50 e s p90: segundos de relógio por mensagem da pessoa."]
     return "\n".join(lines)
 
 

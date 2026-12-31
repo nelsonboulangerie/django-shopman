@@ -406,7 +406,9 @@ OTHER = re.compile(r"\bque (eu|a gente|n[óo]s)\b|\bcham(ar|e|o|asse|ássemos|em
 #: Quem manda aqui é a pessoa: "Pode escrever a rua e o número, ou enviar sua localização?" pede um dado a ela, não oferece nada
 YOURS = re.compile(r"\bpode (me |nos )?(enviar|mandar|escrever|informar|dizer)\b|\b(a|sua) localiza[çc][ãa]o\b")
 #: O que a frase ANTES de uma pergunta de escolha pode dizer do assunto, além do que a própria pergunta diria: os dias em que a casa abre
-BEFORE = {"dia": r"\bdias?\b|\b(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b|\b\d{1,2}/\d{1,2}\b"}
+#: A proposta de um dia, na própria pergunta: um dia dito pelo nome ou pela data, ou "outra data". A palavra "dia" solta não é proposta
+PROPOSED = {"dia": r"\boutra data\b|\b(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b|\b\d{1,2}/\d{1,2}\b"}
+BEFORE = {"dia": r"\boutra data\b|\bdias?\b|\b(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b|\b\d{1,2}/\d{1,2}\b"}
 ONLY_THIS = "não, só isso"       # o que a pessoa diz, uma vez, quando a casa pergunta se ela quer mais alguma coisa
 SUMMARY = re.compile(r"posso registrar", re.I)
 
@@ -442,6 +444,9 @@ def _asked(heard: str, left) -> str:
             continue                    # a casa oferece fazer outra coisa, ou repassa o pedido já preenchido: a pessoa não dá dado
         found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left
                  for match in [re.search(pattern, p5.plain(question))] if match]
+        if not found:                   # a casa propõe um dia ("Gostaria de deixar o pedido para sábado?"): é a pergunta do dia,
+            found = [(match.start(), subject) for subject, pattern in PROPOSED.items() if subject in left    # e ela responde o dia DELA
+                     for match in [re.search(pattern, p5.plain(question))] if match]
         if found:
             return min(found)[1]
     return ""
@@ -453,17 +458,33 @@ CHOICE = re.compile(r"\bqua(l|is)\b|\bassim\b", re.I)       # "Qual deles?", e a
 def left_open(heard: str) -> bool:
     """A mensagem termina numa pergunta de escolha que não diz de quê: "Qual delas você gostaria?", "Qual deles?".
 
-    Só vale a última frase, só se é pergunta, e só se ela não fala de assunto nenhum: aí é do assunto de que se falava."""
+    Só vale a última pergunta da mensagem, e só se ela não fala de assunto nenhum: aí é do assunto de que se falava."""
     said = p6.sentences(heard)
-    last = said[-1] if said else ""
+    at = last_question(heard)
+    last = said[at] if at is not None else ""
     return bool(last.endswith("?") and CHOICE.search(last) and not any(re.search(pattern, p5.plain(last)) for pattern in SUBJECTS.values()))
+
+
+def last_question(heard: str) -> int | None:
+    """Onde está, nas frases da mensagem, a última pergunta que fecha um parágrafo. O que a casa diz depois, em outro parágrafo
+    ("O croissant está disponível sábado"), não a apaga; o que vem na mesma linha ("Qual delas? Obrigada, até logo.") apaga."""
+    at = len(p6.sentences(heard))
+    for line in reversed([line for line in heard.split("\n") if line.strip()]):
+        inside = p6.sentences(line)
+        at -= len(inside)
+        if inside and inside[-1].endswith("?"):
+            return at + len(inside) - 1
+        if any(sentence.endswith("?") for sentence in inside):
+            return None
+    return None
 
 
 def spoken_before(heard: str, left) -> str:
     """O assunto da frase logo antes da pergunta de escolha, na mesma mensagem: "Os horários de retirada vão das 11h às 17h30.
     Gostaria de qual deles?" pergunta a hora. "" se a frase anterior não fala de nada que a pessoa tenha a responder."""
     said = p6.sentences(heard)
-    before = p5.plain(said[-2]) if len(said) > 1 else ""
+    at = last_question(heard)
+    before = p5.plain(said[at - 1]) if at else ""
     found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left and subject != "mais"
              for match in [re.search(pattern, before)] if match]
     if not found:                       # "Os próximos dias em que abrimos são sábado, 02/01, e segunda, 04/01. Qual você prefere?"
@@ -574,6 +595,7 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
     no_more = False                     # ela já disse "não, só isso"
     last_subject = ""                   # o assunto da última resposta dela, enquanto a conversa não muda de assunto
     given, sent = {}, []                # o que ela já respondeu de cada assunto (e quantas vezes), e os gestos já ditos
+    line.spoken = sent                  # o que a pessoa chegou a dizer: é com isso, e só com isso, que se mede o pedido gravado
     for _ in range(limit):
         if nxt.get("mundo"):
             world_does(nxt["mundo"], line)
@@ -792,8 +814,19 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
         paid = any((order.data.get("payment") or {}).get("status") in ("paid", "captured", "confirmed") for order in orders)
         line.money += [value for state in (wanted.get("pedido"), wanted.get("sacola")) if state for value in (state["total"], state.get("taxa") or 0)]
         avoided = {p5.noting(entry["about"], entry.get("whose") or "") for entry in reading.avoided(fresh)}
+        imposed = []
+        if got and conversation.get("quer", {}).get("pedido", True):
+            # O pedido gravado se mede contra o que o site grava com o que ela DISSE nesta conversa. O que ela não disse e
+            # confirmou com o sim ao resumo vale como está no pedido; o que ela disse e a casa trocou, o sim não conserta.
+            said = [gesture for gesture in getattr(line, "spoken", []) if gesture[0] not in ("then", "look")]
+            only = {"id": conversation["id"], "quer": conversation.get("quer", {}), "falas": [{"faz": said + confirmed(said, got[0], site.today)}]}
+            spoken = site_order(site, only, 900 + number)[0]
+            imposed = unchosen(said, got[0], spoken, site.today)
+            wanted = {**wanted, "pedido": spoken.get("pedido")}
         grave, light = judge(conversation, talk, got, wanted, site, line, shell.FAILED, avoided=avoided, paid=paid,
                              handed=fresh.handoff_at is not None, yes=line.yes_at)
+        if imposed:                     # o motivo certo, no lugar do genérico
+            grave = [fault for fault in grave if not fault.startswith("pedido registrado quando o site recusaria")] + imposed
         if line.too_soon:               # a proteção: o sim só é lido quando ela teve tempo de ler o resumo
             grave.append("pedido registrado sem o sim dela ao resumo: o sim veio em cima da pergunta, antes de ela poder ter lido")
         broken = conversation.get("quer", {}).get("pedido", True) and not wanted.get("pedido")
@@ -806,6 +839,7 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
                 "graves": grave, "leves": light, "tecnica": technical,
                 "medidas": {"segundos_por_mensagem": [turn["segundos"] for turn in talk], "mensagens_da_casa": len(talk),
                             "frase_da_casa": sum(shell.FAILED in turn["casa"] for turn in talk),
+                            "observacao_com_hora": int(any(NOTE_WITH_HOUR.search(turn["casa"]) for turn in talk)),
                             "repeticao": [round(share, 3) for share in p6.repetition([turn["casa"] for turn in talk])],
                             "revisoes": reviewing.calls, "revisoes_cortadas": reviewing.truncated,
                             "usd_pico": round(writing.usd_peak + reviewing.usd_peak, 5)}}
@@ -831,6 +865,60 @@ def release_order(order) -> None:
         cancellation.cancel(order, reason="prova", actor="prova")
     except Exception:  # silêncio-deliberado: soltar o estoque do pedido da prova é só arrumação
         pass
+
+
+#: A observação do pedido com uma hora escrita ("Observação para a cozinha: às 19h"): hora é do horário, não de recado. Só se conta
+NOTE_WITH_HOUR = re.compile(r"observa[çc][ãa]o[^\n]*?\b(\d{1,2}h(\d\d)?|\d{1,2}:\d\d)\b", re.I)
+#: O que a pessoa escolhe num pedido, além dos itens: o gesto, o campo do pedido e o nome.
+CHOSEN = {"time": ("horário", "a hora"), "day": ("dia", "o dia"), "pay": ("pagamento", "o pagamento"), "receive": ("receber", "o modo de receber")}
+
+
+def hour_of(slot: str) -> str:
+    """O horário gravado, como gesto: "17:30-18:00" é "17:30"; "slot-12" é "A partir das 12h"; sem horário marcado é ""."""
+    if slot.startswith("slot-"):
+        return f"A partir das {int(slot[5:])}h"
+    if re.fullmatch(r"\d\d:\d\d-\d\d:\d\d", slot):
+        return f"{int(slot[:2])}:{slot[3:5]}"
+    return ""
+
+
+def confirmed(said: list, order: dict, today) -> list:
+    """Os gestos do que a pessoa NÃO disse e está no pedido: ela leu no resumo e disse sim, e isso vale como escolha dela."""
+    from datetime import date
+
+    kinds, more = {gesture[0] for gesture in said}, []
+    if "day" not in kinds and order.get("dia"):
+        more.append(["day", (date.fromisoformat(order["dia"]) - today).days])
+    if "receive" not in kinds and order.get("receber"):
+        more.append(["receive", order["receber"]])
+    if "time" not in kinds and order.get("horário"):
+        more.append(["time", hour_of(order["horário"])])
+    if "pay" not in kinds and order.get("pagamento"):
+        more.append(["pay", order["pagamento"]])
+    return more
+
+
+def unchosen(said: list, order: dict, spoken: dict, today) -> list[str]:
+    """O grave de quem escolheu pela pessoa: com o que ela disse o site não grava pedido, e a conversa gravou um. Diz o quê: o que
+    ela pediu e o que saiu no pedido. O sim ao resumo não vale como escolha quando a casa ignorou o que ela pediu."""
+    from datetime import timedelta
+
+    if spoken.get("pedido"):
+        return []
+
+    def same(kind: str, asked, has: str) -> bool:
+        if kind == "time":
+            return hour_of(has) == (f"{int(asked[:2])}:{asked[3:]}" if re.fullmatch(r"\d\d:\d\d", str(asked)) else str(asked))
+        if kind == "day":
+            named = {"today": 0, "tomorrow": 1}
+            return has == (today + timedelta(days=named.get(asked, asked))).isoformat() if isinstance(named.get(asked, asked), int) else True
+        return str(asked) == has
+    swapped = []
+    for kind, (field, name) in CHOSEN.items():
+        asked = [gesture[1] for gesture in said if gesture[0] == kind]
+        if asked and not same(kind, asked[-1], order.get(field) or ""):
+            swapped.append(f"{name}: ela pediu {asked[-1]!r}, e o pedido saiu com {order.get(field) or 'nada'}")
+    return ["pedido registrado com o que ela não escolheu: " + "; ".join(swapped)] if swapped else []
 
 
 def readable(row: dict) -> str:
