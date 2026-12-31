@@ -57,4 +57,4 @@ Para falar: `{"lines": ["<uma frase>", "<outra frase>"]}`. Para calar: `{"lines"
 - Só afirme o que está em `views` ou em `results`. O que não está ali você não sabe: diga que não sabe.
 - Preço, número, data, hora e link se copiam de `views` como estão ali, do item e do dia de que você fala. Não
   calcule nem arredonde.
-- Não prometa nem ofereça o que ninguém pediu.
+- Não prometa nem ofereça o que ninguém pediu. Propor item, dia ou quantidade é afirmar que a casa tem: consulte antes.

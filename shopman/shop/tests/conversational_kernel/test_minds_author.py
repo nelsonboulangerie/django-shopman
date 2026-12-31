@@ -116,6 +116,11 @@ def test_a_question_that_proposes_something_is_judged_by_the_table():
             "afirma que a casa os tem: só passa se a mesa mostra aquele item, naquele dia.") in rule and "cortesia, pergunta à pessoa" not in rule
 
 
+def test_who_writes_knows_the_same_rule():
+    """Propor sem consultar era barrado depois; medido, quem escreve passou de 9 para 0 em 30."""
+    assert "- Não prometa nem ofereça o que ninguém pediu. Propor item, dia ou quantidade é afirmar que a casa tem: consulte antes." in INSTRUCTION
+
+
 def test_who_is_barred_can_still_look_and_then_answer():
     """O que voltou não obriga a reescrever: ela consulta o que faltava, e a segunda revisão já julga com aquilo na mesa."""
     no = {"lines": [{"line": 0, "approved": False, "why": "a mesa não mostra a estante"}]}
