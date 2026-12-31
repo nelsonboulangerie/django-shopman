@@ -42,7 +42,23 @@ DID = re.compile(r"\b(adicionei|coloquei|inclu[ií]|troquei|tirei|removi|mudei|a
                  r"agora (s[ãa]o|[ée]) \d+)\b", re.I)      # "Agora são 4 × Croissant": o recibo da quantidade que mudou
 SAYS_WHEN = re.compile(r"dispon[ií]ve\w+|a partir d|fic\w+ pront\w+|sai (às|hoje|amanh[ãa])|previst\w+ para", re.I)     # a mensagem diz quando o item fica disponível
 ADDRESS_KEYS = ("route", "street_number", "neighborhood", "postal_code")
-STOREFRONT = "web"              # o canal do site, onde nasce a sacola de comparação
+#: A gêmea do site (`gemea.Remote`): o processo em que as portas do site rodam no canal da conversa. A prova a liga ao subir;
+#: dentro da própria gêmea é `None`, e os gestos se fazem aqui mesmo.
+REMOTE = None
+
+
+def site_channel() -> str:
+    """O canal em que o site deste processo vende: é nele que nasce a sacola de comparação."""
+    from shopman.storefront.constants import STOREFRONT_CHANNEL_REF
+
+    return STOREFRONT_CHANNEL_REF
+
+
+def know(addresses: list) -> None:
+    """Os endereços que o mapa de mentira conhece, aqui e na gêmea do site."""
+    ATLAS.known += addresses
+    if REMOTE is not None and addresses:
+        REMOTE.ask(faz="mapa", ruas=addresses)
 TWIN = threading.Lock()
 
 
@@ -197,6 +213,9 @@ def twin(site: p5.Site, gestures: list) -> tuple[dict, list[str]]:
     """A sacola que o site dá para estes gestos, feitos pela API dele, e o que ele recusou."""
     from django.test import Client
 
+    if REMOTE is not None:              # o esperado é o que a loja aceita no canal da conversa: quem responde é a gêmea do site
+        bag, refused = REMOTE.ask(faz="sacola", gestos=gestures)
+        return bag, refused
     client, refused = Client(), []
     TWIN.acquire()                      # uma sacola de comparação por vez: é assim que se sabe qual sessão do site é a dela
     try:
@@ -215,7 +234,7 @@ def _twin(site: p5.Site, gestures: list, client, refused: list[str]) -> tuple[di
         if answer.status_code >= 400:
             refused.append(f"{what}: {answer.status_code}")
 
-    web = Session.objects.filter(channel_ref=STOREFRONT)
+    web = Session.objects.filter(channel_ref=site_channel())
     before = set(web.values_list("pk", flat=True))
     chosen, inside = "", {}             # o "Para quando?" do cardápio: com a sacola vazia, o dia vai junto do item que entra
     for kind, *args in gestures:
@@ -949,11 +968,15 @@ def main() -> None:
     site, journeys = p5.Site(), json.loads(Path(args.set).read_text(encoding="utf-8"))
     from shopman.shop.models import Shop
 
-    global ATLAS
+    global ATLAS, REMOTE
     shop = Shop.load()
     ATLAS = Atlas((float(shop.latitude), float(shop.longitude)))
     ATLAS.learn(journeys)
     ATLAS.install()                     # o mapa de mentira vale para a conversa e para o site
+    from . import gemea
+
+    REMOTE = gemea.Remote(args.db, args.out, p5.SLOW)      # o site no canal da conversa: é dele que sai o esperado
+    REMOTE.ask(faz="mapa", ruas=list(ATLAS.known))
     if args.dry:
         print(f"{len(journeys)} conversas de {Path(args.set).name}; ensaio do juiz, sem IA\n\n" + rehearse(journeys, site))
         return

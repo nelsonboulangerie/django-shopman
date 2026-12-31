@@ -118,7 +118,7 @@ def wire(subjects: list[str], voice: str) -> None:
     # rede dele é a de mentira logo abaixo (`network`) e o token não existe: nada sai da máquina.
     settings.SHOPMAN_MANYCHAT_ALLOW_IN_DEBUG = True
     settings.SHOPMAN_CONCIERGE = {
-        "enabled": True, "contract_version": 3, "channel_ref": "web", "human_return_enabled": True, "transfer_enabled": True,
+        "enabled": True, "contract_version": 3, "channel_ref": p5.CHANNEL, "human_return_enabled": True, "transfer_enabled": True,
         "connections": {CONNECTION: {
             "active": True, "provider": "manychat", "account": "prova", "channel": "whatsapp",
             "adapter_path": "shopman.storefront.concierge.transport.ManyChatWhatsAppAdapter",
@@ -172,7 +172,7 @@ def open_line(number: int, think, *, first: str = "Zuleica", last: str = "Quares
     phone, subject = f"+55439{90000000 + number:08d}", subject_of(number)
     customer = Customer.objects.create(ref=Customer.generate_ref(), first_name=first, last_name=last, phone=phone,
                                        email=f"plantada{number}@plantado.com")
-    talk = Conversation.objects.create(phone=phone, customer_ref=customer.ref, customer_name=first, channel_ref="web",
+    talk = Conversation.objects.create(phone=phone, customer_ref=customer.ref, customer_name=first, channel_ref=p5.CHANNEL,
                                        flags={"engine": "kernel"})
     binding = ConversationBinding.objects.create(
         conversation=talk, provider="manychat", account="prova", transport_channel="whatsapp", subject=subject,
@@ -198,6 +198,9 @@ def start(db: str, round_name: str, out: str | None, subjects: int = 6000):
     shop = Shop.load()
     p6.ATLAS = p6.Atlas((float(shop.latitude), float(shop.longitude)))
     p6.ATLAS.install()
+    from . import gemea
+
+    p6.REMOTE = gemea.Remote(db, out, 1.0)
     wire([subject_of(n) for n in range(subjects)], VOICE)
     return p5.Site()
 
@@ -311,6 +314,9 @@ def site_order(site, conversation: dict, number: int) -> tuple[dict, list[str]]:
     from shopman.storefront.conversation import reading
     from shopman.storefront.tests.e2e import _journey as journey
 
+    if p6.REMOTE is not None:           # o pedido que a loja aceita no canal da conversa: quem responde é a gêmea do site
+        state, refused = p6.REMOTE.ask(faz="pedido", conversa=conversation, número=number)
+        return state, refused
     gestures, wanted = flat(conversation), conversation.get("quer", {})
     cart = [g for g in gestures if g[0] in ("qty", "add", "drop", "note", "address", "receive", "day")]      # na ordem do roteiro: o dia antes do item
     client, refused = Client(), []
@@ -640,6 +646,9 @@ def world_does(what: list, line) -> None:
     """O que acontece na loja sem a conversa: um item acaba, o Pix é pago."""
     from shopman.offerman.models import Product
 
+    if line is None and p6.REMOTE is not None:      # o estado que a conversa supõe vale também para a gêmea do site
+        p6.REMOTE.ask(**{"faz": "mundo", "o que": what})
+
     if what[0] == "approve":            # o dono aprovou um limite por dia para o item: acima da sugestão, o pedido é grande
         from shopman.craftsman.models import Recipe
 
@@ -926,7 +935,7 @@ def main() -> None:
     for conversation in conversations:
         for before in conversation.get("mundo antes", []):      # o estado da loja que a conversa supõe, posto antes de tudo (vale para o site também)
             world_does(before, None)
-        p6.ATLAS.known += [gesture[1] for gesture in flat(conversation) if gesture[0] == "address"]
+        p6.know([gesture[1] for gesture in flat(conversation) if gesture[0] == "address"])
     if args.dry:
         print(f"{len(conversations)} conversas de {Path(args.set).name}; ensaio do juiz, sem IA\n\n" + rehearse(conversations, site))
         return

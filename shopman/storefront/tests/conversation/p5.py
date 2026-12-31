@@ -331,7 +331,7 @@ class Site:
         from shopman.shop.models import Conversation
 
         if day not in self._days:
-            talk = Conversation.objects.filter(phone=PROBE_PHONE).first() or Conversation.objects.create(phone=PROBE_PHONE, channel_ref="whatsapp")
+            talk = Conversation.objects.filter(phone=PROBE_PHONE).first() or Conversation.objects.create(phone=PROBE_PHONE, channel_ref=CHANNEL)
             self._days[day] = reading().look(Party(str(talk.pk), "anonymous", 1), "menu", {"group": "tudo", "day": day.isoformat()}).read.split("\n")
         name = plain(self.items[sku].name)
         return next((line.partition(": ")[2] for line in self._days[day] if plain(line).startswith(name + ",")), "")

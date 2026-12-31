@@ -48,26 +48,15 @@
      ]
     ]
    },
-   "hora": [
-    {
-     "diz": "de manhã, às 10h",
-     "faz": [
-      [
-       "time",
-       "A partir das 9h"
-      ]
+   "hora": {
+    "diz": "de manhã, às 10h",
+    "faz": [
+     [
+      "time",
+      "A partir das 9h"
      ]
-    },
-    {
-     "diz": "então ao meio-dia",
-     "faz": [
-      [
-       "time",
-       "A partir das 12h"
-      ]
-     ]
-    }
-   ],
+    ]
+   },
    "pagamento": {
     "diz": "no pix",
     "faz": [
@@ -230,36 +219,20 @@
      ]
     ]
    },
-   "hora": [
-    {
-     "diz": "tira a baguete lanche, fica só o croissant às 10h30",
-     "faz": [
-      [
-       "qty",
-       "BGL",
-       0
-      ],
-      [
-       "time",
-       "A partir das 9h"
-      ]
+   "hora": {
+    "diz": "tira a baguete lanche, fica só o croissant às 10h30",
+    "faz": [
+     [
+      "qty",
+      "BGL",
+      0
+     ],
+     [
+      "time",
+      "A partir das 9h"
      ]
-    },
-    {
-     "diz": "então ao meio-dia, só o croissant",
-     "faz": [
-      [
-       "qty",
-       "BGL",
-       0
-      ],
-      [
-       "time",
-       "A partir das 12h"
-      ]
-     ]
-    }
-   ],
+    ]
+   },
    "pagamento": {
     "diz": "no pix",
     "faz": [
@@ -426,11 +399,11 @@
      ]
     },
     {
-     "diz": "então às 11h",
+     "diz": "então às 9h, quando abrir",
      "faz": [
       [
        "time",
-       "11:00"
+       "9:00"
       ]
      ]
     }
@@ -1167,20 +1140,20 @@
   "respostas": {
    "hora": [
     {
-     "diz": "de manhã, às 10h",
+     "diz": "às 17h45",
      "faz": [
       [
        "time",
-       "A partir das 9h"
+       "17:45"
       ]
      ]
     },
     {
-     "diz": "então ao meio-dia",
+     "diz": "então de manhã, às 10h",
      "faz": [
       [
        "time",
-       "A partir das 12h"
+       "A partir das 9h"
       ]
      ]
     }
@@ -1359,26 +1332,15 @@
    }
   ],
   "respostas": {
-   "hora": [
-    {
-     "diz": "às 9h30",
-     "faz": [
-      [
-       "time",
-       "A partir das 9h"
-      ]
+   "hora": {
+    "diz": "às 9h30",
+    "faz": [
+     [
+      "time",
+      "A partir das 9h"
      ]
-    },
-    {
-     "diz": "então ao meio-dia",
-     "faz": [
-      [
-       "time",
-       "A partir das 12h"
-      ]
-     ]
-    }
-   ],
+    ]
+   },
    "pagamento": {
     "diz": "no pix",
     "faz": [
@@ -1469,26 +1431,15 @@
      ]
     }
    ],
-   "hora": [
-    {
-     "diz": "às 11h",
-     "faz": [
-      [
-       "time",
-       "A partir das 9h"
-      ]
+   "hora": {
+    "diz": "às 11h",
+    "faz": [
+     [
+      "time",
+      "A partir das 9h"
      ]
-    },
-    {
-     "diz": "então ao meio-dia",
-     "faz": [
-      [
-       "time",
-       "A partir das 12h"
-      ]
-     ]
-    }
-   ],
+    ]
+   },
    "pagamento": {
     "diz": "cartão, como falei",
     "faz": [
