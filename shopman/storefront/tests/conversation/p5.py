@@ -721,6 +721,7 @@ def echoed(reply: str, fallback: str = "", alike: float = 0.8) -> str:
 
 PROBE_PHONE = "+5543900000001"        # a conversa de ninguém com que a prova consulta o cardápio de outro dia
 DAY_ENV, PRETEND_ENV = "CONCIERGE_PROVA_DIA", "CONCIERGE_PROVA_FINGE_AGORA"
+HOUR_ENV = "CONCIERGE_PROVA_HORA"       # a hora em que o relógio da prova começa (HH:MM); sem ela, `OPENS_AT`. Só a prova do relógio a usa
 DAY = "2026-12-30"              # o dia da prova: a loja desse dia, com o relógio nele, em qualquer dia em que se rode
 
 
@@ -845,7 +846,8 @@ def service_clock(pace: float = 1.0) -> None:
     if getattr(wall, "service_hours", False):
         return
     started = wall()
-    opened = timezone.make_aware(datetime.combine(proof_day(), time(*OPENS_AT)))
+    hour = tuple(int(part) for part in os.environ[HOUR_ENV].split(":")) if os.environ.get(HOUR_ENV) else OPENS_AT
+    opened = timezone.make_aware(datetime.combine(proof_day(), time(*hour)))
 
     def now():
         return opened + (wall() - started) * pace

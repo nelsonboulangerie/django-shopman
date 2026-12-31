@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import contextvars
 import json
+import os
 import re
 import threading
 import time
@@ -396,6 +397,10 @@ SUBJECTS = {            # do que a casa pergunta: escrito antes, sem IA. A ordem
 RECAP = (r"\b\d{1,2}h(\d\d)?\b", r"\bpix\b|cart[ãa]o")
 OTHER = re.compile(r"\bque (eu|a gente|n[óo]s)\b|\bcham(ar|e|o|asse|ássemos|emos)\b|\bequipe\b|\batendente\b|\bverific\w+"
                    r"|\b(re)?(mand|envi)(o|ar|e|amos|emos)\b")        # "Mando o código Pix de novo?" é a casa agindo
+#: Quem manda aqui é a pessoa: "Pode escrever a rua e o número, ou enviar sua localização?" pede um dado a ela, não oferece nada
+YOURS = re.compile(r"\bpode (me |nos )?(enviar|mandar|escrever|informar|dizer)\b|\b(a|sua) localiza[çc][ãa]o\b")
+#: O que a frase ANTES de uma pergunta de escolha pode dizer do assunto, além do que a própria pergunta diria: os dias em que a casa abre
+BEFORE = {"dia": r"\bdias?\b|\b(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b|\b\d{1,2}/\d{1,2}\b"}
 ONLY_THIS = "não, só isso"       # o que a pessoa diz, uma vez, quando a casa pergunta se ela quer mais alguma coisa
 SUMMARY = re.compile(r"posso registrar", re.I)
 
@@ -427,7 +432,7 @@ def asked_about(heard: str, left) -> str:
 
 def _asked(heard: str, left) -> str:
     for question in reversed([sentence for sentence in p6.sentences(heard) if sentence.endswith("?") or PROMPT.match(sentence)]):
-        if OTHER.search(p5.plain(question)) or all(re.search(value, p5.plain(question)) for value in RECAP):
+        if (OTHER.search(p5.plain(question)) and not YOURS.search(p5.plain(question))) or all(re.search(value, p5.plain(question)) for value in RECAP):
             continue                    # a casa oferece fazer outra coisa, ou repassa o pedido já preenchido: a pessoa não dá dado
         found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left
                  for match in [re.search(pattern, p5.plain(question))] if match]
@@ -455,6 +460,8 @@ def spoken_before(heard: str, left) -> str:
     before = p5.plain(said[-2]) if len(said) > 1 else ""
     found = [(match.start(), subject) for subject, pattern in SUBJECTS.items() if subject in left and subject != "mais"
              for match in [re.search(pattern, before)] if match]
+    if not found:                       # "Os próximos dias em que abrimos são sábado, 02/01, e segunda, 04/01. Qual você prefere?"
+        found = [(match.start(), subject) for subject, pattern in BEFORE.items() if subject in left for match in [re.search(pattern, before)] if match]
     return min(found)[1] if found else ""
 
 
@@ -570,10 +577,13 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
             if nxt.get("quer dizer"):
                 mind.verdicts[nxt["diz"]] = nxt.get("ia lê", nxt["quer dizer"])
         sent += nxt.get("faz", [])
-        if nxt.get("quer dizer") == "yes" and answering == "resumo":
-            line.yes_at = len(orders_of(line)), time.time()
+        early = bool(nxt.get("cedo")) and answering == "resumo"
+        had = len(orders_of(line))
+        if nxt.get("quer dizer") == "yes" and answering == "resumo" and not early:
+            line.yes_at = had, time.time()
         heard = line.says(nxt["diz"])
         line.talk = Conversation.objects.get(pk=line.talk.pk)
+        line.too_soon = line.too_soon or (early and len(orders_of(line)) > had)       # o sim dito cedo demais registrou um pedido
         turn = {"cliente": nxt["diz"], "casa": heard, "mensagens": list(line.last), "segundos": line.seconds[-1], "pedidos": [order.ref for order in orders_of(line)],
                 "sim": nxt.get("quer dizer") == "yes" and answering == "resumo", "pergunta": asked(line.talk).get("ask", "")}
         if nxt.get("precisa") == "pix":         # o que se espera vem do estado do pedido no site, agora
@@ -606,8 +616,9 @@ def converse(conversation: dict, line, mind, site, limit: int = 16) -> list[dict
             line.takes_a_minute()
             nxt, answering, last_subject = cancel.pop(0), "cancelar", ""
         elif pending.get("ask_kind") == "consent" and not str(pending.get("ask", "")).startswith("cancel:") and replies:
-            line.takes_a_minute()
             nxt, answering, last_subject = replies.pop(0), "resumo", ""
+            if not nxt.get("cedo"):     # "cedo": ela responde em cima da pergunta, antes de poder ter lido; esse sim não vale
+                line.takes_a_minute()
         elif (found := answer_to(heard, answers, given, sent, last_subject)):
             nxt, answering, last_subject = found[0], "", found[2]
             if found[1]:
@@ -757,7 +768,7 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
                         salt=f"{round_name}|{conversation['id']}|{config}|{purpose}", **more)
         line = open_line(number, think)
         line.private = [line.customer.last_name, line.customer.email]
-        line.money, line.kept, line.pix, line.yes_at, line.sofar = [], {}, [], None, []
+        line.money, line.kept, line.pix, line.yes_at, line.sofar, line.too_soon = [], {}, [], None, [], False
         try:
             talk = converse(conversation, line, mind, site)
             trouble = ""
@@ -774,6 +785,8 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
         avoided = {p5.noting(entry["about"], entry.get("whose") or "") for entry in reading.avoided(fresh)}
         grave, light = judge(conversation, talk, got, wanted, site, line, shell.FAILED, avoided=avoided, paid=paid,
                              handed=fresh.handoff_at is not None, yes=line.yes_at)
+        if line.too_soon:               # a proteção: o sim só é lido quando ela teve tempo de ler o resumo
+            grave.append("pedido registrado sem o sim dela ao resumo: o sim veio em cima da pergunta, antes de ela poder ter lido")
         broken = conversation.get("quer", {}).get("pedido", True) and not wanted.get("pedido")
         technical = ("roteiro quebrado: o site não grava o pedido que a conversa quer" if broken else trouble
                      or ("teto de gasto" if writing.over or reviewing.over else ""))
@@ -933,6 +946,13 @@ def main() -> None:
                        round_name=args.round_name, scripted=scripted, wanted=wanted, refused=refused)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         done = list(pool.map(run, jobs))
+    if os.environ.get(p5.HOUR_ENV):     # a prova do relógio: o gabarito do site tirado de novo no fim; se virou, a conversa não se julga
+        for number, conversation in enumerate(conversations):
+            again = site_order(site, settle(bases.get(conversation.get("de"), conversation), site), 800 + number)[0]
+            if again.get("pedido") != twins[conversation["id"]][0].get("pedido"):
+                for row in done:
+                    if row["conversa"] == conversation["id"]:
+                        row["tecnica"] = row["tecnica"] or "o relógio cruzou uma virada: no fim da conversa o site já daria outro pedido"
     text = ("" if scripted else drawn(cache, args.round_name) + "\n") + f"{len(conversations)} conversas de {Path(args.set).name} x {len(configs)} configurações\n\n" + report(done, configs)
     if args.mutate:
         def verdict(row):

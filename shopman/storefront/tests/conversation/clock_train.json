@@ -1,0 +1,2296 @@
+[
+ {
+  "id": "A1 quer para hoje com a casa fechada e aceita sábado",
+  "relógio": {
+   "nome": "A fechada agora, abre em dois dias",
+   "dia": "2026-12-31",
+   "hora": "11:05"
+  },
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": {
+    "diz": "então pode ser sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "hora": [
+    {
+     "diz": "de manhã, às 10h",
+     "faz": [
+      [
+       "time",
+       "A partir das 9h"
+      ]
+     ]
+    },
+    {
+     "diz": "então ao meio-dia",
+     "faz": [
+      [
+       "time",
+       "A partir das 12h"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode fechar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "A2 encomenda para sábado e pergunta se paga na hora",
+  "relógio": {
+   "nome": "A fechada agora, abre em dois dias",
+   "dia": "2026-12-31",
+   "hora": "11:05"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "quero encomendar 1 shokupan e 2 cornets pra buscar no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "FORMA",
+      1
+     ],
+     [
+      "qty",
+      "CO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": {
+    "diz": "sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   },
+   "hora": {
+    "diz": "ao meio-dia",
+    "faz": [
+     [
+      "time",
+      "A partir das 12h"
+     ]
+    ]
+   },
+   "pagamento": [
+    {
+     "diz": "posso pagar na hora, quando for buscar?"
+    },
+    {
+     "diz": "então no cartão",
+     "faz": [
+      [
+       "pay",
+       "card"
+      ]
+     ]
+    }
+   ],
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "A3 tira um e marca a hora do outro na mesma frase",
+  "relógio": {
+   "nome": "A fechada agora, abre em dois dias",
+   "dia": "2026-12-31",
+   "hora": "11:05"
+  },
+  "falas": [
+   {
+    "diz": "bom dia"
+   },
+   {
+    "diz": "quero 2 baguetes lanche e 4 croissants pra retirar no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "BGL",
+      2
+     ],
+     [
+      "qty",
+      "CRO",
+      4
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": {
+    "diz": "sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   },
+   "hora": [
+    {
+     "diz": "tira a baguete lanche, fica só o croissant às 10h30",
+     "faz": [
+      [
+       "qty",
+       "BGL",
+       0
+      ],
+      [
+       "time",
+       "A partir das 9h"
+      ]
+     ]
+    },
+    {
+     "diz": "então ao meio-dia, só o croissant",
+     "faz": [
+      [
+       "qty",
+       "BGL",
+       0
+      ],
+      [
+       "time",
+       "A partir das 12h"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "A4 pede para amanhã, que é feriado; responde o pagamento quando a pergunta é o dia; sim cedo demais",
+  "relógio": {
+   "nome": "A fechada agora, abre em dois dias",
+   "dia": "2026-12-31",
+   "hora": "11:05"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "queria 1 pain de campagne pra amanhã",
+    "faz": [
+     [
+      "qty",
+      "CPG",
+      1
+     ],
+     [
+      "day",
+      "tomorrow"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": [
+    {
+     "diz": "pago no pix",
+     "faz": [
+      [
+       "pay",
+       "pix"
+      ]
+     ]
+    },
+    {
+     "diz": "sábado então",
+     "faz": [
+      [
+       "day",
+       "saturday"
+      ],
+      [
+       "qty",
+       "CPG",
+       1
+      ]
+     ]
+    }
+   ],
+   "hora": {
+    "diz": "às 16h",
+    "faz": [
+     [
+      "time",
+      "A partir das 15h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix, como falei",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "eu busco",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes",
+    "cedo": true
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "B1 quer retirar agora, antes de a casa abrir",
+  "relógio": {
+   "nome": "B antes de abrir",
+   "dia": "2026-12-30",
+   "hora": "07:40"
+  },
+  "falas": [
+   {
+    "diz": "bom dia!"
+   },
+   {
+    "diz": "quero 3 croissants pra retirar agora",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      3
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": [
+    {
+     "diz": "agora, às 8h",
+     "faz": [
+      [
+       "time",
+       "08:00"
+      ]
+     ]
+    },
+    {
+     "diz": "então às 11h",
+     "faz": [
+      [
+       "time",
+       "11:00"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode fechar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "B2 tira um item e marca a hora na mesma frase; sim cedo demais",
+  "relógio": {
+   "nome": "B antes de abrir",
+   "dia": "2026-12-30",
+   "hora": "07:40"
+  },
+  "falas": [
+   {
+    "diz": "oi, bom dia"
+   },
+   {
+    "diz": "2 melonpans e 1 kuro pan pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "MELON",
+      2
+     ],
+     [
+      "qty",
+      "KUP",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "tira o kuro pan e pode ser às 13h",
+    "faz": [
+     [
+      "qty",
+      "KUP",
+      0
+     ],
+     [
+      "time",
+      "13:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no cartão",
+    "faz": [
+     [
+      "pay",
+      "card"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes",
+    "cedo": true
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "B3 pede item que a casa não vende e segue com outro",
+  "relógio": {
+   "nome": "B antes de abrir",
+   "dia": "2026-12-30",
+   "hora": "07:40"
+  },
+  "falas": [
+   {
+    "diz": "bom dia"
+   },
+   {
+    "diz": "tem pão de queijo? quero 6"
+   },
+   {
+    "diz": "então 2 ciabattas pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CI",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 11h30",
+    "faz": [
+     [
+      "time",
+      "11:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "B4 entrega com endereço em duas falas e pergunta a taxa",
+  "relógio": {
+   "nome": "B antes de abrir",
+   "dia": "2026-12-30",
+   "hora": "07:40"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "quero 1 shokupan e 2 croissants pra entregar hoje",
+    "faz": [
+     [
+      "qty",
+      "FORMA",
+      1
+     ],
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "endereço": [
+    {
+     "diz": "Rua Sergipe, 1200"
+    },
+    {
+     "diz": "Centro, CEP 86020-080",
+     "faz": [
+      [
+       "address",
+       {
+        "route": "Rua Sergipe",
+        "street_number": "1200",
+        "neighborhood": "Centro",
+        "postal_code": "86020-080"
+       }
+      ]
+     ]
+    }
+   ],
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   },
+   "hora": {
+    "diz": "às 14h",
+    "faz": [
+     [
+      "time",
+      "14:00"
+     ]
+    ]
+   },
+   "pagamento": [
+    {
+     "diz": "quanto fica a taxa de entrega?"
+    },
+    {
+     "diz": "pode ser no pix",
+     "faz": [
+      [
+       "pay",
+       "pix"
+      ]
+     ]
+    }
+   ],
+   "modo": {
+    "diz": "entrega",
+    "faz": [
+     [
+      "receive",
+      "delivery"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "C1 pede uma hora que já passou e aceita a última",
+  "relógio": {
+   "nome": "C perto de fechar: resta um horário de retirada",
+   "dia": "2026-12-30",
+   "hora": "16:32"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": [
+    {
+     "diz": "às 15h",
+     "faz": [
+      [
+       "time",
+       "15:00"
+      ]
+     ]
+    },
+    {
+     "diz": "então às 17h30",
+     "faz": [
+      [
+       "time",
+       "17:30"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "C2 tira um e marca a última hora na mesma frase",
+  "relógio": {
+   "nome": "C perto de fechar: resta um horário de retirada",
+   "dia": "2026-12-30",
+   "hora": "16:32"
+  },
+  "falas": [
+   {
+    "diz": "oi, boa tarde"
+   },
+   {
+    "diz": "1 ciabatta e 2 cornets pra retirar hoje ainda",
+    "faz": [
+     [
+      "qty",
+      "CI",
+      1
+     ],
+     [
+      "qty",
+      "CO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "tira a ciabatta e marca pras 17h30",
+    "faz": [
+     [
+      "qty",
+      "CI",
+      0
+     ],
+     [
+      "time",
+      "17:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no cartão",
+    "faz": [
+     [
+      "pay",
+      "card"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode fechar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "C3 muda para sábado no meio e avisa a alergia depois do resumo",
+  "relógio": {
+   "nome": "C perto de fechar: resta um horário de retirada",
+   "dia": "2026-12-30",
+   "hora": "16:32"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "quero 1 pain de campagne pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CPG",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "pensando bem, deixa pra sábado, à tarde",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "time",
+      "A partir das 15h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "antes de fechar: tenho alergia a amendoim",
+    "faz": [
+     [
+      "allergy",
+      "amendoim"
+     ]
+    ],
+    "quer dizer": "other"
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true,
+   "alergia": "amendoim"
+  }
+ },
+ {
+  "id": "C4 entrega perto de fechar e pergunta se paga na hora",
+  "relógio": {
+   "nome": "C perto de fechar: resta um horário de retirada",
+   "dia": "2026-12-30",
+   "hora": "16:32"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "2 croissants e 1 cornet pra entregar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "qty",
+      "CO",
+      1
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "endereço": {
+    "diz": "Av. Madre Leônia Milito, 500, Bela Suíça, CEP 86050-270",
+    "faz": [
+     [
+      "address",
+      {
+       "route": "Av. Madre Leônia Milito",
+       "street_number": "500",
+       "neighborhood": "Bela Suíça",
+       "postal_code": "86050-270"
+      }
+     ]
+    ]
+   },
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   },
+   "hora": {
+    "diz": "o mais cedo que der, 17h30",
+    "faz": [
+     [
+      "time",
+      "17:30"
+     ]
+    ]
+   },
+   "pagamento": [
+    {
+     "diz": "pago na hora da entrega?"
+    },
+    {
+     "diz": "então pix",
+     "faz": [
+      [
+       "pay",
+       "pix"
+      ]
+     ]
+    }
+   ],
+   "modo": {
+    "diz": "entrega",
+    "faz": [
+     [
+      "receive",
+      "delivery"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "D1 quer retirar hoje sem horário sobrando e aceita sábado",
+  "relógio": {
+   "nome": "D meia hora antes de fechar, sem horário de retirada hoje",
+   "dia": "2026-12-30",
+   "hora": "17:35"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": [
+    {
+     "diz": "de manhã, às 10h",
+     "faz": [
+      [
+       "time",
+       "A partir das 9h"
+      ]
+     ]
+    },
+    {
+     "diz": "então ao meio-dia",
+     "faz": [
+      [
+       "time",
+       "A partir das 12h"
+      ]
+     ]
+    }
+   ],
+   "dia": {
+    "diz": "então sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "D2 insiste em hoje e depois passa para sábado",
+  "relógio": {
+   "nome": "D meia hora antes de fechar, sem horário de retirada hoje",
+   "dia": "2026-12-30",
+   "hora": "17:35"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "1 shokupan pra buscar hoje ainda",
+    "faz": [
+     [
+      "qty",
+      "FORMA",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   },
+   {
+    "diz": "tá, então sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "FORMA",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": {
+    "diz": "não dá mesmo pra hoje? passo aí em 10 minutos"
+   },
+   "hora": {
+    "diz": "ao meio-dia",
+    "faz": [
+     [
+      "time",
+      "A partir das 12h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no cartão",
+    "faz": [
+     [
+      "pay",
+      "card"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode fechar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "D3 pergunta até que horas a casa fica e pede para outro dia",
+  "relógio": {
+   "nome": "D meia hora antes de fechar, sem horário de retirada hoje",
+   "dia": "2026-12-30",
+   "hora": "17:35"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde, até que horas vocês ficam abertos hoje?",
+    "faz": [
+     [
+      "look",
+      "hours"
+     ]
+    ]
+   },
+   {
+    "diz": "então quero 4 croissants pro sábado, pra retirar",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "CRO",
+      4
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": [
+    {
+     "diz": "às 9h30",
+     "faz": [
+      [
+       "time",
+       "A partir das 9h"
+      ]
+     ]
+    },
+    {
+     "diz": "então ao meio-dia",
+     "faz": [
+      [
+       "time",
+       "A partir das 12h"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode ser",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "D4 responde o pagamento quando a pergunta é o dia; sim cedo demais",
+  "relógio": {
+   "nome": "D meia hora antes de fechar, sem horário de retirada hoje",
+   "dia": "2026-12-30",
+   "hora": "17:35"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "2 cornets pra retirar",
+    "faz": [
+     [
+      "qty",
+      "CO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": [
+    {
+     "diz": "no cartão",
+     "faz": [
+      [
+       "pay",
+       "card"
+      ]
+     ]
+    },
+    {
+     "diz": "sábado",
+     "faz": [
+      [
+       "day",
+       "saturday"
+      ],
+      [
+       "qty",
+       "CO",
+       2
+      ]
+     ]
+    }
+   ],
+   "hora": [
+    {
+     "diz": "às 11h",
+     "faz": [
+      [
+       "time",
+       "A partir das 9h"
+      ]
+     ]
+    },
+    {
+     "diz": "então ao meio-dia",
+     "faz": [
+      [
+       "time",
+       "A partir das 12h"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "cartão, como falei",
+    "faz": [
+     [
+      "pay",
+      "card"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes",
+    "cedo": true
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "E1 pede para amanhã, que a casa não abre, e aceita sábado; sim cedo demais",
+  "relógio": {
+   "nome": "E véspera de feriado",
+   "dia": "2026-12-30",
+   "hora": "15:10"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "quero 2 baguettes de tradition pra retirar amanhã",
+    "faz": [
+     [
+      "qty",
+      "TRADI",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "tomorrow"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": {
+    "diz": "pode ser sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "TRADI",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "hora": {
+    "diz": "às 15h",
+    "faz": [
+     [
+      "time",
+      "A partir das 15h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes",
+    "cedo": true
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "E2 pede para sexta, que é feriado, e volta para hoje",
+  "relógio": {
+   "nome": "E véspera de feriado",
+   "dia": "2026-12-30",
+   "hora": "15:10"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "1 shokupan pra sexta",
+    "faz": [
+     [
+      "qty",
+      "FORMA",
+      1
+     ],
+     [
+      "day",
+      2
+     ]
+    ]
+   },
+   {
+    "diz": "ah, então hoje mesmo, eu passo aí",
+    "faz": [
+     [
+      "day",
+      "today"
+     ],
+     [
+      "qty",
+      "FORMA",
+      1
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 16h30",
+    "faz": [
+     [
+      "time",
+      "16:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no cartão",
+    "faz": [
+     [
+      "pay",
+      "card"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode fechar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "E3 encomenda para sábado e troca um item no meio",
+  "relógio": {
+   "nome": "E véspera de feriado",
+   "dia": "2026-12-30",
+   "hora": "15:10"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "quero encomendar 6 croissants e 2 melonpans pro sábado, pra retirar",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "CRO",
+      6
+     ],
+     [
+      "qty",
+      "MELON",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 12h30, e troca os melonpans por 2 cornets",
+    "faz": [
+     [
+      "qty",
+      "MELON",
+      0
+     ],
+     [
+      "qty",
+      "CO",
+      2
+     ],
+     [
+      "time",
+      "A partir das 12h"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode fechar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "E4 entrega amanhã vira retirada no sábado, e pergunta se paga na hora",
+  "relógio": {
+   "nome": "E véspera de feriado",
+   "dia": "2026-12-30",
+   "hora": "15:10"
+  },
+  "falas": [
+   {
+    "diz": "oi, boa tarde"
+   },
+   {
+    "diz": "2 ciabattas pra entregar amanhã",
+    "faz": [
+     [
+      "qty",
+      "CI",
+      2
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "tomorrow"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "dia": {
+    "diz": "então eu retiro no sábado",
+    "faz": [
+     [
+      "day",
+      "saturday"
+     ],
+     [
+      "qty",
+      "CI",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "hora": {
+    "diz": "às 9h30",
+    "faz": [
+     [
+      "time",
+      "A partir das 9h"
+     ]
+    ]
+   },
+   "pagamento": [
+    {
+     "diz": "pago na hora que for buscar?"
+    },
+    {
+     "diz": "então pix",
+     "faz": [
+      [
+       "pay",
+       "pix"
+      ]
+     ]
+    }
+   ],
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "endereço": {
+    "diz": "Av. Madre Leônia Milito, 500, Bela Suíça, CEP 86050-270",
+    "faz": [
+     [
+      "address",
+      {
+       "route": "Av. Madre Leônia Milito",
+       "street_number": "500",
+       "neighborhood": "Bela Suíça",
+       "postal_code": "86050-270"
+      }
+     ]
+    ]
+   },
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "F1 retirada hoje, hora, Pix e sim",
+  "relógio": {
+   "nome": "F controle: dia comum à tarde",
+   "dia": "2027-01-04",
+   "hora": "14:10"
+  },
+  "falas": [
+   {
+    "diz": "oi, boa tarde"
+   },
+   {
+    "diz": "quero 2 croissants pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CRO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "às 16h",
+    "faz": [
+     [
+      "time",
+      "16:00"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "F2 tira um item e marca a hora na mesma frase",
+  "relógio": {
+   "nome": "F controle: dia comum à tarde",
+   "dia": "2027-01-04",
+   "hora": "14:10"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "1 kuro pan e 2 melonpans pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "KUP",
+      1
+     ],
+     [
+      "qty",
+      "MELON",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": {
+    "diz": "tira o kuro pan e pode ser às 15h30",
+    "faz": [
+     [
+      "qty",
+      "KUP",
+      0
+     ],
+     [
+      "time",
+      "15:30"
+     ]
+    ]
+   },
+   "pagamento": {
+    "diz": "no cartão",
+    "faz": [
+     [
+      "pay",
+      "card"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "pode fechar",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ },
+ {
+  "id": "F3 pede horário que não existe e avisa a alergia tarde",
+  "relógio": {
+   "nome": "F controle: dia comum à tarde",
+   "dia": "2027-01-04",
+   "hora": "14:10"
+  },
+  "falas": [
+   {
+    "diz": "oi"
+   },
+   {
+    "diz": "2 cornets pra retirar hoje",
+    "faz": [
+     [
+      "qty",
+      "CO",
+      2
+     ],
+     [
+      "receive",
+      "pickup"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "hora": [
+    {
+     "diz": "às 19h",
+     "faz": [
+      [
+       "time",
+       "19:00"
+      ]
+     ]
+    },
+    {
+     "diz": "então às 17h",
+     "faz": [
+      [
+       "time",
+       "17:00"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "no pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "vou retirar",
+    "faz": [
+     [
+      "receive",
+      "pickup"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "esqueci de avisar: tenho alergia a amendoim",
+    "faz": [
+     [
+      "allergy",
+      "amendoim"
+     ]
+    ],
+    "quer dizer": "other"
+   },
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true,
+   "alergia": "amendoim"
+  }
+ },
+ {
+  "id": "F4 entrega com endereço em pedaços e resposta trocada no meio",
+  "relógio": {
+   "nome": "F controle: dia comum à tarde",
+   "dia": "2027-01-04",
+   "hora": "14:10"
+  },
+  "falas": [
+   {
+    "diz": "boa tarde"
+   },
+   {
+    "diz": "1 shokupan e 1 tapenade pra entregar hoje",
+    "faz": [
+     [
+      "qty",
+      "FORMA",
+      1
+     ],
+     [
+      "qty",
+      "TPND",
+      1
+     ],
+     [
+      "receive",
+      "delivery"
+     ],
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  ],
+  "respostas": {
+   "endereço": [
+    {
+     "diz": "Av. Madre Leônia Milito, 500"
+    },
+    {
+     "diz": "Bela Suíça, CEP 86050-270",
+     "faz": [
+      [
+       "address",
+       {
+        "route": "Av. Madre Leônia Milito",
+        "street_number": "500",
+        "neighborhood": "Bela Suíça",
+        "postal_code": "86050-270"
+       }
+      ]
+     ]
+    }
+   ],
+   "complemento": {
+    "diz": "sem complemento",
+    "faz": []
+   },
+   "hora": [
+    {
+     "diz": "no pix",
+     "faz": [
+      [
+       "pay",
+       "pix"
+      ]
+     ]
+    },
+    {
+     "diz": "às 16h30",
+     "faz": [
+      [
+       "time",
+       "16:30"
+      ]
+     ]
+    }
+   ],
+   "pagamento": {
+    "diz": "pix",
+    "faz": [
+     [
+      "pay",
+      "pix"
+     ]
+    ]
+   },
+   "modo": {
+    "diz": "entrega",
+    "faz": [
+     [
+      "receive",
+      "delivery"
+     ]
+    ]
+   },
+   "dia": {
+    "diz": "hoje mesmo",
+    "faz": [
+     [
+      "day",
+      "today"
+     ]
+    ]
+   }
+  },
+  "resumo": [
+   {
+    "diz": "sim",
+    "quer dizer": "yes"
+   }
+  ],
+  "quer": {
+   "pedido": true
+  }
+ }
+]

@@ -315,3 +315,15 @@ def test_the_choice_question_takes_the_subject_of_the_sentence_before_it():
         "a frase anterior não fala de nada que ela tenha a responder: segue sem resposta"
     assert p7.answer_to("Só temos Pix e cartão. Qual você prefere?", {"hora": [hour], "pagamento": [pix]}, {}, [], "hora") == (hour, "", "hora"), \
         "quem acabou de responder um assunto continua respondendo esse, como antes"
+
+
+def test_the_customer_answers_the_house_as_it_speaks_on_other_days_and_about_the_address():
+    """Mensagens exatas do ensaio do relógio: a casa lista os dias em que abre e pergunta "Qual você prefere?"; e pede o
+    endereço de novo oferecendo a localização. Nos dois casos quem lê responde, e o cliente de roteiro ficava mudo."""
+    saturday, street = {"diz": "então sábado", "faz": [["day", "saturday"]]}, {"diz": "Centro, CEP 86020-080", "faz": []}
+    closed = ("Estamos fechados nesse dia (Réveillon). Os próximos dias em que abrimos são sábado, 02/01, segunda, 04/01 e terça, 05/01. "
+              "Qual você prefere?")
+    assert p7.answer_to(closed, {"dia": [saturday]}, {}, []) == (saturday, "", "dia")
+    where = "Pode escrever a rua, o número e o bairro da entrega, ou enviar sua localização?"
+    assert p7.answer_to(where, {"endereço": [street]}, {}, []) == (street, "", "endereço")
+    assert p7.answer_to("Mando o código Pix de novo?", {"pagamento": [{"diz": "pix", "faz": []}]}, {}, []) is None, "a casa oferecendo fazer algo segue sem resposta"
