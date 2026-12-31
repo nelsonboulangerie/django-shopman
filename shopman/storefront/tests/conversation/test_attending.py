@@ -6,13 +6,19 @@ from datetime import timedelta
 
 import pytest
 from django.utils import timezone
-from shopman.orderman.models import Directive, Session
+from shopman.orderman.models import Directive, Order, Session
 
+from shopman.shop.conversational.kernel.contracts import Answer, Party
 from shopman.shop.models import Conversation, ConversationMessage, OutboundAttempt
+from shopman.shop.services import business_calendar as calendar
 from shopman.storefront.concierge import service
+from shopman.storefront.conversation.acting import ASKS
+from shopman.storefront.conversation.closing import ClosingStore
 from shopman.storefront.conversation.shelf import ShopShelf, _messages
 from shopman.storefront.tests.conversation._phone import CONNECTION, ask, say
-from shopman.storefront.tests.conversation.test_reading import _options
+from shopman.storefront.tests.conversation.test_acting import receive
+from shopman.storefront.tests.conversation.test_closing import ready
+from shopman.storefront.tests.conversation.test_reading import _in, _options
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("service_hours_clock")]
 
@@ -267,3 +273,20 @@ def test_one_without_the_egg_repeated_in_the_turn_leaves_the_other_with_it(phone
                ask("change:PAO", which="PAO: + ovo", how_many=1, adicional="sem adicional"), say())
     session = Session.objects.get(session_key=phone.talk.session_key)
     assert {line["name"]: int(line["qty"]) for line in session.items if line["sku"] == "PAO"} == {"Pão de campanha": 1, "Pão de campanha (+ ovo)": 1}
+
+
+def test_a_yes_after_the_wait_does_not_answer_the_question_from_before(phone, world):
+    """O resumo ficou armado; a pessoa muda o dia, falta a hora, e ela deixa para depois. O "sim" seguinte não registra nada."""
+    ready(world)
+    phone.says("e aí?", say("Tudo certo por aqui."))
+    old = phone.replies[-1].envelope["ask"]
+    assert old.startswith("order:") and "Posso registrar?" in phone.heard[-1]
+    day = next(day for day in calendar.available_dates() if day > _in(0)).isoformat()
+    heard = phone.says("troca o dia, a hora eu vejo depois", ask("receive", **receive(day=day).args), ask("later"), say("Sem pressa."))
+    assert heard.endswith("\n\nSem pressa.") and phone.replies[-1].envelope["ask"] == ""
+    phone.takes_a_minute()
+    phone.mind.verdicts["sim"] = "yes"
+    heard = phone.says("sim", say("Certo."))
+    assert not Order.objects.exists() and heard.endswith(ASKS["delivery_time_slot"])        # e a pergunta voltou sozinha
+    told = ClosingStore().act(Party(str(phone.talk.pk), "verified", phone.talk.turn_fence), Answer(old, "yes", ("m9",)), slot=old)
+    assert told.state == "refused" and not Order.objects.exists()

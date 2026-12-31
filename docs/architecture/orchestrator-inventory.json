@@ -15778,9 +15778,17 @@
       ],
       "responsibilities": [
         "composição",
-        "decisão"
+        "decisão",
+        "leitura"
       ],
-      "support_claims": []
+      "support_claims": [
+        {
+          "responsibility": "leitura",
+          "symbols": [
+            "delivery_reach"
+          ]
+        }
+      ]
     },
     {
       "path": "shopman/shop/services/public_shelf.py",

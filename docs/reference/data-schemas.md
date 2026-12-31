@@ -360,12 +360,14 @@ se o trecho não está em nenhuma mensagem dela desde o último silêncio de 24 
 `about` e `whose`. Deixa de valer depois de 24 horas de silêncio. Fica mesmo que o resto do pedido seja recusado. Não vai
 para a conta. Na exportação da conta sai só o aviso sobre a própria pessoa (`whose` vazio).
 
-`Conversation.flags["asks"]` (`storefront/conversation/closing.py`) = `{n, open, later, told}`: o que a loja perguntou nesta
+`Conversation.flags["asks"]` (`storefront/conversation/closing.py`) = `{n, open, later, told, quiet}`: o que a loja perguntou nesta
 conversa. `n` é quantas perguntas já tiveram resposta (entra no id da pergunta, que nunca se repete); `open` é
 `[kind, of, more, at, rev]` ou `null`, a pergunta que a pessoa pediu (`cancel`, `document`, `untell`), de qual pedido, o
 que ela traz, a hora (ISO) e a revisão da sacola: deixa de valer em 30 minutos ou se a sacola muda; `later` é a marca do
 resumo que a pessoa deixou para depois, ou `""`; `told` é `{session_key ou order_ref: avisos}`, com os avisos no formato
-de `avoids`, os que já estão escritos na observação de cada sacola ou pedido (até 10 pedidos). O número do CPF ou CNPJ nunca entra aqui.
+de `avoids`, os que já estão escritos na observação de cada sacola ou pedido (até 10 pedidos); `quiet` é o
+`last_inbound_at` da fala em que a pessoa deixou o resto para depois, ou `""`: enquanto ela não fala de novo, a casa não pergunta o
+que falta. O número do CPF ou CNPJ nunca entra aqui.
 
 `Conversation.flags["verification"]` = `{v: 1, id, status, opened_at, fence, questions, promise,
 nudge_due_at, handoff_due_at, nudged_at, alert_pk, closed_at?, closed_by?, answer?, reply?, delivered_at?}`, UMA por

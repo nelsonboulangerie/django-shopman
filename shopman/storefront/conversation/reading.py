@@ -84,6 +84,7 @@ WHERE = ("Qual é o endereço da entrega? Pode enviar a localização pelo Whats
          "Falta o endereço da entrega, e a casa o pergunta.")
 #: Na conversa o código vai sozinho na mensagem seguinte. O que nasce depois chega pelo aviso de pagamento do pedido.
 PIX_NEXT, PIX_LATER = "Mando o código Pix na próxima mensagem.", "Avisamos por aqui assim que ele estiver pronto."
+UNREAD = " A pessoa não leu isto: se o dia que ela disse é esse mesmo, diga a ela."        # a recusa do dia, quando só a IA a leu
 NO_PIX = "ainda não há código Pix, e nada foi pago: a casa o manda quando aceitar o pedido ou, na fila da fornada, quando a pessoa confirmar"
 WHERE_AGAIN = "Pode escrever a rua, o número e o bairro da entrega, ou enviar sua localização?"
 EVERYTHING = "tudo"
@@ -246,7 +247,7 @@ def _acts(page: _Page, items: Mapping) -> list[Offer]:
                sets=["total_in_cart"], total_in_cart=COUNT, **_picks(item.option_groups)) for sku, item in items.items() if item.option_groups),
         *_changes(page),
         _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
-             'endereço, dia ou hora. day é AAAA-MM-DD; time só quando a pessoa diz a que horas quer receber, mesmo que a casa não marque essa hora: a hora em que o item fica disponível não é pedido dela; place é um endereço salvo dela. "" mantém o que está.',
+             'endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é AAAA-MM-DD; time só quando a pessoa diz a que horas quer receber, mesmo que a casa não marque essa hora: a hora em que o item fica disponível não é pedido dela; place é um endereço salvo dela. "" mantém o que está.',
              sets=["mode", "day", "time", "place", "pay"],
              mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *(hour for hour in windows() if hour != NO_HOUR)]}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
@@ -492,7 +493,7 @@ def _yours(page: _Page) -> None:
 def _menu(page: _Page, group: str, day: str) -> None:
     target, refusal = chosen_day(day)
     if refusal:
-        page.lines.append(refusal + received(_date(day)))
+        page.lines.append(refusal + received(_date(day)) + (UNREAD if _date(day) else ""))
         return
     catalog = build_catalog(channel_ref=page.channel, collection_ref=None if group == EVERYTHING else group,
                             session=page.cart, customer=page.customer, target_date=target)

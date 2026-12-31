@@ -7,7 +7,7 @@ import logging
 
 import pytest
 
-from shopman.shop.conversational.kernel.contracts import Offer, Table
+from shopman.shop.conversational.kernel.contracts import NOTE, Block, Offer, Receipt, Table
 from shopman.shop.conversational.kernel.ears import CONSENT, REVIEW, VERDICTS, consent_reader, reviewer
 from shopman.shop.conversational.kernel.model import INSTRUCTION, Attendant
 from shopman.shop.conversational.kernel.turn import turn
@@ -127,7 +127,7 @@ def test_who_is_barred_can_still_look_and_then_answer():
     out, mind = converse(Library(), Desk(text("tem o Dom?")), {"lines": ["Gostaria de levar 2?"]}, no,
                          {"calls": [{"offer": "shelf", "args": {}}]}, {"lines": ["Temos 2 exemplares. Gostaria de levar?"]}, PASS)
     assert mind.roles == ["step", "review", "step", "step", "review"] and out.parts == ("Temos 2 exemplares. Gostaria de levar?",)
-    assert "a mesa não mostra a estante" in mind.seen[2][1]["results"][0]
+    assert "a mesa não mostra a estante" in mind.seen[2][1]["results"][0]["happened"]
     assert ["estante: 2 exemplares" in mind.seen[turn][1]["table"]["views"] for turn in (1, 4)] == [False, True]
 
 
@@ -161,7 +161,7 @@ def test_the_reason_reaches_who_writes_and_proves_nothing():
     no = {"lines": [{"line": 0, "approved": False, "why": "a mesa diz 9h, não 8h"}]}
     out, mind = converse(Library(), Desk(text("que horas?")), {"lines": ["Abre às 8h."]}, no, {"lines": ["Abre às 9h."]}, PASS)
     assert out.parts == ("Abre às 9h.", "Qual livro você quer?")
-    assert "a mesa diz 9h, não 8h" in mind.seen[2][1]["results"][0] and mind.seen[3][1]["table"]["results"] == []
+    assert "a mesa diz 9h, não 8h" in mind.seen[2][1]["results"][0]["happened"] and mind.seen[3][1]["table"]["results"] == []
     out, _ = converse(Library(), Desk(text("quanto?")), *({"lines": ["Custa 77."]}, PASS) * PROFILE.max_steps)
     assert out.parts == (PROFILE.fallback, "Qual livro você quer?")
 
@@ -189,3 +189,54 @@ def test_speech_that_came_with_a_request_is_dropped_and_the_model_speaks_after_t
 
 def test_what_the_shop_says_to_the_kernel_is_not_shown_to_the_mind():
     assert "sets" not in as_text(Offer("put", "act", "quanto fica", {"total": {"int": [0, 9]}}, True, "", False, sets=("total",)))
+
+
+def test_who_writes_sees_each_request_beside_what_happened_and_the_reviewer_only_what_happened():
+    """Treino r17, c04 e k21: a IA não via o que já tinha pedido, e pedia de novo. O pedido não é prova: a revisora não o lê."""
+    out, mind = converse(Library(), Desk(text("quero o Dom")), PICK, {"lines": ["Boa escolha."]}, PASS)
+    assert [seen[1]["results"] for seen in mind.seen[:2]] == [[], [{"requests": PICK["calls"], "happened": "separado Dom"}]]
+    review = mind.seen[2][1]["table"]
+    assert mind.roles[2] == "review" and review["results"] == ["separado Dom"] and "days" not in str({**review, "offers": []})
+    assert out.parts[1] == "Boa escolha."
+
+
+def test_a_number_only_the_request_has_proves_nothing():
+    """"3 dias" está no pedido e em nenhum recibo: a frase não sai, mesmo com a IA aprovando."""
+    out, mind = converse(Library(), Desk(text("quero o Dom")), PICK, {"lines": ["Fica com você por 3 dias."]}, PASS, {"lines": []})
+    assert mind.seen[1][1]["results"][0]["requests"][0]["args"]["days"] == 3
+    assert "3 dias" not in " ".join(out.parts) and "a mesa não mostra 3" in mind.seen[3][1]["results"][-1]["happened"]
+
+
+def test_a_refused_request_is_shown_as_refused():
+    """A da loja, a do núcleo e a da oferta fechada: cada recusa fica ao lado do seu pedido, e o recado sem pedido, sozinho."""
+    renew, wrong = ({"calls": [{"offer": offer, "args": {}}]} for offer in ("renew", "pick"))
+    _, mind = converse(Library(lent="Dom"), Desk(text("quero o Dom")), PICK, renew, {}, {"lines": []})
+    assert [(one["requests"], one["happened"]) for one in mind.seen[3][1]["results"]] == [
+        (PICK["calls"], "emprestado"), (renew["calls"], "renew recusado, nada mudou: Só dá para renovar na véspera."),
+        ([], f"{NOTE}a sua resposta não chegou em um dos dois formatos: responda de novo.")]
+    _, mind = converse(Library(), Desk(text("quero o Dom")), wrong, PICK, PICK, {"lines": []})
+    assert [one["requests"] for one in mind.seen[3][1]["results"]] == [wrong["calls"], PICK["calls"], PICK["calls"]]
+    assert ["Nada mudou" in one["happened"] for one in mind.seen[3][1]["results"]] == [True, False, True]
+
+
+def test_the_requests_of_a_turn_do_not_come_back_in_the_next():
+    """Nem no turno seguinte, nem quando o turno caiu e recomeça: do que já se fez, volta só o recibo."""
+    store = Library()
+    converse(store, Desk(text("quero o Dom")), PICK, {"lines": []})
+    _, mind = converse(store, Desk(text("que horas?", id="m2")), {"lines": ["Das 9h às 18h."]}, PASS)
+    assert mind.seen[0][1]["results"] == []
+    done = (("m1:1", Receipt("applied", Block("Separei Dom.", "separado Dom"))),)
+    _, mind = converse(store, Desk(text("quero o Dom"), done=done), {"lines": []})
+    assert mind.seen[0][1]["results"] == [{"requests": [], "happened": "separado Dom"}]
+
+
+def test_the_answer_of_the_person_is_not_a_request_of_who_writes():
+    more = {"meant": "aceita", "besides": "a hora", "verdict": "yes_and_more"}
+    _, mind = converse(Library(book="Dom"), Desk(text("pode; que horas abre?"), **ARMED), more, more, {"lines": ["Das 9h às 18h."]}, PASS)
+    assert mind.seen[2][1]["results"] == [{"requests": [], "happened": "registrado"}]
+
+
+def test_who_writes_is_told_that_a_request_is_not_a_fact():
+    told = " ".join(INSTRUCTION.split())
+    assert ("- `results`: os pedidos que você já fez neste turno (`requests`) e o que houve com eles (`happened`), na ordem. Pedido não prova nada: "
+            "o fato é o que está em `happened`. O que você consultou está em `views`.") in told and "nesta ordem: cada `happened`, nas palavras" in told

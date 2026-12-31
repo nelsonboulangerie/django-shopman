@@ -66,7 +66,7 @@ class _Desk:
     receipts: list[tuple[str, Receipt]] = field(default_factory=list)    # (vaga, recibo) de cada pedido, em ordem
     acts: list[tuple[str, str]] = field(default_factory=list)
     made: list[Call] = field(default_factory=list)       # as mudanças que a IA pediu e a loja fez neste turno
-    refused: list[tuple[int, tuple[Call, ...]]] = field(default_factory=list)    # (onde está o recibo, o que se pediu)
+    asked: dict[int, tuple[Call, ...]] = field(default_factory=dict)     # onde está o recibo -> os pedidos da IA que o geraram
     steps: list[Step] = field(default_factory=list)
     cut: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
@@ -113,17 +113,17 @@ class _Desk:
         if self.sole or self.views[:len(before)] != before:        # consultar só acrescenta: não derruba o que passou
             self.kept = ()
         reasons = {offer.reason for view in self.views for offer in view.offers if not offer.enabled}
-        for at, asked in self.refused:
+        for at, asked in self.asked.items():
             slot, receipt = self.receipts[at]
             done = all(call in self.made for call in asked) or not slot and receipt.block.text not in reasons
-            if receipt.block.text and done:
+            if receipt.state == "refused" and receipt.block.text and done:
                 self.receipts[at] = _note(receipt.block.read)
 
     def refuse(self, calls: Iterable[Call]) -> bool:
         """Anota por que cada um destes pedidos não cabe na mesa de agora. Devolve se algum não coube."""
         offers = self.offers()
         refusals = [(call, refusal) for call in calls for refusal in _refusals(call, offers.get(call.offer), self.made)]
-        self.refused += [(at, (call,)) for at, (call, _refusal) in enumerate(refusals, len(self.receipts))]
+        self.asked |= {at: (call,) for at, (call, _refusal) in enumerate(refusals, len(self.receipts))}
         self.receipts += [refusal for _call, refusal in refusals]
         return bool(refusals)
 
@@ -135,11 +135,10 @@ class _Desk:
         if receipt.state == "unknown":
             self.reasons.append("unknown")
         self.acts.append((slot, receipt.state))
+        if isinstance(change, tuple):
+            self.asked[len(self.receipts)] = change
+            self.made += change if receipt.state == "applied" else ()
         self.receipts.append((slot, receipt))
-        if isinstance(change, tuple) and receipt.state == "refused":
-            self.refused.append((len(self.receipts) - 1, change))
-        elif isinstance(change, tuple) and receipt.state == "applied":
-            self.made += change
         self.kept = self.kept if receipt.state == "refused" else ()
         self.read()
         return receipt.state == "applied"
@@ -159,6 +158,7 @@ class _Desk:
             results=tuple(receipt.block.read for _slot, receipt in self.receipts),
             offers=tuple(self.offers().values()),
             ask=self.ask.block.read,
+            asked=tuple(self.asked.get(at, ()) for at in range(len(self.receipts))),
         )
 
     def attempt(self, otherwise: Any, call: Callable[..., Any], *args: Any) -> Any:
@@ -306,6 +306,7 @@ def _steps(
         if desk.refuse(call for call in step if call not in waits):
             continue
         if all(call in desk.looks for call in step):
+            desk.asked[len(desk.receipts)] = step
             desk.receipts.append(_note("este pedido é repetido: a resposta já está em `views`."))
             continue
         desk.looks += [call for call in step if call not in (*change, *waits, *desk.looks)]
