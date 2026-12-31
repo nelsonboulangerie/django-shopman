@@ -22,7 +22,18 @@ from shopman.orderman.models import Order
 from shopman.utils.documents import is_valid_tax_id
 
 from shopman.shop.adapters import alert
-from shopman.shop.conversational.kernel.contracts import Answer, Ask, Block, Call, Json, Offer, Party, Receipt, View
+from shopman.shop.conversational.kernel.contracts import (
+    NOTE,
+    Answer,
+    Ask,
+    Block,
+    Call,
+    Json,
+    Offer,
+    Party,
+    Receipt,
+    View,
+)
 from shopman.shop.models import Conversation
 from shopman.shop.policies import checkout_requirements as requirements
 from shopman.shop.policies.order_payment import conversation_payment_methods
@@ -40,7 +51,7 @@ from shopman.storefront.presentation.legal import order_legal_snapshot
 from shopman.storefront.presentation.status import payment_method_label
 
 TAX_ID = "tax_id"
-MINE = {"close", "cancel", "document", "no_document"}
+MINE = {"close", "cancel", "document", "no_document", "later"}
 WARNS = {"allergy", "forget_allergy"}
 STANDS = timedelta(minutes=30)        # a pergunta que a pessoa pediu e não respondeu
 JUST_ENDED = timedelta(hours=1)        # o pedido que acabou de acabar ainda se conta
@@ -49,6 +60,10 @@ NO_PHONE = "Para registrar o seu pedido, preciso que você entre na sua conta pe
 CHANGED = ("Algo mudou desde a minha pergunta, então ainda não fiz nada.", "o que a pessoa leu não é mais o que há")
 NOT_YET = "O seu pedido ainda não foi registrado."
 WAITS = "Quando quiser fechar o pedido, é só dizer."
+LATER = ("A pessoa adia ou se despede, e o pedido fica para depois: a casa guarda a pergunta que faria e espera a próxima fala dela. "
+         "Se ela perguntou algo, não é isto.")
+QUIET = (f"{NOTE}a sacola fica como está, e a casa não pergunta nada agora: a pergunta volta na próxima fala da pessoa. "
+         "Falta a sua resposta a ela.")
 WHICH_DOCUMENT = "Qual CPF ou CNPJ você gostaria na nota?"
 LOOSE_DOCUMENT = "Esse número é o CPF ou CNPJ que você gostaria na nota? Se for, me mande de novo, por favor."
 SWAP = "Gostaria de trocar por outro item ou tirar da sacola?"        # o que a conversa sabe fazer com o item
@@ -193,11 +208,12 @@ def _why(error: Exception, page) -> Refused:
 
 class _Desk:
     """A conversa na hora de perguntar. ``asks`` (``flags["asks"]``): ``n``, quantas perguntas já tiveram resposta; ``open``, a
-    que a pessoa pediu; ``later``, o resumo que ela deixou para depois; ``told``, o aviso escrito em cada sacola e pedido."""
+    que a pessoa pediu; ``later``, o resumo que ela deixou para depois; ``told``, o aviso escrito em cada sacola e pedido;
+    ``quiet``, a hora da fala em que ela deixou o resto para depois: só nela a casa não pergunta o que falta."""
 
     def __init__(self, page, said: str = ""):
         self.page, self.talk, self.data, self.said = page, page.talk, page.data, said
-        self.asks = {"n": 0, "open": None, "later": "", "told": {}, **((self.talk.flags or {}).get("asks") or {})}
+        self.asks = {"n": 0, "open": None, "later": "", "told": {}, "quiet": "", **((self.talk.flags or {}).get("asks") or {})}
         self.cart = None if page.shown is None or page.shown.is_empty else page.shown
         self.orders = [order for order in page.orders if page.opens(order)]
 
@@ -232,6 +248,8 @@ class _Desk:
         """O que falta. O que o recibo acabou de contar não volta."""
         text = "O pedido segue como está." if ask and not ask.id.startswith("order:") else (
             "" if self.cart is None else NOT_YET if ask else self.lacking or WAITS)
+        if text in acting.ASKS.values() and self.asks["quiet"] == str(self.talk.last_inbound_at):        # o aviso não é pergunta: sai sempre
+            return ""
         if not (text and self.said):
             return text
         fact, phrase = self.harm if self.cart else ("", "")
@@ -244,6 +262,8 @@ class _Desk:
         if self.cart and not ask:
             mine.append(Offer("close", "act", "A pessoa quer fechar o pedido: a casa mostra o resumo e pergunta.",
                               {}, not self.lacking, self.lacking, True))
+            if self.lacking in acting.ASKS.values():
+                mine.append(reading._act("later", LATER))
         if leaves:
             mine.append(Offer("cancel", "act", "A pessoa quer cancelar um pedido feito: a casa pergunta antes.",
                               {"order": {"enum": leaves}}, True, "", True))
@@ -454,6 +474,9 @@ class _Desk:
         for call in calls:
             if call.offer == "close":
                 self.asks["later"] = ""
+            elif call.offer == "later":
+                self.asks["quiet"] = str(self.talk.last_inbound_at)
+                done.append(replace(_done("", QUIET), moved=False))
             elif call.offer == "cancel":
                 said = self.talk.messages.filter(role="user").order_by("-pk").values_list("text", flat=True).first() or ""
                 self._open("cancel", call.args["order"], " ".join(said.split())[:300])
