@@ -1,0 +1,74 @@
+name: Corridas da conversa no PostgreSQL (descartável)
+"on":
+  push:
+    branches: ["medida/conversa-postgres"]
+permissions:
+  contents: read
+  packages: read
+env:
+  DJANGO_DEBUG: "true"
+  DJANGO_SECRET_KEY: ci-runtime-gate-local-secret-key
+  DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+  PYTHONUNBUFFERED: "1"
+  DATABASE_URL: postgres://shopman:shopman@localhost:5432/shopman
+  REDIS_URL: redis://localhost:6379/0
+jobs:
+  corrida:
+    name: ${{ matrix.parte }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [corridas da conversa 5x, portao inteiro 1x]
+    services:
+      postgres:
+        image: ghcr.io/nelsonboulangerie/ci-mirror/postgres:16-alpine
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          POSTGRES_DB: shopman
+          POSTGRES_USER: shopman
+          POSTGRES_PASSWORD: shopman
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U shopman -d shopman" --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: ghcr.io/nelsonboulangerie/ci-mirror/redis:7-alpine
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          python -m venv .venv
+          make install
+      - name: Só o arquivo do fluxo a mais
+        run: git diff --stat 80684b54de35a3aaaff0a98317e5141539af26b6 HEAD
+      - name: As corridas da conversa, cinco vezes
+        if: matrix.parte == 'corridas da conversa 5x'
+        env:
+          SHOPMAN_RUNTIME_TEST_PATHS: >-
+            shopman/storefront/tests/conversation/test_acting_race_postgres.py
+            shopman/storefront/tests/conversation/test_attending_race_postgres.py
+            shopman/storefront/tests/conversation/test_closing_race_postgres.py
+            shopman/storefront/tests/conversation/test_minds_race_postgres.py
+        run: |
+          falhas=0
+          for i in 1 2 3 4 5; do
+            echo "VOLTA $i"
+            if make test-runtime; then echo "VOLTA $i: passou"; else echo "VOLTA $i: REPROVOU"; falhas=$((falhas + 1)); fi
+          done
+          echo "VOLTAS REPROVADAS: $falhas"
+          [ "$falhas" = 0 ]
+      - name: O portão inteiro, uma vez
+        if: matrix.parte == 'portao inteiro 1x'
+        run: make test-runtime
