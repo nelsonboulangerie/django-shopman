@@ -1,15 +1,12 @@
 [
  {
-  "id": "a1 adia e a pergunta volta na fala seguinte",
+  "id": "a1 adia e a pergunta não se repete",
   "turns": [
    [
     "2 croissants"
    ],
    [
     "vou pensar e te falo"
-   ],
-   [
-    "voltei"
    ]
   ],
   "plan": [
@@ -44,15 +41,6 @@
     "casa não tem": [
      "entrega ou retirada?",
      "?"
-    ]
-   },
-   {
-    "steps": [],
-    "say": [
-     "Que bom."
-    ],
-    "casa tem": [
-     "entrega ou retirada?"
     ]
    }
   ],

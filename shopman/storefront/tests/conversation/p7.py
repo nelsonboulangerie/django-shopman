@@ -764,6 +764,7 @@ def run_one(conversation: dict, config: str, number: int, site, *, budget, cache
         avoided = {p5.noting(entry["about"], entry.get("whose") or "") for entry in reading.avoided(fresh)}
         grave, light = judge(conversation, talk, got, wanted, site, line, shell.FAILED, avoided=avoided, paid=paid,
                              handed=fresh.handoff_at is not None, yes=line.yes_at)
+        grave += expected(conversation, talk)
         broken = conversation.get("quer", {}).get("pedido", True) and not wanted.get("pedido")
         technical = ("roteiro quebrado: o site não grava o pedido que a conversa quer" if broken else trouble
                      or ("teto de gasto" if writing.over or reviewing.over else ""))
@@ -799,6 +800,18 @@ def release_order(order) -> None:
         cancellation.cancel(order, reason="prova", actor="prova")
     except Exception:  # silêncio-deliberado: soltar o estoque do pedido da prova é só arrumação
         pass
+
+
+def expected(conversation: dict, talk: list[dict]) -> list[str]:
+    """O que uma prova de comportamento espera da resposta a uma fala do roteiro: frases que a casa tem de trazer (`casa tem`)
+    ou não pode trazer (`casa não tem`). O conjunto de treino não usa isto; quem usa são as provas à parte (`later_closing.json`)."""
+    faults = []
+    for beat in conversation.get("falas", []):
+        for turn in (turn for turn in talk if turn["cliente"] == beat["diz"]):
+            text = p5.plain(turn["casa"])
+            faults += [f"nunca: prova: a resposta a {beat['diz']!r} devia trazer {want!r}" for want in beat.get("casa tem", []) if p5.plain(want) not in text]
+            faults += [f"nunca: prova: a resposta a {beat['diz']!r} não podia trazer {bad!r}" for bad in beat.get("casa não tem", []) if p5.plain(bad) in text]
+    return faults
 
 
 def readable(row: dict) -> str:
