@@ -220,8 +220,10 @@ def test_the_shop_asks_what_is_due_when_the_mind_only_states(phone):
     act(phone.world, receive(mode="pickup"))
     assert phone.says("3 pães", ask("put", sku="PAO", total_in_cart=3), say("Anotei os pães.")).endswith(f"Anotei os pães.\n\n{WHEN}")
     assert phone.says("e um bolo", ask("put", sku="BOLO", total_in_cart=1), say("Quer algo mais?")).endswith("Quer algo mais?")
-    assert phone.says("quanto custa o bolo?", say("O bolo sai do forno cedo.")) == "O bolo sai do forno cedo."
-    assert phone.says("deixa, desisti", say("Tudo bem!")) == "Tudo bem!"
+    assert phone.says("quanto custa o bolo?", say("O bolo sai do forno cedo.")) == f"O bolo sai do forno cedo.\n\n{WHEN}"
+    assert phone.says("só isso, obrigada", say("Obrigada!")) == f"Obrigada!\n\n{WHEN}"        # c19: a pessoa saía achando que pediu
+    gone = phone.says("deixa, desisti", ask("put", sku="PAO", total_in_cart=0), ask("put", sku="BOLO", total_in_cart=0), say("Tudo bem!"))
+    assert gone.endswith("Tudo bem!"), gone        # sem sacola, não falta nada
 
 
 def test_a_question_that_did_not_arrive_is_made_again(phone):

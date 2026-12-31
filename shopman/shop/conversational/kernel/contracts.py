@@ -52,7 +52,7 @@ class View:
     offers: tuple[Offer, ...]
     ask: Ask | None              # só a raiz a traz
     missing: str                 # onde a conversa está, na frase da loja: o que falta, ou que nada foi registrado.
-                                 # Sai se a IA não falou ou se perguntou no lugar do resumo; nunca ao lado de Ask
+                                 # Fecha a mensagem em que ninguém perguntou, ou a que perguntou no lugar do resumo
 
 @dataclass(frozen=True, slots=True)
 class Call:
