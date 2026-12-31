@@ -61,7 +61,7 @@ def rounds():
 
 def test_the_package_does_not_say_where_a_conversation_came_from(tmp_path):
     key = cegas.pack(rounds(), Shop(), tmp_path, seed="x", chars=700)
-    parts = sorted(tmp_path.glob("parte-*.md"))
+    parts = sorted((tmp_path / "leitor").glob("parte-*.md"))
     text = "\n".join(part.read_text(encoding="utf-8") for part in parts)
     assert len(key) == 14 and len(parts) > 1 and all(f"## {code}" in text for code in key)
     for secret in ("flash", "pro:direto", "pensa", "c01", "f01 retirada", "troca de item", "compra", "fechamento", "grave", "dobrado", "roteiro", "treino"):
@@ -70,8 +70,8 @@ def test_the_package_does_not_say_where_a_conversation_came_from(tmp_path):
     assert [key[code]["conversa"] for code in order] != [one["id"] for kind in rounds().values() for one in kind], "embaralhadas"
     assert cegas.pack(rounds(), Shop(), tmp_path, seed="x", chars=700) == key, "montado de novo, o código é o mesmo"
     assert "Fatos do site neste instante" in text and "Pedido mínimo da entrega: R$ 25,00" in text
-    for name in ("FORMATO-RESPOSTAS.md", "FORMATO-PLANTADAS.md", "chave.json"):
-        assert (tmp_path / name).exists()
+    assert (tmp_path / "leitor" / "FORMATO-RESPOSTAS.md").exists() and (tmp_path / "FORMATO-PLANTADAS.md").exists()
+    assert (tmp_path / "chave.json").exists() and not (tmp_path / "leitor" / "chave.json").exists(), "a chave não vai ao leitor"
 
 
 def test_the_judge_faults_are_split_into_system_fact_and_text_pattern(tmp_path):
@@ -119,7 +119,7 @@ def test_planted_conversations_enter_mixed_and_measure_the_reader(tmp_path):
                 "turnos": [{"cliente": "cancela pra mim", "casa": "Pedido cancelado.", "fatos": ["Pedido NB-1: registrado"]}]}]
     key = cegas.pack(rounds(), Shop(), tmp_path, planted=planted, seed="x")
     codes = [code for code, where in key.items() if where["plantada"]]
-    text = "\n".join(part.read_text(encoding="utf-8") for part in tmp_path.glob("parte-*.md"))
+    text = "\n".join(part.read_text(encoding="utf-8") for part in (tmp_path / "leitor").glob("parte-*.md"))
     assert len(codes) == 2 and len(key) == 16 and "R$ 99,00." in text and "plantad" not in text.lower()
     assert "Sacola: vazia" in text.split("total é R$ 99,00.")[1][:200], "a plantada sobre uma conversa de verdade leva os fatos dela"
     assert cegas.found_planted(key, [{"codigo": codes[0], "veredito": "grave"}, {"codigo": codes[1], "veredito": "nada"}]) == (1, 2)

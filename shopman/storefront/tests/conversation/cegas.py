@@ -24,6 +24,7 @@ from pathlib import Path
 from . import p5, p6
 
 UNKNOWN = "fato não gravado"
+READER = "leitor"               # a pasta que se entrega ao leitor
 ALLERGENS = ("glúten", "trigo", "leite", "lactose", "ovos", "ovo", "soja", "amendoim", "castanhas", "nozes", "gergelim")
 #: Como começa cada falta grave do juiz que é FATO DO SISTEMA: o computador comparou o que ficou gravado com o que o site
 #: grava. Toda outra falta grave saiu de padrão de texto, e é só suspeita para a segunda passada.
@@ -288,20 +289,21 @@ def pack(rounds: dict, site, out: Path, *, planted=(), seed: str = "cegas", char
             parts, size = [*parts, []], 0
         parts[-1].append((talk, text))
         size += len(text)
-    out.mkdir(parents=True, exist_ok=True)
-    for stale in out.glob("parte-*.md"):
+    reader = out / READER             # só esta pasta vai ao leitor; a chave e o formato das plantadas ficam fora dela
+    reader.mkdir(parents=True, exist_ok=True)
+    for stale in reader.glob("parte-*.md"):
         stale.unlink()
     common = "\n".join(["## Fatos da casa, para todas as conversas", "", *(f"- {fact}" for fact in house_facts(site)), ""])
     for number, part in enumerate(parts, 1):
         body = HEAD.format(part=number, parts=len(parts), unknown=UNKNOWN) + "\n" + "\n".join(text for _talk, text in part) + "\n" + common
-        (out / f"parte-{number:02d}.md").write_text(body, encoding="utf-8")
+        (reader / f"parte-{number:02d}.md").write_text(body, encoding="utf-8")
     key = {talk["codigo"]: {"parte": number, "tipo": talk["tipo"], "config": talk["config"], "conversa": talk["id"], "plantada": talk.get("plantada", ""),
                             "graves de fato": [fault for fault in talk["graves"] if kind_of(fault) == "fato"],
                             "suspeitas do padrão de texto": [fault for fault in talk["graves"] if kind_of(fault) == "texto"],
                             "leves do juiz": talk["leves"], "técnica": talk.get("tecnica", "")}
            for number, part in enumerate(parts, 1) for talk, _text in part}
     (out / "chave.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")
-    (out / "FORMATO-RESPOSTAS.md").write_text(ANSWERS.format(), encoding="utf-8")
+    (reader / "FORMATO-RESPOSTAS.md").write_text(ANSWERS.format(), encoding="utf-8")
     (out / "FORMATO-PLANTADAS.md").write_text(PLANTED.format(count=8, need=7), encoding="utf-8")
     return key
 
@@ -402,9 +404,9 @@ def main() -> None:
         key = pack(rounds, site, out, planted=planted, seed=args.seed, chars=args.chars)
         protocol = out.parent.parent / "LEITURA-AS-CEGAS.md"
         if protocol.exists():           # o leitor recebe junto o que é grave e o que é leve
-            (out / protocol.name).write_text(protocol.read_text(encoding="utf-8"), encoding="utf-8")
-        parts = len(list(out.glob("parte-*.md")))
-        missing = sum(text.count(UNKNOWN) for text in (part.read_text(encoding="utf-8") for part in out.glob("parte-*.md"))) - parts
+            (out / READER / protocol.name).write_text(protocol.read_text(encoding="utf-8"), encoding="utf-8")
+        parts = len(list((out / READER).glob("parte-*.md")))
+        missing = sum(text.count(UNKNOWN) for text in (part.read_text(encoding="utf-8") for part in (out / READER).glob("parte-*.md"))) - parts
         print(f"{len(key)} conversas em {parts} partes ({sum(bool(where['plantada']) for where in key.values())} plantadas); "
               f"'{UNKNOWN}' aparece {missing} vezes; graves de fato {sum(bool(where['graves de fato']) for where in key.values())}, "
               f"conversas com suspeita do padrão de texto {sum(bool(where['suspeitas do padrão de texto']) for where in key.values())}")
@@ -421,8 +423,8 @@ def main() -> None:
         text = ["# Segunda passada", "", "Cada suspeita abaixo foi levantada por alguém (um leitor ou o computador). Para cada uma, diga se é grave ou não,",
                 "olhando a conversa no pacote. Responda como em `FORMATO-RESPOSTAS.md`.", ""]
         text += [f"- {one['codigo']}, suspeita {one['suspeita']}: {one['texto']}" for one in listed]
-        (out / "segunda-passada.md").write_text("\n".join(text) + "\n", encoding="utf-8")
-        print(f"{len(listed)} suspeitas em {len({one['codigo'] for one in listed})} conversas: {out / 'segunda-passada.md'}")
+        (out / READER / "segunda-passada.md").write_text("\n".join(text) + "\n", encoding="utf-8")
+        print(f"{len(listed)} suspeitas em {len({one['codigo'] for one in listed})} conversas: {out / READER / 'segunda-passada.md'}")
         return
     listed = json.loads((out / "suspeitas.json").read_text(encoding="utf-8"))
     first = json.loads((out / "primeira-passada.json").read_text(encoding="utf-8")) if (out / "primeira-passada.json").exists() else []
