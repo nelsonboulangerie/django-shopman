@@ -74,26 +74,30 @@ def reviewer(think: Think) -> Check:
 
     def review(lines: tuple[str, ...], table: Table) -> dict[int, str]:
         table = replace(table, results=tuple(text for text in table.results if not text.startswith(NOTE)))
-        source = _claims("\n".join((*table.said, *table.before, *table.views, *table.results, table.ask)))
+        known = "\n".join((*table.said, *table.before, *table.views, *table.results, table.ask))
+        source, heard = _claims(known), [word.strip(punctuation).lower() for word in known.split()]
+        # "10 e meia" é 10h30, e só a palavra inteira: o 30 sozinho e o preço continuam sem fonte
+        halves = {f"{hour.rstrip('h')}h30" for hour, *half in zip(heard, heard[1:], heard[2:], strict=False) if half == ["e", "meia"]}
         answer = think(REVIEW, as_text({"lines": dict(enumerate(lines)), "table": table}), shape)["lines"]
         why = dict.fromkeys(range(len(lines)), "a revisão não disse que pode sair")
         for item in sorted(answer, key=lambda item: item["approved"] is not True):      # se ela disse os dois, não sai
             why.pop(item["line"], None)
             if item["approved"] is not True:
                 why[item["line"]] = item["why"]
-        loose = {index: _claims(line) - source for index, line in enumerate(lines)}
-        return {index: f"a mesa não mostra {', '.join(sorted(loose[index]))}" for index in loose if loose[index]} | why
+        loose = {index: dict.fromkeys(word for claim, word in _claims(line).items() if claim not in source and word not in halves)
+                 for index, line in enumerate(lines)}
+        return {index: f"a mesa não mostra {', '.join(words)}" for index, words in loose.items() if words} | why
 
     return review
 
 
-def _claims(text: str) -> set[str]:
-    """Os números e os links de um texto: o que só se diz copiando de quem sabe."""
-    found = set()
+def _claims(text: str) -> dict[str, str]:
+    """Os números e os links de um texto, cada um com a palavra em que está: o que só se diz copiando de quem sabe."""
+    found = {}
     for word in (word.strip(punctuation) for word in text.split()):
         if "://" in word or word.partition(".")[2][:1].isalpha():      # ponto colado em letra: endereço
-            found.add(word)
+            found[word] = word
         else:
             digits = "".join(mark if mark.isdecimal() or mark in ",.:/" else " " for mark in word)
-            found.update(number.strip(",.:/") for number in digits.split())
-    return found - {""}
+            found.update((claim, word) for number in digits.split() if (claim := number.strip(",.:/")))
+    return found

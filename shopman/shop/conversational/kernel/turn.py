@@ -285,8 +285,11 @@ def _steps(
 
     Devolve as frases que passaram, contra a mesa que vai com elas, ou nada, com a mesa de agora.
     """
+    def late() -> bool:
+        return clock() >= began + timedelta(seconds=profile.deadline_s)
+
     for _ in range(profile.max_steps):
-        if clock() >= began + timedelta(seconds=profile.deadline_s):
+        if late():
             break
         step = desk.attempt(None, model.step, desk.table())
         if step is None:
@@ -295,7 +298,7 @@ def _steps(
         desk.steps.append(step)
         if isinstance(step, Say):
             desk.read()
-            if not (refusals := _checked(desk, step.lines, checks)):
+            if not (refusals := _checked(desk, step.lines, checks, late)):
                 return desk.kept
             desk.receipts += refusals
             continue
@@ -345,7 +348,7 @@ def _note(text: str) -> tuple[str, Receipt]:
     return "", Receipt("refused", Block("", NOTE + text))
 
 
-def _checked(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]) -> list[tuple[str, Receipt]]:
+def _checked(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...], late: Callable[[], bool]) -> list[tuple[str, Receipt]]:
     """T7. Guarda as frases que passam (``kept``) e devolve os recados sobre as que não podem.
 
     Aprovada é a frase que passou contra a mesa que vai com ela. Se a casa mudou durante a conferência, nada passou.
@@ -360,7 +363,10 @@ def _checked(desk: _Desk, lines: tuple[str, ...], checks: tuple[Check, ...]) -> 
         lines, why = (), {} if _message(desk, ())[0] else unseen
     else:
         unread = dict.fromkeys(range(len(lines)), "não deu para conferir")
-        whys = [desk.attempt(unread, check, lines, table) for check in checks]
+        whys = []
+        for check in checks:        # a fala que ninguém leu não é fala errada: lê-se mais uma vez, se há tempo. O não, nunca
+            read = desk.attempt(unread, check, lines, table)
+            whys.append(desk.attempt(unread, check, lines, table) if read is unread and not late() else read)
         desk.read()
         why = {index: motive for each in whys for index, motive in each.items()}
         if desk.table() != table:
