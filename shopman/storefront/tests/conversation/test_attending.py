@@ -128,6 +128,41 @@ def test_a_yes_the_sweep_brought_late_does_not_answer_what_was_asked_after_it(as
     assert talk.armed == "" and talk.pending[0].at == long_ago
 
 
+def again(phone, ask: str = "order:1") -> None:
+    """A casa responde de novo, e a mensagem fecha com a pergunta ``ask``."""
+    phone.says("e aí?", say("Certo."))
+    last = phone.replies[-1]
+    ConversationMessage.objects.filter(pk=last.pk).update(envelope={**last.envelope, "ask": ask})
+
+
+def armed_at(phone):
+    phone.writes("sim")
+    return ShopShelf(phone.talk, phone.talk.transport_bindings.get(), service.unanswered_inbound(
+        phone.talk, phone.talk.transport_bindings.get())).load(phone.talk.pk).armed_at
+
+
+def test_the_time_to_read_counts_from_the_first_time_the_same_question_was_shown(asked):
+    """31/12: quem respondia sempre em 3 segundos nunca fechava, porque a repetição zerava a conta."""
+    first = OutboundAttempt.objects.get().completed_at
+    again(asked)
+    again(asked)
+    assert armed_at(asked) == first
+
+
+@pytest.mark.parametrize("between", ["", "order:2"])
+def test_another_message_between_them_starts_the_time_again(asked, between):
+    """O sim rápido podia responder à do meio."""
+    again(asked, between)
+    again(asked)
+    assert armed_at(asked) == OutboundAttempt.objects.order_by("-pk").first().completed_at
+
+
+def test_what_may_not_have_arrived_does_not_count_as_read(asked):
+    OutboundAttempt.objects.update(state="unknown")
+    again(asked)
+    assert armed_at(asked) == OutboundAttempt.objects.order_by("-pk").first().completed_at
+
+
 def test_what_was_written_before_the_question_arrived_does_not_answer_it(asked):
     asked.writes("e tem bolo?")
     asked.replies[-1].outbound_attempts.update(completed_at=timezone.now())

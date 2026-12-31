@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import asdict
 from datetime import datetime
+from itertools import takewhile
 
 from django.db import transaction
 
@@ -50,15 +51,20 @@ class ShopShelf:
                     ASSURANCE.get(self.binding.identity_assurance, "anonymous"), tuple(done.items()))
 
     def _armed(self) -> tuple[str, datetime | None, str]:
-        last = self.talk.messages.filter(kind__in=(KIND.REPLY, KIND.NOTE)).order_by("-pk").first()
-        sent = last and last.outbound_attempts.filter(state__in=service.RECEIVED).last()
+        """A pergunta que fechou a última mensagem, e desde quando a pessoa a tem na tela: repetida logo em seguida, com o
+        mesmo ``id``, é a mesma, e o tempo de ler conta da primeira vez."""
+        spoken = self.talk.messages.filter(kind__in=(KIND.REPLY, KIND.NOTE)).order_by("-pk")
+        last = spoken.first()
+        sent = last and _arrived(last)
         shown = last.envelope.get("read", last.text) if sent else ""
         if not (sent and last.envelope.get("ask")):
             return "", None, shown
         after = self.talk.messages.filter(kind=KIND.INBOUND, pk__gt=last.envelope["inbound_max_id"])
         if any(_written_at(one) <= sent.completed_at for one in after):
             return "", None, shown
-        return last.envelope["ask"], sent.completed_at, shown
+        same = takewhile(lambda one: one.envelope.get("ask") == last.envelope["ask"], spoken.iterator())
+        first = min(one.completed_at for one in takewhile(bool, map(_arrived, same)))
+        return last.envelope["ask"], first, shown
 
     def _tail(self) -> tuple[str, ...]:
         rows = self.talk.messages.filter(kind__in=(KIND.INBOUND, KIND.REPLY, KIND.NOTE), automation_eligible=True).exclude(
@@ -121,6 +127,11 @@ def _messages(parts: tuple[str, ...]) -> list[str]:
             messages[-1] += f"\n\n{part}"
         apart = code
     return messages
+
+
+def _arrived(row: ConversationMessage):
+    """O envio que o canal aceitou desta mensagem, ou ``None``."""
+    return row.outbound_attempts.filter(state__in=service.RECEIVED).last()
 
 
 def asked(talk: Conversation) -> dict:

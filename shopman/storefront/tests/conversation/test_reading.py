@@ -21,7 +21,7 @@ from shopman.shop.attribute_defaults import ALERGENOS_CANONICOS
 from shopman.shop.conversational.kernel.contracts import Call, Inbound, Party, Profile, Say
 from shopman.shop.conversational.kernel.contracts import Conversation as Talk
 from shopman.shop.conversational.kernel.turn import turn
-from shopman.shop.models import Conversation, DeliveryDistanceBand, DeliveryZone
+from shopman.shop.models import Channel, Conversation, DeliveryDistanceBand, DeliveryZone
 from shopman.shop.policies.preorder_date import chosen_day
 from shopman.shop.projections.cart import build_cart
 from shopman.shop.projections.order_tracking import build_tracking
@@ -290,6 +290,19 @@ def test_without_an_address_the_fee_is_not_said(world):
     Session.objects.update(data={"fulfillment_type": "delivery", "concierge": {"conversation_id": world.talk.pk}})
     view = world.look()
     assert _said(view, "Entrega da sacola") == "" and view.ask.block.read.startswith("Falta o endereço")        # dito uma vez
+
+
+@pytest.mark.parametrize("timing, when", [
+    ("at_commit", "; paga-se ao fazer o pedido, não na retirada nem na entrega"),
+    ("post_commit", "; paga-se antes da retirada ou da entrega"),
+    ("external", ""),
+])
+def test_when_one_pays_comes_from_the_channel(world, timing, when):
+    """31/12: "pago aí na hora, pode?" ouviu "Pode sim". A mesa dizia as formas, e não quando."""
+    channel = Channel.objects.get(ref=world.talk.channel_ref)
+    channel.config = {**(channel.config or {}), "payment": {"method": ["pix", "card"], "timing": timing}}
+    channel.save()
+    assert _said(world.look(), "Formas de pagar por aqui") == f"Pix, Cartão{when}"
 
 
 def test_the_questions_are_the_ones_of_the_site(world):
@@ -798,8 +811,9 @@ def test_the_adapter_reads_no_text_and_stays_small():
     ainda não é um pedido, e o endereço repetido diz que nada mudou. Em 31/12, 1855: o recibo diz "das 15h às 15h30"; e 1861: a
     raiz diz o que há hoje. No r8, 1864: e o que se escolhe em cada item; 1865: a
     recusa já pergunta; 1867: e até onde a casa entrega; 1871: o item com
-    escolhas só entra dizendo-as, e o opcional não se pergunta; 1870: o nome já traz as escolhas; e 1871: a recusa do dia tem um texto só."""
+    escolhas só entra dizendo-as, e o opcional não se pergunta; 1870: o nome já traz as escolhas; e 1871: a recusa do dia tem um texto só. Ainda
+    em 31/12, 1884: a mesa diz quando se paga e o que o horário da casa quer dizer, e a escolha com a sacola vazia pergunta o quê."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1871
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1884
