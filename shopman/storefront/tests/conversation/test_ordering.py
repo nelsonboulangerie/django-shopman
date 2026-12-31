@@ -215,6 +215,21 @@ def test_the_question_the_person_let_pass_does_not_come_back_until_it_matters(ph
     assert heard.count(WHEN) == 1 and "Agora é 1 × Pão de campanha" in heard
 
 
+def _lacks_only_the_payment(world):
+    hour = next(label for label, ref in reading.windows().items() if ref == journey.today_pickup_slot())
+    act(world, receive(mode="pickup", day=_in(0).isoformat(), time=hour))
+
+
+PIX = ask("receive", mode="", day="", time="", place="", pay="pix")
+
+
+def test_the_question_that_was_answered_does_not_take_the_place_of_the_summary(phone):
+    """Treino r15, f02 e g01: "pix", e a pessoa lia "Como você prefere pagar?" e "O seu pedido ainda não foi registrado."."""
+    _lacks_only_the_payment(phone.world)
+    heard = phone.says("pix, pode fechar", ask("close"), PIX, say())
+    assert heard.startswith("Seu pedido:") and heard.endswith("Posso registrar?") and "prefere pagar" not in heard, heard
+
+
 def test_the_shop_asks_what_is_due_when_the_mind_only_states(phone):
     """Treino de 30/12, f14, f03 e f12: "Anotei a retirada para hoje.", e a conversa parava ali, sem ninguém perguntar o horário."""
     act(phone.world, receive(mode="pickup"))

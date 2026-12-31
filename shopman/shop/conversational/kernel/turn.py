@@ -103,14 +103,21 @@ class _Desk:
         return any(block.sole for block in blocks)
 
     def read(self) -> None:
-        """Relê a mesa inteira: tudo o que está nela é do mesmo instante."""
+        """Relê a mesa inteira: tudo o que está nela é do mesmo instante.
+
+        A última palavra é a que vale. Fica só para a IA a recusa do que depois se fez, tal e qual, e a da oferta fechada
+        (sem vaga: não chegou à loja) cujo motivo a mesa já não traz: o que faltava veio, e a pergunta dela não é mais uma.
+        """
         self.views = [self.store.look(self.who, call.offer, call.args) for call in self.looks]
+        reasons = {offer.reason for view in self.views for offer in view.offers if not offer.enabled}
+        for at, asked in self.refused:
+            slot, receipt = self.receipts[at]
+            done = all(call in self.made for call in asked) or not slot and receipt.block.text not in reasons
+            if receipt.block.text and done:
+                self.receipts[at] = _note(receipt.block.read)
 
     def act(self, change: tuple[Call, ...] | Answer, slot: str) -> None:
-        """Pede a mudança à loja, repete uma vez se ela não sabe o que houve, e relê a mesa.
-
-        A última palavra é a que vale: a recusa do que depois se fez, tal e qual, fica só para a IA.
-        """
+        """Pede a mudança à loja, repete uma vez se ela não sabe o que houve, e relê a mesa."""
         receipt = self.store.act(self.who, change, slot=slot)
         if receipt.state == "unknown":
             receipt = self.store.act(self.who, change, slot=slot)
@@ -122,9 +129,6 @@ class _Desk:
             self.refused.append((len(self.receipts) - 1, change))
         elif isinstance(change, tuple) and receipt.state == "applied":
             self.made += change
-            for at, asked in self.refused:
-                if self.receipts[at][1].block.text and all(call in self.made for call in asked):
-                    self.receipts[at] = _note(self.receipts[at][1].block.read)
         self.read()
 
     def offers(self) -> dict[str, Offer]:

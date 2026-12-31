@@ -861,6 +861,38 @@ def test_the_reason_of_an_offer_that_was_closed_goes_away_when_it_is_done():
     assert out.parts == ("put A 1 feito.", "close feito.")
 
 
+@dataclass
+class Counter(Cart):
+    """A sacola que pergunta: com item e dia de sábado ela fecha com a pergunta, e ``close`` sai da mesa. Antes, diz o que falta."""
+
+    def look(self, who, ref, args) -> View:
+        view, lacks = super().look(who, ref, args), "Qual item?" if not self.has else "Que dia?" if self.day == "hoje" else ""
+        offers = [offer for offer in view.offers if offer.ref != "close"]
+        if lacks:
+            return replace(view, offers=(*offers, Offer("close", "act", "fechar", {}, False, lacks, True)), missing=lacks)
+        return replace(view, offers=tuple(offers), ask=Ask("order", "consent", Block("Resumo. Posso registrar?", "resumo"), ()), missing="Ainda não registrei.")
+
+
+ASKS = "Resumo. Posso registrar?"
+
+
+def test_the_reason_that_no_longer_holds_asks_nothing_and_the_summary_goes_out():
+    """Treino r15, f02 e g01: "Como você prefere pagar?", o Pix anotado, e a pergunta velha tomava o lugar do resumo."""
+    out, _, model = run(Counter(has={"A": 1}), Desk(text("sábado, e fecha")), (CLOSE,), (SATURDAY,), Say(()))
+    assert out.parts == ("day sábado feito.", ASKS) and out.ask.id == "order"
+    assert model.tables[2].results[0] == f"{contracts.NOTE}close recusado, nada mudou: Que dia?"        # para a IA, segue dito
+
+
+def test_the_reason_that_became_another_is_not_said_beside_it():
+    out, _, _ = run(Counter(), Desk(text("fecha; um A")), (CLOSE,), (put("A", 1),), Say(()))
+    assert out.parts == ("put A 1 feito.", "Que dia?")
+
+
+def test_the_reason_that_still_holds_is_said_whatever_else_was_done():
+    out, _, _ = run(Counter(has={"A": 1}), Desk(text("fecha; mais um A")), (CLOSE,), (put("A", 2),), Say(()))
+    assert out.parts == ("Que dia?", "put A 2 feito.")
+
+
 @pytest.mark.parametrize("seed", range(300))
 def test_any_story_that_repeats_things_keeps_one_word_about_each(seed):
     """Histórias sorteadas, em que quase tudo se repete: o que se fez, se fez uma vez, e nada do que a pessoa precisa saber se perde."""
