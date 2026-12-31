@@ -54,6 +54,7 @@ ASKS = {
     "delivery_time_slot": "Qual horário você prefere?",
     "payment_method": "Como você prefere pagar?",
 }
+WANTED = "O que você gostaria de pedir?"
 SAME = "O endereço já estava assim"
 OUTSIDE = "Esse endereço está fora da nossa área de entrega."
 WAY_IN = "Gostaria de mandar outro endereço ou prefere a retirada?"
@@ -309,6 +310,8 @@ class _Change:
                 self._note(**note)
             self._settle()
         self._tell(*was, *self._seen())
+        if any(asked.receive.values()) and self.told and not reading.lines_of(self.page.cart):        # escolheu como recebe ou paga, e falta o quê
+            self.last = self.last or WANTED
         if asked.receive["time"] and self.told and self.told[0][0] == reading.HOURLESS:        # insistiu na hora, e nada mudou: a casa responde
             raise Refused(reading.HOURLESS)        # e segue para o que falta, que o recibo de uma mudança não repete
         self.told += [(self.last, "", "")] if self.last else []
@@ -414,9 +417,11 @@ class _Change:
         if call.offer == "put" and qty > sum(int(line["qty"]) for _about, line in rows.values()) and product_options.parse(
                 catalog_context.products_by_sku([sku]).get(sku)):
             raise Refused("", f"put não diz as escolhas deste item. Peça put:{sku}, que as diz.")
-        if not qty and product_options.signature(mine[0]) not in rows:        # nada sai: não se diz que saiu
+        if not qty and not rows:
+            return True        # já não está na sacola: nada muda, e nada se diz que saiu
+        if not qty and product_options.signature(mine[0]) not in rows:
             raise Refused(f"Na sua sacola, esse item está assim: {join_words([line['name'] for _about, line in rows.values()])}. "
-                          "Qual você gostaria de tirar?") if rows else Refused(*NOT_IN_CART)
+                          "Qual você gostaria de tirar?")
         for options in mine:
             self.page.cart, _key = carts.set_item_qty(**self.door, origin_channel="", sku=sku, qty=qty, options=options)
         return True
@@ -477,8 +482,9 @@ class _Change:
         refusal, drops, told = requirements.settle(
             draft, self.page.cart.items, asked={field for field, said in now.items() if said}, payment_methods=methods, **self.door)
         if refusal:
-            served = f" Servem, com estes itens: {', '.join(reading.open_windows(self.page))}." if refusal.field == "delivery_time_slot" else ""
-            raise Refused(said := spoken(refusal), served and said + served)
+            fits = [reading._inside(one.partition(" (até")[0]) for one in reading.open_windows(self.page) if one != reading.NO_HOUR] if (
+                refusal.field == "delivery_time_slot") else []
+            raise Refused(spoken(refusal) + (f" Para {reading.terms(draft)[1]}, com estes itens, temos: {join_words(fits)}." if fits else ""))
         self._set(**{"delivery_time_slot": draft.get("delivery_time_slot") or "", **drops})
         self.told += [(spoken(want), "", "") for want in told]
 

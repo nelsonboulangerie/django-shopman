@@ -22,6 +22,7 @@ from shopman.utils.monetary import format_money
 
 from shopman.shop import product_options
 from shopman.shop.attribute_defaults import ALERGENOS_CANONICOS
+from shopman.shop.config import ChannelConfig
 from shopman.shop.conversational import reference
 from shopman.shop.conversational.kernel.contracts import Ask, Block, Json, Offer, Party, View
 from shopman.shop.discount_spread import merged_for_display
@@ -70,6 +71,11 @@ NOTHING_ELSE = "A casa só informou isso. O que esta resposta não diz, a casa n
 ANSWERS = {"contains": "leva", "may_contain": "pode levar", "unknown": "não sei dizer se leva", "free": "a receita não leva"}
 CONTACT = "a cozinha é compartilhada, e pode haver contato"
 MODES = {"delivery": "entrega", "pickup": "retirada"}
+#: Quando se cobra, pelo ``payment.timing`` do canal. No ``external`` quem cobra não é a loja, e não há o que dizer.
+PAID = {"at_commit": "paga-se ao fazer o pedido, não na retirada nem na entrega", "post_commit": "paga-se antes da retirada ou da entrega"}
+#: O que o horário da casa quer dizer, a quem dá uma hora depois do começo dele. Vale para o turno e para a meia hora de hoje.
+STARTS = {"delivery": "a entrega chega depois que o horário começa, e a hora exata não se promete",
+          "pickup": "o pedido fica pronto quando o horário começa, e a pessoa busca quando quiser depois disso, até a loja fechar"}
 UNDECIDED = ("entrega ou retirada a definir", "dia a definir", "horário a definir", "pagamento a definir")
 #: O que a pessoa pode avisar que evita: o alérgeno, e a restrição da conta que a loja sabe responder.
 AVOIDS = dict.fromkeys(ALERGENOS_CANONICOS) | {label.lower(): key for key, label in FOOD_PREFERENCE_OPTIONS if dietary.answerable([key])}
@@ -247,7 +253,7 @@ def _acts(page: _Page, items: Mapping) -> list[Offer]:
                sets=["total_in_cart"], total_in_cart=COUNT, **_picks(item.option_groups)) for sku, item in items.items() if item.option_groups),
         *_changes(page),
         _act("receive", 'Como a pessoa recebe e paga. mode se registra assim que a pessoa diz ("pra entregar", "pra retirar"), mesmo sem '
-             'endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é AAAA-MM-DD; time só quando a pessoa diz a que horas quer receber, mesmo que a casa não marque essa hora: a hora em que o item fica disponível não é pedido dela; place é um endereço salvo dela. "" mantém o que está.',
+             'endereço, dia ou hora, menos a entrega num lugar que a casa não atende. day é AAAA-MM-DD; time só quando a pessoa diz a que horas quer receber, mesmo que a casa não marque essa hora: a hora em que o item fica disponível não é pedido dela. A hora que ela diz é do último horário que começa até ela, e a exata, se for outra, vai na observação; place é um endereço salvo dela. "" mantém o que está.',
              sets=["mode", "day", "time", "place", "pay"],
              mode={"enum": ["", *kinds]}, day={"text": 10}, time={"enum": ["", *(hour for hour in windows() if hour != NO_HOUR)]}, place={"enum": ["", *places(page)]},
              pay={"enum": ["", *conversation_payment_methods(page.channel)]}),
@@ -440,7 +446,7 @@ def _cart(page: _Page) -> None:
     page.add("Recebimento da sacola", *(told or pending for told, pending in zip(terms(data), UNDECIDED, strict=True)),
              "com observação no pedido" if data.get("order_notes") else None)
     if data.get("delivery_date") and not slot:
-        page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(open_windows(page)))
+        page.add(f"Horários que servem para a sacola, {terms(data)[1]}", ", ".join(open_windows(page)), STARTS.get(data.get("fulfillment_type")))
     page.add("Hora desta sacola", slot == NO_SLOT and _inside(HOURLESS.rstrip(".")))
     if delivery:
         where = data.get("delivery_address_structured") or {}
@@ -458,7 +464,8 @@ def placed(where: Mapping) -> str:
 def _receiving(page: _Page) -> None:
     kinds = resolve_channel_policy(page.channel).fulfillment_types
     page.add("Formas de receber", ", ".join(MODES[kind] for kind in kinds))
-    page.add("Formas de pagar por aqui", ", ".join(payment_method_label(method) for method in conversation_payment_methods(page.channel)))
+    page.add("Formas de pagar por aqui", ", ".join(payment_method_label(method) for method in conversation_payment_methods(page.channel)),
+             PAID.get(ChannelConfig.for_channel(page.channel).payment.timing))
     if "delivery" not in kinds:
         return
     groups = page.customer.price_tiers.values_list("ref", flat=True) if page.customer else ()

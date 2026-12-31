@@ -128,8 +128,17 @@ def test_the_yes_repeated_makes_no_other_order(asked):
 
 def test_the_yes_in_a_hurry_or_that_is_not_only_yes_makes_no_order(asked):
     assert asked.says("sim, mas com três", say("Um momento.")).endswith("Posso registrar?")
-    assert asked.says("sim", say("Um momento.")).endswith("Posso registrar?")        # em cima da pergunta: ela não leu
+    _more(asked.world)
+    assert "3 × Pão de campanha" in asked.says("e domingo?", say("Domingo, não."))
+    assert asked.says("sim", say("Um momento.")).endswith("Posso registrar?")        # em cima do resumo novo: ela não leu
     assert not Order.objects.exists()
+
+
+def test_the_yes_in_a_hurry_to_a_question_already_read_makes_the_order(asked):
+    """31/12: quem respondia sempre em 3 segundos ouvia a mesma pergunta para sempre."""
+    assert asked.says("abrem amanhã?", say("Abrimos.")).endswith("Posso registrar?")
+    asked.says("sim")
+    assert Order.objects.get().total_q == 5000
 
 
 def test_the_question_comes_back_short_after_each_answer_and_its_yes_makes_the_order(asked):

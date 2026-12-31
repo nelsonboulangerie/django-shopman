@@ -29,6 +29,7 @@ from shopman.shop.policies.checkout_requirements import Requirement
 from shopman.shop.services import attributes, cep_lookup, fulfillment_window, geocoding
 from shopman.shop.services import cart as carts
 from shopman.shop.services.business_calendar import DAY_ORDER
+from shopman.shop.services.delivery_fiscal_identity import join_words
 from shopman.storefront.conversation import acting, reading
 from shopman.storefront.conversation.acting import ShopStore
 from shopman.storefront.presentation.cart import build_cart
@@ -935,10 +936,11 @@ def test_zero_of_what_is_not_there_is_not_said_to_be_done(world, eggs):
     before = state(world)[0]
     other = act(world, put("PAO", 0, **PLAIN))
     assert other.state == "refused" and other.block.text == f"Na sua sacola, esse item está assim: {FRIED}. Qual você gostaria de tirar?"
-    none = act(world, put("BOLO", 0))
-    assert none.state == "refused" and none.block.text == "Esse item não está na sua sacola." and state(world)[0] == before
+    none = act(world, put("BOLO", 0), slot="m0:1")        # "então tira" com o item só na conversa: o que se pede já é assim
+    assert (none.state, none.block.text, none.block.read, none.moved) == ("applied", "", "Já estava assim: nada mudou.", False)
+    assert state(world)[0] == before
     assert act(world, put("PAO", 0)).state == "applied" and items(cart(world)) == {}
-    assert act(world, put("PAO", 0, **EGG), slot="m2:1").block.text == "Esse item não está na sua sacola."
+    assert act(world, put("PAO", 0, **EGG), slot="m2:1").block.read == "Já estava assim: nada mudou."
 
 
 def test_what_has_no_choices_has_no_change_to_make(world, eggs):
@@ -986,7 +988,9 @@ def test_a_new_day_drops_the_hour_that_it_does_not_have(world):
     assert receipt.state == "applied" and not cart(world).data["delivery_time_slot"] and "horário" in receipt.block.text.lower()
     assert "Horários que servem para a sacola" in look(world).read
     refused = act(world, receive(time=now), slot="m3:1")
-    assert refused.state == "refused" and "Servem, com estes itens: " in refused.block.read
+    fits = [reading._inside(label.partition(" (até")[0]) for label in _said(look(world), "Horários que servem para a sacola").partition(": ")[2].partition("; ")[0].split(", ")]
+    assert refused.state == "refused" and refused.block.text.endswith(f" Para {_day(1)}, com estes itens, temos: {join_words(fits)}.")
+    assert refused.block.read == f"Recusado, a sacola não mudou: {refused.block.text}"        # a IA sabe o que a pessoa já leu
 
 
 def test_each_hour_starts_only_one_window_and_the_value_says_which_day_it_is_for(world):
@@ -1002,13 +1006,32 @@ def test_each_hour_starts_only_one_window_and_the_value_says_which_day_it_is_for
     assert cart(world).data["delivery_time_slot"] == "15:00-15:30"
     act(world, receive(day=_in(1).isoformat()), slot="m3:1")
     refused = act(world, receive(time="15h de hoje (até 15h30)"), slot="m4:1")
-    assert refused.state == "refused" and "às" not in refused.block.read.partition("Servem, com estes itens: ")[2]
+    told = refused.block.read.partition("com estes itens, temos: ")[2]
+    assert refused.state == "refused" and told and "às" not in told
 
 
 def test_the_hours_that_fit_are_read_by_where_they_start(world):
     act(world, put("PAO", 1), receive(mode="pickup", day=_in(0).isoformat()))
     fits = _said(look(world), "Horários que servem para a sacola").split(", ", 1)[1].split(": ", 1)[-1]
     assert "15h (até 15h30)" in fits and " às " not in fits
+
+
+def test_what_an_hour_of_the_house_means_is_read_with_the_hours(world):
+    """31/12: "às 10h30" ouviu que 10h30 não servia, com "a partir das 9h" na lista. A mesa não dizia o que o horário quer dizer."""
+    act(world, put("PAO", 1), receive(mode="pickup", day=_in(1).isoformat()))
+    assert _said(look(world), "Horários que servem para a sacola").endswith(
+        "; o pedido fica pronto quando o horário começa, e a pessoa busca quando quiser depois disso, até a loja fechar")
+    act(world, receive(mode="delivery"), slot="m2:1")        # quem espera a entrega não escolhe a que horas ela chega
+    assert _said(look(world), "Horários que servem para a sacola").endswith("; a entrega chega depois que o horário começa, e a hora exata não se promete")
+
+
+@pytest.mark.parametrize("said", [{"pay": "pix"}, {"mode": "pickup", "day": True}])
+def test_a_choice_with_the_cart_empty_asks_what_the_person_wants(world, said):
+    """31/12: a pessoa tirou tudo, disse "pix então" e ouviu só "Fica com pagamento Pix.", sem saber o que fazer."""
+    assert act(world, put("PAO", 0)).block.text.endswith("a sua sacola ficou vazia.")        # quem tirou tudo pode estar desistindo: não se insiste
+    heard = act(world, receive(**{**said, **({"day": _in(1).isoformat()} if "day" in said else {})}), slot="m2:1")
+    assert heard.block.text.endswith(". O que você gostaria de pedir?"), heard
+    assert not look(world).missing        # e quem só pergunta o horário, ou se despede, não ouve nada disso
 
 
 @pytest.fixture
