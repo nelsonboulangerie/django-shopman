@@ -136,14 +136,20 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                 continue
             partial = ()                        # pediu de novo: o que tinha dito antes não vale mais
             offers = {o.ref: o for o in table().offers}
+            shut = [item for item in step if item.offer in offers and offers[item.offer].asks and not offers[item.offer].enabled]
+            moving = [item for item in step if item.offer in offers and offers[item.offer].kind != "look" and item not in shut]
+            waiting = shut if moving else []    # a oferta que só pergunta e ainda não vale espera pela mudança que veio com ela
             valid = True
             for item in step:
                 offer = offers.get(item.offer)
-                if offer is not None and not offer.enabled and offer.reason not in reasons:
-                    reasons.append(offer.reason)
+                if item in waiting:
+                    continue
+                if offer is not None and not offer.enabled:
+                    reasons.append((item.offer, offer.reason))
                 valid = valid and offer is not None and offer.enabled and _fits(offer.args, item.args) and (
                     offer.kind == "look" or (bool(said) and not unsure()))      # depois de um recibo incerto, só consulta
             if not valid:
+                reasons.extend((item.offer, offers[item.offer].reason) for item in waiting)
                 continue
             def about(item, offers=offers):     # de quê é o pedido: a oferta e os argumentos que não são o resultado
                 return item.offer, repr(sorted((name, value) for name, value in item.args.items() if name not in offers[item.offer].sets))
@@ -159,7 +165,7 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                 if offers[item.offer].kind == "look":
                     wanted[(item.offer, repr(sorted(item.args.items())))] = item
                     looked[(item.offer, repr(sorted(item.args.items())))] = store.look(who, item.offer, item.args)
-            asked = tuple(item for item in step if offers[item.offer].kind != "look")
+            asked = tuple(item for item in step if offers[item.offer].kind != "look" and item not in waiting)
             if asked:                           # as mudanças vão juntas, na vaga seguinte à última que fez efeito
                 if act(asked, f"{ids[0]}:{changes + 1}").state == "applied":
                     changes += 1
@@ -168,6 +174,10 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
                     looked[name] = store.look(who, item.offer, item.args)
             if asked and acts[-1][1] == "applied":          # só o que a loja fez: o recusado pode ser pedido de novo
                 done.update(about(item) for item in asked)
+            if waiting:                         # a mudança se fez: só agora se olha a oferta que esperava. Se ainda falta algo, a casa diz o quê
+                now = {o.ref: o for o in table().offers}
+                if not all(item.offer in now and now[item.offer].enabled for item in waiting):      # se já vale, a pergunta da loja está de pé
+                    reasons.extend((item.offer, now[item.offer].reason) for item in waiting if item.offer in now and not now[item.offer].enabled)
         if not spoke:
             lines = partial                     # o turno acabou sem uma fala inteira: saem as frases que passaram na última
 
@@ -199,7 +209,10 @@ def turn(key, *, store, model, shelf, profile, clock, checks=(), readers=()) -> 
     missing = root.missing if ask is None and (waits or ("?" not in "".join(kept) and not spared)) else ""
     # A ordem da mensagem: a loja conta, a IA fala, a loja pergunta. A frase da casa sai no lugar da fala da IA; se a fala
     # passou inteira na conferência, ela sai, e a frase da casa vem depois dela.
-    tells = [(reason, reason) for reason in reasons] + [(b.text, b.read) for b in blocks]
+    # A recusa da oferta fechada fala com a pessoa enquanto a mesa traz aquele motivo: se ele sumiu ou virou outro, fica só para a IA.
+    final = {o.ref: o for o in table().offers}
+    holds = [reason for ref, reason in reasons if ref in final and not final[ref].enabled and final[ref].reason == reason]
+    tells = [(reason, reason) for reason in dict.fromkeys(holds)] + [(b.text, b.read) for b in blocks]
     asks = ([(missing, missing)] if missing else []) + ([(ask.block.text.split("\n")[-1], ask.block.read.split("\n")[-1]) if short else (ask.block.text, ask.block.read)] if ask is not None else [])
     speech = [(" ".join(kept), " ".join(kept))] if kept else []
     after = [(b.text, b.read) for b in dict.fromkeys(consulted) if b not in blocks]

@@ -400,3 +400,18 @@ class Bakery(FakeStore):
             return self.block(f"Pedido {ref} cancelado, como você pediu.")
         self._register()
         return self.block("Prontinho, registrei o seu pedido. Obrigada pela preferência!")
+
+
+class Counter(Bakery):
+    """A padaria com a oferta de fechar: `close` só pergunta, e só vale com tudo dito. O resumo fica de pé sozinho, como na outra."""
+
+    def _offers(self) -> tuple:
+        reason = "" if self.complete() else self._missing() or "A sua sacola está vazia."
+        return (*super()._offers(), self.offer("close", "act", "Mostra o resumo do pedido; só vale com o sim do cliente.", {},
+                                               enabled=self.complete(), reason=reason, asks=True))
+
+    def apply(self, item: Call) -> list[Line]:
+        if item.offer == "close":
+            self.state["paused"] = False
+            return [Line("Deixei o resumo pronto; falta só a sua confirmação.", topic="order")]
+        return super().apply(item)

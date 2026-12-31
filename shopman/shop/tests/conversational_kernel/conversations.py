@@ -15,7 +15,7 @@ from collections.abc import Callable
 
 from shopman.shop.conversational.kernel.contracts import Answer, Say
 
-from .bakery import NOT_YET, Bakery
+from .bakery import NOT_YET, Bakery, Counter
 from .forms import approve_all, house_review
 from .hardware import EXCHANGE_NOT_YET, Hardware
 from .world import FALLBACK, PROFILE, Checker, Crash, Reader, World, call, squash
@@ -1517,6 +1517,62 @@ def the_question_is_spared_only_when_something_really_changed_and_it_was_just_as
     w.model.then((put("queijo", 1),), Say(("Certo.",)))
     w.run()
     assert w.message.endswith("Certo. Prefere entrega ou retirada?"), f"nada mudou e já tinha perguntado: repete: {w.message}"
+    quiet(w)
+
+
+# ── Fechar: a recusa fala enquanto o motivo vale, e a mudança que vem junto se faz primeiro ──
+HOW_TO_PAY = "Como prefere pagar?"
+
+
+def at_the_counter(new, mode: str = "pickup", **args) -> World:
+    w = new(Counter, **args)
+    w.store.fill({"torta": 1}, mode, "15:00" if mode else "")
+    return w
+
+
+@proof()
+def refusal_to_close_speaks_while_its_reason_holds(new):
+    w = at_the_counter(new)
+    w.shell.says("pode fechar")
+    w.model.then((call("close"),), Say(("Só falta isso.",)))
+    w.run()
+    assert HOW_TO_PAY in w.message and "Posso registrar?" not in w.message, f"o motivo ainda vale: a pessoa o lê: {w.message}"
+    assert w.store.state["payment"] == "" and orders(w) == {}
+    quiet(w)
+
+
+@proof()
+def refusal_to_close_already_solved_is_not_said(new):
+    w = at_the_counter(new)
+    w.shell.says("pode fechar, no pix")
+    w.model.then((call("close"),), (call("pay", method="pix"),), Say(("Anotei o Pix.",)))
+    w.run()
+    assert w.store.state["payment"] == "pix"
+    assert HOW_TO_PAY not in w.message, f"o motivo da recusa sumiu neste turno: a pergunta velha não vai à pessoa: {w.message}"
+    assert P_PICKUP in w.message and NOT_YET not in w.message, f"resolvida a recusa, o resumo sai: {w.message}"
+    assert w.shell.armed == w.store.peek().ask.id and orders(w) == {}
+
+
+@proof()
+def change_and_closing_in_one_step_the_change_goes_first(new):
+    w = at_the_counter(new)
+    w.shell.says("pix, pode fechar")
+    w.model.then((call("pay", method="pix"), call("close")), Say(("Prontinho.",)))
+    w.run()
+    assert w.store.state["payment"] == "pix", "o fechar ainda não valia, e o Pix que veio junto se faz mesmo assim"
+    assert HOW_TO_PAY not in w.message and P_PICKUP in w.message, f"o que faltava veio junto: o resumo sai nessa ida: {w.message}"
+    assert w.shell.armed == w.store.peek().ask.id and orders(w) == {}, "o resumo pergunta: nada se registra sem o sim"
+
+
+@proof()
+def change_and_closing_in_one_step_with_something_still_missing(new):
+    w = at_the_counter(new, mode="")
+    w.shell.says("pix, pode fechar")
+    w.model.then((call("pay", method="pix"), call("close")), Say(("Anotei o Pix.",)))
+    w.run()
+    assert w.store.state["payment"] == "pix", "ainda falta algo, e o Pix fica"
+    assert "Prefere entrega ou retirada?" in w.message and "Posso registrar?" not in w.message, f"a casa diz o que ainda falta: {w.message}"
+    assert HOW_TO_PAY not in w.message and orders(w) == {}
     quiet(w)
 
 
