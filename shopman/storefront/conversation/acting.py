@@ -533,11 +533,11 @@ class _Change:
         if self.hour or self.asked.receive["time"] or slot and not self.ours or not (day and data.get("fulfillment_type") and self.page.cart.items):
             return
         fits = reading.open_windows(self.page)
-        [(label, only)] = fits.items() if len(fits) == 1 and reading.NO_HOUR not in fits else [("", "")]
+        only = "" if len(fits) != 1 or reading.NO_HOUR in fits else next(iter(fits.values()))
         mark = {"time": "", "date": day, "slot": only} if only else {}
         if (only or slot) and mark != self.data.get("delivery_time_said"):
             self._set(delivery_time_slot=only, delivery_time_said=mark)
-            self.put, self.listed = bool(only), [reading._inside(label)] if only else []
+            self.put = bool(only)
 
     def _hour(self) -> str:
         """A hora dita agora, ou a de antes no dia novo, vira o horário da casa. Devolve por que não serve. Sem dia, ela espera por ele."""
@@ -591,17 +591,19 @@ class _Change:
         said += [OUTSIDE, WAY_IN] if outside else []
         past = {} if was else {key: _when(line, had) for key, line in old.items()}
         now = {} if hourless else {key: _when(line, data) for key, line in new.items()}
+        several = len({*now.values()}) > 1
+        if data.get("delivery_time_slot"):        # com a hora escolhida, isso já não decide nada; a que a casa pôs diz qual item a pede
+            now = {key: when for key, when in now.items() if self.put and several and when == f"disponível {reading.terms(data)[2]}"}
         fresh = defaultdict(list)        # o que entrou sempre diz quando; o que já estava, só se o dia novo mudou a hora
         for key, when in now.items():
             if when and when != past.get(key):
                 fresh["também " * (key not in old and when in past.values()) + when].append(new[key].name)
-        alike = not self.put or len({*now.values()}) == 1        # se não é a de todos, o recibo diz qual item pede a hora que a casa pôs
-        if alike and all(when.rpartition("disponível ")[2] in self.listed for when in fresh):        # os horários ditos já o contam
+        if all(when.rpartition("disponível ")[2] in self.listed for when in fresh):        # os horários ditos já o contam
             fresh = {}
         once = all("disponível a partir" in when for when in fresh)        # a primeira já disse "disponível"
         lost = hourless and (self.asked.receive["time"] or not was and had.get("delivery_time_slot"))        # a hora pedida, ou a que havia: o resumo não basta
         said += [join_words([(when.replace("disponível ", "") if at and once else when)
-                                + (f" ({join_words(names)})" if len({*now.values()}) > 1 else "") for at, (when, names) in enumerate(fresh.items())])]
+                                + (f" ({join_words(names)})" if several else "") for at, (when, names) in enumerate(fresh.items())])]
         if hourless and (lost or not was):
             said.append(reading.HOURLESS)
         said = [*filter(None, said)]

@@ -725,12 +725,12 @@ def test_the_hour_is_said_in_a_sentence_and_the_label_of_the_site_stays(world):
 def test_what_enters_always_says_when(world):
     """A hora do Pão não é a do Croissant: quem entra diz a sua, igual ou não. Quem só muda de quantidade não repete."""
     journey.seed_product("CRO", "Croissant", 1300, stock_qty=60)
-    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "12:00"})
     act(world, receive(day=_in(1).isoformat()))
     entered = act(world, put("PAO", 0), put("CRO", 2), slot="m2:1").block.text
     assert entered.startswith("Tirei 2 × Pão de campanha, coloquei 2 × Croissant") and entered.endswith(" Também disponível a partir das 9h.")
     assert "isponível" not in act(world, put("CRO", 3), slot="m3:1").block.text
-    assert act(world, put("BRI", 1), slot="m4:1").block.text.endswith(" Disponível a partir das 15h (Brioche).")
+    assert act(world, put("BRI", 1), slot="m4:1").block.text.endswith(" Disponível a partir das 12h (Brioche).")
     assert act(world, put("PAO", 1), slot="m5:1").block.text.endswith(" Também disponível a partir das 9h (Pão de campanha).")
 
 
@@ -738,17 +738,19 @@ def test_the_new_day_says_the_hour_that_changed(world):
     journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
     world.shop.opening_hours = {**world.shop.opening_hours, DAY_ORDER[_in(2).weekday()]: {"open": "11:00", "close": "19:00"}}
     world.shop.save()
-    act(world, put("BRI", 1), receive(day=_in(1).isoformat()))
+    act(world, receive(day=_in(1).isoformat()))
     assert act(world, receive(day=_in(2).isoformat()), slot="m2:1").block.text == (
-        f"Fica para {reading._label(_in(2))}, a partir das 15h. Disponível a partir das 12h (Pão de campanha).")        # a do Brioche é a mesma
+        f"Fica para {_day(2)}. Disponível a partir das 12h.")
+    act(world, put("BRI", 1), receive(day=_in(1).isoformat()), slot="m3:1")        # com ele, um horário só, e é a casa que o põe
+    assert act(world, receive(day=_in(2).isoformat()), slot="m4:1").block.text == f"Fica para {_day(2)}, a partir das 15h."
 
 
 def test_available_is_said_once_in_the_sentence(world):
     journey.seed_product("CRO", "Croissant", 1300, stock_qty=60)
-    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "15:00"})
+    journey.seed_product("BRI", "Brioche", 1500, stock_qty=60, metadata={"ready_from": "12:00"})
     act(world, put("PAO", 0), receive(day=_in(1).isoformat()))
     entered = act(world, put("CRO", 1), put("BRI", 1), slot="m2:1").block.text
-    assert entered.endswith(" Disponível a partir das 9h (Croissant) e a partir das 15h (Brioche).")
+    assert entered.endswith(" Disponível a partir das 9h (Croissant) e a partir das 12h (Brioche).")
 
 
 def test_the_day_of_the_item_is_only_left_out_when_it_is_the_day_of_the_cart(world):
@@ -1253,7 +1255,7 @@ def test_without_the_day_the_mode_or_an_item_the_house_puts_no_hour(late, calls)
 def test_the_hour_the_house_put_is_made_again_or_leaves_when_something_changes(late):
     act(late, put("BRI", 1), receive(mode="pickup", day=_in(1).isoformat()))
     assert act(late, receive(day=_in(2).isoformat()), slot="m2:1").block.text == f"Fica para {_day(2)}, a partir das 15h."
-    assert act(late, put("PAO", 1), slot="m3:1").block.text.endswith(" Disponível a partir das 9h (Pão de campanha).")
+    assert act(late, put("PAO", 1), slot="m3:1").block.text == "Coloquei 1 × Pão de campanha, e o total é R$ 40,00."
     less = act(late, put("BRI", 0), slot="m4:1").block.text        # só o pão: três horários servem, e aí é escolha
     assert less.startswith("Tirei 1 × Brioche") and not _hour_of(late)[0] and "Horários que servem para a sacola" in look(late).read
     assert act(late, receive(pay="pix"), put("BRI", 1), slot="m5:1").state == "applied" and _hour_of(late)[0] == "slot-15"
@@ -1294,6 +1296,21 @@ def test_the_hour_the_person_chose_and_a_new_item_ends_is_asked_again(late, on_s
     told = act(late, put("BRI", 1), slot="m2:1").block.text
     assert told.startswith("Coloquei 1 × Brioche") and told.endswith(f"Brioche disponível a partir das 15h. Para {_day(1)}, {ONLY}")
     assert told.count("?") == 1 and _hour_of(late) == ("", "", None)
+
+
+def test_with_the_hour_chosen_the_receipt_does_not_say_when_each_item_is_ready(late):
+    """Treino r20: "Fica a partir das 12h, e anotei que você vem às 12h30. Também disponível a partir das 9h."."""
+    act(late, put("PAO", 2), receive(mode="pickup", day=_in(1).isoformat()))
+    assert act(late, receive(time="12:30"), slot="m2:1").block.text == "Fica a partir das 12h, e anotei que você vem às 12h30."
+    told = act(late, put("PAO", 0), put("BOLO", 1), slot="m3:1").block.text
+    assert told.startswith("Tirei 2 × Pão de campanha, coloquei 1 × Bolo de fubá") and "isponível" not in told, told
+    assert "Brioche disponível a partir das 15h." in act(late, put("BRI", 1), slot="m4:1").block.text        # a que a derruba se diz
+
+
+def test_the_hour_the_house_put_says_which_item_asks_for_it(late):
+    told = act(late, put("PAO", 1), put("BRI", 1), receive(mode="pickup", day=_in(1).isoformat())).block.text
+    assert ", a partir das 15h, e o total é" in told and told.endswith(". Disponível a partir das 15h (Brioche)."), told
+    assert act(late, receive(day=_in(2).isoformat()), slot="m2:1").block.text == f"Fica para {_day(2)}, a partir das 15h."
 
 
 def test_the_large_order_with_one_hour_has_no_hour_as_before(late, large):
