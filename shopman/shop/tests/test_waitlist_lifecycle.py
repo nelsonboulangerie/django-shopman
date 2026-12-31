@@ -9,13 +9,15 @@ ao cliente E à loja.
 from __future__ import annotations
 
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 from django.conf import settings
-from django.db import connection
+from django.db import connection, connections
 from django.test import TransactionTestCase
 from django.utils import timezone
 from shopman.offerman.models import Listing, ListingItem, Product
@@ -27,7 +29,7 @@ from shopman.stockman.services.holds import (
     QUALITY_GRADE_POLICY_VERSION_METADATA_KEY,
 )
 
-from shopman.shop.services import waitlist
+from shopman.shop.services import payment, waitlist
 
 pytestmark = [pytest.mark.django_db, pytest.mark.channels("web")]
 
@@ -1295,6 +1297,193 @@ class TestConcurrentConfirmedCharge(TransactionTestCase):
             payload__order_ref=order.ref,
             payload__template="payment_requested",
         ).count() == 1
+
+
+class _Corrida:
+    """Um pedido chamado, com o prazo da vaga vencido, e duas conexões de verdade sobre ele."""
+
+    def __init__(self, meio, settings, monkeypatch):
+        from shopman.shop.adapters import payment_stripe
+        from shopman.shop.models import Channel
+        from shopman.shop.tests.test_card_authorization_expiry import STRIPE_MANUAL, FakeStripe
+        from shopman.shop.tests.test_stripe_checkout_session import PAYMENT_ADAPTERS_STRIPE_CARD
+
+        self.meio, self.stripe, self.monkeypatch = meio, FakeStripe(), monkeypatch
+        settings.SHOPMAN_STRIPE = STRIPE_MANUAL
+        settings.SHOPMAN_PAYMENT_ADAPTERS = PAYMENT_ADAPTERS_STRIPE_CARD
+        settings.DEBUG = False
+        monkeypatch.setattr(payment_stripe, "_get_stripe", lambda: self.stripe)
+        # A casa cobra ao pedir nestes canais (``config/instances``).
+        Channel.objects.filter(ref="web").update(config={"payment": {"method": ["pix", "card"], "timing": "at_commit"}})
+        self.order = _order_in_fermata("W-VAGA-E-DINHEIRO", "1")
+        _materialize(self.order)
+        self.order.data["payment"] = {"method": "pix" if meio == "pix" else "card"}
+        self.order.save(update_fields=["data"])
+        waitlist._write_state(
+            self.order, state=waitlist.CONFIRMING, sku=SKU, qty="1",
+            deadline=(timezone.now() - timedelta(minutes=1)).isoformat(),
+        )
+        self.parou, self.siga = threading.Event(), threading.Event()
+
+    def para_em(self, onde, nome, *, depois=False):
+        """A primeira conexão a chegar em ``onde.nome`` para ali até a outra agir."""
+        original = getattr(onde, nome)
+
+        def com_parada(*args, **kwargs):
+            feito = original(*args, **kwargs) if depois else None
+            if not self.parou.is_set():
+                self.parou.set()
+                assert self.siga.wait(20)
+            return feito if depois else original(*args, **kwargs)
+
+        self.monkeypatch.setattr(onde, nome, com_parada)
+
+    def disputa(self, primeiro, segundo):
+        """O ``segundo`` age com o ``primeiro`` parado. Devolve o que cada um disse, e se houve espera por trava."""
+        def na_sua_conexao(faz):
+            try:
+                assert connection.connection is None, "cada lado abre a sua conexão"
+                return faz()
+            finally:
+                connections.close_all()
+
+        travou, limite = False, time.monotonic() + 20
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            parado = pool.submit(na_sua_conexao, primeiro)
+            try:
+                assert self.parou.wait(10), "a primeira conexão não chegou ao ponto da corrida"
+                outro = pool.submit(na_sua_conexao, segundo)
+                while not outro.done() and not travou:
+                    assert time.monotonic() < limite, "a segunda conexão nem terminou nem esperou trava"
+                    with connection.cursor() as cursor:
+                        cursor.execute(
+                            "SELECT count(*) FROM pg_stat_activity"
+                            " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                        )
+                        travou = cursor.fetchone()[0] > 0
+                    time.sleep(0.02)
+            finally:
+                self.siga.set()
+            return parado.result(timeout=20), outro.result(timeout=20), travou
+
+    def paga(self):
+        """O aviso do banco: o Pix caiu, o cartão reservou o valor ou o cartão foi cobrado."""
+        from rest_framework.test import APIClient
+        from shopman.payman.models import PaymentIntent
+
+        from shopman.shop.adapters import payment_stripe
+        from shopman.shop.services.pix_confirmation import confirm_pix
+
+        intent = PaymentIntent.objects.filter(order_ref=self.order.ref).first()
+        if self.meio == "pix":
+            return confirm_pix(txid=intent.gateway_id, e2e_id="E2E-VAGA", amount="10.00")
+        objeto = SimpleNamespace(
+            id="pi_test_auth", payment_intent="pi_test_auth", metadata={"shopman_ref": intent.ref}, amount_received=1000,
+        )
+        tipo = "checkout.session.completed"
+        if self.meio == "cartão cobrado":
+            # Dinheiro recebido não se cancela no Stripe.
+            tipo, self.stripe.pi_status, self.stripe.cancel_raises = "payment_intent.succeeded", "succeeded", True
+        evento = SimpleNamespace(id="evt_vaga", type=tipo, data=SimpleNamespace(object=objeto))
+        self.monkeypatch.setattr(payment_stripe, "construct_webhook_event", lambda *_: evento)
+        resposta = APIClient().post(
+            "/api/webhooks/stripe/", data=b"{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="t",
+        )
+        assert resposta.status_code == 200, resposta.content
+
+
+@pytest.fixture
+def corrida(request, settings, monkeypatch):
+    return _Corrida(request.param, settings, monkeypatch)
+
+
+@requires_postgres
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("corrida", ["pix", "cartão"], indirect=True)
+@pytest.mark.parametrize(("ordem", "onde", "nome"), [
+    ("a vaga passa antes de a cobrança nascer", payment, "initiate"),
+    ("a vaga passa com a cobrança no gateway", payment, "_persist_intent"),
+    ("a vaga passa depois de a cobrança nascer", payment, "initiate"),
+    ("a cobrança grava e a liberação espera a trava", payment, "_schedule_payment_timeout"),
+    ("a liberação grava e a cobrança espera a trava", waitlist, "_alert_store"),
+])
+def test_a_vaga_passa_numa_conexao_e_a_cobranca_nasce_na_outra(ordem, onde, nome, corrida, monkeypatch):
+    """Duas conexões de verdade no mesmo pedido: em qualquer ordem, nada fica a pagar."""
+    from shopman.payman.models import PaymentIntent
+
+    from shopman.shop.services import customer_orders
+
+    order = corrida.order
+    # A régua da fila responde "pode cobrar", como no intervalo entre o lote e o chamado.
+    monkeypatch.setattr("shopman.shop.policies.waitlist_charge.charge_waits_for_the_queue", lambda *_, **__: False)
+    corrida.para_em(onde, nome, depois=ordem == "a vaga passa depois de a cobrança nascer")
+
+    def cobra():
+        return customer_orders.ensure_payment_intent(Order.objects.get(pk=order.pk))
+
+    if ordem == "a liberação grava e a cobrança espera a trava":
+        soltas, _, travou = corrida.disputa(waitlist.sweep_expired, cobra)
+    else:
+        _, soltas, travou = corrida.disputa(cobra, waitlist.sweep_expired)
+
+    order.refresh_from_db()
+    assert (soltas, travou) == (1, "espera a trava" in ordem)
+    # O que a conferência responde é verdade do instante dela; o que vale é onde o pedido para.
+    assert waitlist.state_for(order) == waitlist.RELEASED
+    assert [i.status for i in PaymentIntent.objects.filter(order_ref=order.ref)] == ["cancelled"]
+    assert not {"intent_ref", "copy_paste", "qr_code", "checkout_url"} & order.data["payment"].keys()
+    assert not Hold.objects.active().filter(metadata__reference=f"order:{order.ref}").exists()
+
+
+@requires_postgres
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("corrida", ["pix", "cartão reservado", "cartão cobrado"], indirect=True)
+@pytest.mark.parametrize("ordem", [
+    "o banco avisa enquanto a liberação grava",
+    "o banco avisa entre a liberação e o cancelamento",
+    "a vaga passa entre o aviso do banco e a baixa",
+    "o banco avisa depois de a cobrança cancelada",
+])
+def test_quem_paga_enquanto_a_vaga_passa_nao_fica_no_silencio(ordem, corrida):
+    """O dinheiro volta, ou a loja recebe um alerta com o pedido e o valor."""
+    from shopman.orderman.models import Directive
+    from shopman.payman import PaymentService
+
+    from shopman.backstage.models import OperatorAlert
+    from shopman.shop.services import cancellation, pix_confirmation
+
+    payment.initiate(corrida.order)
+    if ordem == "o banco avisa depois de a cobrança cancelada":
+        waitlist.sweep_expired()
+        corrida.paga()
+    elif ordem == "a vaga passa entre o aviso do banco e a baixa":
+        corrida.para_em(*(pix_confirmation, "_capture_charge") if corrida.meio == "pix" else (PaymentService, "authorize"))
+        corrida.disputa(corrida.paga, waitlist.sweep_expired)
+    else:
+        corrida.para_em(waitlist, "_alert_store" if "enquanto" in ordem else "_drop_charge_by_pk")
+        corrida.disputa(waitlist.sweep_expired, corrida.paga)
+
+    order = corrida.order
+    order.refresh_from_db()
+    recebido = sum(
+        PaymentService.captured_total(i.ref) - PaymentService.refunded_total(i.ref)
+        for i in PaymentService.get_by_order(order.ref)
+    )
+    alertas = list(OperatorAlert.objects.filter(order_ref=order.ref).exclude(type="waitlist_released").values_list("type", "message"))
+    avisos = list(Directive.objects.filter(topic="notification.send", payload__order_ref=order.ref).values_list("payload__template", flat=True))
+    assert waitlist.state_for(order) == waitlist.RELEASED
+    assert "payment_confirmed" not in avisos, "quem perdeu a vaga não lê que o pedido está pago e segue"
+    assert "payment_awaiting_confirmation" not in dict(alertas), "a loja não é chamada a aceitar o pedido sem reserva"
+    if corrida.meio == "cartão reservado":
+        assert recebido == 0 and corrida.stripe.cancelled == ["pi_test_auth"], "a reserva no cartão foi desfeita"
+    elif recebido:
+        assert any("R$ 10,00" in texto and order.ref in texto for _, texto in alertas), "a loja não soube do dinheiro"
+    else:
+        # Cobrança já anulada no Stripe: o alerta diz o pedido, e o valor no texto é a #6504.
+        assert alertas
+    if corrida.meio == "pix":
+        cancellation.cancel(order, "customer_requested", actor="operator:teste")
+        assert sum(PaymentService.refunded_total(i.ref) for i in PaymentService.get_by_order(order.ref)) == 1000
 
 
 class TestPriceIsFrozenAtReservation:

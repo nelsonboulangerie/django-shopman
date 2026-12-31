@@ -18506,6 +18506,7 @@
             "release",
             "_release_locked",
             "drop_released_charge",
+            "paid_after_release",
             "_drop_charge_by_pk",
             "_serve_next_after_commit",
             "_release_holds",

@@ -477,40 +477,6 @@ def test_a_cobranca_que_ja_existia_morre_quando_a_vaga_passa(ficha, meio, django
     assert _cobrancas(order) == 1 and _cobrancas_vivas(order) == 0
 
 
-@pytest.mark.parametrize("quando", ["antes de cobrar", "durante o gateway", "depois de cobrar"])
-@pytest.mark.parametrize("meio", ["pix", "card"], indirect=True)
-def test_a_vaga_que_passa_durante_a_conferencia_nao_deixa_cobranca_viva(
-    ficha, meio, quando, monkeypatch, django_capture_on_commit_callbacks,
-):
-    """A varredura do worker solta a vaga enquanto a tela pede a cobrança: em qualquer ordem, nada fica a pagar."""
-    order = _chamado(ficha, "web", django_capture_on_commit_callbacks, method=meio)
-    # A régua da fila responde "pode cobrar", como no intervalo entre o lote e o chamado.
-    monkeypatch.setattr("shopman.shop.policies.waitlist_charge.charge_waits_for_the_queue", lambda *_, **__: False)
-    initiate, persist = payment_service.initiate, payment_service._persist_intent
-
-    def cobrar(pedido):
-        if quando == "antes de cobrar":
-            _a_vaga_passa(order, django_capture_on_commit_callbacks)
-        initiate(pedido)
-        assert _cobrancas(order) == 1
-        if quando == "depois de cobrar":
-            _a_vaga_passa(order, django_capture_on_commit_callbacks)
-
-    def gravar(pedido, **dados):
-        if quando == "durante o gateway":
-            _a_vaga_passa(order, django_capture_on_commit_callbacks)
-        persist(pedido, **dados)
-
-    monkeypatch.setattr(payment_service, "initiate", cobrar)
-    monkeypatch.setattr(payment_service, "_persist_intent", gravar)
-
-    assert customer_orders.ensure_payment_intent(order) is False
-
-    assert waitlist.state_for(order) == waitlist.RELEASED
-    assert _cobrancas_vivas(order) == 0
-    assert not {"intent_ref", "copy_paste", "qr_code", "checkout_url"} & _pagamento(order).keys()
-
-
 @override_settings(SHOPMAN_EFI_WEBHOOK={"webhook_token": "test-efi-token"})
 def test_quem_pagou_antes_de_a_vaga_passar_nao_perde_a_vaga_nem_o_dinheiro(
     ficha, django_capture_on_commit_callbacks,

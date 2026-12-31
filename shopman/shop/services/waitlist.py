@@ -901,6 +901,40 @@ def drop_released_charge(order) -> bool:
     return True
 
 
+def paid_after_release(order) -> bool:
+    """O dinheiro entrou com a vaga já passada? Então a loja sabe na hora, com o valor.
+
+    Pergunta sob a trava do pedido, com a captura já gravada: a liberação em curso
+    termina antes da resposta, e a que vier depois vê o pedido pago e não solta a vaga.
+    Quem devolve é gente: cancelar o pedido estorna, e a loja pode preferir atender.
+    """
+    from django.db import transaction
+    from shopman.orderman.models import Order
+    from shopman.utils.monetary import format_money
+
+    from shopman.shop.services import payment
+    from shopman.shop.services.observability import create_operator_alert
+
+    if not (order.data or {}).get(WAITLIST_KEY):
+        return False
+    with transaction.atomic():
+        order.data = Order.objects.select_for_update().get(pk=order.pk).data
+    if state_for(order) != RELEASED:
+        return False
+    create_operator_alert(
+        type="payment_after_cancel",
+        severity="critical",
+        message=(
+            f"O pagamento de R$ {format_money(payment.captured_balance_q(order) or 0)} do pedido {order.ref} caiu "
+            "depois que a vaga dele na fila da fornada passou, e nada está reservado. Para devolver, cancele o "
+            "pedido: o estorno sai sozinho. Para atender, separe o item antes de aceitar."
+        ),
+        order_ref=order.ref,
+        dedupe_key=f"paid_after_release:{order.ref}",
+    )
+    return True
+
+
 def _drop_charge_by_pk(order_pk: int) -> None:
     from shopman.orderman.models import Order
 
