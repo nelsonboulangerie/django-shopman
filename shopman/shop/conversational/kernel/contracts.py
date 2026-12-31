@@ -54,7 +54,8 @@ class View:
     ask: Ask | None              # só a raiz a traz
     missing: str                 # onde a conversa está, na frase da loja: o que falta, ou que nada foi registrado.
                                  # Fecha a mensagem em que ninguém perguntou, ou a que perguntou no lugar do resumo
-    whole: bool = False          # só na raiz: a fala só sai inteira. Se alguma frase ficou sem ler, sai só a da casa
+    whole: bool = False          # só na raiz: a fala só sai inteira. Se a vez acaba com frase recusada ou sem ler, sai só
+                                 # a da casa, com os recibos
 
 @dataclass(frozen=True, slots=True)
 class Call:
