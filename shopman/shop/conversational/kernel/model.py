@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import zip_longest
 from pathlib import Path
 
 from .contracts import Step, Table
@@ -20,4 +21,5 @@ class Attendant:
 
     def step(self, table: Table) -> Step:
         instruction = f"{INSTRUCTION}\n## VOZ\n\n{self.voice}"
-        return read_step(self.think(instruction, as_text(table), step_shape(table.offers)))
+        seen = [{"requests": asked, "happened": text} for asked, text in zip_longest(table.asked, table.results, fillvalue=())]
+        return read_step(self.think(instruction, as_text(replace(table, results=seen)), step_shape(table.offers)))

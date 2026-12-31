@@ -103,6 +103,8 @@ class Table:                     # só texto: nenhum Block chega aqui
     results: tuple[str, ...]     # Receipt.block.read deste turno, e os recados do núcleo, que começam com ``NOTE``
     offers: tuple[Offer, ...]
     ask: str                     # a pergunta da loja que existe agora, como se lê; "" se não há
+    asked: tuple[tuple[Call, ...], ...] = field(default=(), repr=False)      # ao lado de cada `results`, os pedidos da IA que
+                                 # o geraram; () se não veio de pedido. Só quem escreve os lê: pedido não prova nada
 
 class Model(Protocol):
     def step(self, table: Table) -> Step: ...
