@@ -289,7 +289,7 @@ tabela de `shop/services/ai_pricing.py` (leitura de cache a 0,1 e escrita a 1,25
 Jev a US$ 0,042/M de entrada), `null` quando algum modelo está fora da tabela (listado em
 `unpriced_models`). `latency_ms` em milissegundos inteiros: `total` (da ÚLTIMA entrada do turno até a
 resposta gravada, inclui a espera `dispatch_delay_seconds` e a fila), `turn` (o processamento no worker),
-e por etapa, quando houve: `triage` (inclui o Jev da triagem), `jev`, `intents` (a leitura em partes).
+e por etapa, quando houve, pelo relógio (chamadas ao mesmo tempo contam uma vez): `triage` (inclui o Jev da triagem), `jev`, `intents` (a leitura em partes).
 Registros anteriores ao WP-08 trazem também `agent`, `model` e `tools` (o laço do agente). Os contadores da
 `Conversation` (`input_tokens`, `output_tokens`, `cache_read_tokens`) eram do modelo da resposta e
 param no WP-08, que apagou o laço; o gasto do turno mora só aqui. Desde o corte da Concierge (O7, 02/12/2026, D-045) o turno é só o do motor: `layer=framework`; as

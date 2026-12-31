@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 from dataclasses import replace
 
 from django.utils import timezone
@@ -102,7 +103,9 @@ def _minds(binding, meter) -> dict:
     if not voice:
         raise minds.NotReady("a voz de quem escreve ao cliente está vazia (Integrações)")
     writes, reviews, second = (minds.think(role, meter) for role in (minds.WRITES, minds.REVIEWS, minds.SECOND))
-    return {"model": Attendant(writes, voice), "checks": (reviewer(reviews),), "readers": (consent_reader(reviews), consent_reader(second))}
+    ends = time.monotonic() + PROFILE.deadline_s        # o turno começa agora
+    line_by_line = minds.by_line(reviews, lambda: ends - time.monotonic())
+    return {"model": Attendant(writes, voice), "checks": (reviewer(line_by_line),), "readers": (consent_reader(reviews), consent_reader(second))}
 
 
 def _door(talk: Conversation, binding, lot: list) -> str | None:

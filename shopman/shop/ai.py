@@ -25,6 +25,8 @@ import json
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
+from django.db import connections
+
 #: Propósito → o que ele é. A chave é o que vai em ``Shop.ai_routes``.
 PURPOSES = {
     "concierge": "Concierge: atendimento no WhatsApp",
@@ -205,11 +207,22 @@ def is_configured(purpose: str) -> bool:
     return True
 
 
-def anthropic_client(purpose: str, *, timeout: float | None = None, max_retries: int | None = None):
+def free_database() -> None:
+    """Devolve as conexões do banco desta linha de execução; a próxima consulta abre outra. Dentro de transação, não mexe."""
+    for connection in connections.all(initialized_only=True):
+        if not connection.in_atomic_block:
+            connection.close()
+
+
+def anthropic_client(purpose: str, *, timeout: float | None = None, max_retries: int | None = None, frees_database: bool = False):
     """``(cliente, modelo)`` no formato Anthropic para o propósito.
 
     O endereço da conexão vai para ``base_url``: é o que deixa DeepSeek, Kimi ou
     GLM responderem no lugar da Anthropic sem mudar o código de quem chama.
+
+    ``frees_database``: a conexão do banco não fica presa enquanto a IA pensa
+    (reserva o gasto, solta, pergunta, e abre outra para registrar). Quem está no
+    meio de um ``iterator()`` não pode pedir isso.
     """
     resolved = resolve(purpose)
     import anthropic
@@ -228,6 +241,7 @@ def anthropic_client(purpose: str, *, timeout: float | None = None, max_retries:
         connection_ref=resolved.ref,
         default_model=resolved.model,
         thinking=resolved.thinking,
+        frees_database=frees_database,
     )
     return client, resolved.model
 
@@ -319,8 +333,9 @@ def _with_text(system, text: str):
 
 class _FittedMessages:
     def __init__(self, messages, extras: frozenset[str], *, purpose: str, connection_ref: str, default_model: str,
-                 thinking: dict | None = None):
+                 thinking: dict | None = None, frees_database: bool = False):
         self._messages = messages
+        self._frees_database = frees_database
         self._extras = extras
         self._purpose = purpose
         self._connection_ref = connection_ref
@@ -344,6 +359,8 @@ class _FittedMessages:
             model=model,
             estimate_usd_value=estimate,
         ) as box:
+            if self._frees_database:
+                free_database()
             response = self._messages.create(**fitted)
             box["usage"] = getattr(response, "usage", None)
         return response
@@ -356,7 +373,7 @@ class FittedClient:
     """O cliente do SDK com ``messages.create`` ajustado ao provedor; o resto passa direto."""
 
     def __init__(self, client, extras: frozenset[str], *, purpose: str, connection_ref: str, default_model: str,
-                 thinking: dict | None = None):
+                 thinking: dict | None = None, frees_database: bool = False):
         self._client = client
         self.messages = _FittedMessages(
             client.messages,
@@ -365,6 +382,7 @@ class FittedClient:
             connection_ref=connection_ref,
             default_model=default_model,
             thinking=thinking,
+            frees_database=frees_database,
         )
 
     def __getattr__(self, name):
