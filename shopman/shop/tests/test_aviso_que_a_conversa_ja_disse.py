@@ -77,14 +77,14 @@ def test_what_the_conversation_said_is_not_said_again(talk, sent, state):
     notice = _notice(_order(talk))
     assert _runs(notice)["status"] == "waiting" and notice.status == "queued" and not sent        # a resposta ainda está saindo
     _answers(talk, state)
-    assert _runs(notice)["reason"] == "told_in_conversation" and notice.status == "done" and not sent
+    assert _runs(notice).get("reason") == "told_in_conversation" and notice.status == "done" and not sent
 
 
 def test_a_notice_born_after_the_answer_is_not_said_again(talk, sent):
     """O que o pedido dispara pode rodar depois que a resposta já saiu."""
     order = _order(talk)
     _answers(talk)
-    assert _runs(_notice(order))["reason"] == "told_in_conversation" and not sent
+    assert _runs(_notice(order)).get("reason") == "told_in_conversation" and not sent
 
 
 @pytest.mark.parametrize("state", ["unknown", "not_applied"])
@@ -118,7 +118,7 @@ def test_what_the_conversation_cancelled_is_not_said_again(talk, sent):
     notice = _notice(_order(talk, cancelled_by="concierge"), "order_cancelled")
     assert _runs(notice)["status"] == "waiting"
     _answers(talk, text="Pronto, cancelei o pedido WHATSAPP-1, como você pediu.")
-    assert _runs(notice)["reason"] == "told_in_conversation" and not sent
+    assert _runs(notice).get("reason") == "told_in_conversation" and not sent
 
 
 @pytest.mark.parametrize("template, data", [
