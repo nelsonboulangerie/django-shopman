@@ -126,6 +126,16 @@ def test_the_menu_of_the_root_says_what_there_is_today_as_the_site_does(world):
     assert "Cardápio de hoje, sem preço. O preço e os outros dias estão em menu e em product:" in root
 
 
+def test_the_menu_of_the_root_says_what_may_be_chosen_in_each_item(world):
+    """Treino r16, c28: "Não temos croque monsieur com ovo frito.", sem abrir a ficha dele, onde o ovo estava."""
+    before = len(world.look().read.splitlines())
+    Product.objects.filter(sku="PAO").update(metadata={"option_groups": [{"ref": "adicionais", "label": "Adicionais", "min": 0, "max": 2, "options": [
+        {"ref": "ovo-frito", "label": "Ovo frito", "price_q": 400}, {"ref": "salada", "label": "Salada", "price_q": 300, "available": False}]}]})
+    root = world.look().read.splitlines()
+    assert f"Pão de campanha: casca grossa e miolo úmido; adicionais: ovo frito, salada ({reading.UNAVAILABLE}); disponível agora" in root
+    assert len(root) == before        # quem não tem escolha segue igual
+
+
 def _said(view, of: str) -> str:
     """O que a vista diz de uma coisa: o resto das linhas que começam por ela."""
     return "\n".join(line.removeprefix(of).lstrip(",: ") for line in view.read.splitlines() if line.startswith(of))
@@ -765,8 +775,8 @@ def test_the_adapter_reads_no_text_and_stays_small():
     mesmo dia, 1854: consultar o pedido e mandá-lo de novo passam a ser
     duas coisas, o dia diz quando não tem intervalo, o pacote se conta em pacotes, a sacola diz que
     ainda não é um pedido, e o endereço repetido diz que nada mudou. Em 31/12, 1855: o recibo diz "das 15h às 15h30"; e 1861: a
-    raiz diz o que há hoje."""
+    raiz diz o que há hoje. No r8, 1864: e o que se escolhe em cada item."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1861
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1864
