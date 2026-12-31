@@ -101,6 +101,31 @@ def test_the_summary_stands_when_nothing_is_missing_and_says_what_is_sealed(worl
     assert look(world).ask == ask        # ler de novo não muda a pergunta
 
 
+@pytest.mark.parametrize("least,chosen,name", [
+    (0, {"escolhas_ovo": "com ovo frito", "escolhas_salada": "sem salada"}, "Pão de campanha (+ Ovo frito)"),
+    (0, {"escolhas_ovo": "com ovo frito", "escolhas_salada": "com salada"}, "Pão de campanha (+ Ovo frito · + Salada)"),
+    (1, {"escolhas": "Salada"}, "Pão de campanha (Salada)"),
+], ids=["um adicional", "dois adicionais", "sabor obrigatório"])
+def test_the_choices_are_said_once_wherever_the_item_is_named(world, least, chosen, name):
+    """Roteiro r8: "Croque Monsieur (+ Ovo frito · + Salada) (+ Ovo frito · + Salada)". O nome da linha já traz as escolhas."""
+    Product.objects.filter(sku="PAO").update(metadata={"option_groups": [
+        {"ref": "escolhas", "label": "Escolhas", "min": least, "max": 1 if least else 2, "options": [
+            {"ref": ref, "label": label, "price_q": 0 if least else 400, "available": True, "consumes": []}
+            for ref, label in (("ovo", "Ovo frito"), ("salada", "Salada"))]}]})
+    act(world, put("PAO", 0), slot="m8:1")
+    put_in = act(world, Call("put:PAO", {"total_in_cart": 1, **chosen}), slot="m9:1")
+    ask = ready(world)
+    line = next(line for line in ask.block.text.splitlines() if line.startswith("1 × "))
+    table = next(line for line in look(world).read.splitlines() if line.startswith("Na sacola, 1 "))
+    assert f"1 × {name} na sua sacola" in put_in.block.text
+    assert line.startswith(f"1 × {name}: R$") and table.startswith(f"Na sacola, 1 {name}: R$")
+    assert answer(world, ask).state == "applied"
+    order = Order.objects.get()
+    assert [item.name for item in reading._sentence(order)[2].items] == [name]        # a página do pedido
+    told = act(world, Call("cancel", {"order": order.ref}), slot="m7:1").block.text + look(world).ask.block.text
+    assert told.count(name) == 1 and f"{name} (" not in told
+
+
 @pytest.mark.usefixtures("atlas")
 @pytest.mark.parametrize("complement", ["apto 12", "bloco B, apto 4", "4"])
 def test_the_complement_is_said_once_in_the_summary(world, complement):

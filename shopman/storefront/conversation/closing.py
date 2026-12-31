@@ -309,8 +309,7 @@ class _Desk:
         address = data.get("delivery_address") or ""        # quase sempre já traz o complemento, entre as outras partes
         extra = [part for part in (where.get("complement"), where.get("delivery_instructions"))
                  if part and f", {part}, ".replace(" - ", ", ") not in f", {address}, ".replace(" - ", ", ")]
-        items = [(" ".join(filter(None, [f"{json_quantity(line.qty)} × {line.name}", line.options_summary and f"({line.options_summary})"]))
-                  + f": {line.line_total_display}", line.notes) for line in cart.items]
+        items = [(f"{json_quantity(line.qty)} × {line.name}: {line.line_total_display}", line.notes) for line in cart.items]
         ask = self._ask(f"order:{self.page.cart.session_key}", "consent", [
             ("Seu pedido:", "Resumo do pedido:"),
             *((f"{said} (observação: {notes})", f"{said} (com observação)") if notes else said for said, notes in items),

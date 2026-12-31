@@ -795,8 +795,8 @@ def test_the_adapter_reads_no_text_and_stays_small():
     ainda não é um pedido, e o endereço repetido diz que nada mudou. Em 31/12, 1855: o recibo diz "das 15h às 15h30"; e 1861: a
     raiz diz o que há hoje. No r8, 1864: e o que se escolhe em cada item; 1865: a
     recusa já pergunta; 1867: e até onde a casa entrega; 1871: o item com
-    escolhas só entra dizendo-as, e o opcional não se pergunta."""
+    escolhas só entra dizendo-as, e o opcional não se pergunta; e 1870: o nome já traz as escolhas."""
     sources = [(Path(reading.__file__).parent / name).read_text(encoding="utf-8") for name in ("reading.py", "acting.py", "closing.py", "document.py")]
     imported = {alias.name for source in sources for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Import)
                 for alias in node.names}
-    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1871
+    assert "re" not in imported and sum(len(source.splitlines()) for source in sources) <= 1870
